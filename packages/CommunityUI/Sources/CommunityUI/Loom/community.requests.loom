@@ -1,0 +1,109 @@
+title "CommunityRequests.PendingRequests"
+meta presentation = "modal"
+meta button = "CommunityRequests.AddAll"
+meta cancelButton = "CommunityRequests.DeclineAll"
+meta buttonLayout = "glass"
+meta closeButton = true
+meta width = 360
+meta height = 500
+meta analytics = "community.requests"
+
+import communityRequests
+import navigate
+import ui
+
+state data = ["approvalRequired": false, "requests": nil] from communityRequests.state()
+
+on primary() {
+    ui.confirm("addAllConfirmed", nil, l10n("CommunityRequests.AddAllConfirm"))
+}
+
+on cancel() {
+    ui.confirm("declineAllConfirmed", nil, l10n("CommunityRequests.DeclineAllConfirm"))
+}
+
+on addAllConfirmed() { communityRequests.updateAll(true) }
+on declineAllConfirmed() { communityRequests.updateAll(false) }
+on loadMore(id) { communityRequests.loadMore() }
+
+on link(url) {
+    if url == "settings" { ui.done("settings") }
+}
+
+on preview(id) {
+    let request = find(data.requests, request => request.id == id)
+    if request != nil {
+        if request.visible {
+            ui.done()
+            navigate.chat(id)
+        } else {
+            communityRequests.previewPrivate(id, "messageRequester")
+        }
+    }
+}
+
+on messageRequester(id) {
+    ui.done()
+    navigate.chat(id)
+}
+
+component RequestRow(request, separator) {
+    let requester = request.requester ?? l10n("CommunityRequests.Someone")
+    let suggestion = l10n("CommunityRequests.SuggestsGroupSuffix")
+    let title = request.title ?? l10n("CommunityRequests.Unknown")
+    let status = request.members > 0
+        ? l10n("CommunityRequests.MembersCount_other", request.members) + (request.visible ? "" : l10n("CommunityRequests.VisibleOnlyToMembersSuffix"))
+        : (request.visible ? "" : l10n("CommunityRequests.VisibleOnlyToMembers"))
+
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 10, alignment: .top) {
+            Image(request.avatar).frame(width: 40, height: 40)
+            VStack(spacing: 0, alignment: .leading) {
+                Text(spans: [
+                    ["text": requester, "weight": "medium", "color": "accent"],
+                    ["text": suggestion]
+                ]).font(.body).color(.secondary).lineLimit(1)
+                Text(title).font(size: 13, weight: "medium").color(.text).lineLimit(1).padding(top: 2)
+                if status != "" {
+                    Text(status).font(size: 12).color(.secondary).lineLimit(1).padding(top: 2)
+                }
+                ZStack(alignment: .topLeading) {
+                    HStack(spacing: 8, alignment: .top) {
+                        TextButton(title: l10n("CommunityRequests.Decline"), weight: "medium", color: "text", background: "surface", radius: 999, padH: 10, padV: 6, scale: 1.03)
+                            .pixelCenter().id("decline-" + request.id).onTap { communityRequests.update(request.id, false) }
+                        TextButton(title: l10n("CommunityRequests.Add"), weight: "medium", color: "accentText", background: "accent", radius: 999, padH: 10, padV: 6, scale: 1.03)
+                            .pixelCenter().id("add-" + request.id).onTap { communityRequests.update(request.id, true) }
+                    }
+                }.frame(height: 24).margin(top: 8)
+            }.grow()
+        }.padding(h: 14, top: 10, bottom: 10).fillWidth().pressOpacity(1)
+            .id("request-" + request.id).onTap { emit("preview", request.id) }
+            .accessibility(title, role: "button", value: requester + suggestion + (status == "" ? "" : ", " + status))
+            .accessibilityAction([l10n("CommunityRequests.Decline"), l10n("CommunityRequests.Add")]) {
+                communityRequests.update(request.id, action == 1)
+            }
+        if separator { RowSeparator().fillWidth() }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if data.approvalRequired {
+        Footer(text: l10n("CommunityRequests.ApprovalInfo")).id("approval")
+        SectionGap()
+    }
+    if data.requests == nil || count(data.requests) == 0 {
+        Text(l10n(data.requests == nil ? "CommunityRequests.Loading" : "CommunityRequests.Empty"))
+            .font(.caption).color(.listGray).padding(h: 34, top: 16, bottom: 14)
+            .id(data.requests == nil ? "loading" : "empty")
+    } else {
+        Header(text: l10n("CommunityRequests.SuggestedHeader_other", count(data.requests)))
+        Card(trailing: 0) {
+            List(spacing: 0) {
+                for request, i in data.requests key request.id {
+                    RequestRow(request: request, separator: i < count(data.requests) - 1)
+                }
+            }.loadMore(token: count(data.requests)).fillWidth()
+        }
+    }
+}

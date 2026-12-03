@@ -9,20 +9,20 @@ let package = Package(
         .library(name: "RevealOptions", targets: ["RevealOptions"]),
     ],
     dependencies: [
-        .package(name: "TGUIKit", path: "../TGUIKit"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
             name: "RevealOptions",
             dependencies: [
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Sources/RevealOptions"),
         .testTarget(
             name: "RevealOptionsTests",
             dependencies: [
                 "RevealOptions",
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Tests/RevealOptionsTests"),
     ]

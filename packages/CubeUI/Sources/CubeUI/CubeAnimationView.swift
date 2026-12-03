@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import simd
 
 public final class CubeAnimationView: View {
@@ -23,7 +23,6 @@ public final class CubeAnimationView: View {
     private var lastTimestamp: CFTimeInterval = 0
     private var warpDisplayLink: SharedDisplayLinkDriver.Link?
     private weak var warpLayer: SimpleLayer?
-    private var warpStartQuad: Quad?
     private var warpEndQuad: Quad?
     private var warpDuration: TimeInterval = 0
     private var warpDynamicTarget: (() -> Quad)?
@@ -55,7 +54,6 @@ public final class CubeAnimationView: View {
     private var isFinishingY = false
     private var finishTargetX: Float = 0.0
     private var finishTargetY: Float = 0.0
-    private var finishDirectionY: Float = 1.0
     private var finishRotationY: Float = 0.0
     private var finishTargetYUnwrapped: Float = 0.0
     private var finishRemainingYStart: Float = 0.0
@@ -111,7 +109,7 @@ public final class CubeAnimationView: View {
         self.layer?.addSublayer(self.stickerContainer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -335,7 +333,6 @@ public final class CubeAnimationView: View {
     private func animateWarp(for layer: SimpleLayer, from startQuad: Quad, to targetQuad: Quad, duration: TimeInterval, dynamicTarget: (() -> Quad)? = nil, completion: @escaping () -> Void) {
         self.cancelWarp()
         self.warpLayer = layer
-        self.warpStartQuad = startQuad
         self.warpEndQuad = targetQuad
         self.warpDuration = duration
         self.warpDynamicTarget = dynamicTarget
@@ -401,7 +398,6 @@ public final class CubeAnimationView: View {
 
     private func clearWarpState() {
         self.warpLayer = nil
-        self.warpStartQuad = nil
         self.warpEndQuad = nil
         self.warpDynamicTarget = nil
         self.warpStartTimestamp = 0
@@ -843,7 +839,6 @@ public final class CubeAnimationView: View {
     private func beginFinishingY() {
         self.finishRotationY = self.rotation.y
         let directionY = nonZeroSign(self.angularVelocity.y, fallback: 1)
-        self.finishDirectionY = directionY
         let startMod = normalizeAnglePositive(self.finishRotationY)
         let targetMod = normalizeAnglePositive(self.finishTargetY)
         let baseDelta: Float

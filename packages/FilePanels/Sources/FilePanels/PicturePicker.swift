@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import TelegramTheme
 import Quartz
 import AppAnalytics
@@ -33,11 +33,11 @@ fileprivate class PickerObserver {
 
 private var activePicturePicker: PickerObserver?
 
-public func pickImage(for window:Window, maxSize:NSSize = NSMakeSize(640, 640), fileFirst: Bool = false, completion:@escaping (NSImage?) -> Void) {
+public func pickImage(for window:NSWindow, maxSize:NSSize = NSMakeSize(640, 640), fileFirst: Bool = false, completion:@escaping (NSImage?) -> Void) {
     pickImage(for: window, maxSize: maxSize, fileFirst: fileFirst, analyticsContext: nil, completion: completion)
 }
 
-public func pickImage(for window:Window, maxSize:NSSize = NSMakeSize(640, 640), fileFirst: Bool = false, analyticsContext: AnalyticsContext?, completion:@escaping (NSImage?) -> Void) {
+public func pickImage(for window:NSWindow, maxSize:NSSize = NSMakeSize(640, 640), fileFirst: Bool = false, analyticsContext: AnalyticsContext?, completion:@escaping (NSImage?) -> Void) {
     let analyticsContext = analyticsContext ?? Analytics.shared.unresolvedContext()
     let analyticsPresentation = analyticsContext.beginPresentation()
     guard activePicturePicker == nil else {

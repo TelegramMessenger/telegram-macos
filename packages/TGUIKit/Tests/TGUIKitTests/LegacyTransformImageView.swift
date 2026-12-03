@@ -1,4 +1,5 @@
 @testable import TGUIKit
+@testable import LoomNative
 import Cocoa
 import AVFoundation
 import SwiftSignalKit
@@ -128,7 +129,7 @@ open class LegacyTransformImageView: NSView {
         layerContentsRedrawPolicy = .never
     }
 
-    required public init?(coder aDecoder: NSCoder) {
+    required public convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

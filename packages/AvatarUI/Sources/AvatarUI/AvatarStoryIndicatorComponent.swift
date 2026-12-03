@@ -1,6 +1,6 @@
 import Cocoa
 import QuartzCore
-import TGUIKit
+import LoomNative
 import TelegramCore
 import Postbox
 
@@ -15,6 +15,7 @@ private final class ProgressLayer: SimpleLayer {
     private struct Params: Equatable {
         var size: CGSize
         var lineWidth: CGFloat
+        var radius: CGFloat
         var value: Value
     }
     private var currentParams: Params?
@@ -57,7 +58,7 @@ private final class ProgressLayer: SimpleLayer {
         super.init(layer: layer)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -91,7 +92,7 @@ private final class ProgressLayer: SimpleLayer {
                 self.uploadProgressLayer.add(rotationAnimation, forKey: "rotation")
             }
         case .indefinite:
-            if self.uploadProgressLayer.superlayer == nil {
+            if self.uploadProgressLayer.superlayer != nil {
                 self.uploadProgressLayer.removeFromSuperlayer()
             }
             if self.indefiniteReplicatorLayer.superlayer == nil {
@@ -127,10 +128,14 @@ private final class ProgressLayer: SimpleLayer {
         let params = Params(
             size: size,
             lineWidth: lineWidth,
+            radius: radius,
             value: value
         )
         if self.currentParams == params {
             return
+        }
+        if self.currentParams?.size != size || self.currentParams?.radius != radius {
+            self.reset()
         }
         self.currentParams = params
         
@@ -160,7 +165,7 @@ private final class ProgressLayer: SimpleLayer {
 
 public final class AvatarStoryIndicatorComponent : Equatable {
     
-    public struct ActiveColors {
+    public struct ActiveColors: Equatable {
         let basic: [NSColor]
         let close: [NSColor]
         public let stream: [NSColor]
@@ -214,7 +219,13 @@ public final class AvatarStoryIndicatorComponent : Equatable {
         self.activeLineWidth = activeLineWidth
         self.inactiveLineWidth = inactiveLineWidth
         self.counters = counters
-        self.activeColors = activeColors
+        if theme.colors.parent.isMonochrome {
+            let accent = theme.colors.accent
+            let muted = theme.colors.darkGrayText
+            self.activeColors = ActiveColors(basic: [accent, muted], close: [muted, accent], stream: [accent, accent])
+        } else {
+            self.activeColors = activeColors
+        }
         self.isRoundedRect = isRoundedRect
     }
     public convenience init(story: EngineStorySubscriptions.Item, presentation: PresentationTheme, active: Bool = false, isRoundedRect: Bool? = nil) {
@@ -251,6 +262,9 @@ public final class AvatarStoryIndicatorComponent : Equatable {
         if lhs.counters != rhs.counters {
             return false
         }
+        if lhs.activeColors != rhs.activeColors || lhs.isRoundedRect != rhs.isRoundedRect {
+            return false
+        }
         if lhs.hasLiveItems != rhs.hasLiveItems {
             return false
         }
@@ -272,7 +286,7 @@ public final class AvatarStoryIndicatorComponent : Equatable {
                 super.init(layer: layer)
             }
 
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -286,7 +300,7 @@ public final class AvatarStoryIndicatorComponent : Equatable {
             
             
             private func updateContent() {
-                self.contents = generateImage(frame.size, rotatedContext: { size, context in
+                self.contents = generateDisplayImage(frame.size, rotatedContext: { size, context in
                     guard let component = self.component else {
                         return
                     }
@@ -435,6 +449,7 @@ public final class AvatarStoryIndicatorComponent : Equatable {
             private(set) var availableSize: NSSize? = nil
             private(set) var progress: CGFloat? = nil
             private(set) var displayProgress: Bool = false
+            private var uploadProgress: Float?
 
             init(host: CALayer) {
                 self.host = host
@@ -442,11 +457,13 @@ public final class AvatarStoryIndicatorComponent : Equatable {
                 host.insertSublayer(self.indicatorView, at: 0)
             }
 
-            public func update(component: AvatarStoryIndicatorComponent, availableSize: CGSize, progress: CGFloat = 1.0, transition: ContainedViewLayoutTransition, displayProgress: Bool = false)  {
-            
-                if component == self.component, availableSize == self.availableSize, progress == self.progress, displayProgress == self.displayProgress {
+            func update(component: AvatarStoryIndicatorComponent, availableSize: CGSize, progress: CGFloat, transition: ContainedViewLayoutTransition, displayProgress: Bool, uploadProgress: Float? = nil) {
+                if component == self.component, availableSize == self.availableSize, progress == self.progress,
+                   displayProgress == self.displayProgress, uploadProgress == self.uploadProgress {
                     return
                 }
+                let previousUploadProgress = self.uploadProgress
+                self.uploadProgress = uploadProgress
                 self.component = component
                 self.availableSize = availableSize
                 self.progress = progress
@@ -457,7 +474,7 @@ public final class AvatarStoryIndicatorComponent : Equatable {
                 transition.updateFrame(layer: self.indicatorView, frame: indicatorFrame)
             
             
-                if displayProgress {
+                if displayProgress || uploadProgress != nil {
                     let colorLayer: SimpleGradientLayer
                     if let current = self.colorLayer {
                         colorLayer = current
@@ -473,7 +490,9 @@ public final class AvatarStoryIndicatorComponent : Equatable {
                 
                     let colors: [CGColor]
                 
-                    if component.hasUnseen {
+                    if uploadProgress != nil {
+                        colors = component.activeColors.basic.map(\.cgColor)
+                    } else if component.hasUnseen {
                         if component.hasUnseenCloseFriendsItems {
                             colors = [
                                 NSColor(rgb: 0x7CD636),
@@ -493,7 +512,7 @@ public final class AvatarStoryIndicatorComponent : Equatable {
                         }
                     }
                 
-                    let lineWidth: CGFloat = component.hasUnseen ? component.activeLineWidth : component.inactiveLineWidth
+                    let lineWidth = uploadProgress != nil || component.hasUnseen ? component.activeLineWidth : component.inactiveLineWidth
                 
                     colorLayer.colors = colors
                     colorLayer.startPoint = CGPoint(x: 0.0, y: 0.0)
@@ -516,7 +535,11 @@ public final class AvatarStoryIndicatorComponent : Equatable {
                     let radius = (diameter - component.activeLineWidth) * 0.5
 
                 
-                    progressLayer.update(size: indicatorFrame.size, radius: radius, lineWidth: lineWidth, value: .indefinite, transition: .immediate)
+                    let progressValue: ProgressLayer.Value = uploadProgress.map { .progress(max(0.028, min(1, $0))) } ?? .indefinite
+                    let progressTransition: ContainedViewLayoutTransition = previousUploadProgress != nil && uploadProgress != nil
+                        && previousUploadProgress != uploadProgress && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                        ? .animated(duration: 0.3, curve: .easeInOut) : .immediate
+                    progressLayer.update(size: indicatorFrame.size, radius: radius, lineWidth: lineWidth, value: progressValue, transition: progressTransition)
                 } else {
                     transition.updateAlpha(layer: self.indicatorView, alpha: 1.0)
                 
@@ -548,12 +571,12 @@ public final class AvatarStoryIndicatorComponent : Equatable {
             self.renderer = Renderer(host: self.layer!)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
-        public func update(component: AvatarStoryIndicatorComponent, availableSize: CGSize, progress: CGFloat = 1.0, transition: ContainedViewLayoutTransition, displayProgress: Bool = false)  {
-            renderer.update(component: component, availableSize: availableSize, progress: progress, transition: transition, displayProgress: displayProgress)
+        public func update(component: AvatarStoryIndicatorComponent, availableSize: CGSize, progress: CGFloat = 1.0, transition: ContainedViewLayoutTransition, displayProgress: Bool = false, uploadProgress: Float? = nil) {
+            renderer.update(component: component, availableSize: availableSize, progress: progress, transition: transition, displayProgress: displayProgress, uploadProgress: uploadProgress)
         }
     }
 
@@ -571,12 +594,12 @@ public final class AvatarStoryIndicatorComponent : Equatable {
             super.init(layer: layer)
         }
 
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
-        public func update(component: AvatarStoryIndicatorComponent, availableSize: CGSize, progress: CGFloat = 1.0, transition: ContainedViewLayoutTransition, displayProgress: Bool = false) {
-            renderer.update(component: component, availableSize: availableSize, progress: progress, transition: transition, displayProgress: displayProgress)
+        public func update(component: AvatarStoryIndicatorComponent, availableSize: CGSize, progress: CGFloat = 1.0, transition: ContainedViewLayoutTransition, displayProgress: Bool = false, uploadProgress: Float? = nil) {
+            renderer.update(component: component, availableSize: availableSize, progress: progress, transition: transition, displayProgress: displayProgress, uploadProgress: uploadProgress)
         }
     }
     deinit {

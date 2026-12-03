@@ -170,12 +170,12 @@ extension ExternalPeerCallState.State {
         let statusValue: PeerCallStatusValue
         switch self {
         case .waiting, .connecting:
-            statusValue = .text(L10n.callStatusConnecting, nil)
+            statusValue = .text(L.call.statusConnecting, nil)
         case let .requesting(ringing):
             if ringing {
-                statusValue = .text(L10n.callStatusRinging, nil)
+                statusValue = .text(L.call.statusRinging, nil)
             } else {
-                statusValue = .text(L10n.callStatusRequesting, nil)
+                statusValue = .text(L.call.statusRequesting, nil)
             }
         case let .terminated(reason), let .terminating(reason):
             if let reason = reason {
@@ -183,35 +183,35 @@ extension ExternalPeerCallState.State {
                 case let .ended(type):
                     switch type {
                     case .busy:
-                        statusValue = .text(L10n.callStatusBusy, nil)
+                        statusValue = .text(L.call.statusBusy, nil)
                     case .hungUp, .missed:
-                        statusValue = .text(L10n.callStatusEnded, nil)
+                        statusValue = .text(L.call.statusEnded, nil)
                     case .switchedToConference:
-                        statusValue = .text(L10n.callStatusSwitchingToConference, nil)
+                        statusValue = .text(L.call.statusSwitchingToConference, nil)
                     }
                 case .error:
-                    statusValue = .text(L10n.callStatusFailed, nil)
+                    statusValue = .text(L.call.statusFailed, nil)
                 }
             } else {
-                statusValue = .text(L10n.callStatusEnded, nil)
+                statusValue = .text(L.call.statusEnded, nil)
             }
         case .ringing:
             if let accountPeer = accountPeer {
                 if isConference {
-                    statusValue = .text(L10n.callStatusGroupCallAccount(accountPeer.addressName ?? accountPeer.compactDisplayTitle), nil)
+                    statusValue = .text(L.call.statusGroupCallAccount(accountPeer.addressName ?? accountPeer.compactDisplayTitle), nil)
                 } else {
-                    statusValue = .text(L10n.callStatusCallingAccount(accountPeer.addressName ?? accountPeer.compactDisplayTitle), nil)
+                    statusValue = .text(L.call.statusCallingAccount(accountPeer.addressName ?? accountPeer.compactDisplayTitle), nil)
                 }
             } else {
                 if isConference {
-                    statusValue = .text(L10n.callStatusGroupCall, nil)
+                    statusValue = .text(L.call.statusGroupCall, nil)
                 } else {
-                    statusValue = .text(L10n.callStatusCalling, nil)
+                    statusValue = .text(L.call.statusCalling, nil)
                 }
             }
         case .active(let timestamp, let reception, _), .reconnecting(let timestamp, let reception, _):
             if case .reconnecting = self {
-                statusValue = .text(L10n.callStatusConnecting, reception)
+                statusValue = .text(L.call.statusConnecting, reception)
             } else {
                 statusValue = .timer(timestamp, reception)
             }
@@ -258,7 +258,7 @@ public struct PeerCallState : Equatable {
     
     var status: PeerCallStatusValue {
         if self.externalState.canBeRemoved {
-            return .text(L10n.callStatusEnded, nil)
+            return .text(L.call.statusEnded, nil)
         }
         return self.externalState.state.statusText(accountPeer, externalState.videoState, isConference: externalState.conferenceReference != nil)
     }

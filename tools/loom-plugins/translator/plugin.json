@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "org.example.phrasebook",
+  "name": "Phrasebook",
+  "version": "1.0.1",
+  "author": "Loom Examples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom"
+  },
+  "permissions": [
+    {
+      "id": "messages.read",
+      "required": true,
+      "reason": "Read the message selected in the context menu and translate a supported phrase on this device."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "messageMenu",
+      "id": "translate",
+      "document": "main",
+      "title": "Translate with Phrasebook"
+    },
+    {
+      "point": "settings",
+      "id": "about",
+      "document": "main",
+      "title": "Phrasebook Settings"
+    }
+  ]
+}

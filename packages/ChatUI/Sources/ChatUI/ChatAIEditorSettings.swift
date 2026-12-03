@@ -16,11 +16,17 @@ public struct ChatAIEditorSettings: Codable, Equatable {
     private let standardStyle: String?
     private let customStyleId: Int64?
     private let customStyleAccessHash: Int64?
+    private let styleSlug: String?
 
     public init(kind: Kind, language: String? = nil, emojify: Bool = false, style: TelegramComposeAIMessageMode.CloudStyle.Reference? = nil) {
         self.kindValue = kind.rawValue
         self.language = language
         self.emojify = emojify
+        if case let .slug(slug) = style {
+            styleSlug = slug
+        } else {
+            styleSlug = nil
+        }
         switch style {
         case let .standard(name):
             standardStyle = name
@@ -30,7 +36,7 @@ public struct ChatAIEditorSettings: Codable, Equatable {
             standardStyle = nil
             customStyleId = id
             customStyleAccessHash = accessHash
-        case nil:
+        case .slug, nil:
             standardStyle = nil
             customStyleId = nil
             customStyleAccessHash = nil
@@ -42,6 +48,9 @@ public struct ChatAIEditorSettings: Codable, Equatable {
     }
 
     public var style: TelegramComposeAIMessageMode.CloudStyle.Reference? {
+        if let styleSlug {
+            return .slug(styleSlug)
+        }
         if let standardStyle {
             return .standard(standardStyle)
         }
@@ -65,6 +74,18 @@ public struct ChatAIEditorSettings: Codable, Equatable {
         }
     }
 
+    public var cloudStyle: AiComposeChatStyle? {
+        guard mode != nil else { return nil }
+        let tone: AiComposeChatStyle.Tone?
+        switch style {
+        case let .standard(name): tone = .standard(name)
+        case let .custom(id, accessHash): tone = .custom(id: id, accessHash: accessHash)
+        case let .slug(slug): tone = .slug(slug)
+        case nil: tone = nil
+        }
+        return AiComposeChatStyle(tone: tone, toLanguage: language, emojify: emojify, proofread: kind == .fix)
+    }
+
     private static let preferenceKeyPrefix = applicationSpecificPreferencesKey(56).getInt32(0)
 
     private static func key(_ peerId: PeerId) -> ValueBoxKey {
@@ -74,14 +95,21 @@ public struct ChatAIEditorSettings: Codable, Equatable {
         return key
     }
 
-    public static func observe(postbox: Postbox, peerId: PeerId) -> Signal<ChatAIEditorSettings?, NoError> {
-        let key = key(peerId)
-        return postbox.preferencesView(keys: [key])
-        |> map { view in
-            guard let settings = view.values[key]?.get(ChatAIEditorSettings.self), settings.mode != nil else {
-                return nil
+    public static func observe(engine: TelegramEngine, peerId: PeerId) -> Signal<ChatAIEditorSettings?, NoError> {
+        return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.AiComposeStyle(id: peerId))
+        |> map { cloud -> ChatAIEditorSettings? in
+            guard let cloud else { return nil }
+            if cloud.proofread {
+                return ChatAIEditorSettings(kind: .fix)
             }
-            return settings
+            let tone: TelegramComposeAIMessageMode.CloudStyle.Reference?
+            switch cloud.tone {
+            case let .standard(name): tone = .standard(name)
+            case let .custom(id, accessHash): tone = .custom(id: id, accessHash: accessHash)
+            case let .slug(slug): tone = .slug(slug)
+            case nil: tone = nil
+            }
+            return ChatAIEditorSettings(kind: cloud.toLanguage == nil ? .style : .translate, language: cloud.toLanguage, emojify: cloud.emojify, style: tone)
         }
         |> distinctUntilChanged
     }

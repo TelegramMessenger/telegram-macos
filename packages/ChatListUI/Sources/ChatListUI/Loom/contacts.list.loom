@@ -1,0 +1,87 @@
+meta background = "clear"
+meta ready = "data"
+meta acceptsFocus = false
+meta tableRowPointerActivation = true
+
+import contactsList
+import navigate
+import ui
+
+state visible = false
+state openOnPress = false
+state data = ["ready": false, "items": []] from contactsList.rows(visible)
+state selection = "" from contactsList.selection()
+
+on open(id) {
+    if visible { contactsList.validate([id], "validated", "") }
+}
+
+on validated(id, edge) {
+    if visible && find(data.items, peer => peer.id == id) != nil {
+        if id == selection {
+            contactsList.reselect()
+        } else {
+            selection = id
+            contactsList.refreshSelection()
+            navigate.chat(id)
+        }
+        if edge != "" { ui.revealMinimal(id, edge) }
+    }
+}
+
+on moveSelection(direction, wraps) {
+    let size = count(data.items)
+    let current = findIndex(data.items, row => row.id == selection)
+    if visible && size > 0 && (current >= 0 || direction > 0 || !wraps) {
+        let next = current < 0 && direction < 0 ? size - 1 : current + direction
+        let target = wraps ? (next + size) % size : max(0, min(size - 1, next))
+        let candidates = direction > 0 ? slice(data.items, target, size) : reverse(slice(data.items, 0, target + 1))
+        contactsList.validate(map(candidates, "id"), "validated", direction > 0 ? "top" : "bottom")
+    }
+}
+
+component ContactContent(peer, selected) {
+    HStack(spacing: 0) {
+        Image(peer.avatar).frame(width: 36, height: 36)
+        VStack(spacing: 1, alignment: .leading) {
+            HStack(spacing: 0, alignment: .top) {
+                if peer.leftMark != "" {
+                    ZStack { Media(selected ? peer.leftMark + ":selected" : peer.leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2)
+                }
+                Text(peer.title).font(size: 14, weight: .medium).color(selected ? "accentText" : "text").lineLimit(1)
+                    .accessibility(peer.trust == "" ? "" : "\(peer.title), \(peer.trust)")
+                if peer.mark != "" {
+                    ZStack { Media(selected ? peer.mark + ":selected" : peer.mark).frame(width: peer.markWidth, height: 16) }.padding(leading: 2, top: 1)
+                }
+            }
+            if selected || peer.status != "" {
+                Text(peer.status).font(.body).color(selected ? "accentText" : peer.statusColor).lineLimit(1)
+            }
+        }.padding(leading: 10)
+        Spacer()
+    }.padding(leading: 10, top: selected ? 0 : 2, trailing: 10).frame(height: selected ? 50 : 49).fillWidth()
+}
+
+component ContactRow(peer, selected, showsDivider) {
+    VStack(spacing: 0) {
+        if selected {
+            ContactContent(peer: peer, selected: true).pixelCenter().background(.accent)
+        } else {
+            ContactContent(peer: peer, selected: false).onMenu { emit("menu", peer.id) }
+            ZStack(alignment: .bottom) {
+                if showsDivider {
+                    Divider().padding(leading: peer.leftMark == "" ? 56 : 74)
+                }
+            }.frame(height: 1).fillWidth()
+        }
+    }.frame(height: 50).fillWidth().pressOpacity(1).tapOnPress(openOnPress)
+        .onTap { emit("open", peer.id) }.id(peer.id)
+}
+
+ScrollView {
+    List(spacing: 0) {
+        for peer, index in data.items key peer.id {
+            ContactRow(peer: peer, selected: peer.id == selection, showsDivider: index + 1 < count(data.items))
+        }
+    }
+}.border("separator", trailing: 1).fillHeight()

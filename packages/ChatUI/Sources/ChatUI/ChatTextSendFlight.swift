@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 import InputTextView
@@ -28,25 +29,85 @@ final class ChatTextSendFlight {
         let baseline: NSPoint
         let knownStableIds: Set<AnyHashable>
         let fadesInMessageBubble: Bool
+        let requiresUnsent: Bool
         let handOff: ((Bool) -> Void)?
     }
 
     private final class Flight {
         let container: View
-        weak var rowItemView: ChatRowView?
+        weak var bubble: ChatMessageBubbleBackdrop?
+        let compact: ChatCompactTextFlight?
+        weak var compactItem: ChatCompactTextItem?
+        let stableId: AnyHashable
         var layers: [CALayer] = []
-        var rowViewClips: Bool = true
+        var origin: CGFloat = 0
+        var start: CFTimeInterval = 0
+        var hold: ChatLoomHistoryFlightHold?
 
-        init(container: View, rowItemView: ChatRowView) {
+        init(container: View, bubble: ChatMessageBubbleBackdrop, compact: ChatCompactTextFlight?, stableId: AnyHashable) {
             self.container = container
-            self.rowItemView = rowItemView
+            self.bubble = bubble
+            self.compact = compact
+            self.stableId = stableId
+        }
+
+        func frame(in view: NSView) -> NSRect? {
+            return hold?.compactRowFrame(in: view)
         }
     }
 
+    private static let glideKey = "textFlightGlide"
+    private static let holdKey = "textFlightHold"
+    private static let gradientGlideKey = "textFlightGradientGlide"
+    private static let gradientHoldKey = "textFlightGradientHold"
+
     private weak var view: ChatControllerView?
-    private var pending: Source?
+    private var pending: Source? {
+        didSet { syncActive() }
+    }
     private var nextId: Int = 0
-    private var flights: [Flight] = []
+    private var followId: Int = 0
+    private var flights: [Flight] = [] {
+        didSet { syncActive() }
+    }
+    var active: Atomic<Bool>?
+
+    private func syncActive() {
+        let value = pending != nil || !flights.isEmpty
+        if active?.with({ $0 }) != value { _ = active?.swap(value) }
+    }
+    weak var readingSpace: ChatReadingSpace?
+    var matchesSentMessages = false
+    var onLand: (() -> Void)?
+
+    var isFlying: Bool {
+        return !self.flights.isEmpty
+    }
+
+    var hasPending: Bool {
+        return self.pending != nil
+    }
+
+    func isFlying(_ stableId: AnyHashable) -> Bool {
+        return self.flights.contains(where: { $0.stableId == stableId })
+    }
+
+    #if DEBUG
+    var debugFlyingIds: Set<AnyHashable> {
+        return Set(self.flights.map(\.stableId))
+    }
+    var debugLog: ((String) -> Void)?
+    #endif
+
+    var flyingTextVisible: Bool {
+        !flights.isEmpty && flights.allSatisfy { $0.compact?.showsText ?? true }
+    }
+
+    private func note(_ text: @autoclosure () -> String) {
+        #if DEBUG
+        debugLog?(text())
+        #endif
+    }
 
     init(view: ChatControllerView) {
         self.view = view
@@ -68,13 +129,80 @@ final class ChatTextSendFlight {
                 layer.removeAnimation(forKey: key)
             }
         }
-        flight.rowItemView?.rowView.layer?.masksToBounds = flight.rowViewClips
-        flight.rowItemView?.reattachRowView()
         flight.container.removeFromSuperview()
+        self.readingSpace?.untrack(flight.stableId)
+        note("land")
+        self.onLand?()
+        if let hold = flight.hold {
+            flight.hold = nil
+            hold.release()
+        }
+    }
+
+    func sync(glide: Bool = true) {
+        guard let view = self.view, let readingSpace = self.readingSpace else {
+            return
+        }
+        for flight in self.flights {
+            guard let frame = flight.frame(in: view) else {
+                continue
+            }
+            guard frame.size == flight.container.frame.size else {
+                continue
+            }
+            if frame != flight.container.frame {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                flight.container.frame = frame
+                CATransaction.commit()
+            }
+            if glide, let layer = flight.container.layer {
+                readingSpace.follow(layer, id: flight.stableId, flipped: view.isFlipped, key: ChatTextSendFlight.glideKey)
+                readingSpace.hold(layer, id: flight.stableId, origin: flight.origin, start: flight.start, delay: ChatTextSendFlightMotion.verticalDelay, flipped: view.isFlipped, key: ChatTextSendFlight.holdKey)
+                self.counterGradient(flight, readingSpace: readingSpace)
+            }
+        }
+    }
+
+    private func counterGradient(_ flight: Flight, readingSpace: ChatReadingSpace) {
+        guard let bubble = flight.bubble, let gradient = bubble.gradientLayer else {
+            return
+        }
+        readingSpace.follow(gradient, id: flight.stableId, flipped: !bubble.isFlipped, key: ChatTextSendFlight.gradientGlideKey)
+        readingSpace.hold(gradient, id: flight.stableId, origin: flight.origin, start: flight.start, delay: ChatTextSendFlightMotion.verticalDelay, flipped: !bubble.isFlipped, key: ChatTextSendFlight.gradientHoldKey)
+    }
+
+    private func follow(_ flight: Flight, to frame: NSRect) -> Bool {
+        guard let layer = flight.container.layer else {
+            return false
+        }
+        let previous = flight.container.frame
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        flight.container.frame = frame
+        CATransaction.commit()
+        let animation = CASpringAnimation(keyPath: "position")
+        animation.mass = 1.0
+        animation.stiffness = ChatTextSendFlightMotion.verticalStiffness
+        animation.damping = ChatTextSendFlightMotion.verticalDamping
+        animation.fromValue = NSValue(point: NSMakePoint(previous.minX - frame.minX, previous.minY - frame.minY))
+        animation.toValue = NSValue(point: .zero)
+        animation.duration = animation.settlingDuration
+        animation.isAdditive = true
+        self.followId += 1
+        layer.add(animation, forKey: "textFlightFollow\(self.followId)")
+        return true
     }
 
     private var reduceMotion: Bool {
         return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || TelegramUtilsHooks.shared.isLite(.animations)
+    }
+
+    func finishAll() {
+        cancelPending()
+        for flight in self.flights {
+            self.finish(flight)
+        }
     }
 
     private func cancelPending() {
@@ -84,18 +212,7 @@ final class ChatTextSendFlight {
     }
 
     private func canLaunch(_ view: ChatControllerView) -> Bool {
-        guard !self.reduceMotion, view.window != nil, view.tableView.documentOffset.y < 20 else {
-            return false
-        }
-        var hasAd = false
-        view.tableView.enumerateVisibleItems(with: { item in
-            if let item = item as? ChatRowItem, item.isAdRow {
-                hasAd = true
-                return false
-            }
-            return true
-        })
-        return !hasAd
+        return !self.reduceMotion && view.window != nil && view.history.documentOffset.y < 20
     }
 
     func launch(from source: ChatTextSendFlightSource, handOff: @escaping (Bool) -> Void) {
@@ -104,12 +221,21 @@ final class ChatTextSendFlight {
             handOff(false)
             return
         }
-        self.enqueue(view: view, snapshot: source.contents, fieldRect: view.convert(source.fieldRect, from: nil), snapshotRect: view.convert(source.textRect, from: nil), baseline: view.convert(source.baseline, from: nil), fadesInMessageBubble: false, handOff: handOff)
+        self.enqueue(view: view, snapshot: source.contents, fieldRect: view.convert(source.fieldRect, from: nil), snapshotRect: view.convert(source.textRect, from: nil), baseline: view.convert(source.baseline, from: nil), fadesInMessageBubble: false, requiresUnsent: !self.matchesSentMessages, handOff: handOff)
+    }
+
+    func launchChip(_ source: ChatTextSendFlightSource) {
+        self.cancelPending()
+        guard let view = self.view, self.canLaunch(view) else {
+            return
+        }
+        self.enqueue(view: view, snapshot: source.contents, fieldRect: view.convert(source.fieldRect, from: nil), snapshotRect: view.convert(source.textRect, from: nil), baseline: view.convert(source.baseline, from: nil), fadesInMessageBubble: true, requiresUnsent: false, handOff: nil)
     }
 
     func launch(compactSource: Bool = false) {
         self.cancelPending()
         guard let view = self.view, self.canLaunch(view) else {
+            note("launch refused: reduceMotion \(self.reduceMotion) window \(self.view?.window != nil) offset \(self.view?.history.documentOffset.y ?? -1)")
             return
         }
         let textView = view.inputView.textView
@@ -117,8 +243,10 @@ final class ChatTextSendFlight {
         let input = textView.inputView
         let fieldView = view.inputView.textFieldContainer
         guard !fieldView.isHidden, !scrollView.bounds.isEmpty, let layoutManager = input.layoutManager, layoutManager.numberOfGlyphs > 0 else {
+            note("launch refused: field hidden \(fieldView.isHidden) bounds \(scrollView.bounds) glyphs \(input.layoutManager?.numberOfGlyphs ?? -1)")
             return
         }
+        note("launch queued")
 
         let fragment = layoutManager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
         let location = layoutManager.location(forGlyphAt: 0)
@@ -136,6 +264,7 @@ final class ChatTextSendFlight {
         hiddenViews.forEach { $0.isHidden = false }
         input.insertionPointColor = insertionPointColor
         guard let snapshot else {
+            note("launch refused: no snapshot of \(scrollView.bounds)")
             return
         }
         var fieldBounds = fieldView.bounds
@@ -147,13 +276,18 @@ final class ChatTextSendFlight {
                 fieldBounds.size.width = min(fieldBounds.width, sourceWidth)
             }
         }
-        self.enqueue(view: view, snapshot: snapshot, fieldRect: fieldView.convert(fieldBounds, to: view), snapshotRect: scrollView.convert(scrollView.bounds, to: view), baseline: baseline, fadesInMessageBubble: true, handOff: nil)
+        self.enqueue(view: view, snapshot: snapshot, fieldRect: fieldView.convert(fieldBounds, to: view), snapshotRect: scrollView.convert(scrollView.bounds, to: view), baseline: baseline, fadesInMessageBubble: true, requiresUnsent: !self.matchesSentMessages, handOff: nil)
     }
 
-    private func enqueue(view: ChatControllerView, snapshot: Any, fieldRect: NSRect, snapshotRect: NSRect, baseline: NSPoint, fadesInMessageBubble: Bool, handOff: ((Bool) -> Void)?) {
+    private func enqueue(view: ChatControllerView, snapshot: Any, fieldRect: NSRect, snapshotRect: NSRect, baseline: NSPoint, fadesInMessageBubble: Bool, requiresUnsent: Bool = true, handOff: ((Bool) -> Void)?) {
+        if self.readingSpace == nil {
+            for flight in self.flights {
+                self.finish(flight)
+            }
+        }
         var knownStableIds = Set<AnyHashable>()
-        view.tableView.enumerateItems(with: { item in
-            if let item = item as? ChatRowItem, let message = item.message, !message.flags.contains(.Incoming), message.flags.contains(.Unsent) {
+        view.history.enumerateItems(with: { item in
+            if let item = item as? ChatHistoryMessageRow, let message = item.message, !message.flags.contains(.Incoming), !requiresUnsent || message.flags.contains(.Unsent) {
                 knownStableIds.insert(item.stableId)
             }
             return true
@@ -161,7 +295,7 @@ final class ChatTextSendFlight {
 
         self.nextId += 1
         let id = self.nextId
-        self.pending = Source(id: id, snapshot: snapshot, fieldRect: fieldRect, snapshotRect: snapshotRect, baseline: baseline, knownStableIds: knownStableIds, fadesInMessageBubble: fadesInMessageBubble, handOff: handOff)
+        self.pending = Source(id: id, snapshot: snapshot, fieldRect: fieldRect, snapshotRect: snapshotRect, baseline: baseline, knownStableIds: knownStableIds, fadesInMessageBubble: fadesInMessageBubble, requiresUnsent: requiresUnsent, handOff: handOff)
         delay(ChatVoiceSendFlightMotion.handOverTimeout, closure: { [weak self] in
             if let self, self.pending?.id == id {
                 self.cancelPending()
@@ -174,64 +308,106 @@ final class ChatTextSendFlight {
             return
         }
         for flight in self.flights {
-            if let rowItemView = flight.rowItemView, rowItemView.convert(rowItemView.bounds, to: view) == flight.container.frame {
-                continue
+            if let frame = flight.frame(in: view) {
+                if let compact = flight.compact, let item = flight.hold?.compactItem, item !== flight.compactItem,
+                   let list = view.loomHistoryList?.list, let layout = list.compactTextFlightLayout(item) {
+                    compact.updateStamp(layout)
+                    if let theme = list.drawnRoot?.theme { compact.bindReply(item, theme: theme) }
+                    flight.compactItem = item
+                }
+                if frame == flight.container.frame {
+                    continue
+                }
+                if frame.size == flight.container.frame.size {
+                    if self.readingSpace != nil {
+                        CATransaction.begin()
+                        CATransaction.setDisableActions(true)
+                        flight.container.frame = frame
+                        CATransaction.commit()
+                        continue
+                    }
+                    if self.follow(flight, to: frame) {
+                        continue
+                    }
+                }
+                note("finish early: row \(frame.size) container \(flight.container.frame.size)")
             }
             self.finish(flight)
         }
         guard let pending = self.pending else {
             return
         }
-        var target: ChatMessageView?
-        var targetIndex: MessageIndex?
-        view.tableView.enumerateVisibleViews(with: { rowItemView in
-            guard let rowItemView = rowItemView as? ChatMessageView, let item = rowItemView.item as? ChatMessageItem, let message = item.message, !message.flags.contains(.Incoming), message.flags.contains(.Unsent), !pending.knownStableIds.contains(item.stableId) else {
-                return
-            }
-            let index = MessageIndex(message)
-            if let current = targetIndex, current > index {
-                return
-            }
-            target = rowItemView
-            targetIndex = index
-        })
-        guard let target else {
+        guard let loomHistory = view.loomHistoryList else {
             return
         }
-        self.pending = nil
-        for flight in self.flights {
-            self.finish(flight)
+        var candidate: (item: ChatCompactTextItem, index: MessageIndex)?
+        view.history.enumerateVisibleItems(with: { item in
+            if let compact = item as? ChatCompactTextItem, let message = compact.message,
+               !message.flags.contains(.Incoming), !pending.requiresUnsent || message.flags.contains(.Unsent), !pending.knownStableIds.contains(item.stableId) {
+                let index = MessageIndex(message)
+                if candidate.map({ $0.index <= index }) ?? true {
+                    candidate = (compact, index)
+                }
+            }
+            return true
+        })
+        guard let compact = candidate?.item else {
+            note("pending: no target among \(view.history.visibleRows().length) visible rows")
+            return
         }
+        guard !compact.isList, compact.sendFlightCarriesEverything else {
+            self.cancelPending()
+            return
+        }
+        startCompact(source: pending, item: compact, view: view, list: loomHistory.list)
+    }
+
+    private func startCompact(source: Source, item: ChatCompactTextItem, view: ChatControllerView, list: ChatLoomHistoryList) {
+        guard let window = view.window, let root = list.drawnRoot, root.window === window, let key = list.drawnKey(for: item),
+              let rect = list.drawnRowRect(key: key), let layout = list.compactTextFlightLayout(item) else { return }
+        let rowFrame = root.convert(rect, to: view)
+        let bubbleRect = root.convert(layout.backdrop.frame.offsetBy(dx: rect.minX, dy: rect.minY), to: view)
+        let tableRect = view.history.view.convert(view.history.view.bounds, to: view)
+        guard !bubbleRect.isEmpty, tableRect.contains(bubbleRect),
+              let compact = ChatCompactTextFlight(item: item, layout: layout, rowFrame: rowFrame, historyFrame: view.history.rectOf(item: item)),
+              let hold = list.holdCompactTextForFlight(item) else { return }
+        compact.bindReply(item, theme: root.theme)
+        self.pending = nil
         NSAnimationContext.beginGrouping()
         NSAnimationContext.current.duration = 0
         NSAnimationContext.current.timingFunction = nil
         NSAnimationContext.current.allowsImplicitAnimation = false
-        let started = self.start(source: pending, rowItemView: target, view: view)
+        let baseline = root.convert(compact.baseline.offsetBy(dx: rect.minX, dy: rect.minY), to: view)
+        let flight = start(source: source, view: view, stableId: item.stableId, rowFrame: rowFrame, rowView: compact.row,
+                           bubbleView: compact.bubble, bubbleRect: bubbleRect, textBaseline: baseline, textLayer: compact.body,
+                           stampLayer: compact.stamp.layer, hold: hold, compact: compact)
+        flight.compactItem = item
         NSAnimationContext.endGrouping()
-        pending.handOff?(started)
+        source.handOff?(true)
     }
 
-    private func start(source: Source, rowItemView: ChatMessageView, view: ChatControllerView) -> Bool {
-        rowItemView.layoutSubtreeIfNeeded()
-        guard let item = rowItemView.item as? ChatMessageItem, item.isBubbled, item.hasBubble, rowItemView.window === view.window, let text = rowItemView.textContentView, let textBaseline = rowItemView.firstTextBaseline(in: view) else {
-            return false
-        }
-        let rowView = rowItemView.rowView
-        let bubbleView = rowItemView.bubbleView
-        let tableRect = view.tableView.convert(view.tableView.bounds, to: view)
-        let bubbleRect = bubbleView.convert(bubbleView.bounds, to: view)
-        guard !bubbleRect.isEmpty, tableRect.contains(bubbleRect) else {
-            return false
+    private func start(source: Source, view: ChatControllerView, stableId: AnyHashable, rowFrame: NSRect, rowView: NSView,
+                       bubbleView: ChatMessageBubbleBackdrop, bubbleRect: NSRect, textBaseline: NSPoint, textLayer: CALayer?,
+                       stampLayer: CALayer?, hold: ChatLoomHistoryFlightHold?, compact: ChatCompactTextFlight?) -> Flight {
+        let rowViewFrame = rowView.frame
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let container = View(frame: rowFrame)
+        container.isEventLess = true
+        container.backgroundColor = .clear
+        container.layer?.masksToBounds = false
+        container.layer?.opacity = 0
+        view.addSubview(container, positioned: .above, relativeTo: view.inputView)
+        container.addSubview(rowView)
+        rowView.frame = rowViewFrame
+        CATransaction.commit()
+        if container.layer?.superlayer == nil || rowView.layer?.superlayer !== container.layer {
+            CATransaction.flush()
         }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-
-        let container = View(frame: rowItemView.convert(rowItemView.bounds, to: view))
-        container.isEventLess = true
-        container.backgroundColor = .clear
-        container.layer?.masksToBounds = false
-        view.addSubview(container, positioned: .above, relativeTo: view.inputView)
+        container.layer?.opacity = 1
 
         let bubble = container.convert(bubbleRect, from: view)
         let field = container.convert(source.fieldRect, from: view)
@@ -241,15 +417,27 @@ final class ChatTextSendFlight {
         let bubbleBaseline = container.convert(textBaseline, from: view)
         let textOffset = NSMakePoint(inputBaseline.x - offset.x - bubbleBaseline.x, inputBaseline.y - offset.y - bubbleBaseline.y)
 
-        let rowViewFrame = rowView.frame
-        container.addSubview(rowView)
-        rowView.frame = rowViewFrame
         rowView.layer?.removeAllAnimations()
 
-        let flight = Flight(container: container, rowItemView: rowItemView)
-        flight.rowViewClips = rowView.layer?.masksToBounds ?? true
+        let flight = Flight(container: container, bubble: bubbleView, compact: compact, stableId: stableId)
+        flight.hold = hold
         rowView.layer?.masksToBounds = false
         self.flights.append(flight)
+        let glideOffset = self.readingSpace?.offset(for: stableId) ?? 0
+        let glideShift = view.isFlipped ? glideOffset : -glideOffset
+        flight.origin = glideOffset
+        flight.start = CACurrentMediaTime()
+        if let readingSpace = self.readingSpace, let layer = container.layer {
+            readingSpace.track(stableId)
+            readingSpace.follow(layer, id: stableId, flipped: view.isFlipped, key: ChatTextSendFlight.glideKey)
+            readingSpace.hold(layer, id: stableId, origin: glideOffset, start: flight.start, delay: ChatTextSendFlightMotion.verticalDelay, flipped: view.isFlipped, key: ChatTextSendFlight.holdKey)
+            if let gradient = bubbleView.gradientLayer {
+                for key in gradient.animationKeys() ?? [] where key.hasPrefix(ChatReadingSpace.gradientKey) {
+                    gradient.removeAnimation(forKey: key)
+                }
+            }
+            self.counterGradient(flight, readingSpace: readingSpace)
+        }
 
         let fade = CAMediaTimingFunction(name: .easeInEaseOut)
 
@@ -297,12 +485,12 @@ final class ChatTextSendFlight {
             snapshot.contents = source.snapshot
             snapshot.frame = container.convert(source.snapshotRect, from: view).offsetBy(dx: -offset.x, dy: -offset.y)
             layer.addSublayer(snapshot)
-            addHorizontal(snapshot, "position", from: NSValue(point: .zero), to: NSValue(point: NSMakePoint(-textOffset.x, 0)), additive: true, removeOnCompletion: false, key: "textFlightPositionX")
-            addVertical(snapshot, "position", from: NSValue(point: .zero), to: NSValue(point: NSMakePoint(0, -textOffset.y)), additive: true, removeOnCompletion: false, key: "textFlightPositionY")
+            addHorizontal(snapshot, "position.x", from: NSNumber(value: 0), to: NSNumber(value: Double(-textOffset.x)), additive: true, removeOnCompletion: false, key: "textFlightPositionX")
+            addVertical(snapshot, "position.y", from: NSNumber(value: 0), to: NSNumber(value: Double(-textOffset.y)), additive: true, removeOnCompletion: false, key: "textFlightPositionY")
             snapshot.add(flightAnimation(keyPath: "opacity", from: 1.0 as NSNumber, to: 0.0 as NSNumber, duration: 0.1, timingFunction: fade, additive: false, removeOnCompletion: false), forKey: "textFlightAlpha")
 
-            addHorizontal(layer, "position", from: NSValue(point: NSMakePoint(offset.x, 0)), to: NSValue(point: .zero), additive: true, key: "textFlightX")
-            addVertical(layer, "position", from: NSValue(point: NSMakePoint(0, offset.y)), to: NSValue(point: .zero), additive: true, key: "textFlightY", completion: { [weak self, weak flight] in
+            addHorizontal(layer, "position.x", from: NSNumber(value: Double(offset.x)), to: NSNumber(value: 0), additive: true, key: "textFlightX")
+            addVertical(layer, "position.y", from: NSNumber(value: Double(offset.y - glideShift)), to: NSNumber(value: 0), additive: true, key: "textFlightY", completion: { [weak self, weak flight] in
                 if let flight {
                     self?.finish(flight)
                 }
@@ -320,33 +508,31 @@ final class ChatTextSendFlight {
             }
             if let gradient = bubbleView.gradientLayer {
                 flight.layers.append(gradient)
-                addHorizontal(gradient, "position", from: NSValue(point: NSMakePoint(-offset.x, 0)), to: NSValue(point: .zero), additive: true, key: "textFlightGradientX")
-                addVertical(gradient, "position", from: NSValue(point: NSMakePoint(0, offset.y)), to: NSValue(point: .zero), additive: true, key: "textFlightGradientY")
+                let anchor = layer.anchorPoint
+                let shiftX = (startFrame.minX + anchor.x * startFrame.width) - (bubbleFrame.minX + anchor.x * bubbleFrame.width)
+                let shiftY = (startFrame.minY + anchor.y * startFrame.height) - (bubbleFrame.minY + anchor.y * bubbleFrame.height)
+                addHorizontal(gradient, "position.x", from: NSNumber(value: Double(-offset.x - shiftX)), to: NSNumber(value: 0), additive: true, key: "textFlightGradientX")
+                addVertical(gradient, "position.y", from: NSNumber(value: Double(offset.y - glideShift + shiftY)), to: NSNumber(value: 0), additive: true, key: "textFlightGradientY")
             }
             if source.fadesInMessageBubble {
                 layer.add(flightAnimation(keyPath: "opacity", from: 0.0 as NSNumber, to: 1.0 as NSNumber, duration: 0.1, timingFunction: fade, additive: false), forKey: "textFlightAlpha")
             }
         }
 
-        if let layer = text.layer {
+        if let layer = textLayer {
             flight.layers.append(layer)
-            addHorizontal(layer, "position", from: NSValue(point: NSMakePoint(textOffset.x, 0)), to: NSValue(point: .zero), additive: true, key: "textFlightPositionX")
-            addVertical(layer, "position", from: NSValue(point: NSMakePoint(0, textOffset.y)), to: NSValue(point: .zero), additive: true, key: "textFlightPositionY")
+            addHorizontal(layer, "position.x", from: NSNumber(value: Double(textOffset.x)), to: NSNumber(value: 0), additive: true, key: "textFlightPositionX")
+            addVertical(layer, "position.y", from: NSNumber(value: Double(textOffset.y)), to: NSNumber(value: 0), additive: true, key: "textFlightPositionY")
             layer.add(flightAnimation(keyPath: "opacity", from: 0.0 as NSNumber, to: 1.0 as NSNumber, duration: 0.08, timingFunction: fade, additive: false), forKey: "textFlightAlpha")
         }
 
-        if let layer = rowItemView.rightView.flightLayer {
+        if let layer = stampLayer {
             flight.layers.append(layer)
-            addHorizontal(layer, "position", from: NSValue(point: NSMakePoint(field.width - bubble.width, 0)), to: NSValue(point: .zero), additive: true, key: "textFlightPosition")
+            addHorizontal(layer, "position.x", from: NSNumber(value: Double(field.width - bubble.width)), to: NSNumber(value: 0), additive: true, key: "textFlightPosition")
             layer.add(flightAnimation(keyPath: "opacity", from: 0.0 as NSNumber, to: 1.0 as NSNumber, duration: 0.25, timingFunction: fade, additive: false), forKey: "textFlightAlpha")
         }
 
-        if let layer = rowItemView.webpageContent?.layer {
-            flight.layers.append(layer)
-            addVertical(layer, "position", from: NSValue(point: NSMakePoint(0, bubble.height - field.height)), to: NSValue(point: .zero), additive: true, key: "textFlightPosition")
-        }
-
         CATransaction.commit()
-        return true
+        return flight
     }
 }

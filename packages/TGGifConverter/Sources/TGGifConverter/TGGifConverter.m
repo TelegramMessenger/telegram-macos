@@ -1,297 +1,188 @@
 #import "TGGifConverter.h"
-
-#import <ImageIO/ImageIO.h>
 #import <AVFoundation/AVFoundation.h>
+#import <math.h>
 
-static const int32_t FPS = 600;
+@implementation TGGifConverterFrame {
+    CGImageRef _image;
+}
+
+- (instancetype)initWithImage:(CGImageRef)image duration:(NSTimeInterval)duration {
+    self = [super init];
+    if (self != nil) {
+        _image = CGImageRetain(image);
+        _duration = duration;
+    }
+    return self;
+}
+
+- (CGImageRef)image {
+    return _image;
+}
+
+- (void)dealloc {
+    CGImageRelease(_image);
+}
+
+@end
 
 @implementation TGGifConverter
 
-+(void)convertGifToMp4:(NSData *)data exportPath:(NSString *)exportPath completionHandler:(void (^)(NSString *path))completionHandler errorHandler:(dispatch_block_t)errorHandler cancelHandler:(BOOL (^)())cancelHandler {
-    
-    
-    [NSFileManager.defaultManager removeItemAtPath:exportPath error:nil];
-    
-    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
-    unsigned char *bytes = (unsigned char *)data.bytes;
-    NSError* error = nil;
-    
-    if (!(CGImageSourceGetStatus(source) == kCGImageStatusComplete)) {
-        CFRelease(source);
-        if(errorHandler != nil) {
-            errorHandler();
-        }
++ (void)convertFramesWithCount:(NSUInteger)frameCount size:(CGSize)size exportPath:(NSString *)exportPath frameProvider:(TGGifConverterFrame * _Nullable (^)(NSUInteger))frameProvider completionHandler:(void (^)(NSString *))completionHandler errorHandler:(dispatch_block_t)errorHandler cancelHandler:(BOOL (^)(void))cancelHandler {
+    if (NSThread.isMainThread || frameCount == 0 || frameCount > 4096 || !isfinite(size.width) || !isfinite(size.height) || size.width < 1 || size.height < 1 || size.width > 8192 || size.height > 8192 || floor(size.width) != size.width || floor(size.height) != size.height || size.width * size.height > 16777216) {
+        errorHandler();
         return;
     }
-    
-    size_t sourceWidth = bytes[6] + (bytes[7]<<8), sourceHeight = bytes[8] + (bytes[9]<<8);
-    //size_t sourceFrameCount = CGImageSourceGetCount(source);
-    __block size_t currentFrameNumber = 0;
-    __block Float64 totalFrameDelay = 0.f;
-    
-    if (sourceWidth <= 0 || sourceHeight <= 0) {
-        if(errorHandler != nil) {
-            errorHandler();
-        }
+    if (cancelHandler()) {
         return;
     }
-    
-    NSURL *outFilePath = [NSURL fileURLWithPath:exportPath];
-    
-    AVAssetWriter* videoWriter = [[AVAssetWriter alloc] initWithURL: outFilePath
-                                                           fileType: AVFileTypeMPEG4
-                                                              error: &error];
-    
-    videoWriter.shouldOptimizeForNetworkUse = YES;
-    
-    if (error) {
-        CFRelease(source);
-        if(errorHandler != nil) {
-            errorHandler();
-        }
-        return;
-    }
-    
-    
-    size_t totalFrameCount = CGImageSourceGetCount(source);
-    
-    if (totalFrameCount <= 0) {
-        CFRelease(source);
-        if(errorHandler != nil) {
-            errorHandler();
-        }
-        return;
-    }
-    
-    NSDictionary *videoSettings = @{AVVideoCodecKey : AVVideoCodecH264,
-                                    AVVideoWidthKey : @(sourceWidth),
-                                    AVVideoHeightKey : @(sourceHeight),
-                                    AVVideoCompressionPropertiesKey:@
-                                        {
-                                        AVVideoAverageBitRateKey: @512000,
-                                        AVVideoProfileLevelKey: AVVideoProfileLevelH264High40,
-                                        }
-                                    };
-    
-    AVAssetWriterInput* videoWriterInput = [AVAssetWriterInput assetWriterInputWithMediaType: AVMediaTypeVideo
-                                                                              outputSettings: videoSettings];
-    videoWriterInput.expectsMediaDataInRealTime = YES;
-    
-    if (![videoWriter canAddInput: videoWriterInput]) {
-        
-    }
-    [videoWriter addInput: videoWriterInput];
-    
-    NSDictionary* attributes = @{
-                                 (NSString*)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32ARGB),
-                                 (NSString*)kCVPixelBufferWidthKey : @(sourceWidth),
-                                 (NSString*)kCVPixelBufferHeightKey : @(sourceHeight),
-                                 (NSString*)kCVPixelBufferCGImageCompatibilityKey : @YES,
-                                 (NSString*)kCVPixelBufferCGBitmapContextCompatibilityKey : @YES
-                                 };
-    
-    AVAssetWriterInputPixelBufferAdaptor* adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput: videoWriterInput sourcePixelBufferAttributes: attributes];
-    
-    [videoWriter startWriting];
-    [videoWriter startSessionAtSourceTime: CMTimeMakeWithSeconds(totalFrameDelay, FPS)];
-    
-    BOOL addedLastFrame = NO;
-    BOOL needAddSecondaryLastFrame = NO;
-    
-    while (!cancelHandler()) {
-        if(videoWriterInput.isReadyForMoreMediaData) {
-            NSDictionary* options = @{(NSString*)kCGImageSourceTypeIdentifierHint : (id)kUTTypeGIF};
-            CGImageRef imgRef = CGImageSourceCreateImageAtIndex(source, currentFrameNumber, (__bridge CFDictionaryRef)options);
-            
-            if (imgRef) {
-                CFDictionaryRef properties = CGImageSourceCopyPropertiesAtIndex(source, currentFrameNumber, NULL);
-                CFDictionaryRef gifProperties = CFDictionaryGetValue(properties, kCGImagePropertyGIFDictionary);
-                
-                if( gifProperties ) {
-                    CVPixelBufferRef pxBuffer = [self newBufferFrom: imgRef
-                                                withPixelBufferPool: adaptor.pixelBufferPool
-                                                      andAttributes: adaptor.sourcePixelBufferAttributes];
-                    if( pxBuffer) {
-                        
-                        float delayTime = [self frameDurationAtIndex:currentFrameNumber source:source];
-                       
-                        CMTime time = CMTimeMakeWithSeconds(totalFrameDelay, FPS);
-                        
 
-                       if( ![adaptor appendPixelBuffer: pxBuffer withPresentationTime: time] ) {
-                            CFRelease(properties);
-                            CGImageRelease(imgRef);
-                            CVBufferRelease(pxBuffer);
-                            break;
-                        }
-                        
-                        
-                        
-                        if(currentFrameNumber == totalFrameCount-1 && delayTime > 0.33) {
-                            needAddSecondaryLastFrame = YES;
-                        }
-                        
-                       
-                        
-                        totalFrameDelay += delayTime;
-                                               
-                        
-                        CVBufferRelease(pxBuffer);
-                    }
-                }
-                
-                if( properties ) CFRelease(properties);
-                CGImageRelease(imgRef);
-                
-                currentFrameNumber++;
-                
-                if(needAddSecondaryLastFrame && !addedLastFrame && currentFrameNumber == totalFrameCount) {
-                    currentFrameNumber--;
-                    addedLastFrame = YES;
-                }
-                
-                
-            }
-            else {
-                [videoWriterInput markAsFinished];
-                
-                void (^videoSaveFinished)(void) = ^{
-                    if(completionHandler != nil) {
-                        completionHandler([outFilePath path]);
-                    }
-                };
-                
-                [videoWriter finishWritingWithCompletionHandler:videoSaveFinished];
-                break;
-            }
-        }
-        else {
-            [NSThread sleepForTimeInterval:0.1];
+    [NSFileManager.defaultManager removeItemAtPath:exportPath error:nil];
+    NSURL *url = [NSURL fileURLWithPath:exportPath];
+    NSError *error = nil;
+    AVAssetWriter *writer = [[AVAssetWriter alloc] initWithURL:url fileType:AVFileTypeMPEG4 error:&error];
+    if (writer == nil || error != nil) {
+        errorHandler();
+        return;
+    }
+    writer.shouldOptimizeForNetworkUse = YES;
+    NSDictionary *settings = @{
+        AVVideoCodecKey: AVVideoCodecH264,
+        AVVideoWidthKey: @(size.width),
+        AVVideoHeightKey: @(size.height),
+        AVVideoCompressionPropertiesKey: @{
+            AVVideoAverageBitRateKey: @512000,
+            AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+            AVVideoAllowFrameReorderingKey: @NO
         }
     };
-    
-    CFRelease(source);
-
-};
-
-+ (float)frameDurationAtIndex:(NSUInteger)index source:(CGImageSourceRef)source
-{
-    float frameDuration = 0.1f;
-    CFDictionaryRef cfFrameProperties = CGImageSourceCopyPropertiesAtIndex(source,index,nil);
-    NSDictionary *frameProperties = (__bridge NSDictionary*)cfFrameProperties;
-    NSDictionary *gifProperties = frameProperties[(NSString*)kCGImagePropertyGIFDictionary];
-    
-    NSNumber *delayTimeUnclampedProp = gifProperties[(NSString*)kCGImagePropertyGIFUnclampedDelayTime];
-    if(delayTimeUnclampedProp) {
-        frameDuration = [delayTimeUnclampedProp floatValue];
-    } else {
-        
-        NSNumber *delayTimeProp = gifProperties[(NSString*)kCGImagePropertyGIFDelayTime];
-        if(delayTimeProp) {
-            frameDuration = [delayTimeProp floatValue];
+    AVAssetWriterInput *input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:settings];
+    input.expectsMediaDataInRealTime = NO;
+    if (![writer canAddInput:input]) {
+        [NSFileManager.defaultManager removeItemAtPath:exportPath error:nil];
+        errorHandler();
+        return;
+    }
+    [writer addInput:input];
+    NSDictionary *attributes = @{
+        (NSString *)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+        (NSString *)kCVPixelBufferWidthKey: @(size.width),
+        (NSString *)kCVPixelBufferHeightKey: @(size.height),
+        (NSString *)kCVPixelBufferCGImageCompatibilityKey: @YES,
+        (NSString *)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES
+    };
+    AVAssetWriterInputPixelBufferAdaptor *adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input sourcePixelBufferAttributes:attributes];
+    if (![writer startWriting]) {
+        [NSFileManager.defaultManager removeItemAtPath:exportPath error:nil];
+        errorHandler();
+        return;
+    }
+    [writer startSessionAtSourceTime:kCMTimeZero];
+    if (adaptor.pixelBufferPool == NULL) {
+        [writer cancelWriting];
+        [NSFileManager.defaultManager removeItemAtPath:exportPath error:nil];
+        errorHandler();
+        return;
+    }
+    NSTimeInterval totalDuration = 0;
+    BOOL failed = NO;
+    NSUInteger bufferLimit = MAX(2, MIN(8, 134217728 / ((NSUInteger)size.width * (NSUInteger)size.height * 4)));
+    NSDictionary *allocationLimits = @{(NSString *)kCVPixelBufferPoolAllocationThresholdKey: @(bufferLimit)};
+    for (NSUInteger index = 0; index < frameCount && !cancelHandler(); index++) {
+        @autoreleasepool {
+            NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 15;
+            while (!input.readyForMoreMediaData && writer.status == AVAssetWriterStatusWriting && !cancelHandler() && NSProcessInfo.processInfo.systemUptime < deadline) {
+                [NSThread sleepForTimeInterval:0.002];
+            }
+            if (cancelHandler()) {
+                break;
+            }
+            if (!input.readyForMoreMediaData || writer.status != AVAssetWriterStatusWriting) {
+                failed = YES;
+                break;
+            }
+            TGGifConverterFrame *frame = frameProvider(index);
+            NSTimeInterval duration = frame.duration;
+            if (frame == nil || frame.image == nil || CGImageGetWidth(frame.image) != (size_t)size.width || CGImageGetHeight(frame.image) != (size_t)size.height || !isfinite(duration) || duration < 0 || duration > 655.35) {
+                failed = YES;
+                break;
+            }
+            if (duration < 0.011) {
+                duration = 0.1;
+            }
+            if (totalDuration + duration > 3600) {
+                failed = YES;
+                break;
+            }
+            deadline = NSProcessInfo.processInfo.systemUptime + 15;
+            CVPixelBufferRef buffer = NULL;
+            CVReturn status = kCVReturnError;
+            while (!cancelHandler() && writer.status == AVAssetWriterStatusWriting && NSProcessInfo.processInfo.systemUptime < deadline) {
+                status = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, adaptor.pixelBufferPool, (__bridge CFDictionaryRef)allocationLimits, &buffer);
+                if (status != kCVReturnWouldExceedAllocationThreshold) {
+                    break;
+                }
+                [NSThread sleepForTimeInterval:0.002];
+            }
+            if (cancelHandler()) {
+                if (buffer != NULL) {
+                    CVPixelBufferRelease(buffer);
+                }
+                break;
+            }
+            if (status != kCVReturnSuccess || buffer == NULL || ![self drawFrame:frame.image intoBuffer:buffer]) {
+                if (buffer != NULL) {
+                    CVPixelBufferRelease(buffer);
+                }
+                failed = YES;
+                break;
+            }
+            BOOL appended = [adaptor appendPixelBuffer:buffer withPresentationTime:CMTimeMakeWithSeconds(totalDuration, 600)];
+            CVPixelBufferRelease(buffer);
+            if (!appended) {
+                failed = YES;
+                break;
+            }
+            totalDuration += duration;
         }
     }
-    
-    
-    if (frameDuration < 0.011f)
-        frameDuration = 0.100f;
-    
-    CFRelease(cfFrameProperties);
-    return frameDuration;
+    if (!failed && !cancelHandler()) {
+        [writer endSessionAtSourceTime:CMTimeMakeWithSeconds(totalDuration, 600)];
+        [input markAsFinished];
+        dispatch_semaphore_t finished = dispatch_semaphore_create(0);
+        [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(finished); }];
+        NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 15;
+        while (dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC)) != 0 && !cancelHandler() && NSProcessInfo.processInfo.systemUptime < deadline) {
+        }
+        failed = writer.status != AVAssetWriterStatusCompleted;
+    }
+    if (failed || cancelHandler()) {
+        [writer cancelWriting];
+        [NSFileManager.defaultManager removeItemAtPath:exportPath error:nil];
+        if (!cancelHandler()) {
+            errorHandler();
+        }
+        return;
+    }
+    completionHandler(exportPath);
 }
 
-+ (CVPixelBufferRef) newBufferFrom: (CGImageRef) frame
-               withPixelBufferPool: (CVPixelBufferPoolRef) pixelBufferPool
-                     andAttributes: (NSDictionary*) attributes {
-    NSParameterAssert(frame);
-    
-    size_t width = CGImageGetWidth(frame);
-    size_t height = CGImageGetHeight(frame);
-    size_t bpc = 8;
-    CGColorSpaceRef colorSpace =  CGColorSpaceCreateDeviceRGB();
-    
-    CVPixelBufferRef pxBuffer = NULL;
-    CVReturn status = kCVReturnSuccess;
-    
-    if( pixelBufferPool )
-        status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pixelBufferPool, &pxBuffer);
-    else {
-        status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32ARGB, (__bridge CFDictionaryRef)attributes, &pxBuffer);
++ (BOOL)drawFrame:(CGImageRef)image intoBuffer:(CVPixelBufferRef)buffer {
+    if (CVPixelBufferLockBaseAddress(buffer, 0) != kCVReturnSuccess) {
+        return NO;
     }
-    
-    NSAssert(status == kCVReturnSuccess, @"Could not create a pixel buffer");
-    
-    CVPixelBufferLockBaseAddress(pxBuffer, 0);
-    void *pxData = CVPixelBufferGetBaseAddress(pxBuffer);
-    
-    size_t bytesPerRow = CVPixelBufferGetBytesPerRow(pxBuffer);
-    
-    
-    CGContextRef context = CGBitmapContextCreate(pxData,
-                                                 width,
-                                                 height,
-                                                 bpc,
-                                                 bytesPerRow,
-                                                 colorSpace,
-                                                 kCGImageAlphaNoneSkipFirst);
-    NSAssert(context, @"Could not create a context");
-    
-    CGContextDrawImage(context, CGRectMake(0, 0, width, height), frame);
-    
-    CVPixelBufferUnlockBaseAddress(pxBuffer, 0);
-    
-    CGContextRelease(context);
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef context = CGBitmapContextCreate(CVPixelBufferGetBaseAddress(buffer), CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer), 8, CVPixelBufferGetBytesPerRow(buffer), colorSpace, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     CGColorSpaceRelease(colorSpace);
-    
-    return pxBuffer;
-}
-
-+(NSSize)gifDimensionSize:(NSString *)path {
-    
-    NSSize size = NSMakeSize(0, 0);
-    
-    NSInputStream *stream = [[NSInputStream alloc] initWithURL:[NSURL fileURLWithPath:path]];
-    
-    [stream open];
-    
-    uint8_t *buffer = (uint8_t *)malloc(3);
-    NSUInteger length = [stream read:buffer maxLength:3]; // header
-    
-    NSData *headerData = [NSData dataWithBytesNoCopy:buffer length:length freeWhenDone:YES];
-    
-    
-    NSString *g = [[NSString alloc] initWithData:headerData encoding:NSUTF8StringEncoding];
-    
-    if([g isEqualToString:@"GIF"]) {
-        [stream read:buffer maxLength:3]; // skip gif version
-        
-        
-        
-        unsigned short width = 0;
-        unsigned short height = 0;
-        
-        uint8_t wb[2];
-        length = [stream read:wb maxLength:2];
-        if(length > 0) {
-            memcpy(&width, wb, 2);
-        }
-        
-        uint8_t hb[2];
-        length = [stream read:hb maxLength:2];
-        if(length > 0) {
-            memcpy(&height, hb, 2);
-        }
-        
-        
-        size = NSMakeSize(width, height);
-
+    if (context == NULL) {
+        CVPixelBufferUnlockBaseAddress(buffer, 0);
+        return NO;
     }
-    
-    [stream close];
-    
-    
-    
-    return size;
+    CGRect bounds = CGRectMake(0, 0, CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer));
+    CGContextClearRect(context, bounds);
+    CGContextDrawImage(context, bounds, image);
+    CGContextRelease(context);
+    CVPixelBufferUnlockBaseAddress(buffer, 0);
+    return YES;
 }
 
 @end

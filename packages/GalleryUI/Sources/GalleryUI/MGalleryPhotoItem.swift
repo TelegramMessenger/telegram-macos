@@ -10,7 +10,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import TelegramMedia
@@ -40,6 +39,8 @@ public class MGalleryPhotoItem: MGalleryItem {
     private let livePhotoStatusDisposable = MetaDisposable()
     private let livePhotoRotateDisposable = MetaDisposable()
     private let livePhotoFetching = MetaDisposable()
+    private let livePhotoRetention = GalleryPlaybackRetention()
+    private var livePhotoPlayerUsed: Bool = false
     public override init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: NSSize) {
         switch entry {
         case .message(let entry):
@@ -95,26 +96,13 @@ public class MGalleryPhotoItem: MGalleryItem {
         super.init(context, entry, pagerSize)
 
         if let video = livePhotoVideo {
-            let fileReference = entry.fileReference(video)
-            let player = MediaPlayer(postbox: context.account.postbox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(video.resource), streamable: video.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: false)
-            player.actionAtEnd = .stop
+            let player = makeLivePhotoPlayer(video)
             self.livePhotoPlayer = player
 
             livePhotoViewDisposable.set(view.get().start(next: { [weak self] view in
                 if let playerView = view.subviews.compactMap({ $0 as? MediaPlayerView }).first {
                     self?.livePhotoPlayerView = playerView
-                    player.attachPlayerView(playerView)
-                }
-            }))
-
-            livePhotoStatusDisposable.set((player.status |> deliverOnMainQueue).start(next: { [weak self] status in
-                switch status.status {
-                case .playing:
-                    self?.setLivePhotoVideoVisible(true, animated: true)
-                case .paused:
-                    self?.setLivePhotoVideoVisible(false, animated: true)
-                case .buffering:
-                    break
+                    self?.livePhotoPlayer?.attachPlayerView(playerView)
                 }
             }))
 
@@ -125,6 +113,58 @@ public class MGalleryPhotoItem: MGalleryItem {
                 }
             }))
         }
+    }
+
+    private func makeLivePhotoPlayer(_ video: TelegramMediaFile) -> MediaPlayer {
+        let fileReference = entry.fileReference(video)
+        let player = MediaPlayer(postbox: context.account.postbox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(video.resource), streamable: video.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: false, appliesContentFilter: false)
+        player.actionAtEnd = .stop
+        livePhotoStatusDisposable.set((player.status |> deliverOnMainQueue).start(next: { [weak self] status in
+            switch status.status {
+            case .playing:
+                self?.setLivePhotoVideoVisible(true, animated: true)
+            case .paused:
+                self?.setLivePhotoVideoVisible(false, animated: true)
+            case .buffering:
+                break
+            }
+        }))
+        return player
+    }
+
+    private static func makeLivePhotoPlayerView(frame: NSRect) -> MediaPlayerView {
+        let playerView = MediaPlayerView(backgroundThread: true)
+        playerView.setVideoLayerGravity(.resizeAspectFill)
+        playerView.autoresizingMask = [.width, .height]
+        playerView.frame = frame
+        playerView.layer?.opacity = 0
+        playerView.layer?.zPosition = 1
+        return playerView
+    }
+
+    private func releaseLivePhotoPlayerIfDistant() {
+        guard let video = livePhotoVideo else {
+            return
+        }
+        livePhotoRetention.requestRelease(isLoaded: livePhotoPlayerUsed, isPictureInPicture: false, isFullscreen: false, position: {
+            return (0, 0)
+        }, release: {
+            let previous = self.livePhotoPlayer
+            let player = makeLivePhotoPlayer(video)
+            self.livePhotoPlayer = player
+            self.livePhotoPlayerUsed = false
+            self.isLivePlaybackActive = false
+            self.isLiveAutoplaying = false
+            self.updateLivePlaying()
+            previous?.pause()
+            if let current = self.livePhotoPlayerView, let superview = current.superview {
+                let playerView = MGalleryPhotoItem.makeLivePhotoPlayerView(frame: current.frame)
+                superview.replaceSubview(current, with: playerView)
+                self.livePhotoPlayerView = playerView
+                player.attachPlayerView(playerView)
+            }
+            _ = self.livePhotoRetention.restore()
+        })
     }
 
     public var isLivePhoto: Bool {
@@ -169,6 +209,7 @@ public class MGalleryPhotoItem: MGalleryItem {
             }
             isLivePlaybackActive = true
             isLiveAutoplaying = false
+            livePhotoPlayerUsed = true
             updateLivePlaying()
             player.actionAtEnd = .loop(nil)
             player.playOnceWithSound(playAndRecord: false)
@@ -178,7 +219,7 @@ public class MGalleryPhotoItem: MGalleryItem {
     }
 
     private func stopLivePhoto(animated: Bool) {
-        guard let player = livePhotoPlayer, didAutoplayLivePhoto || isLivePlaybackActive else {
+        guard let player = livePhotoPlayer, livePhotoPlayerUsed || isLivePlaybackActive else {
             return
         }
         isLivePlaybackActive = false
@@ -207,22 +248,18 @@ public class MGalleryPhotoItem: MGalleryItem {
     public override func singleView() -> NSView {
         let view = super.singleView()
         if livePhotoVideo != nil {
-            let playerView = MediaPlayerView(backgroundThread: true)
-            playerView.setVideoLayerGravity(.resizeAspectFill)
-            playerView.autoresizingMask = [.width, .height]
-            playerView.frame = view.bounds
-            playerView.layer?.opacity = 0
-            playerView.layer?.zPosition = 1
-            view.addSubview(playerView)
+            view.addSubview(MGalleryPhotoItem.makeLivePhotoPlayerView(frame: view.bounds))
         }
         return view
     }
 
     public override func appear(for view: NSView?) {
         super.appear(for: view)
+        livePhotoRetention.appeared()
         if let player = livePhotoPlayer, !didAutoplayLivePhoto, !isRotated {
             didAutoplayLivePhoto = true
             isLiveAutoplaying = true
+            livePhotoPlayerUsed = true
             updateLivePlaying()
             player.actionAtEnd = .action({ [weak self] in
                 Queue.mainQueue().async {
@@ -236,6 +273,9 @@ public class MGalleryPhotoItem: MGalleryItem {
     public override func disappear(for view: NSView?) {
         super.disappear(for: view)
         stopLivePhoto(animated: false)
+        if livePhotoRetention.disappeared() {
+            releaseLivePhotoPlayerIfDistant()
+        }
     }
     
     
@@ -271,7 +311,9 @@ public class MGalleryPhotoItem: MGalleryItem {
     private var hasRequested: Bool = false
     
     public override func request(immediately: Bool) {
+        if let file = entry.file, lockdownFileRule(file, scope: .extended) != .allow { return }
         super.request(immediately: immediately)
+        livePhotoRetention.cancelPendingRelease()
         
         if !hasRequested {
             let context = self.context
@@ -356,7 +398,7 @@ public class MGalleryPhotoItem: MGalleryItem {
             
             path.set(context.account.postbox.mediaBox.resourceData(representation.resource) |> mapToSignal { resource -> Signal<String, NoError> in
                 if resource.complete {
-                    return .single(link(path:resource.path, ext:kMediaImageExt)!)
+                    return .single(link(path:resource.storagePath, ext:kMediaImageExt)!)
                 }
                 return .never()
             })
@@ -397,6 +439,7 @@ public class MGalleryPhotoItem: MGalleryItem {
     }
 
     public override func releaseResources() {
+        releaseLivePhotoPlayerIfDistant()
         stopLivePhoto(animated: false)
         guard hasRequested else {
             return

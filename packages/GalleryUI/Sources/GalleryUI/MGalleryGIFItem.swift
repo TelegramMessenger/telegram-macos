@@ -10,7 +10,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import AvatarUI
@@ -23,7 +22,7 @@ import FoundationUtils
 import ObjcUtils
 
 final class MGalleryGIFContainerView: View {
-    let player = MediaPlayerView(backgroundThread: true)
+    private(set) var player = MediaPlayerView(backgroundThread: true)
 
     var rotation: ImageOrientation? {
         didSet {
@@ -40,8 +39,19 @@ final class MGalleryGIFContainerView: View {
         addSubview(player)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func replacePlayerView() -> MediaPlayerView {
+        let previous = self.player
+        let player = MediaPlayerView(backgroundThread: true)
+        player.layerContentsRedrawPolicy = .duringViewResize
+        self.player = player
+        addSubview(player, positioned: .above, relativeTo: previous)
+        previous.removeFromSuperview()
+        needsLayout = true
+        return player
     }
 
     override func layout() {
@@ -57,26 +67,21 @@ public class MGalleryGIFItem: MGalleryItem {
 
     private var mediaPlayer: MediaPlayer!
     private let rotateDisposable = MetaDisposable()
+    private let playbackRetention = GalleryPlaybackRetention()
+    private var hasPlayed: Bool = false
+    private weak var containerView: MGalleryGIFContainerView?
     
     public override init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: NSSize) {
         super.init(context, entry, pagerSize)
         
         let view = self.view
         
-        let fileReference = entry.fileReference(media)
-        let id = self.entry.peer?.id ?? self.entry.message?.id.peerId
-        let userLocation: MediaResourceUserLocation
-        if let id = id {
-            userLocation = .peer(id)
-        } else {
-            userLocation = .other
-        }
-        self.mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: userLocation, userContentType: .video, reference: fileReference.resourceReference(media.resource), streamable: media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: false)
-        mediaPlayer.actionAtEnd = .loop(nil)
+        self.mediaPlayer = makeMediaPlayer()
 
         
         disposable.set(view.get().start(next: { [weak self] view in
             if let view = (view as? MGalleryGIFContainerView) {
+                self?.containerView = view
                 self?.mediaPlayer.attachPlayerView(view.player)
             }
         }))
@@ -96,15 +101,56 @@ public class MGalleryGIFItem: MGalleryItem {
         
     }
     
+    private func makeMediaPlayer() -> MediaPlayer {
+        let fileReference = entry.fileReference(media)
+        let id = self.entry.peer?.id ?? self.entry.message?.id.peerId
+        let userLocation: MediaResourceUserLocation
+        if let id = id {
+            userLocation = .peer(id)
+        } else {
+            userLocation = .other
+        }
+        let mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: userLocation, userContentType: .video, reference: fileReference.resourceReference(media.resource), streamable: media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: false, appliesContentFilter: false)
+        mediaPlayer.actionAtEnd = .loop(nil)
+        return mediaPlayer
+    }
+
+    private func releasePlayerIfDistant() {
+        playbackRetention.requestRelease(isLoaded: hasPlayed, isPictureInPicture: false, isFullscreen: false, position: {
+            var position: (timestamp: Double, duration: Double) = (0, 0)
+            _ = (mediaPlayer.status |> take(1)).start(next: { status in
+                position = (status.timestamp, status.duration)
+            })
+            return position
+        }, release: {
+            let previous = self.mediaPlayer
+            self.mediaPlayer = makeMediaPlayer()
+            self.hasPlayed = false
+            previous?.pause()
+            if let containerView = self.containerView {
+                self.mediaPlayer.attachPlayerView(containerView.replacePlayerView())
+            }
+        })
+    }
+
     public override func appear(for view: NSView?) {
         super.appear(for: view)
-        self.mediaPlayer.play()
+        playbackRetention.appeared()
+        hasPlayed = true
+        if let timestamp = playbackRetention.restore(), timestamp > 0 {
+            self.mediaPlayer.seek(timestamp: timestamp, play: true)
+        } else {
+            self.mediaPlayer.play()
+        }
     }
     
     public override func disappear(for view: NSView?) {
         super.disappear(for: view)
         
         self.mediaPlayer.pause()
+        if playbackRetention.disappeared() {
+            releasePlayerIfDistant()
+        }
     }
     
     public override var status:Signal<MediaResourceStatus, NoError> {
@@ -179,6 +225,7 @@ public class MGalleryGIFItem: MGalleryItem {
     private var hasRequested: Bool = false
     
     public override func releaseResources() {
+        releasePlayerIfDistant()
         guard hasRequested else {
             return
         }
@@ -187,7 +234,9 @@ public class MGalleryGIFItem: MGalleryItem {
     }
     
     public override func request(immediately: Bool) {
+        if let file = entry.file, lockdownFileRule(file, scope: .extended) != .allow { return }
         super.request(immediately: immediately)
+        playbackRetention.cancelPendingRelease()
         guard !hasRequested else {
             return
         }
@@ -203,7 +252,7 @@ public class MGalleryGIFItem: MGalleryItem {
     
         path.set(context.account.postbox.mediaBox.resourceData(media.resource) |> mapToSignal { (resource) -> Signal<String, NoError> in
             if resource.complete {
-                return .single(link(path:resource.path, ext:kMediaGifExt)!)
+                return .single(link(path:resource.storagePath, ext:kMediaGifExt)!)
             }
             return .never()
         })
@@ -224,3 +273,23 @@ public class MGalleryGIFItem: MGalleryItem {
 
     
 }
+
+#if DEBUG
+extension MGalleryGIFItem {
+    var labIsReleased: Bool {
+        return playbackRetention.isReleased
+    }
+
+    var labResumeTimestamp: Double? {
+        return playbackRetention.resumeTimestamp
+    }
+
+    var labHasPlayed: Bool {
+        return hasPlayed
+    }
+
+    var labPlayer: MediaPlayer {
+        return mediaPlayer
+    }
+}
+#endif

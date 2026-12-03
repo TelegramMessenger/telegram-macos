@@ -5,6 +5,9 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramMedia
 import TelegramMediaUtils
+import InputDataUI
+import LoomCore
+import LoomUI
 import PerfLab
 
 public enum GifPanelLab {
@@ -38,10 +41,11 @@ private final class GifPanelLabSession<Context: AccountContextProtocol> {
     private let report: PerfLabReport
     private let processMonitor = PerfLabProcessMonitor()
     private var pending: [(scenario: String, run: Int)] = []
+    private let chat = GifPanelChat()
     private var window: Window?
-    private var controller: GifKeyboardController<Context>?
+    private var controller: LoomScreenController?
     private var measurement: PerfLabScrollMeasurement?
-    private var wheelSign: Double = -1
+    private let wheelSign: Double = -1
 
     init(context: Context, configuration: PerfLabConfiguration, completion: @escaping () -> Void) {
         self.context = context
@@ -80,8 +84,11 @@ private final class GifPanelLabSession<Context: AccountContextProtocol> {
         }
     }
 
-    private var tableView: TableView? {
-        return self.controller?.genericView.tableView
+    private var scroll: (view: LoomView, element: Element)? {
+        guard let loomView = self.controller?.loomView, let scroll = loomView.firstScroll() else {
+            return nil
+        }
+        return (loomView, scroll)
     }
 
     private func openPanel(completion: @escaping () -> Void) {
@@ -89,7 +96,10 @@ private final class GifPanelLabSession<Context: AccountContextProtocol> {
         let window = Window(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "GIF Panel Lab"
         window.isReleasedWhenClosed = false
-        let controller = GifKeyboardController(self.context)
+        guard let controller = GifKeyboardController(self.context, mode: .common, chat: self.chat, bottomInset: 0) else {
+            completion()
+            return
+        }
         controller._frameRect = NSMakeRect(0, 0, frame.width, frame.height)
         controller.loadViewIfNeeded(NSMakeRect(0, 0, frame.width, frame.height))
         controller.view.frame = window.contentView?.bounds ?? frame.size.bounds
@@ -117,8 +127,8 @@ private final class GifPanelLabSession<Context: AccountContextProtocol> {
     }
 
     private func waitForContent(deadline: Double, completion: @escaping () -> Void) {
-        let height = self.tableView?.documentView?.frame.height ?? 0
-        let ready = (self.tableView?.count ?? 0) > 6 && height > self.configuration.double("-PerfLabMinContentHeight", 3000)
+        let height = self.scroll?.element.contentSize.height ?? 0
+        let ready = height > self.configuration.double("-PerfLabMinContentHeight", 3000)
         if ready || CFAbsoluteTimeGetCurrent() > deadline {
             Queue.mainQueue().after(self.configuration.double("-PerfLabWarmupSeconds", 6.0), completion)
         } else {
@@ -129,32 +139,18 @@ private final class GifPanelLabSession<Context: AccountContextProtocol> {
     }
 
     private func scrollToTop() {
-        guard let tableView = self.tableView else {
+        guard let (view, scroll) = self.scroll else {
             return
         }
-        tableView.clipView.scroll(to: NSPoint(x: 0, y: 0))
-        tableView.reflectScrolledClipView(tableView.clipView)
-    }
-
-    private func detectWheelSign() {
-        guard let tableView = self.tableView else {
-            return
-        }
-        self.scrollToTop()
-        let before = tableView.contentView.bounds.minY
-        if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -20, wheel2: 0, wheel3: 0), let nsEvent = NSEvent(cgEvent: event) {
-            tableView.scrollWheel(with: nsEvent)
-        }
-        self.wheelSign = tableView.contentView.bounds.minY > before ? -1 : 1
-        self.scrollToTop()
+        view.scroll(scroll, toOffset: 0, animated: false)
     }
 
     private func playingGifs() -> [String: Double] {
-        guard let tableView = self.tableView else {
+        guard let root = self.controller?.loomView else {
             return [:]
         }
         var views: [GifPlayerBufferView] = []
-        var stack: [NSView] = [tableView]
+        var stack: [NSView] = [root]
         while let current = stack.popLast() {
             if let player = current as? GifPlayerBufferView {
                 views.append(player)
@@ -211,12 +207,17 @@ private final class GifPanelLabSession<Context: AccountContextProtocol> {
     }
 
     private func measuredScroll(completion: @escaping ([String: Double]) -> Void) {
-        guard let tableView = self.tableView, let contentView = self.window?.contentView else {
+        guard let (view, scroll) = self.scroll, let contentView = self.window?.contentView else {
             completion([:])
             return
         }
         self.scrollToTop()
-        let measurement = PerfLabScrollMeasurement(view: contentView, scrollView: tableView, segments: self.segments(), wheelSign: self.wheelSign, processMonitor: self.processMonitor, sampler: { [weak self] in
+        let measurement = PerfLabScrollMeasurement(view: contentView, wheel: { [weak view, weak scroll] event in
+            guard let view, let scroll else { return }
+            view.scrollWheel(with: event, scrolling: scroll)
+        }, offset: { [weak scroll] in
+            scroll?.scrollOffset.y ?? 0
+        }, segments: self.segments(), wheelSign: self.wheelSign, processMonitor: self.processMonitor, sampler: { [weak self] in
             return self?.playingGifs() ?? [:]
         })
         self.measurement = measurement
@@ -238,7 +239,6 @@ private final class GifPanelLabSession<Context: AccountContextProtocol> {
                     completion(metrics, notes)
                 })
             case "scroll":
-                self.detectWheelSign()
                 self.measuredScroll(completion: { metrics in
                     completion(metrics, notes)
                 })

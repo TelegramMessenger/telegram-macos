@@ -1,0 +1,104 @@
+title "CommunityAdmin.AddAdmin"
+meta presentation = "modal"
+meta button = "CommunityAdmin.AddAdmin"
+meta closeButton = true
+meta width = 350
+meta height = 360
+meta ready = "editor"
+meta analytics = "community.admins.rights"
+
+import community
+import peers
+import ui
+
+state editor = nil from community.adminEditor()
+state admins = [] from peers.get(editor == nil ? [] : [editor.id])
+state edits = nil
+state phase = "idle"
+
+func rights() = edits ?? editor.rights
+func canEdit() = editor != nil && editor.role != "creator" && phase == "idle"
+func canDismiss() = canEdit() && editor.role == "admin"
+
+on toggle(id) {
+    if canEdit() && contains(keys(editor.rights), id) {
+        edits = rights()
+        edits[id] = !edits[id]
+    }
+}
+
+on open(id) {
+    if id == "dismiss" && canDismiss() {
+        ui.confirm("dismissConfirmed", nil, l10n("CommunityAdmin.DismissConfirm"))
+    }
+}
+
+on dismissConfirmed() {
+    if canDismiss() {
+        phase = "updating"
+        community.updateAdminRights(nil)
+    }
+}
+
+on primary() {
+    if editor != nil && phase == "idle" {
+        if editor.role == "creator" {
+            phase = "closed"
+            ui.done()
+        } else {
+            phase = "updating"
+            community.updateAdminRights(rights())
+        }
+    }
+}
+
+on adminRightsResult(error) {
+    if phase == "updating" {
+        if error == nil {
+            phase = "closed"
+            ui.done()
+        } else {
+            phase = "idle"
+            ui.info(l10n(error))
+        }
+    }
+}
+
+on close() {
+    if phase != "closed" {
+        phase = "closed"
+        ui.done()
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if editor != nil {
+        if count(admins) > 0 {
+            let admin = first(admins)
+            Card {
+                PeerRow(id: "admin", avatar: admin.avatar, title: admin.title, height: 50, photo: 40)
+            }
+        }
+        SectionGap()
+        Header(text: l10n("CommunityAdmin.PermissionsHeader"))
+        let current = rights()
+        let enabled = canEdit()
+        Card {
+            SwitchRow(title: l10n("CommunityAdmin.EditName"), on: current.changeInfo, id: "changeInfo", enabled: enabled)
+            RowSeparator()
+            SwitchRow(title: l10n("CommunityAdmin.EditGroupList"), on: current.manageLinkedPeers, id: "manageLinkedPeers", enabled: enabled)
+            RowSeparator()
+            SwitchRow(title: l10n("CommunityAdmin.BanMembers"), on: current.banUsers, id: "banUsers", enabled: enabled)
+        }
+        if editor.role == "admin" {
+            SectionGap()
+            Card {
+                Row(id: "dismiss", enabled: canDismiss()) {
+                    RowTitle(text: l10n("CommunityAdmin.Dismiss"), color: "red", enabled: canDismiss())
+                    Spacer()
+                }
+            }
+        }
+    }
+}

@@ -1,6 +1,7 @@
 import XCTest
 import Cocoa
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TextHitTestingTests: XCTestCase {
     override func setUp() {

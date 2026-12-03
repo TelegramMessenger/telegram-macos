@@ -117,6 +117,56 @@ final class StoryStripScrollRouterTests: XCTestCase {
         XCTAssertEqual(router.route(phase: .changed, momentumPhase: [], dx: -6, dy: 0, precise: true, expanded: true, time: self.now()), .forward, "the next gesture started over the list")
     }
 
+    private func pull(_ router: inout StoryStripScrollRouter, _ phase: NSEvent.Phase, dx: CGFloat = 0, dy: CGFloat = 0, atLeadingEdge: Bool = true, expanded: Bool = true, precise: Bool = true, momentum: NSEvent.Phase = []) -> StoryStripScrollRoute {
+        return router.route(phase: phase, momentumPhase: momentum, dx: dx, dy: dy, precise: precise, expanded: expanded, time: self.now(), composeAtLeadingEdge: atLeadingEdge)
+    }
+
+    func testLeadingEdgePullOpensOnRelease() {
+        var router = StoryStripScrollRouter()
+        XCTAssertEqual(pull(&router, .began), .forward)
+        XCTAssertEqual(pull(&router, .changed, dx: 32), .composePull(distance: 32, open: false))
+        XCTAssertEqual(pull(&router, .changed, dx: 38), .composePull(distance: 70, open: false))
+        XCTAssertEqual(pull(&router, .ended), .composePull(distance: 0, open: true))
+        XCTAssertEqual(pull(&router, [], dx: 15, momentum: .began), .native)
+    }
+
+    func testLongPullOpensOnlyOnce() {
+        var router = StoryStripScrollRouter()
+        XCTAssertEqual(pull(&router, .began, dx: 50), .composePull(distance: 50, open: false))
+        XCTAssertEqual(pull(&router, .changed, dx: 35), .composePull(distance: 0, open: true))
+        XCTAssertEqual(pull(&router, .changed, dx: 10), .composePull(distance: 0, open: false))
+        XCTAssertEqual(pull(&router, .ended), .composePull(distance: 0, open: false))
+    }
+
+    func testReversedAndCancelledPullsDoNotOpen() {
+        var router = StoryStripScrollRouter()
+        XCTAssertEqual(pull(&router, .began, dx: 73), .composePull(distance: 73, open: false))
+        XCTAssertEqual(pull(&router, .changed, dx: -14), .composePull(distance: 59, open: false))
+        XCTAssertEqual(pull(&router, .ended), .composePull(distance: 0, open: false))
+        XCTAssertEqual(pull(&router, .began, dx: 74), .composePull(distance: 74, open: false))
+        XCTAssertEqual(pull(&router, .cancelled), .composePull(distance: 0, open: false))
+    }
+
+    func testPullRequiresAnExpandedStripAndPreciseMovementAtItsStart() {
+        var router = StoryStripScrollRouter()
+        XCTAssertEqual(pull(&router, .began, dx: 50, atLeadingEdge: false), .native)
+        XCTAssertEqual(pull(&router, .ended, atLeadingEdge: false), .native)
+        XCTAssertEqual(pull(&router, .began, dx: 50, expanded: false), .forward)
+        XCTAssertEqual(pull(&router, .ended, expanded: false), .forward)
+        XCTAssertEqual(pull(&router, [], dx: 10, precise: false), .native)
+        XCTAssertEqual(pull(&router, .began, dx: -10), .native)
+        XCTAssertEqual(pull(&router, [], dx: 50, momentum: .began), .native)
+    }
+
+    func testVerticalGesturesAndShortPullsDoNotOpen() {
+        var router = StoryStripScrollRouter()
+        XCTAssertEqual(pull(&router, .began, dx: 2, dy: 10), .forward)
+        XCTAssertEqual(pull(&router, .changed, dx: 80), .forward)
+        XCTAssertEqual(pull(&router, .ended), .forward)
+        XCTAssertEqual(pull(&router, .began, dx: 40), .composePull(distance: 40, open: false))
+        XCTAssertEqual(pull(&router, .ended), .composePull(distance: 0, open: false))
+    }
+
     func testTheWheelOnlyScrollsTheStripWhenItCanMove() {
         XCTAssertNil(StoryStripScrollRouter.wheelOffset(current: 0, delta: -1, limit: 0), "a strip that fits passes the wheel on to the chat list")
         XCTAssertNil(StoryStripScrollRouter.wheelOffset(current: 0, delta: 2, limit: 300), "already at the start")

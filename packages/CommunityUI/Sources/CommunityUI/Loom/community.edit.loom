@@ -1,0 +1,234 @@
+title "CommunityEdit.Title"
+meta done = "Navigation.Done"
+meta analytics = "community.settings"
+meta ready = "data"
+meta priority = "medium"
+
+import communityEdit
+import navigate
+import ui
+
+state data = nil from communityEdit.state()
+state title = ""
+state adminsOnly = false
+state savedTitle = ""
+state savedAdminsOnly = false
+state saving = false
+state deleting = false
+state removeTarget = ""
+state removing = []
+
+func edited(title, adminsOnly, savedTitle, savedAdminsOnly) = title != savedTitle || adminsOnly != savedAdminsOnly
+
+on change(name) {
+    if name == "data" && data.hasCommunity && !saving && !edited(title, adminsOnly, savedTitle, savedAdminsOnly) {
+        title = data.title
+        savedTitle = data.title
+        adminsOnly = data.adminsOnly
+        savedAdminsOnly = data.adminsOnly
+    }
+}
+
+on done() {
+    if !saving && !deleting {
+        let name = trim(title)
+        if name == "" {
+            ui.shake("title")
+        } else if !data.hasCommunity || !edited(name, adminsOnly, savedTitle, savedAdminsOnly) {
+            ui.done()
+        } else {
+            saving = true
+            communityEdit.save(name == savedTitle ? nil : name, adminsOnly == savedAdminsOnly ? nil : adminsOnly)
+        }
+    }
+}
+
+on communityEditSaved(success) {
+    saving = false
+    if success { ui.done() }
+    else { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+}
+
+on open(id) {
+    let chats = data.chats ?? []
+    if id == "photo" {
+        if data.uploading { communityEdit.cancelPhotoUpload() }
+        else { communityEdit.pickPhoto() }
+    } else if id == "photo_row" {
+        communityEdit.pickPhoto()
+    } else if !saving && id == "mode_all" {
+        adminsOnly = false
+    } else if !saving && id == "mode_admins" {
+        adminsOnly = true
+    } else if any(chats, chat => chat.id == id) {
+        navigate.chat(id)
+    } else if !saving && !deleting {
+        if id == "admins" { communityEdit.openAdmins() }
+        else if id == "pending" && data.pending > 0 { communityEdit.openPendingRequests() }
+        else if id == "removed" { communityEdit.openRemovedUsers() }
+        else if id == "add_chat" && data.hasLinkedData && count(chats) < data.limit {
+            communityEdit.pickChat(l10n("CommunityEdit.AddAChatToCommunity"))
+        } else if id == "delete" && data.creator {
+            ui.confirm("deleteConfirmed", l10n("CommunityEdit.DeleteCommunity"), l10n("CommunityEdit.DeleteCommunityConfirm"), l10n("CommunityEdit.Delete"))
+        }
+    }
+}
+
+on communityEditChatPicked(id) {
+    let chats = data.chats ?? []
+    if !saving && !deleting && data.hasLinkedData && count(chats) < data.limit && !any(chats, chat => chat.id == id) {
+        communityEdit.openAddChat(id)
+    }
+}
+
+on menu(id) {
+    if data.admin && any(data.chats ?? [], chat => chat.id == id) && !any(removing, peer => peer == id) {
+        ui.menu("chatMenu", [["id": id, "title": l10n("CommunityEdit.RemoveFromCommunity"), "icon": "menu_delete", "destructive": true]])
+    }
+}
+
+on chatMenu(id) {
+    if data.admin && any(data.chats ?? [], chat => chat.id == id) && !any(removing, peer => peer == id) {
+        removeTarget = id
+        ui.confirm("removeConfirmed", nil, l10n("CommunityEdit.RemoveChatConfirm"), l10n("CommunityEdit.Remove"))
+    }
+}
+
+on removeConfirmed() {
+    let id = removeTarget
+    removeTarget = ""
+    if data.admin && any(data.chats ?? [], chat => chat.id == id) && !any(removing, peer => peer == id) {
+        removing = removing + [id]
+        communityEdit.removeChat(id)
+    }
+}
+
+on communityEditRemoved(id, success) {
+    removing = filter(removing, peer => peer != id)
+    if !success { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+}
+
+on deleteConfirmed() {
+    if data.creator && !saving && !deleting {
+        deleting = true
+        communityEdit.deleteCommunity()
+    }
+}
+
+on communityEditDeleted(success) {
+    deleting = false
+    if success { ui.done() }
+    else { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+}
+
+on communityEditPhotoFailed() { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+
+component ModeRow(id, title, description, selected, enabled) {
+    Row(id: id, height: 48, enabled: enabled) {
+        HStack(spacing: 0) {
+            Checkbox(selected: selected).opacity(enabled ? 1 : 0.7)
+        }.pixelCenter().padding(trailing: 14).frame(width: 38)
+        RowTitleDesc(title: title, desc: description, enabled: enabled).grow()
+        Spacer().frame(width: 2)
+    }.pixelCenter()
+}
+
+component PendingBadge(count) {
+    let text = str(count)
+    HStack(spacing: 0) {
+        Text(text).font(size: 12, weight: .medium).color(.badgeOnAccent).lineLimit(1).padding(h: 4)
+    }.justify(.center).pixelCenter().frame(minWidth: 22, height: 22).background(.accent).cornerRadius(11, curve: "drawn")
+        .offsetY(-1).accessibility(value: text)
+}
+
+func chatStatus(chat) = join(filter([chat.members > 0 ? l10n("CommunityEdit.MembersCount_other", chat.members) : "", chat.hidden ? l10n("CommunityEdit.Hidden") : ""], part => part != ""), ", ")
+
+Screen {
+    let available = !saving && !deleting
+    let chats = data.chats ?? []
+    let canAdd = count(chats) < data.limit
+    let stackSize = 90 * (data.stackScale ?? 1)
+    let stackBox = ceil(stackSize)
+    let photoLabel = l10n(data.uploading ? "CommunityEdit.UpdatingPhoto" : data.hasPhoto ? "CommunityEdit.ChangePhoto" : "CommunityEdit.SetPhoto")
+
+    SectionGap()
+    VStack(spacing: 8, alignment: .center) {
+        ZStack {
+            if (data.avatar ?? "") != "" {
+                Image("icon.communityAvatarStack").frame(width: stackBox, height: stackBox).offset(x: (90 - stackBox) / 2, y: (90 - stackBox) / 2).scale(stackSize / stackBox).id("photo_stack")
+            }
+            EditablePhoto(image: data.avatar ?? "", size: 90, radius: 30, progress: data.progress, upload: data.upload ?? "", label: l10n("VoiceOver.Common.ProfilePhoto"))
+        }.frame(width: 90, height: 90)
+        Text(photoLabel).font(.body).color(data.uploading ? "secondary" : "accent").lineLimit(1)
+    }.pixelCenter().padding(h: 20, v: 16).fillWidth().id("photo_row").pressOpacity(1).onTap { emit("open", "photo_row") }
+        .accessibility(photoLabel, role: "button")
+    SectionGap()
+    Card {
+        InputRow(text: $title, id: "title", placeholder: l10n("CommunityEdit.CommunityName"), limit: 128, counter: true)
+    }
+    SectionGap()
+    Header(text: l10n("CommunityEdit.WhoCanAddChats"))
+    Card {
+        ModeRow(id: "mode_all", title: l10n("CommunityEdit.AllMembers"), description: l10n("CommunityEdit.AllMembersDescription"), selected: !adminsOnly, enabled: !saving)
+        RowSeparator(inset: 38)
+        ModeRow(id: "mode_admins", title: l10n("CommunityEdit.OnlyAdmins"), description: l10n("CommunityEdit.OnlyAdminsDescription"), selected: adminsOnly, enabled: !saving)
+    }
+    SectionGap()
+    Card {
+        Row(id: "admins", enabled: available) {
+            RowIcon(name: "icon.chatAdmins")
+            RowTitle(text: l10n("CommunityEdit.Administrators"), enabled: available)
+            Spacer()
+            RowValue(text: str(data.admins ?? 0)).lineLimit(1).padding(leading: 16)
+            RowNext()
+        }.pixelCenter()
+        RowSeparator(inset: 34)
+        if data.pending > 0 {
+            Row(id: "pending", enabled: available) {
+                RowIcon(name: "icon.communityPendingRequests")
+                RowTitle(text: l10n("CommunityEdit.PendingRequests"), enabled: available)
+                Spacer()
+                PendingBadge(count: data.pending)
+            }.pixelCenter()
+            RowSeparator(inset: 34)
+        }
+        Row(id: "removed", enabled: available) {
+            RowIcon(name: "icon.profile_removed")
+            RowTitle(text: l10n("CommunityEdit.RemovedUsers"), enabled: available)
+            Spacer()
+            if data.removed > 0 { RowValue(text: str(data.removed)).lineLimit(1).padding(leading: 16) }
+            RowNext()
+        }.pixelCenter()
+    }
+    if data.hasLinkedData {
+        SectionGap()
+        Header(text: l10n("CommunityEdit.ChatsCount_other", count(chats)))
+        if canAdd || count(chats) > 0 {
+            Card {
+                if canAdd {
+                    Row(id: "add_chat", enabled: available) {
+                        RowIcon(name: "icon.peerInfoAddMember")
+                        RowTitle(text: l10n("CommunityEdit.AddChatToCommunity"), color: "accent", enabled: available)
+                        Spacer()
+                    }.pixelCenter()
+                    if count(chats) > 0 { RowSeparator(inset: 40) }
+                }
+                List(spacing: 0) {
+                    for chat, index in chats key chat.id {
+                        PeerRow(id: chat.id, avatar: chat.avatar, title: chat.title, status: chatStatus(chat), inset: 14)
+                        if index < count(chats) - 1 { RowSeparator(inset: 46) }
+                    }
+                }
+            }
+        }
+    }
+    if data.creator {
+        SectionGap()
+        Card {
+            Row(id: "delete", enabled: available) {
+                RowTitle(text: l10n("CommunityEdit.DeleteCommunity"), color: "red", enabled: available)
+                Spacer()
+            }
+        }
+    }
+}

@@ -1,0 +1,35 @@
+title "Archive.Title"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import account
+import archive
+import navigate
+import ui
+
+state settings = ["unmuted": false, "folders": false, "newChats": false] from archive.settings()
+state newChatsAvailable = true from archive.newChatsAvailable()
+state premium = false from account.isPremium()
+
+on learnPremium() { navigate.premium() }
+
+Screen {
+    SectionGap()
+    Header(text: l10n("Archive.UnmutedChats.Title"))
+    Card { SwitchRow(title: l10n("Archive.UnmutedChats.Text"), on: settings.unmuted, id: "unmuted").onTap { archive.set("unmuted", !settings.unmuted) } }
+    Footer(text: l10n("Archive.UnmutedChats.Desc"))
+    SectionGap()
+    Header(text: l10n("Archive.Folders.Title"))
+    Card { SwitchRow(title: l10n("Archive.Folders.Text"), on: settings.folders, id: "folders").onTap { archive.set("folders", !settings.folders) } }
+    Footer(text: l10n("Archive.Folders.Desc"))
+    if newChatsAvailable {
+        SectionGap()
+        Header(text: l10n("Archive.NewChats.Title"))
+        Card {
+            SwitchRow(title: l10n("Archive.NewChats.Text"), on: settings.newChats, id: "newChats", enabled: premium).onTap {
+                if premium { archive.set("newChats", !settings.newChats) } else { ui.alert(l10n("Archive.NewChats.Premium"), l10n("Alert.LearnMore"), "learnPremium") }
+            }
+        }
+        Footer(text: l10n("Archive.NewChats.Desc"))
+    }
+}

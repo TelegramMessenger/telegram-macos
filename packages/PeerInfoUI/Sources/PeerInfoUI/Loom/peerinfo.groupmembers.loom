@@ -1,0 +1,138 @@
+import groupMembers
+import ui
+
+meta analytics = "peer_info.media.members"
+meta background = "clear"
+meta ready = "data"
+meta priority = "medium"
+
+state data = ["rows": [], "limitPreview": false, "showMore": false, "editing": false] from groupMembers.state()
+state expanded = false
+state menuPeer = ""
+state visible = []
+state viewport = ["offset": 0, "height": 0]
+
+func shown() = data.limitPreview && !expanded ? slice(data.rows, 0, 50) : data.rows
+func more() = data.showMore && !expanded
+func member(id) = find(data.rows, row => row.id == id)
+
+component MemberRow(row) {
+    let enabled = row.enabled
+    let secondary = data.secondary
+    HStack(spacing: 0) {
+        if data.editing {
+            ZStack(alignment: .leading) {
+                if row.deletable {
+                    ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled", enabled: enabled)
+                        .onTap { groupMembers.perform(row.id, "remove") }
+                        .accessibility(l10n("VoiceOver.Common.Remove")).id("remove:" + row.id).transition("slideLeading")
+                }
+            }.frame(width: 42)
+        }
+        if row.story {
+            Media("groupMemberStory:" + row.id).frame(width: 36, height: 36).opacity(enabled ? 1 : 0.8)
+                .id("story:" + row.id).onChange { groupMembers.perform(row.id, "story") }
+        } else {
+            Image(row.avatar).frame(width: 36, height: 36).opacity(enabled ? 1 : 0.8)
+        }
+        ZStack(alignment: .leading) {
+            VStack(spacing: 1, alignment: .leading) {
+                ZStack(alignment: .leading) {
+                    HStack(spacing: 2, alignment: .center) {
+                        if row.leftMark != "" { Media(row.leftMark).frame(width: row.leftMarkWidth, height: 16) }
+                        Text(row.title).font(size: 12.5, weight: .medium).color(enabled ? data.text : secondary).lineLimit(1)
+                            .accessibility(row.trust == "" ? "" : row.title + ", " + row.trust)
+                        if row.mark != "" { Media(row.mark).frame(width: row.markWidth, height: 16) }
+                    }.pixelCenter()
+                }.frame(height: 15)
+                Text(row.status).font(size: 12.5).color(enabled ? row.statusColor : secondary).lineLimit(1).opacity(row.activity ? 0 : 1)
+            }.pixelCenter()
+            if row.activity {
+                Media("groupMemberActivity:" + row.id).frame(height: 16).fillWidth().offset(x: -2, y: 9)
+            }
+        }.padding(leading: 10)
+        Spacer()
+        if row.rank != "" {
+            if row.editTag || row.tagInfo {
+                Button {
+                    Text(row.rank).font(size: 12.5).color(row.rankColor).lineLimit(1)
+                }.spacing(0).padding(h: row.rankPill ? 5 : 0, v: row.rankPill ? 1 : 0)
+                    .background(row.rankPill ? color(row.rankColor, 0.2) : "clear")
+                    .cornerRadius(12).pressScale(1.03).pressOpacity(1).pixelCenter()
+                    .id("tag:" + row.id).onTap { emit("tag", row.id) }
+            } else {
+                Text(row.rank).font(size: 12.5).color(row.rankColor).lineLimit(1)
+                    .padding(h: row.rankPill ? 5 : 0, v: row.rankPill ? 1 : 0)
+                    .background(row.rankPill ? color(row.rankColor, 0.2) : "clear").cornerRadius(12)
+            }
+        }
+    }.padding(h: 18).pixelCenter().frame(height: 52).fillWidth().id(row.id)
+        .onTap { if enabled && !(data.editing && row.deletable) { groupMembers.perform(row.id, "profile") } }
+        .onMenu { if count(row.menu) > 0 { menuPeer = row.id; ui.menu("picked", row.menu) } }
+        .accessibilityAction(data.editing && row.deletable && enabled ? l10n("VoiceOver.Common.Remove") : "") {
+            if data.editing && row.deletable && enabled { groupMembers.perform(row.id, "remove") }
+        }
+}
+
+ScrollView {
+    VStack(spacing: 0) {
+        let rows = shown()
+        VStack(spacing: 0) {
+            List(spacing: 0) {
+                for row, index in rows key row.id {
+                    ZStack(alignment: .bottomLeading) {
+                        MemberRow(row: row)
+                        if index + 1 < count(rows) || more() {
+                            let markInset = row.leftMark == "" ? 0 : row.leftMarkWidth + 2
+                            Divider().color(data.border).padding(leading: (data.editing ? 106 : 64) + markInset)
+                        }
+                    }.frame(height: 52).fillWidth()
+                }
+            }.loadMore(token: count(data.rows)).fillWidth()
+            if more() {
+                HStack(spacing: 0) {
+                    ZStack(alignment: .leading) {
+                        Image("icon.chatSearchUp").mask("thumb").tint(data.accent).padding(leading: 22)
+                    }.frame(width: 70)
+                    Text(l10n("PeerInfo.ShowMore")).font(.row).color(data.accent).lineLimit(1)
+                    Spacer()
+                }.pixelCenter().padding(v: 16).fillWidth()
+                    .onTap { expanded = true; emit("updateVisible") }.id("showMore")
+            }
+        }.fillWidth().frame(maxWidth: data.maxWidth).background(data.background)
+            .cornerRadius(bottomLeading: data.radius, bottomTrailing: data.radius).clip()
+            .margin(h: data.horizontalInset)
+        SectionGap()
+    }.fillWidth()
+}.fillHeight()
+
+on picked(action) {
+    if menuPeer != "" { groupMembers.perform(menuPeer, action); menuPeer = "" }
+}
+
+on tag(id) {
+    let row = member(id)
+    if row.editTag {
+        menuPeer = id
+        ui.menu("picked", filter(row.menu, item => item.id == "editTag"))
+    } else if row.tagInfo {
+        groupMembers.perform(id, "tagInfo")
+    }
+}
+
+on loadMore(id) { groupMembers.loadMore() }
+
+on viewportChanged(offset, height, topInset) {
+    viewport = ["offset": offset - topInset, "height": height]
+    emit("updateVisible")
+}
+
+on change(name) {
+    if name == "data" { emit("updateVisible") }
+}
+
+on updateVisible() {
+    let start = max(0, floor(viewport.offset / 52))
+    let end = max(start, ceil((viewport.offset + viewport.height) / 52))
+    visible = viewport.height > 0 ? map(slice(shown(), start, end), "id") : []
+}

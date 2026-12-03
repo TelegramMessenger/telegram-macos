@@ -1,0 +1,70 @@
+state point = ""
+state title = ""
+state plugin = ""
+state badge = ""
+state chats = []
+state log = []
+state payload = ""
+state pluginSource = ""
+state pluginWidth = 0
+state pluginHeight = 0
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 10, alignment: .leading) {
+        HStack(spacing: 8) {
+            VStack(spacing: 1, alignment: .leading) {
+                Text(title).font(size: 15, weight: .semibold).lineLimit(1)
+                Text(plugin + " · " + point + " · sample account").font(size: 11).color(.secondary).lineLimit(1)
+            }.grow(1)
+            Button("Close") { emit("close") }.font(size: 12).id("stage.close")
+        }.fillWidth()
+        if point == "chatListBadge" {
+            VStack(spacing: 0, alignment: .leading) {
+                for chat in chats key chat.id {
+                    HStack(spacing: 10) {
+                        Circle().frame(width: 34, height: 34).fill(.accent)
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text(chat.title).font(size: 13, weight: .semibold)
+                            Text(chat.text).font(size: 12).color(.secondary).lineLimit(1)
+                        }.grow(1)
+                        if chat.badge != "" { Text(chat.badge).font(size: 11, weight: .semibold).color(.accentText).padding(h: 7, v: 2).background(.accent).cornerRadius(9).id("badge:\(chat.id)") }
+                    }.padding(h: 10, v: 7).fillWidth()
+                    Divider()
+                }
+            }.background(.surface).cornerRadius(10).fillWidth()
+            Button("Open from the chat menu") { emit("open") }.font(size: 12).id("stage.open")
+        } else if point == "messageMenu" || point == "chatMenu" || point == "chatHeader" {
+            VStack(spacing: 2, alignment: .leading) {
+                Text(point == "chatHeader" ? "Chat header" : "Context menu").font(size: 11).color(.secondary)
+                for item in ["Reply", "Copy", "Forward"] key item {
+                    Text(item).font(size: 13).color(.secondary).padding(h: 10, v: 4)
+                }
+                Button(title) { emit("open") }.font(size: 13, weight: .semibold).color(.accent).background(.clear).padding(h: 10, v: 4).id("stage.open")
+            }.padding(6).background(.surface).cornerRadius(10).frame(width: 240)
+        } else if point == "command" || point == "link" {
+            HStack(spacing: 8) {
+                Text(payload).font(size: 13).monospaced().padding(h: 10, v: 6).background(.surface).cornerRadius(8).grow(1)
+                Button(point == "command" ? "Send" : "Open link") { emit("open") }.font(size: 12).id("stage.open")
+            }.fillWidth()
+        } else if point == "background" {
+            Button("Run once with a sample event") { emit("runBackground") }.font(size: 12).id("stage.background")
+        }
+        if count(log) > 0 {
+            VStack(spacing: 2, alignment: .leading) {
+                for line in log key line.key {
+                    Text(line.text).font(size: 11).monospaced().color(.secondary).lineLimit(2)
+                }
+            }.padding(8).fillWidth().background(.surface).cornerRadius(8).id("stage.log")
+        }
+    }.padding(14).fillWidth().background(.groupedBackground).id("stage.chrome")
+    Spacer()
+    if pluginSource != "" {
+        HStack(spacing: 0) {
+            Spacer()
+            ZStack {
+                Media(pluginSource).frame(width: pluginWidth, height: pluginHeight)
+            }.frame(width: pluginWidth, height: pluginHeight).cornerRadius(10).clip().id("stage.plugin")
+            Spacer()
+        }.fillWidth()
+    }
+}.fillWidth().fillHeight().background(.background)

@@ -1,9 +1,31 @@
-private typealias ViewController = InputDataController
-private typealias ASPresentationAnchor = Window
+struct TelegramPasskey {
+    let id: String
+    var name: String = "MacBook"
+    var date: Int32 = 0
+    var emojiId: Int64?
+}
 
-private struct TelegramPasskey: Equatable { let id: String }
+final class Window {}
+final class NSView { var window: AnyObject? }
+typealias ASPresentationAnchor = Window
 
-private final class PendingRequest<T> {
+protocol AccountContextProtocol {
+    var engine: Engine { get }
+    var appConfiguration: AppConfiguration { get }
+    var window: Window { get }
+}
+
+private final class Context: AccountContextProtocol {
+    let engine = Engine()
+    let appConfiguration = AppConfiguration()
+    let window = Window()
+}
+
+private func stringForFullDate(timestamp: Int32) -> String { String(timestamp) }
+
+private func showModalProgress<T, E>(signal: Signal<T, E>, for window: Window) -> Signal<T, E> { signal }
+
+final class PendingRequest<T> {
     private var subscriber: Subscriber<T, NoError>?
     private(set) var disposed = false
     var signal: Signal<T, NoError> {
@@ -18,7 +40,7 @@ private final class PendingRequest<T> {
     }
 }
 
-private final class Auth {
+final class Auth {
     var registrations: [PendingRequest<String?>] = []
     var creations: [PendingRequest<TelegramPasskey?>] = []
     var credentials: [(String, String, Data)] = []
@@ -36,19 +58,11 @@ private final class Auth {
     func deletePasskey(id: String) -> Signal<Bool, NoError> { .single(true) }
 }
 
-private final class AppConfiguration {
+final class AppConfiguration {
     var limit = 5
     func getGeneralValue(_ key: String, orElse: Int) -> Int { limit }
 }
-private final class Engine { let auth = Auth() }
-private final class Account {
-    let engine = Engine()
-    let configuration = AppConfiguration()
-}
-private extension AccountContextProtocol {
-    var engine: Engine { account.engine }
-    var appConfiguration: AppConfiguration { account.configuration }
-}
+final class Engine { let auth = Auth() }
 
 private protocol ASAuthorizationControllerDelegate: AnyObject {
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization)
@@ -70,7 +84,7 @@ private final class ASAuthorizationPlatformPublicKeyCredentialRegistration {
     let rawClientDataJSON = Data("{}".utf8)
     var rawAttestationObject: Data? = Data([1, 2, 3])
 }
-private struct RegistrationRequest {
+private struct ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest {
     let relyingParty: String
     let challenge: Data
     let name: String
@@ -79,17 +93,17 @@ private struct RegistrationRequest {
 private final class ASAuthorizationPlatformPublicKeyCredentialProvider {
     let relyingPartyIdentifier: String
     init(relyingPartyIdentifier: String) { self.relyingPartyIdentifier = relyingPartyIdentifier }
-    func createCredentialRegistrationRequest(challenge: Data, name: String, userID: Data) -> RegistrationRequest {
-        RegistrationRequest(relyingParty: relyingPartyIdentifier, challenge: challenge, name: name, userID: userID)
+    func createCredentialRegistrationRequest(challenge: Data, name: String, userID: Data) -> ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest {
+        ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest(relyingParty: relyingPartyIdentifier, challenge: challenge, name: name, userID: userID)
     }
 }
 private final class ASAuthorizationController {
     static var presented: [ASAuthorizationController] = []
-    let requests: [RegistrationRequest]
+    let requests: [ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest]
     weak var delegate: (any ASAuthorizationControllerDelegate)?
     weak var presentationContextProvider: (any ASAuthorizationControllerPresentationContextProviding)?
     private(set) var cancelled = false
-    init(authorizationRequests: [RegistrationRequest]) { requests = authorizationRequests }
+    init(authorizationRequests: [ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest]) { requests = authorizationRequests }
     func performRequests() { Self.presented.append(self) }
     func cancel() { cancelled = true }
     func succeed(_ credential: AnyObject = ASAuthorizationPlatformPublicKeyCredentialRegistration()) {
@@ -100,6 +114,7 @@ private final class ASAuthorizationController {
     }
 }
 
+@available(macOS 12.0, *)
 final class PasskeyRegistrationRegressionTests: XCTestCase {
     private let options = #"{"publicKey":{"rp":{"id":"example.test"},"challenge":"AAE-","user":{"id":"AAE_","name":"Test"}}}"#
 
@@ -108,155 +123,173 @@ final class PasskeyRegistrationRegressionTests: XCTestCase {
         ASAuthorizationController.presented = []
     }
 
-    private func present(_ context: Context, _ modal: InputDataModalController) throws -> ASAuthorizationController {
-        modal.controller.returnKeyAction()
-        context.engine.auth.registrations.last?.respond(options)
+    private final class Alerts {
+        var messages: [String] = []
+    }
+
+    private final class Screen {
+        let context = Context()
+        let runtime: LoomRuntime
+        private let alertLog: Alerts
+        var alerts: [String] { alertLog.messages }
+
+        init(passkeys: [TelegramPasskey] = []) throws {
+            let libraries = LoomTelegramLibraries.registry().merged(with: PasskeysLoomLibrary.make(context: context, passkeys: passkeys))
+            let alerts = Alerts()
+            libraries.implementAction("ui.info") { args, _ in alerts.messages.append(args[0].text) }
+            libraries.implementAction("ui.done") { _, _ in }
+            let document = try LoomCompiler.compile(passkeysScreenSource, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+            self.runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            self.alertLog = alerts
+            runtime.activateSources()
+            _ = runtime.flush()
+        }
+
+        var canCreate: Bool { runtime.value(of: "createEnabled") == .bool(true) }
+        var ids: [String] {
+            (runtime.value(of: "items")?.asList ?? []).compactMap { item in
+                guard case let .record(fields) = item else { return nil }
+                return fields["id"]?.asString
+            }
+        }
+
+        func create() {
+            runtime.handle("primary")
+            _ = runtime.flush()
+        }
+
+        func close() {
+            runtime.handle("close")
+            _ = runtime.flush()
+        }
+    }
+
+    private func present(_ screen: Screen) throws -> ASAuthorizationController {
+        screen.create()
+        screen.context.engine.auth.registrations.last?.respond(options)
         return try XCTUnwrap(ASAuthorizationController.presented.last)
     }
 
     func testRepeatedClicksStartOneFlowAndCancelAllowsRetry() throws {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [])
-        defer { modal.close() }
-        modal.controller.returnKeyAction()
-        modal.controller.returnKeyAction()
-        XCTAssertEqual(context.engine.auth.registrations.count, 1)
-        XCTAssertFalse(modal.interactions!.button.isEnabled)
-        context.engine.auth.registrations[0].respond(options)
-        let authorization = try XCTUnwrap(ASAuthorizationController.presented.last)
-        modal.controller.returnKeyAction()
-        XCTAssertEqual(context.engine.auth.registrations.count, 1)
+        let screen = try Screen()
+        let authorization = try present(screen)
+        screen.create()
+        XCTAssertEqual(screen.context.engine.auth.registrations.count, 1)
+        XCTAssertFalse(screen.canCreate)
         authorization.fail(.canceled)
-        XCTAssertTrue(context.window.messages.isEmpty)
-        XCTAssertTrue(modal.interactions!.button.isEnabled)
-        modal.controller.returnKeyAction()
-        XCTAssertEqual(context.engine.auth.registrations.count, 2)
+        XCTAssertEqual(screen.alerts.count, 0)
+        XCTAssertTrue(screen.canCreate)
+        screen.create()
+        XCTAssertEqual(screen.context.engine.auth.registrations.count, 2)
     }
 
-    func testMissingOptionsReportsFailureAndAllowsRetry() {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [])
-        defer { modal.close() }
-        modal.controller.returnKeyAction()
-        context.engine.auth.registrations[0].respond(nil)
-        XCTAssertEqual(context.window.messages, ["unknownError"])
-        XCTAssertTrue(modal.interactions!.button.isEnabled)
-        modal.controller.returnKeyAction()
-        XCTAssertEqual(context.engine.auth.registrations.count, 2)
+    func testMissingOptionsReportsFailureAndAllowsRetry() throws {
+        let screen = try Screen()
+        screen.create()
+        screen.context.engine.auth.registrations[0].respond(nil)
+        XCTAssertEqual(screen.alerts, ["UnknownError"])
+        XCTAssertTrue(screen.canCreate)
+        screen.create()
+        XCTAssertEqual(screen.context.engine.auth.registrations.count, 2)
     }
 
-    func testMalformedOptionsReportFailureWithoutPresentingAuthorization() {
+    func testMalformedOptionsReportFailureWithoutPresentingAuthorization() throws {
         for data in ["not-json", "{}", options.replacingOccurrences(of: "AAE-", with: "?")] {
-            let context = Context()
-            let modal = PasskeysController(context: context, passkeys: [])
-            modal.controller.returnKeyAction()
-            context.engine.auth.registrations[0].respond(data)
-            XCTAssertEqual(context.window.messages, ["unknownError"])
+            let screen = try Screen()
+            screen.create()
+            screen.context.engine.auth.registrations[0].respond(data)
+            XCTAssertEqual(screen.alerts, ["UnknownError"])
             XCTAssertTrue(ASAuthorizationController.presented.isEmpty)
-            XCTAssertTrue(modal.interactions!.button.isEnabled)
-            modal.close()
+            XCTAssertTrue(screen.canCreate)
         }
     }
 
     func testSystemFailureReportsErrorAndAllowsRetry() throws {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [])
-        defer { modal.close() }
-        let authorization = try present(context, modal)
+        let screen = try Screen()
+        let authorization = try present(screen)
         authorization.fail(.unknown)
-        XCTAssertEqual(context.window.messages, ["unknownError"])
-        XCTAssertTrue(modal.interactions!.button.isEnabled)
-        modal.controller.returnKeyAction()
-        XCTAssertEqual(context.engine.auth.registrations.count, 2)
+        XCTAssertEqual(screen.alerts, ["UnknownError"])
+        XCTAssertTrue(screen.canCreate)
+        screen.create()
+        XCTAssertEqual(screen.context.engine.auth.registrations.count, 2)
     }
 
     func testMissingAttestationReportsErrorWithoutSaving() throws {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [])
-        defer { modal.close() }
-        let authorization = try present(context, modal)
+        let screen = try Screen()
+        let authorization = try present(screen)
         let credential = ASAuthorizationPlatformPublicKeyCredentialRegistration()
         credential.rawAttestationObject = nil
         authorization.succeed(credential)
-        XCTAssertEqual(context.window.messages, ["unknownError"])
-        XCTAssertTrue(context.engine.auth.creations.isEmpty)
-        XCTAssertTrue(modal.interactions!.button.isEnabled)
+        XCTAssertEqual(screen.alerts, ["UnknownError"])
+        XCTAssertTrue(screen.context.engine.auth.creations.isEmpty)
+        XCTAssertTrue(screen.canCreate)
     }
 
     func testServerRegistrationFailureReportsErrorWithoutAddingPasskey() throws {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [])
-        defer { modal.close() }
-        let authorization = try present(context, modal)
+        let screen = try Screen()
+        let authorization = try present(screen)
         authorization.succeed()
-        modal.controller.returnKeyAction()
-        XCTAssertEqual(context.engine.auth.registrations.count, 1)
-        context.engine.auth.creations[0].respond(nil)
-        XCTAssertEqual(context.window.messages, ["unknownError"])
-        XCTAssertTrue(modal.controller.snapshot.state.passkeys.isEmpty)
-        XCTAssertTrue(modal.interactions!.button.isEnabled)
+        screen.create()
+        XCTAssertEqual(screen.context.engine.auth.registrations.count, 1)
+        screen.context.engine.auth.creations[0].respond(nil)
+        XCTAssertEqual(screen.alerts, ["UnknownError"])
+        XCTAssertTrue(screen.ids.isEmpty)
+        XCTAssertTrue(screen.canCreate)
     }
 
     func testSuccessfulRegistrationForwardsCredentialAndKeepsIdsUnique() throws {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [TelegramPasskey(id: "existing")])
-        defer { modal.close() }
-        let authorization = try present(context, modal)
+        let screen = try Screen(passkeys: [TelegramPasskey(id: "existing")])
+        let authorization = try present(screen)
         let request = try XCTUnwrap(authorization.requests.first)
         XCTAssertEqual(request.relyingParty, "example.test")
         XCTAssertEqual(request.challenge, Data([0, 1, 62]))
         XCTAssertEqual(request.userID, Data([0, 1, 63]))
         XCTAssertEqual(request.name, "Test")
         authorization.succeed()
-        let credential = try XCTUnwrap(context.engine.auth.credentials.first)
+        let credential = try XCTUnwrap(screen.context.engine.auth.credentials.first)
         XCTAssertEqual(credential.0, "-_8")
         XCTAssertEqual(credential.1, "{}")
         XCTAssertEqual(credential.2, Data([1, 2, 3]))
-        context.engine.auth.creations[0].respond(TelegramPasskey(id: "existing"))
-        XCTAssertEqual(modal.controller.snapshot.state.passkeys.map(\.id), ["existing"])
-        XCTAssertTrue(context.window.messages.isEmpty)
-        XCTAssertTrue(modal.interactions!.button.isEnabled)
+        screen.context.engine.auth.creations[0].respond(TelegramPasskey(id: "existing"))
+        XCTAssertEqual(screen.ids, ["existing"])
+        XCTAssertEqual(screen.alerts.count, 0)
+        XCTAssertTrue(screen.canCreate)
     }
 
-    func testLoweredAccountLimitPreventsAnotherRegistration() {
-        let context = Context()
-        context.appConfiguration.limit = 1
-        let modal = PasskeysController(context: context, passkeys: [TelegramPasskey(id: "one"), TelegramPasskey(id: "two")])
-        defer { modal.close() }
-        modal.controller.returnKeyAction()
-        XCTAssertEqual(context.window.messages, ["limit-1"])
-        XCTAssertTrue(context.engine.auth.registrations.isEmpty)
+    func testLoweredAccountLimitPreventsAnotherRegistration() throws {
+        let screen = try Screen(passkeys: [TelegramPasskey(id: "one"), TelegramPasskey(id: "two")])
+        screen.context.appConfiguration.limit = 1
+        screen.create()
+        XCTAssertEqual(screen.alerts, ["Passkeys.MaxLimitReached"])
+        XCTAssertTrue(screen.context.engine.auth.registrations.isEmpty)
     }
 
-    func testClosingBeforeOptionsCancelsRequestAndPreventsLateSheet() {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [])
-        modal.controller.returnKeyAction()
-        modal.close()
-        XCTAssertTrue(context.engine.auth.registrations[0].disposed)
-        context.engine.auth.registrations[0].respond(options)
+    func testClosingBeforeOptionsCancelsRequestAndPreventsLateSheet() throws {
+        let screen = try Screen()
+        screen.create()
+        screen.close()
+        XCTAssertTrue(screen.context.engine.auth.registrations[0].disposed)
+        screen.context.engine.auth.registrations[0].respond(options)
         XCTAssertTrue(ASAuthorizationController.presented.isEmpty)
     }
 
     func testClosingDuringAuthorizationCancelsAndIgnoresLateCredential() throws {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [])
-        let authorization = try present(context, modal)
-        modal.close()
+        let screen = try Screen()
+        let authorization = try present(screen)
+        screen.close()
         if #available(macOS 13.0, *) { XCTAssertTrue(authorization.cancelled) }
         authorization.succeed()
-        XCTAssertTrue(context.engine.auth.creations.isEmpty)
-        XCTAssertTrue(context.window.messages.isEmpty)
+        XCTAssertTrue(screen.context.engine.auth.creations.isEmpty)
+        XCTAssertEqual(screen.alerts.count, 0)
     }
 
     func testClosingDuringSaveCancelsAndIgnoresLateResult() throws {
-        let context = Context()
-        let modal = PasskeysController(context: context, passkeys: [])
-        let authorization = try present(context, modal)
+        let screen = try Screen()
+        let authorization = try present(screen)
         authorization.succeed()
-        modal.close()
-        XCTAssertTrue(context.engine.auth.creations[0].disposed)
-        context.engine.auth.creations[0].respond(TelegramPasskey(id: "late"))
-        XCTAssertTrue(modal.controller.snapshot.state.passkeys.isEmpty)
+        screen.close()
+        XCTAssertTrue(screen.context.engine.auth.creations[0].disposed)
+        screen.context.engine.auth.creations[0].respond(TelegramPasskey(id: "late"))
+        XCTAssertTrue(screen.ids.isEmpty)
     }
 }

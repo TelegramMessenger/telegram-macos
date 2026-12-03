@@ -1,6 +1,7 @@
 import Cocoa
 import TelegramCore
 import InAppSettings
+import HostedRows
 import TGUIKit
 import SwiftSignalKit
 import Postbox
@@ -9,12 +10,13 @@ import TelegramTheme
 import Localization
 import TelegramContext
 import TelegramUtils
+import TelegramMediaResources
 import TelegramMediaUtils
 import MessageUtils
 import AvatarEditorUI
 import ChatUI
 
-class MediaPreviewRowItem: TableRowItem {
+class MediaPreviewRowItem: HostedRowItem {
     
     
 
@@ -31,8 +33,10 @@ class MediaPreviewRowItem: TableRowItem {
     fileprivate let theme: TelegramPresentationTheme
     fileprivate let payAmount: Int64?
     fileprivate let renderingPreview: CGImage?
-    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, theme: TelegramPresentationTheme, editedData: EditedImageData? = nil, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, edit:@escaping()->Void = {}, paint:@escaping()->Void = {}, delete: (()->Void)? = nil) {
+    private let maxSingleHeight: CGFloat?
+    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, theme: TelegramPresentationTheme, editedData: EditedImageData? = nil, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, maxSingleHeight: CGFloat? = nil, edit:@escaping()->Void = {}, paint:@escaping()->Void = {}, delete: (()->Void)? = nil) {
         self.renderingPreview = renderingPreview
+        self.maxSingleHeight = maxSingleHeight
         self.edit = edit
         self.paint = paint
         self.delete = delete
@@ -61,15 +65,19 @@ class MediaPreviewRowItem: TableRowItem {
         let result = super.makeSize(width, oldWidth: oldWidth)
         parameters?.makeLabelsForWidth(width - (media.isInteractiveMedia ? 20 : 60))
         
-        if let table = table, table.count == 1 {
-            if contentSize.height > table.frame.height && table.frame.height > 0 {
-                overSize = table.frame.height - 12
+        if let maxSingleHeight, maxSingleHeight > 0 {
+            if contentSize.height > maxSingleHeight {
+                overSize = maxSingleHeight - 12
             } else {
                 overSize = nil
             }
         }
         
         return result
+    }
+
+    func makeStandaloneView() -> HostedRowView {
+        return MediaPreviewRowView(frame: .zero)
     }
     
     override var stableId: AnyHashable {
@@ -117,22 +125,22 @@ class MediaPreviewRowItem: TableRowItem {
     override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
         var actions: [NSAccessibilityCustomAction] = []
         if media is TelegramMediaImage {
-            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonEdit, handler: { [weak self] in
+            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonEdit, handler: { [weak self] in
                 self?.edit()
                 return true
             }))
-            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonDraw, handler: { [weak self] in
+            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonDraw, handler: { [weak self] in
                 self?.paint()
                 return true
             }))
         } else if canEditPreviewVideo(media) {
-            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonEdit, handler: { [weak self] in
+            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonEdit, handler: { [weak self] in
                 self?.edit()
                 return true
             }))
         }
         if delete != nil {
-            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonDelete, handler: { [weak self] in
+            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonDelete, handler: { [weak self] in
                 self?.delete?()
                 return true
             }))
@@ -141,7 +149,7 @@ class MediaPreviewRowItem: TableRowItem {
     }
 }
 
-fileprivate class MediaPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
+fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
     
     func fileAtPoint(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)? {
         if let contentNode = contentNode {
@@ -191,23 +199,27 @@ fileprivate class MediaPreviewRowView : TableRowView, ModalPreviewRowViewProtoco
         _ = contentNode?.previewMediaIfPossible()
     }
     
-    override func draw(_ dirtyRect: NSRect) {
-        
-    }
-    
     override func updateMouse(animated: Bool) {
-        guard let window = window, let table = item?.table else {
+        guard window != nil else {
             editControl.isHidden = true
             return
         }
-        
-        let row = table.row(at: table.documentView!.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        editControl.isHidden = !mouseInside()
+    }
 
-        if row == item?.index {
-            editControl.isHidden = false
-        } else {
-            editControl.isHidden = true
-        }
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        updateMouse(animated: true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        updateMouse(animated: true)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        updateMouse(animated: true)
     }
     
     override func shakeView() {
@@ -217,7 +229,7 @@ fileprivate class MediaPreviewRowView : TableRowView, ModalPreviewRowViewProtoco
         return .clear
     }
     
-    override func set(item:TableRowItem, animated:Bool = false) {
+    override func set(item:HostedRowItem, animated:Bool = false) {
         super.set(item: item, animated: animated)
         guard let item = item as? MediaPreviewRowItem else { return }
         
@@ -243,7 +255,7 @@ fileprivate class MediaPreviewRowView : TableRowView, ModalPreviewRowViewProtoco
             item?.delete?()
         }, editedData: item.editedData)
         
-        self.contentNode?.update(with: item.media, size: item.contentSize, context: item.context, parent: nil, table: item.table, parameters: item.parameters, animated: animated)
+        self.contentNode?.update(with: item.media, size: item.contentSize, context: item.context, parent: nil, parameters: item.parameters, animated: animated)
         if let contentNode {
             updateMediaPreviewRendering(item.renderingPreview, in: contentNode, animated: animated)
         }
@@ -305,7 +317,7 @@ final class MediaPreviewRenderingView: View {
         layer?.masksToBounds = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -333,24 +345,31 @@ func updateMediaPreviewRendering(_ image: CGImage?, in view: NSView, animated: B
     }
 }
 
+func canEditPreviewVideo(_ media: Media) -> Bool {
+    guard let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo else {
+        return false
+    }
+    return file.resource is LocalFileVideoMediaResource
+}
+
 func previewSenderAccessibilityLabel(for media: Media) -> String {
     if media is TelegramMediaImage {
-        return strings().voiceOverCommonPhoto
+        return L.voiceOver.commonPhoto
     }
     if let file = media as? TelegramMediaFile {
         if file.isVideo {
-            return strings().voiceOverCommonVideo
+            return L.voiceOver.commonVideo
         }
         if file.isVoice {
-            return strings().voiceOverCommonVoiceMessage
+            return L.voiceOver.commonVoiceMessage
         }
         if file.isMusic {
-            return file.fileName ?? strings().voiceOverCommonMusic
+            return file.fileName ?? L.voiceOver.commonMusic
         }
         if file.isSticker || file.isAnimatedSticker {
-            return strings().voiceOverCommonSticker
+            return L.voiceOver.commonSticker
         }
-        return file.fileName ?? strings().voiceOverCommonFile
+        return file.fileName ?? L.voiceOver.commonFile
     }
-    return strings().voiceOverCommonFile
+    return L.voiceOver.commonFile
 }

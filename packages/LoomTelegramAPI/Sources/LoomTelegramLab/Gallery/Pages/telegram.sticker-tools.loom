@@ -1,0 +1,132 @@
+import telegram
+import store
+
+title "Peer Packs, Inline Stickers & Reactions"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selected = "peer:2:42"
+state packTitle = "Ocean Birds"
+state shortName = "ocean_birds_pack"
+state fileIds = ["5001", "5002"]
+
+state peerPack = "__loading__" from telegram.stickers.peerPack(peerId: selected)
+state peerEmojiPack = "__loading__" from telegram.stickers.peerEmojiPack(peerId: selected)
+state inlineFiles = "__loading__" from telegram.stickers.inlineFiles(fileIds: fileIds)
+state localInlineFiles = "__loading__" from telegram.stickers.localInlineFiles(fileIds: fileIds)
+state suggestedName = "__loading__" from telegram.stickers.suggestPackName(title: packTitle)
+state nameValidation = "__loading__" from telegram.stickers.validatePackName(shortName: shortName)
+state reactions = "__loading__" from telegram.reactions.available()
+state effects = "__loading__" from telegram.reactions.messageEffects()
+state sendAsChannels = "__loading__" from telegram.reactions.sendAsChannels(useLocalCache: true)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selected = savedPeer
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Peer Packs, Inline Stickers & Reactions").font(.title)
+            Text("Group sticker/emoji packs, inline file resolution, pack-name validation, reactions, and effects").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Available Reactions & Effects", note: "Send-as channels: \(sendAsChannels != "__loading__" && sendAsChannels != nil ? count(sendAsChannels) : 0)") {
+            if reactions == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading available reactions…").id("reactions-loading")
+            } else if reactions == nil {
+                StateBanner(kind: "error", message: "Reactions unavailable.").id("reactions-error")
+            } else if count(reactions.items ?? []) == 0 {
+                StateBanner(kind: "empty", message: "No available reactions.").id("reactions-empty")
+            } else {
+                Wrap(spacing: 6) {
+                    for r, i in slice(reactions.items ?? [], 0, 50) key i {
+                        Text("\(r.reaction.value ?? "★") \(r.title ?? "")")
+                            .font(.caption).padding(h: 8, v: 4)
+                            .background(r.isPremium == true ? color(.purple, opacity: 0.14) : .surface)
+                            .color(r.isPremium == true ? .purple : .text)
+                            .cornerRadius(10)
+                    }
+                }
+            }
+            if effects != "__loading__" && effects != nil && count(effects.items ?? []) > 0 {
+                Text("Message effects (\(count(effects.items ?? [])))").font(.caption).bold().color(.secondary)
+                Wrap(spacing: 6) {
+                    for e in slice(effects.items ?? [], 0, 50) key e.id {
+                        Text("\(e.emoji ?? "✨") #\(e.id)").font(.caption).padding(h: 8, v: 4).background(.surface).cornerRadius(8)
+                    }
+                }
+            }
+        }
+
+        PanelBox(heading: "Chat-Specific Packs & Inline Files", note: selected) {
+            HStack(spacing: 10) {
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Group Sticker Pack").font(.caption).color(.secondary)
+                    Text(peerPack != "__loading__" && peerPack != nil ? (peerPack.pack.title ?? "None") : "—").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Group Emoji Pack").font(.caption).color(.secondary)
+                    Text(peerEmojiPack != "__loading__" && peerEmojiPack != nil ? (peerEmojiPack.pack.title ?? "None") : "—").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+            }
+            Text("Inline files resolved: remote=\(inlineFiles != "__loading__" && inlineFiles != nil ? count(keys(inlineFiles)) : 0), local=\(localInlineFiles != "__loading__" && localInlineFiles != nil ? count(keys(localInlineFiles)) : 0)")
+                .font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Pack Short-Name Generator & Validator", note: shortName) {
+            HStack(spacing: 8) {
+                TextField("Pack title", text: $packTitle).id("pack-title-field")
+                TextField("Short name", text: $shortName).id("pack-name-field")
+            }
+            HStack(spacing: 12) {
+                Text("Suggested: \(suggestedName != "__loading__" && suggestedName != nil ? str(suggestedName) : "—")").font(.caption).monospaced().color(.accent)
+                Spacer()
+                Text("Validation: \(nameValidation != "__loading__" && nameValidation != nil ? str(nameValidation) : "checking…")").font(.caption).bold()
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.stickers.peerPack (live)",
+            "telegram.stickers.peerEmojiPack (live)",
+            "telegram.stickers.inlineFiles (once)",
+            "telegram.stickers.localInlineFiles (once)",
+            "telegram.stickers.suggestPackName (once)",
+            "telegram.stickers.validatePackName (progressive)",
+            "telegram.reactions.available (live)",
+            "telegram.reactions.messageEffects (live)",
+            "telegram.reactions.sendAsChannels (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

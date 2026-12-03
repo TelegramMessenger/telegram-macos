@@ -9,14 +9,12 @@ import ColorPalette
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import ShortPeerRow
 import AvatarUI
 import AlertsUI
 import TelegramMediaUtils
 import LocalAnimations
-import LocationUI
 import ChatModeTypes
 import MapKit
 import FoundationUtils
@@ -242,7 +240,7 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
             fatalError()
         case .searchHashtag:
             fatalError()
-        case .htmlDemo:
+        case .htmlDemo, .aiAssistant:
             fatalError()
         }
         
@@ -290,9 +288,6 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
         })
     }
     
-    func hashtagSearchUpdate(query: String) {
-        
-    }
     func loadMore() {
         
     }

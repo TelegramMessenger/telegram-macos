@@ -10,13 +10,11 @@ import TelegramTheme
 import TelegramUtils
 import TelegramLinks
 import TelegramMediaUtils
-import InputDataUI
 import PhoneNumberUtils
 import LocalAnimations
 import ChatHistoryModel
 import RichTextEditorCore
 import RichTextEditorUI
-import InlineStickerLayer
 import ChatModeTypes
 import SceneEffects
 
@@ -24,6 +22,7 @@ public enum ChatHistoryInAppLink {
     case external(link: String, Bool)
     case followResolvedName(link: String, username: String, postId: Int32?, forceProfile: Bool, context: any AccountContextProtocol, action: ChatInitialAction?, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
     case comments(link: String, username: String, context: any AccountContextProtocol, threadId: Int32, commentId: Int32?)
+    case botInvite
     case joinchat(link: String, String, context: any AccountContextProtocol, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
     case wallpaper(link: String, context: any AccountContextProtocol, preview: WallpaperPreview)
     case folder(link: String, slug: String, context: any AccountContextProtocol)
@@ -174,20 +173,17 @@ public protocol ChatWalletCardView: View {
 
 @available(macOS 10.15, *)
 public struct ChatHistoryWalletHooks {
+    public let withWalletAvailability: (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void
     public let walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)?
-    public let makeWalletTransactionController: (any AccountContextProtocol, any ChatWalletContext, ChatServiceItem.WalletTransferData, Int32, Bool) -> InputDataModalController
-    public let makeWalletGramInfoController: (any AccountContextProtocol, any ChatWalletContext) -> InputDataModalController
     public let makeCardView: (NSRect) -> any ChatWalletCardView
     public let resolveTonAddress: (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError>
 
-    public init(walletContext: @escaping (any AccountContextProtocol) -> (any ChatWalletContext)?,
-                makeWalletTransactionController: @escaping (any AccountContextProtocol, any ChatWalletContext, ChatServiceItem.WalletTransferData, Int32, Bool) -> InputDataModalController,
-                makeWalletGramInfoController: @escaping (any AccountContextProtocol, any ChatWalletContext) -> InputDataModalController,
+    public init(withWalletAvailability: @escaping (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void,
+                walletContext: @escaping (any AccountContextProtocol) -> (any ChatWalletContext)?,
                 makeCardView: @escaping (NSRect) -> any ChatWalletCardView,
                 resolveTonAddress: @escaping (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError>) {
+        self.withWalletAvailability = withWalletAvailability
         self.walletContext = walletContext
-        self.makeWalletTransactionController = makeWalletTransactionController
-        self.makeWalletGramInfoController = makeWalletGramInfoController
         self.makeCardView = makeCardView
         self.resolveTonAddress = resolveTonAddress
     }
@@ -242,23 +238,24 @@ public struct ChatHistoryUIHooks {
     public let giftLink: (String, String, any AccountContextProtocol) -> ChatHistoryInAppLinkValue
     public let inAppLink: (NSString, (any AccountContextProtocol)?, PeerId?, MessageId?, ((PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)?, ((String) -> Void)?, ((String) -> Void)?, ((ProxyServerSettings) -> Void)?, Bool) -> ChatHistoryInAppLinkValue
     public let executeLink: (Any) -> Void
+    public var executeTrackedMessageLink: ((Any, @escaping (EngineFeedAction) -> Void) -> Void)?
     public var executeLinkWithContext: ((Any, AnalyticsContext) -> Void)?
     public let detectLinks: (NSMutableAttributedString, ParsingType, Bool, (any AccountContextProtocol)?, NSColor, ((PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)?, ((String) -> Void)?, ((String) -> Void)?, ((ProxyServerSettings) -> Void)?, Bool) -> Void
     public let copyContextText: (LinkType) -> String
     public let applyCodeSyntax: (NSMutableAttributedString, NSRange, String?, Message?, Bool, Bool, Bool, NSColor, CGFloat, [CodeSyntaxKey : CodeSyntaxResult], @escaping (MessageId, NSRange, String, String, ChatInterfaceSyntaxTheme) -> Void) -> Void
     public let generateSyntaxThemeParams: (TelegramPresentationTheme, Bool, Bool) -> [String: NSColor]
-    public let makeShareMessageModal: (any AccountContextProtocol, Message) -> ModalViewController
-    public let makeShareGroupedMessagesModal: (any AccountContextProtocol, Message, [Message]) -> ModalViewController
-    public var makeShareMessagesModalWithContext: ((any AccountContextProtocol, Message, [Message]?, AnalyticsContext) -> ModalViewController)?
+    public let makeShareMessageModal: (any AccountContextProtocol, Message) -> ModalViewController?
+    public let makeShareGroupedMessagesModal: (any AccountContextProtocol, Message, [Message]) -> ModalViewController?
+    public var makeShareMessagesModalWithContext: ((any AccountContextProtocol, Message, [Message]?, AnalyticsContext) -> ModalViewController?)?
 
-    public func makeShareMessagesModalObserved(_ context: any AccountContextProtocol, _ message: Message, groupedMessages: [Message]? = nil, analyticsContext: AnalyticsContext) -> ModalViewController {
+    public func makeShareMessagesModalObserved(_ context: any AccountContextProtocol, _ message: Message, groupedMessages: [Message]? = nil, analyticsContext: AnalyticsContext) -> ModalViewController? {
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(peerId: message.id.peerId)
         for groupedMessage in groupedMessages ?? [] {
             origin = origin.restricting(peerId: groupedMessage.id.peerId)
         }
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        let controller: ModalViewController
+        let controller: ModalViewController?
         if let makeShareMessagesModalWithContext {
             controller = makeShareMessagesModalWithContext(context, message, groupedMessages, origin)
         } else if let groupedMessages {
@@ -266,7 +263,7 @@ public struct ChatHistoryUIHooks {
         } else {
             controller = makeShareMessageModal(context, message)
         }
-        controller.analyticsContext = origin
+        controller?.analyticsContext = origin
         return controller
     }
     public let pushReactionPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId, MessageId) -> Void
@@ -283,9 +280,9 @@ public struct ChatHistoryUIHooks {
     }
     public let pushEditPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId) -> Void
     public let openTopic: (Int64, PeerId, any AccountContextProtocol, MessageId?) -> Signal<Bool, NoError>
-    public let makeChannelParticipantController: (any AccountContextProtocol, PeerId, RenderedChannelParticipant) -> InputDataModalController
-    public var makeChannelParticipantControllerWithContext: ((any AccountContextProtocol, PeerId, RenderedChannelParticipant, AnalyticsContext) -> InputDataModalController)?
-    public func makeChannelParticipantControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ participant: RenderedChannelParticipant, analyticsContext: AnalyticsContext) -> InputDataModalController {
+    public let makeChannelParticipantController: (any AccountContextProtocol, PeerId, RenderedChannelParticipant) -> ModalViewController?
+    public var makeChannelParticipantControllerWithContext: ((any AccountContextProtocol, PeerId, RenderedChannelParticipant, AnalyticsContext) -> ModalViewController?)?
+    public func makeChannelParticipantControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ participant: RenderedChannelParticipant, analyticsContext: AnalyticsContext) -> ModalViewController? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext).restricting(peerId: participant.peer.id).restricting(peerId: participant.participant.peerId)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -297,17 +294,15 @@ public struct ChatHistoryUIHooks {
     }
 
     public let participantModerationMenuItems: (any AccountContextProtocol, TelegramChannel, Peer, ChannelParticipant?) -> [ContextMenuItem]
-    public let makeRestrictedModalController: (any AccountContextProtocol, PeerId, PeerId, ChannelParticipant?, @escaping (TelegramChatBannedRights) -> Void) -> InputDataModalController
-    public let makeChannelAdminModalController: (any AccountContextProtocol, PeerId, PeerId, ChannelParticipant?, @escaping (TelegramChatAdminRights?) -> Void, @escaping (PeerId, @escaping () -> Void) -> Void) -> InputDataModalController
-    public let makeFragmentAdsInfoController: (any AccountContextProtocol, Message?, ChatInteraction?) -> InputDataModalController
-    public let makeRichMessageTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, InstantPage?, ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController
-    public let makePollTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController
-    public let makeMessageTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController
-    public let makeSelectedTextTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController
-    public let makeTranscriptionTranslateModal: (any AccountContextProtocol, String?, String, String, MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController
-    public var makeTranslateModalWithContext: ((any AccountContextProtocol, String?, String, String, [MessageTextEntity], ChatHistoryTranslationSource, ((TranslationTone) -> Void)?, (() -> Void)?, AnalyticsContext) -> InputDataModalController)?
+    public let makeFragmentAdsInfoController: (any AccountContextProtocol, Message?, ChatInteraction?) -> ModalViewController?
+    public let makeRichMessageTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, InstantPage?, ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?
+    public let makePollTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?
+    public let makeMessageTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?
+    public let makeSelectedTextTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?
+    public let makeTranscriptionTranslateModal: (any AccountContextProtocol, String?, String, String, MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?
+    public var makeTranslateModalWithContext: ((any AccountContextProtocol, String?, String, String, [MessageTextEntity], ChatHistoryTranslationSource, ((TranslationTone) -> Void)?, (() -> Void)?, AnalyticsContext) -> ModalViewController?)?
 
-    public func makeTranslateModalObserved(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ text: String, _ entities: [MessageTextEntity], source: ChatHistoryTranslationSource, analyticsContext: AnalyticsContext, onToneChanged: ((TranslationTone) -> Void)?, translateEntireChat: (() -> Void)?) -> InputDataModalController {
+    public func makeTranslateModalObserved(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ text: String, _ entities: [MessageTextEntity], source: ChatHistoryTranslationSource, analyticsContext: AnalyticsContext, onToneChanged: ((TranslationTone) -> Void)?, translateEntireChat: (() -> Void)?) -> ModalViewController? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: source.messageId?.peerId ?? context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -372,17 +367,12 @@ public struct ChatHistoryUIHooks {
     public let antiSpamBotConfiguration: (AppConfiguration) -> ChatHistoryAntiSpamBotConfiguration
     public let checkForUpdates: () -> Void
     public let navigateToScheduledChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void
-    public let requestPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable
-    public let joinConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Disposable
-    public let storyLayoutViewSize: () -> NSSize
-    public let giftStickers: (any AccountContextProtocol) -> Signal<[TelegramMediaFile], NoError>
     public let messageNewReactions: (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction]
     public let makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], [RecentReactionItem]?, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> ChatHistoryReactionsWindow
     public let currencyAmount: (any AccountContextProtocol, CurrencyAmount, Double) -> CurrencyAmount
     public let currentCountriesConfiguration: (any AccountContextProtocol) -> Atomic<CountriesConfiguration>
     public let reactionSettings: (any AccountContextProtocol) -> ReactionSettings
     public let chatListFilterTitle: (ChatListFilter) -> String
-    public let showCommunityView: (any AccountContextProtocol, PeerId) -> Void
     public let emptyChatControllerType: () -> ViewController.Type
     public let wallet: Any?
     public let richText: Any?
@@ -400,21 +390,19 @@ public struct ChatHistoryUIHooks {
                 copyContextText: @escaping (LinkType) -> String,
                 applyCodeSyntax: @escaping (NSMutableAttributedString, NSRange, String?, Message?, Bool, Bool, Bool, NSColor, CGFloat, [CodeSyntaxKey : CodeSyntaxResult], @escaping (MessageId, NSRange, String, String, ChatInterfaceSyntaxTheme) -> Void) -> Void,
                 generateSyntaxThemeParams: @escaping (TelegramPresentationTheme, Bool, Bool) -> [String: NSColor],
-                makeShareMessageModal: @escaping (any AccountContextProtocol, Message) -> ModalViewController,
-                makeShareGroupedMessagesModal: @escaping (any AccountContextProtocol, Message, [Message]) -> ModalViewController,
+                makeShareMessageModal: @escaping (any AccountContextProtocol, Message) -> ModalViewController?,
+                makeShareGroupedMessagesModal: @escaping (any AccountContextProtocol, Message, [Message]) -> ModalViewController?,
                 pushReactionPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId, MessageId) -> Void,
                 pushEditPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId) -> Void,
                 openTopic: @escaping (Int64, PeerId, any AccountContextProtocol, MessageId?) -> Signal<Bool, NoError>,
-                makeChannelParticipantController: @escaping (any AccountContextProtocol, PeerId, RenderedChannelParticipant) -> InputDataModalController,
+                makeChannelParticipantController: @escaping (any AccountContextProtocol, PeerId, RenderedChannelParticipant) -> ModalViewController?,
                 participantModerationMenuItems: @escaping (any AccountContextProtocol, TelegramChannel, Peer, ChannelParticipant?) -> [ContextMenuItem],
-                makeRestrictedModalController: @escaping (any AccountContextProtocol, PeerId, PeerId, ChannelParticipant?, @escaping (TelegramChatBannedRights) -> Void) -> InputDataModalController,
-                makeChannelAdminModalController: @escaping (any AccountContextProtocol, PeerId, PeerId, ChannelParticipant?, @escaping (TelegramChatAdminRights?) -> Void, @escaping (PeerId, @escaping () -> Void) -> Void) -> InputDataModalController,
-                makeFragmentAdsInfoController: @escaping (any AccountContextProtocol, Message?, ChatInteraction?) -> InputDataModalController,
-                makeRichMessageTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, InstantPage?, ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController,
-                makePollTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController,
-                makeMessageTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController,
-                makeSelectedTextTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController,
-                makeTranscriptionTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> InputDataModalController,
+                makeFragmentAdsInfoController: @escaping (any AccountContextProtocol, Message?, ChatInteraction?) -> ModalViewController?,
+                makeRichMessageTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, InstantPage?, ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?,
+                makePollTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?,
+                makeMessageTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?,
+                makeSelectedTextTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?,
+                makeTranscriptionTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, MessageId?, ((TranslationTone) -> Void)?, (() -> Void)?) -> ModalViewController?,
                 communityFilterCategories: @escaping (Account) -> Signal<[PeerId: ChatListFilterPeerCategories], NoError>,
                 chatListFilterPredicate: @escaping (ChatListFilter?, [PeerId: ChatListFilterPeerCategories]) -> ChatListFilterPredicate?,
                 chatListFilterIsAllChats: @escaping (ChatListFilter) -> Bool,
@@ -425,17 +413,12 @@ public struct ChatHistoryUIHooks {
                 antiSpamBotConfiguration: @escaping (AppConfiguration) -> ChatHistoryAntiSpamBotConfiguration,
                 checkForUpdates: @escaping () -> Void,
                 navigateToScheduledChat: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void,
-                requestPhoneCall: @escaping (any AccountContextProtocol, PeerId, Bool) -> Disposable,
-                joinConferenceCall: @escaping (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Disposable,
-                storyLayoutViewSize: @escaping () -> NSSize,
-                giftStickers: @escaping (any AccountContextProtocol) -> Signal<[TelegramMediaFile], NoError>,
                 messageNewReactions: @escaping (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction],
                 makeReactionsWindow: @escaping (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], [RecentReactionItem]?, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> ChatHistoryReactionsWindow,
                 currencyAmount: @escaping (any AccountContextProtocol, CurrencyAmount, Double) -> CurrencyAmount,
                 currentCountriesConfiguration: @escaping (any AccountContextProtocol) -> Atomic<CountriesConfiguration>,
                 reactionSettings: @escaping (any AccountContextProtocol) -> ReactionSettings,
                 chatListFilterTitle: @escaping (ChatListFilter) -> String,
-                showCommunityView: @escaping (any AccountContextProtocol, PeerId) -> Void,
                 emptyChatControllerType: @escaping () -> ViewController.Type,
                 wallet: Any?,
                 richText: Any?) {
@@ -459,8 +442,6 @@ public struct ChatHistoryUIHooks {
         self.openTopic = openTopic
         self.makeChannelParticipantController = makeChannelParticipantController
         self.participantModerationMenuItems = participantModerationMenuItems
-        self.makeRestrictedModalController = makeRestrictedModalController
-        self.makeChannelAdminModalController = makeChannelAdminModalController
         self.makeFragmentAdsInfoController = makeFragmentAdsInfoController
         self.makeRichMessageTranslateModal = makeRichMessageTranslateModal
         self.makePollTranslateModal = makePollTranslateModal
@@ -477,17 +458,12 @@ public struct ChatHistoryUIHooks {
         self.antiSpamBotConfiguration = antiSpamBotConfiguration
         self.checkForUpdates = checkForUpdates
         self.navigateToScheduledChat = navigateToScheduledChat
-        self.requestPhoneCall = requestPhoneCall
-        self.joinConferenceCall = joinConferenceCall
-        self.storyLayoutViewSize = storyLayoutViewSize
-        self.giftStickers = giftStickers
         self.messageNewReactions = messageNewReactions
         self.makeReactionsWindow = makeReactionsWindow
         self.currencyAmount = currencyAmount
         self.currentCountriesConfiguration = currentCountriesConfiguration
         self.reactionSettings = reactionSettings
         self.chatListFilterTitle = chatListFilterTitle
-        self.showCommunityView = showCommunityView
         self.emptyChatControllerType = emptyChatControllerType
         self.wallet = wallet
         self.richText = richText

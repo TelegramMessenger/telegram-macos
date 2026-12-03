@@ -1,0 +1,96 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta ready = "data"
+meta analytics = "auth.signup"
+
+import ui
+import authSignup
+
+state data = ["ready": false, "locked": false, "error": ""] from authSignup.state()
+state first = ""
+state last = ""
+state photo = ""
+state photoPreview = ""
+state lastError = ""
+
+on change(name) {
+    if name == "data" && data.error != "" {
+        lastError = data.error
+    }
+}
+
+func errorText(kind) = kind == "flood" ? l10n("Login.FloodWait") : kind == "expired" ? l10n("PHONE_CODE_EXPIRED") : kind == "firstName" ? l10n("Login.InvalidFirstNameError") : kind == "lastName" ? l10n("Login.InvalidLastNameError") : kind == "generic" ? l10n("UnknownError") : ""
+
+on photoMenu() {
+    ui.menu("photoAction", [["title": l10n("Login.New.Register.Select"), "id": "select", "icon": "menu_shared_media"]] + (photo != "" ? [["separator": true], ["title": l10n("Login.New.Register.Remove"), "id": "remove", "icon": "menu_delete"]] : []))
+}
+
+on photoAction(id) {
+    if id == "select" {
+        authSignup.pickPhoto("photoPicked")
+    } else if id == "remove" {
+        photo = ""
+        photoPreview = ""
+        authSignup.removePhoto()
+    }
+}
+
+on photoPicked(path, preview) {
+    if preview == "" {
+        photo = path
+        photoPreview = ""
+    } else if path == photo {
+        photoPreview = preview
+    }
+}
+
+on submit() {
+    if !data.locked {
+        if first != "" {
+            authSignup.submit(first, last, photo)
+        } else {
+            ui.shake("first")
+        }
+    }
+}
+
+on fieldKey(name, id, send) {
+    if name == "tab" {
+        ui.focus(id == "first" ? "last" : "first", true)
+    } else if name != "return" {
+        ui.pass()
+    }
+}
+
+VStack(spacing: 0) {
+    if data.ready {
+        ZStack {
+            Circle().fill(.accent).frame(width: 140, height: 140)
+            Image("icon.registerAddPhoto").opacity(photoPreview == "" ? 1 : 0)
+            Image(photoPreview).contentMode("fill").frame(width: 140, height: 140).cornerRadius(70).id("photoImage")
+        }.pixelCenter("round").frame(width: 140, height: 140).cornerRadius(70).pressScale(1.03).id("photo")
+            .accessibility(l10n("VoiceOver.Common.ProfilePhoto"))
+            .onTap { emit("photoMenu") }
+            .onMenu { emit("photoMenu") }
+            .onLongPress { emit("photoMenu") }
+        Text(l10n("Login.New.Register.Header")).font(size: 22, weight: .medium).color(.text).textAlign(.center).padding(top: 20)
+        Text(l10n("Login.New.Register.Info")).font(size: 13.5).color(.secondary).textAlign(.center).padding(top: 10)
+        ZStack(alignment: .topLeading) {
+            TextField(l10n("Contacts.FirstName.Placeholder"), text: $first)
+                .font(size: 14).allow("[^\\n\\r]").background(.clear).frame(width: 260, height: 16).margin(leading: 10, top: 15)
+                .id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
+            Rect().background(.separator).frame(width: 260, height: 1).margin(leading: 10, top: 40)
+            TextField(l10n("Contacts.LastName.Placeholder"), text: $last)
+                .font(size: 14).allow("[^\\n\\r]").background(.clear).frame(width: 260, height: 16).margin(leading: 10, top: 49)
+                .id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
+        }.frame(width: 280, height: 80).background(.surface).cornerRadius(10, curve: "continuous").margin(top: 20)
+        ZStack(alignment: .top) {
+            ErrorLabel(text: errorText(lastError), shown: data.error != "")
+        }.padding(top: 10).frame(height: 40).fillWidth()
+        Button {
+            Text(l10n("Login.New.Register.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
+        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(data.locked ? .secondary : .accent)
+            .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(data.locked).id("next")
+            .onTap { emit("submit") }
+    }
+}.pixelCenter("round").fillWidth().fillHeight()

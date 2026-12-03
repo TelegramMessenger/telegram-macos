@@ -3,10 +3,7 @@
 import PackageDescription
 
 let common: [Target.Dependency] = [
-    .product(name: "TGUIKit", package: "TGUIKit"),
-    .product(name: "SwiftSignalKit", package: "SSignalKit"),
-    .product(name: "TelegramCore", package: "TelegramCore"),
-    .product(name: "Postbox", package: "Postbox"),
+    .product(name: "SharedCore", package: "SharedCore"),
 ]
 
 let package = Package(
@@ -18,11 +15,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
-        .package(name: "ColorPalette", path: "../ColorPalette"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
@@ -45,10 +38,7 @@ let package = Package(
         .testTarget(name: "AvatarUITests", dependencies: [
             "AvatarUI",
             .product(name: "rnoise", package: "rnoise"),
-            .product(name: "TGUIKit", package: "TGUIKit"),
-            .product(name: "ColorPalette", package: "ColorPalette"),
-            .product(name: "Postbox", package: "Postbox"),
-            .product(name: "TelegramCore", package: "TelegramCore"),
+            .product(name: "SharedCore", package: "SharedCore"),
         ]),
     ]
 )

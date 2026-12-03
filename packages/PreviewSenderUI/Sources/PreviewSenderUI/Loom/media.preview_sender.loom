@@ -1,0 +1,425 @@
+meta presentation = "modal"
+meta header = false
+meta width = 320
+meta height = 300
+meta modalBackground = "card"
+meta background = "card"
+meta ready = "session"
+meta returnKey = "returnPressed"
+meta analytics = "chat.media_composer"
+
+import previewSender
+import ui
+
+state openEditor = false
+state sent = false
+state closing = false
+state pendingSend = nil
+
+state session = [
+    "ready": false,
+    "isAppFile": false,
+    "mode": "file",
+    "isCollage": false,
+    "isSpoiler": false,
+    "sort": "down",
+    "payAmount": nil,
+    "canMedia": false,
+    "canCollage": false,
+    "canSpoiler": false,
+    "totalCount": 0,
+    "mediaCount": 0,
+    "canHaveCaption": false,
+    "hasPeer": false,
+    "isSecretChat": false,
+    "isChannel": false,
+    "canMakePaid": false,
+    "isSingleVideo": false,
+    "hasVideoCover": false,
+    "sendLargePhotos": false,
+    "isPreparing": true,
+    "isRenderingEdit": false,
+    "canCancelRender": false,
+    "pendingRenderSend": false,
+    "captionLength": 0,
+    "captionDirty": false,
+    "captionPlaceholder": "PreviewSender.CommentPlaceholder",
+    "composerHeight": 40,
+    "hasEmojiPicker": false,
+    "isPremium": false,
+    "captionLimit": 1024,
+    "paidMessageStars": 0,
+    "paidMessageStarsText": "",
+    "effectId": "",
+    "sendMode": "normal",
+    "slowModeLocked": false,
+    "slowModeActive": false,
+    "totalBoostNeed": 0,
+    "canSendSilent": false,
+    "isSelfChat": false,
+    "canScheduleWhenOnline": false,
+    "canUseSendMenu": false,
+    "canScheduleInMenu": false,
+    "hasMessageEffectsPanel": false,
+    "rows": [],
+    "empty": false
+] from previewSender.state()
+
+func effectiveSort() = session.mode != "media" ? "down" : session.sort
+
+func headerTitle() = session.mode == "file"
+    ? l10n("PeerMedia.Title.Search.Files_other", session.totalCount)
+    : (session.mode == "archive"
+        ? l10n("PreviewSender.Title.Archive")
+        : l10n("PeerMedia.Title.Search.Media_other", session.totalCount))
+
+func optionMenuItems() = (session.canMedia ? [["id": "media", "title": l10n("PreviewSender.SendAsMedia"), "icon": session.mode == "media" ? "menu_check_selected" : ""]] : [])
+    + [["id": "file", "title": l10n("PreviewSender.SendAsFile"), "icon": session.mode == "file" ? "menu_check_selected" : ""]]
+    + (session.totalCount > 1 ? [["id": "archive", "title": l10n("PreviewSender.Archive"), "icon": session.mode == "archive" ? "menu_check_selected" : ""]] : [])
+    + (session.canCollage && session.totalCount > 1 ? [
+        ["separator": true],
+        ["id": "grouped", "title": l10n("PreviewSender.Grouped"), "icon": session.isCollage ? "menu_check_selected" : ""],
+        ["id": "ungrouped", "title": l10n("PreviewSender.Ungrouped"), "icon": !session.isCollage ? "menu_check_selected" : ""]
+    ] : [])
+    + (session.canSpoiler || session.mode == "media" ? [["separator": true]] : [])
+    + (session.totalCount == 1 && session.mode == "media" && session.isSingleVideo ? (
+        [["id": "videoCover", "title": l10n(session.hasVideoCover ? "PreviewSender.ChangeVideoCover" : "PreviewSender.UploadVideoCover"), "icon": "menu_shared_media"]]
+        + (session.hasVideoCover ? [["id": "removeVideoCover", "title": l10n("PreviewSender.RemoveVideoCover"), "icon": "menu_delete"]] : [])
+    ) : [])
+    + (session.canSpoiler ? [["id": "spoiler", "title": l10n(session.isSpoiler ? "PreviewSender.SpoilerTooltip.Disable" : "PreviewSender.SpoilerTooltip.Enable"), "icon": "menu_send_spoiler"]] : [])
+    + (session.mode == "media" && session.hasPeer ? (
+        [["id": "sort", "title": l10n(effectiveSort() == "down" ? "PreviewSender.MoveTextUp" : "PreviewSender.MoveTextDown"), "icon": effectiveSort() == "up" ? "menu_sort_down" : "menu_sort_up"]]
+        + (session.canMakePaid ? [["id": "paid", "title": l10n(session.payAmount != nil ? "PreviewSender.RemovePaid" : "PreviewSender.MakePaid"), "icon": "menu_paid"]] : [])
+    ) : [])
+    + (session.mode == "media" ? [
+        ["separator": true],
+        ["id": "largePhotos", "title": l10n("GeneralSettings.SendLargePhotos"), "checked": session.sendLargePhotos, "icon": "menu_hd"]
+    ] : [])
+
+func sendMenuItems() = (session.canSendSilent ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]] : [])
+    + (session.canScheduleInMenu
+        ? [["id": "schedule", "title": l10n(session.isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]]
+            + (!session.isSelfChat && session.canScheduleWhenOnline ? [["id": "online", "title": l10n("Chat.Send.SendWhenOnline"), "icon": "menu_online"]] : [])
+            + [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]]
+        : [])
+
+on change(name) {
+    if name == "session" {
+        if session.empty && !sent && !closing {
+            closing = true
+            previewSender.prepareClose()
+            ui.done()
+        } else if session.ready && openEditor {
+            openEditor = false
+            previewSender.openPrimaryEditor()
+        }
+    }
+}
+
+on openOptions() {
+    if !session.isAppFile {
+        ui.menu("optionPicked", optionMenuItems())
+    }
+}
+
+on optionPicked(choice) {
+    if choice == "media" {
+        previewSender.setMode("media")
+    } else if choice == "file" {
+        previewSender.setMode("file")
+    } else if choice == "archive" {
+        previewSender.setMode("archive")
+    } else if choice == "grouped" {
+        previewSender.setCollage(true)
+    } else if choice == "ungrouped" {
+        previewSender.setCollage(false)
+    } else if choice == "videoCover" {
+        previewSender.editVideoCover()
+    } else if choice == "removeVideoCover" {
+        previewSender.removeVideoCover()
+    } else if choice == "spoiler" {
+        previewSender.toggleSpoiler()
+    } else if choice == "sort" {
+        previewSender.toggleSort()
+    } else if choice == "paid" {
+        previewSender.togglePaid()
+    } else if choice == "largePhotos" {
+        let nextEnabled = !session.sendLargePhotos
+        previewSender.toggleLargePhotos()
+        ui.toast(l10n(nextEnabled ? "GeneralSettings.SendLargePhotos.Tooltip.Enabled" : "GeneralSettings.SendLargePhotos.Tooltip.Disabled"))
+    }
+}
+
+on openSendMenu() {
+    if session.canUseSendMenu {
+        if session.hasMessageEffectsPanel {
+            previewSender.openSendMenu("sendMenuPicked", "sendButton", false)
+        } else {
+            let items = sendMenuItems()
+            if count(items) > 0 {
+                ui.menu("sendMenuPicked", items)
+            }
+        }
+    }
+}
+
+on sendMenuPicked(choice) {
+    if choice == "silent" {
+        emit("send", true, "", nil, "sendMenu")
+    } else if choice == "schedule" {
+        emit("send", false, "pick", nil, "sendMenu")
+    } else if choice == "online" {
+        emit("send", false, "online", nil, "sendMenu")
+    } else if choice == "spoiler" {
+        emit("send", false, "", true, "sendMenu")
+    }
+}
+
+on enterPressed(via) {
+    emit("send", false, "", nil, via)
+}
+
+on returnPressed() {
+    if !sent && !closing {
+        previewSender.returnKey("enterPressed")
+    }
+}
+
+on send(silent, schedule, spoiler, via) {
+    if !sent && !closing {
+        pendingSend = ["silent": silent, "schedule": schedule, "spoiler": spoiler, "via": via]
+        previewSender.prepareSend("sendResult")
+    }
+}
+
+on sendReady() {
+    if !sent && !closing && pendingSend != nil {
+        if session.isPreparing {
+            previewSender.trackStep("blocked:preparation")
+            ui.shake("sendButton")
+        } else if session.captionLength > session.captionLimit {
+            previewSender.trackStep("blocked:captionLimit")
+            if session.isPremium {
+                ui.info(l10n("Chat.Input.Error.MessageTooLong_other", session.captionLength - session.captionLimit))
+            } else {
+                ui.choose("captionLimitChoice", l10n("Chat.Input.Error.MessageTooLong_other", session.captionLength - session.captionLimit), l10n("Premium.GetPremium.Double"))
+            }
+        } else if session.sendMode == "disabled" {
+            pendingSend = nil
+        } else if session.sendMode == "scheduled" {
+            previewSender.send("sendResult", pendingSend.silent, "pick", pendingSend.spoiler, pendingSend.via)
+        } else if !session.isAppFile && session.slowModeLocked {
+            previewSender.trackStep("blocked:slowMode")
+            previewSender.shakeCaption(false)
+        } else if !session.isAppFile && (!session.canHaveCaption || session.mediaCount > 10) && session.slowModeActive && session.captionLength > 0 {
+            previewSender.trackStep("blocked:slowMode")
+            previewSender.slowModeTooltip("sendButton", l10n("SlowMode.Multiple.Error"))
+            previewSender.shakeCaption(true)
+        } else {
+            previewSender.send("sendResult", pendingSend.silent, pendingSend.schedule, pendingSend.spoiler, pendingSend.via)
+        }
+    }
+}
+
+on sendResult(status, detail) {
+    if status == "ready" {
+        emit("sendReady")
+    } else if status == "resend" {
+        if !sent && !closing && pendingSend != nil {
+            previewSender.prepareSend("sendResult")
+        }
+    } else if status == "sent" {
+        sent = true
+        pendingSend = nil
+        previewSender.closeSent()
+    } else if status == "permissionError" {
+        ui.toast(detail)
+    } else if status == "boostNeeded" {
+        ui.confirm("boostConfirmed", nil, l10n("BoostGroup.ChatInput.SendMedia"), l10n("BoostGroup.ChatInput.Boost"), false)
+    } else if status == "sourceInvalid" {
+        ui.shake("sendButton")
+    }
+}
+
+on captionLimitChoice(choice) {
+    if choice == 1 {
+        previewSender.openCaptionLimitPremium(session.captionLength)
+    }
+}
+
+on boostConfirmed() {
+    previewSender.boostToUnrestrict()
+}
+
+on close() {
+    if sent || closing {
+        ui.done()
+    } else if session.captionDirty {
+        previewSender.confirmDiscard("discardConfirmed")
+    } else {
+        closing = true
+        previewSender.prepareClose()
+        ui.done()
+    }
+}
+
+on discardConfirmed() {
+    if !sent && !closing {
+        closing = true
+        previewSender.prepareClose()
+        ui.done()
+    }
+}
+
+ZStack {
+    ScrollView {
+        VStack(spacing: 0) {
+            if session.singlePhoto {
+                let row = session.rows[0]
+                Media("previewSender.photo:" + row.key).fillWidth().frame(height: row.height).id("row." + row.id)
+            } else {
+                Spacer().frame(height: 44)
+                if count(session.rows) > 1 {
+                    for row in session.rows key row.id {
+                        Media("previewSender.row:" + row.key)
+                            .fillWidth()
+                            .frame(height: row.height)
+                            .id("row." + row.id)
+                    }.onMove {
+                        if from != to {
+                            previewSender.reorder(from, to)
+                        }
+                    }
+                } else {
+                    for row in session.rows key row.id {
+                        Media("previewSender.row:" + row.key)
+                            .fillWidth()
+                            .frame(height: row.height)
+                            .id("row." + row.id)
+                    }
+                }
+                Spacer().frame(height: session.composerHeight + 16)
+            }
+        }.fillWidth()
+    }.fillWidth().fillHeight().id("mediaScroll")
+        .padding(top: session.singlePhoto ? 44 : 0, bottom: session.singlePhoto ? session.composerHeight + 16 : 0)
+
+    ZStack {
+        Rect().fill(.card).fillWidth().frame(height: 44).alignSelf(.top)
+        HStack(spacing: 0) {
+            ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+                .glass(radius: 18)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("close") }
+                .id("closeButton")
+            Spacer()
+            if !session.isAppFile {
+                ImageButton(image: "icon.chatActions", width: 36, height: 36, scale: 1.03)
+                    .glass(radius: 18)
+                    .tapOnPress()
+                    .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                    .onTap { emit("openOptions") }
+                    .id("actionsButton")
+            }
+        }.pixelCenter().padding(h: 10).fillWidth().frame(height: 50)
+        Text(headerTitle())
+            .font(size: 13, weight: .medium)
+            .color(.text)
+            .lineLimit(1)
+            .textAlign(.center)
+            .padding(h: 56)
+            .id("headerTitle")
+    }.pixelCenter().fillWidth().frame(height: 50).alignSelf(.top).id("headerBar")
+
+    ZStack(alignment: .bottomTrailing) {
+        VStack(spacing: 0) {
+            ZStack {
+                HStack(spacing: 0, alignment: .bottom) {
+                    Media("previewSender.caption")
+                        .fillWidth()
+                        .frame(height: session.composerHeight)
+                        .id("captionInput")
+                    if session.canCancelRender {
+                        ImageButton(image: "icon.chatInlineDismiss", width: 40, height: 40, scale: 1.03)
+                            .accessibility(l10n("VoiceOver.Common.Cancel"), role: "button")
+                            .onTap { previewSender.cancelRender() }
+                            .animation(duration: 0.2, curve: "easeOut")
+                            .id("renderCancelButton")
+                    } else if session.hasEmojiPicker {
+                        ImageButton(image: "icon.chatEntertainment", width: 40, height: 40)
+                            .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
+                            .onHover { if hovering { previewSender.showEmoji("emojiButton") } }
+                            .onTap { previewSender.showEmoji("emojiButton") }
+                            .animation(duration: 0.2, curve: "easeOut")
+                            .id("emojiButton")
+                    }
+                    Spacer().frame(width: 6)
+                    if session.paidMessageStars > 0 {
+                        Button {
+                            HStack(spacing: 4) {
+                                Image("icon.chatInputStar").accessibility(role: "none")
+                                Text(session.paidMessageStarsText).font(size: 13, weight: .medium).color(.accentText)
+                            }.padding(h: 8).pixelCenter()
+                        }
+                        .frame(minWidth: 40, height: 32)
+                        .background(.accent)
+                        .pressColor(.accent, opacity: 0.8)
+                        .cornerRadius(16)
+                        .pressScale(1.03)
+                        .disabled(session.isPreparing)
+                        .opacity((session.isPreparing || session.pendingRenderSend) ? 0.5 : 1)
+                        .margin(bottom: 4, trailing: 4)
+                        .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
+                        .onTap { emit("send", false, "", nil, "sendControl") }
+                        .onMenu { emit("openSendMenu") }
+                        .onLongPress { emit("openSendMenu") }
+                        .animation(duration: 0.2, curve: "easeOut")
+                        .id("sendButton")
+                    } else {
+                        Button {
+                            Image("icon.sendMessageLarge")
+                                .frame(width: 40, height: 40)
+                                .offsetY(-4)
+                                .accessibility(role: "none")
+                                .id("sendGlyph")
+                        }
+                            .frame(width: 40, height: 32)
+                            .background(.accent)
+                            .pressColor(.accent, opacity: 0.8)
+                            .cornerRadius(16)
+                            .clip()
+                            .pressScale(1.03)
+                            .pressOpacity(1)
+                            .disabled(session.isPreparing)
+                            .opacity((session.isPreparing || session.pendingRenderSend) ? 0.5 : 1)
+                            .margin(bottom: 4, trailing: 4)
+                            .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
+                            .onTap { emit("send", false, "", nil, "sendControl") }
+                            .onMenu { emit("openSendMenu") }
+                            .onLongPress { emit("openSendMenu") }
+                            .animation(duration: 0.2, curve: "easeOut")
+                            .id("sendButton")
+                    }
+                }.padding(leading: 12).fillWidth().frame(height: session.composerHeight).cornerRadius(20).clip()
+                    .animation(duration: 0.2, curve: "easeOut")
+            }.fillWidth().frame(height: session.composerHeight).glass(radius: 20)
+                .animation(duration: 0.2, curve: "easeOut")
+                .id("composerBox")
+        }.padding(leading: 8, trailing: 8, top: 6, bottom: 10).fillWidth().background(.card)
+            .animation(duration: 0.2, curve: "easeOut")
+
+        if session.effectId != "" {
+            Media("previewSender.effect:" + session.effectId)
+                .frame(width: 16, height: 16)
+                .margin(trailing: 18, bottom: 15)
+                .tapOnPress()
+                .onTap { previewSender.openSendMenu("sendMenuPicked", "effectBadge", true) }
+                .onLongPress { previewSender.openSendMenu("sendMenuPicked", "effectBadge", true) }
+                .transition("fade|fade")
+                .animation(duration: 0.2, curve: "easeOut")
+                .id("effectBadge")
+        }
+    }.fillWidth().alignSelf(.bottom).id("composerContainer")
+
+    Media("previewSender.dropzone").fillWidth().fillHeight().id("dropzone")
+}.fillWidth().fillHeight().background(.card)

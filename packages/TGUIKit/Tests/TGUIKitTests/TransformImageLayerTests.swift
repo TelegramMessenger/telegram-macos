@@ -2,6 +2,7 @@ import Cocoa
 import XCTest
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class ManualSource<T> {
     var subscriber: Subscriber<T, NoError>?

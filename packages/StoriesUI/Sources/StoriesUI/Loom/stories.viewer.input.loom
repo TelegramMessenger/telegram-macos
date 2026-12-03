@@ -1,0 +1,338 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state bar = [
+    "kind": "",
+    "notice": ["w": 0, "h": 0],
+    "mine": [
+        "views": "",
+        "enabled": false,
+        "avatars": "",
+        "avatarsW": 0,
+        "likes": "",
+        "more": ["name": "", "w": 0, "h": 0],
+        "delete": ["name": "", "w": 0, "h": 0],
+        "likeIcon": ["name": "", "w": 0, "h": 0]
+    ],
+    "reply": [
+        "w": 0,
+        "h": 0,
+        "barH": 0,
+        "top": 0,
+        "bg": "#00000099",
+        "attach": ["x": 0, "y": 0, "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0]],
+        "field": ["x": 0, "y": 0, "w": 0, "h": 0],
+        "like": ["x": 0, "y": 0, "hasReaction": false, "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0]],
+        "action": ["x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "dyn": ["name": "", "w": 0, "h": 0], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
+    ],
+    "live": [
+        "w": 0,
+        "h": 0,
+        "bg": "#00000000",
+        "toggle": ["on": false, "x": 0, "y": 0, "bg": "", "label": "", "value": "", "icon": ["name": "", "w": 0, "h": 0]],
+        "container": ["x": 0, "y": 0, "w": 0, "h": 0],
+        "sendAs": ["on": false, "x": 0, "y": 0, "w": 0, "h": 0],
+        "field": ["x": 0, "y": 0, "w": 0, "h": 0],
+        "like": ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "dyn": ["name": "", "w": 0, "h": 0], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]],
+        "action": ["x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "dyn": ["name": "", "w": 0, "h": 0], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
+    ],
+    "channel": [
+        "views": "",
+        "sharable": false,
+        "likeCount": "",
+        "shareCount": "",
+        "hasReaction": false,
+        "viewsIcon": ["name": "", "w": 0, "h": 0],
+        "share": ["name": "", "w": 0, "h": 0],
+        "repost": ["name": "", "w": 0, "h": 0],
+        "like": ["name": "", "w": 0, "h": 0],
+        "likePressed": ["name": "", "w": 0, "h": 0]
+    ]
+]
+
+on update(v) {
+    bar = v
+}
+
+component StoryInputIconButton(icon) {
+    ZStack {
+        Image(icon.name).frame(width: icon.w, height: icon.h)
+    }.frame(width: 24, height: 24).pixelCenter("round").pressScale(1.03).pressOpacity(1)
+}
+
+component StoryInputMine(m) {
+    HStack(spacing: 0) {
+        ZStack {
+            HStack(spacing: 5) {
+                if m.avatarsW > 0 {
+                    if m.avatars != "" {
+                        Image(m.avatars).frame(width: m.avatarsW, height: 24)
+                            .transition("fade").animation(duration: 0.2, curve: "easeOut")
+                            .id("mine.avatars")
+                    } else {
+                        Spacer().frame(width: m.avatarsW, height: 24)
+                    }
+                }
+                Text(m.views).font(size: 12).color(.text).lineLimit(1).accessibility(role: "none").id("mine.viewsText")
+                if m.likes != "" {
+                    HStack(spacing: 5) {
+                        Image(m.likeIcon.name).frame(width: m.likeIcon.w, height: m.likeIcon.h)
+                        Text(m.likes).font(size: 12).color(.text).lineLimit(1)
+                    }
+                    .pixelCenter("round")
+                    .accessibility(role: "none")
+                    .transition("fade").animation(duration: 0.2, curve: "easeOut")
+                    .id("mine.likes")
+                }
+            }
+            .animation(duration: 0.2, curve: "easeOut")
+            .pixelCenter("round")
+        }
+        .fillHeight()
+        .pressScale(1.03).pressOpacity(1)
+        .onTap { emit("views") }
+        .onMenu { emit("viewsMenu") }
+        .accessibility(l10n("StoryViewers.Viewers"), role: "button", value: m.views)
+        .margin(leading: 16)
+        .id("mine.views")
+        Spacer()
+        HStack(spacing: 10) {
+            StoryInputIconButton(icon: m.more)
+                .onTap { emit("more") }
+                .onMenu { emit("more") }
+                .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                .id("mine.more")
+            StoryInputIconButton(icon: m.delete)
+                .onTap { emit("delete") }
+                .accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
+                .id("mine.delete")
+        }.pixelCenter("round").margin(trailing: 16)
+    }.pixelCenter("round").fillWidth().fillHeight()
+}
+
+component StoryInputLikeButton(c) {
+    ZStack {
+        ZStack {
+            if !c.hasReaction {
+                Image(c.like.name).frame(width: c.like.w, height: c.like.h).pressImage(c.likePressed.name)
+            }
+            Media("storyInput:like").frame(width: 50, height: 50).id("channel.likeLayer")
+        }.frame(width: 50, height: 50).offset(y: -10)
+    }.frame(width: 50, height: 30).pixelCenter("round").pressOpacity(1)
+}
+
+component StoryInputChannel(c) {
+    HStack(spacing: 0) {
+        HStack(spacing: 4) {
+            Image(c.viewsIcon.name).frame(width: c.viewsIcon.w, height: c.viewsIcon.h).accessibility(role: "none")
+            Text(c.views).font(size: 15).color(.text).lineLimit(1)
+                .pressOpacity(1)
+                .onTap { emit("viewers") }
+                .id("channel.views")
+        }.pixelCenter("round").margin(leading: 16)
+        Spacer()
+        if c.sharable {
+            StoryInputIconButton(icon: c.share)
+                .onTap { emit("share") }
+                .accessibility(l10n("VoiceOver.Common.Share"), role: "button")
+                .margin(trailing: 10)
+                .id("channel.share")
+            StoryInputIconButton(icon: c.repost)
+                .onTap { emit("repost") }
+                .accessibility(l10n("VoiceOver.Common.Repost"), role: "button")
+                .margin(trailing: c.shareCount != "" ? 5 : 0)
+                .id("channel.repost")
+            if c.shareCount != "" {
+                Text(c.shareCount).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
+                    .accessibility(role: "staticText")
+                    .transition("fade").animation(duration: 0.2, curve: "easeOut")
+                    .margin(trailing: -5)
+                    .id("channel.shareCount")
+            }
+        }
+        StoryInputLikeButton(c: c)
+            .onTap { emit("like") }
+            .onMenu { emit("likePanel") }
+            .accessibility(l10n("VoiceOver.Common.Like"), role: "button")
+            .margin(trailing: c.likeCount != "" ? -5 : 0)
+            .id("channel.like")
+        if c.likeCount != "" {
+            Text(c.likeCount).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
+                .accessibility(role: "staticText")
+                .transition("fade").animation(duration: 0.2, curve: "easeOut")
+                .margin(trailing: 16)
+                .id("channel.likeCount")
+        }
+    }.pixelCenter("round").animation(duration: 0.2, curve: "easeOut").fillWidth().fillHeight()
+}
+
+component StoryInputPaid(p) {
+    ZStack {
+        HStack(spacing: 4) {
+            Image(p.star.name).frame(width: p.star.w, height: p.star.h)
+            Text(p.price).font(size: 13, weight: .medium).color(p.fg).lineLimit(1)
+        }.pixelCenter("round")
+    }.frame(width: p.w, height: 32).background(p.bg).cornerRadius(16)
+}
+
+component StoryInputActionContent(a) {
+    ZStack {
+        if a.paid.on {
+            StoryInputPaid(p: a.paid)
+        }
+        if !a.paid.on && a.dyn.name != "" {
+            Image(a.dyn.name).frame(width: a.dyn.w, height: a.dyn.h)
+        }
+        if !a.paid.on && a.dyn.name == "" && a.glass {
+            ZStack {
+                Image(a.icon.name).frame(width: a.icon.w, height: a.icon.h).pressImage(a.press.name)
+            }.frame(width: 26, height: 26).pixelCenter("round").glass(radius: 13, tint: a.tint, interactive: true)
+        }
+        if !a.paid.on && a.dyn.name == "" && !a.glass {
+            Image(a.icon.name).frame(width: a.icon.w, height: a.icon.h).pressImage(a.press.name)
+        }
+    }.frame(width: a.w, height: a.h).pixelCenter("round")
+}
+
+component StoryInputAction(a) {
+    ZStack {
+        for k in [a.key] key k {
+            StoryInputActionContent(a: a)
+                .transition("grow|shrink").animation(duration: 0.2, curve: "easeInOut")
+        }
+    }
+    .frame(width: a.w, height: a.h)
+    .pressScale(1.03).pressOpacity(1)
+    .onTap { emit("actionTap") }
+    .onMenu { emit("actionMenu") }
+    .onLongPress { emit("actionLong") }
+    .tooltip(a.tooltip)
+    .accessibility(a.label, role: "button")
+}
+
+component StoryInputExtraAction(a) {
+    ZStack {
+        for k in [a.key] key k {
+            StoryInputActionContent(a: a)
+                .transition("grow|shrink").animation(duration: 0.2, curve: "easeInOut")
+        }
+    }
+    .frame(width: a.w, height: a.h)
+    .pressScale(1.03).pressOpacity(1)
+    .onTap { emit("extraTap") }
+    .onMenu { emit("extraMenu") }
+    .onLongPress { emit("extraLong") }
+    .tooltip(a.tooltip)
+    .accessibility(a.label, role: "button")
+}
+
+component StoryInputReply(r) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(r.bg).cornerRadius(25).frame(width: r.w, height: r.barH)
+            .offset(y: r.top)
+            .pressOpacity(1)
+            .onTap { emit("focus") }
+            .animation(duration: 0.2, curve: "easeOut").id("reply.bg")
+        ZStack {
+            Image(r.attach.icon.name).frame(width: r.attach.icon.w, height: r.attach.icon.h).pressImage(r.attach.press.name)
+        }
+            .frame(width: 50, height: 50).pixelCenter("round").pressOpacity(1)
+            .onTap { emit("attach") }
+            .onMenu { emit("attach") }
+            .accessibility(l10n("VoiceOver.AttachMedia"), role: "button")
+            .offset(x: r.attach.x, y: r.attach.y)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("reply.attach")
+        Media("storyInput:field").frame(width: r.field.w, height: r.field.h)
+            .offset(x: r.field.x, y: r.field.y)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("reply.field")
+        ZStack {
+            if !r.like.hasReaction {
+                Image(r.like.icon.name).frame(width: r.like.icon.w, height: r.like.icon.h).pressImage(r.like.press.name)
+            }
+            Media("storyInput:like").frame(width: 50, height: 50).id("reply.likeLayer")
+        }
+            .frame(width: 50, height: 50).pixelCenter("round").pressOpacity(1)
+            .onTap { emit("like") }
+            .onMenu { emit("likePanel") }
+            .accessibility(l10n("VoiceOver.Common.Like"), role: "button")
+            .offset(x: r.like.x, y: r.like.y)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("reply.like")
+        StoryInputAction(a: r.action)
+            .offset(x: r.action.x, y: r.action.y)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("reply.action")
+    }.frame(width: r.w, height: r.h)
+}
+
+component StoryInputLive(l) {
+    ZStack(alignment: .topLeading) {
+        if l.toggle.on {
+            ZStack {
+                Image(l.toggle.icon.name).frame(width: l.toggle.icon.w, height: l.toggle.icon.h)
+            }
+                .frame(width: 40, height: 40).pixelCenter("round").background(l.toggle.bg).cornerRadius(20)
+                .pressScale(1.03).pressOpacity(1)
+                .onTap { emit("toggle") }
+                .accessibility(l.toggle.label, role: "button", value: l.toggle.value)
+                .offset(x: l.toggle.x, y: l.toggle.y)
+                .id("live.toggle")
+        }
+        Rect().fill(l.bg).cornerRadius(20).frame(width: l.container.w, height: l.container.h)
+            .offset(x: l.container.x, y: l.container.y)
+            .pressOpacity(1)
+            .onTap { emit("focus") }
+            .animation(duration: 0.2, curve: "easeOut").id("live.container")
+        if l.sendAs.on {
+            Media("storyInput:sendAs").frame(width: l.sendAs.w, height: l.sendAs.h)
+                .offset(x: l.sendAs.x, y: l.sendAs.y)
+                .transition("fade").animation(duration: 0.2, curve: "easeOut")
+                .id("live.sendAs")
+        }
+        Media("storyInput:field").frame(width: l.field.w, height: l.field.h)
+            .offset(x: l.field.x, y: l.field.y)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("live.field")
+        if l.like.on {
+            StoryInputExtraAction(a: l.like)
+                .offset(x: l.like.x, y: l.like.y)
+                .animation(duration: 0.2, curve: "easeOut")
+                .id("live.like")
+        }
+        StoryInputAction(a: l.action)
+            .offset(x: l.action.x, y: l.action.y)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("live.action")
+    }.frame(width: l.w, height: l.h)
+}
+
+ZStack(alignment: .topLeading) {
+    if bar.kind == "unavailable" {
+        ZStack {
+            Text(l10n("Story.NoReplyInput.NoReply"))
+                .font(size: 13)
+                .color(.secondary)
+                .id("unavailable")
+        }.fillWidth().fillHeight().pixelCenter("round")
+    }
+    if bar.kind == "premium" {
+        ZStack {
+            Media("storyInput:notice").frame(width: bar.notice.w, height: bar.notice.h).id("notice")
+        }.fillWidth().fillHeight().pixelCenter("round")
+    }
+    if bar.kind == "mine" {
+        StoryInputMine(m: bar.mine)
+    }
+    if bar.kind == "channel" {
+        StoryInputChannel(c: bar.channel)
+    }
+    if bar.kind == "reply" {
+        StoryInputReply(r: bar.reply)
+    }
+    if bar.kind == "live" {
+        StoryInputLive(l: bar.live)
+    }
+}.fillWidth().fillHeight()

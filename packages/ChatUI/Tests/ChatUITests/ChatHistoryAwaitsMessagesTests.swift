@@ -26,10 +26,10 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
         let reply = message(replyingTo: root)
         let implicit = ReplyMessageAttribute(messageId: root.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
         let quoted = ReplyMessageAttribute(messageId: root.id, threadMessageId: nil, quote: nil, isQuote: true, innerSubject: nil)
-        XCTAssertTrue(ChatRowItem.hidesReply(to: implicit, in: reply, threadId: nil))
-        XCTAssertFalse(ChatRowItem.hidesReply(to: quoted, in: reply, threadId: nil))
-        XCTAssertFalse(ChatRowItem.hidesReply(to: implicit, in: message(replyingTo: message()), threadId: nil))
-        XCTAssertFalse(ChatRowItem.hidesReply(to: implicit, in: message(), threadId: nil))
+        XCTAssertTrue(ChatMessageEligibility.hidesReply(to: implicit, in: reply, threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: quoted, in: reply, threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: message(replyingTo: message()), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: message(), threadId: nil))
     }
 
     private func view(_ messages: [Message], loading: Bool = false, earlier: Bool = false, later: Bool = false) -> MessageHistoryView {

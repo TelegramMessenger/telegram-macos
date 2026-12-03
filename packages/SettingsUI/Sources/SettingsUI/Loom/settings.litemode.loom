@@ -1,0 +1,43 @@
+title "LiteMode.Title"
+meta analytics = "settings.power_saving"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta priority = "medium"
+
+import liteMode
+import ui
+
+state lite = ["enabled": false, "lowBattery": 10, "liquidGlass": false, "liquidGlassAvailable": false, "keys": []] from liteMode.state()
+
+SettingsScreen {
+    SectionGap()
+    Card { SwitchRow(title: l10n("LiteMode.EnableText"), on: lite.enabled, id: "enabled").onTap { liteMode.toggle() } }
+    Footer(text: l10n("LiteMode.Info"))
+    SectionGap()
+    Header(text: l10n("LiteMode.LowPower"))
+    Card(trailing: 0) {
+        StepSliderRow(value: round(lite.lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery")
+            .onChange { liteMode.setLowBattery((newValue + 1) * 10) }
+    }
+    Footer(text: lite.lowBattery == 100 ? l10n("LiteMode.LowPower.InfoFull") : l10n("LiteMode.LowPower.Info", str(lite.lowBattery)))
+    if lite.liquidGlassAvailable {
+        SectionGap()
+        Card {
+            SwitchRow(title: l10n("LiteMode.Key.liquidGlass.Title"), on: lite.enabled ? false : lite.liquidGlass, id: "liquidGlass", enabled: !lite.enabled)
+                .onTap { if lite.enabled { ui.toast(l10n("LiteMode.DisableAlert")) } else { liteMode.toggleLiquidGlass() } }
+        }
+        Footer(text: l10n("LiteMode.Key.liquidGlass.Info"))
+    }
+    SectionGap()
+    Card {
+        for item, i in lite.keys key item.key {
+            if i > 0 { RowSeparator(inset: 34) }
+            Row(id: item.key, height: 48, enabled: !lite.enabled) {
+                RowIcon(name: "icon.liteMode." + item.key)
+                RowTitleDesc(title: l10n("LiteMode.Key." + item.key + ".Title"), desc: l10n("LiteMode.Key." + item.key + ".Info"), enabled: !lite.enabled).padding(trailing: 18)
+                Spacer()
+                RowSwitch(on: lite.enabled ? false : item.on, enabled: !lite.enabled)
+            }.onTap { if lite.enabled { ui.toast(l10n("LiteMode.DisableAlert")) } else { liteMode.toggleKey(item.key) } }
+        }
+    }
+}

@@ -1,0 +1,23 @@
+meta widthState = "width"
+meta background = "clear"
+meta acceptsFocus = false
+
+import starGiftNft
+
+state width = 340
+
+component OriginalDetails(width) {
+    let footer = starGiftNft.originalDetails(width)
+    VStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .topLeading) {
+            Rect().fill(.background).frame(width: footer.cardWidth, height: footer.cardHeight).cornerRadius(footer.radius)
+                .accessibility(role: "none")
+            Text(spans: footer.spans).frame(width: footer.textWidth, height: footer.textHeight)
+                .offset(x: 14, y: 12)
+                .accessibility(role: footer.accessibility == "" ? "none" : "staticTextValue", value: footer.accessibility)
+                .id("text")
+        }.frame(width: footer.cardWidth, height: footer.cardHeight).id("card")
+    }.fillWidth().pixelCenter().frame(height: footer.cardHeight)
+}
+
+OriginalDetails(width: width)

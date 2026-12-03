@@ -1,0 +1,61 @@
+{
+  "width": 380,
+  "height": 310,
+  "state": {
+    "rows": {
+      "head": [],
+      "pinned": [
+        {"id": "chat-1", "kind": "chat", "peerId": "0", "avatar": "", "title": "Design team", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "3", "label": "Design team", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-2"}
+      ],
+      "rest": [
+        {"id": "chat-2", "kind": "chat", "peerId": "1", "avatar": "", "title": "Weekend plans", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Weekend plans", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-3"},
+        {"id": "chat-3", "kind": "chat", "peerId": "2", "avatar": "", "title": "Saved Messages", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Saved Messages", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-4"},
+        {"id": "chat-4", "kind": "chat", "peerId": "3", "avatar": "", "title": "Product updates", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Product updates", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-5"},
+        {"id": "chat-5", "kind": "chat", "peerId": "4", "avatar": "", "title": "Photography", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Photography", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-6"},
+        {"id": "chat-6", "kind": "chat", "peerId": "5", "avatar": "", "title": "Book club", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Book club", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-7"},
+        {"id": "chat-7", "kind": "chat", "peerId": "6", "avatar": "", "title": "Engineering", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Engineering", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-8"},
+        {"id": "chat-8", "kind": "chat", "peerId": "7", "avatar": "", "title": "Family", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Family", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-9"},
+        {"id": "chat-9", "kind": "chat", "peerId": "8", "avatar": "", "title": "Running group", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Running group", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-10"},
+        {"id": "chat-10", "kind": "chat", "peerId": "9", "avatar": "", "title": "Travel ideas", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Travel ideas", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-11"},
+        {"id": "chat-11", "kind": "chat", "peerId": "10", "avatar": "", "title": "Coffee notes", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Coffee notes", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-12"},
+        {"id": "chat-12", "kind": "chat", "peerId": "11", "avatar": "", "title": "Language exchange", "titleColor": "text", "mark": "", "status": "", "date": "09:30", "state": "", "sender": [], "text": [{"text": "See you later this week"}], "typing": "", "badge": "", "label": "Language exchange", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": ""}
+      ]
+    }
+  },
+  "update": {
+    "selected": "chat-1"
+  },
+  "scenarios": {
+    "empty": {
+      "state": {
+        "rows": {
+          "pinned": [],
+          "rest": []
+        }
+      }
+    },
+    "rtl": {
+      "direction": "rtl",
+      "state": {
+        "rows": {
+          "pinned": [
+            {"id": "chat-1", "kind": "chat", "peerId": "0", "avatar": "", "title": "فريق التصميم", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "3", "label": "فريق التصميم", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-2"}
+          ],
+          "rest": [
+            {"id": "chat-2", "kind": "chat", "peerId": "1", "avatar": "", "title": "خطط نهاية الأسبوع", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "خطط نهاية الأسبوع", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-3"},
+            {"id": "chat-3", "kind": "chat", "peerId": "2", "avatar": "", "title": "الرسائل المحفوظة", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "الرسائل المحفوظة", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-4"},
+            {"id": "chat-4", "kind": "chat", "peerId": "3", "avatar": "", "title": "أخبار المنتج", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "أخبار المنتج", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-5"},
+            {"id": "chat-5", "kind": "chat", "peerId": "4", "avatar": "", "title": "فريق التصميم", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "فريق التصميم", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-6"},
+            {"id": "chat-6", "kind": "chat", "peerId": "5", "avatar": "", "title": "خطط نهاية الأسبوع", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "خطط نهاية الأسبوع", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-7"},
+            {"id": "chat-7", "kind": "chat", "peerId": "6", "avatar": "", "title": "الرسائل المحفوظة", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "الرسائل المحفوظة", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-8"},
+            {"id": "chat-8", "kind": "chat", "peerId": "7", "avatar": "", "title": "أخبار المنتج", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "أخبار المنتج", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-9"},
+            {"id": "chat-9", "kind": "chat", "peerId": "8", "avatar": "", "title": "فريق التصميم", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "فريق التصميم", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-10"},
+            {"id": "chat-10", "kind": "chat", "peerId": "9", "avatar": "", "title": "خطط نهاية الأسبوع", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "خطط نهاية الأسبوع", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-11"},
+            {"id": "chat-11", "kind": "chat", "peerId": "10", "avatar": "", "title": "الرسائل المحفوظة", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "الرسائل المحفوظة", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "chat-12"},
+            {"id": "chat-12", "kind": "chat", "peerId": "11", "avatar": "", "title": "أخبار المنتج", "titleColor": "text", "mark": "", "status": "", "date": "٩:٣٠", "state": "", "sender": [], "text": [{"text": "نراك لاحقًا هذا الأسبوع"}], "typing": "", "badge": "", "label": "أخبار المنتج", "tags": [], "swipeLeading": [], "swipeTrailing": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": ""}
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,194 @@
+import telegram
+import store
+
+title "Gifts & Stars Balance"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selectedPeer = "peer:0:9"
+state giftFilter = "all"
+state giftSort = "date"
+state collectibleSlug = "PlushPepe-1"
+state upgradeGiftId = "9001"
+state tab = 0
+
+state balance = "__loading__" from telegram.stars.balance()
+state transactions = "__loading__" from telegram.stars.transactions(direction: "all", cursor: nil, count: 20)
+state catalog = "__loading__" from telegram.gifts.catalog()
+state peerGifts = "__loading__" from telegram.gifts.peer(peerId: selectedPeer, filter: giftFilter, sort: giftSort, count: 36)
+state peerGiftCount = "__loading__" from telegram.gifts.peerCount(peerId: selectedPeer)
+state cachedCollectible = "__loading__" from telegram.gifts.cachedCollectible(slug: collectibleSlug)
+state collectible = "__loading__" from telegram.gifts.collectible(slug: collectibleSlug)
+state upgradeAttrs = "__loading__" from telegram.gifts.upgradeAttributes(giftId: upgradeGiftId)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selectedPeer = savedPeer
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        HStack(spacing: 12) {
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Gifts & Stars Balance").font(.title)
+                Text("Live Stars balance, Star Gift catalog grid, peer gifts, and collectible trait inspector").font(.caption).color(.secondary)
+            }
+            Spacer()
+            if balance == "__loading__" || balance.isLoading == true {
+                Spinner().frame(width: 18, height: 18).id("stars-loading")
+            } else if balance == nil {
+                Text("Stars N/A").font(.caption).padding(h: 10, v: 5).background(color(.red, opacity: 0.14)).color(.red).cornerRadius(10).id("stars-error")
+            } else {
+                HStack(spacing: 6) {
+                    Text("⭐️").font(.headline)
+                    Text(balance.amount ?? "0").counter().font(.title).bold().color(.text).id("stars-amount")
+                    if balance.isPending == true {
+                        Text("pending").font(size: 10).color(.orange)
+                    }
+                }.padding(h: 12, v: 6).background(.card).cornerRadius(14).id("stars-pill")
+            }
+        }
+
+        Segments(titles: ["Peer Gifts", "Gift Catalog", "Collectible Traits"], selected: tab, compact: true)
+            .frame(width: 390, height: 30)
+            .onChange { tab = newValue }
+            .id("gifts-tabs")
+
+        if tab == 0 {
+            PanelBox(heading: "Profile Gifts", note: "\(selectedPeer) · Total: \(peerGiftCount != "__loading__" && peerGiftCount != nil ? str(peerGiftCount) : "—")") {
+                Wrap(spacing: 6) {
+                    for f in ["all", "unique", "limited", "unlimited", "displayed", "hidden"] key f {
+                        Text(f).font(.caption).padding(h: 9, v: 4).background(giftFilter == f ? .accent : .surface).color(giftFilter == f ? .accentText : .text).cornerRadius(10).onTap {
+                            giftFilter = f
+                            peerGifts = "__loading__"
+                        }.id("gift-filter-" + f)
+                    }
+                    Spacer()
+                    for s in ["date", "value"] key s {
+                        Text("sort: \(s)").font(.caption).padding(h: 8, v: 4).background(giftSort == s ? color(.accent, opacity: 0.2) : .surface).color(giftSort == s ? .accent : .secondary).cornerRadius(8).onTap {
+                            giftSort = s
+                            peerGifts = "__loading__"
+                        }
+                    }
+                }
+                if peerGifts == "__loading__" || peerGifts.isLoading == true {
+                    StateBanner(kind: "loading", message: "Loading profile gifts…").id("peer-gifts-loading")
+                } else if peerGifts == nil {
+                    StateBanner(kind: "error", message: "Profile gifts unavailable (gifts.read denied).").id("peer-gifts-error")
+                } else if count(peerGifts.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No profile gifts matching \"\(giftFilter)\".").id("peer-gifts-empty")
+                } else {
+                    ScrollView {
+                        LazyGrid(columns: 3, spacing: 8, rowSpacing: 8) {
+                            for item, i in peerGifts.items ?? [] key i {
+                                VStack(spacing: 4, alignment: .leading) {
+                                    Text(item.gift.title ?? item.gift.id ?? "Gift").font(.body).bold().lineLimit(1)
+                                    if item.text != nil && item.text != "" {
+                                        Text(item.text).font(.caption).color(.secondary).lineLimit(2)
+                                    }
+                                    HStack(spacing: 4) {
+                                        if item.number != nil { Text("#\(item.number)").font(size: 10).monospaced().color(.accent) }
+                                        if item.isPinned == true { Text("PIN").font(size: 10).color(.orange) }
+                                        if item.canUpgrade == true { Text("UPGRADE").font(size: 10).color(.green) }
+                                    }
+                                }.padding(10).background(.surface).cornerRadius(10).fillWidth().onTap {
+                                    if item.gift.slug != nil { collectibleSlug = item.gift.slug }
+                                    if item.gift.id != nil { upgradeGiftId = item.gift.id }
+                                }
+                            }
+                        }
+                    }.frame(height: 190)
+                }
+            }
+        }
+
+        if tab == 1 {
+            PanelBox(heading: "Star Gifts Catalog", note: catalog != "__loading__" && catalog != nil ? "\(count(catalog)) gifts" : "") {
+                if catalog == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading gift catalog…")
+                } else if catalog == nil {
+                    StateBanner(kind: "error", message: "Gift catalog unavailable.")
+                } else if count(catalog) == 0 {
+                    StateBanner(kind: "empty", message: "Gift catalog is empty.")
+                } else {
+                    ScrollView {
+                        LazyGrid(columns: 3, spacing: 8, rowSpacing: 8) {
+                            for g in catalog key g.id {
+                                VStack(spacing: 4, alignment: .leading) {
+                                    Text("🎁 \(g.title ?? g.id)").font(.body).bold().lineLimit(1)
+                                    Text(g.kind ?? "catalog").font(.caption).color(.secondary)
+                                }.padding(10).background(.surface).cornerRadius(10).fillWidth().onTap {
+                                    upgradeGiftId = g.id
+                                    if g.slug != nil { collectibleSlug = g.slug }
+                                }
+                            }
+                        }
+                    }.frame(height: 190)
+                }
+            }
+        }
+
+        if tab == 2 {
+            PanelBox(heading: "Collectible & Upgrade Attributes", note: collectibleSlug) {
+                HStack(spacing: 8) {
+                    TextField("Collectible slug", text: $collectibleSlug).id("slug-field")
+                    TextField("Gift ID", text: $upgradeGiftId).frame(width: 100).id("gift-id-field")
+                }
+                if collectible != "__loading__" && collectible != nil {
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("\(collectible.title ?? collectibleSlug) #\(collectible.number ?? 0)").font(.headline)
+                        Text("Cached match: \(cachedCollectible != "__loading__" && cachedCollectible != nil ? (cachedCollectible.slug ?? "yes") : "miss")").font(.caption).color(.secondary)
+                    }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                }
+                if upgradeAttrs != "__loading__" && upgradeAttrs != nil && count(upgradeAttrs) > 0 {
+                    Wrap(spacing: 6) {
+                        for attr, i in slice(upgradeAttrs, 0, 50) key i {
+                            Text("\(attr.kind ?? ""): \(attr.name ?? "") (\(attr.rarityPermille ?? 0)‰)").font(.caption).padding(h: 8, v: 4).background(.surface).cornerRadius(8)
+                        }
+                    }
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.stars.balance (live)",
+            "telegram.stars.transactions (once)",
+            "telegram.gifts.catalog (live)",
+            "telegram.gifts.peer (live)",
+            "telegram.gifts.peerCount (live)",
+            "telegram.gifts.cachedCollectible (once)",
+            "telegram.gifts.collectible (once)",
+            "telegram.gifts.upgradeAttributes (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

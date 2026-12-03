@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+import argparse
+import base64
+import glob
+import json
+import os
+import socket
+import sys
+
+INFO_NAME = os.path.join("Telegram Desktop Dev", "inspector.json")
+
+
+def info_path():
+    explicit = os.environ.get("TGDEV_INFO")
+    if explicit:
+        return explicit
+    home = os.path.expanduser("~")
+    candidates = [os.path.join(home, "Library", "Application Support", INFO_NAME)]
+    candidates += glob.glob(os.path.join(home, "Library", "Containers", "*", "Data", "Library", "Application Support", INFO_NAME))
+    existing = [p for p in candidates if os.path.exists(p)]
+    if not existing:
+        sys.exit("tgdev: no inspector.json found. Run a Debug build and enable Settings > Developer > Dev Inspector.")
+    return max(existing, key=os.path.getmtime)
+
+
+def send(payload, timeout):
+    with open(info_path()) as f:
+        info = json.load(f)
+    payload = dict(payload, token=info["token"])
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(timeout)
+    try:
+        client.connect(info["socket"])
+    except OSError as error:
+        sys.exit("tgdev: cannot connect to %s (%s). Is the app running with Dev Inspector on?" % (info["socket"], error))
+    client.sendall((json.dumps(payload) + "\n").encode())
+    chunks = []
+    while True:
+        chunk = client.recv(1 << 16)
+        if not chunk:
+            break
+        chunks.append(chunk)
+    client.close()
+    data = b"".join(chunks)
+    if not data:
+        sys.exit("tgdev: empty response")
+    return json.loads(data)
+
+
+def target(args, payload):
+    if getattr(args, "window", None) is not None:
+        payload["window"] = args.window
+    if getattr(args, "id", None):
+        payload["id"] = args.id
+    if getattr(args, "axid", None):
+        payload["axid"] = args.axid
+    if getattr(args, "point", None):
+        x, y = args.point.split(",")
+        payload["point"] = [float(x), float(y)]
+    return payload
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="tgdev", description="Talk to the Dev Inspector of a running Debug Telegram build.")
+    parser.add_argument("--json", action="store_true", help="print the raw JSON response")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def command(name, help_text, element=False, window=True):
+        p = sub.add_parser(name, help=help_text)
+        if window:
+            p.add_argument("--window", type=int, help="window id from `tgdev windows` (default: key window)")
+        if element:
+            p.add_argument("--id", help="Loom element id")
+            p.add_argument("--axid", help="view accessibility identifier")
+            p.add_argument("--point", help="x,y in window points, origin top-left")
+        return p
+
+    command("ping", "check the connection", window=False)
+    command("windows", "list visible windows", window=False)
+    command("screens", "navigation, modals and visible Loom screens", window=False)
+    p = command("tree", "Loom element tree of the window")
+    p.add_argument("--depth", type=int)
+    p.add_argument("--limit", type=int)
+    p.add_argument("--legacy", action="store_true", help="include the AppKit view tree")
+    p = command("shot", "PNG of a window, a Loom element or a view", element=True)
+    p.add_argument("-o", "--output", default="tgdev-shot.png")
+    p = command("open", "open a route")
+    p.add_argument("route", help="tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer>, settings[/section]")
+    command("back", "close the top modal or pop the navigation")
+    command("close", "close the top modal")
+    p = command("wait", "wait for an element id or text", element=False)
+    p.add_argument("--id")
+    p.add_argument("--text")
+    p.add_argument("--timeout", type=float, default=5)
+    p = command("click", "click an element (needs Allow Input)", element=True)
+    p.add_argument("target", nargs="?", help="Loom element id (same as --id)")
+    p.add_argument("--right", action="store_true")
+    p.add_argument("--count", type=int)
+    p.add_argument("--modifiers", help="e.g. cmd+shift")
+    p = command("key", "press a key, e.g. return, escape, cmd+k (needs Allow Input)")
+    p.add_argument("key")
+    p = command("type", "type text (needs Allow Input)")
+    p.add_argument("text")
+    p = command("scroll", "scroll at an element or point (needs Allow Input)", element=True)
+    p.add_argument("--dy", type=float, default=0, help="points; negative scrolls content down")
+    p.add_argument("--dx", type=float, default=0)
+    p = command("fling", "trackpad fling with finger and momentum phases at an element or point, default the window center (needs Allow Input)", element=True)
+    p.add_argument("--direction", choices=["up", "down"], default="up", help="up reveals older content above")
+    p.add_argument("--velocity", type=float, default=8000, help="momentum start speed in points per second")
+    p.add_argument("--finger", type=float, default=80, help="finger phase in ms")
+    p.add_argument("--hz", type=float, default=120, help="event rate")
+    p.add_argument("--decay", type=float, default=0.9967, help="momentum velocity factor per ms")
+    p.add_argument("--stop", type=float, default=30, help="momentum ends below this speed, points per second")
+    p.add_argument("--delay", type=float, default=0, help="ms before the first event; a fling that starts during another one interrupts it")
+    p.add_argument("--sample", action="store_true", help="also sample the scroll's presented rows each event tick until --settle ms after the last event")
+    p.add_argument("--settle", type=float, default=700, help="ms of sampling after the last event")
+    p.add_argument("--probe", help="with --sample, also sample layers whose class or owning view class contains one of these comma-separated names, e.g. AvatarImageLayer,ChatHistoryStickView")
+    p.add_argument("--events", help="write the event log and samples as JSON to this file")
+    p = command("mock", "list, open or reload a mockup from the checkout's mockups/ folder", window=False)
+    p.add_argument("action", choices=["list", "open", "reload"])
+    p.add_argument("name", nargs="?", help="mockup name: mockups/<name>.loom")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--modal", dest="presentation", action="store_const", const="modal", help="open as a modal")
+    group.add_argument("--page", dest="presentation", action="store_const", const="page", help="push into the main navigation")
+
+    args = parser.parse_args()
+    payload = {"cmd": args.cmd}
+    timeout = 15
+    if args.cmd in ("tree",):
+        for key in ("depth", "limit"):
+            if getattr(args, key) is not None:
+                payload[key] = getattr(args, key)
+        if args.legacy:
+            payload["legacy"] = True
+    elif args.cmd == "open":
+        payload["route"] = args.route
+    elif args.cmd == "wait":
+        if args.id:
+            payload["id"] = args.id
+        if args.text:
+            payload["text"] = args.text
+        payload["timeout"] = args.timeout
+        timeout = args.timeout + 10
+    elif args.cmd == "click":
+        if args.target and not args.id:
+            args.id = args.target
+        if args.right:
+            payload["button"] = "right"
+        if args.count:
+            payload["count"] = args.count
+        if args.modifiers:
+            payload["modifiers"] = args.modifiers
+    elif args.cmd == "key":
+        payload["key"] = args.key
+    elif args.cmd == "type":
+        payload["text"] = args.text
+    elif args.cmd == "scroll":
+        payload["dy"] = args.dy
+        payload["dx"] = args.dx
+    elif args.cmd == "fling":
+        for key in ("direction", "velocity", "finger", "hz", "decay", "stop", "delay", "settle"):
+            payload[key] = getattr(args, key)
+        if args.sample:
+            payload["sample"] = True
+        if args.probe:
+            payload["probe"] = args.probe
+        timeout = 120 + args.delay / 1000
+    elif args.cmd == "mock":
+        payload["action"] = args.action
+        if args.action != "list":
+            if not args.name:
+                parser.error("mock %s needs a name" % args.action)
+            payload["name"] = args.name
+        if args.presentation:
+            payload["presentation"] = args.presentation
+    target(args, payload)
+
+    response = send(payload, timeout)
+    if not response.get("ok"):
+        print("tgdev: %s: %s" % (response.get("error"), response.get("message")), file=sys.stderr)
+        sys.exit(1)
+    if args.cmd == "shot":
+        png = base64.b64decode(response.pop("png"))
+        with open(args.output, "wb") as f:
+            f.write(png)
+        response["path"] = os.path.abspath(args.output)
+    if args.cmd == "fling" and not args.json:
+        log = response.pop("log", [])
+        samples = response.pop("samples", None)
+        if args.events:
+            with open(args.events, "w") as f:
+                json.dump({"log": log, "samples": samples or [], "viewport": response.get("viewport")}, f)
+            response["eventsPath"] = os.path.abspath(args.events)
+        if samples is not None:
+            response["sampleCount"] = len(samples)
+    if args.cmd == "mock" and args.action == "list" and not args.json:
+        for item in response.get("mockups", []):
+            print("%s%s%s" % (item["name"], "  [data]" if item.get("data") else "", "  [open]" if item.get("open") else ""))
+        if not response.get("mockups"):
+            print("no mockups in %s" % response.get("folder", "mockups/"))
+        return
+    if args.json or args.cmd != "tree":
+        print(json.dumps(response, indent=1, ensure_ascii=False))
+        return
+    for screen in response.get("loom", []):
+        print("# %s  %s  frame=%s" % (screen.get("screen", "-"), screen.get("title", ""), screen.get("frame")))
+        for e in screen.get("elements", []):
+            flags = " ".join(k for k in ("tappable", "disabled", "focused", "offscreen", "secure") if e.get(k))
+            label = e.get("text", "")
+            print("%s%s%s %s %s%s" % ("  " * e.get("depth", 0), e.get("kind"), ("#" + e["id"]) if e.get("id") else "", e.get("frame"), json.dumps(label, ensure_ascii=False) if label else "", (" [" + flags + "]") if flags else ""))
+    for v in response.get("views", []):
+        print("%s%s %s%s" % ("  " * v.get("depth", 0), v.get("class"), v.get("frame"), (" @" + v["axid"]) if v.get("axid") else ""))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import AppKit
 import TelegramMedia
 
@@ -64,7 +64,7 @@ public final class EmojiAnimationEffectView : View {
         self.updateLayout(size: frame.size, transition: transition)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

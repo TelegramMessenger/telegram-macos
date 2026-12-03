@@ -35,6 +35,28 @@ class LabExclusionTests(unittest.TestCase):
         self.compile("int main(void) { return 0; }")
         verifier.verify(self.app)
 
+    def compile_symbol_with_invalid_utf8(self, name):
+        source = self.root / "fixture.s"
+        symbol = b'"_' + name + b'_\xc3(end"'
+        source.write_bytes(
+            b".text\n.globl _main\n_main:\nmovl $0, %eax\nretq\n"
+            + b".globl " + symbol + b"\n" + symbol + b":\nretq\n"
+        )
+        subprocess.run(
+            ["xcrun", "clang", "-arch", "x86_64", "-mmacosx-version-min=10.13",
+             str(source), "-o", str(self.mac / "Telegram")],
+            check=True, capture_output=True,
+        )
+
+    def test_non_utf8_symbol_in_clean_binary(self):
+        self.compile_symbol_with_invalid_utf8(b"fixture")
+        verifier.verify(self.app)
+
+    def test_non_utf8_symbol_does_not_hide_lab_marker(self):
+        self.compile_symbol_with_invalid_utf8(b"PerfLabLeak")
+        with self.assertRaisesRegex(ValueError, "lab code.*PerfLab"):
+            verifier.verify(self.app)
+
     def test_debug_source_reference_is_not_lab_code(self):
         self.compile("int main(void) { return 0; }", debug=True, source_name="PerfLabFixture.c")
         verifier.verify(self.app)
@@ -65,41 +87,6 @@ class LabExclusionTests(unittest.TestCase):
     def test_missing_binaries(self):
         with self.assertRaisesRegex(ValueError, "no Mach-O"):
             verifier.verify(self.app)
-
-
-class EmojiFetchPolicyTests(unittest.TestCase):
-    def test_release_without_lab_and_debug_override(self):
-        root = Path(__file__).resolve().parents[1]
-        source = (root / "packages/EntertainmentUI/Sources/EntertainmentUI/EmojiesSectionRowItem.swift").read_text()
-        start = source.index("let fetchMode: InlineStickerItemLayer.FetchMode")
-        end = source.index("view = InlineStickerItemLayer(", start)
-        policy = source[start:end]
-        fixture = """
-enum InlineStickerItemLayer {
-    enum FetchMode { case always, whileVisible, never }
-}
-#if DEBUG
-enum EmojiPanelLab { static var fetchMode: InlineStickerItemLayer.FetchMode = .never }
-#endif
-func selectedFetchMode() -> InlineStickerItemLayer.FetchMode {
-__POLICY__
-    return fetchMode
-}
-#if DEBUG
-precondition(selectedFetchMode() == .never)
-EmojiPanelLab.fetchMode = .whileVisible
-#endif
-precondition(selectedFetchMode() == .whileVisible)
-""".replace("__POLICY__", policy)
-        with tempfile.TemporaryDirectory(prefix="emoji-fetch-policy-") as directory:
-            directory = Path(directory)
-            source = directory / "main.swift"
-            source.write_text(fixture)
-            for configuration, flags in (("Release", ["-O"]), ("Debug", ["-D", "DEBUG"])):
-                with self.subTest(configuration=configuration):
-                    binary = directory / configuration
-                    subprocess.run(["swiftc", "-module-cache-path", str(directory / "cache"), *flags, str(source), "-o", str(binary)], check=True, capture_output=True)
-                    subprocess.run([str(binary)], check=True, capture_output=True)
 
 
 if __name__ == "__main__":

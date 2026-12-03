@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import HostedRows
 import TGUIKit
 import ChatHistoryModel
 import InAppSettings
@@ -35,16 +36,16 @@ final class ChatTopicSeparatorTests: XCTestCase {
         XCTAssertEqual(insets, [24])
     }
 
-    private func makeSeparator(presentation: TelegramPresentationTheme = theme) -> TableStickView {
-        let item = ChatTopicSeparatorItem(NSSize(width: 400, height: 28), entry: .topicSeparator(.absoluteLowerBound(), .topic(1, .init(title: "Separator Test", icon: nil, iconColor: 0, isClosed: false)), .bubble, .init(nil, .init(monoforumState: .horizontal))), theme: presentation)
+    private func makeSeparator(presentation: TelegramPresentationTheme = theme) -> ChatHistoryStickView {
+        let item = TopicSeparatorRow(entry: .topicSeparator(.absoluteLowerBound(), .topic(1, .init(title: "Separator Test", icon: nil, iconColor: 0, isClosed: false)), .bubble, .init(nil, .init(monoforumState: .horizontal))), presentation: presentation)
         _ = item.makeSize(400, oldWidth: 0)
-        let view = (item.viewClass() as! TableStickView.Type).init(frame: NSRect(x: 0, y: 0, width: 400, height: 28))
+        let view = (item.viewClass() as! ChatHistoryStickView.Type).init(frame: NSRect(x: 0, y: 0, width: 400, height: 28))
         view.set(item: item, animated: false)
         view.updateLayout(size: view.frame.size, transition: .immediate)
         return view
     }
 
-    private func servicePill(in view: TableStickView) throws -> (container: NSView, service: NSView) {
+    private func servicePill(in view: ChatHistoryStickView) throws -> (container: NSView, service: NSView) {
         let containers = view.subviews.filter { candidate in
             candidate.subviews.contains { $0 is LiquidGlassView }
         }
@@ -84,10 +85,15 @@ final class ChatTopicSeparatorTests: XCTestCase {
         XCTAssertEqual(background.layer?.backgroundColor, theme.chatServiceItemColor.cgColor)
         XCTAssertEqual(background.layer?.masksToBounds, true)
         XCTAssertGreaterThan(background.layer?.cornerRadius ?? 0, 0)
+        let glass = try XCTUnwrap(layers.container.subviews.first(where: { $0 is LiquidGlassView }))
+        XCTAssertTrue(glass.isHidden, "a resting pill is a plain service pill")
         view.header = true
         view.updateIsVisible(true, animated: false)
         XCTAssertEqual(layers.container.layer?.opacity, 1)
         XCTAssertEqual(view.subviews[0].layer?.opacity, 0)
+        XCTAssertFalse(glass.isHidden, "a floating pill uses glass")
+        XCTAssertEqual(glass.layer?.opacity, 1)
+        XCTAssertEqual(background.layer?.opacity, 0)
     }
 
     func testWallpaperPillBlursUnderneathUsingUnmodifiedServiceTint() throws {
@@ -101,6 +107,31 @@ final class ChatTopicSeparatorTests: XCTestCase {
         XCTAssertEqual(effect?.blendingMode, .withinWindow)
         XCTAssertEqual(effect?.state, .active)
         XCTAssertEqual(background.layer?.masksToBounds, true)
-        XCTAssertEqual(background.layer?.backgroundColor?.alpha, 0)
+        XCTAssertEqual(background.layer?.backgroundColor?.alpha ?? 0, 0)
     }
+}
+
+private final class TopicSeparatorRow: ChatHistoryStickItem, ChatHistoryTopicSeparator {
+    let entry: ChatHistoryEntry
+    let interaction: ChatInteraction? = nil
+    let presentation: TelegramPresentationTheme
+
+    init(entry: ChatHistoryEntry, presentation: TelegramPresentationTheme) {
+        self.entry = entry
+        self.presentation = presentation
+        super.init(NSSize(width: 400, height: 28))
+    }
+
+    required init(_ initialSize: NSSize) {
+        fatalError()
+    }
+
+    var color: NSColor { presentation.chatServiceItemTextColor }
+    var shouldBlurService: Bool {
+        !TelegramUtilsHooks.shared.isLite(.blur) && (presentation.shouldBlurService || presentation.bubbled && presentation.backgroundMode.hasWallpaper)
+    }
+    var pillHeight: CGFloat { 22 }
+    override var stableId: AnyHashable { entry.stableId }
+    override var height: CGFloat { 34 }
+    override func viewClass() -> AnyClass { ChatTopicSeparatorItemView.self }
 }

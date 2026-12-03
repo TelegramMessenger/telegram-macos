@@ -1,0 +1,153 @@
+title "ExportedInvitation.Title"
+meta presentation = "modal"
+meta button = "ExportedInvitation.Done"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 340
+meta height = 350
+meta ready = "details"
+meta analytics = "peer_info.invite_links.link"
+
+import inviteDetails
+import time
+import ui
+
+state details = ["ready": false] from inviteDetails.data()
+state now = 0 from time.now(1000, details.expiresAt != nil && !details.revoked && !expired())
+
+func expired() = details.expiresAt != nil && details.expiresAt <= now
+func canShare() = !details.revoked && !expired()
+func linkLabel(link) = substring(link, 0, 8) == "https://" ? substring(link, 8) : link
+func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : inviteDetails.dateTime(peer.date)
+
+on primary() { ui.done() }
+
+on scrollEnd() {
+    if details.moreRequested { inviteDetails.loadMore("requested") }
+    else if details.moreJoined { inviteDetails.loadMore("joined") }
+}
+
+on copy() {
+    ui.toast(l10n("Share.Link.Copied"))
+    inviteDetails.copy()
+}
+
+on linkMenu() {
+    var items = [["id": "copy", "title": l10n("ExportedInvitation.Context.Copy"), "icon": "menu_copy"]]
+    if canShare() {
+        items = items + [["id": "share", "title": l10n("ManageLinks.Context.Share"), "icon": "menu_share"]]
+        items = items + [["id": "qr", "title": l10n("ManageLinks.Context.QrCode")]]
+    }
+    if !details.revoked && !details.permanent {
+        items = items + [["id": "edit", "title": l10n("ManageLinks.Context.Edit"), "icon": "menu_edit"]]
+    }
+    if !details.revoked && !details.adminIsBot {
+        items = items + [["separator": true]]
+        items = items + [["id": "revoke", "title": l10n("ManageLinks.Context.Revoke"), "icon": "menu_delete", "destructive": true]]
+    }
+    ui.menu("linkAction", items)
+}
+
+on linkAction(id) {
+    if id == "copy" { emit("copy") }
+    else if id == "share" && canShare() { inviteDetails.share() }
+    else if id == "qr" && canShare() { inviteDetails.showQR() }
+    else if id == "edit" && !details.revoked && !details.permanent {
+        ui.done()
+        inviteDetails.edit()
+    }
+    else if id == "revoke" && !details.revoked && !details.adminIsBot {
+        ui.confirm("revokeConfirmed", l10n("Channel.RevokeLink.Confirm.Header"), l10n("Channel.RevokeLink.Confirm.Text"), l10n("Channel.RevokeLink.Confirm.OK"), false, l10n("Modal.Cancel"))
+    }
+}
+
+on revokeConfirmed() { inviteDetails.revoke("revoking") }
+on revoking() { ui.done() }
+
+on profileMenu(id) {
+    ui.menu("openProfile", [["id": id, "title": l10n("ExportedInvitation.Context.OpenProfile")]])
+}
+
+on openProfile(id) {
+    ui.done()
+    inviteDetails.openProfile(id)
+}
+
+component Importers(title, people, section) {
+    if count(people) > 0 {
+        SectionGap()
+        Header(text: title)
+        Card {
+            List(spacing: 0) {
+                for peer, index in people key peer.id {
+                    if index > 0 { RowSeparator(inset: 46) }
+                    PeerRow(id: section + "." + peer.id, avatar: peer.avatar, title: peer.title, status: status(peer), height: 48)
+                        .onTap { emit("openProfile", peer.id) }
+                        .onMenu { emit("profileMenu", peer.id) }
+                }
+            }
+        }
+    }
+}
+
+Screen {
+    if details.ready {
+        SectionGap().frame(height: 10)
+        Card(trailing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text(linkLabel(details.link)).font(.body).lineLimit(1).lineBreak(.head).textAlign(.center).padding(top: 1, bottom: 1)
+                        .accessibility(role: "none")
+                    Spacer()
+                    ImageButton(image: "icon.inviteLinkMore", width: 20, height: 20)
+                        .accessibility(l10n("VoiceOver.Common.More"))
+                        .id("more")
+                        .tapOnPress()
+                        .onTap { emit("linkMenu") }
+                }.padding(h: 14).frame(height: 40).fillWidth().pixelCenter("round")
+                    .background(.surface).cornerRadius(10, curve: "continuous").pressScale(1.03)
+                    .accessibility(l10n("VoiceOver.Common.Link"), value: linkLabel(details.link))
+                    .id("link")
+                    .onTap { emit("copy") }
+                    .onMenu { emit("linkMenu") }
+            }.padding(h: 14, v: 12)
+        }.onMenu { emit("linkMenu") }.id("linkMenu")
+
+        if details.admin != nil {
+            if details.price != nil {
+                SectionGap()
+                Header(text: l10n("InviteLink.SubFee.Header"))
+                Card(trailing: 0) {
+                    HStack(spacing: 10) {
+                        Image("icon.inviteLinkSubscription").frame(width: 36, height: 36).accessibility(role: "none")
+                        VStack(spacing: 0, alignment: .leading) {
+                            HStack(spacing: 2) {
+                                Media("lottie:star_currency_new").frame(width: 16, height: 16).accessibility(role: "none")
+                                Text(l10n("InviteLink.SubFee.Monthly", details.price, details.joinedCount)).font(size: 13, weight: .medium).lineLimit(1)
+                            }
+                            Spacer()
+                            Text(details.joinedCount == 0 ? l10n("InviteLink.JoinedNew_other", 0) : l10n("InviteLink.SubFee.Revenue", inviteDetails.monthlyRevenue(details.joinedCount, details.wholeStars)))
+                                .font(.body).color(.secondary)
+                        }.padding(v: 7).grow()
+                    }.padding(h: 14).frame(height: 50).fillWidth().pixelCenter("round")
+                }
+            }
+            SectionGap()
+            Header(text: l10n("ExportedInvitation.LinkCreatedBy"))
+            Card {
+                PeerRow(id: "admin", avatar: details.admin.avatar, title: details.admin.title, status: status(details.admin), height: 48)
+            }
+        }
+
+        Importers(title: l10n("ExportedInvitation.PeopleRequested_other", details.requestedCount), people: details.requested, section: "requested")
+        Importers(title: l10n("ExportedInvitation.PeopleJoined_other", details.joinedCount), people: details.joined, section: "joined")
+
+        if details.joinedCount == 0 && canShare() && details.usageLimit != nil && details.usedCount == nil {
+            SectionGap()
+            Card(trailing: 0) {
+                Text(l10n("InviteLink.EmptyJoinDesc_other", details.usageLimit)).font(.body).padding(h: 14, v: 12)
+                    .fillWidth().id("usageLimit")
+            }
+        }
+    }
+}

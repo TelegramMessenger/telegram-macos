@@ -1,0 +1,52 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state g = ["w": 0, "h": 0, "tolerance": 0, "inputHeight": 50, "themeSelector": false, "overflow": 0, "barHeight": 0, "headerHeight": 0, "inset": 0, "windowHeight": 0, "shadowX": 0, "shadowWidth": 0, "selection": 0, "navInputHeight": 50, "scrollerHidden": true, "scrollerBadge": false, "mentions": false, "mentionsBadge": false, "reactions": false, "reactionsBadge": false, "pollVotes": false, "pollVotesBadge": false, "progress": false, "progressDx": 0]
+
+on update(value) {
+    g = value
+}
+
+component Slot(x, y, w, h) {
+    Rect().frame(width: max(0, w), height: max(0, h)).margin(leading: x, top: y)
+}
+
+ZStack(alignment: .topLeading) {
+    let inputY = g.themeSelector ? g.h : g.h - g.inputHeight
+    let inputFrameHeight = max(50, g.inputHeight)
+    let listTop = g.overflow + g.barHeight + g.headerHeight
+    let topExtend = max(100, g.inset)
+    let topBottom = listTop + 24
+    let pillTop = inputY + inputFrameHeight - g.inputHeight
+    let blurBottom = max(g.h, pillTop)
+    let blurHeight = max(60, blurBottom - (pillTop + 4))
+    let scrollerX = g.w - 64 - g.selection
+    let scrollerY = g.h - g.navInputHeight - 6 - 64
+    let scrollerStep = g.scrollerHidden ? 0 : (g.scrollerBadge ? 56 : 50)
+    let mentionsY = scrollerY - scrollerStep
+    let reactionsY = g.mentions ? (g.scrollerHidden ? mentionsY : mentionsY - (g.mentionsBadge ? 56 : 50)) : scrollerY - scrollerStep
+    let pollVotesY = g.reactions ? reactionsY - (g.reactionsBadge ? 56 : 50) : (g.mentions ? mentionsY - (g.mentionsBadge ? 56 : 50) : scrollerY - scrollerStep)
+    Slot(x: 0, y: g.tolerance, w: g.w, h: g.h - g.tolerance).id("history")
+    Slot(x: 0, y: inputY, w: g.w, h: inputFrameHeight).id("input")
+    Slot(x: g.shadowX, y: -(g.windowHeight - g.h), w: g.shadowWidth, h: g.windowHeight).id("wallpaper")
+    Slot(x: g.shadowX, y: -topExtend, w: g.shadowWidth, h: topBottom + topExtend).id("edge.top")
+    Slot(x: g.shadowX, y: -topExtend, w: g.shadowWidth, h: listTop + 10 + topExtend).id("edge.top.blur")
+    Slot(x: g.shadowX, y: max(0, inputY - 24), w: g.shadowWidth, h: max(g.windowHeight + 200, 600)).id("edge.bottom")
+    Slot(x: g.shadowX, y: blurBottom - blurHeight, w: g.shadowWidth, h: blurHeight).id("edge.bottom.blur")
+    Slot(x: scrollerX, y: scrollerY, w: 64, h: 64).id("nav.scroller")
+    if g.mentions {
+        Slot(x: scrollerX, y: mentionsY, w: 64, h: 64).id("nav.mentions")
+    }
+    if g.reactions {
+        Slot(x: scrollerX, y: reactionsY, w: 64, h: 64).id("nav.reactions")
+    }
+    if g.pollVotes {
+        Slot(x: scrollerX, y: pollVotesY, w: 64, h: 64).id("nav.pollVotes")
+    }
+    if g.progress {
+        Slot(x: round((g.w - 30) / 2) + g.progressDx, y: round((g.h - 30) / 2) - g.navInputHeight / 2, w: 30, h: 30).id("progress")
+    }
+}
+    .frame(width: max(0, g.w))
+    .accessibility(role: "none")

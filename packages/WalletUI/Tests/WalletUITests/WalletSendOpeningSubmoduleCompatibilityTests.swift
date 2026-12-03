@@ -201,7 +201,7 @@ private func block(_ signature: String, in text: String) throws -> String {
     return ""
 }
 
-final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
+final class WalletSendOpeningSubmoduleCompatibilityTests: WalletUITestCase {
     private let sendScreenPath = "WalletSendScreen/Sources/WalletSendScreen.swift"
     private let amountFieldPath = "WalletSendScreen/Sources/WalletSendAnimatedAmountField.swift"
     private let recipientPath = "WalletSendScreen/Sources/WalletSendRecipientComponent.swift"
@@ -320,7 +320,7 @@ final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
         opening.isReady = { true }
         opening.updateAmount = { amounts.append($0) }
         opening.updateRecipient = { recipients.append($0) }
-        opening.risingViews = { views }
+        opening.risingLayers = { views.compactMap(\.layer) }
         var rises: [[SubmoduleRise]] = Array(repeating: [], count: views.count)
         var attached: [CAKeyframeAnimation?] = Array(repeating: nil, count: views.count)
         func collectRises() {
@@ -444,14 +444,18 @@ final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(field.contains("if expanded {\n                    self.openingInterrupted?()"))
         XCTAssertTrue(field.contains("if event?.type == .touches, self.point(inside: point, with: event) {\n            self.openingInterrupted?()"))
 
-        let controller = try source("packages/WalletUI/Sources/WalletUI/WalletSendController.swift")
         let row = try source("packages/WalletUI/Sources/WalletUI/WalletAmountRowItem.swift")
-        XCTAssertTrue(controller.contains("guard walletCanSend(state) else {\n            return\n        }\n        arguments.opening.finish(animated: true)"))
-        XCTAssertTrue(controller.contains("controller.willDisappear = { _ in\n        arguments.opening.finish(animated: false)"))
-        XCTAssertTrue(row.contains("inputView.interactionBegan = { [weak self] in\n            self?.currentItem?.opening.finish(animated: true)"))
-        XCTAssertTrue(row.contains("if expanded {\n                self.currentItem?.opening.finish(animated: true)"))
-        XCTAssertTrue(row.contains("public override func mouseDown(with event: NSEvent) {\n        currentItem?.opening.finish(animated: true)"))
-        XCTAssertTrue(row.contains("needsLayout = true\n            currentItem?.opening.update()"))
+        XCTAssertTrue(row.contains("inputView.interactionBegan = { [weak self] in\n            self?.openingSource.finish(animated: true)"))
+        XCTAssertTrue(row.contains("if expanded {\n                self.openingSource.finish(animated: true)"))
+        XCTAssertTrue(row.contains("public override func mouseDown(with event: NSEvent) {\n        openingSource.finish(animated: true)"))
+        XCTAssertTrue(row.contains("needsLayout = true\n            openingSource.update()"))
+        let controller = try source("packages/WalletUI/Sources/WalletUI/WalletSendLoomLibrary.swift")
+        let visuals = try source("packages/WalletUI/Sources/WalletUI/WalletSendVisuals.swift")
+        let document = try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.send.loom")
+        XCTAssertTrue(controller.contains("visuals.opening.finish(animated: true)"))
+        XCTAssertTrue(visuals.contains("opening.finish(animated: false)"))
+        XCTAssertTrue(document.contains("on willAppear() { walletSend.presentForm() }"))
+        XCTAssertTrue(document.contains("on willDisappear() { walletSend.dismissForm() }"))
     }
 
     func testDiamondOpeningScaleMatchesSubmodule() throws {
@@ -506,7 +510,7 @@ final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(submodule.contains(line))
         XCTAssertTrue(actual.contains(line))
         XCTAssertTrue(submodule.contains("func update(sprites: [WalletSendAmountSprite], isAnimating: Bool, reveal: SIMD2<Float> = .zero) {\n        self.metalLayer.reveal = reveal"))
-        XCTAssertTrue(actual.contains("func update(sprites: [WalletSendAmountSprite], isAnimating: Bool, reveal: SIMD2<Float> = .zero) {\n        metalLayer.reveal = reveal"))
+        XCTAssertTrue(actual.contains("func update(sprites: [WalletSendAmountSprite], isAnimating: Bool, reveal: SIMD2<Float> = .zero) {\n        metalLayer?.reveal = reveal"))
     }
 
     func testRecipientIntroMatchesSubmodule() throws {
@@ -520,7 +524,7 @@ final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
             ("private static func smooth(", []),
             ("private func random(", [
                 (".utf16.first!", ".utf16.first??48"),
-                ("font=Font.regular(CTFontGetSize(font))asCTFontCTFontGetGlyphsForCharacters", "font=NSFont.systemFont(ofSize:CTFontGetSize(font))asCTFont_=CTFontGetGlyphsForCharacters")
+                ("font=Font.regular(CTFontGetSize(font))asCTFontCTFontGetGlyphsForCharacters", "font=NSFont.normal(CTFontGetSize(font))asCTFont_=CTFontGetGlyphsForCharacters")
             ]),
             ("private func smear(", [("color:UIColor", "color:NSColor")]),
             ("override func draw(", [("overridefuncdraw(_rect:CGRect){guardletcontext=UIGraphicsGetCurrentContext()else{return}", "overridefuncdraw(_dirtyRect:NSRect){guardletcontext=NSGraphicsContext.current?.cgContextelse{return}")]),
@@ -566,8 +570,8 @@ final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
         for line in [
             "let omega = 2.0 * Double.pi / 0.52",
             "let wd = omega * sqrt(1.0 - 0.36 * 0.36)",
-            "let k = CGFloat(exp(-0.36 * omega * time) * (cos(wd * time) + 0.36 * omega / wd * sin(wd * time)))",
-            "layer.transform = walletAmountCenteredTransform(CATransform3DScale(CATransform3DMakeTranslation(0, 26 * k, 0), 1 - 0.07 * k, 1 - 0.07 * k, 1), layer: layer)"
+            "return CGFloat(exp(-0.36 * omega * time) * (cos(wd * time) + 0.36 * omega / wd * sin(wd * time)))",
+            "return walletAmountCenteredTransform(CATransform3DScale(CATransform3DMakeTranslation(0, 26 * k, 0), 1 - 0.07 * k, 1 - 0.07 * k, 1), layer: layer)"
         ] {
             XCTAssertTrue(row.contains(line), line)
         }
@@ -597,11 +601,13 @@ final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertEqual(submodule.components(separatedBy: "mode: .wallet,\n").count - 1, 2)
         XCTAssertEqual(submodule.components(separatedBy: "mode: .firstGrams,\n").count - 1, 1)
         XCTAssertFalse(submodule.contains("mode: .gram,"))
-        let actual = try source("packages/WalletUI/Sources/WalletUI/WalletTransactionController.swift")
-        let showWhatsGram = try block("let showWhatsGram: ((() -> NSView?)?) -> Void = {", in: actual)
+        let actual = try source("packages/WalletUI/Sources/WalletUI/WalletTransactionLoomLibrary.swift")
+        let showWhatsGram = try block("func showWhatsGram(fromRow: Bool, originView: NSView?) {", in: actual)
         XCTAssertTrue(showWhatsGram.contains("mode: .wallet)"))
-        XCTAssertTrue(actual.contains("action: arguments.showWhatsGram)"))
-        XCTAssertTrue(actual.contains("ContextMenuItem(strings().walletTransactionControllerWhatIsGram, handler: { showWhatsGram(nil) }"))
+        let screen = try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.transaction.loom")
+        XCTAssertTrue(screen.contains(".onTap { walletTransaction.showWhatsGram(true) }"))
+        XCTAssertTrue(screen.contains("[\"id\": \"whats_gram\", \"title\": l10n(\"Wallet.TransactionController.WhatIsGram\")"))
+        XCTAssertTrue(screen.contains("walletTransaction.showWhatsGram(false)"))
         XCTAssertEqual(macEnglishStrings()["Wallet.TransactionController.WhatIsGram"], "What is Gram?")
     }
 }

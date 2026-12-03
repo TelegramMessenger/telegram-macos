@@ -1,0 +1,551 @@
+meta presentation = "modal"
+meta width = 360
+meta height = 300
+meta analytics = "stars.balance"
+
+import format
+import navigate
+import starsList
+import ui
+
+state data = [
+    "ready": false,
+    "blurEnabled": false,
+    "currency": "stars",
+    "source": "account",
+    "suffix": "",
+    "requested": nil,
+    "peerTitle": "",
+    "giftAvatar": "",
+    "scene": "",
+    "balance": 0,
+    "balanceText": "0",
+    "balanceHeaderText": "0",
+    "balanceInfo": "",
+    "showTopUp": true,
+    "canWithdraw": false,
+    "walletWithdrawalAvailable": false,
+    "walletWithdrawalText": "",
+    "affiliateEnabled": false,
+    "hasRevenueStats": false,
+    "overviewAvailable": nil,
+    "overviewTotal": nil,
+    "options": nil,
+    "subscriptions": [],
+    "transactions": [],
+    "isLoading": false,
+    "canLoadMoreSubscriptions": false,
+    "canLoadMoreTransactions": false
+] from starsList.data()
+state scrolled = false from starsList.scrolled()
+state revealed = false
+state transactionMode = 0
+
+func findAt(from, offset) = offset < 0 ? -1 : from + offset
+func indexOfStr(s, sub, from) = count(sub) == 0 || from + count(sub) > count(s) ? -1 : findAt(from, findIndex(range(count(s) - from - count(sub) + 1), k => substring(s, from + k, from + k + count(sub)) == sub))
+func replaceFirstAt(s, target, repl, idx) = idx < 0 ? s : substring(s, 0, idx) + repl + substring(s, idx + count(target))
+func replaceFirst(s, target, repl) = replaceFirstAt(s, target, repl, indexOfStr(s, target, 0))
+func starsNeededText(n) = replaceFirst(l10n("Star.List.StarsNeeded_other", n), str(n), format.number(n))
+func starsCountText(n) = replaceFirst(l10n("Star.List.Item.Count_other", n), str(n), format.number(n))
+func normalizedUrl(url) = substring(url, 0, 4) == "http" ? url : "https://" + url
+
+func headerTitle() = data.source == "account"
+    ? l10n(data.currency == "ton" ? "Star.ListScreen.GramBalance" : "Star.List.TelegramStars")
+    : data.source == "gift"
+        ? l10n("Stars.Gift.Title")
+        : data.source == "buy"
+            ? (data.requested != nil ? starsNeededText(data.requested - data.balance) : l10n("Star.List.GetStars"))
+            : starsNeededText((data.requested ?? 0) - data.balance)
+
+func floatingTitle() = data.source == "reactions" ? l10n("Star.List.TelegramStars") : headerTitle()
+
+func customBuyInfo(suffix) = suffix == "" ? l10n("Star.List.HowMany") : (l10n("Star.Buy.Custom_" + suffix) == "Star.Buy.Custom_" + suffix ? l10n("Star.List.HowMany") : l10n("Star.Buy.Custom_" + suffix))
+
+func headerInfo() = data.source == "account"
+    ? l10n(data.currency == "ton" ? "Star.ListScreen.GramBalanceInfo" : "Star.List.BuyAndUser.Nobot")
+    : data.source == "buy"
+        ? customBuyInfo(data.suffix)
+        : data.source == "purchase"
+            ? l10n("Star.List.BuyAndUse", data.peerTitle)
+            : data.source == "reactions"
+                ? l10n("Star.List.BuyAndUser.Nobot")
+                : data.source == "prolongSubscription"
+                    ? l10n("Star.BuyScreen.ProlongSubs", data.peerTitle)
+                    : data.source == "purchaseSubscribe"
+                        ? l10n("Star.BuyScreen.PurschaseSub", data.peerTitle)
+                        : l10n("Star.BuyScreen.Gift", data.peerTitle)
+
+func showHeaderBalance() = data.source != "account" && data.source != "gift"
+
+func balanceHeaderLines(raw) = indexOfStr(raw, "\n", 0)
+func balanceHeaderTop(raw) = balanceHeaderLines(raw) < 0 ? "" : substring(raw, 0, balanceHeaderLines(raw))
+func balanceHeaderBottom(raw) = balanceHeaderLines(raw) < 0 ? raw : substring(raw, balanceHeaderLines(raw) + 1)
+func balanceHeaderBefore(line) = indexOfStr(line, "🤡", 0) < 0 ? line : substring(line, 0, indexOfStr(line, "🤡", 0))
+func balanceHeaderAfter(line) = indexOfStr(line, "🤡", 0) < 0 ? "" : substring(line, indexOfStr(line, "🤡", 0) + 1)
+
+func giftSpansAt(t, idx) = idx < 0
+    ? [["text": t]]
+    : (idx > 0 ? [["text": substring(t, 0, idx)]] : []) + [["text": "#", "image": "icon.giftStars"]] + [["text": "  " + substring(t, idx + 1)]]
+func giftSpans(t) = giftSpansAt(t, indexOfStr(t, "🤡", 0))
+
+func overviewSpans(o) = [["text": o.whole, "size": 15, "weight": "medium", "color": "text"]]
+    + (o.decimal != "" ? [["text": o.decimal, "size": 10, "weight": "medium", "color": "text"]] : [])
+    + [["text": " ≈" + o.usdWhole, "size": 13, "weight": "regular", "color": "secondary"]]
+    + (o.usdDecimal != "" ? [["text": o.usdDecimal, "size": 8.67, "weight": "regular", "color": "secondary"]] : [])
+
+func alwaysShowAmounts() = [15, 75, 250, 500, 1000, 2500]
+func filteredOptions() = data.options == nil
+    ? []
+    : data.source == "purchase"
+        ? filter(data.options, o => o.amount >= max(0, (data.requested ?? 0) - data.balance))
+        : data.options
+func isOptionsRevealed(list) = count(list) < count(alwaysShowAmounts()) || revealed
+func visibleOptions(list) = isOptionsRevealed(list) ? list : filter(list, o => contains(alwaysShowAmounts(), o.amount))
+
+func visibleTransactions() = transactionMode == 0
+    ? data.transactions
+    : filter(data.transactions, t => transactionMode == 1 ? t.incoming : !t.incoming)
+
+func subDateText(sub) = sub.status == "active"
+    ? l10n("Star.Subscription.Status.Active.Info", sub.renewDate)
+    : sub.status == "cancelled"
+        ? l10n("Star.Subscription.Status.Cancelled.Info", sub.renewDate)
+        : l10n("Star.Subscription.Status.Expired.Info", sub.renewDate)
+
+func txEmptyKey() = transactionMode == 0
+    ? "Star.List.Transactions.Empty.All"
+    : transactionMode == 1
+        ? "Star.List.Transactions.Empty.Incoming"
+        : "Star.List.Transactions.Empty.Outgoing"
+
+on link(url) { navigate.link(normalizedUrl(url)) }
+
+on headerLink(url) {
+    if data.source == "gift" {
+        starsList.openRecommendedApps()
+    } else {
+        navigate.link(normalizedUrl(url))
+    }
+}
+
+on buyMore() {
+    if data.currency == "ton" {
+        navigate.link(normalizedUrl(l10n("Fragment.Ton.AddFunds.Link")))
+    } else {
+        starsList.buyMore()
+    }
+}
+
+on statsOrWithdraw() {
+    starsList.openStatsOrWithdraw()
+    if data.currency == "stars" {
+        ui.done()
+    }
+}
+
+on openAffiliate() {
+    ui.done()
+    starsList.openAffiliate()
+}
+
+on purchased() {
+    ui.done()
+}
+
+component FloatingHeader() {
+    let rawBalance = l10n("Star.List.MyBalance", "🤡", data.balanceHeaderText)
+    let topLine = balanceHeaderTop(rawBalance)
+    let bottomLine = balanceHeaderBottom(rawBalance)
+    let beforeIcon = balanceHeaderBefore(bottomLine)
+    let afterIcon = balanceHeaderAfter(bottomLine)
+    ZStack {
+        ZStack {
+            if data.blurEnabled {
+                ZStack {}.frame(height: 50).fillWidth()
+                    .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 30)
+            }
+            BarFade(height: 50)
+        }.opacity(scrolled ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+            .accessibility(role: "none").id("floating-header-backdrop")
+        Text(floatingTitle()).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+            .padding(h: 60)
+            .opacity(scrolled ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+            .id("floating-title")
+        HStack(spacing: 0) {
+            ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+                .glass(radius: 18)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { ui.done() }
+                .id("dismiss")
+            Spacer()
+            if showHeaderBalance() {
+                VStack(spacing: 0, alignment: .trailing) {
+                    if topLine != "" {
+                        Text(topLine).font(.body).color(.text).markdown("medium").lineLimit(1)
+                    }
+                    HStack(spacing: 2) {
+                        if beforeIcon != "" {
+                            Text(beforeIcon).font(.body).color(.text).markdown("medium").lineLimit(1)
+                        }
+                        if data.currency == "ton" {
+                            Media("lottie:ton_logo:once").color(.accent).frame(width: 15, height: 15).accessibility(role: "none")
+                        } else {
+                            Media("lottie:star_currency_new:once").frame(width: 15, height: 15).accessibility(role: "none")
+                        }
+                        if afterIcon != "" {
+                            Text(afterIcon).font(.body).color(.text).markdown("medium").lineLimit(1)
+                        }
+                    }.pixelCenter("round")
+                }.id("header-balance")
+            }
+        }.padding(h: 13).frame(height: 50).fillWidth().pixelCenter()
+    }.frame(height: 50).fillWidth().aboveNatives().id("floating-header")
+}
+
+component OverviewRow(item, label, id) {
+    ZStack(alignment: .topLeading) {
+        Media("lottie:ton_logo:tint:loop").color(.accent).frame(width: 20, height: 20).margin(leading: 14, top: 9).accessibility(role: "none")
+        VStack(spacing: 2, alignment: .leading) {
+            Text(spans: overviewSpans(item)).padding(leading: 22)
+            Text(label).font(.body).color(.secondary)
+        }.padding(leading: 14, trailing: 14, top: 12, bottom: 12).fillWidth()
+    }.fillWidth().accessibility(label, role: "staticText", value: item.spoken).id(id)
+}
+
+component BalanceCard() {
+    let isStars = data.currency == "stars"
+    let infoText = isStars ? l10n("Star.List.YourBalance") : data.balanceInfo
+    let hasActions = data.showTopUp || data.canWithdraw
+    let topUpTitle = l10n(data.currency == "ton" || data.canWithdraw ? "Star.List.TopUp" : "Star.List.BuyMoreStars")
+    let withdrawTitle = l10n(data.currency == "ton" ? "Fragment.Star.Withdraw" : "Star.List.Withdraw")
+    Card(trailing: 0) {
+        VStack(spacing: 0, alignment: .center) {
+            HStack(spacing: 0) {
+                Media(isStars ? "lottie:star_currency_new" : "lottie:ton_logo:loop")
+                    .frame(width: 44, height: 44).offsetY(-3).accessibility(role: "none")
+                Text(data.balanceText).font(size: 40, weight: .medium).color(.text).lineLimit(1)
+            }.pixelCenter().padding(top: 10).id("balance-amount")
+            Text(infoText).font(size: 15).color(.secondary).lineLimit(1).id("balance-info")
+            if hasActions {
+                HStack(spacing: 10) {
+                    if data.showTopUp {
+                        TextButton(title: topUpTitle, size: 13, weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40, scale: 1.03)
+                            .grow().onTap { emit("buyMore") }.id("balance-action")
+                    }
+                    if data.canWithdraw {
+                        TextButton(title: withdrawTitle, size: 13, weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40, scale: 1.03)
+                            .grow().onTap { emit("statsOrWithdraw") }.id("balance-withdraw")
+                    }
+                }.padding(leading: 20, trailing: 20, top: 10, bottom: isStars ? 0 : 20).fillWidth()
+            } else {
+                Spacer().frame(height: 10)
+            }
+            if isStars {
+                Button {
+                    Text(spans: giftSpans(l10n("Stars.GiftToFriends", "🤡"))).font(.row).color(.accent)
+                }.spacing(0).justify(.center).pressScale(1.03).pressOpacity(1)
+                    .padding(top: 15, bottom: 15)
+                    .onTap { starsList.giftStars() }
+                    .id("gift-stars")
+            }
+        }.fillWidth().id("balance")
+    }
+}
+
+component OptionCard(opt) {
+    let title = starsCountText(opt.amount)
+    let countStars = min(5, opt.amount + 1)
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            ZStack(alignment: .leading) {
+                for i in range(countStars) key i {
+                    Media(i == 0 ? "lottie:star_currency_new" : "lottie:star_currency_part_new")
+                        .frame(width: 20, height: 20)
+                        .offset(x: i * 3)
+                        .accessibility(role: "none")
+                }
+            }.frame(width: 20 + countStars * 3, height: 20).margin(leading: 10, trailing: 5)
+            Text(title).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+            Spacer()
+            Text(opt.formattedPrice).font(.body).color(.secondary).lineLimit(1).padding(trailing: 10)
+        }.frame(height: 40).fillWidth().pixelCenter()
+            .background(.card).cornerRadius(20).clip()
+            .pressColor(.highlight).pressScale(1.03)
+            .accessibility(title, role: "button", value: opt.formattedPrice)
+            .onTap { starsList.buy(opt.id) }
+            .id("option." + opt.id)
+    }.padding(h: 20)
+}
+
+component SubscriptionRow(sub) {
+    let isActive = sub.status == "active"
+    let hasProduct = sub.productTitle != "" || sub.productPhoto != ""
+    let rowHeight = sub.productTitle != "" ? 72 : 52
+    let dateText = subDateText(sub)
+    let amountLabel = isActive ? sub.amount : l10n(sub.status == "cancelled" ? "Star.Subscription.Status.Cancelled" : "Star.Subscription.Status.Expired")
+    ZStack(alignment: .topTrailing) {
+        HStack(spacing: 0) {
+            Image(sub.avatar).frame(width: 40, height: 40).margin(leading: 10, trailing: 14).accessibility(role: "none")
+            VStack(spacing: 0, alignment: .leading) {
+                Text(sub.title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                if hasProduct {
+                    HStack(spacing: 4, alignment: .top) {
+                        if sub.productPhoto != "" {
+                            Image(sub.productPhoto).frame(width: 20, height: 20).cornerRadius(10, curve: "continuous").clip().accessibility(role: "none")
+                        }
+                        if sub.productTitle != "" {
+                            Text(sub.productTitle).font(.body).color(.text).lineLimit(1).padding(top: 3)
+                        }
+                    }.padding(top: 2)
+                }
+                Spacer().frame(minHeight: 4)
+                Text(dateText).font(.body).color(.secondary).lineLimit(1)
+            }.padding(top: 7, bottom: 7, trailing: 90).fillHeight().grow()
+        }.frame(minHeight: rowHeight).fillWidth().pixelCenter()
+        if isActive {
+            VStack(spacing: 0, alignment: .trailing) {
+                HStack(spacing: 2) {
+                    Media("lottie:star_currency_new:once").frame(width: 16, height: 16).accessibility(role: "none")
+                    Text(sub.amount).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                }.pixelCenter()
+                Text(l10n("Star.Subscription.Status.Active")).font(size: 12).color(.secondary).lineLimit(1)
+            }.padding(top: sub.productTitle != "" ? 19 : 9, trailing: 12)
+        } else {
+            HStack(spacing: 0) {
+                Text(amountLabel).font(size: 12).color(.red).lineLimit(1)
+            }.padding(trailing: 12).frame(height: rowHeight).pixelCenter()
+        }
+    }.fillWidth().pressColor(.highlight).pressScale(1.03)
+        .accessibility(sub.title, role: "button", value: amountLabel + ", " + dateText)
+        .onTap { starsList.openSubscription(sub.key, "sub." + sub.key) }
+        .id("sub." + sub.key)
+}
+
+component TransactionSegments(tabs, id) {
+    HStack(spacing: 0) {
+        Segments(titles: tabs, selected: transactionMode, overlapping: true)
+            .onChange {
+                if tabs[newValue] != nil { withAnimation(0.4) { transactionMode = newValue } }
+            }
+            .id(id)
+    }.padding(16).accessibility(l10n("Star.List.Transactions.Header"), role: "groupWithChildren")
+}
+
+component TransactionTabs() {
+    let tabs = [l10n("Star.List.Transactions.All"), l10n("Star.List.Transactions.Incoming"), l10n("Star.List.Transactions.Outgoing")]
+    HStack(spacing: 0) {
+        ViewThatFits {
+            TransactionSegments(tabs: tabs, id: "tx-tabs")
+            ScrollView(.horizontal) {
+                TransactionSegments(tabs: tabs, id: "tx-tabs.scroll")
+            }
+        }
+    }.justify(.center).fillWidth()
+}
+
+component TransactionRow(tx) {
+    let hasDesc = tx.desc != "" || tx.previewSticker != ""
+    let amountColor = tx.negative ? "red" : "green"
+    let amountStr = (tx.negative ? "" : "+") + tx.amountText
+    HStack(spacing: 0) {
+        ZStack(alignment: .leading) {
+            if tx.thumbKind == "media" {
+                Image(tx.thumb).frame(width: 44, height: 44).cornerRadius(10, curve: "continuous").clip().preventsCapture()
+            } else if tx.thumbKind == "photo" {
+                Image(tx.thumb).frame(width: 44, height: 44).cornerRadius(22, curve: "continuous").clip()
+            } else if tx.thumbKind == "avatar" {
+                Image(tx.thumb).frame(width: 44, height: 44)
+            } else {
+                Image(tx.thumb).frame(width: 40, height: 40)
+            }
+        }.frame(width: 44, height: 44).margin(leading: 10, trailing: 10).accessibility(role: "none")
+        VStack(spacing: 0, alignment: .leading) {
+            Text(tx.title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+            if hasDesc {
+                HStack(spacing: 4, alignment: .center) {
+                    if tx.previewSticker != "" {
+                        Media(tx.previewSticker).frame(width: 18, height: 18).accessibility(role: "none")
+                    }
+                    if tx.desc != "" {
+                        Text(tx.desc).font(.body).color(.text)
+                    }
+                }.padding(top: 4)
+                Spacer().frame(height: 2)
+            } else {
+                Spacer().frame(height: 6)
+            }
+            Text(tx.date).font(.body).color(.secondary)
+        }.padding(top: 7, bottom: 7).grow()
+        HStack(spacing: 3) {
+            Text(amountStr).font(size: 13, weight: .medium).color(amountColor).lineLimit(1)
+            if tx.currency == "ton" {
+                Media("lottie:ton_logo:once").color(amountColor).frame(width: 15, height: 15).accessibility(role: "none")
+            } else {
+                Media("lottie:star_currency_new:once").frame(width: 15, height: 15).accessibility(role: "none")
+            }
+        }.pixelCenter().padding(leading: 10, trailing: 10)
+    }.frame(minHeight: 50).fillWidth().pixelCenter()
+        .pressColor(.highlight).pressScale(1.03)
+        .accessibility(tx.title, role: "button", value: tx.spokenAmount + (tx.desc != "" ? ", " + tx.desc : "") + ", " + tx.date)
+        .onTap { starsList.openTransaction(tx.key, "tx." + tx.key) }
+        .id("tx." + tx.key)
+}
+
+component ShowMoreListRow(id, text) {
+    HStack(spacing: 0) {
+        ZStack(alignment: .leading) {
+            Image("icon.chatSearchUp").mask("thumb").padding(top: 2)
+        }.frame(width: 42)
+        RowTitle(text: text, color: "accent")
+        Spacer()
+    }.padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).mask("row").id(id)
+}
+
+ZStack(alignment: .top) {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            if !data.ready {
+                HStack(spacing: 0) {
+                    Spinner().padding(leading: 1, top: 1)
+                }.justify(.center).pixelCenter().frame(height: 200).fillWidth()
+                    .accessibility(l10n("VoiceOver.Common.Loading"), role: "busyIndicator")
+                    .id("loading")
+            } else {
+                ZStack(alignment: .top) {
+                    if data.scene != "" {
+                        Media(data.scene).frame(height: 150).fillWidth().accessibility(role: "none")
+                    }
+                    if data.giftAvatar != "" {
+                        Image(data.giftAvatar).frame(width: 80, height: 80).margin(top: 30).accessibility(role: "none").aboveNatives().id("gift-avatar")
+                    }
+                    VStack(spacing: 10, alignment: .center) {
+                        Text(headerTitle()).font(size: 15, weight: .medium).color(.text).markdown("medium").textAlign(.center)
+                            .padding(h: 20).fillWidth().aboveNatives().id("header-title")
+                        Text(headerInfo()).font(.body).color(.text).markdown("medium").textAlign(.center)
+                            .onLink { emit("headerLink", url) }
+                            .padding(h: 20).fillWidth().aboveNatives().id("header-info")
+                    }.padding(top: 130, bottom: 20).fillWidth()
+                }.fillWidth().id("header")
+
+                if data.source == "account" {
+                    if data.hasRevenueStats && data.currency == "ton" && data.overviewAvailable != nil && data.overviewTotal != nil {
+                        Header(text: l10n("Monetization.OverviewTitle"))
+                        Card(trailing: 0) {
+                            OverviewRow(item: data.overviewAvailable, label: l10n("Monetization.Overview.Available"), id: "overview-available")
+                            RowSeparator()
+                            OverviewRow(item: data.overviewTotal, label: l10n("Monetization.Overview.Total"), id: "overview-total")
+                        }
+                        SectionGap()
+                    }
+
+                    BalanceCard()
+
+                    if data.canWithdraw && data.currency == "ton" {
+                        Footer(text: l10n(data.walletWithdrawalAvailable ? "Star.ListScreen.WithdrawalOptions" : "StarList.Ton.Withdraw.Info")).id("withdraw-footer")
+                    }
+
+                    if data.affiliateEnabled && data.currency == "stars" {
+                        SectionGap()
+                        Card {
+                            Row(id: "affiliate", height: 48) {
+                                RowIcon(name: "icon.affiliateEarnStars")
+                                VStack(spacing: 3, alignment: .leading) {
+                                    HStack(spacing: 8, alignment: .top) {
+                                        Text(l10n("AffilateProgram.Earn")).font(.row).color(.text).lineLimit(1).padding(bottom: 1)
+                                        Image("icon.newBadge").accessibility(role: "none")
+                                    }
+                                    Text(l10n("AffilateProgram.Earn.Info")).font(.body).color(.secondary).lineLimit(4).padding(bottom: 1)
+                                }.justify(.spaceBetween).padding(top: 5, bottom: 3).fillHeight().grow()
+                                RowNext()
+                            }.onTap { emit("openAffiliate") }
+                        }
+                    }
+
+                    if count(data.subscriptions) > 0 && data.currency == "stars" {
+                        let subsFooter = data.isLoading || data.canLoadMoreSubscriptions
+                        SectionGap()
+                        Header(text: l10n("Star.BuyScreen.MySubs"))
+                        Card(trailing: subsFooter ? 1 : 0) {
+                            List(spacing: 0) {
+                                for sub, i in data.subscriptions key sub.key {
+                                    if i > 0 { RowSeparator(inset: 46) }
+                                    SubscriptionRow(sub: sub)
+                                }
+                            }
+                            if data.isLoading {
+                                RowSeparator(inset: 46)
+                                LoadingRow().id("subs-loading")
+                            } else if data.canLoadMoreSubscriptions {
+                                RowSeparator(inset: 46)
+                                ShowMoreListRow(id: "subs-more", text: l10n("Star.List.Transactions.ShowMore"))
+                                    .onTap { starsList.loadMoreSubscriptions() }
+                            }
+                        }
+                    }
+
+                    if data.walletWithdrawalText != "" && transactionMode != 1 {
+                        Footer(text: l10n("Star.ListScreen.Withdrawing", data.walletWithdrawalText), bold: false).id("withdrawing-footer")
+                    }
+
+                    if count(data.transactions) > 0 {
+                        let txs = visibleTransactions()
+                        let txFooter = count(txs) > 0 && (data.isLoading || data.canLoadMoreTransactions)
+                        SectionGap()
+                        Header(text: l10n("Star.List.Transactions.Header"))
+                        Card(trailing: txFooter ? 1 : 0) {
+                            TransactionTabs()
+                            if count(txs) > 0 {
+                                List(spacing: 0) {
+                                    for tx, i in txs key tx.key {
+                                        if i > 0 { RowSeparator(inset: 50) }
+                                        TransactionRow(tx: tx)
+                                    }
+                                }
+                                if data.isLoading {
+                                    RowSeparator(inset: 50)
+                                    LoadingRow().id("tx-loading")
+                                } else if data.canLoadMoreTransactions {
+                                    RowSeparator(inset: 50)
+                                    ShowMoreListRow(id: "tx-more", text: l10n("Star.List.Transactions.ShowMore"))
+                                        .onTap { starsList.loadMoreTransactions() }
+                                }
+                            } else {
+                                Text(l10n(txEmptyKey())).font(.body).color(.text).padding(h: 14, v: 12).fillWidth().id("tx-empty")
+                            }
+                        }
+                    }
+                } else {
+                    if data.options == nil {
+                        Card { LoadingRow().id("options-loading") }
+                    } else {
+                        let filtered = filteredOptions()
+                        let shown = visibleOptions(filtered)
+                        for opt, i in shown key opt.id {
+                            if i > 0 { SectionGap() }
+                            OptionCard(opt: opt)
+                        }
+                        if !isOptionsRevealed(filtered) {
+                            SectionGap()
+                            Card {
+                                Row(id: "show-more") {
+                                    RowTitle(text: l10n("Star.List.Item.ShowMore"), color: "accent")
+                                    Spacer()
+                                    Image("icon.starShowMore").accessibility(role: "none")
+                                }.onTap { withAnimation { revealed = true } }
+                            }
+                        }
+                    }
+                    SectionGap().frame(height: 10)
+                    VStack(spacing: 0, alignment: .center) {
+                        Text(l10n("Star.List.Tos")).font(.caption).color(.listGray).markdown()
+                            .textAlign(.center).frame(maxWidth: 306)
+                            .onLink { emit("link", url) }
+                    }.padding(top: 5, bottom: 6).fillWidth().pixelCenter().id("tos")
+                }
+
+                SectionGap()
+            }
+        }
+    }.background(.background).fillHeight()
+    FloatingHeader()
+}.fillWidth().fillHeight()

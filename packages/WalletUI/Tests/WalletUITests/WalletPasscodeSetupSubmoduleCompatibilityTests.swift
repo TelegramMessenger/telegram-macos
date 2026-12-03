@@ -141,7 +141,7 @@ private func actualChangePasscode(current: String, to code: String, store: Passc
 }
 
 @available(macOS 10.15, *)
-final class WalletPasscodeSetupSubmoduleCompatibilityTests: XCTestCase {
+final class WalletPasscodeSetupSubmoduleCompatibilityTests: WalletUITestCase {
     private let hooksPath = "Telegram-Mac/packages-integration/hooks/PasscodeUIHooksInstall.swift"
     private let storePath = "submodules/telegram-ios/submodules/PasscodeCore/Sources/Passcode.swift"
     private let setupPath = "submodules/telegram-ios/submodules/PasscodeUI/Sources/PasscodeSetupController.swift"
@@ -180,14 +180,15 @@ final class WalletPasscodeSetupSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertEqual(normalized(try block(from: "func adoptPasscodeCredential(", to: "UserDefaults.standard.set(true, forKey: walletPasscodeCredentialManagedKey)\n}", in: hooks)), "func adoptPasscodeCredential(code: String, isNewPasscode: Bool = false) throws { let store = PasscodeCredentialStore.shared switch try store.managedReference() { case .none where !isNewPasscode: _ = try store.migrateLegacy(code: code, kind: passcodeCredentialKind(for: code)) case .none, .some(.none): _ = try store.setPasscode(code, kind: passcodeCredentialKind(for: code), session: nil) case .some(.some): break } UserDefaults.standard.set(true, forKey: walletPasscodeCredentialManagedKey) }")
 
         let installed = normalized(try block(from: "hooks.passcodeInstalled = {", to: "hooks.passcodeChanged = {", in: hooks))
-        XCTAssertTrue(installed.contains("passcodeCredentialOperation(completion) { try adoptPasscodeCredential(code: code, isNewPasscode: true) }"))
-        XCTAssertEqual(hooks.components(separatedBy: "isNewPasscode: true").count - 1, 1)
+        XCTAssertTrue(installed.contains("try updateDatabasePasscode(current: nil, code: code, requestingRotation: true) { identifier in"))
+        XCTAssertTrue(installed.contains("session: nil, databaseTransactionId: identifier)"))
+        XCTAssertFalse(installed.contains("try adoptPasscodeCredential"))
 
         let synced = normalized(try block(from: "func syncPasscodeCredential(code: String, rootPath: String) {", to: "\n}\n", in: hooks))
         XCTAssertTrue(synced.hasSuffix("try? adoptPasscodeCredential(code: code) }"))
 
         let changed = normalized(try block(from: "hooks.passcodeChanged = {", to: "hooks.passcodeDisabled = {", in: hooks))
-        XCTAssertTrue(changed.contains("_ = try PasscodeCredentialStore.shared.setPasscode(code, kind: passcodeCredentialKind(for: code), session: session)"))
+        XCTAssertTrue(changed.contains("_ = try PasscodeCredentialStore.shared.setPasscode(code, kind: passcodeCredentialKind(for: code), session: session, databaseTransactionId: identifier)"))
     }
 
     func testNewPasscodeLocksTheWalletLikeTheSubmodule() throws {

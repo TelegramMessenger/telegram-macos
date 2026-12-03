@@ -30,7 +30,7 @@ let package = Package(
     ]
 )
 ''')
-    shutil.copy2(root / 'packages/TGUIKit/Sources/MergeLists.swift', package / 'Sources/TGUIKit')
+    shutil.copy2(root / 'packages/LoomNative/Sources/LoomNative/Support/MergeLists.swift', package / 'Sources/TGUIKit')
     for name in ['MergeListsReference.swift', 'MergeListsTests.swift']:
         shutil.copy2(fixtures / name, package / 'Tests')
     reference = (fixtures / 'MergeListsReference.swift').read_text()

@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.translate-summarize",
+  "name": "Translate & Summarize",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom"
+  },
+  "permissions": [
+    {
+      "id": "clipboard",
+      "required": false,
+      "reason": "Copy a translation or summary when you click Copy."
+    },
+    {
+      "id": "messages.read",
+      "required": true,
+      "reason": "Read the selected message, translation capability flags, cached summaries, and recent thread messages."
+    },
+    {
+      "id": "store",
+      "required": true,
+      "reason": "Remember your target language and hand off the chosen message from the message menu to the side panel."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "messageMenu",
+      "id": "menu",
+      "document": "main",
+      "title": "Translate & Summarize"
+    },
+    {
+      "point": "sidePanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Translate & Summarize"
+    },
+    {
+      "point": "settings",
+      "id": "settings",
+      "document": "main",
+      "title": "Translate & Summarize Settings"
+    }
+  ]
+}

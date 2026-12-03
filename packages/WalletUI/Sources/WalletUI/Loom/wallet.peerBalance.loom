@@ -1,0 +1,108 @@
+title ""
+meta presentation = "modal"
+meta header = false
+meta width = 400
+meta widthState = "viewportWidth"
+meta analytics = "wallet.peer_balance"
+meta modalBackground = "none"
+meta background = "clear"
+meta size = "fixed"
+meta fullScreen = true
+meta dim = false
+meta returnKey = "action"
+
+import ui
+import walletPeerBalance
+
+state data = ["own": false, "showsInfo": false, "walletAvailable": true, "name": "", "hasBalance": false, "balance": "", "address": ""] from walletPeerBalance.state()
+state viewportWidth = 400
+state backdropShown = false
+state buttonShown = false
+state noticeVisible = false
+state noticeJob = nil
+state backdropInset = 0
+state backdropTrack = ["opacity": [0, 0], "times": [0, 1], "duration": 0.001, "since": 0]
+state buttonTrack = ["y": [0, 0], "opacity": [0, 0], "times": [0, 1], "duration": 0.001, "since": 0]
+
+on enter(t) {
+    noticeJob.cancel()
+    backdropInset = t.inset
+    backdropTrack = t.backdrop
+    buttonTrack = t.button
+    backdropShown = true
+    buttonShown = true
+    noticeJob = after(0.3) { withAnimation(0.2) { noticeVisible = true } }
+}
+
+on leave(t) {
+    noticeJob.cancel()
+    backdropInset = t.inset
+    backdropTrack = t.backdrop
+    buttonTrack = t.button
+    backdropShown = false
+    buttonShown = false
+    withAnimation(0.06) { noticeVisible = false }
+}
+
+on dim(track) {
+    noticeJob.cancel()
+    backdropTrack = track
+    backdropShown = false
+    withAnimation(0.06) { noticeVisible = false }
+}
+
+on action() {
+    if data.own {
+        if data.walletAvailable {
+            walletPeerBalance.openWallet()
+        } else {
+            ui.toast(l10n("Account.ViewController.WalletUnavailable"))
+        }
+    } else if data.showsInfo {
+        walletPeerBalance.info()
+    } else {
+        walletPeerBalance.send()
+    }
+}
+
+on receive() {
+    if data.address != "" {
+        walletPeerBalance.receive()
+    }
+}
+
+ZStack {
+    Rect().fill("#000000@0.6").cornerRadius(backdropInset).fillWidth().fillHeight()
+        .opacity(backdropShown ? 1 : 0)
+        .keyframes(opacity: backdropTrack.opacity, times: backdropTrack.times, duration: backdropTrack.duration, curve: "linear", since: backdropTrack.since)
+        .accessibility(role: "none").id("backdrop")
+
+    VStack(spacing: 0, alignment: .center) {
+        let cardWidth = min(360, max(1, viewportWidth - 40))
+        let notice = data.own ? l10n("Wallet.PeerBalanceController.PublicBalanceNotice") : data.hasBalance ? l10n("Wallet.PeerBalanceController.PeerBalanceNotice", data.name, data.balance) : ""
+        let actionTitle = data.own ? l10n("Wallet.TransactionController.OpenMyMoney") : data.showsInfo ? l10n("Wallet.PeerBalanceController.HowDoesItWork") : l10n("PeerInfo.HeadItem.SendMoney")
+        let bubble = color(light: "#252a33", dark: "#343840")
+
+        if notice != "" {
+            VStack(spacing: 0, alignment: .center) {
+                Text(notice).font(size: 13, weight: "medium").color("#ffffff").textAlign(.center).lineBreak(.balance).frame(maxWidth: max(1, cardWidth - 48))
+                    .padding(h: 14, v: 10)
+                    .background(bubble).cornerRadius(10)
+                    .border(color(light: "#ffffff14", dark: "#ffffff2e"), width: 0.5)
+                Path("M18 0 L10.4 6.2 Q9 7.4 7.6 6.2 L0 0 Z").fill(bubble).frame(width: 18, height: 7)
+            }.shadow(color: "#000000", radius: 10, x: 0, y: -3, opacity: 0.2, path: false).padding(bottom: 12)
+                .opacity(noticeVisible ? 1 : 0).id("notice")
+                .accessibility(notice, role: "text")
+        }
+
+        Media("walletPeerBalance:card").frame(width: cardWidth).id("card").onChange { emit("receive") }
+
+        VStack(spacing: 0) {
+            TextButton(title: actionTitle, size: 13, weight: "medium", color: "#ffffff", background: "accent", radius: 20, width: cardWidth, height: 40, scale: 1.03)
+                .onTap { emit("action") }
+        }.padding(top: 12)
+            .opacity(buttonShown ? 1 : 0)
+            .keyframes(y: buttonTrack.y, opacity: buttonTrack.opacity, times: buttonTrack.times, duration: buttonTrack.duration, curve: "linear", since: buttonTrack.since)
+            .id("action")
+    }.fillWidth().fillHeight().justify(.center).onTap { ui.done() }
+}.fillWidth().fillHeight()

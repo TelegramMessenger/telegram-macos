@@ -1,0 +1,89 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta ready = "data"
+meta analytics = "auth.qr"
+
+import authQr
+
+state data = ["ready": false, "url": "", "loading": true, "loadingCycle": 0, "revealDelay": 1, "passkeyAvailable": false] from authQr.state()
+state revealTimer = nil
+state matrixTimer = nil
+state revealed = false
+state matrixVisible = true
+state loadingCycle = 0
+
+on change(name) {
+    if name == "data" && data.ready {
+        if data.loadingCycle != loadingCycle {
+            loadingCycle = data.loadingCycle
+            revealTimer.cancel()
+            revealTimer = nil
+            matrixTimer.cancel()
+            matrixTimer = nil
+            revealed = false
+            matrixVisible = true
+        }
+        if !data.loading && !revealed && revealTimer == nil {
+            revealTimer = after(data.revealDelay) {
+                revealTimer = nil
+                revealed = true
+                matrixTimer = after(1.2) {
+                    matrixTimer = nil
+                    matrixVisible = false
+                }
+            }
+        }
+    }
+}
+
+component HelpRow(number, text) {
+    HStack(spacing: 10, alignment: .top) {
+        ZStack(alignment: .topLeading) {
+            Text(number).font(size: 13, weight: .medium).monospaced().color(.accentText).lineLimit(2).padding(leading: 6, top: 2)
+        }.frame(width: 20, height: 20).background(.accent).cornerRadius(10)
+        Text(text).font(size: 13).color(.text).markdown("medium").lineLimit(2).padding(top: 2, bottom: 6).frame(maxWidth: 350)
+    }
+}
+
+ZStack {
+    if data.ready {
+        VStack(spacing: 0) {
+            ZStack {
+                for cycle in [loadingCycle] key cycle {
+                    ZStack {
+                        Image(data.loading ? "" : "authQr:\(data.url)").frame(width: 210, height: 210)
+                            .opacity(revealed ? 1 : 0).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 1.2)
+                            .accessibility(revealed ? l10n("VoiceOver.Login.QRCode") : "", role: revealed ? "image" : "none").id("qr-image")
+                        if matrixVisible {
+                            ZStack {
+                                Media("auth:qr-matrix").frame(width: 186, height: 186).accessibility(role: "none")
+                                if data.loading {
+                                    InfiniteProgress(nil, lineWidth: 1.5).color("#000000").frame(width: 40, height: 40)
+                                        .accessibility(role: "none").transition("|fade").animation(duration: 0.2, curve: "easeOut").id("qr-progress")
+                                }
+                            }.pixelCenter("round").frame(width: 210, height: 210).background("#ffffff").cornerRadius(10, curve: "continuous")
+                                .opacity(revealed ? 0 : 1).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 1.2).id("qr-matrix")
+                        }
+                    }.transition(.none)
+                }
+                Media("auth:qr-airplane").frame(width: 40, height: 40).accessibility(role: "none").id("qr-airplane")
+            }.frame(width: 210, height: 210).clip().id("qr")
+            Text(l10n("Login.QR.Title")).font(size: 18, weight: .medium).color(.text).lineLimit(2).textAlign(.center).padding(top: 20)
+            VStack(spacing: 10, alignment: .leading) {
+                HelpRow(number: "1", text: l10n("Login.QR1.Help1"))
+                HelpRow(number: "2", text: l10n("Login.QR2.Help2"))
+                HelpRow(number: "3", text: l10n("Login.QR1.Help3"))
+            }.margin(top: 20).id("help")
+            Button {
+                Text(l10n("Login.QR.Cancel")).font(size: 13.5, weight: .medium).color(.accent).lineLimit(1).textAlign(.center)
+            }.spacing(0).pressScale(1.03).pressOpacity(1).margin(top: 20).id("cancel")
+                .onTap { authQr.cancel() }
+            Button {
+                Text(l10n("Auth.LoginWithPasskey")).font(size: 13.5, weight: .medium).color(.accent).lineLimit(1).textAlign(.center)
+            }.spacing(0).pressScale(1.03).pressOpacity(1).margin(top: 10).id("passkey")
+                .opacity(data.passkeyAvailable ? 1 : 0).disabled(!data.passkeyAvailable)
+                .accessibility(l10n("Auth.LoginWithPasskey"), role: data.passkeyAvailable ? "button" : "none")
+                .onTap { if data.passkeyAvailable { authQr.passkey() } }
+        }.pixelCenter("round").fillWidth()
+    }
+}.pixelCenter("round").fillWidth().fillHeight()

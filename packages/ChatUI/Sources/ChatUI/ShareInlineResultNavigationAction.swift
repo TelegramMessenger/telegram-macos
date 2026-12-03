@@ -13,7 +13,7 @@ public class ShareInlineResultNavigationAction: NavigationModalAction {
     public let payload:String
     public init(payload:String, botName:String) {
         self.payload = payload
-        super.init(reason: strings().inlineModalActionTitle, desc: strings().inlineModalActionDesc(botName))
+        super.init(reason: L.inlineModalAction.title, desc: L.inlineModalAction.desc(botName))
     }
     
     public override func isInvokable(for value:Any) -> Bool {
@@ -25,7 +25,7 @@ public class ShareInlineResultNavigationAction: NavigationModalAction {
     
     public override func alertError(for value:Any, with window:Window) -> Void {
         if let _ = value as? Peer {
-            alert(for: window, info: strings().alertForwardError)
+            alert(for: window, info: L.alert.forwardError)
         }
     }
 }

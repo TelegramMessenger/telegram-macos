@@ -8,6 +8,7 @@ import InstantPageUI
 import MessageUtils
 import Strings
 import TelegramContext
+import InlineStickers
 import TelegramMediaUtils
 import TelegramUtils
 import TelegramTheme
@@ -55,7 +56,7 @@ private final class InstantPageV2DetailsChevronLayer: CALayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -111,17 +112,16 @@ private final class InstantPageV2DetailsHeaderView: View {
     private let chevronLayer: InstantPageV2DetailsChevronLayer
     private(set) var isExpanded: Bool
 
-    init(item: InstantPageV2DetailsItem, color: NSColor) {
-        self.chevronLayer = InstantPageV2DetailsChevronLayer(color: color, expanded: item.isExpanded)
-        self.isExpanded = item.isExpanded
-        super.init(frame: item.titleFrame)
+    init(frame: CGRect, color: NSColor, expanded: Bool) {
+        self.chevronLayer = InstantPageV2DetailsChevronLayer(color: color, expanded: expanded)
+        self.isExpanded = expanded
+        super.init(frame: frame)
         self.wantsLayer = true
         self.layer?.backgroundColor = NSColor.clear.cgColor
         self.layer?.addSublayer(self.chevronLayer)
-        self.update(item: item, color: color)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -129,18 +129,11 @@ private final class InstantPageV2DetailsHeaderView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    func update(item: InstantPageV2DetailsItem, color: NSColor) {
+    func update(frame: CGRect, color: NSColor, center: CGPoint, expanded: Bool) {
+        self.frame = frame
         self.chevronLayer.color = color
-        let halfWidth = InstantPageV2DetailsChevronLayer.size.width * 0.5
-        let centerX = item.rtl
-            ? (item.titleFrame.width - item.sideInset - halfWidth)
-            : (item.sideInset + halfWidth)
-        let centerY = floorToScreenPixels(
-            System.backingScale,
-            item.titleFrame.midY
-        )
-        self.chevronLayer.position = CGPoint(x: centerX, y: centerY)
-        self.setExpanded(item.isExpanded, animated: false)
+        self.chevronLayer.position = center
+        self.setExpanded(expanded, animated: false)
     }
 
     func setExpanded(_ expanded: Bool, animated: Bool) {
@@ -150,61 +143,6 @@ private final class InstantPageV2DetailsHeaderView: View {
             expanded,
             animated: animated,
             duration: InstantPageV2DetailsHeaderView.animationDuration
-        )
-    }
-}
-
-private final class InstantPageV2RevealSnippetLayer: CALayer {
-    let characterIndex: Int
-    private var textItem: InstantPageTextItem?
-    private var sourceRect: CGRect = .zero
-
-    init(characterIndex: Int, textItem: InstantPageTextItem, sourceRect: CGRect, contentsScale: CGFloat) {
-        self.characterIndex = characterIndex
-        self.textItem = textItem
-        self.sourceRect = sourceRect
-        super.init()
-        self.contentsScale = contentsScale
-        self.bounds = CGRect(origin: .zero, size: sourceRect.size)
-        self.setNeedsDisplay()
-    }
-
-    override init(layer: Any) {
-        if let layer = layer as? InstantPageV2RevealSnippetLayer {
-            self.characterIndex = layer.characterIndex
-            self.textItem = layer.textItem
-            self.sourceRect = layer.sourceRect
-        } else {
-            self.characterIndex = 0
-        }
-        super.init(layer: layer)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func action(forKey event: String) -> CAAction? {
-        return NSNull()
-    }
-
-    override func draw(in ctx: CGContext) {
-        guard let textItem = self.textItem else { return }
-        ctx.saveGState()
-        ctx.translateBy(
-            x: -textItem.frame.minX - self.sourceRect.minX,
-            y: -textItem.frame.minY - self.sourceRect.minY
-        )
-        textItem.drawInTile(context: ctx, backingScaleFactor: self.contentsScale)
-        ctx.restoreGState()
-    }
-
-    func updateFrame(contentOrigin: CGPoint) {
-        self.frame = CGRect(
-            x: contentOrigin.x + self.sourceRect.minX,
-            y: contentOrigin.y + self.sourceRect.minY,
-            width: self.sourceRect.width,
-            height: self.sourceRect.height
         )
     }
 }
@@ -255,81 +193,32 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
+    private var codeHighlights: [InstantPageCodeHighlight] = [] {
+        didSet {
+            let current = Set(self.codeHighlights.map(ObjectIdentifier.init))
+            for highlight in oldValue where !current.contains(ObjectIdentifier(highlight)) {
+                highlight.removeObserver(owner: self)
+            }
+        }
+    }
+    private var codeHighlightRefreshPending = false
+    private var codeHighlightObserver: NSObjectProtocol?
     private var currentLayout: InstantPageV2Layout?
     private var currentTheme: InstantPageTheme?
-    private var quoteHighlightLayer: SimpleLayer?
 
     private var detailsBodies: [Int: InstantPageV2View] = [:]
     private var mediaViews: [Int: ChatMediaContentView] = [:]
     private var slideshowViews: [Int: InstantPageV2SlideshowView] = [:]
 
-    // Thinking views use their own occurrence namespace so answer-block churn does not recreate the
-    // shared text-and-emoji shimmer host during streaming updates.
     private var thinkingViews: [Int: InstantPageV2ThinkingView] = [:]
     private var thinkingViewsByItemIndex: [Int: InstantPageV2ThinkingView] = [:]
 
-    /// Supplies the chat-message context a `ChatMediaContentView` needs to render and to open
-    /// media (gallery / music player / map). Given an instant-page `Media`, returns a parent
-    /// `Message` carrying that media and the layout parameters (with `showMedia` wired to the
-    /// chat gallery). `isFile` distinguishes a document block from a video/audio block that uses the
-    /// same V2 layout carrier. Set by `ChatRichTextRowView`; when nil, media falls back to placeholders.
     public var mediaContentConfig: ((Media, CGSize, Int, Bool) -> (parent: Message, parameters: ChatMediaLayoutParameters)?)?
     private var detailsHeaders: [Int: InstantPageV2DetailsHeaderView] = [:]
 
     private var inkViews: [InvisibleInkDustView] = []
     private var spoilersRevealed: Bool = false
-    /// Media indices whose spoiler dust the user has tapped to reveal (drives `forceSpoiler` per item).
     private var revealedMediaIndices: Set<Int> = []
-
-    private var revealCostMap: InstantPageV2RevealCostMap?
-    private var revealCursor: Int?
-    private var itemReveals: [InstantPageV2ItemReveal]?
-
-    private struct RevealTextKey: Hashable {
-        let topLevelIndex: Int
-        let tableCellIndex: Int?
-        let subitemIndex: Int?
-    }
-
-    private struct RevealBlockKey: Hashable {
-        let topLevelIndex: Int
-        let tableCellIndex: Int?
-        let subitemIndex: Int?
-    }
-
-    private final class RevealScalarState {
-        var fromValue: CGFloat
-        var targetValue: CGFloat
-        var startTime: CFTimeInterval?
-
-        init(value: CGFloat) {
-            self.fromValue = value
-            self.targetValue = value
-        }
-    }
-
-    private struct RevealTextTarget {
-        let textItem: InstantPageTextItem
-        let contentOrigin: CGPoint
-        let revealedCharacterCount: Int
-    }
-
-    private final class RevealTextState {
-        var targetCharacterCount: Int
-        var textItem: InstantPageTextItem
-        var contentOrigin: CGPoint
-        var activeSnippetLayers: [Int: InstantPageV2RevealSnippetLayer] = [:]
-
-        init(targetCharacterCount: Int, textItem: InstantPageTextItem, contentOrigin: CGPoint) {
-            self.targetCharacterCount = targetCharacterCount
-            self.textItem = textItem
-            self.contentOrigin = contentOrigin
-        }
-    }
-
-    private var revealTextStates: [RevealTextKey: RevealTextState] = [:]
-    private var revealOpacityStates: [RevealBlockKey: RevealScalarState] = [:]
-    private var revealTableMaskStates: [RevealBlockKey: RevealScalarState] = [:]
 
     public var context: (any AccountContextProtocol)? {
         didSet {
@@ -338,26 +227,8 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             }
         }
     }
-    private final class InlineEmojiLayerData {
-        let layer: InlineStickerItemLayer
-        var revealKey: RevealTextKey?
-        var characterIndex: Int
-        var revealWithThinkingHost: Bool
-        var isRevealed: Bool = false
-        /// Opacity once revealed. Below 1 only for a disabled button label, whose emoji has to fade
-        /// with the lettering — the label tint reaches monochrome emoji only, so a full-colour one
-        /// would otherwise stay at full strength inside a dimmed pill.
-        var revealedAlpha: CGFloat = 1.0
 
-        init(layer: InlineStickerItemLayer, revealKey: RevealTextKey?, characterIndex: Int, revealWithThinkingHost: Bool) {
-            self.layer = layer
-            self.revealKey = revealKey
-            self.characterIndex = characterIndex
-            self.revealWithThinkingHost = revealWithThinkingHost
-        }
-    }
-
-    private var inlineStickerItemViews: [InlineStickerItemLayer.Key: InlineEmojiLayerData] = [:]
+    private var inlineStickerItemViews: [InlineStickerItemLayer.Key: InlineStickerItemLayer] = [:]
     private let emojiContainer: View = View()
     private var tableEmojiContainers: [Int: View] = [:]
     private var isLite: Bool = false
@@ -365,40 +236,16 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     private var tableScrollOffsets: [CGFloat] = []
     private var tableScrollerDrag: (index: Int, startMouseX: CGFloat, startOffset: CGFloat)?
 
-    public var isDraggingTableScroller: Bool { return self.tableScrollerDrag != nil }
-
-    public func isPointOverTableScroller(_ point: NSPoint) -> Bool {
-        for i in 0..<self.tableScrollOffsets.count {
-            if let rects = self.tableScrollerRects(i), rects.track.contains(point) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private struct SelectedText {
-        let range: NSRange
-    }
-    private var selectedRanges: [SelectedText] = []
-    private var selectedFormulaIds: Set<ObjectIdentifier> = []
     private var hasLocalSelection: Bool = false
     public var canCopy: Bool = true
 
-    /// Snapshot of the chat theme's text-selection color, captured once per layout pass so
-    /// the formula-selection highlight matches the per-line `selectRect` color that
-    /// `InstantPageTextItem.drawInTile` paints (it reads the global `theme.colors.selectText`).
-    public var selectionColor: NSColor = NSColor.selectedTextBackgroundColor
+    public var selectionColor: NSColor?
 
     public var openMedia: ((InstantPageMedia) -> Void)?
     public var openUrl: ((InstantPageUrlItem, _ confirm: Bool) -> Void)?
-    public var detailsTapped: ((_ index: Int) -> Void)?
     public var buttonTapped: ((InstantPageButton) -> Void)?
-    /// Clicked the papercut card standing in for an `.unsupported` block. Same plumbing as a button
-    /// pill: the card is a click target, not a link.
     public var unsupportedTapped: (() -> Void)?
-    public var onSpoilerReveal: (() -> Void)?
 
-    /// Whether a papercut card's "Update" pill is currently held down.
     fileprivate var pressedUnsupported: Bool = false
 
     fileprivate var pressedButtonAttachment: InstantPageInlineButtonAttachment? {
@@ -410,45 +257,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 self.setThinkingContentNeedsDisplay()
             }
         }
-    }
-    /// Tapped an in-message anchor (`#name`) whose target was located. The rect is the target's frame
-    /// in this view's coordinates — the row scrolls the chat so it's visible.
-    public var anchorReveal: ((CGRect) -> Void)?
-
-    /// Horizontal bleed to the bubble's content edges (matches the media bleed). When > 0 (bubble
-    /// mode) the anchor highlight spans the full bubble width with square corners.
-    public var contentBleed: CGFloat = 0
-
-    public weak var bubbleSelectionSource: ChatBubbleCustomTextSelection?
-    public var bubbleSelectionStableId: AnyHashable?
-
-    private var bubbleClipLayer: CAShapeLayer?
-    private var appliedBubbleClip: (rect: CGRect, corners: ImageCorners)?
-
-    public func setBubbleClip(_ rect: CGRect?, corners: ImageCorners = ImageCorners()) {
-        guard let rect else {
-            if self.bubbleClipLayer != nil {
-                self.layer?.mask = nil
-                self.bubbleClipLayer = nil
-            }
-            self.appliedBubbleClip = nil
-            return
-        }
-        if let applied = self.appliedBubbleClip, applied.rect == rect, applied.corners == corners, self.bubbleClipLayer != nil {
-            return
-        }
-        let clipLayer: CAShapeLayer
-        if let existing = self.bubbleClipLayer {
-            clipLayer = existing
-        } else {
-            clipLayer = CAShapeLayer()
-            clipLayer.disableActions()
-            self.bubbleClipLayer = clipLayer
-            self.layer?.mask = clipLayer
-        }
-        clipLayer.frame = rect
-        clipLayer.path = CGPath.bubbleCorners(size: rect.size, corners: corners)
-        self.appliedBubbleClip = (rect, corners)
     }
 
     private var cursorTrackingArea: NSTrackingArea?
@@ -462,6 +270,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         self.emojiContainer.layerContentsRedrawPolicy = .never
         self.emojiContainer.isEventLess = true
         self.addSubview(self.emojiContainer)
+        self.codeHighlightObserver = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] notification in
+            guard let keys = notification.object as? Set<InstantPageCodeHighlightKey> else {
+                return
+            }
+            self?.refreshCodeHighlights(keys: keys)
+        }
     }
 
     public override func viewDidMoveToWindow() {
@@ -513,6 +327,9 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     }
 
     deinit {
+        if let codeHighlightObserver {
+            NotificationCenter.default.removeObserver(codeHighlightObserver)
+        }
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -593,10 +410,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             }
         }
         if self.canCopy, event.clickCount == 1, let layout = self.currentLayout {
-            for (index, item) in layout.items.enumerated() {
-                if let reveals = self.itemReveals, index < reveals.count, self.isHiddenReveal(reveals[index]) {
-                    continue
-                }
+            for item in layout.items {
                 if case let .codeBlock(block) = item, block.headerHeight > 0 {
                     let headerRect = CGRect(x: block.frame.minX, y: block.frame.minY,
                                             width: block.frame.width, height: block.headerHeight)
@@ -673,27 +487,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         return true
     }
 
-    /// Order matters: drop any prior selection first (which also clears OUR selectRects via the
-    /// source's clearBubbleSelection callback), then install fresh local rects, then publish a
-    /// bubble fragment so Cmd+C / selection menu can find it.
     private func installLocalSelection(textItem: InstantPageTextItem, range: NSRange) {
         selectManager.removeAll()
         self.applySelectRects(to: textItem, range: range)
         self.hasLocalSelection = true
         self.needsDisplay = true
         self.setThinkingContentNeedsDisplay()
-        if let source = self.bubbleSelectionSource, let stableId = self.bubbleSelectionStableId {
-            let fragment = ChatBubbleSelectionFragment(
-                attributedString: textItem.attributedString,
-                range: range,
-                index: 0,
-                richText: [instantPageRichTextForSelection(textItem.attributedString.attributedSubstring(from: range))]
-            )
-            selectManager.addBubble(fragment: fragment, source: source, header: nil, stableId: stableId)
-            if let window = self.window, window.firstResponder !== selectManager {
-                _ = window.makeFirstResponder(selectManager)
-            }
-        }
     }
 
     private struct TextHit {
@@ -797,7 +596,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             self.propagateSpoilerReveal(layout: layout)
         }
         self.setThinkingContentNeedsDisplay()
-        self.onSpoilerReveal?()
     }
 
     private func updateCursor(with event: NSEvent) {
@@ -834,8 +632,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             in: layout,
             at: point,
             originInView: .zero,
-            clipRect: nil,
-            usesTopLevelReveal: true
+            clipRect: nil
         )
     }
 
@@ -843,16 +640,9 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         in layout: InstantPageV2Layout,
         at point: NSPoint,
         originInView: CGPoint,
-        clipRect: NSRect?,
-        usesTopLevelReveal: Bool
+        clipRect: NSRect?
     ) -> InteractiveTarget? {
-        for (index, item) in layout.items.enumerated() {
-            let reveal = usesTopLevelReveal
-                ? self.itemReveals.flatMap { index < $0.count ? $0[index] : nil }
-                : nil
-            if let reveal, self.isHiddenReveal(reveal) {
-                continue
-            }
+        for item in layout.items {
             switch item {
             case let .unsupported(item):
                 let frame = item.layout.pillRect(in: item.frame).offsetBy(dx: originInView.x, dy: originInView.y)
@@ -878,8 +668,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     in: textItem.textItem,
                     at: point,
                     textOriginInView: textOrigin,
-                    clipRect: clipRect,
-                    reveal: reveal
+                    clipRect: clipRect
                 ) {
                     return target
                 }
@@ -892,8 +681,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     in: block.textItem,
                     at: point,
                     textOriginInView: textOrigin,
-                    clipRect: clipRect,
-                    reveal: reveal
+                    clipRect: clipRect
                 ) {
                     return target
                 }
@@ -906,8 +694,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     in: details.titleTextItem,
                     at: point,
                     textOriginInView: textOrigin,
-                    clipRect: clipRect,
-                    reveal: reveal
+                    clipRect: clipRect
                 ) {
                     return target
                 }
@@ -932,8 +719,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         in: titleLayout,
                         at: point,
                         originInView: titleOrigin,
-                        clipRect: tableClip,
-                        usesTopLevelReveal: false
+                        clipRect: tableClip
                     ) {
                         return target
                     }
@@ -949,8 +735,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         in: subLayout,
                         at: point,
                         originInView: cellOrigin,
-                        clipRect: tableClip,
-                        usesTopLevelReveal: false
+                        clipRect: tableClip
                     ) {
                         return target
                     }
@@ -966,18 +751,13 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         in textItem: InstantPageTextItem,
         at point: NSPoint,
         textOriginInView: CGPoint,
-        clipRect: NSRect?,
-        reveal: InstantPageV2ItemReveal?
+        clipRect: NSRect?
     ) -> InteractiveTarget? {
         guard clipRect.map({ $0.contains(point) }) ?? true else { return nil }
         if textItem.hasButtons {
-            let revealedCount = reveal.map { self.revealedCharacterCount(for: $0, textItem: textItem) }
             for line in textItem.lines where !line.buttonItems.isEmpty {
                 let lineFrame = textItem.alignedLineFrame(line)
                 for buttonItem in line.buttonItems {
-                    if let revealedCount, buttonItem.range.location >= revealedCount {
-                        continue
-                    }
                     let frame = buttonItem.frame
                         .offsetBy(dx: lineFrame.minX + textOriginInView.x, dy: textOriginInView.y)
                     if frame.contains(point) {
@@ -1014,597 +794,47 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         return false
     }
 
-    public func clickInContent(point: NSPoint) -> Bool {
-        return self.isPointOverText(point)
-            || self.isPointOverUnrevealedSpoiler(point)
-            || self.interactiveTarget(at: point) != nil
+    public required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
-    public required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    private func invalidateCodeHighlightPresentation() {
+        self.needsDisplay = true
+    }
+
+    private func refreshCodeHighlights(keys: Set<InstantPageCodeHighlightKey>? = nil) {
+        for highlight in self.codeHighlights where keys?.contains(highlight.key) ?? true {
+            highlight.refresh(owner: self) { [weak self, weak highlight] changed in
+                guard changed, let self, let highlight,
+                      self.codeHighlights.contains(where: { $0 === highlight }),
+                      !self.codeHighlightRefreshPending else {
+                    return
+                }
+                self.codeHighlightRefreshPending = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    self.codeHighlightRefreshPending = false
+                    self.invalidateCodeHighlightPresentation()
+                }
+            }
+        }
     }
 
     public func update(layout: InstantPageV2Layout, theme: InstantPageTheme) {
         self.currentLayout = layout
         self.currentTheme = theme
+        self.codeHighlights = layout.codeHighlights
+        self.refreshCodeHighlights()
         self.synchronizeTableScrollOffsets(with: layout)
         self.reconcileSubviews(layout: layout, theme: theme)
-        self.recomputeItemReveals(animated: false)
         self.needsDisplay = true
-    }
-
-    /// Set the streaming reveal cost map (nil to disable streaming reveal entirely).
-    public func setRevealCostMap(_ map: InstantPageV2RevealCostMap?) {
-        self.revealCostMap = map
-        if map == nil {
-            self.revealCursor = nil
-        }
-        self.recomputeItemReveals(animated: false)
-        // The cost map is installed after update(layout:); reconcile once more so a newly inserted
-        // thinking host receives the authoritative whole-block reveal state.
-        if let layout = self.currentLayout, let theme = self.currentTheme {
-            self.reconcileThinkingShimmers(layout: layout, theme: theme)
-        }
-    }
-
-    /// Advance the streaming reveal to `cursor` (in cost/width units), or nil to show everything.
-    public func applyReveal(cursor: Int?) {
-        let animated: Bool
-        if let cursor, let previousCursor = self.revealCursor {
-            animated = cursor >= previousCursor
-        } else {
-            animated = false
-        }
-        self.revealCursor = cursor
-        self.recomputeItemReveals(animated: animated)
-        self.needsDisplay = true
-    }
-
-    private func recomputeItemReveals(animated: Bool) {
-        guard let layout = self.currentLayout, let map = self.revealCostMap, let cursor = self.revealCursor else {
-            self.itemReveals = nil
-            self.resetRevealTextAnimations()
-            self.revealOpacityStates.removeAll()
-            self.revealTableMaskStates.removeAll()
-            if let layout = self.currentLayout {
-                self.updateTableEmojiRevealMasks(layout: layout)
-            }
-            for header in self.detailsHeaders.values { header.isHidden = false }
-            for body in self.detailsBodies.values {
-                body.applyNestedReveal(costMap: nil, cursor: nil, animated: animated)
-                body.isHidden = false
-            }
-            for media in self.mediaViews.values { self.applyRevealVisibility(to: media, visible: true, animated: false) }
-            for slideshow in self.slideshowViews.values { self.applyRevealVisibility(to: slideshow, visible: true, animated: false) }
-            self.updateThinkingReveal(animated: animated)
-            self.updateInlineEmojiReveal(animated: animated)
-            return
-        }
-        self.itemReveals = map.resolvedReveal(revealedCount: cursor, layout: layout)
-        self.updateBlockRevealAnimations(layout: layout, animated: animated)
-        self.updateTableEmojiRevealMasks(layout: layout)
-        self.updateRevealTextAnimations(layout: layout, animated: animated)
-        self.updateRevealSubviewVisibility(layout: layout, animated: animated)
-        self.updateDetailsBodyReveal(layout: layout, animated: animated)
-        self.updateThinkingReveal(animated: animated)
-        self.updateInlineEmojiReveal(animated: animated)
-    }
-
-    private func applyNestedReveal(costMap: InstantPageV2RevealCostMap?, cursor: Int?, animated: Bool) {
-        self.revealCostMap = costMap
-        self.revealCursor = costMap == nil ? nil : cursor
-        self.recomputeItemReveals(animated: animated)
-        self.needsDisplay = true
-    }
-
-    private func updateDetailsBodyReveal(layout: InstantPageV2Layout, animated: Bool) {
-        guard let itemReveals = self.itemReveals else { return }
-        for (itemIndex, item) in layout.items.enumerated() {
-            guard case let .details(details) = item,
-                  let body = self.detailsBodies[details.index],
-                  itemIndex < itemReveals.count else {
-                continue
-            }
-            if case let .details(_, bodyCostMap, _) = itemReveals[itemIndex] {
-                body.applyNestedReveal(
-                    costMap: bodyCostMap,
-                    cursor: self.revealCursor,
-                    animated: animated
-                )
-            } else {
-                body.applyNestedReveal(costMap: nil, cursor: nil, animated: animated)
-            }
-        }
-    }
-
-    private func resetRevealTextAnimations() {
-        for state in self.revealTextStates.values {
-            for layer in state.activeSnippetLayers.values {
-                layer.removeFromSuperlayer()
-            }
-        }
-        self.revealTextStates.removeAll()
-    }
-
-    private func updateBlockRevealAnimations(layout: InstantPageV2Layout, animated: Bool) {
-        guard let reveals = self.itemReveals else {
-            self.revealOpacityStates.removeAll()
-            self.revealTableMaskStates.removeAll()
-            return
-        }
-        var opacityTargets: [RevealBlockKey: CGFloat] = [:]
-        var tableMaskTargets: [RevealBlockKey: CGFloat] = [:]
-        for (index, item) in layout.items.enumerated() {
-            let reveal = index < reveals.count ? reveals[index] : .full
-            let key = RevealBlockKey(topLevelIndex: index, tableCellIndex: nil, subitemIndex: nil)
-            self.collectBlockRevealTargets(
-                item: item,
-                reveal: reveal,
-                key: key,
-                opacityTargets: &opacityTargets,
-                tableMaskTargets: &tableMaskTargets
-            )
-        }
-        self.updateRevealScalarStates(targets: opacityTargets, states: &self.revealOpacityStates, animated: animated)
-        self.updateRevealScalarStates(targets: tableMaskTargets, states: &self.revealTableMaskStates, animated: animated)
-    }
-
-    private func collectBlockRevealTargets(
-        item: InstantPageV2LaidOutItem,
-        reveal: InstantPageV2ItemReveal,
-        key: RevealBlockKey,
-        opacityTargets: inout [RevealBlockKey: CGFloat],
-        tableMaskTargets: inout [RevealBlockKey: CGFloat]
-    ) {
-        switch item {
-        case .text, .details:
-            break
-        case let .table(table):
-            let tableReveal: InstantPageV2TableReveal?
-            switch reveal {
-            case let .table(value):
-                tableReveal = value
-                tableMaskTargets[key] = value.visibleHeight
-            case .hidden:
-                tableReveal = nil
-                tableMaskTargets[key] = 0.0
-            default:
-                tableReveal = nil
-                tableMaskTargets[key] = table.frame.height
-            }
-            if let titleLayout = table.titleSubLayout {
-                let titleReveals = tableReveal?.title
-                for (subitemIndex, subitem) in titleLayout.items.enumerated() {
-                    let subReveal = titleReveals.flatMap { subitemIndex < $0.count ? $0[subitemIndex] : nil } ?? (self.isHiddenReveal(reveal) ? .hidden : .full)
-                    self.collectBlockRevealTargets(
-                        item: subitem,
-                        reveal: subReveal,
-                        key: RevealBlockKey(topLevelIndex: key.topLevelIndex, tableCellIndex: -1, subitemIndex: subitemIndex),
-                        opacityTargets: &opacityTargets,
-                        tableMaskTargets: &tableMaskTargets
-                    )
-                }
-            }
-            for (cellIndex, cell) in table.cells.enumerated() {
-                guard let subLayout = cell.subLayout else { continue }
-                let cellReveals = tableReveal?.cells[InstantPageV2CellFrameKey(cell.frame)]
-                for (subitemIndex, subitem) in subLayout.items.enumerated() {
-                    let subReveal = cellReveals.flatMap { subitemIndex < $0.count ? $0[subitemIndex] : nil } ?? (self.isHiddenReveal(reveal) ? .hidden : .full)
-                    self.collectBlockRevealTargets(
-                        item: subitem,
-                        reveal: subReveal,
-                        key: RevealBlockKey(topLevelIndex: key.topLevelIndex, tableCellIndex: cellIndex, subitemIndex: subitemIndex),
-                        opacityTargets: &opacityTargets,
-                        tableMaskTargets: &tableMaskTargets
-                    )
-                }
-            }
-        default:
-            opacityTargets[key] = self.isHiddenReveal(reveal) ? 0.0 : 1.0
-        }
-    }
-
-    private func updateRevealScalarStates(
-        targets: [RevealBlockKey: CGFloat],
-        states: inout [RevealBlockKey: RevealScalarState],
-        animated: Bool
-    ) {
-        let now = CACurrentMediaTime()
-        let removedKeys = states.keys.filter { targets[$0] == nil }
-        for key in removedKeys {
-            states.removeValue(forKey: key)
-        }
-        for (key, target) in targets {
-            if let state = states[key] {
-                guard state.targetValue != target else { continue }
-                let current = self.revealScalarValue(state, now: now)
-                state.fromValue = current
-                state.targetValue = target
-                state.startTime = animated ? now : nil
-                if !animated {
-                    state.fromValue = target
-                }
-            } else {
-                states[key] = RevealScalarState(value: target)
-            }
-        }
-    }
-
-    private func revealScalarValue(_ state: RevealScalarState, now: CFTimeInterval = CACurrentMediaTime()) -> CGFloat {
-        guard let startTime = state.startTime else { return state.targetValue }
-        let progress = min(1.0, max(0.0, (now - startTime) / 0.12))
-        if progress >= 1.0 {
-            state.startTime = nil
-            state.fromValue = state.targetValue
-            return state.targetValue
-        }
-        self.needsDisplay = true
-        return state.fromValue + (state.targetValue - state.fromValue) * CGFloat(progress)
-    }
-
-    private func revealOpacity(for key: RevealBlockKey?) -> CGFloat {
-        guard let key, let state = self.revealOpacityStates[key] else { return 1.0 }
-        return self.revealScalarValue(state)
-    }
-
-    private func revealTableMaskHeight(for key: RevealBlockKey?, fallback: CGFloat) -> CGFloat {
-        guard let key, let state = self.revealTableMaskStates[key] else { return fallback }
-        return self.revealScalarValue(state)
-    }
-
-    private func updateTableEmojiRevealMasks(layout: InstantPageV2Layout) {
-        var tableIndex = 0
-        for (itemIndex, item) in layout.items.enumerated() {
-            guard case let .table(table) = item else { continue }
-            defer { tableIndex += 1 }
-            guard let container = self.tableEmojiContainers[tableIndex] else { continue }
-            let key = RevealBlockKey(topLevelIndex: itemIndex, tableCellIndex: nil, subitemIndex: nil)
-            let height = self.revealTableMaskHeight(for: key, fallback: table.frame.height)
-            container.frame = CGRect(
-                x: table.frame.minX,
-                y: table.frame.minY,
-                width: table.frame.width,
-                height: max(0.0, min(table.frame.height, height))
-            )
-        }
-    }
-
-    private func revealedCharacterCount(for reveal: InstantPageV2ItemReveal, textItem: InstantPageTextItem) -> Int {
-        switch reveal {
-        case .full, .table(_):
-            return textItem.attributedString.length
-        case .hidden:
-            return 0
-        case let .clipText(charCount):
-            return max(0, min(textItem.attributedString.length, charCount))
-        case let .details(titleCharacterCount, _, _):
-            return max(0, min(textItem.attributedString.length, titleCharacterCount))
-        }
-    }
-
-    private func revealTextTargets(layout: InstantPageV2Layout) -> [RevealTextKey: RevealTextTarget] {
-        var result: [RevealTextKey: RevealTextTarget] = [:]
-        let reveals = self.itemReveals
-
-        func appendTarget(item: InstantPageV2LaidOutItem, reveal: InstantPageV2ItemReveal, key: RevealTextKey, origin: CGPoint) {
-            let textItem: InstantPageTextItem
-            let contentOrigin: CGPoint
-            switch item {
-            case let .text(text):
-                guard !text.isThinking else { return }
-                textItem = text.textItem
-                contentOrigin = CGPoint(x: origin.x + text.frame.minX, y: origin.y + text.frame.minY)
-            case let .codeBlock(block):
-                textItem = block.textItem
-                contentOrigin = CGPoint(
-                    x: origin.x + block.frame.minX + block.textItem.frame.minX,
-                    y: origin.y + block.frame.minY + block.textItem.frame.minY
-                )
-            case let .details(details):
-                textItem = details.titleTextItem
-                contentOrigin = CGPoint(
-                    x: origin.x + details.frame.minX + details.titleTextItem.frame.minX,
-                    y: origin.y + details.frame.minY + details.titleTextItem.frame.minY
-                )
-            default:
-                return
-            }
-            result[key] = RevealTextTarget(
-                textItem: textItem,
-                contentOrigin: contentOrigin,
-                revealedCharacterCount: self.revealedCharacterCount(for: reveal, textItem: textItem)
-            )
-        }
-
-        for (topLevelIndex, item) in layout.items.enumerated() {
-            let reveal: InstantPageV2ItemReveal = (reveals != nil && topLevelIndex < reveals!.count) ? reveals![topLevelIndex] : .full
-            let topLevelKey = RevealTextKey(topLevelIndex: topLevelIndex, tableCellIndex: nil, subitemIndex: nil)
-
-            switch item {
-            case .text, .codeBlock, .details:
-                appendTarget(item: item, reveal: reveal, key: topLevelKey, origin: .zero)
-            case let .table(table):
-                let tableReveal: InstantPageV2TableReveal?
-                let tableIsHidden: Bool
-                switch reveal {
-                case let .table(value):
-                    tableReveal = value
-                    tableIsHidden = false
-                case .hidden:
-                    tableReveal = nil
-                    tableIsHidden = true
-                default:
-                    tableReveal = nil
-                    tableIsHidden = false
-                }
-
-                let scrollX = self.scrollOffset(forTopLevel: table)
-                let gridOffsetY = table.titleFrame?.height ?? 0.0
-                if let titleLayout = table.titleSubLayout, let titleFrame = table.titleFrame {
-                    let titleReveals = tableReveal?.title
-                    for (subitemIndex, subitem) in titleLayout.items.enumerated() {
-                        let subReveal = titleReveals.flatMap { subitemIndex < $0.count ? $0[subitemIndex] : nil } ?? (tableIsHidden ? .hidden : .full)
-                        let key = RevealTextKey(topLevelIndex: topLevelIndex, tableCellIndex: -1, subitemIndex: subitemIndex)
-                        appendTarget(
-                            item: subitem,
-                            reveal: subReveal,
-                            key: key,
-                            origin: CGPoint(
-                                x: table.frame.minX + titleFrame.minX,
-                                y: table.frame.minY + titleFrame.minY
-                            )
-                        )
-                    }
-                }
-                for (cellIndex, cell) in table.cells.enumerated() {
-                    guard let subLayout = cell.subLayout else { continue }
-                    let cellReveals = tableReveal?.cells[InstantPageV2CellFrameKey(cell.frame)]
-                    for (subitemIndex, subitem) in subLayout.items.enumerated() {
-                        let subReveal = cellReveals.flatMap { subitemIndex < $0.count ? $0[subitemIndex] : nil } ?? (tableIsHidden ? .hidden : .full)
-                        let key = RevealTextKey(
-                            topLevelIndex: topLevelIndex,
-                            tableCellIndex: cellIndex,
-                            subitemIndex: subitemIndex
-                        )
-                        appendTarget(
-                            item: subitem,
-                            reveal: subReveal,
-                            key: key,
-                            origin: CGPoint(
-                                x: table.frame.minX - scrollX + cell.frame.minX,
-                                y: table.frame.minY + gridOffsetY + cell.frame.minY
-                            )
-                        )
-                    }
-                }
-            default:
-                break
-            }
-        }
-        return result
-    }
-
-    private func updateRevealTextAnimations(layout: InstantPageV2Layout, animated: Bool) {
-        let targets = self.revealTextTargets(layout: layout)
-
-        let removedKeys = self.revealTextStates.keys.filter { targets[$0] == nil }
-        for key in removedKeys {
-            guard let state = self.revealTextStates.removeValue(forKey: key) else { continue }
-            for layer in state.activeSnippetLayers.values {
-                layer.removeFromSuperlayer()
-            }
-        }
-
-        for (key, target) in targets {
-            let state: RevealTextState
-            if let current = self.revealTextStates[key] {
-                state = current
-                state.textItem = target.textItem
-                state.contentOrigin = target.contentOrigin
-                for layer in state.activeSnippetLayers.values {
-                    layer.updateFrame(contentOrigin: target.contentOrigin)
-                }
-            } else {
-                let current = RevealTextState(
-                    targetCharacterCount: target.revealedCharacterCount,
-                    textItem: target.textItem,
-                    contentOrigin: target.contentOrigin
-                )
-                self.revealTextStates[key] = current
-                continue
-            }
-
-            if target.revealedCharacterCount < state.targetCharacterCount || (!animated && target.revealedCharacterCount != state.targetCharacterCount) {
-                for layer in state.activeSnippetLayers.values {
-                    layer.removeFromSuperlayer()
-                }
-                state.activeSnippetLayers.removeAll()
-                state.targetCharacterCount = target.revealedCharacterCount
-                continue
-            }
-
-            if animated && target.revealedCharacterCount > state.targetCharacterCount {
-                self.animateNewRevealCharacters(
-                    from: state.targetCharacterCount,
-                    to: target.revealedCharacterCount,
-                    key: key,
-                    state: state
-                )
-            }
-            state.targetCharacterCount = target.revealedCharacterCount
-        }
-    }
-
-    private func animateNewRevealCharacters(from previousCount: Int, to currentCount: Int, key: RevealTextKey, state: RevealTextState) {
-        guard let hostLayer = self.layer else { return }
-        let textItem = state.textItem
-        if textItem.hasButtons, let theme = self.currentTheme {
-            textItem.instantPageTheme = theme
-        }
-        var previousRemaining = previousCount
-        var currentRemaining = currentCount
-        var globalCharacterIndex = 0
-
-        for line in textItem.lines {
-            let lineCharacterCount = line.characterRects?.count ?? line.range.length
-            let previousLineCount = min(max(0, previousRemaining), lineCharacterCount)
-            let currentLineCount = min(max(0, currentRemaining), lineCharacterCount)
-            previousRemaining -= lineCharacterCount
-            currentRemaining -= lineCharacterCount
-
-            defer { globalCharacterIndex += lineCharacterCount }
-            guard currentLineCount > previousLineCount, let characterRects = line.characterRects else {
-                continue
-            }
-
-            let lineFrame = textItem.alignedLineFrame(line)
-            for characterIndexInLine in previousLineCount ..< currentLineCount {
-                let characterRect = characterRects[characterIndexInLine]
-                if characterRect.isEmpty || characterRect.width < 0.5 {
-                    continue
-                }
-
-                let characterIndex = globalCharacterIndex + characterIndexInLine
-                if state.activeSnippetLayers[characterIndex] != nil {
-                    continue
-                }
-                let sourceRect = CGRect(
-                    x: lineFrame.minX + characterRect.origin.x,
-                    y: lineFrame.minY,
-                    width: characterRect.width,
-                    height: lineFrame.height
-                )
-                let snippetLayer = InstantPageV2RevealSnippetLayer(
-                    characterIndex: characterIndex,
-                    textItem: textItem,
-                    sourceRect: sourceRect,
-                    contentsScale: self.window?.backingScaleFactor ?? System.backingScale
-                )
-                snippetLayer.updateFrame(contentOrigin: state.contentOrigin)
-                hostLayer.addSublayer(snippetLayer)
-                state.activeSnippetLayers[characterIndex] = snippetLayer
-
-                if let blurFilter = ee2_makeBlurFilter() {
-                    blurFilter.setValue(0.0 as NSNumber, forKey: "inputRadius")
-                    snippetLayer.filters = [blurFilter]
-                    let blurAnimation = CABasicAnimation(keyPath: "filters.gaussianBlur.inputRadius")
-                    blurAnimation.fromValue = 2.0
-                    blurAnimation.toValue = 0.0
-                    blurAnimation.duration = 0.22
-                    blurAnimation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                    snippetLayer.add(blurAnimation, forKey: "richMessageRevealBlur")
-                }
-                snippetLayer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2, timingFunction: .easeInEaseOut)
-                snippetLayer.animatePosition(
-                    from: CGPoint(x: 0.0, y: 6.0),
-                    to: .zero,
-                    duration: 0.2,
-                    timingFunction: .easeInEaseOut,
-                    additive: true
-                )
-                snippetLayer.animateScale(from: 0.5, to: 1.0, duration: 0.2, timingFunction: .easeInEaseOut, completion: { [weak self, weak snippetLayer] _ in
-                    guard let self, let snippetLayer,
-                          let currentState = self.revealTextStates[key],
-                          currentState.activeSnippetLayers[characterIndex] === snippetLayer else {
-                        return
-                    }
-                    currentState.activeSnippetLayers.removeValue(forKey: characterIndex)
-                    snippetLayer.removeFromSuperlayer()
-                    self.needsDisplay = true
-                })
-            }
-        }
-    }
-
-    private func canvasCharacterLimit(for key: RevealTextKey, requestedCount: Int) -> Int {
-        guard let state = self.revealTextStates[key], let firstAnimating = state.activeSnippetLayers.keys.min() else {
-            return requestedCount
-        }
-        return min(requestedCount, firstAnimating)
-    }
-
-    private func updateThinkingReveal(animated: Bool) {
-        for view in self.thinkingViews.values {
-            let isRevealed: Bool
-            if let itemReveals = self.itemReveals, view.topLevelItemIndex < itemReveals.count {
-                isRevealed = !self.isHiddenReveal(itemReveals[view.topLevelItemIndex])
-            } else {
-                isRevealed = true
-            }
-            view.setRevealed(isRevealed, animated: animated)
-        }
     }
 
     private func setThinkingContentNeedsDisplay() {
         for view in self.thinkingViews.values {
             view.setContentNeedsDisplay()
-        }
-    }
-
-    private func applyRevealVisibility(to view: NSView, visible: Bool, animated: Bool) {
-        let targetOpacity: CGFloat = visible ? 1.0 : 0.0
-        guard let layer = view.layer else {
-            view.alphaValue = targetOpacity
-            view.isHidden = !visible
-            return
-        }
-        if !animated {
-            layer.removeAnimation(forKey: "richMessageBlockReveal")
-            view.alphaValue = targetOpacity
-            view.isHidden = !visible
-            return
-        }
-        if visible {
-            if !view.isHidden && view.alphaValue == 1.0 { return }
-            let source = view.alphaValue
-            view.isHidden = false
-            view.alphaValue = 1.0
-            let animation = CABasicAnimation(keyPath: "opacity")
-            animation.fromValue = source
-            animation.toValue = 1.0
-            animation.duration = 0.12
-            layer.add(animation, forKey: "richMessageBlockReveal")
-        } else {
-            if view.isHidden || view.alphaValue == 0.0 { return }
-            let source = view.alphaValue
-            view.alphaValue = 0.0
-            let animation = CABasicAnimation(keyPath: "opacity")
-            animation.fromValue = source
-            animation.toValue = 0.0
-            animation.duration = 0.12
-            layer.add(animation, forKey: "richMessageBlockReveal")
-        }
-    }
-
-    private func updateRevealSubviewVisibility(layout: InstantPageV2Layout, animated: Bool) {
-        guard let reveals = self.itemReveals else {
-            for header in self.detailsHeaders.values { header.isHidden = false }
-            for body in self.detailsBodies.values { body.isHidden = false }
-            for media in self.mediaViews.values { self.applyRevealVisibility(to: media, visible: true, animated: animated) }
-            for slideshow in self.slideshowViews.values { self.applyRevealVisibility(to: slideshow, visible: true, animated: animated) }
-            return
-        }
-        for (i, item) in layout.items.enumerated() {
-            let hidden = (i < reveals.count) ? isHiddenReveal(reveals[i]) : false
-            switch item {
-            case let .details(d):
-                self.detailsHeaders[d.index]?.isHidden = hidden
-                self.detailsBodies[d.index]?.isHidden = hidden
-            case let .mediaImage(m):
-                if let view = self.mediaViews[m.media.index] { self.applyRevealVisibility(to: view, visible: !hidden, animated: animated) }
-            case let .mediaVideo(m):
-                if let view = self.mediaViews[m.media.index] { self.applyRevealVisibility(to: view, visible: !hidden, animated: animated) }
-            case let .mediaMap(m):
-                if let view = self.mediaViews[m.media.index] { self.applyRevealVisibility(to: view, visible: !hidden, animated: animated) }
-            case let .mediaCoverImage(m):
-                if let view = self.mediaViews[m.media.index] { self.applyRevealVisibility(to: view, visible: !hidden, animated: animated) }
-            case let .mediaPlaceholder(m):
-                if let key = m.slideshowMedias.first?.index, let view = self.slideshowViews[key] {
-                    self.applyRevealVisibility(to: view, visible: !hidden, animated: animated)
-                }
-            default:
-                break
-            }
         }
     }
 
@@ -1630,7 +860,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             let isFile: Bool
             switch item {
             case let .mediaImage(m):        media = m.media.media; frame = m.frame; index = m.media.index; cornerRadius = m.cornerRadius; itemSpoiler = m.spoiler; isFile = false
-            case let .mediaCoverImage(m):   media = m.media.media; frame = m.frame; index = m.media.index; cornerRadius = m.cornerRadius; itemSpoiler = false; isFile = false
             case let .mediaVideo(m):        media = m.media.media; frame = m.frame; index = m.media.index; cornerRadius = m.cornerRadius; itemSpoiler = m.spoiler; isFile = m.isFile
             case let .mediaMap(m):          media = m.media.media; frame = m.frame; index = m.media.index; cornerRadius = m.cornerRadius; itemSpoiler = false; isFile = false
             default:                        continue
@@ -1669,7 +898,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             // item corner radius to 0 in that case. Must be set before update (it drives the rendered
             // image's corner radii). Maps square themselves via the map params.
             (view as? ChatInteractiveContentView)?.squareCorners = cornerRadius <= 0
-            view.update(with: media, size: frame.size, context: context, parent: parent, table: nil, parameters: parameters, animated: false)
+            view.update(with: media, size: frame.size, context: context, parent: parent, parameters: parameters, animated: false)
             view.frame = frame
             view.updateLayout(size: frame.size, transition: .immediate)
         }
@@ -1679,44 +908,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
-    /// The hosted media view for a given `InstantPageMedia.index`, searched top-level → details bodies
-    /// → slideshows. Used as the gallery's open/close zoom source.
-    public func mediaContentView(forMediaIndex index: Int, selectSlideshowPage: Bool = false) -> NSView? {
-        if let view = self.mediaViews[index] {
-            return view
-        }
-        for body in self.detailsBodies.values {
-            if let view = body.mediaContentView(forMediaIndex: index, selectSlideshowPage: selectSlideshowPage) {
-                return view
-            }
-        }
-        for slideshow in self.slideshowViews.values {
-            if let view = slideshow.mediaContentView(forMediaIndex: index, selectPage: selectSlideshowPage) {
-                return view
-            }
-        }
-        return nil
-    }
-
-    /// All hosted audio/music content views (top-level + nested details bodies). The global inline
-    /// player registers these as listeners via `addGlobalAudioToVisible` so the bubble reflects
-    /// play/pause state, since it can't reach them through the standard chat-row content path.
-    public func audioContentViews() -> [ChatAudioContentView] {
-        var result: [ChatAudioContentView] = []
-        for (_, view) in self.mediaViews {
-            if let audio = view as? ChatAudioContentView {
-                result.append(audio)
-            }
-        }
-        for body in self.detailsBodies.values {
-            result.append(contentsOf: body.audioContentViews())
-        }
-        return result
-    }
-
-    /// Hosts a paging `SliderView` over each `.slideshow` placeholder, paging through its images/videos
-    /// (the placeholder's grey box isn't painted when slideshow medias are present). Keyed by the first
-    /// slide's media index, which is stable for the same content.
     private func reconcileSlideshows(layout: InstantPageV2Layout) {
         guard let context = self.context, let config = self.mediaContentConfig else {
             for view in self.slideshowViews.values { view.removeFromSuperview() }
@@ -1763,10 +954,10 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 view = existing
             } else {
                 view = InstantPageV2ThinkingView(item: textItem, theme: theme)
+                view.setRevealed(true, animated: false)
                 self.thinkingViews[occurrence] = view
                 self.addSubview(view)
             }
-            view.topLevelItemIndex = itemIndex
             view.update(item: textItem, theme: theme)
             viewsByItemIndex[itemIndex] = view
             occurrence += 1
@@ -1777,7 +968,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             self.thinkingViews.removeValue(forKey: key)
         }
         self.thinkingViewsByItemIndex = viewsByItemIndex
-        self.updateThinkingReveal(animated: false)
     }
 
     /// Returns the horizontal scroll offset for `table` if it's a top-level table in the current
@@ -1800,14 +990,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         var n = 0
         for item in layout.items { if case .table = item { n += 1 } }
         return n
-    }
-
-    public func resetTableScrollState() {
-        self.tableScrollerDrag = nil
-        guard !self.tableScrollOffsets.isEmpty else { return }
-        self.tableScrollOffsets = Array(repeating: 0, count: self.tableScrollOffsets.count)
-        self.needsDisplay = true
-        self.refreshTableDependentOverlays()
     }
 
     private func synchronizeTableScrollOffsets(with layout: InstantPageV2Layout) {
@@ -1834,16 +1016,11 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
 
     private func refreshTableDependentOverlays() {
         guard let layout = self.currentLayout, let theme = self.currentTheme else { return }
-        if self.revealCostMap != nil, self.revealCursor != nil {
-            self.updateRevealTextAnimations(layout: layout, animated: false)
-        }
         self.reconcileSpoilerInks(layout: layout, theme: theme)
         self.reconcileInlineEmoji(layout: layout, theme: theme)
         self.reconcileLinkTooltips(layout: layout)
     }
 
-    /// Index of the table at point inside `layout.items`, in walk order; nil otherwise.
-    /// Walks only top-level items — nested tables in cells stay clipped.
     private func tableIndex(at point: NSPoint) -> Int? {
         guard let layout = self.currentLayout else { return nil }
         var idx = 0
@@ -1856,7 +1033,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         return nil
     }
 
-    /// Max horizontal scroll for table `i` (>=0).
     private func tableMaxOffset(_ i: Int) -> CGFloat {
         guard let layout = self.currentLayout else { return 0 }
         var idx = 0
@@ -1871,7 +1047,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         return 0
     }
 
-    /// Walk-order index of a top-level table whose frame equals the given frame.
     private func tableIndex(forFrame frame: CGRect) -> Int? {
         guard let layout = self.currentLayout else { return nil }
         var idx = 0
@@ -1884,8 +1059,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         return nil
     }
 
-    /// Returns (track rect, thumb rect) in V2View coords for the scroller at the bottom of
-    /// the i-th top-level table, or nil if the table doesn't overflow horizontally.
     private func tableScrollerRects(_ i: Int) -> (track: NSRect, thumb: NSRect)? {
         guard let layout = self.currentLayout else { return nil }
         var idx = 0
@@ -1932,15 +1105,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         super.scrollWheel(with: event)
     }
 
-    public func setSpoilerReveal(_ revealed: Bool) {
-        guard self.spoilersRevealed != revealed else { return }
-        self.spoilersRevealed = revealed
-        if let layout = self.currentLayout, let theme = self.currentTheme {
-            self.reconcileSubviews(layout: layout, theme: theme)
-        }
-        self.needsDisplay = true
-    }
-
     public var contentSize: NSSize {
         return currentLayout?.contentSize ?? .zero
     }
@@ -1948,25 +1112,20 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     private func reconcileSubviews(layout: InstantPageV2Layout, theme: InstantPageTheme) {
         var activeDetails: Set<Int> = []
         for item in layout.items {
-            if case let .details(d) = item {
+            if case let .blockQuoteDecoration(quote) = item, let disclosure = quote.disclosure {
+                activeDetails.insert(disclosure.index)
+                let size: CGFloat = 22.0
+                let x = quote.rtl ? quote.frame.minX + 2.0 : quote.frame.maxX - size - 2.0
+                let frame = CGRect(x: x, y: quote.frame.minY + 1.0, width: size, height: size)
+                self.updateDetailsHeader(index: disclosure.index, frame: frame, color: quote.color,
+                                         center: CGPoint(x: size * 0.5, y: size * 0.5), expanded: disclosure.isExpanded)
+            } else if case let .details(d) = item {
                 activeDetails.insert(d.index)
-                let header: InstantPageV2DetailsHeaderView
-                if let existing = self.detailsHeaders[d.index] {
-                    header = existing
-                    header.update(item: d, color: theme.textCategories.paragraph.color)
-                } else {
-                    header = InstantPageV2DetailsHeaderView(
-                        item: d,
-                        color: theme.textCategories.paragraph.color
-                    )
-                    self.addSubview(header)
-                    self.detailsHeaders[d.index] = header
-
-                    let tap = NSClickGestureRecognizer(target: self, action: #selector(self.detailsClicked(_:)))
-                    header.addGestureRecognizer(tap)
-                    header.identifier = NSUserInterfaceItemIdentifier(rawValue: "details-\(d.index)")
-                }
-                header.frame = d.titleFrame.offsetBy(dx: d.frame.minX, dy: d.frame.minY)
+                let inset = d.sideInset + InstantPageV2DetailsChevronLayer.size.width * 0.5
+                let center = CGPoint(x: d.rtl ? d.titleFrame.width - inset : inset,
+                                     y: floorToScreenPixels(System.backingScale, d.titleFrame.midY))
+                self.updateDetailsHeader(index: d.index, frame: d.titleFrame.offsetBy(dx: d.frame.minX, dy: d.frame.minY),
+                                         color: theme.textCategories.paragraph.color, center: center, expanded: d.isExpanded)
 
                 if d.isExpanded, let inner = d.innerLayout {
                     let body: InstantPageV2View
@@ -1976,13 +1135,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         body = InstantPageV2View(frame: .zero)
                         body.openMedia = { [weak self] media in self?.openMedia?(media) }
                         body.openUrl = { [weak self] url, confirm in self?.openUrl?(url, confirm) }
-                        body.onSpoilerReveal = { [weak self] in self?.onSpoilerReveal?() }
-                        body.detailsTapped = { [weak self] index in self?.detailsTapped?(index) }
                         self.addSubview(body)
                         self.detailsBodies[d.index] = body
                     }
                     body.mediaContentConfig = self.mediaContentConfig
                     body.context = self.context
+                    body.selectionColor = self.selectionColor
                     body.buttonTapped = { [weak self] button in self?.buttonTapped?(button) }
                     body.unsupportedTapped = { [weak self] in self?.unsupportedTapped?() }
                     body.frame = CGRect(
@@ -2157,10 +1315,8 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     @discardableResult
     private func handleAnchorTap(name: String, at point: NSPoint) -> Bool {
         guard let layout = self.currentLayout else { return false }
-        // Prefer jumping to the target section: scroll it into view (via the row) and flash it.
         if let targetRect = self.anchorTargetRect(named: name, in: layout, origin: .zero) {
             self.flashAnchorHighlight(rect: targetRect)
-            self.anchorReveal?(targetRect)
             return true
         }
         // Fallback (target not locatable, e.g. inside a collapsed details): show its text as a tooltip.
@@ -2223,117 +1379,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         return nil
     }
 
-    public func clearQuoteHighlight() {
-        self.quoteHighlightLayer?.removeFromSuperlayer()
-        self.quoteHighlightLayer = nil
-    }
-
-    @discardableResult
-    public func highlightQuote(text: String, color: NSColor, range: NSRange? = nil) -> Bool {
-        var matches = self.quoteHighlightRects(text: text, range: range)
-        guard !matches.isEmpty else { return false }
-        if let layout = self.currentLayout {
-            var tableIndex = 0
-            for item in layout.items {
-                guard case let .table(table) = item else { continue }
-                let cellRects = matches.filter {
-                    $0.cell?.tableOriginX == table.frame.minX && $0.cell?.tableOriginY == table.frame.minY
-                }.map { $0.rect }
-                if let first = cellRects.first {
-                    let target = cellRects.dropFirst().reduce(first) { $0.union($1) }
-                    if target.minX < table.frame.minX || target.maxX > table.frame.maxX {
-                        let offset = self.scrollOffset(forTopLevel: table) + target.midX - table.frame.midX
-                        _ = self.setTableScrollOffset(offset, at: tableIndex)
-                    }
-                }
-                tableIndex += 1
-            }
-            matches = self.quoteHighlightRects(text: text, range: range)
-        }
-        self.clearQuoteHighlight()
-        let highlight = SimpleLayer()
-        highlight.frame = self.bounds
-        highlight.opacity = 0.5
-        for match in matches {
-            let shape = SimpleLayer()
-            shape.frame = match.rect
-            shape.backgroundColor = color.cgColor
-            shape.cornerRadius = 2
-            highlight.addSublayer(shape)
-        }
-        self.layer?.addSublayer(highlight)
-        self.quoteHighlightLayer = highlight
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self, weak highlight] in
-            guard let self, let highlight, self.quoteHighlightLayer === highlight else { return }
-            performSublayerRemoval(highlight, animated: true)
-            self.quoteHighlightLayer = nil
-        }
-        if let first = matches.first {
-            let target = matches.dropFirst().reduce(first.rect) { $0.union($1.rect) }
-            self.anchorReveal?(target)
-        }
-        return true
-    }
-
-    private func quoteHighlightRects(text: String, range: NSRange?) -> [(rect: CGRect, cell: CellContext?)] {
-        guard let layout = self.currentLayout else { return [] }
-        var entities: [LogicalEntity] = []
-        self.collectEntities(layout: layout, originInView: .zero, includeDetails: true, into: &entities)
-        var blocks: [NSAttributedString] = []
-        var indices: [ObjectIdentifier: Int] = [:]
-        for entity in entities {
-            let id: ObjectIdentifier
-            let attributedString: NSAttributedString
-            switch entity.kind {
-            case let .text(item, _):
-                id = ObjectIdentifier(item)
-                attributedString = item.attributedString
-            case let .formula(item):
-                id = ObjectIdentifier(item.attachment)
-                attributedString = NSAttributedString(string: item.attachment.latex)
-            }
-            if indices[id] == nil {
-                indices[id] = blocks.count
-                blocks.append(attributedString)
-            }
-        }
-        let ranges = instantPageQuoteRanges(in: blocks, text: text, range: range)
-        var rects: [(rect: CGRect, cell: CellContext?)] = []
-        for entity in entities {
-            switch entity.kind {
-            case let .text(item, line):
-                guard let index = indices[ObjectIdentifier(item)], let selected = ranges[index] else { continue }
-                let intersection = NSIntersectionRange(line.range, selected)
-                guard intersection.length > 0 else { continue }
-                let start = CTLineGetOffsetForStringIndex(line.line, intersection.location, nil)
-                let end = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(intersection), nil)
-                let rect = CGRect(x: entity.frameInView.minX + min(start, end), y: entity.frameInView.minY - 2, width: abs(end - start), height: entity.frameInView.height + 6)
-                if rect.width > 0 {
-                    rects.append((rect, entity.cellContext))
-                }
-            case let .formula(item):
-                guard let index = indices[ObjectIdentifier(item.attachment)], ranges[index] != nil else { continue }
-                rects.append((entity.frameInView, entity.cellContext))
-            }
-        }
-        return rects
-    }
-
     private func flashAnchorHighlight(rect: CGRect) {
         guard rect.height > 0 else { return }
         let color = self.currentTheme?.linkColor ?? NSColor.accent
-        let frame: CGRect
-        let cornerRadius: CGFloat
-        if self.contentBleed > 0 {
-            // Bubble mode: span the full bubble width (edge to edge, like bled media), square corners.
-            frame = CGRect(x: -self.contentBleed, y: rect.minY - 2, width: self.bounds.width + self.contentBleed * 2, height: rect.height + 4)
-            cornerRadius = 0
-        } else {
-            frame = rect.insetBy(dx: -4, dy: -2)
-            cornerRadius = 6
-        }
+        let frame = rect.insetBy(dx: -4, dy: -2)
         let highlight = View(frame: frame)
-        highlight.layer?.cornerRadius = cornerRadius
+        highlight.layer?.cornerRadius = 6
         highlight.backgroundColor = color.withAlphaComponent(0.25)
         highlight.userInteractionEnabled = false
         self.addSubview(highlight)
@@ -2405,8 +1456,8 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
 
     private func reconcileInlineEmoji(layout: InstantPageV2Layout, theme: InstantPageTheme) {
         guard let context = self.context else {
-            for (_, data) in self.inlineStickerItemViews {
-                data.layer.removeFromSuperlayer()
+            for (_, layer) in self.inlineStickerItemViews {
+                layer.removeFromSuperlayer()
             }
             self.inlineStickerItemViews.removeAll()
             for (_, container) in self.tableEmojiContainers {
@@ -2428,23 +1479,21 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             layout: layout,
             originInView: .zero,
             tableOwner: nil,
-            tableRevealTopLevelIndex: nil,
-            tableRevealCellIndex: nil,
             defaultColor: defaultColor,
             context: context,
             validIds: &validIds,
             activeTableContainers: &activeTableContainers,
             topLevelTableIndex: &topLevelTableIndex,
-            usesTopLevelReveal: true,
+            usesTopLevelThinking: true,
             index: &index,
             theme: theme
         )
 
         var removeKeys: [InlineStickerItemLayer.Key] = []
-        for (key, data) in self.inlineStickerItemViews {
+        for (key, layer) in self.inlineStickerItemViews {
             if !validIds.contains(key) {
                 removeKeys.append(key)
-                data.layer.removeFromSuperlayer()
+                layer.removeFromSuperlayer()
             }
         }
         for key in removeKeys {
@@ -2454,8 +1503,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             container.removeFromSuperview()
             self.tableEmojiContainers.removeValue(forKey: tableIndex)
         }
-        self.updateTableEmojiRevealMasks(layout: layout)
-        self.updateInlineEmojiReveal(animated: false)
+        self.updateInlineEmojiPlayback()
     }
 
     private func tableEmojiContainer(at index: Int, frame: CGRect) -> View {
@@ -2479,31 +1527,21 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         layout: InstantPageV2Layout,
         originInView: CGPoint,
         tableOwner: View?,
-        tableRevealTopLevelIndex: Int?,
-        tableRevealCellIndex: Int?,
         defaultColor: NSColor,
         context: any AccountContextProtocol,
         validIds: inout Set<InlineStickerItemLayer.Key>,
         activeTableContainers: inout Set<Int>,
         topLevelTableIndex: inout Int,
-        usesTopLevelReveal: Bool,
+        usesTopLevelThinking: Bool,
         index: inout Int,
         theme: InstantPageTheme
     ) {
         for (itemIndex, item) in layout.items.enumerated() {
-            let revealKey: RevealTextKey?
-            if usesTopLevelReveal {
-                revealKey = RevealTextKey(topLevelIndex: itemIndex, tableCellIndex: nil, subitemIndex: nil)
-            } else if let tableRevealTopLevelIndex {
-                revealKey = RevealTextKey(topLevelIndex: tableRevealTopLevelIndex, tableCellIndex: tableRevealCellIndex, subitemIndex: itemIndex)
-            } else {
-                revealKey = nil
-            }
             switch item {
             case let .text(textItem):
                 let textOrigin = CGPoint(x: originInView.x + textItem.frame.minX,
                                          y: originInView.y + textItem.frame.minY)
-                let thinkingHost = usesTopLevelReveal && textItem.isThinking
+                let thinkingHost = usesTopLevelThinking && textItem.isThinking
                     ? self.thinkingViewsByItemIndex[itemIndex]
                     : nil
                 self.placeEmojiLayers(
@@ -2512,8 +1550,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     owner: thinkingHost?.emojiContainerView ?? tableOwner,
                     defaultColor: defaultColor,
                     context: context,
-                    revealKey: revealKey,
-                    revealWithThinkingHost: thinkingHost != nil,
                     validIds: &validIds,
                     index: &index,
                     theme: theme
@@ -2523,19 +1559,15 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     x: originInView.x + block.frame.minX + block.textItem.frame.minX,
                     y: originInView.y + block.frame.minY + block.textItem.frame.minY
                 )
-                self.placeEmojiLayers(textItem: block.textItem, textOriginInView: textOrigin, owner: tableOwner, defaultColor: defaultColor, context: context, revealKey: revealKey, revealWithThinkingHost: false, validIds: &validIds, index: &index, theme: theme)
+                self.placeEmojiLayers(textItem: block.textItem, textOriginInView: textOrigin, owner: tableOwner, defaultColor: defaultColor, context: context, validIds: &validIds, index: &index, theme: theme)
             case let .details(d):
                 let titleOrigin = CGPoint(x: originInView.x + d.frame.minX,
                                           y: originInView.y + d.frame.minY)
-                self.placeEmojiLayers(textItem: d.titleTextItem, textOriginInView: titleOrigin, owner: tableOwner, defaultColor: defaultColor, context: context, revealKey: revealKey, revealWithThinkingHost: false, validIds: &validIds, index: &index, theme: theme)
+                self.placeEmojiLayers(textItem: d.titleTextItem, textOriginInView: titleOrigin, owner: tableOwner, defaultColor: defaultColor, context: context, validIds: &validIds, index: &index, theme: theme)
             case let .buttonRow(row):
-                // Block pills draw their labels through the same path as inline ones, so their emoji
-                // need layers for the same reason — the row is not a text item and has no run scan.
                 for entry in row.buttons {
                     let labelColor = instantPageButtonColors(entry.attachment, theme: theme, isInline: false, isDisabled: false).label
                     let emojiAlpha: CGFloat = entry.attachment.isEnabled ? 1.0 : instantPageButtonDisabledAlpha
-                    // The block pill is stretched to the column, so the label origin has to come from
-                    // the drawn frame, not from `attachment.size`.
                     let pillFrame = entry.frame.offsetBy(
                         dx: originInView.x + row.frame.minX,
                         dy: originInView.y + row.frame.minY
@@ -2547,12 +1579,9 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                             emoji: emojiItem.emoji,
                             itemTextColor: labelColor,
                             defaultColor: defaultColor,
-                            revealedAlpha: emojiAlpha,
-                            characterIndex: 0,
+                            alpha: emojiAlpha,
                             owner: tableOwner,
                             context: context,
-                            revealKey: nil,
-                            revealWithThinkingHost: false,
                             validIds: &validIds,
                             index: &index
                         )
@@ -2584,20 +1613,18 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         layout: titleLayout,
                         originInView: titleOrigin,
                         tableOwner: owner,
-                        tableRevealTopLevelIndex: revealKey?.topLevelIndex,
-                        tableRevealCellIndex: -1,
                         defaultColor: defaultColor,
                         context: context,
                         validIds: &validIds,
                         activeTableContainers: &activeTableContainers,
                         topLevelTableIndex: &topLevelTableIndex,
-                        usesTopLevelReveal: false,
+                        usesTopLevelThinking: false,
                         index: &index,
                         theme: theme
                     )
                 }
                 let gridOffsetY: CGFloat = table.titleFrame?.height ?? 0
-                for (cellIndex, cell) in table.cells.enumerated() {
+                for cell in table.cells {
                     guard let sub = cell.subLayout else { continue }
                     let cellOrigin = CGPoint(
                         x: originInView.x + tableMinX + cell.frame.minX,
@@ -2607,14 +1634,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         layout: sub,
                         originInView: cellOrigin,
                         tableOwner: owner,
-                        tableRevealTopLevelIndex: revealKey?.topLevelIndex,
-                        tableRevealCellIndex: cellIndex,
                         defaultColor: defaultColor,
                         context: context,
                         validIds: &validIds,
                         activeTableContainers: &activeTableContainers,
                         topLevelTableIndex: &topLevelTableIndex,
-                        usesTopLevelReveal: false,
+                        usesTopLevelThinking: false,
                         index: &index,
                         theme: theme
                     )
@@ -2625,23 +1650,18 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
-    private func placeEmojiLayers(textItem: InstantPageTextItem, textOriginInView: CGPoint, owner: View?, defaultColor: NSColor, context: any AccountContextProtocol, revealKey: RevealTextKey?, revealWithThinkingHost: Bool, validIds: inout Set<InlineStickerItemLayer.Key>, index: inout Int, theme: InstantPageTheme) {
+    private func placeEmojiLayers(textItem: InstantPageTextItem, textOriginInView: CGPoint, owner: View?, defaultColor: NSColor, context: any AccountContextProtocol, validIds: inout Set<InlineStickerItemLayer.Key>, index: inout Int, theme: InstantPageTheme) {
         for line in textItem.lines {
-            var entries: [(rect: NSRect, emoji: ChatTextCustomEmojiAttribute, itemTextColor: NSColor?, alpha: CGFloat, characterIndex: Int)] = line.emojiItems.map { emojiItem in
+            var entries: [(rect: NSRect, emoji: TextInputTextCustomEmojiAttribute, itemTextColor: NSColor?, alpha: CGFloat)] = line.emojiItems.map { emojiItem in
                 let rect = NSRect(
                     x: textOriginInView.x + textItem.alignedLineFrame(line).minX + emojiItem.frame.minX,
                     y: textOriginInView.y + emojiItem.frame.minY,
                     width: emojiItem.frame.width,
                     height: emojiItem.frame.height
                 )
-                return (rect: rect, emoji: emojiItem.emoji, itemTextColor: emojiItem.textColor, alpha: 1.0, characterIndex: emojiItem.range.location)
+                return (rect: rect, emoji: emojiItem.emoji, itemTextColor: emojiItem.textColor, alpha: 1.0)
             }
 
-            // A pill draws its own label, so the paragraph's run scan never sees the label's emoji.
-            // A monochrome emoji is tinted, so it takes the pill's label colour, not the paragraph's
-            // — resolved undimmed, because a disabled pill fades its emoji by opacity instead (which
-            // is the only thing a full-colour emoji responds to). Reveal follows the pill's own
-            // character, so the emoji appears with it rather than ahead of it.
             for buttonItem in line.buttonItems {
                 let labelColor = instantPageButtonColors(
                     buttonItem.attachment,
@@ -2656,7 +1676,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         dx: textOriginInView.x + labelOrigin.x,
                         dy: textOriginInView.y + labelOrigin.y
                     )
-                    entries.append((rect: rect, emoji: emojiItem.emoji, itemTextColor: labelColor, alpha: alpha, characterIndex: buttonItem.range.location))
+                    entries.append((rect: rect, emoji: emojiItem.emoji, itemTextColor: labelColor, alpha: alpha))
                 }
             }
 
@@ -2666,12 +1686,9 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     emoji: entry.emoji,
                     itemTextColor: entry.itemTextColor,
                     defaultColor: defaultColor,
-                    revealedAlpha: entry.alpha,
-                    characterIndex: entry.characterIndex,
+                    alpha: entry.alpha,
                     owner: owner,
                     context: context,
-                    revealKey: revealKey,
-                    revealWithThinkingHost: revealWithThinkingHost,
                     validIds: &validIds,
                     index: &index
                 )
@@ -2679,7 +1696,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
-    private func placeEmojiLayer(baseRect: NSRect, emoji: ChatTextCustomEmojiAttribute, itemTextColor: NSColor?, defaultColor: NSColor, revealedAlpha: CGFloat, characterIndex: Int, owner: View?, context: any AccountContextProtocol, revealKey: RevealTextKey?, revealWithThinkingHost: Bool, validIds: inout Set<InlineStickerItemLayer.Key>, index: inout Int) {
+    private func placeEmojiLayer(baseRect: NSRect, emoji: TextInputTextCustomEmojiAttribute, itemTextColor: NSColor?, defaultColor: NSColor, alpha: CGFloat, owner: View?, context: any AccountContextProtocol, validIds: inout Set<InlineStickerItemLayer.Key>, index: inout Int) {
         let layerOwner = owner ?? self.emojiContainer
         let rect = self.convert(baseRect, to: layerOwner)
         let textColor = emoji.color ?? itemTextColor ?? defaultColor
@@ -2687,12 +1704,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         validIds.insert(key)
         index += 1
 
-        let data: InlineEmojiLayerData
-        if let existing = self.inlineStickerItemViews[key], existing.layer.frame.size == rect.size, existing.layer.textColor == textColor {
-            data = existing
+        let layer: InlineStickerItemLayer
+        if let existing = self.inlineStickerItemViews[key], existing.frame.size == rect.size, existing.textColor == textColor {
+            layer = existing
         } else {
-            self.inlineStickerItemViews[key]?.layer.removeFromSuperlayer()
-            let layer = InlineStickerItemLayer(
+            self.inlineStickerItemViews[key]?.removeFromSuperlayer()
+            let created = InlineStickerItemLayer(
                 account: context.account,
                 inlinePacksContext: context.inlinePacksContext,
                 emoji: emoji,
@@ -2706,71 +1723,29 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 },
                 textColor: textColor
             )
-            layer.opacity = 0.0
-            data = InlineEmojiLayerData(
-                layer: layer,
-                revealKey: revealKey,
-                characterIndex: characterIndex,
-                revealWithThinkingHost: revealWithThinkingHost
-            )
-            self.inlineStickerItemViews[key] = data
+            self.inlineStickerItemViews[key] = created
+            layer = created
         }
-        data.revealKey = revealKey
-        data.characterIndex = characterIndex
-        data.revealWithThinkingHost = revealWithThinkingHost
-        data.revealedAlpha = revealedAlpha
-        let layer = data.layer
         if layer.superview !== layerOwner || layer.superlayer !== layerOwner.layer {
             layer.removeFromSuperlayer()
             layer.superview = layerOwner
             layerOwner.layer?.addSublayer(layer)
         }
         layer.frame = rect
-        if data.isRevealed {
-            layer.opacity = Float(revealedAlpha)
-        }
-    }
-
-    private func updateInlineEmojiReveal(animated: Bool) {
-        for (_, data) in self.inlineStickerItemViews {
-            let isRevealed: Bool
-            if data.revealWithThinkingHost {
-                // The thinking host fades and shimmers its whole subtree as one unit.
-                isRevealed = true
-            } else if let revealKey = data.revealKey, let state = self.revealTextStates[revealKey] {
-                isRevealed = data.characterIndex < state.targetCharacterCount
-            } else {
-                isRevealed = true
-            }
-            guard data.isRevealed != isRevealed else {
-                continue
-            }
-            data.isRevealed = isRevealed
-            if isRevealed {
-                data.layer.opacity = Float(data.revealedAlpha)
-                if animated && !data.revealWithThinkingHost {
-                    data.layer.animateAlpha(from: 0.0, to: data.revealedAlpha, duration: 0.2)
-                    data.layer.animateScale(from: 0.1, to: 1.0, duration: 0.2)
-                }
-            } else {
-                data.layer.opacity = 0.0
-            }
-        }
-        self.updateInlineEmojiPlayback()
+        layer.opacity = Float(alpha)
     }
 
     @objc private func updateInlineEmojiPlayback() {
         let inWindow = (self.window?.isKeyWindow ?? false) && !self.isLite
         let visible = self.visibleRect
-        for (_, data) in self.inlineStickerItemViews {
-            let layer = data.layer
+        for (_, layer) in self.inlineStickerItemViews {
             guard let owner = layer.superview else {
                 layer.isPlayable = false
                 continue
             }
             let visibleInOwner = owner === self.emojiContainer || NSIntersectsRect(layer.frame, owner.bounds)
             let frameInView = owner.convert(layer.frame, to: self)
-            let isPlayable = inWindow && data.isRevealed && visibleInOwner && NSIntersectsRect(frameInView, visible)
+            let isPlayable = inWindow && visibleInOwner && NSIntersectsRect(frameInView, visible)
             layer.isPlayable = isPlayable
             if isPlayable {
                 layer.resumeIfNeeded()
@@ -2908,82 +1883,53 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
+    private func updateDetailsHeader(index: Int, frame: CGRect, color: NSColor, center: CGPoint, expanded: Bool) {
+        let header: InstantPageV2DetailsHeaderView
+        if let existing = self.detailsHeaders[index] {
+            header = existing
+        } else {
+            header = InstantPageV2DetailsHeaderView(frame: frame, color: color, expanded: expanded)
+            self.addSubview(header)
+            self.detailsHeaders[index] = header
+            header.identifier = NSUserInterfaceItemIdentifier(rawValue: "details-\(index)")
+            header.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(self.detailsClicked(_:))))
+        }
+        header.update(frame: frame, color: color, center: center, expanded: expanded)
+    }
+
     @objc private func detailsClicked(_ recognizer: NSClickGestureRecognizer) {
         guard let id = recognizer.view?.identifier?.rawValue, id.hasPrefix("details-"),
-              let index = Int(id.dropFirst("details-".count)),
+              Int(id.dropFirst("details-".count)) != nil,
               let header = recognizer.view as? InstantPageV2DetailsHeaderView else { return }
         header.setExpanded(!header.isExpanded, animated: true)
-        self.detailsTapped?(index)
     }
 
     public override func draw(_ layer: CALayer, in ctx: CGContext) {
         super.draw(layer, in: ctx)
         guard let layout = self.currentLayout, let theme = self.currentTheme else { return }
         self.propagateSpoilerReveal(layout: layout)
-        let reveals = self.itemReveals
         for (i, item) in layout.items.enumerated() {
-            let reveal: InstantPageV2ItemReveal = (reveals != nil && i < reveals!.count) ? reveals![i] : .full
-            if self.isHiddenReveal(reveal) { continue }
             if self.thinkingViewsByItemIndex[i] != nil {
                 continue
             }
-            self.drawItem(
-                item,
-                in: ctx,
-                theme: theme,
-                reveal: reveal,
-                revealKey: RevealTextKey(topLevelIndex: i, tableCellIndex: nil, subitemIndex: nil),
-                revealBlockKey: RevealBlockKey(topLevelIndex: i, tableCellIndex: nil, subitemIndex: nil)
-            )
+            self.drawItem(item, in: ctx, theme: theme)
         }
     }
 
-    private func isHiddenReveal(_ reveal: InstantPageV2ItemReveal) -> Bool {
-        if case .hidden = reveal { return true }
-        if case let .details(_, _, isVisible) = reveal { return !isVisible }
-        return false
-    }
-
-    private func drawItem(
-        _ item: InstantPageV2LaidOutItem,
-        in ctx: CGContext,
-        theme: InstantPageTheme,
-        reveal: InstantPageV2ItemReveal = .full,
-        revealKey: RevealTextKey? = nil,
-        revealBlockKey: RevealBlockKey? = nil
-    ) {
-        let blockOpacity = self.revealOpacity(for: revealBlockKey)
-        guard blockOpacity > 0.0 else { return }
+    private func drawItem(_ item: InstantPageV2LaidOutItem, in ctx: CGContext, theme: InstantPageTheme) {
         ctx.saveGState()
-        ctx.setAlpha(blockOpacity)
         defer { ctx.restoreGState() }
         switch item {
         case let .text(textItem):
-            // `drawInTile` owns the line geometry, so inline button pills are painted there; it needs
-            // the InstantPage theme to resolve their colours. Stamped here rather than at layout time so
-            // a theme change takes effect without relaying out.
             if textItem.textItem.hasButtons {
                 textItem.textItem.instantPageTheme = theme
             }
-            let requestedCharacterCount = self.revealedCharacterCount(for: reveal, textItem: textItem.textItem)
-            let canvasCharacterCount = revealKey.map {
-                self.canvasCharacterLimit(for: $0, requestedCount: requestedCharacterCount)
-            } ?? requestedCharacterCount
             ctx.saveGState()
-            if canvasCharacterCount < textItem.textItem.attributedString.length {
-                let rects = instantPageV2RevealClipRects(textItem: textItem.textItem, charCount: canvasCharacterCount)
-                    .map { $0.offsetBy(dx: textItem.frame.minX, dy: textItem.frame.minY) }
-                if rects.isEmpty {
-                    ctx.clip(to: .zero)
-                } else {
-                    ctx.clip(to: rects)
-                }
-            }
             ctx.translateBy(
                 x: textItem.frame.minX - textItem.textItem.frame.minX,
                 y: textItem.frame.minY - textItem.textItem.frame.minY
             )
-            textItem.textItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor)
+            textItem.textItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor, selectionColor: self.selectionColor)
             ctx.restoreGState()
 
         case let .unsupported(unsupported):
@@ -3052,21 +1998,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             }
 
             ctx.translateBy(x: block.frame.minX, y: block.frame.minY)
-            // Stream the code text while the block chrome (background/bar/header) stays put.
-            let requestedCharacterCount = self.revealedCharacterCount(for: reveal, textItem: block.textItem)
-            let canvasCharacterCount = revealKey.map {
-                self.canvasCharacterLimit(for: $0, requestedCount: requestedCharacterCount)
-            } ?? requestedCharacterCount
-            if canvasCharacterCount < block.textItem.attributedString.length {
-                let rects = instantPageV2RevealClipRects(textItem: block.textItem, charCount: canvasCharacterCount)
-                    .map { $0.offsetBy(dx: block.textItem.frame.minX, dy: block.textItem.frame.minY) }
-                if rects.isEmpty {
-                    ctx.clip(to: .zero)
-                } else {
-                    ctx.clip(to: rects)
-                }
-            }
-            block.textItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor)
+            block.textItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor, selectionColor: self.selectionColor)
             ctx.restoreGState()
 
         case let .divider(div):
@@ -3149,7 +2081,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             ctx.fill(barFrame)
             ctx.restoreGState()
 
-            if quote.drawsIcon, let icon = NSImage(named: "Icon_Quote")?.precomposed(flipVertical: false) {
+            if quote.disclosure == nil, quote.drawsIcon, let icon = NSImage(named: "Icon_Quote")?.precomposed(flipVertical: false) {
                 let iconSize = icon.backingSize
                 let iconRect = CGRect(
                     x: quote.rtl ? (quote.frame.minX + 4) : (quote.frame.maxX - 4 - iconSize.width),
@@ -3219,37 +2151,16 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             if d.titleTextItem.hasButtons {
                 d.titleTextItem.instantPageTheme = theme
             }
-            let requestedCharacterCount = self.revealedCharacterCount(for: reveal, textItem: d.titleTextItem)
-            let canvasCharacterCount = revealKey.map {
-                self.canvasCharacterLimit(for: $0, requestedCount: requestedCharacterCount)
-            } ?? requestedCharacterCount
             ctx.saveGState()
             ctx.translateBy(x: d.frame.minX, y: d.frame.minY)
-            if canvasCharacterCount < d.titleTextItem.attributedString.length {
-                let rects = instantPageV2RevealClipRects(
-                    textItem: d.titleTextItem,
-                    charCount: canvasCharacterCount
-                ).map {
-                    $0.offsetBy(dx: d.titleTextItem.frame.minX, dy: d.titleTextItem.frame.minY)
-                }
-                if rects.isEmpty {
-                    ctx.clip(to: .zero)
-                } else {
-                    ctx.clip(to: rects)
-                }
-            }
-            d.titleTextItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor)
+            d.titleTextItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor, selectionColor: self.selectionColor)
             ctx.restoreGState()
 
         case let .table(table):
             let scrollX = self.scrollOffset(forTopLevel: table)
             let needsClip = table.isHorizontallyScrollable
             ctx.saveGState()
-            let maskHeight = self.revealTableMaskHeight(for: revealBlockKey, fallback: table.frame.height)
-            ctx.clip(to: CGRect(x: table.frame.minX, y: table.frame.minY, width: table.frame.width, height: maskHeight))
             if needsClip {
-                // Only clip horizontally — vertical clipping at table.frame edges
-                // would chop the centered 1-pt outer border stroke top/bottom.
                 let clipRect = NSRect(
                     x: table.frame.minX,
                     y: table.frame.minY - 2,
@@ -3259,28 +2170,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 ctx.clip(to: clipRect)
             }
             let gridOffsetY: CGFloat = table.titleFrame?.height ?? 0.0
-            let tableReveal: InstantPageV2TableReveal?
-            if case let .table(value) = reveal {
-                tableReveal = value
-            } else {
-                tableReveal = nil
-            }
 
             if let titleFrame = table.titleFrame, let titleLayout = table.titleSubLayout {
                 ctx.saveGState()
                 ctx.translateBy(x: table.frame.minX + titleFrame.minX, y: table.frame.minY + titleFrame.minY)
-                let titleReveals = tableReveal?.title
-                for (subitemIndex, sub) in titleLayout.items.enumerated() {
-                    let subReveal = titleReveals.flatMap { subitemIndex < $0.count ? $0[subitemIndex] : nil } ?? .full
-                    if self.isHiddenReveal(subReveal) { continue }
-                    self.drawItem(
-                        sub,
-                        in: ctx,
-                        theme: theme,
-                        reveal: subReveal,
-                        revealKey: RevealTextKey(topLevelIndex: revealKey?.topLevelIndex ?? 0, tableCellIndex: -1, subitemIndex: subitemIndex),
-                        revealBlockKey: RevealBlockKey(topLevelIndex: revealBlockKey?.topLevelIndex ?? 0, tableCellIndex: -1, subitemIndex: subitemIndex)
-                    )
+                for sub in titleLayout.items {
+                    self.drawItem(sub, in: ctx, theme: theme)
                 }
                 ctx.restoreGState()
             }
@@ -3337,36 +2232,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 ctx.strokePath()
             }
 
-            for (cellIndex, cell) in table.cells.enumerated() {
+            for cell in table.cells {
                 guard let sub = cell.subLayout else { continue }
                 ctx.saveGState()
                 ctx.translateBy(x: cell.frame.minX, y: cell.frame.minY)
-                let cellReveals = tableReveal?.cells[InstantPageV2CellFrameKey(cell.frame)]
-                for (subitemIndex, subItem) in sub.items.enumerated() {
-                    let subReveal = cellReveals.flatMap { subitemIndex < $0.count ? $0[subitemIndex] : nil } ?? .full
-                    if self.isHiddenReveal(subReveal) { continue }
-                    let subitemRevealKey = revealKey.map {
-                        RevealTextKey(
-                            topLevelIndex: $0.topLevelIndex,
-                            tableCellIndex: cellIndex,
-                            subitemIndex: subitemIndex
-                        )
-                    }
-                    let subitemBlockKey = revealBlockKey.map {
-                        RevealBlockKey(
-                            topLevelIndex: $0.topLevelIndex,
-                            tableCellIndex: cellIndex,
-                            subitemIndex: subitemIndex
-                        )
-                    }
-                    self.drawItem(
-                        subItem,
-                        in: ctx,
-                        theme: theme,
-                        reveal: subReveal,
-                        revealKey: subitemRevealKey,
-                        revealBlockKey: subitemBlockKey
-                    )
+                for subItem in sub.items {
+                    self.drawItem(subItem, in: ctx, theme: theme)
                 }
                 ctx.restoreGState()
             }
@@ -3393,10 +2264,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
 
         case let .formula(formula):
             ctx.saveGState()
-            if selectedFormulaIds.contains(ObjectIdentifier(formula.attachment)) {
-                ctx.setFillColor(self.selectionColor.cgColor)
-                ctx.fill(formula.frame)
-            }
             ctx.translateBy(x: formula.frame.minX, y: formula.frame.minY)
 
             if formula.isScrollable {
@@ -3434,7 +2301,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
 
         case .anchor:
             break
-        case .mediaImage, .mediaVideo, .mediaMap, .mediaCoverImage:
+        case .mediaImage, .mediaVideo, .mediaMap:
             // Grey box doubles as a loading background. For top-level media a real
             // InstantPageMediaView (see reconcileMediaViews) is hosted as a subview on top of it;
             // for media drawn in-context (e.g. table cells, or when no context is available) the
@@ -3456,183 +2323,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
-    // MARK: - Selection
-
-    @discardableResult
-    /// Total selectable (non-whitespace) character count across the whole message — used by the copy path to
-    /// tell a whole-message selection (→ carry a media ref so paste rebuilds the full content) from a partial
-    /// one (→ paste only the selected Document).
-    public func totalSelectableTextLength() -> Int {
-        guard let layout = self.currentLayout else { return 0 }
-        var entities: [LogicalEntity] = []
-        collectEntities(layout: layout, originInView: .zero, into: &entities)
-        var seen = Set<ObjectIdentifier>()
-        var total = 0
-        func countNonWhitespace(_ s: NSAttributedString) -> Int {
-            s.string.reduce(0) { $1.isWhitespace ? $0 : $0 + 1 }
-        }
-        for entity in entities {
-            switch entity.kind {
-            case let .text(textItem, _):
-                if seen.insert(ObjectIdentifier(textItem)).inserted {
-                    total += countNonWhitespace(textItem.attributedString)
-                }
-            case .formula:
-                total += 1
-            }
-        }
-        return total
-    }
-
-    public func applySelection(begin: NSPoint, end: NSPoint, isStartRow: Bool, isEndRow: Bool, reversed: Bool) -> [ChatBubbleSelectionFragment] {
-        guard let layout = self.currentLayout else { return [] }
-        self.clearBubbleSelection()
-
-        var entities: [LogicalEntity] = []
-        collectEntities(layout: layout, originInView: .zero, into: &entities)
-        if entities.isEmpty {
-            self.needsDisplay = true
-            return []
-        }
-
-        let startIdx = nearestEntity(forY: begin.y, in: entities)
-        let endIdx   = nearestEntity(forY: end.y,   in: entities)
-        let isReversed = endIdx < startIdx
-        let lo = min(startIdx, endIdx)
-        let hi = max(startIdx, endIdx)
-
-        var perItemRanges: [ObjectIdentifier: NSRange] = [:]
-        var perItemAttr: [ObjectIdentifier: NSAttributedString] = [:]
-        var perItemCell: [ObjectIdentifier: CellContext?] = [:]
-        var selectedFormulas: Set<ObjectIdentifier> = []
-
-        enum Emission {
-            case text(ObjectIdentifier)
-            case formula(NSAttributedString, CellContext?)
-        }
-        var emissions: [Emission] = []
-
-        for i in lo ... hi {
-            let entity = entities[i]
-            switch entity.kind {
-            case let .text(textItem, textLine):
-                let lineRange = CTLineGetStringRange(textLine.line)
-                var startIdxInLine: Int
-                var endIdxInLine: Int
-
-                if startIdx == endIdx {
-                    let lineLocalX1 = (begin.x - entity.textOriginInView.x) - textItem.alignedLineFrame(textLine).minX
-                    let lineLocalX2 = (end.x   - entity.textOriginInView.x) - textItem.alignedLineFrame(textLine).minX
-                    let a = CTLineGetStringIndexForPosition(textLine.line, NSMakePoint(lineLocalX1, 0))
-                    let b = CTLineGetStringIndexForPosition(textLine.line, NSMakePoint(lineLocalX2, 0))
-                    startIdxInLine = min(a, b)
-                    endIdxInLine = max(a, b)
-                } else if i == lo {
-                    let probe = isReversed ? end : begin
-                    let probeX = (probe.x - entity.textOriginInView.x) - textItem.alignedLineFrame(textLine).minX
-                    startIdxInLine = CTLineGetStringIndexForPosition(textLine.line, NSMakePoint(probeX, 0))
-                    endIdxInLine = lineRange.location + lineRange.length
-                } else if i == hi {
-                    let probe = isReversed ? begin : end
-                    let probeX = (probe.x - entity.textOriginInView.x) - textItem.alignedLineFrame(textLine).minX
-                    startIdxInLine = lineRange.location
-                    endIdxInLine = CTLineGetStringIndexForPosition(textLine.line, NSMakePoint(probeX, 0))
-                } else {
-                    startIdxInLine = lineRange.location
-                    endIdxInLine = lineRange.location + lineRange.length
-                }
-
-                if startIdxInLine > endIdxInLine { swap(&startIdxInLine, &endIdxInLine) }
-                guard endIdxInLine > startIdxInLine else { continue }
-
-                let id = ObjectIdentifier(textItem)
-                if perItemAttr[id] == nil {
-                    perItemAttr[id] = textItem.attributedString
-                    perItemCell[id] = entity.cellContext
-                    emissions.append(.text(id))
-                }
-                if let existing = perItemRanges[id] {
-                    let newLo = min(existing.location, startIdxInLine)
-                    let newHi = max(existing.location + existing.length, endIdxInLine)
-                    perItemRanges[id] = NSMakeRange(newLo, newHi - newLo)
-                } else {
-                    perItemRanges[id] = NSMakeRange(startIdxInLine, endIdxInLine - startIdxInLine)
-                }
-
-            case let .formula(formulaItem):
-                let id = ObjectIdentifier(formulaItem.attachment)
-                guard !selectedFormulas.contains(id) else { continue }
-                selectedFormulas.insert(id)
-                // Keep the LaTeX as the copied text (plain paste is unchanged) but mark it so a paste into the
-                // composer can rebuild it as a real formula in the editor.
-                let attr = NSAttributedString(string: formulaItem.attachment.latex, attributes: [.richFormulaLatex: formulaItem.attachment.latex])
-                emissions.append(.formula(attr, entity.cellContext))
-            }
-        }
-
-        var seen: Set<ObjectIdentifier> = []
-        applySelectRectsRecursive(in: layout, perItemRanges: perItemRanges, seen: &seen)
-        self.selectedFormulaIds = selectedFormulas
-
-        // Build a single consolidated fragment in visual order with markdown-aware joins:
-        // - cells in the same table row: " | "
-        // - new row in same table: "\n"
-        // - between distinct paragraphs / other items: "\n\n"
-        let output = NSMutableAttributedString()
-        var lastCell: CellContext? = nil
-        var emittedAny = false
-        var quoteParts: [RichText] = []
-
-        for emission in emissions {
-            let piece: NSAttributedString?
-            let cell: CellContext?
-            let quotePart: RichText
-            switch emission {
-            case let .text(id):
-                guard let range = perItemRanges[id], let attr = perItemAttr[id], range.length > 0 else { continue }
-                let location = max(0, range.location)
-                let length = max(0, min(range.location + range.length, attr.length) - location)
-                guard length > 0 else { continue }
-                let selected = attr.attributedSubstring(from: NSMakeRange(location, length))
-                piece = selected
-                quotePart = instantPageRichTextForSelection(selected)
-                cell = perItemCell[id] ?? nil
-            case let .formula(attr, ctx):
-                piece = attr
-                quotePart = .formula(latex: attr.string)
-                cell = ctx
-            }
-            guard let piece else { continue }
-
-            if emittedAny {
-                let sep: String
-                switch (lastCell, cell) {
-                case let (prev?, cur?) where prev.tableOriginX == cur.tableOriginX && prev.tableOriginY == cur.tableOriginY:
-                    sep = (prev.cellRowY == cur.cellRowY) ? " | " : "\n"
-                case (.some, .some), (.some, .none), (.none, .some):
-                    sep = "\n\n"
-                case (.none, .none):
-                    sep = "\n\n"
-                }
-                output.append(NSAttributedString(string: sep))
-            }
-            output.append(piece)
-            quoteParts.append(quotePart)
-            emittedAny = true
-            lastCell = cell
-        }
-
-        self.needsDisplay = true
-        self.setThinkingContentNeedsDisplay()
-        if output.length == 0 {
-            return []
-        }
-        return [ChatBubbleSelectionFragment(attributedString: output, range: NSMakeRange(0, output.length), index: 0, richText: quoteParts)]
-    }
-
-    public func clearBubbleSelection() {
-        self.selectedRanges = []
-        self.selectedFormulaIds = []
+    private func clearBubbleSelection() {
         self.hasLocalSelection = false
         if let layout = self.currentLayout {
             clearSelectRectsRecursive(in: layout)
@@ -3642,36 +2333,23 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         self.setThinkingContentNeedsDisplay()
     }
 
-    private struct CellContext: Hashable {
-        let tableOriginX: CGFloat
-        let tableOriginY: CGFloat
-        let cellRowY: CGFloat
-    }
-
     private struct LogicalEntity {
         enum Kind {
             case text(InstantPageTextItem, InstantPageTextLine)
             case formula(InstantPageV2FormulaItem)
         }
         let kind: Kind
-        let cellContext: CellContext?
         let textOriginInView: CGPoint
-        let midYInView: CGFloat
         let frameInView: NSRect
     }
 
-    /// Walks the V2 layout (recursing into table titles + cell sub-layouts) producing a flat
-    /// list of selectable entities — every text line and every block-level formula — in visual
-    /// order. Each carries its V2-view-local geometry so the selection algorithm can treat them
-    /// as one continuous stream.
-    private func collectEntities(layout: InstantPageV2Layout, originInView: CGPoint, cellContext: CellContext? = nil, includeDetails: Bool = false, into result: inout [LogicalEntity]) {
+    private func collectEntities(layout: InstantPageV2Layout, originInView: CGPoint, into result: inout [LogicalEntity]) {
         for item in layout.items {
             switch item {
             case let .text(text):
                 let textOrigin = CGPoint(x: originInView.x + text.frame.minX,
                                          y: originInView.y + text.frame.minY)
                 for line in text.textItem.lines {
-                    // Alignment-applied frame so hit-testing lines up with the DRAWN (centered/right) text.
                     let lf = text.textItem.alignedLineFrame(line)
                     let frameInView = NSRect(
                         x: textOrigin.x + lf.minX,
@@ -3681,9 +2359,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     )
                     result.append(LogicalEntity(
                         kind: .text(text.textItem, line),
-                        cellContext: cellContext,
                         textOriginInView: textOrigin,
-                        midYInView: textOrigin.y + lf.midY,
                         frameInView: frameInView
                     ))
                 }
@@ -3701,9 +2377,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     )
                     result.append(LogicalEntity(
                         kind: .text(block.textItem, line),
-                        cellContext: cellContext,
                         textOriginInView: textOrigin,
-                        midYInView: textOrigin.y + line.frame.midY,
                         frameInView: frameInView
                     ))
                 }
@@ -3716,22 +2390,9 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 )
                 result.append(LogicalEntity(
                     kind: .formula(formula),
-                    cellContext: cellContext,
                     textOriginInView: CGPoint(x: frameInView.minX, y: frameInView.minY),
-                    midYInView: frameInView.midY,
                     frameInView: frameInView
                 ))
-            case let .details(details) where includeDetails:
-                let titleOrigin = CGPoint(x: originInView.x + details.frame.minX + details.titleFrame.minX + details.titleTextItem.frame.minX,
-                                          y: originInView.y + details.frame.minY + details.titleFrame.minY + details.titleTextItem.frame.minY)
-                for line in details.titleTextItem.lines {
-                    let frame = details.titleTextItem.alignedLineFrame(line).offsetBy(dx: titleOrigin.x, dy: titleOrigin.y)
-                    result.append(LogicalEntity(kind: .text(details.titleTextItem, line), cellContext: cellContext, textOriginInView: titleOrigin, midYInView: frame.midY, frameInView: frame))
-                }
-                if details.isExpanded, let inner = details.innerLayout {
-                    let bodyOrigin = CGPoint(x: originInView.x + details.frame.minX, y: originInView.y + details.frame.minY + details.titleFrame.maxY)
-                    collectEntities(layout: inner, originInView: bodyOrigin, cellContext: cellContext, includeDetails: true, into: &result)
-                }
             case let .table(table):
                 let tableMinX = table.frame.minX - self.scrollOffset(forTopLevel: table)
                 if let titleLayout = table.titleSubLayout, let titleFrame = table.titleFrame {
@@ -3739,7 +2400,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         x: originInView.x + table.frame.minX + titleFrame.minX,
                         y: originInView.y + table.frame.minY + titleFrame.minY
                     )
-                    collectEntities(layout: titleLayout, originInView: titleOriginInView, cellContext: nil, includeDetails: includeDetails, into: &result)
+                    collectEntities(layout: titleLayout, originInView: titleOriginInView, into: &result)
                 }
                 let gridOffsetY: CGFloat = table.titleFrame?.height ?? 0
                 for cell in table.cells {
@@ -3748,30 +2409,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         x: originInView.x + tableMinX + cell.frame.minX,
                         y: originInView.y + table.frame.minY + cell.frame.minY + gridOffsetY
                     )
-                    let nestedContext = CellContext(
-                        tableOriginX: table.frame.origin.x,
-                        tableOriginY: table.frame.origin.y,
-                        cellRowY: cell.frame.minY
-                    )
-                    collectEntities(layout: sub, originInView: cellOriginInView, cellContext: nestedContext, includeDetails: includeDetails, into: &result)
+                    collectEntities(layout: sub, originInView: cellOriginInView, into: &result)
                 }
             default:
                 break
             }
         }
-    }
-
-    private func nearestEntity(forY y: CGFloat, in entities: [LogicalEntity]) -> Int {
-        var bestIndex = 0
-        var bestDistance = CGFloat.greatestFiniteMagnitude
-        for (i, entity) in entities.enumerated() {
-            let d = abs(entity.midYInView - y)
-            if d < bestDistance {
-                bestDistance = d
-                bestIndex = i
-            }
-        }
-        return bestIndex
     }
 
     private func clearSelectRectsRecursive(in layout: InstantPageV2Layout) {
@@ -3785,44 +2428,6 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 if let title = table.titleSubLayout { clearSelectRectsRecursive(in: title) }
                 for cell in table.cells {
                     if let sub = cell.subLayout { clearSelectRectsRecursive(in: sub) }
-                }
-            default:
-                break
-            }
-        }
-    }
-
-    private func applySelectRectsRecursive(in layout: InstantPageV2Layout, perItemRanges: [ObjectIdentifier: NSRange], seen: inout Set<ObjectIdentifier>) {
-        for item in layout.items {
-            switch item {
-            case let .text(text):
-                let id = ObjectIdentifier(text.textItem)
-                if !seen.contains(id) {
-                    seen.insert(id)
-                    if let range = perItemRanges[id] {
-                        applySelectRects(to: text.textItem, range: range)
-                    } else {
-                        for line in text.textItem.lines { line.selectRect = .zero }
-                    }
-                }
-            case let .codeBlock(block):
-                let id = ObjectIdentifier(block.textItem)
-                if !seen.contains(id) {
-                    seen.insert(id)
-                    if let range = perItemRanges[id] {
-                        applySelectRects(to: block.textItem, range: range)
-                    } else {
-                        for line in block.textItem.lines { line.selectRect = .zero }
-                    }
-                }
-            case let .table(table):
-                if let title = table.titleSubLayout {
-                    applySelectRectsRecursive(in: title, perItemRanges: perItemRanges, seen: &seen)
-                }
-                for cell in table.cells {
-                    if let sub = cell.subLayout {
-                        applySelectRectsRecursive(in: sub, perItemRanges: perItemRanges, seen: &seen)
-                    }
                 }
             default:
                 break
@@ -3871,7 +2476,7 @@ private final class InstantPageV2SlideMediaView: View {
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func scrollWheel(with event: NSEvent) {
         self.onScrollWheel?(event)
@@ -3890,7 +2495,7 @@ private final class InstantPageV2SlideMediaView: View {
             self.content = view
         }
         (view as? ChatInteractiveContentView)?.squareCorners = squareCorners
-        view.update(with: media.media, size: size, context: context, parent: parent, table: nil, parameters: parameters, animated: false)
+        view.update(with: media.media, size: size, context: context, parent: parent, parameters: parameters, animated: false)
         view.frame = CGRect(origin: .zero, size: size)
         view.updateLayout(size: size, transition: .immediate)
     }
@@ -3934,7 +2539,7 @@ public final class InstantPageV2SlideshowView: View, HorizontalScrollConsuming {
         self.dotsView.isEventLess = true
         self.addSubview(self.dotsView)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     deinit {
         self.removeMouseMonitor()
@@ -3942,25 +2547,6 @@ public final class InstantPageV2SlideshowView: View, HorizontalScrollConsuming {
 
     public func consumesHorizontalScroll(atWindowPoint windowPoint: NSPoint) -> Bool {
         return self.slideViews.count > 1
-    }
-
-    public func mediaContentView(forMediaIndex index: Int, selectPage: Bool = false) -> NSView? {
-        guard let page = self.currentKey.firstIndex(of: index), page < self.slideViews.count else {
-            return nil
-        }
-        if selectPage {
-            self.endDrag()
-            self.pagesView.layer?.removeAllAnimations()
-            self.currentPage = page
-            self.updatePagesLayout()
-            self.dotsView.update(count: self.slideViews.count, page: page)
-            self.updateSlidesPlayback()
-            self.layoutSubtreeIfNeeded()
-        }
-        guard page == self.currentPage else {
-            return nil
-        }
-        return self.slideViews[page].mediaView
     }
 
     public override func viewWillMove(toWindow newWindow: NSWindow?) {

@@ -18,16 +18,13 @@ open class BackNavigationBar: TextButtonBarView {
         requestUpdate()
     }
 
-    override var isFitted: Bool {
-        return super.isFitted
-    }
-
     public func requestUpdate() {
         guard let controller = self.controller else {
             return
         }
         let backSettings = controller.backSettings()
         set(text: "", for: .Normal)
+        button.setAccessibilityLabel(BackNavigationBar.isDefaultBackText(backSettings.0) ? accessibilityBackLabel : backSettings.0)
         if let image = backSettings.1 {
              set(image: image, for: .Normal)
         } else {
@@ -35,6 +32,34 @@ open class BackNavigationBar: TextButtonBarView {
         }
         style = controller.barPresentation
         needsLayout = true
+    }
+
+    private static func isDefaultBackText(_ text: String) -> Bool {
+        return text.isEmpty || text == localizedString("Navigation.back")
+    }
+
+    private var accessibilityBackLabel: String {
+        let back = localizedString("VoiceOver.Common.Back")
+        guard let controller = controller, let navigation = controller.navigationController, let index = navigation.stack.firstIndex(where: { $0 === controller }), index > 0 else {
+            return back
+        }
+        let previous = navigation.stack[index - 1]
+        let barTitle = previous.isLoaded() ? previous.centerBarView?.text?.string : nil
+        let title = (barTitle ?? previous.defaultBarTitle).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, title != previous.className, !title.contains(".") else {
+            return back
+        }
+        return String(format: localizedString("VoiceOver.Common.BackTo"), title)
+    }
+
+    private func refreshAccessibilityBackLabel() {
+        guard TGUIKitAccessibility.isEnabled, window != nil, let controller = controller, BackNavigationBar.isDefaultBackText(controller.backSettings().0) else {
+            return
+        }
+        let label = accessibilityBackLabel
+        if button.accessibilityLabel() != label {
+            button.setAccessibilityLabel(label)
+        }
     }
 
     open override func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {
@@ -52,6 +77,7 @@ open class BackNavigationBar: TextButtonBarView {
     open override func layout() {
         super.layout()
         self.updateLayout(size: frame.size, transition: .immediate)
+        refreshAccessibilityBackLabel()
     }
     
     deinit {
@@ -59,7 +85,7 @@ open class BackNavigationBar: TextButtonBarView {
         bp += 1
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

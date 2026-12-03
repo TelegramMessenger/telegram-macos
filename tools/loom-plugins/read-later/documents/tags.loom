@@ -1,0 +1,29 @@
+export type ReadingItem { id: string, peerId: string, author: string, text: string, tags: [string], savedAt: int, unread: bool }
+export enum ListScope { unread, all }
+
+let presetTags = ["work", "docs", "design", "followup"]
+
+func defaultItems() = [
+    ["id": "message:2:42:0:7", "peerId": "peer:2:42", "author": "Avery Chen", "text": "Shipped the Loom TelegramEngine showcase with 183 live read bindings.", "tags": ["work", "docs"], "savedAt": 1795342800, "unread": true],
+    ["id": "message:2:42:0:6", "peerId": "peer:2:42", "author": "Sam Patel", "text": "Verified 0 px diff on PieChart and LazyGrid in Day and Night themes.", "tags": ["design"], "savedAt": 1795339200, "unread": true],
+    ["id": "message:2:42:0:5", "peerId": "peer:2:42", "author": "Avery Chen", "text": "Kickoff notes and cursor pagination checklist #loom #swift", "tags": ["followup"], "savedAt": 1795252800, "unread": false]
+]
+
+func resolved(stored) = stored != nil ? stored : defaultItems()
+
+func unreadCount(items) = count(filter(items ?? [], x => x.unread == true))
+
+func unreadForPeer(items, peerId) = count(filter(items ?? [], x => x.unread == true && x.peerId == peerId))
+
+func filtered(items, tagFilter, unreadOnly, query) = filter(items ?? [], item =>
+    (!unreadOnly || item.unread == true) &&
+    (tagFilter == "all" || contains(item.tags ?? [], tagFilter)) &&
+    (trim(query ?? "") == "" || contains(lower((item.text ?? "") + " " + (item.author ?? "") + " " + join(item.tags ?? [], " ")), lower(trim(query))))
+)
+
+func toggleRead(items, id) = map(items ?? [], item => item.id == id ? { ...item, unread: !(item.unread ?? false) } : item)
+
+func toggleTag(items, id, tag) = map(items ?? [], item => item.id == id ? {
+    ...item,
+    tags: contains(item.tags ?? [], tag) ? filter(item.tags ?? [], t => t != tag) : (item.tags ?? []) + [tag]
+} : item)

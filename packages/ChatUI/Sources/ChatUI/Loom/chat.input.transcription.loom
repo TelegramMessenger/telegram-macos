@@ -1,0 +1,16 @@
+import ui
+import "./chat.input.transcription.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state s = ["on": false, "w": 0, "h": 0]
+
+on update(value) {
+    s = value
+}
+
+ChatInputTranscriptionPart(key: "", st: ["s": s])

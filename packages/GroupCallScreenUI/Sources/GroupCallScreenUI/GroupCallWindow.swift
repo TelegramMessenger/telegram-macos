@@ -3,7 +3,6 @@ import Foundation
 import TGUIKit
 import SwiftSignalKit
 import ColorPalette
-import GeneralRows
 import TelegramCallsCore
 import TelegramContext
 import TelegramTheme
@@ -68,8 +67,9 @@ public final class GroupCallWindow {
 
 
 public final class GroupCallContext {
-    private let controller: GroupCallUIController
-    private let navigation: MajorNavigationController
+    private let controller: ViewController?
+    private let session: GroupCallLoomSession?
+    private let navigation: MajorNavigationController?
 
     public let window: GroupCallWindow
     
@@ -87,21 +87,26 @@ public final class GroupCallContext {
         self.call = call
         self.peerMemberContextsManager = peerMemberContextsManager
         self.window = .init(window: window)
-        self.controller = GroupCallUIController(.init(call: call, peerMemberContextsManager: peerMemberContextsManager), size: window.frame.size)
-        self.navigation = MajorNavigationController(GroupCallUIController.self, controller, window)
-        self.navigation._frameRect = NSMakeRect(0, 0, window.frame.width, window.frame.height)
-        self.navigation.alwaysAnimate = true
-        self.navigation.cleanupAfterDeinit = true
-        self.navigation.viewWillAppear(false)
-        
-        window.animationBehavior = .none
-        let content = self.navigation.view
-        if window.isVisible {
-            self.attachContent(content)
+        let made = GroupCallController(.init(call: call, peerMemberContextsManager: peerMemberContextsManager), size: window.frame.size, window: window)
+        self.controller = made?.controller
+        self.session = made?.session
+        if let controller = made?.controller {
+            let navigation = MajorNavigationController(ViewController.self, controller, window)
+            navigation._frameRect = NSMakeRect(0, 0, window.frame.width, window.frame.height)
+            navigation.alwaysAnimate = true
+            navigation.cleanupAfterDeinit = true
+            navigation.viewWillAppear(false)
+            self.navigation = navigation
+            window.animationBehavior = .none
+            let content = navigation.view
+            if window.isVisible {
+                self.attachContent(content)
+            }
+            self.window.navigation = navigation
+            navigation.viewDidAppear(false)
+        } else {
+            self.navigation = nil
         }
-                        
-        self.window.navigation = navigation
-        self.navigation.viewDidAppear(false)
         removeDisposable.set((self.call.canBeRemoved |> deliverOnMainQueue).start(next: { [weak self] value in
             if value {
                 if let self, !self.analyticsLeft {
@@ -121,11 +126,19 @@ public final class GroupCallContext {
     deinit {
         presentDisposable.dispose()
         removeDisposable.dispose()
+        if !Thread.isMainThread {
+            let interface = (controller, session, navigation, window, presentTransition)
+            DispatchQueue.main.async {
+                withExtendedLifetime(interface) {}
+            }
+        }
     }
     
     public func present(source: CallWindowSource? = nil) {
-
-        presentDisposable.set((self.controller.ready.get() |> take(1)).start(completed: { [weak self] in
+        guard let controller else {
+            return
+        }
+        presentDisposable.set((controller.ready.get() |> take(1)).start(completed: { [weak self] in
             guard let `self` = self else {
                 return
             }
@@ -156,16 +169,16 @@ public final class GroupCallContext {
         
     }
     private func invikeClose(last: Bool) {
-        if last {
+        if last, callSlot(GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(call.sharedContext), removing: self) == nil {
             GroupCallScreenUIHooks.shared.updateCurrentGroupCallValue(call.sharedContext, nil)
         }
         closeAllModals(window: window.window)
-        self.navigation.viewWillDisappear(false)
+        self.navigation?.viewWillDisappear(false)
         self.presentTransition?.cancel()
         self.presentTransition = nil
         var window: GroupCallWindow? = self.window
-        if self.window.window.isVisible {
-            CallWindowTransition.dismiss(window: self.window.window, content: self.navigation.view, source: last ? self.source : nil, cornerRadius: 20, completion: {
+        if self.window.window.isVisible, let navigation = self.navigation {
+            CallWindowTransition.dismiss(window: self.window.window, content: navigation.view, source: last ? self.source : nil, cornerRadius: 20, completion: {
                 if last {
                     window?.window.contentView?.removeFromSuperview()
                     window?.window.contentView = nil
@@ -178,7 +191,7 @@ public final class GroupCallContext {
             window?.window.contentView = nil
             window?.navigation = nil
         }
-        self.navigation.viewDidDisappear(false)
+        self.navigation?.viewDidDisappear(false)
     }
     
     public func close() {
@@ -189,7 +202,7 @@ public final class GroupCallContext {
         _ = call.sharedContext.endGroupCall(terminate: false).start()
     }
     public func leaveSignal() -> Signal<Bool, NoError> {
-        self.controller.disableSounds = true
+        self.session?.disableSounds = true
         return call.sharedContext.endGroupCall(terminate: false)
     }
     
@@ -198,8 +211,11 @@ public final class GroupCallContext {
         if self.presentTransition != nil {
             return
         }
+        guard let navigation = self.navigation else {
+            return
+        }
         let window = self.window.window
-        let content = self.navigation.view
+        let content = navigation.view
         if content.window !== window {
             self.source = source
         }

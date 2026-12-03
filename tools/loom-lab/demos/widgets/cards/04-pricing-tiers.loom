@@ -1,0 +1,48 @@
+title "Pricing tiers"
+state yearly = false
+state tiers = [
+    ["name": "Starter", "m": "0", "y": "0", "hot": false, "button": "Current", "features": [["t": "1 project", "on": true], ["t": "Community help", "on": true], ["t": "Custom domain", "on": false], ["t": "Analytics", "on": false]]],
+    ["name": "Pro", "m": "12", "y": "9.60", "hot": true, "button": "Upgrade", "features": [["t": "Unlimited projects", "on": true], ["t": "Priority support", "on": true], ["t": "Custom domain", "on": true], ["t": "Analytics", "on": false]]],
+    ["name": "Team", "m": "29", "y": "23.20", "hot": false, "button": "Upgrade", "features": [["t": "Everything in Pro", "on": true], ["t": "5 seats", "on": true], ["t": "SSO", "on": true], ["t": "Analytics", "on": true]]]
+]
+
+component Segment(label, on) {
+    Text(label).font(size: 12, weight: .bold).color(on ? .white : .text).padding(h: 10, v: 3).background(on ? .blue : .clear).cornerRadius(7)
+}
+
+component Tier(t) {
+    VStack(spacing: 0, alignment: .leading) {
+        if t.hot { Text("MOST POPULAR").font(size: 10, weight: .heavy).color(.blue) }
+        Text(t.name).font(size: 13, weight: .heavy)
+        HStack(spacing: 0, alignment: .firstBaseline) {
+            Text("€\(yearly ? t.y : t.m)").font(size: 22, weight: .heavy)
+            Text(" /mo").font(size: 11).color(.secondary)
+        }.lineHeight(1).margin(top: 4)
+        VStack(spacing: 0, alignment: .leading) {
+            for f in t.features key f.t {
+                Divider()
+                HStack(spacing: 6) {
+                    Circle().frame(width: 8, height: 8).fill(f.on ? .green : .track)
+                    Text(f.t).font(size: 11).color(f.on ? .text : .secondary)
+                }.padding(v: 3)
+            }
+        }.padding(top: 8, bottom: 8)
+        Text(t.button).font(size: 12, weight: .semibold).color(t.hot ? .white : .text).textAlign(.center).fillWidth().padding(v: 5).background(t.hot ? .blue : .surface).cornerRadius(9)
+            .onTap { emit("send", "Upgrade me to \(t.name)") }
+    }.padding(h: t.hot ? 8 : 9, v: t.hot ? 9 : 10).border(t.hot ? .blue : .separator, t.hot ? 2 : 1).cornerRadius(12).grow()
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack {
+        Text("Plans").font(size: 16, weight: .bold)
+        Spacer()
+        HStack(spacing: 0) {
+            Segment(label: "Monthly", on: !yearly).onTap { yearly = false }
+            Segment(label: "Yearly", on: yearly).onTap { yearly = true }
+        }.padding(2).background(.surface).cornerRadius(9)
+    }
+    Text("Yearly billing **saves 20%**. Cancel any time.").markdown("bold").font(size: 11).color(.secondary).padding(top: 4)
+    HStack(spacing: 8, alignment: .top) {
+        for t in tiers key t.name { Tier(t: t) }
+    }.padding(top: 12)
+}.font(size: 14).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

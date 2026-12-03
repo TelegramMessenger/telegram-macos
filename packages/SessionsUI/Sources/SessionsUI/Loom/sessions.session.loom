@@ -1,0 +1,186 @@
+title "SessionPreview.Title"
+meta presentation = "modal"
+meta headerContentInset = 56
+meta button = "Modal.OK"
+meta buttonState = "primaryButton"
+meta closeButton = true
+meta ready = "details"
+meta width = 440
+meta height = 300
+meta analytics = "settings.devices.session"
+
+import session
+import ui
+
+state current = false
+state primaryButton = ["title": "Modal.OK", "destructive": false]
+state details = nil from session.details()
+state updating = false
+state locating = false
+state terminating = false
+state closed = false
+
+func joined(first, second) = join(filter([trim(first), trim(second)], part => part != ""), " ")
+func deviceName(details) = details.renamedDevice == nil ? details.device : details.renamedDevice
+
+on appear() {
+    primaryButton = ["title": current ? "Modal.OK" : "SessionPreview.TerminateSession", "destructive": !current]
+}
+
+on toggle(id) {
+    if !closed && !updating && details != nil && (id == "secret" || id == "calls") {
+        updating = true
+        session.setAcceptance("acceptanceUpdated", id, id == "secret" ? !details.secret : !details.calls)
+    }
+}
+
+on acceptanceUpdated(status) {
+    if !closed && updating {
+        updating = false
+        if status != "success" { session.reload() }
+        if status == "error" { ui.info(l10n("UnknownError")) }
+    }
+}
+
+on location(address) {
+    if !closed && !locating && address != "" {
+        locating = true
+        session.resolveLocation("locationResolved", address)
+    }
+}
+
+on locationResolved(found) {
+    if !closed && locating {
+        locating = false
+        if found { session.showLocation() } else { ui.info(l10n("SessionModal.Controller.LocationNotFound")) }
+    }
+}
+
+on rename() {
+    if current && !closed { session.rename("device-name") }
+}
+
+on primary() {
+    if !closed && !terminating {
+        if current {
+            emit("close")
+        } else {
+            ui.confirm("terminateConfirmed", nil, l10n("RecentSessions.Confirm.Revoke"), l10n("Alert.OK"), false, l10n("Alert.Cancel"))
+        }
+    }
+}
+
+on terminateConfirmed() {
+    if !closed && !current && !terminating {
+        terminating = true
+        session.terminate("terminated")
+    }
+}
+
+on terminated(status) {
+    if !closed && terminating {
+        terminating = false
+        if status == "success" { emit("close") }
+        if status == "freshReset" { ui.info(l10n("RecentSessions.Error.FreshReset")) }
+        if status == "error" { ui.info(l10n("UnknownError")) }
+    }
+}
+
+on close() {
+    if !closed {
+        closed = true
+        session.cancel()
+        if updating { session.reload() }
+        updating = false
+        locating = false
+        terminating = false
+        session.close(details.renamedWhileOpen ?? false)
+    }
+}
+
+component SessionDetail(title, value, id, accessory = "", help = "", loading = false, lines = 0) {
+    HStack(spacing: 0) {
+        RowTitle(text: title).lineLimit(1)
+        Spacer().frame(minWidth: 10)
+        Text(value).font(.row).color(.secondary).textAlign(lines == 1 ? .leading : .trailing).lineLimit(lines).padding(top: 1)
+        if accessory == "official" {
+            Image("icon.verifyDialog").padding(leading: 10)
+        }
+        if accessory == "location" {
+            Button {
+                if loading {
+                    Spinner().color(.accent).frame(width: 20, height: 20)
+                } else {
+                    Image("icon.chatAttachLocation")
+                }
+            }.spacing(0).justify(.center).frame(width: 40, height: 38)
+                .padding(leading: 6, trailing: -4).disabled(loading)
+                .id("location-preview").accessibility(help)
+                .onTap { emit("location", value) }
+        }
+    }.padding(h: 14).frame(minHeight: 40).fillWidth().id(id).accessibility(title, role: "group", value: value, help: help)
+}
+
+Screen {
+    if details != nil {
+        let ip = trim(details.ip)
+        let address = joined(details.country, details.region)
+        SectionGap().frame(height: 10)
+        for sticker in filter([details.sticker], asset => asset != "") key sticker {
+            VStack(spacing: 0, alignment: .center) {
+                Media(sticker).frame(width: 60, height: 60).background(details.stickerColor).cornerRadius(10)
+                VStack(spacing: 0, alignment: .center) {
+                    if current {
+                        Text(details.displayName ?? deviceName(details)).font(size: 14, weight: .medium).lineLimit(1).textAlign(.center)
+                            .padding(h: 6, top: 2, bottom: 1).margin(top: 8, bottom: -2)
+                            .cornerRadius(6).hoverColor(.track).pressColor(.track)
+                            .id("device-name").accessibility(deviceName(details), role: "button", help: l10n("RenameDevice.Controller.Title")).onTap { emit("rename") }
+                        Text(details.lastSeen).font(.body).color(.listGray).textAlign(.center).lineLimit(1).padding(top: 1)
+                    } else {
+                        VStack(spacing: 0, alignment: .center) {
+                            Text(details.device).font(size: 14, weight: .medium).color(.text).textAlign(.center).padding(top: 10)
+                            Text(details.lastSeen).font(size: 13, weight: .regular).color(.listGray).textAlign(.center).padding(top: 1)
+                        }.pixelCenter()
+                    }
+                }.pixelCenter(current ? true : "round").fillWidth()
+            }.padding(leading: 20, top: 10, bottom: 10, trailing: 20).fillWidth()
+        }
+
+        SectionGap()
+        Header(text: l10n("SessionModal.Controller.DeviceHeader"))
+        Card {
+            SessionDetail(title: l10n("SessionPreview.App"), value: details.app, id: "application",
+                accessory: details.official ? "official" : "", help: details.official ? l10n("SessionModal.Controller.OfficialApp") : "")
+            RowSeparator()
+            SessionDetail(title: l10n("SessionModal.Controller.Version"), value: details.version, id: "version", lines: 1)
+            RowSeparator()
+            SessionDetail(title: l10n("SessionModal.Controller.OS"), value: joined(details.platform, details.system), id: "os", lines: 1)
+        }
+
+        SectionGap()
+        Header(text: l10n("SessionModal.Controller.ConnectionHeader"))
+        Card {
+            if ip != "" {
+                SessionDetail(title: l10n("SessionPreview.Ip"), value: ip, id: "ip")
+                RowSeparator()
+            }
+            if address != "" {
+                SessionDetail(title: l10n("SessionPreview.Location"), value: address, id: "location", accessory: "location",
+                    help: locating ? l10n("VoiceOver.Common.Loading") : l10n("LocationPreview.Title"), loading: locating)
+                RowSeparator()
+            }
+            SessionDetail(title: l10n("SessionModal.Controller.FirstSignedAt"), value: details.firstSignedAt, id: "first-signed-at")
+            RowSeparator()
+            SessionDetail(title: l10n("SessionModal.Controller.LastActive"), value: details.lastActive, id: "last-active")
+        }
+        if address != "" { Footer(text: l10n("SessionPreview.IpDesc")) }
+
+        SectionGap()
+        Header(text: l10n("SessionPreview.AcceptHeader"))
+        Card {
+            SwitchRow(title: l10n("SessionPreview.Accept.Secret"), on: details.secret, id: "secret")
+            RowSeparator()
+            SwitchRow(title: l10n("SessionPreview.Accept.Calls"), on: details.calls, id: "calls")
+        }
+    }
+}

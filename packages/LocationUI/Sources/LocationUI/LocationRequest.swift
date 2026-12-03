@@ -21,8 +21,11 @@ private final class UserLocationRequest: NSObject, CLLocationManagerDelegate {
     private var requestedAuthorization = false
     private var requestedLocation = false
 
-    init(subscriber: Subscriber<UserLocationResult, UserLocationError>) {
+    private let accuracy: CLLocationAccuracy
+
+    init(subscriber: Subscriber<UserLocationResult, UserLocationError>, accuracy: CLLocationAccuracy) {
         self.subscriber = subscriber
+        self.accuracy = accuracy
         super.init()
     }
 
@@ -37,7 +40,7 @@ private final class UserLocationRequest: NSObject, CLLocationManagerDelegate {
         }
         let manager = CLLocationManager()
         self.manager = manager
-        manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        manager.desiredAccuracy = self.accuracy
         manager.delegate = self
         if #available(macOS 11.0, *) {
             self.locationManager(manager, didChangeAuthorization: manager.authorizationStatus)
@@ -132,9 +135,9 @@ private final class UserLocationRequest: NSObject, CLLocationManagerDelegate {
     }
 }
 
-public func requestUserLocation() -> Signal<UserLocationResult, UserLocationError> {
+public func requestUserLocation(accuracy: CLLocationAccuracy = kCLLocationAccuracyThreeKilometers) -> Signal<UserLocationResult, UserLocationError> {
     return Signal { subscriber in
-        let request = UserLocationRequest(subscriber: subscriber)
+        let request = UserLocationRequest(subscriber: subscriber, accuracy: accuracy)
         Queue.mainQueue().async {
             request.start()
         }

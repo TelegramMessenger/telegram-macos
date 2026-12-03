@@ -156,10 +156,6 @@ final class ChatLayerControlNode: ChatLayerNode {
         handlers.removeAll(where: { $0.identifier == identifier })
     }
 
-    func removeStateHandler(_ identifier: UInt32) {
-        stateHandlers.removeAll(where: { $0.identifier == identifier })
-    }
-
     func removeAllHandlers() {
         handlers.removeAll()
     }
@@ -185,7 +181,7 @@ final class ChatLayerControlNode: ChatLayerNode {
     }
 
     func showContextMenu() {
-        if let menu = contextMenu?(), let event = NSApp.currentEvent {
+        if let menu = contextMenu?(), let event = Control.currentInteractionEvent {
             present(menu, event: event)
         }
     }
@@ -217,7 +213,7 @@ final class ChatLayerControlNode: ChatLayerNode {
         guard let scene, scene.node(id: id) === self, let window = scene.window else { return false }
         let location = window.mouseLocationOutsideOfEventStream
         guard window.contentView?.hitTest(location) === scene else { return false }
-        var node = scene.hitNode(at: scene.convert(location, from: nil))
+        var node = scene.hitNode(at: scene.scenePoint(fromWindow: location))
         while let current = node {
             if current === self { return true }
             node = current.parent
@@ -471,7 +467,7 @@ final class ChatLayerControlNode: ChatLayerNode {
     }
 
     private func synchronizeToolTip(force: Bool) {
-        guard let scene, toolTip != nil, let rect = sceneFrame, !rect.isEmpty else {
+        guard let scene, toolTip != nil, let rect = sceneFrame.flatMap(scene.toolTipRect(fromScene:)), !rect.isEmpty else {
             removeToolTip()
             return
         }

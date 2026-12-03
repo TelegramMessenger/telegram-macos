@@ -18,7 +18,7 @@ final class ImageBlockBoxOrientationTests: AppKitTestCase {
             self.box = box; self.testImage = image
             super.init(frame: frame)
         }
-        required init?(coder: NSCoder) { fatalError() }
+        required convenience init?(coder: NSCoder) { fatalError() }
         override func draw(_ dirtyRect: NSRect) {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return }
             NSColor.white.setFill(); bounds.fill()

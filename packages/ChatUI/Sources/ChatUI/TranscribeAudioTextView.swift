@@ -21,6 +21,9 @@ import InputTextView
 public final class TranscribeAudioTextView : View {
     private let textView = FoldingTextView(frame: .zero)
     private var lottiePlayer: LottiePlayerView?
+    private var transcriptData: ChatMediaVoiceLayoutParameters.TranscribeData?
+    private var highlightedRange: NSRange?
+    private var highlights: [CALayer] = []
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(textView)
@@ -51,7 +54,34 @@ public final class TranscribeAudioTextView : View {
         }
     }
 
+    func updatePlaybackHighlight(at time: TimeInterval?) {
+        let range = time.flatMap { time in
+            transcriptData?.timedWords.last(where: { $0.start <= time && time < $0.end })?.range
+        }
+        guard highlightedRange != range else { return }
+        highlightedRange = range
+        highlights.forEach { $0.removeFromSuperlayer() }
+        highlights.removeAll()
+        guard let range, let data = transcriptData, let layout = data.text,
+              range.location >= 0, range.location <= layout.attributedString.length,
+              range.length > 0, range.length <= layout.attributedString.length - range.location else { return }
+
+        for (view, blockRange) in zip(textView.textViews, layout.blockRanges) {
+            guard let overlap = range.intersection(blockRange), overlap.length > 0,
+                  let textLayout = view.textLayout else { continue }
+            let localRange = NSRange(location: overlap.location - blockRange.location, length: overlap.length)
+            let (origin, image) = textLayout.generateBlock(for: localRange, backgroundColor: data.fontColor.withAlphaComponent(0.18))
+            guard let image else { continue }
+            let highlight = SimpleLayer(frame: CGRect(origin: origin, size: image.backingSize))
+            highlight.contents = image
+            view.layer?.insertSublayer(highlight, at: 0)
+            highlights.append(highlight)
+        }
+    }
+
     public func update(data: ChatMediaVoiceLayoutParameters.TranscribeData, animated: Bool) {
+        updatePlaybackHighlight(at: nil)
+        transcriptData = data
         if let textLayout = data.text {
             textView.update(layout: textLayout, animated: animated, appendingAnimationView: data.isPending ? lottiePlayer : nil)
         }
@@ -85,7 +115,7 @@ public final class TranscribeAudioTextView : View {
 
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

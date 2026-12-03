@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -11,16 +11,16 @@ let package = Package(
     dependencies: [
         .package(name: "FFMpegBinding", path: "../../submodules/telegram-ios/submodules/FFMpegBinding"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "ColorPalette", path: "../ColorPalette"),
-        .package(name: "Localization", path: "../Localization"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramMediaUtils", path: "../TelegramMediaUtils"),
         .package(name: "TelegramMedia", path: "../TelegramMedia"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TextRecognizing", path: "../TextRecognizing"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
+        .package(name: "InputDataUI", path: "../InputDataUI"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ],
     targets: [
         .target(
@@ -28,18 +28,29 @@ let package = Package(
             dependencies: [
                 .product(name: "FFMpegBinding", package: "FFMpegBinding", condition: nil),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
-                .product(name: "Localization", package: "Localization", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramMediaUtils", package: "TelegramMediaUtils", condition: nil),
                 .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TextRecognizing", package: "TextRecognizing", condition: nil),
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Sources/ImageCanvasUI",
-            resources: [.process("Resources/Assets.xcassets")]),
+            exclude: ["Loom"], resources: [.process("Resources/Assets.xcassets")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "ImageCanvasUITests",
+            dependencies: [
+                "ImageCanvasUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+            ]),
     ]
 )

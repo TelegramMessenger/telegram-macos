@@ -4,12 +4,15 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
+import InputDataUI
 
 public struct ProxyHooks {
     public let currentContext: () -> (any AccountContextProtocol)?
+    public let loomUI: () -> LoomUIEnvironment?
 
-    public init(currentContext: @escaping () -> (any AccountContextProtocol)?) {
+    public init(currentContext: @escaping () -> (any AccountContextProtocol)?, loomUI: @escaping () -> LoomUIEnvironment?) {
         self.currentContext = currentContext
+        self.loomUI = loomUI
     }
 
     private static var value: ProxyHooks?

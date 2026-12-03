@@ -1,231 +1,160 @@
 import Cocoa
 import Foundation
-import TGUIKit
-import TelegramMedia
-import TelegramCore
+import LoomCore
+import LoomUI
 import Postbox
-import SwiftSignalKit
-import Localization
-import ColorPalette
-import InAppSettings
-import TelegramTheme
-import TelegramContext
-import TelegramUtils
-import GeneralRows
-import InputDataUI
-import AvatarUI
-import AlertsUI
-import LocalAnimations
-import CurrencyFormat
 import SceneEffects
-import InAppPurchaseManager
-import InlineStickers
-import ObjcUtils
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramMedia
+import TelegramTheme
+import TGUIKit
 
-public protocol PremiumSlideView {
-    func willAppear()
-    func willDisappear()
+public enum PremiumDemoPhone {
+    public static var image: CGImage {
+        return TelegramThemeHooks.shared.image(.iconPremiumIphone).precomposed()
+    }
+
+    public static let size: NSSize = PremiumDemoPhone.image.backingSize
 }
 
-extension PremiumDemoLegacyPhoneView : PremiumSlideView {
-    public func willAppear() {
-    }
-    public func willDisappear() {
-    }
-}
+public struct PremiumDemoGeometry {
+    static let videoSize = NSMakeSize(1170, 1754)
 
+    public let phone: CGRect
+    public let video: CGRect
 
-
-extension ReactionCarouselView : PremiumSlideView {
-    public func willAppear() {
-        self.animateIn()
-    }
-    public func willDisappear() {
-        self.animateOut()
-    }
-}
-
-extension PremiumStickersDemoView : PremiumSlideView {
-    public func willAppear() {
-    }
-    public func willDisappear() {
+    public init(area: NSSize, phone size: NSSize, position: PremiumDemoPosition) {
+        let videoSize = PremiumDemoGeometry.videoSize.aspectFitted(NSMakeSize(size.width - 22, size.height - 22))
+        let x = CGFloat(roundf(Float((area.width - size.width) / 2.0)))
+        switch position {
+        case .top:
+            phone = CGRect(x: x, y: 20, width: size.width, height: size.height)
+            video = CGRect(x: x + 11, y: 31, width: videoSize.width, height: videoSize.height)
+        case .bottom:
+            let y = area.height - size.height - 20
+            phone = CGRect(x: x, y: y, width: size.width, height: size.height)
+            video = CGRect(x: x + 11, y: y + size.height - videoSize.height - 11, width: videoSize.width, height: videoSize.height)
+        }
     }
 }
 
-public final class PremiumFeatureSlideView : View, SlideViewProtocol {
-    private let nameView: TextView = TextView()
-    private let descView: TextView = TextView()
-    private let bottom = View()
-    private let content = View()
-    
-    private var view: (NSView & PremiumSlideView)?
-    private var getView: ((PremiumFeatureSlideView)->(NSView & PremiumSlideView)?)?
-    
-    private var decorationView: (NSView & PremiumDecorationProtocol)?
+public final class PremiumFeatureSlideView: NSView {
+    private let decoration: (NSView & PremiumDecorationProtocol)?
+    private let demo = PremiumDemoVideo()
+    private let position: PremiumDemoPosition
+    private let phone: NSSize
+    private let playback = MetaDisposable()
+    private var appeared = false
 
-    public enum BackgroundDecoration {
-        case none
-        case dataRain
-        case swirlStars
-        case fasterStars
-        case badgeStars
-        case hello
+    private let decorationName: String
+
+    public init(position: PremiumDemoPosition, decoration name: String, phone: NSSize) {
+        self.position = position
+        self.decorationName = name
+        self.phone = phone
+        switch name {
+        case "dataRain":
+            self.decoration = DataRainView() ?? SwirlStarsView(frame: .zero)
+        case "swirlStars":
+            self.decoration = SwirlStarsView(frame: .zero)
+        case "fasterStars":
+            self.decoration = FasterStarsView(frame: .zero)
+        case "badgeStars":
+            self.decoration = BadgeStarsView(frame: .zero)
+        case "hello":
+            self.decoration = HelloView(frame: .zero)
+        default:
+            self.decoration = nil
+        }
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        if let decoration = self.decoration {
+            addSubview(decoration)
+        }
+        switch position {
+        case .top:
+            demo.view.positionFlags = [.top, .left, .right]
+        case .bottom:
+            demo.view.positionFlags = [.bottom, .left, .right]
+        }
+        addSubview(demo.view)
     }
-    private var bgDecoration: BackgroundDecoration = .none
 
-    private let presentation: TelegramPresentationTheme
-
-    public init(frame frameRect: NSRect, presentation: TelegramPresentationTheme) {
-        self.presentation = presentation
-        super.init(frame: frameRect)
-        bottom.addSubview(descView)
-        bottom.addSubview(nameView)
-        
-        descView.userInteractionEnabled = false
-        descView.isSelectable = false
-        
-        nameView.userInteractionEnabled = false
-        nameView.isSelectable = false
-        
-        addSubview(bottom)
-        addSubview(content)
-        
+    public func setup(context: any AccountContextProtocol, video: TelegramMediaFile?) {
+        demo.setup(context: context, video: video)
+        if decorationName == "fasterStars", let status = demo.status {
+            observe(status)
+        }
     }
-    
+
     public required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-    public required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    public var appear: (()->Void)? = nil
-    public var disappear: (()->Void)? = nil
 
-    public func setup(context: (any AccountContextProtocol), type: PremiumValue, decoration: BackgroundDecoration, getView: @escaping(PremiumFeatureSlideView)->(NSView & PremiumSlideView)) {
-        
-        self.getView = getView
-        self.bgDecoration = decoration
-        
-        let title = type.title(context.premiumLimits)
-        let info = type.info(context.premiumLimits)
-        
-        let titleLayout = TextViewLayout(.initialize(string: title, color: presentation.colors.text, font: .medium(.title)), alignment: .center)
-        let infoLayout = TextViewLayout(.initialize(string: info, color: presentation.colors.text, font: .normal(.text)), alignment: .center)
-        
-        
-        titleLayout.measure(width: frame.width - 40)
-        infoLayout.measure(width: frame.width - 40)
-        
-        nameView.update(titleLayout)
-        descView.update(infoLayout)
-        
-        needsLayout = true
-    }
-    
-    public var decoration: PremiumDecorationProtocol? {
-        return self.decorationView
-    }
-    
-    
-    public func willAppear() {
-        if self.view == nil {
-            self.view = self.getView?(self)
-        }
-        guard let view = self.view else {
-            return
-        }
-        view.willAppear()
-        view.frame = bounds
-        self.content.addSubview(view)
-        
-        appear?()
-        
-        switch bgDecoration {
-        case .none:
-            if let decorationView = decorationView {
-                self.decorationView = decorationView
-                performSubviewRemoval(decorationView, animated: true)
-            }
-        case .dataRain:
-            let current: (NSView & PremiumDecorationProtocol)
-            if let view = self.decorationView {
-                current = view
-            } else {
-                current = DataRainView() ?? SwirlStarsView(frame: content.bounds)
-                self.decorationView = current
-                content.addSubview(current, positioned: .below, relativeTo: content.subviews.first)
-            }
-            current.setVisible(true)
-        case .swirlStars:
-            let current: (NSView & PremiumDecorationProtocol)
-            if let view = self.decorationView {
-                current = view
-            } else {
-                current = SwirlStarsView(frame: content.bounds)
-                self.decorationView = current
-                content.addSubview(current, positioned: .below, relativeTo: content.subviews.first)
-            }
-            current.setVisible(true)
-        case .fasterStars:
-            let current: (NSView & PremiumDecorationProtocol)
-            if let view = self.decorationView {
-                current = view
-            } else {
-                current = FasterStarsView(frame: content.bounds)
-                self.decorationView = current
-                content.addSubview(current, positioned: .below, relativeTo: content.subviews.first)
-            }
-            current.setVisible(true)
-        case .badgeStars:
-            let current: (NSView & PremiumDecorationProtocol)
-            if let view = self.decorationView {
-                current = view
-            } else {
-                current = BadgeStarsView(frame: content.bounds)
-                self.decorationView = current
-                content.addSubview(current, positioned: .below, relativeTo: content.subviews.first)
-            }
-            current.setVisible(true)
-        case .hello:
-            let current: (NSView & PremiumDecorationProtocol)
-            if let view = self.decorationView {
-                current = view
-            } else {
-                current = HelloView(frame: content.bounds)
-                self.decorationView = current
-                content.addSubview(current, positioned: .below, relativeTo: content.subviews.first)
-            }
-            current.setVisible(true)
-        }
-        
-        needsLayout = true
-    }
-    
-    public func willDisappear() {
-        disappear?()
-        self.decorationView?.setVisible(false)
-        self.view?.willDisappear()
-    }
-    
     deinit {
-        var bp = 0
-        bp += 1
+        playback.dispose()
     }
-    
+
+    public override var isFlipped: Bool {
+        return true
+    }
+
+    public override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        decoration?.frame = bounds
+        needsLayout = true
+    }
+
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        return nil
+    }
+
+    private func observe(_ status: Signal<MediaPlayerStatus, NoError>) {
+        playback.set((status |> deliverOnMainQueue).start(next: { [weak self] status in
+            if status.timestamp > 8.0 {
+                self?.decoration?.resetAnimation()
+            } else if status.timestamp > 0.85 {
+                self?.decoration?.startAnimation()
+            }
+        }))
+    }
+
+    public override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        updateAppearance()
+    }
+
     public override func layout() {
         super.layout()
-        
-        content.frame = NSMakeRect(0, 0, frame.width, frame.height - 114)
-        bottom.frame = NSMakeRect(0, content.frame.height, frame.width, frame.height - content.frame.height)
-        
-        for subview in content.subviews {
-            subview.frame = content.bounds
-        }
-        
-        nameView.centerX(y: 20)
-        descView.centerX(y: nameView.frame.maxY + 10)
+        decoration?.frame = bounds
+        let geometry = PremiumDemoGeometry(area: bounds.size, phone: phone, position: position)
+        demo.view.frame = geometry.video
+        updateAppearance()
+    }
 
+    private func updateAppearance() {
+        decoration?.frame = bounds
+        let visible = superview != nil && !bounds.isEmpty
+        if visible, !appeared {
+            appeared = true
+            decoration?.setVisible(true)
+        } else if superview == nil, appeared {
+            appeared = false
+            decoration?.setVisible(false)
+        }
+    }
+}
+
+final class PremiumFeatureNativeControl: LoomNativeControl {
+    let view: NSView
+
+    init(_ view: NSView) {
+        self.view = view
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
     }
 }

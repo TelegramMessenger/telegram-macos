@@ -1,10 +1,12 @@
 import Cocoa
 import Foundation
-import TGUIKit
+import LoomNative
 import SceneKit
+import SwiftSignalKit
 
 public final class BadgeStarsView: NSView, PremiumDecorationProtocol {
     private let sceneView: SCNView
+    private let sceneDisposable = MetaDisposable()
     
     private var leftParticles: SCNNode?
     private var rightParticles: SCNNode?
@@ -12,21 +14,28 @@ public final class BadgeStarsView: NSView, PremiumDecorationProtocol {
     public override init(frame: CGRect) {
         self.sceneView = SCNView(frame: CGRect(origin: .zero, size: frame.size))
         self.sceneView.backgroundColor = .clear
-        if let url = Bundle.main.url(forResource: "badge", withExtension: "scn") {
-            self.sceneView.scene = try? SCNScene(url: url, options: nil)
-        }
-        
         super.init(frame: frame)
         wantsLayer = true
         self.layer?.opacity = 0.0
         
         self.addSubview(self.sceneView)
         
-        self.leftParticles = self.sceneView.scene?.rootNode.childNode(withName: "leftParticles", recursively: false)
-        self.rightParticles = self.sceneView.scene?.rootNode.childNode(withName: "rightParticles", recursively: false)
+        self.sceneDisposable.set(BundledScene.load("badge", apply: { [weak self] scene in
+            self?.apply(scene)
+        }))
     }
     
-    public required init?(coder: NSCoder) {
+    private func apply(_ scene: SCNScene) {
+        self.sceneView.scene = scene
+        self.leftParticles = scene.rootNode.childNode(withName: "leftParticles", recursively: false)
+        self.rightParticles = scene.rootNode.childNode(withName: "rightParticles", recursively: false)
+    }
+
+    deinit {
+        self.sceneDisposable.dispose()
+    }
+
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

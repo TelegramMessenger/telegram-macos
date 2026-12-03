@@ -1,0 +1,54 @@
+// Loom2D UI effect: a settings list whose rows hang on springs. Every row is an ordinary HStack with
+// .body(...) and two soft springs: one to its own laid-out place, one to the row above. Physics(inertia:)
+// lets the rows keep part of their place on screen when the scroll view moves, so a fast scroll makes the
+// list wobble like a chain and settle back; at rest the world sleeps and scrolling slowly costs one spring step.
+title "Wobbly Settings"
+
+state rows = [
+    ["title": "Notifications and Sounds", "detail": "On", "color": "#ff3b30"],
+    ["title": "Privacy and Security", "detail": "", "color": "#8e8e93"],
+    ["title": "Data and Storage", "detail": "1.2 GB", "color": "#34c759"],
+    ["title": "Chat Settings", "detail": "", "color": "#5ac8fa"],
+    ["title": "Folders", "detail": "4", "color": "#007aff"],
+    ["title": "Devices", "detail": "3", "color": "#ff9500"],
+    ["title": "Language", "detail": "English", "color": "#af52de"],
+    ["title": "Appearance", "detail": "Night", "color": "#5856d6"],
+    ["title": "Power Saving", "detail": "Off", "color": "#ffcc00"],
+    ["title": "Stickers and Emoji", "detail": "", "color": "#ff2d55"],
+    ["title": "Telegram Premium", "detail": "", "color": "#bf5af2"],
+    ["title": "My Stars", "detail": "120", "color": "#ffd60a"],
+    ["title": "Business", "detail": "", "color": "#30b0c7"],
+    ["title": "Send a Gift", "detail": "", "color": "#ff6482"],
+    ["title": "Ask a Question", "detail": "", "color": "#ff9f0a"],
+    ["title": "Telegram FAQ", "detail": "", "color": "#64d2ff"],
+    ["title": "Privacy Policy", "detail": "", "color": "#32d74b"],
+    ["title": "Keyboard Shortcuts", "detail": "", "color": "#8e8e93"],
+    ["title": "Saved Messages", "detail": "", "color": "#0a84ff"],
+    ["title": "Recent Calls", "detail": "2 missed", "color": "#34c759"],
+    ["title": "Archived Chats", "detail": "17", "color": "#636366"],
+    ["title": "Contacts", "detail": "", "color": "#ff9500"],
+    ["title": "Invite Friends", "detail": "", "color": "#5e5ce6"],
+    ["title": "Help", "detail": "", "color": "#30d158"]
+]
+
+ScrollView {
+    Physics(gravity: [0, 0], bounds: false, inertia: 0.35) {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Settings").font(size: 22, weight: "bold").padding(h: 16).padding(top: 18, bottom: 10)
+            for r, i in rows key r.title {
+                HStack(spacing: 12) {
+                    Text("").frame(width: 28, height: 28).background(r.color).cornerRadius(7)
+                    Text(r.title).font(size: 14)
+                    Spacer()
+                    Text(r.detail).color(.secondary)
+                }
+                .padding(h: 14).frame(height: 44).fillWidth()
+                .background(color(.secondary, opacity: i % 2 == 0 ? 0.06 : 0.1))
+                .body(.dynamic, gravityScale: 0, fixedRotation: true, collide: false, linearDamping: 0.6)
+                .joint(kind: .spring, hertz: 3.2, damping: 0.3)
+                .joint(to: i > 0 ? "row\(i - 1)" : "", kind: .spring, hertz: 2.4, damping: 0.2)
+                .id("row\(i)")
+            }
+        }.fillWidth().padding(bottom: 24)
+    }.fillWidth()
+}

@@ -404,4 +404,5 @@ public enum InAppSettingsSection : Equatable {
 public enum ChatInitialActionBehavior : Equatable {
     case none
     case automatic
+    case interactive
 }

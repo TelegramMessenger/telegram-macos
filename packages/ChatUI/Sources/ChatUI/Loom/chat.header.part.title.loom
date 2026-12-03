@@ -1,0 +1,49 @@
+import "./chat.header.part.common.loom"
+import "./chat.header.title.parts.loom"
+
+func titleMaxWidth(width, p) = max(0, width - p.titleX - 14 - p.rightInset)
+func titleStatusMaxWidth(width, p) = max(0, width - p.baseX - 14)
+
+component HeaderTitle(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        if p.av.mode == "drawn" {
+            ChatTitleAvatar(v: p.av).margin(leading: 4, top: p.avatarY).id(ns + "avatar")
+        } else if p.av.mode != "none" {
+            Media("title:avatar").frame(width: p.avatarW, height: p.avatarH).margin(leading: 4, top: p.avatarY).id(ns + "avatar")
+        }
+        ChatTitleLiveBadge(v: p.av, x: 4, y: p.avatarY)
+        for c in p.companions key c.key {
+            Image(partImage(ns, c.name)).frame(width: p.avatarW, height: p.avatarH).margin(leading: c.x, top: p.avatarY).id(ns + c.id)
+        }
+        if p.topicIcon.on == true {
+            ChatTitleTopicIcon(t: p.topicIcon).margin(leading: 5, top: 5).id(ns + "topic")
+        } else if p.topic {
+            Media("title:topic").frame(width: 30, height: 30).margin(leading: 5, top: 5).id(ns + "topic")
+        }
+        if p.lock != "" {
+            Image(partImage(ns, p.lock)).frame(width: p.lockW, height: p.lockH).margin(leading: p.lockX, top: p.lockY).id(ns + "lock")
+        }
+        if p.leftW > 0 && p.leftH > 0 {
+            Media("title:left").frame(width: p.leftW, height: p.leftH).margin(leading: p.baseX, top: p.leftY).id(ns + "left")
+        }
+        HStack(alignment: .top, spacing: 0) {
+            Text(p.title).font(size: 13, weight: .medium).color(p.titleColor).lineLimit(1).frame(maxWidth: titleMaxWidth(width, p)).id(ns + "title")
+            if p.mark.on == true {
+                ZStack(alignment: .topLeading) {
+                    ChatTitleStatusMark(s: p.mark)
+                }.frame(width: p.rightW, height: p.rightH).margin(leading: 2, top: 1).id(ns + "right")
+            } else if p.rightW > 0 && p.rightH > 0 {
+                Media("title:right").frame(width: p.rightW, height: p.rightH).margin(leading: 2, top: 1).id(ns + "right")
+            }
+        }.margin(leading: p.titleX, top: p.titleY)
+        if p.statusShown {
+            Text(spans: p.status).font(size: 11).lineLimit(1).frame(maxWidth: titleStatusMaxWidth(width, p)).mask(p.shimmer ? "shimmer" : "").contentTransition("textMorph").margin(leading: p.baseX, top: p.statusY).id(ns + "status")
+        }
+        if p.act.on == true {
+            ChatTitleActivity(a: p.act).margin(leading: p.baseX, top: p.activitiesY).id(ns + "activities")
+        } else if p.activitiesW > 0 && p.activitiesH > 0 {
+            Media("title:activities").frame(width: p.activitiesW, height: p.activitiesH).margin(leading: p.baseX, top: p.activitiesY).id(ns + "activities")
+        }
+    }.frame(width: width, height: 40)
+        .accessibility(role: "none")
+}

@@ -1,0 +1,372 @@
+import chatList
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "viewportWidth"
+meta heightState = "viewportHeight"
+
+state results = []
+state smoothText = false
+state viewportWidth = 350
+state viewportHeight = 350
+state selected = ""
+state highlighted = ""
+state hovered = ""
+state countdown = ""
+state storyLoading = 0
+
+on searchMenuItems(items) { ui.menu("searchMenuPick", items) }
+on searchMenuPick(id) { emit("searchMenuSelection", id) }
+
+component Badge(text, muted, active) {
+    HStack(spacing: 0) {
+        Text(text).font(size: 11, weight: .medium).smoothFonts(smoothText).color(active ? "chatBadgeSelectedText" : "card").lineLimit(1).padding(h: 5)
+    }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20)
+        .background(active ? "chatBadgeSelected" : muted ? "chatBadgeMuted" : "chatBadge")
+        .cornerRadius(10, curve: "drawn").accessibility(role: "none")
+}
+
+component Photo(row, size, top = 0, active = false) {
+    if (row.ring ?? "") == "" && (row.topicIcon ?? "") == "" {
+        Image(row.avatar ?? "").frame(width: (row.grossing ?? false) ? 30 : size, height: size)
+            .cornerRadius((row.grossing ?? false) ? 6 : 0).clip(row.grossing ?? false)
+            .margin(top: top).id("avatar-" + row.id).accessibility(role: "none")
+    } else {
+        let width = (row.grossing ?? false) ? 30 : size
+        let inset = (row.ring ?? "") == "" ? 0 : 4
+        ZStack {
+            if inset != 0 {
+                Media(row.ring + (storyLoading == row.token ? ":loading" : "")).frame(width: size, height: size).disabled(true)
+            }
+            if (row.topicIcon ?? "") != "" {
+                Media(active ? row.topicIconActive ?? row.topicIcon : row.topicIcon).frame(width: size, height: size).disabled(true)
+            } else if (row.avatar ?? "") != "" {
+                Image(row.avatar).frame(width: width - inset, height: size - inset).cornerRadius((row.grossing ?? false) ? 6 : 0).clip().id("avatar-" + row.id)
+            }
+        }.frame(width: width, height: size).margin(top: top).accessibility(role: "none")
+    }
+}
+
+component HoverControl(row, active) {
+    let addsPeer = row.control == "add"
+    let width = addsPeer ? 24 : 22
+    if hovered == row.id {
+        ZStack {
+            if addsPeer {
+                Image(active ? "icon.chatListSearchAddPeerActive" : "icon.chatListSearchAddPeer")
+                    .frame(width: 24, height: 24).accessibility(role: "none")
+            } else {
+                Text("×").font(size: 16).color(active ? "listSelectionText" : "secondary").accessibility(role: "none")
+            }
+        }.frame(width: width, height: 24).pressOpacity(1).onTap { emit("control", row.id, row.token) }
+            .accessibility(row.controlLabel, role: "button")
+    } else {
+        Spacer().frame(width: width, height: 24)
+    }
+}
+
+component EndControl(row, active) {
+    if (row.miniApp ?? "") != "" {
+        Text(row.miniApp).font(size: 13, weight: .medium).color(active ? "chatPillSelectedText" : "accentText")
+            .padding(h: 8).frame(height: 24).background(active ? "chatPillSelected" : "accent").cornerRadius(12)
+            .pressOpacity(1).onTap { emit("miniApp", row.id, row.token) }.accessibility(row.miniApp, role: "button")
+    } else if (row.control ?? "") != "" {
+        if (row.badge ?? "") != "" {
+            ZStack(alignment: .trailing) {
+                Badge(row.badge, row.muted ?? false, active).opacity(hovered == row.id ? 0 : 1)
+                HoverControl(row, active)
+            }
+        } else {
+            HoverControl(row, active)
+        }
+    } else if (row.badge ?? "") != "" {
+        Badge(row.badge, row.muted ?? false, active)
+    }
+    if (row.ad ?? "") != "" {
+        Text(row.ad).font(size: 11).color("accent").padding(h: 5).frame(height: 16).background("accent@0.2").cornerRadius(8)
+            .pressOpacity(1).onTap { emit("ad", row.id, row.token) }.accessibility(row.ad, role: "button")
+    }
+}
+
+component ResultTitle(row, active) {
+    Text(row.title ?? "").font(size: row.titleSize ?? 13, weight: .medium).smoothFonts(smoothText && row.kind != "message").color(active ? "listSelectionText" : row.titleColor ?? "text").lineLimit(1)
+}
+
+component MessageResultCaptions(row, active) {
+    let nameInk = active ? "listSelectionGray" : "text"
+    let previewInk = active ? "listSelectionGray" : "secondary"
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) { Photo(row, row.inset < 70 ? 30 : 50, active: active) }
+            .margin(leading: row.inset < 70 ? 12 : 10, top: row.inset < 70 ? 15 : 10)
+        if row.secret != nil {
+            Image(active ? "icon.chatListSecretActive" : "icon.chatListSecret")
+                .frame(width: row.secret.width, height: row.secret.height)
+                .margin(leading: row.inset, top: 12).accessibility(role: "none")
+        }
+        HStack(spacing: 0, alignment: .top) {
+            Text(row.title).font(.chatListSearchTitle).smoothFonts(smoothText)
+                .color(active ? "listSelectionText" : row.secret.titleColor ?? "text")
+                .lineLimit(1).frame(maxWidth: row.titleWidth)
+            if (row.verification ?? "") != "" {
+                Image(active ? row.verification + "Active" : row.verification)
+                    .margin(leading: 2).offset(y: 1).accessibility(role: "none")
+            }
+            if row.monoforum != nil {
+                let holder = row.monoforum
+                ZStack {
+                    Text(holder.text).font(.chatListMonoForum).smoothFonts(smoothText)
+                        .color(active ? "chatHolderSelectedText" : "secondary").lineLimit(1).textAlign(.center)
+                }.frame(width: holder.width, height: holder.height)
+                    .background(active ? "chatHolderSelected" : color("secondary", 0.15)).cornerRadius(5, curve: "continuous").hardEdges()
+                    .id("mono-forum-" + row.id).accessibility(role: "none").margin(leading: 4, top: 2)
+            }
+        }.margin(leading: row.inset + (row.secret.height ?? 0), top: 8)
+        ZStack(alignment: .topTrailing) {
+            HStack(spacing: 3) {
+                if (row.messageState ?? "") != "" {
+                    Image(active ? row.messageState + "Active" : row.messageState).accessibility(role: "none")
+                }
+                Text(row.date ?? "").font(.chatListSearchDate).smoothFonts(smoothText).color(previewInk).lineLimit(1)
+            }.margin(top: 9, trailing: 9)
+        }.fillWidth()
+        if row.author != nil {
+            Text(spans: row.author).font(.chatListSearchText).smoothFonts(smoothText).color(nameInk)
+                .lineLimit(1).frame(maxWidth: row.authorWidth)
+                .margin(leading: row.inset, top: row.authorTop)
+            if (row.forum ?? "") != "" {
+                ZStack(alignment: .leading) { Image(active ? "icon.chatListTopicArrowActive" : "icon.chatListTopicArrow") }
+                    .frame(width: 8, height: 18).accessibility(role: "none")
+                    .margin(leading: row.inset + row.authorWidth + 2, top: row.authorTop)
+                Text(row.forum).font(.chatListSearchText).smoothFonts(smoothText).color(nameInk)
+                    .lineLimit(1).frame(maxWidth: row.forumWidth)
+                    .margin(leading: row.inset + row.authorWidth + 12, top: row.authorTop)
+            }
+        }
+        if row.preview != nil {
+            Text(spans: active ? row.previewActive ?? row.preview : row.preview).font(.chatListSearchText).smoothFonts(smoothText).color(previewInk)
+                .lineLimit(row.author == nil ? 2 : 1).textAlign(row.previewRTL ? .trailing : .leading)
+                .frame(maxWidth: row.previewWidth).margin(leading: row.inset, top: row.previewTop)
+        }
+        if row.miniAppButton != nil {
+            let button = row.miniAppButton
+            ZStack(alignment: .topTrailing) {
+                ZStack {
+                    Text(button.text).font(.chatListMiniApp).smoothFonts(smoothText)
+                        .color(active ? "chatPillSelectedText" : "accentText").lineLimit(1).textAlign(.center)
+                }.frame(width: button.width, height: button.height)
+                    .background(active ? "chatPillSelected" : "accent").cornerRadius(button.height / 2, curve: "continuous").hardEdges()
+                    .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", row.id, row.token) }.onLongPress {}
+                    .onMenu { emit("miniAppMenu", row.id, row.token, button.text) }
+                    .id("mini-app-" + row.id).accessibility(role: "none")
+                    .margin(top: button.top, trailing: button.trailing)
+            }.fillWidth()
+        }
+    }.fillWidth().fillHeight()
+}
+
+component ResultRow(row, active, lit) {
+    let hasStory = (row.ring ?? "") != ""
+    let controlLabel = (row.miniApp ?? "") == "" ? (row.controlLabel ?? "") : ""
+    ZStack(alignment: .bottomLeading) {
+        if row.kind == "message" && row.inset != nil {
+            MessageResultCaptions(row, active)
+        } else {
+            HStack(spacing: 10, alignment: row.kind == "message" ? .top : .center) {
+                if hasStory {
+                    ZStack { Photo(row, 36) }.id("story-" + row.id).onTap { emit("story", row.id, row.token) }
+                        .accessibility(l10n("VoiceOver.Common.Stories"), role: "button")
+                } else {
+                    Photo(row, row.kind == "topic" ? 30 : row.kind == "message" ? 50 : 36, row.kind == "message" ? 10 : 0)
+                }
+                if row.kind != "message" && (row.status ?? "") == "" && (row.verification ?? "") == "" {
+                    ResultTitle(row, active)
+                    Spacer()
+                } else {
+                    VStack(spacing: row.kind == "message" ? 2 : 0) {
+                        HStack(spacing: 3) {
+                            ResultTitle(row, active)
+                            if (row.verification ?? "") != "" { Image(active ? row.verification + "Active" : row.verification).offset(x: row.verification == "icon.peerVerified" ? -1 : 0, y: row.verification == "icon.peerVerified" ? 1 : 0).accessibility(role: "none") }
+                            Spacer()
+                            if (row.messageState ?? "") != "" { Image(active ? row.messageState + "Active" : row.messageState).offset(x: 2, y: 1).accessibility(role: "none") }
+                            if (row.date ?? "") != "" { Text(row.date).font(size: 12).color(active ? "listSelectionText" : "secondary").lineLimit(1).offset(x: 1) }
+                        }.frame(minHeight: row.kind == "message" ? 17 : 0).fillWidth()
+                        if row.kind == "message" {
+                            if row.hasAuthor {
+                                Text(spans: row.author).smoothFonts(smoothText).font(size: 13, weight: .medium).color(active ? "listSelectionText" : "text").lineLimit(1).fillWidth()
+                            }
+                            Text(spans: row.preview).smoothFonts(smoothText).font(size: 13).color(active ? "listSelectionText" : "secondary").lineLimit(row.hasAuthor ? 1 : 2).fillWidth()
+                        } else if (row.status ?? "") != "" {
+                            Text(row.status).font(size: 13).smoothFonts(smoothText).color(active ? "listSelectionText" : row.statusColor ?? "secondary").lineLimit(1).fillWidth()
+                        }
+                    }.margin(top: row.kind == "message" ? 8 : 0).fillWidth()
+                }
+                if row.kind == "peer" { EndControl(row, active) }
+            }.frame(height: row.height).fillWidth().padding(h: 10)
+        }
+        if (row.divider ?? false) && !active && !lit {
+            Divider().margin(leading: row.kind == "topic" || (row.grossing ?? false) ? 50 : row.kind == "message" ? (row.inset ?? 70) : 56, trailing: 1)
+                .zIndex(1).disabled(true).accessibility(role: "none")
+        }
+    }.frame(height: row.height).fillWidth().background(active ? "listSelection" : lit ? "highlight" : "clear")
+        .border(.separator, trailing: row.kind == "peer" ? 1 : 0)
+        .pressOpacity(1).id(row.id).onHover { if hovering { hovered = row.id } else if hovered == row.id { hovered = "" } }
+        .tapOnPress(row.kind == "topic").onTap { emit("open", row.id, row.token) }.onMenu { emit("menu", row.id, row.token) }.accessibility(row.label ?? "", role: "button")
+        .accessibilityAction(hasStory ? [l10n("VoiceOver.Common.Stories"), controlLabel] : [controlLabel]) {
+            if hasStory && action == 0 { emit("story", row.id, row.token) }
+            else { emit("control", row.id, row.token) }
+        }
+}
+
+component Popular(row) {
+    ScrollView(.horizontal) {
+        List(.horizontal, spacing: 0) {
+            for tile in row.tiles key tile.id {
+                ZStack(alignment: .topLeading) {
+                    VStack(spacing: 5, alignment: .center) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Image(tile.avatar).frame(width: 45, height: 45)
+                            if tile.badge != "" { Badge(tile.badge, tile.muted, false) }
+                            else if tile.online { Circle().frame(width: 12, height: 12).background("green").border("background", 2) }
+                        }.frame(width: 45, height: 45)
+                        Text(tile.title).font(size: 11).color("text").lineLimit(1).frame(maxWidth: 64)
+                    }.justify(.start).pixelCenter("round").frame(width: 66, height: row.height - 10)
+                        .margin(leading: -4, trailing: 4)
+                }.frame(width: 66, height: row.height - 10).pressOpacity(1)
+                    .onTap { emit("popular", row.id, row.token, tile.id) }
+                    .onMenu { emit("popularMenu", row.id, row.token, tile.id) }.accessibility(tile.title, role: "button")
+            }
+        }.padding(leading: 5, top: 10)
+    }.fillWidth().frame(height: row.height).id(row.id)
+}
+
+func shimmerCapsulePath(x, y, straight, radius, handle) =
+    "M \(x + radius) \(y) h \(straight) c \(handle) 0 \(radius) \(radius - handle) \(radius) \(radius) " +
+    "c 0 \(handle) \(handle - radius) \(radius) \(-radius) \(radius) h \(-straight) " +
+    "c \(-handle) 0 \(-radius) \(handle - radius) \(-radius) \(-radius) c 0 \(-handle) \(radius - handle) \(-radius) \(radius) \(-radius) Z "
+
+func shimmerCapsule(x, y, width, radius) =
+    width < radius * 2 ? "" : shimmerCapsulePath(x, y, width - radius * 2, radius, radius * 0.5522847498)
+
+func shimmerLine(x, y, width, available) = shimmerCapsule(x, y, min(width, available - 9 - x), 4)
+
+func shimmerRowPath(y, width) =
+    shimmerCapsule(10, y + 10, 50, 25) +
+    shimmerLine(70, y + 12, 60, width) +
+    shimmerLine(70, y + 31, 120, width) +
+    shimmerLine(200, y + 31, 60, width) +
+    shimmerLine(70, y + 50, 60, width) +
+    shimmerLine(width - 39, y + 9, 30, width) +
+    (width > 70 ? "M 70 \(y + 69) H \(width) V \(y + 70) H 70 Z " : "")
+
+component SearchShimmer() {
+    let height = max(0, viewportHeight - sum(results, item => item.kind == "loading" ? 0 : item.height))
+    let width = max(0, viewportWidth - 2)
+    let shapes = join(map(range(ceil(height / 70)), index => shimmerRowPath(index * 70, width)), "")
+    ZStack {
+        Rect().frame(height: height).fillWidth()
+            .gradient(type: "shimmer", colors: [.surface, color(.card, opacity: 0.4)], vertical: true)
+            .mask(path: shapes).accessibility(role: "none")
+    }.background(.card).margin(h: 1).frame(height: height).fillWidth().clip().id("loading")
+        .accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText")
+}
+
+component PostSearchApproval(row) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(row.title).font(.chatListSearchApprovalTitle).color(.text).lineLimit(1).textAlign(.center)
+        Text(row.status).font(.chatListSearchText).color(.secondary).textAlign(.center).margin(top: 10)
+        for offer in [row] key offer.token {
+            ZStack {
+                if offer.searchPrefix != nil && offer.query != "" {
+                    HStack(spacing: 5, alignment: .center) {
+                        Image("icon.globalPostSearch").accessibility(role: "none")
+                        HStack(spacing: 0, alignment: .firstBaseline) {
+                            Text(offer.searchPrefix).font(.chatListSearchApprovalTitle).smoothFonts().color(.accentText).lineLimit(1).priority(1)
+                            Text(" " + offer.query).font(.chatListSearchApprovalQuery).smoothFonts().color("accentText@0.6").lineLimit(1).lineBreak(.head)
+                        }.offset(y: 1)
+                        Image("icon.globalPostSearchChevron").accessibility(role: "none")
+                    }.padding(h: 10).pixelCenter()
+                } else if offer.searchPrefix != nil {
+                    Text(offer.button).font(.chatListSearchApprovalTitle).smoothFonts().color(.accentText).lineLimit(1).offset(y: 1)
+                } else {
+                    VStack(spacing: 2, alignment: .center) {
+                        Text(offer.button).font(.chatListSearchApprovalTitle).color(.accentText).lineLimit(1)
+                        if countdown != "" { Text(countdown).font(.chatListSearchText).color("accentText@0.6").lineLimit(1) }
+                    }.padding(h: 10).pixelCenter()
+                }
+            }.frame(height: 46).fillWidth().pixelCenter("roundX")
+                .glass(radius: 23, tint: .accent, interactive: true)
+                .margin(top: 20).id("global-post-search-approve")
+                .onTap { if offer.query != "" { emit("approve", offer.id, offer.token) } }.disabled(offer.query == "")
+                .accessibility(offer.approvalLabel ?? offer.button, role: "button", value: countdown)
+        }
+        if (row.description ?? "") != "" {
+            Text(row.description).font(.chatListSearchText).color(.secondary).textAlign(.center).margin(top: 10)
+        } else {
+            Spacer().frame(height: 10)
+        }
+    }.padding(h: 20).justify(.center).pixelCenter().frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
+}
+
+component SearchContent(row, active, lit) {
+    if row.kind == "peer" || row.kind == "message" || row.kind == "topic" { ResultRow(row, active, lit) }
+    else if row.kind == "popular" { Popular(row) }
+    else if row.kind == "separator" {
+        HStack(spacing: 6) {
+            Text(spans: [["text": row.title]]).font(size: 12).smoothFonts(smoothText).color("secondary").lineLimit(1)
+            Spacer()
+            if (row.button ?? "") != "" {
+                HStack(spacing: 2) {
+                    Text(row.button).font(size: 12).smoothFonts(smoothText).color("secondary").lineLimit(1)
+                    if row.dropdown ?? false { Image("icon.smallChevronDown").frame(width: 8, height: 8).accessibility(role: "none") }
+                }.pressOpacity(1).onTap { emit("separator", row.id, row.token) }.accessibility(row.button, role: "button")
+            }
+        }.padding(h: 10).frame(height: row.height).fillWidth().background("surface").id(row.id)
+    } else if row.kind == "loading" {
+        SearchShimmer()
+    } else if (row.sticker ?? "") != "" {
+        ZStack(alignment: .top) {
+            VStack(spacing: 10, alignment: .center) {
+                Media(row.sticker).frame(width: 120, height: 120).disabled(true).accessibility(role: "none")
+                VStack(spacing: 0, alignment: .center) {
+                    Text(row.title).font(size: 15, weight: .medium).color(row.emptyTextColor).textAlign(.center)
+                    Text(row.status).font(size: 13).color(row.emptyTextColor).textAlign(.center)
+                }.padding(h: 20).fillWidth()
+            }.margin(top: max(0, max(row.height, viewportHeight) / 2 - 100))
+        }.frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
+    } else if row.kind == "approve" {
+        PostSearchApproval(row)
+    } else if row.kind == "empty" {
+        VStack(spacing: 7, alignment: .center) {
+            if (row.emptyIcon ?? "") != "" { Image(row.emptyIcon).accessibility(role: "none") }
+            Text(row.title).font(size: 15, weight: .medium).color("secondary").textAlign(.center)
+            if (row.status ?? "") != "" { Text(row.status).font(size: 13).color("secondary").textAlign(.center) }
+        }.padding(h: 20).frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
+    } else if row.kind == "disclaimer" {
+        Text(row.title).font(size: 12).color("secondary").textAlign(.center).padding(h: 10)
+            .frame(height: row.height).fillWidth().id(row.id).onTap { emit("disclaimer", row.id, row.token) }.accessibility(row.title, role: "button")
+    } else if row.kind == "stories" {
+        HStack(spacing: 8) {
+            HStack(spacing: -8) {
+                for avatar in row.storyAvatars key avatar { Image(avatar).frame(width: 28, height: 28).accessibility(role: "none") }
+            }
+            VStack(spacing: 0) {
+                Text(row.title).font(size: 13, weight: .medium).color(active ? "listSelectionText" : "text").lineLimit(1)
+                Text(row.status).font(size: 13).color(active ? "listSelectionText" : "secondary").lineLimit(1)
+            }
+            Spacer()
+        }.padding(h: 10).frame(height: row.height).fillWidth()
+            .background(active ? "listSelection" : lit ? "highlight" : "clear")
+            .id(row.id).pressOpacity(1).onTap { emit("open", row.id, row.token) }.accessibility(row.title, role: "button", value: row.status)
+    }
+}
+
+ScrollView {
+    List(spacing: 0) {
+        for row in results key row.id {
+            let content = (row.deferred ?? false) ? chatList.searchMessage(row.id, row.token, viewportWidth) ?? row : row
+            SearchContent(content, selected == row.id, highlighted == row.id)
+        }
+    }
+}.fillWidth().fillHeight()

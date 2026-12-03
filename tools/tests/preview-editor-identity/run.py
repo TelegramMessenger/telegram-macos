@@ -4,7 +4,7 @@ import json
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift').read_text()
+source = (root / 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift').read_text()
 start = source.index('    private func runVideoEditor(')
 end = source.index('    private var canSendStickers:', start)
 fixture = Path(__file__).with_name('EditorTests.swift').read_text().replace('__VIDEO__', source[start:end].replace('private func', 'func', 1))
@@ -16,7 +16,11 @@ end = source.index('    private func runVideoEditor(', start)
 fixture = fixture.replace('__COVER__', source[start:end].replace('fileprivate func', 'func'))
 start = source.index('    private func capturePendingAction()')
 end = source.index('    private var lockInteractiveChanges:', start)
-fixture = fixture.replace('__CAPTURE__', source[start:end].replace('private func', 'func', 1))
+capture = source[start:end]
+render_start = capture.index('    private func startRenderingEdit(')
+render_end = capture.index('    private func capturePendingSendAction(', render_start)
+capture = capture[:render_start] + capture[render_end:]
+fixture = fixture.replace('__CAPTURE__', capture.replace('private func', 'func', 1))
 context = (root / 'packages/AppAnalytics/Sources/AppAnalytics/AnalyticsContext.swift').read_text()
 start = context.index('    public func preservingPresentation<')
 end = context.index('\n}\n\npublic final class AnalyticsPresentation', start)

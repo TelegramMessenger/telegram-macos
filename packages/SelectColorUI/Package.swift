@@ -1,18 +1,15 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
-    ("TGUIKit", "../TGUIKit"),
-    ("InAppSettings", "../InAppSettings"),
-    ("ColorPalette", "../ColorPalette"),
-    ("ThemeSettings", "../ThemeSettings"),
-    ("Localization", "../Localization"),
+    ("SharedCore", "../SharedCore"),
+    ("HostedRows", "../HostedRows"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
+    ("InlineStickers", "../InlineStickers"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
     ("AlertsUI", "../AlertsUI"),
     ("AvatarUI", "../AvatarUI"),
@@ -24,7 +21,8 @@ let deps: [(String, String)] = [
     ("SceneEffects", "../SceneEffects"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
-    ("SettingsUI", "../SettingsUI"),
+    ("ShortPeerRow", "../ShortPeerRow"),
+    ("LokiRng", "../../submodules/telegram-ios/submodules/Utils/LokiRng"),
 ]
 
 let package = Package(
@@ -34,18 +32,28 @@ let package = Package(
         .library(name: "SelectColorUI", targets: ["SelectColorUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "SelectColorUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom")
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/SelectColorUI"),
+            path: "Sources/SelectColorUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "SelectColorUITests",
+            dependencies: [
+                "SelectColorUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+            ]),
     ]
 )

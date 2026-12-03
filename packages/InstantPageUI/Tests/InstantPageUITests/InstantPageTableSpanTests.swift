@@ -73,15 +73,14 @@ final class InstantPageTableSpanTests: XCTestCase {
     func testLayoutOfAMaliciousTableReturnsPromptlyInsteadOfHanging() {
         let rows = [row(cell(colspan: Int32.max, rowspan: 1), cell(colspan: Int32.max, rowspan: Int32.max)),
                     row(cell(colspan: 2_000_000_000, rowspan: 1), cell(colspan: 2_000_000_000, rowspan: 1))]
-        let theme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
         let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
 
         let started = Date()
-        let item = layoutTableItem(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(), theme: theme, bordered: true, striped: false, boundingWidth: 320.0, horizontalInset: 17.0, media: [:], webpage: webpage)
+        let layout = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(), bordered: true, striped: false, boundingWidth: 320.0, media: [:], webpage: webpage)
         let elapsed = Date().timeIntervalSince(started)
 
         XCTAssertLessThan(elapsed, 5.0, "laying out a clamped 2x2 table must be near-instant")
-        XCTAssertGreaterThan(item.frame.width, 0.0)
+        XCTAssertGreaterThan(layout.totalWidth, 0.0)
     }
     
     private func richMessageLayout(_ rows: [InstantPageTableRow]) -> InstantPageV2Layout {

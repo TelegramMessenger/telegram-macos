@@ -1,6 +1,8 @@
 import XCTest
 import AppKit
+import LoomUI
 @testable import TGUIKit
+@testable import LoomAppKit
 
 final class ModalOverlayPresentationTests: XCTestCase {
     private final class Dialog: ModalViewController {
@@ -18,6 +20,9 @@ final class ModalOverlayPresentationTests: XCTestCase {
     }
 
     override func tearDown() {
+        LoomModalView.resolveWindowTarget = nil
+        LoomModalView.isExternalOverlayRoot = nil
+        modalExternalOverlayRoot = nil
         for window in windows {
             closeAllModals(window: window)
         }
@@ -37,9 +42,9 @@ final class ModalOverlayPresentationTests: XCTestCase {
         return window
     }
 
-    private func dialog(in window: Window) -> Dialog {
+    private func dialog(in window: Window, isOverlay: Bool = false) -> Dialog {
         let controller = Dialog(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
-        showModal(with: controller, for: window, animated: false)
+        showModal(with: controller, for: window, isOverlay: isOverlay, animated: false)
         return controller
     }
 
@@ -119,6 +124,67 @@ final class ModalOverlayPresentationTests: XCTestCase {
         XCTAssertNotNil(other.modal)
         other.close()
         waitForClose(other)
+    }
+
+    func testSourceCloseDismissesLoomNoticeAndLegacyDialogInSharedOverlay() throws {
+        let main = makeWindow(NSSize(width: 900, height: 800))
+        let source = makeWindow(NSSize(width: 420, height: 600))
+        source.modalPresentationParent = main
+        LoomModalView.resolveWindowTarget = { requested in
+            guard let requested = requested as? Window else { return nil }
+            let native = ModalOverlayPresentation.resolve(for: requested)
+            let target = native?.window ?? requested
+            let overlay = native.map {
+                LoomModalOverlayPresentation.adopt(
+                    window: $0.window,
+                    main: $0.mainWindow,
+                    source: $0.sourceWindow,
+                    retaining: $0,
+                    observeClosing: $0.observeClosing
+                )
+            }
+            return .init(window: target, parent: nil, inset: target.modalInset, overlay: overlay)
+        }
+        let notice = try XCTUnwrap(LoomModalView.present(NSView(), size: NSSize(width: 80, height: 80), for: source, animated: false, options: .contentBelowBackground))
+        defer { notice.close(.noneDelayed(0)) }
+        let legacy = dialog(in: main)
+        let overlay = try XCTUnwrap(legacy.modal?.window)
+        XCTAssertTrue(notice.window === overlay)
+        XCTAssertTrue(overlay.parent === source)
+        XCTAssertEqual(source.childWindows?.count, 1)
+        XCTAssertTrue(notice.isPresented(in: main))
+        XCTAssertTrue(notice.isPresented(in: source))
+
+        var disappearCount = 0
+        notice.onDisappear = { disappearCount += 1 }
+        source.close()
+        waitForClose(legacy)
+        XCTAssertEqual(disappearCount, 1)
+        XCTAssertNil(notice.superview)
+        XCTAssertNil(overlay.parent)
+    }
+
+    func testOrdinaryModalsStayBelowAnExistingOverlayFromEitherFramework() throws {
+        LoomModalView.isExternalOverlayRoot = isNativeModalOverlayRoot
+        modalExternalOverlayRoot = LoomModalView.isOverlayRoot
+
+        let nativeWindow = makeWindow(NSSize(width: 900, height: 800))
+        let nativeOverlay = dialog(in: nativeWindow, isOverlay: true)
+        let nativeRoot = try XCTUnwrap(nativeOverlay.modal?.containerView.superview)
+        let notice = try XCTUnwrap(LoomModalView.present(NSView(), size: NSSize(width: 80, height: 80), for: nativeWindow, animated: false, options: .contentBelowBackground))
+        defer { notice.close(.noneDelayed(0)) }
+        let nativeSubviews = nativeWindow.contentView!.subviews
+        let nativeOverlayIndex = try XCTUnwrap(nativeSubviews.firstIndex(of: nativeRoot))
+        XCTAssertLessThan(try XCTUnwrap(nativeSubviews.firstIndex(of: notice.content)), nativeOverlayIndex)
+        XCTAssertLessThan(try XCTUnwrap(nativeSubviews.firstIndex(of: notice)), nativeOverlayIndex)
+
+        let loomWindow = makeWindow(NSSize(width: 900, height: 800))
+        let loomOverlay = try XCTUnwrap(LoomModalView.present(NSView(), size: NSSize(width: 80, height: 80), for: loomWindow, animated: false, options: .overlay))
+        defer { loomOverlay.close(.noneDelayed(0)) }
+        let native = dialog(in: loomWindow)
+        let nativeModalRoot = try XCTUnwrap(native.modal?.containerView.superview)
+        let loomSubviews = loomWindow.contentView!.subviews
+        XCTAssertLessThan(try XCTUnwrap(loomSubviews.firstIndex(of: nativeModalRoot)), try XCTUnwrap(loomSubviews.firstIndex(of: loomOverlay)))
     }
 
     func testOrdinaryWindowKeepsItsExistingReplacementBehavior() throws {

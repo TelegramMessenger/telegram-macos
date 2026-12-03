@@ -9,155 +9,9 @@ import ColorPalette
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 
 
-
-final class SegmentContainerView : View {
-    static let height: CGFloat = 56
-    private let scrollView = HorizontalScrollView(frame: .zero)
-    private let documentView = View()
-    private let segmentControl = GlassSegmentView(frame: .zero)
-    private var collections: [StorageUsageCollection] = []
-    private var selected: StorageUsageCollection?
-    private var accessibilityTabs: [StorageUsageCollection: StorageTabAccessibilityElement] = [:]
-    var didSelect: ((StorageUsageCollection) -> Void)?
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        scrollView.hasVerticalScroller = false
-        scrollView.hasHorizontalScroller = false
-        scrollView.verticalScrollElasticity = .none
-        scrollView.horizontalScrollElasticity = .automatic
-        scrollView.documentView = documentView
-        scrollView.backgroundColor = .clear
-        scrollView.layer?.backgroundColor = NSColor.clear.cgColor
-        documentView.layer?.masksToBounds = false
-        documentView.addSubview(segmentControl)
-        addSubview(scrollView)
-        segmentControl.didSelect = { [weak self] index in
-            guard let self, self.collections.indices.contains(index) else {
-                return
-            }
-            self.select(self.collections[index])
-        }
-        updateLocalizationAndTheme(theme: theme)
-    }
-
-    func update(collections: [StorageUsageCollection], selected: StorageUsageCollection?, animated: Bool) {
-        self.collections = collections
-        self.selected = selected
-        segmentControl.set(titles: collections.map { $0.title }, selected: selected.flatMap { collections.firstIndex(of: $0) }, animated: animated)
-        accessibilityTabs = accessibilityTabs.filter { collections.contains($0.key) }
-        layout()
-        revealSelection()
-    }
-
-    func contains(_ collection: StorageUsageCollection?) -> Bool {
-        return collection.map { collections.contains($0) } ?? false
-    }
-
-    fileprivate func select(_ collection: StorageUsageCollection) {
-        guard collections.contains(collection) else {
-            return
-        }
-        selected = collection
-        revealSelection()
-        didSelect?(collection)
-    }
-
-    private func revealSelection() {
-        guard let selected, let index = collections.firstIndex(of: selected) else {
-            return
-        }
-        let labels = segmentControl.subviews.compactMap { $0 as? TextView }
-        guard labels.indices.contains(index) else {
-            return
-        }
-        let rect = segmentControl.convert(labels[index].frame.insetBy(dx: -16, dy: -8), to: documentView)
-        documentView.scrollToVisible(rect)
-    }
-
-    override func layout() {
-        super.layout()
-        scrollView.frame = bounds
-        let size = segmentControl.contentSize
-        documentView.frame = NSMakeRect(0, 0, max(bounds.width, size.width + 16), bounds.height)
-        segmentControl.frame = NSMakeRect(max(8, floorToScreenPixels((bounds.width - size.width) / 2)), (bounds.height - size.height) / 2, size.width, size.height)
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        segmentControl.updateLocalizationAndTheme(theme: theme)
-        segmentControl.set(titles: collections.map { $0.title }, selected: selected.flatMap { collections.firstIndex(of: $0) }, animated: false)
-        backgroundColor = .clear
-        needsLayout = true
-    }
-
-    override func isAccessibilityElement() -> Bool {
-        return false
-    }
-
-    override func accessibilityChildren() -> [Any]? {
-        guard TGUIKitAccessibility.isEnabled else {
-            return super.accessibilityChildren()
-        }
-        return collections.map { collection in
-            let element = accessibilityTabs[collection] ?? StorageTabAccessibilityElement()
-            element.owner = self
-            element.collection = collection
-            element.setAccessibilityParent(self)
-            element.setAccessibilityRole(.radioButton)
-            element.setAccessibilityLabel(collection.title)
-            element.setAccessibilityEnabled(true)
-            accessibilityTabs[collection] = element
-            return element
-        }
-    }
-
-    fileprivate func accessibilityFrame(for collection: StorageUsageCollection) -> NSRect {
-        let labels = segmentControl.subviews.compactMap { $0 as? TextView }
-        guard let index = collections.firstIndex(of: collection), labels.indices.contains(index) else {
-            return .zero
-        }
-        let rect = segmentControl.convert(labels[index].frame.insetBy(dx: -12, dy: 0), to: self)
-        return NSAccessibility.screenRect(fromView: self, rect: NSMakeRect(rect.minX, 8, rect.width, GlassSegmentView.height))
-    }
-
-    fileprivate func isSelected(_ collection: StorageUsageCollection) -> Bool {
-        return selected == collection
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-}
-
-private final class StorageTabAccessibilityElement: NSAccessibilityElement {
-    weak var owner: SegmentContainerView?
-    var collection: StorageUsageCollection = .peers
-
-    override func isAccessibilityElement() -> Bool {
-        return true
-    }
-
-    override func accessibilityFrame() -> NSRect {
-        return owner?.accessibilityFrame(for: collection) ?? .zero
-    }
-
-    override func isAccessibilitySelected() -> Bool {
-        return owner?.isSelected(collection) ?? false
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard let owner else {
-            return false
-        }
-        owner.select(collection)
-        return true
-    }
-}
 
 private enum AnimationDirection {
    case leftToRight
@@ -169,6 +23,20 @@ final class StorageUsageMediaContainerView : View {
    
    
    fileprivate let view: StorageUsageBlockControllerView
+   weak var accessibilityHost: AnyObject?
+
+   override func isAccessibilityElement() -> Bool {
+       return TGUIKitAccessibility.isEnabled && accessibilityHost != nil
+   }
+
+   override func accessibilityRole() -> NSAccessibility.Role? {
+       return accessibilityHost != nil ? .group : super.accessibilityRole()
+   }
+
+   override func accessibilityParent() -> Any? {
+       return accessibilityHost ?? super.accessibilityParent()
+   }
+
    required init(frame frameRect: NSRect) {
        view = StorageUsageBlockControllerView(frame: NSMakeRect(0, sectionOffset, min(600, frameRect.width - sectionOffset * 2), frameRect.height - sectionOffset))
        super.init(frame: frameRect)
@@ -187,7 +55,7 @@ final class StorageUsageMediaContainerView : View {
        view.scrollWheel(with: event)
    }
    
-   required init?(coder: NSCoder) {
+   required convenience init?(coder: NSCoder) {
        fatalError("init(coder:) has not been implemented")
    }
    
@@ -203,15 +71,8 @@ final class StorageUsageMediaContainerView : View {
        return self.view.mainView
    }
    
-   var mainTable: TableView? {
-       if let tableView = self.view.mainView as? TableView {
-           return tableView
-       } else if let view = self.view.mainView as? InputDataView {
-           return view.tableView
-       } else if let view = self.view.mainView as? StorageUsageGifsView {
-           return view.tableView
-       }
-       return nil
+   var mainTable: PageScrollable? {
+       return self.view.mainView.flatMap { LoomScreenController.page($0) }
    }
    
    func updateInteraction(_ chatInteraction:StorageUsageChatInteraction) {
@@ -227,44 +88,60 @@ final class StorageUsageMediaContainerView : View {
        self.view.changeState(selectState: selectState, animated: animated)
    }
    
-   fileprivate var segmentPanelView: SegmentContainerView {
-       return self.view.segmentPanelView
+   fileprivate func set(tabs: NSView) {
+       self.view.set(tabs: tabs)
    }
-   
-   func updateCorners(_ corners: GeneralViewItemCorners, animated: Bool) {
-       view.updateCorners(corners, animated: animated)
-   }
+}
+
+private final class StorageUsageTopRoundedView: View {
+    private let maskLayer = CAShapeLayer()
+
+    required init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        layer?.mask = maskLayer
+        maskLayer.disableActions()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func updateMask() {
+        let radius: CGFloat = 20
+        let maxx = bounds.width, midx = bounds.width / 2
+        let maxy = bounds.height, midy = bounds.height / 2
+        let path = CGMutablePath()
+        path.move(to: NSMakePoint(0, midy))
+        path.addArc(tangent1End: NSMakePoint(0, 0), tangent2End: NSMakePoint(midx, 0), radius: radius)
+        path.addArc(tangent1End: NSMakePoint(maxx, 0), tangent2End: NSMakePoint(maxx, midy), radius: radius)
+        path.addArc(tangent1End: NSMakePoint(maxx, maxy), tangent2End: NSMakePoint(midx, maxy), radius: 0)
+        path.addArc(tangent1End: NSMakePoint(0, maxy), tangent2End: NSMakePoint(0, midy), radius: 0)
+        maskLayer.removeAllAnimations()
+        maskLayer.path = path
+    }
 }
 
 class StorageUsageBlockControllerView : View {
    
-   private let contentContainerView = GeneralRowContainerView(frame: .zero)
-   fileprivate let segmentPanelView: SegmentContainerView
+   static let tabsHeight: CGFloat = 56
+   private let contentContainerView = StorageUsageTopRoundedView(frame: .zero)
+   private var tabsView: NSView?
    
    private(set) weak var mainView:NSView?
    
    override func scrollWheel(with event: NSEvent) {
-       mainTable?.scrollWheel(with: event)
+       mainTable?.pageScrollWheel(with: event)
    }
    
-   var mainTable: TableView? {
-       if let tableView = self.mainView as? TableView {
-           return tableView
-       } else if let view = self.mainView as? InputDataView {
-           return view.tableView
-       }
-       return nil
+   var mainTable: PageScrollable? {
+       return self.mainView.flatMap { LoomScreenController.page($0) }
    }
-   
-   fileprivate var corners:GeneralViewItemCorners = [.topLeft, .topRight]
    
    fileprivate var isSelectionState:Bool = false
    private var chatInteraction:StorageUsageChatInteraction?
    required init(frame frameRect:NSRect) {
-       segmentPanelView = SegmentContainerView(frame: NSMakeRect(0, 0, frameRect.width, SegmentContainerView.height))
        super.init(frame: frameRect)
        addSubview(contentContainerView)
-       addSubview(segmentPanelView)
        updateLocalizationAndTheme(theme: theme)
        layout()
    }
@@ -274,16 +151,17 @@ class StorageUsageBlockControllerView : View {
        layer?.isOpaque = false
        contentContainerView.backgroundColor = .clear
        contentContainerView.layer?.isOpaque = false
-       segmentPanelView.updateLocalizationAndTheme(theme: theme)
+   }
+   
+   fileprivate func set(tabs: NSView) {
+       tabsView?.removeFromSuperview()
+       tabsView = tabs
+       addSubview(tabs)
+       needsLayout = true
    }
    
    func updateInteraction(_ chatInteraction:StorageUsageChatInteraction) {
        self.chatInteraction = chatInteraction
-   }
-   
-   func updateCorners(_ corners: GeneralViewItemCorners, animated: Bool) {
-       self.corners = corners
-       self.contentContainerView.setCorners(corners, animated: animated)
    }
    
    fileprivate func updateMainView(with view:NSView, animated:AnimationDirection?) {
@@ -332,15 +210,15 @@ class StorageUsageBlockControllerView : View {
        
        super.layout()
        let inset:CGFloat = isSelectionState ? 40 : 0
-       segmentPanelView.frame = NSMakeRect(0, 0, frame.width, SegmentContainerView.height)
-       contentContainerView.frame = NSMakeRect(0, segmentPanelView.frame.maxY, frame.width, max(0, frame.height - inset - segmentPanelView.frame.maxY))
-       contentContainerView.setCorners(self.corners)
+       tabsView?.frame = NSMakeRect(0, 0, frame.width, StorageUsageBlockControllerView.tabsHeight)
+       contentContainerView.frame = NSMakeRect(0, StorageUsageBlockControllerView.tabsHeight, frame.width, max(0, frame.height - inset - StorageUsageBlockControllerView.tabsHeight))
+       contentContainerView.updateMask()
        mainView?.frame = contentContainerView.bounds
        
 
    }
    
-   required init?(coder: NSCoder) {
+   required convenience init?(coder: NSCoder) {
        fatalError("init(coder:) has not been implemented")
    }
    
@@ -357,15 +235,15 @@ enum StorageUsageCollection : Int32 {
     var title: String {
         switch self {
         case .peers:
-            return strings().storageUsageSegmentChats
+            return L.storageUsage.segmentChats
         case .media:
-            return strings().storageUsageSegmentMedia
+            return L.storageUsage.segmentMedia
         case .files:
-            return strings().storageUsageSegmentFiles
+            return L.storageUsage.segmentFiles
         case .music:
-            return strings().storageUsageSegmentMusic
+            return L.storageUsage.segmentMusic
         case .voice:
-            return strings().storageUsageSegmentVoice
+            return L.storageUsage.segmentVoice
         }
     }
 }
@@ -374,16 +252,18 @@ enum StorageUsageCollection : Int32 {
 
 class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGenericViewController<StorageUsageMediaContainerView, Context>, StorageUsageBlockControlling {
     var mediaView: View { genericView }
-    var mainTable: TableView? { genericView.mainTable }
+    var mainTable: PageScrollable? { genericView.mainTable }
    
     
     private let members: ViewController
-    private let media: ViewController
-    private let files: ViewController
-    private let music: ViewController
-    private let voice: ViewController
+    private let media: LoomScreenController?
+    private let files: LoomScreenController?
+    private let music: LoomScreenController?
+    private let voice: LoomScreenController?
 
     private var currentController: ViewController?
+    private var tabs: StorageUsageTabsView?
+    private var segments: [StorageUsageCollection] = []
 
     private var mode: StorageUsageCollection?
    
@@ -391,10 +271,10 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
     private let disposable = MetaDisposable()
 
     
-    var currentMainTableView:((TableView?, Bool, Bool)->Void)? = nil {
+    var currentMainPage:((PageScrollable?, Bool, Bool)->Void)? = nil {
         didSet {
             if isLoaded() {
-                currentMainTableView?(genericView.mainTable, false, false)
+                currentMainPage?(genericView.mainTable, false, false)
             }
         }
     }
@@ -402,15 +282,29 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
     private let stateSignal:Signal<StorageUsageUIState, NoError>
     private let updateState:((StorageUsageUIState)->StorageUsageUIState)->StorageUsageUIState
    
-    init(context: Context, storageArguments: StorageUsageArguments<Context>, state: Signal<StorageUsageUIState, NoError>, updateState:@escaping((StorageUsageUIState)->StorageUsageUIState)->StorageUsageUIState) {
+    init(context: Context, state: Signal<StorageUsageUIState, NoError>, updateState: @escaping StorageUsageUpdateState, refreshStorageStats: @escaping () -> Void) {
         self.updateState = updateState
         self.stateSignal = state
         
-        self.members = StorageUsage_Block_Chats(context: context, storageArguments: storageArguments, state: state, updateState: updateState)
-        self.files = StorageUsage_Block_MediaList(context: context, storageArguments: storageArguments, tag: .files, state: state, updateState: updateState)
-        self.media = StorageUsage_Block_MediaList(context: context, storageArguments: storageArguments, tag: .media, state: state, updateState: updateState)
-        self.music = StorageUsage_Block_MediaList(context: context, storageArguments: storageArguments, tag: .music, state: state, updateState: updateState)
-        self.voice = StorageUsage_Block_MediaList(context: context, storageArguments: storageArguments, tag: .voice, state: state, updateState: updateState)
+        let members = LoomScreens.controller(
+            "storage.chats",
+            context: context,
+            native: [
+                "state": state,
+                "updateState": updateState,
+                "refreshStorageStats": refreshStorageStats,
+            ]
+        ) as? LoomScreenController
+        members?.isEmbeddedPage = true
+        self.members = members ?? ViewController()
+        self.files = StorageUsage_Block_MediaList(context: context, tag: .files, state: state, updateState: updateState, refreshStorageStats: refreshStorageStats)
+        self.files?.isEmbeddedPage = true
+        self.media = StorageUsage_Block_MediaList(context: context, tag: .media, state: state, updateState: updateState, refreshStorageStats: refreshStorageStats)
+        self.media?.isEmbeddedPage = true
+        self.music = StorageUsage_Block_MediaList(context: context, tag: .music, state: state, updateState: updateState, refreshStorageStats: refreshStorageStats)
+        self.music?.isEmbeddedPage = true
+        self.voice = StorageUsage_Block_MediaList(context: context, tag: .voice, state: state, updateState: updateState, refreshStorageStats: refreshStorageStats)
+        self.voice?.isEmbeddedPage = true
         super.init(context)
         
         self.navigationController = context.bindings.rootNavigation()
@@ -424,7 +318,7 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
        super.viewDidAppear(animated)
        
        if let mode = self.mode {
-           self.controller(for: mode).viewDidAppear(animated)
+           self.controller(for: mode)?.viewDidAppear(animated)
        }
    }
     
@@ -434,7 +328,7 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
        
        if let mode = mode {
            let controller = self.controller(for: mode)
-           controller.viewDidDisappear(animated)
+           controller?.viewDidDisappear(animated)
        }
        
    }
@@ -444,7 +338,7 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
        
        if let mode = mode {
            let controller = self.controller(for: mode)
-           controller.viewWillAppear(animated)
+           controller?.viewWillAppear(animated)
        }
    }
    
@@ -454,24 +348,17 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
        
        if let mode = mode {
            let controller = self.controller(for: mode)
-           controller.viewWillDisappear(animated)
+           controller?.viewWillDisappear(animated)
        }
    }
    
-   
-   func isEqual(to other: Notifable) -> Bool {
-       if let other = other as? StorageUsagePeerMediaController {
-           return self == other
-       }
-       return false
-   }
    
    override func viewDidLoad() {
        super.viewDidLoad()
        
        
        
-       _ = self.context
+       let context = self.context
        
        
        let data: Signal<StorageUsageUIState, NoError> = stateSignal |> deliverOnMainQueue |> mapToSignal { [weak self] state in
@@ -486,7 +373,7 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
            list[.voice] = self.voice
 
            if let collection = state.effectiveCollection {
-               let controller = list[collection]!
+               guard let controller = list[collection] else { return .complete() }
                if !controller.isLoaded() {
                    controller.loadViewIfNeeded(self.genericView.view.bounds)
                }
@@ -513,16 +400,18 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
        
        self.ready.set(ready)
        
-       genericView.segmentPanelView.didSelect = { [weak self] newMode in
-           
+       if let tabs = StorageUsageTabsView(context: context, select: { [weak self] newMode in
            if newMode == self?.mode, let mainTable = self?.genericView.mainTable {
-               self?.currentMainTableView?(mainTable, true, true)
+               self?.currentMainPage?(mainTable, true, true)
            }
            _ = self?.updateState { current in
                var current = current
                current.collection = newMode
                return current
            }
+       }) {
+           self.tabs = tabs
+           genericView.set(tabs: tabs)
        }
        
        var first = true
@@ -531,7 +420,8 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
            guard let `self` = self else {
                return
            }
-           self.genericView.segmentPanelView.update(collections: state.segments, selected: state.effectiveCollection, animated: !first)
+           self.segments = state.segments
+           self.tabs?.update(items: state.segments, selected: state.effectiveCollection)
            
            if let collection = state.effectiveCollection {
                self.toggle(with: collection, animated: !first)
@@ -552,12 +442,11 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
    
    
    private func applyReadyController(mode: StorageUsageCollection, animated: Bool) {
-       genericView.mainTable?.updatedItems = nil
        let oldMode = self.mode
        
        let previous = self.currentController
        
-       let controller = self.controller(for: mode)
+       guard let controller = self.controller(for: mode) else { return }
        
        self.currentController = controller
        controller.viewWillAppear(animated)
@@ -578,19 +467,11 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
        controller.viewDidAppear(animated)
        previous?.viewDidDisappear(animated)
        
-       var firstUpdate: Bool = true
-       genericView.mainTable?.updatedItems = { [weak self] items in
-           let filter = items.filter {
-               !($0 is StorageUsageEmptyRowItem) && !($0.className == "Telegram.GeneralRowItem") && !($0 is SearchEmptyRowItem)
-           }
-           self?.genericView.updateCorners(filter.isEmpty ? .all : [.topLeft, .topRight], animated: !firstUpdate)
-           firstUpdate = false
-       }
-       self.currentMainTableView?(genericView.mainTable, animated, previous != controller && genericView.segmentPanelView.contains(oldMode))
+       self.currentMainPage?(genericView.mainTable, animated, previous != controller && oldMode.map { segments.contains($0) } ?? false)
        
    }
    
-   private func controller(for mode: StorageUsageCollection) -> ViewController {
+   private func controller(for mode: StorageUsageCollection) -> ViewController? {
        switch mode {
        case .media:
            return self.media
@@ -608,7 +489,7 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
    private func toggle(with mode:StorageUsageCollection, animated:Bool = false) {
        let isUpdated = self.mode != mode
        if isUpdated {
-           let controller: ViewController = self.controller(for: mode)
+           guard let controller = self.controller(for: mode) else { return }
 
            let ready = controller.ready.get() |> take(1)
            
@@ -616,7 +497,7 @@ class StorageUsageBlockController<Context: AccountContextProtocol>: TelegramGene
                self?.applyReadyController(mode: mode, animated: animated)
            }))
        } else {
-           self.currentMainTableView?(genericView.mainTable, animated, true)
+           self.currentMainPage?(genericView.mainTable, animated, true)
        }
        self.mode = mode
    }

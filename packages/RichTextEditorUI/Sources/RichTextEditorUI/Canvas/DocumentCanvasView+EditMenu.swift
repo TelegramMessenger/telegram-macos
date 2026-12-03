@@ -58,7 +58,7 @@ final class ClosureMenuItem: NSMenuItem {
         super.init(title: title, action: #selector(fire), keyEquivalent: "")
         target = self
     }
-    required init(coder: NSCoder) { fatalError() }
+    required convenience init(coder: NSCoder) { fatalError() }
     @objc private func fire() { handler() }
 }
 

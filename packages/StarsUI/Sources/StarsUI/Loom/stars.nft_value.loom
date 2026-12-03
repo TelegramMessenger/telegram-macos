@@ -1,0 +1,120 @@
+meta presentation = "modal"
+meta header = false
+meta analytics = "gifts.value"
+meta ready = "data"
+
+import starGiftNftValue
+import format
+import navigate
+import ui
+
+state data = ["ready": false] from starGiftNftValue.state()
+
+func heading() = data.valueIsAverage
+    ? l10n("StarGift.Value.Description.Average", data.title)
+    : l10n("StarGift.Value.Description.LastSale", "\(data.title) #\(data.number)", l10n(data.isLastSaleOnFragment ? "StarGift.Value.Source.Fragment" : "StarGift.Value.Source.Telegram"))
+
+func money(amount) = format.currency(amount, data.currency)
+
+func priceIncrease() = data.initialSalePrice > 0 && data.lastSalePrice > data.initialSalePrice
+    ? "+" + format.percent(1.0 * (data.lastSalePrice - data.initialSalePrice) / data.initialSalePrice)
+    : ""
+
+func prices() = [
+    ["id": "initial_sale", "label": l10n("StarGift.Value.InitialSale"), "value": data.initialSaleDate],
+    ["id": "initial_price", "label": l10n("StarGift.Value.InitialPrice"), "value": "\(data.initialSaleStars) (~\(money(data.initialSalePrice)))", "stars": true]
+] + (data.lastSaleDate != nil ? [
+    ["id": "last_sale", "label": l10n("Star.Transaction.LastSale"), "value": data.lastSaleDate]
+] : []) + (data.lastSalePrice != nil && !data.valueIsAverage ? [
+    ["id": "last_price", "label": l10n("StarGift.Value.LastPrice"), "value": money(data.lastSalePrice), "badge": priceIncrease()]
+] : data.averagePrice != nil ? [
+    ["id": "average_price", "label": l10n("StarGift.Value.AveragePrice"), "value": money(data.averagePrice), "badge": "?",
+     "help": l10n("StarGift.Value.AverageHelp", money(data.averagePrice), data.title)]
+] : []) + (data.floorPrice != nil ? [
+    ["id": "minimum_price", "label": l10n("StarGift.Value.MinimumPrice"), "value": money(data.floorPrice), "badge": "?",
+     "help": l10n("StarGift.Value.FloorHelp", money(data.floorPrice), data.title)]
+] : [])
+
+component ValuationHeader() {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 10, alignment: .center) {
+            Media(data.valueIsAverage || data.modelSticker == nil ? data.baseSticker : data.modelSticker)
+                .frame(width: 100, height: 100).accessibility(data.title).id("gift_sticker")
+            //TODOLOOM(E-103) Use the rounded system bold font for the valuation pill.
+            Text(money(data.value)).font(size: 20, weight: "bold").color(.accentText).lineLimit(1)
+                .padding(h: 10, v: 7.5).background(.accent).cornerRadius(999, curve: "continuous").id("valuation")
+        }.pixelCenter("round").padding(top: 20).fillWidth()
+        //TODOLOOM(K-004) Match the legacy glass button's pressed appearance.
+        ModalChromeButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { ui.done() }.id("close").margin(leading: 10, top: 10)
+    }.frame(height: 175).fillWidth()
+}
+
+component SaleRow(entry, labelWidth, separator) {
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            Rect().fill(.separator, opacity: 0.3).frame(width: labelWidth - 1).fillHeight()
+            Rect().fill(.separator).frame(width: 1).fillHeight()
+            Spacer()
+        }.fillWidth().fillHeight()
+        HStack(spacing: 0) {
+            Text(entry.label).font(.body).lineLimit(1).padding(leading: 10, trailing: 10).frame(width: labelWidth)
+            HStack(spacing: 0) {
+                if entry.stars {
+                    Image("icon.starCurrency").contentMode("center").frame(width: 20, height: 20)
+                        .accessibility(l10n("VoiceOver.Common.Stars")).margin(trailing: 5)
+                }
+                Text(entry.value).font(.body).padding(v: 12).id(entry.id + "_value")
+                if entry.badge != nil && entry.badge != "" {
+                    Text(entry.badge).font(size: 11).color(.accent).lineLimit(1)
+                        .padding(h: 5, v: 2).background(.accent, opacity: 0.2).cornerRadius(999, curve: "continuous")
+                        .accessibility(entry.help ?? "\(entry.label), \(entry.badge)").id(entry.id + "_badge")
+                        .margin(leading: 6)
+                }
+                Spacer()
+            }.pixelCenter("round").padding(leading: 10, trailing: 20)
+        }.pixelCenter("round").frame(minHeight: 40).fillWidth()
+        if separator {
+            VStack(spacing: 0) { Spacer(); Divider().frame(height: 1) }.fillWidth().fillHeight()
+        }
+    }.id(entry.id)
+}
+
+component Listing(label, target, id) {
+    Text(spans: starGiftNftValue.listingSpans(label, target, data.baseSticker))
+        .font(.row).color(.accent).textAlign(.center).onLink { emit("listing", url) }.id(id)
+        .padding(leading: 27, top: 6, bottom: 5, trailing: 27).fillWidth()
+}
+
+Screen {
+    if data.ready {
+        let rows = prices()
+        let labelWidth = starGiftNftValue.labelWidth(map(rows, row => row.label)) + 20
+        ValuationHeader()
+        Text(heading()).font(.body).color(.text).textAlign(.center).markdown("semibold")
+            .padding(leading: 27, top: 6, bottom: 5, trailing: 27).fillWidth().id("description")
+        SectionGap().frame(height: 10)
+        VStack(spacing: 0) {
+            for row, i in rows key row.id {
+                SaleRow(entry: row, labelWidth: labelWidth, separator: i < count(rows) - 1)
+            }
+        }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth().margin(h: 20)
+        SectionGap()
+        if data.listedCount != nil {
+            Listing(label: l10n("StarGift.Value.Listing.Telegram", data.listedCount, "🤡"), target: "telegram", id: "telegram_listing")
+        }
+        if data.fragmentListedCount != nil && data.fragmentListedUrl != nil {
+            if data.listedCount != nil { SectionGap().frame(height: 10) }
+            Listing(label: l10n("StarGift.Value.Listing.Fragment", data.fragmentListedCount, "🤡"), target: data.fragmentListedUrl, id: "fragment_listing")
+        }
+    }
+}
+
+on listing(url) {
+    if url == "telegram" {
+        ui.closeModals(true)
+        starGiftNftValue.openMarketplace()
+    } else {
+        navigate.link(url)
+    }
+}

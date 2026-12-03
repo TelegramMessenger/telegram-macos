@@ -3,14 +3,6 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 
-public enum MediaAutoDownloadPeerType {
-    case contact
-    case otherPrivate
-    case group
-    case channel
-}
-
-
 public protocol DownloadedMediaStoreManager: AnyObject {
     func store(_ media: AnyMediaReference, timestamp: Int32)
 }

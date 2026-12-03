@@ -45,7 +45,7 @@ private final class QrStudioCodeShapesLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -232,7 +232,7 @@ final class QrStudioPlaneLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -431,7 +431,23 @@ private final class QrStudioCodeSweep {
     }
 }
 
-final class QrStudioCodeView: View {
+private final class QrStudioCodeFill {
+    let colors: [QrStudioColor]
+    let layer = SimpleGradientLayer()
+
+    init(colors: [QrStudioColor]) {
+        self.colors = colors
+        self.layer.colors = qrStudioCardGradient(colors)
+        self.layer.startPoint = CGPoint(x: 0.0, y: 0.0)
+        self.layer.endPoint = CGPoint(x: 1.0, y: 1.0)
+    }
+}
+
+final class QrStudioCodeView {
+    static let size = CGSize(width: QrStudioCardMetrics.codeSide, height: QrStudioCardMetrics.codeSide)
+
+    let layer = qrStudioMakeRootLayer(masksToBounds: false)
+
     private let codeLayer = QrStudioCodeShapesLayer()
     private let logoBackgroundLayer = SimpleLayer()
     private let planeLayer = QrStudioPlaneLayer()
@@ -443,6 +459,12 @@ final class QrStudioCodeView: View {
 
     private var matrix: QrCodeMatrix?
     private var pathsSize: CGSize?
+    private var sourceMatrix: QrCodeMatrix?
+    private var sourceLink: String?
+    private var appliedLink: String?
+    private var hasApplied = false
+    private var fills: [QrStudioCodeFill] = []
+    private var isRemovingFill = false
     private(set) var paths: QrStudioCodePaths?
     private var ink: QrStudioColor?
 
@@ -452,13 +474,7 @@ final class QrStudioCodeView: View {
     private var sweep: QrStudioCodeSweep?
     private var sweepLink: SharedDisplayLinkDriver.Link?
 
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-
-        self.isEventLess = true
-        self.layer?.masksToBounds = false
-        self.layer?.isOpaque = false
-
+    init() {
         self.fillShapes.update(paths: nil, color: NSColor.black.cgColor, size: CGSize())
         self.fillLogo.backgroundColor = NSColor.black.cgColor
         self.fillMask.addSublayer(self.fillShapes)
@@ -466,14 +482,10 @@ final class QrStudioCodeView: View {
         self.fillHost.mask = self.fillMask
         self.fillHost.isHidden = true
 
-        self.layer?.addSublayer(self.codeLayer)
-        self.layer?.addSublayer(self.logoBackgroundLayer)
-        self.layer?.addSublayer(self.fillHost)
-        self.layer?.addSublayer(self.planeLayer)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        self.layer.addSublayer(self.codeLayer)
+        self.layer.addSublayer(self.logoBackgroundLayer)
+        self.layer.addSublayer(self.fillHost)
+        self.layer.addSublayer(self.planeLayer)
     }
 
     deinit {
@@ -518,12 +530,12 @@ final class QrStudioCodeView: View {
         self.sweep = sweep
         self.codeLayer.mask = sweep.newMask
         self.fillShapes.mask = sweep.fillNewMask
-        self.layer?.insertSublayer(sweep.hotLayer, above: self.codeLayer)
-        self.layer?.insertSublayer(sweep.oldLayer, above: sweep.hotLayer)
-        self.layer?.insertSublayer(sweep.emberContainer, above: sweep.oldLayer)
-        self.layer?.insertSublayer(sweep.glowLayer, above: sweep.emberContainer)
-        self.layer?.insertSublayer(sweep.coreLayer, above: sweep.glowLayer)
-        self.layer?.addSublayer(sweep.ashLayer)
+        self.layer.insertSublayer(sweep.hotLayer, above: self.codeLayer)
+        self.layer.insertSublayer(sweep.oldLayer, above: sweep.hotLayer)
+        self.layer.insertSublayer(sweep.emberContainer, above: sweep.oldLayer)
+        self.layer.insertSublayer(sweep.glowLayer, above: sweep.emberContainer)
+        self.layer.insertSublayer(sweep.coreLayer, above: sweep.glowLayer)
+        self.layer.addSublayer(sweep.ashLayer)
         sweep.update(time: sweep.startedAt)
 
         self.animateLogoDip()
@@ -574,8 +586,106 @@ final class QrStudioCodeView: View {
         self.planeLayer.add(group, forKey: "dip")
     }
 
+    func apply(link: String, ink: QrStudioColor, fillColors: [QrStudioColor]?, cardSize: CGSize, transition: ContainedViewLayoutTransition) {
+        if self.sourceLink != link {
+            self.sourceLink = link
+            if !link.isEmpty, let matrix = qrCodeMatrix(string: link, ecl: "Q") {
+                self.sourceMatrix = matrix
+            }
+        }
+        let animated = self.hasApplied && transition.isAnimated
+        let linkChanged = self.appliedLink.map { $0 != link } ?? false
+        self.hasApplied = true
+        self.appliedLink = link
+        self.updateFill(colors: fillColors, cardSize: cardSize, animated: animated)
+        let codeTransition: ContainedViewLayoutTransition = animated || linkChanged ? .animated(duration: 0.5, curve: .easeInOut) : .immediate
+        self.update(matrix: self.sourceMatrix, ink: ink, transition: codeTransition, animatesInk: animated)
+    }
+
+    func exportPlanePixelSide(scale: CGFloat) -> Int? {
+        guard self.paths != nil else {
+            return nil
+        }
+        let side = Int(ceil(self.planeFrame.width * scale))
+        return side > 0 ? side : nil
+    }
+
+    private func layoutFills(cardSize: CGSize) {
+        let origin = QrStudioCardMetrics.codeOrigin
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for fill in self.fills {
+            fill.layer.frame = CGRect(origin: CGPoint(x: -origin.x, y: -origin.y), size: cardSize)
+        }
+        CATransaction.commit()
+        self.fillHost.isHidden = self.fills.isEmpty
+    }
+
+    private func updateFill(colors: [QrStudioColor]?, cardSize: CGSize, animated: Bool) {
+        let fadeTransition: ContainedViewLayoutTransition = .animated(duration: 0.5, curve: .easeInOut)
+        if let colors, !colors.isEmpty {
+            let wasRemoving = self.isRemovingFill
+            self.isRemovingFill = false
+            if self.fills.last?.colors != colors {
+                let fill = QrStudioCodeFill(colors: colors)
+                self.fillHost.addSublayer(fill.layer)
+                self.fills.append(fill)
+                self.layoutFills(cardSize: cardSize)
+                if animated {
+                    fill.layer.opacity = 0.0
+                    fadeTransition.updateAlpha(layer: fill.layer, alpha: 1.0, completion: { [weak self, weak fill] _ in
+                        guard let self, let fill, let index = self.fills.firstIndex(where: { $0 === fill }) else {
+                            return
+                        }
+                        for previous in self.fills[..<index] {
+                            previous.layer.removeFromSuperlayer()
+                        }
+                        self.fills.removeFirst(index)
+                    })
+                } else {
+                    for previous in self.fills.dropLast() {
+                        previous.layer.removeFromSuperlayer()
+                    }
+                    self.fills = [fill]
+                }
+            } else if wasRemoving, let fill = self.fills.last {
+                let restoreTransition: ContainedViewLayoutTransition = animated ? fadeTransition : .immediate
+                restoreTransition.updateAlpha(layer: fill.layer, alpha: 1.0)
+            }
+        } else if !self.fills.isEmpty, !self.isRemovingFill {
+            if animated {
+                self.isRemovingFill = true
+                let lastIndex = self.fills.count - 1
+                for (index, fill) in self.fills.enumerated() {
+                    if index == lastIndex {
+                        fadeTransition.updateAlpha(layer: fill.layer, alpha: 0.0, completion: { [weak self] _ in
+                            guard let self, self.isRemovingFill else {
+                                return
+                            }
+                            self.removeFills()
+                        })
+                    } else {
+                        fadeTransition.updateAlpha(layer: fill.layer, alpha: 0.0)
+                    }
+                }
+            } else {
+                self.removeFills()
+            }
+        }
+        self.layoutFills(cardSize: cardSize)
+    }
+
+    private func removeFills() {
+        for fill in self.fills {
+            fill.layer.removeFromSuperlayer()
+        }
+        self.fills = []
+        self.isRemovingFill = false
+        self.fillHost.isHidden = true
+    }
+
     func update(matrix: QrCodeMatrix?, ink: QrStudioColor, transition: ContainedViewLayoutTransition, animatesInk: Bool = true) {
-        let size = self.bounds.size
+        let size = QrStudioCodeView.size
         let side = min(size.width, size.height)
 
         let previousMatrix = self.matrix

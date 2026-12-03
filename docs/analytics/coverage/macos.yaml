@@ -66,14 +66,12 @@ items:
   "class:ChatUI/SingleTimeMediaViewer": chat.view_once
   "class:ChatUI/Wrap": chat.birthday_suggestion
   "class:ComposeUI/ChannelIntroViewController": create.channel.intro
-  "class:ComposeUI/ComposePlaceholderChannelVisibilityController": {ignore: placeholder}
   "class:ComposeUI/CreateGroupViewController": create.group
   "class:DataUsageUI/DataAndStorageViewController": settings.data_storage
   "class:DataUsageUI/DownloadSettingsViewController": settings.data_storage.auto_download
   "class:DataUsageUI/StorageUsageBlockController": {ignore: embedded, note: "lists inside settings.storage_usage"}
   "class:DataUsageUI/StorageUsageController": [settings.storage_usage, settings.storage_usage.chat]
   "class:DateSelectorUI/DateSelectorModalController": [app.date_picker, chat.schedule_message]
-  "class:EntertainmentUI/EmojiToleranceController": {ignore: dead_code}
   "class:EntertainmentUI/EmojiesController": {screens: [chat.input.emoji, premium.emoji_status, app.emoji_picker], note: "chat.input.emoji inside the input panel (EntertainmentViewController, including story replies) and as the input emoji button popover while editing a message or in a business chat-link chat; premium.emoji_status as the .channelStatus popover; app.emoji_picker as any standalone picker popover (.backgroundIcon, AI style icon, emoji insert in the rich editor, text fields and gift messages); every other mode is embedded in its host screen"}
   "class:EntertainmentUI/EntertainmentViewController": {ignore: container, note: "hosts chat.input.emoji, .stickers, .gifs"}
   "class:EntertainmentUI/EntertainmentSidebarController": {ignore: container, note: "Attaches the existing entertainment controller and forwards its lifecycle; the child owns the picker screens."}
@@ -112,7 +110,6 @@ items:
   "class:PeerInfoUI/PeerInfoController": {screens: [peer_info, peer_info.manage, peer_info.topic], note: "peer_info.topic when opened with threadInfo (a forum topic); peer_info.manage in edit mode; peer_info otherwise"}
   "class:PeerInfoUI/PeerMediaController": {ignore: container, note: "hosts peer_info and the peer_info.media.* lists"}
   "class:PeerInfoUI/SecretChatKeyViewController": peer_info.encryption_key
-  "class:PeerMediaUI/PeerMediaGifsController": {ignore: dead_code, note: "GIFs use PeerMediaPhotosController"}
   "class:PeerMediaUI/PeerMediaListController": [peer_info.media.files, peer_info.media.links, peer_info.media.music, peer_info.media.voice]
   "class:PeerMediaUI/PeerMediaPhotosController": [peer_info.media.photos, peer_info.media.gifs]
   "class:PeerModerationUI/ChannelBlacklistViewController": [peer_info.removed_users, community.removed_users]
@@ -123,13 +120,11 @@ items:
   "class:PremiumUI/PremiumLimitController": premium.limit
   "class:PremiumUI/PremiumLockModalController": {ignore: transient, note: "lock overlay during a purchase"}
   "class:PreviewSenderUI/PreviewSenderController": chat.media_composer
-  "class:PreviewSenderUI/PreviewSenderPlaceholderEmojiesController": {ignore: placeholder}
   "class:PrivateCallScreen/PeerCallScreen": [call.active, call.conference_incoming]
   "class:QrStudioUI/QrStudioController": app.qr_studio
   "class:QuickSwitcher/AltTabSwitcherController": macos.chat_switcher
   "class:QuickSwitcher/QuickSwitcherModalController": [macos.quick_switcher, macos.account_switcher]
   "class:SelectColorUI/SelectColorParentController": {ignore: container, note: "hosts the settings.account.color profile and name tabs"}
-  "class:SelectPeersUI/ComposeViewController": {ignore: base}
   "class:SelectPeersUI/EmptyComposeController": {ignore: base}
   "class:SelectPeersUI/SelectPeersController": create.group.members
   "class:SelectPeersUI/SelectPeersMainController": {ignore: base}
@@ -160,17 +155,14 @@ items:
   "class:StoriesUI/StoryModalController": [stories.viewer, stories.live]
   "class:StoriesUI/StoryStealthModeController": stories.stealth_mode
   "class:TGUIKit/AppWindow": {ignore: base}
-  "class:TGUIKit/CatalinaStyledSegmentController": {ignore: embedded, note: "segmented control"}
   "class:TGUIKit/GenericViewController": {ignore: base}
   "class:TGUIKit/MajorNavigationController": {ignore: container}
   "class:TGUIKit/ModalController": {ignore: container}
   "class:TGUIKit/ModalViewController": {ignore: base}
   "class:TGUIKit/NavigationViewController": {ignore: container}
-  "class:TGUIKit/ProgressModalController": {ignore: transient}
   "class:TGUIKit/RevealTableItemController": {ignore: helper, note: "swipe actions of table rows"}
   "class:TGUIKit/SPopoverViewController": {ignore: transient}
   "class:TGUIKit/SectionViewController": {ignore: container}
-  "class:TGUIKit/SuccessModalController": {ignore: transient}
   "class:TGUIKit/TabBarController": {ignore: container}
   "class:TGUIKit/TextAndLabelModalController": {ignore: transient}
   "class:TGUIKit/TooltipController": {ignore: dead_code, note: "never created; tooltip() uses TooltipView directly"}
@@ -206,7 +198,6 @@ items:
   "class:WidgetUI/WidgetAppIconController": {ignore: embedded, note: "card in app.no_chat_selected"}
   "class:WidgetUI/WidgetAppearanceController": {ignore: embedded, note: "card in app.no_chat_selected"}
   "class:WidgetUI/WidgetController": {ignore: container}
-  "class:WidgetUI/WidgetRecentPeersController": {ignore: embedded, note: "card in app.no_chat_selected"}
   "class:WidgetUI/WidgetStickersController": {ignore: embedded, note: "card in app.no_chat_selected"}
   "inputdata:AboutFeatureUI/AboutFeatureModalController": app.feature_info
   "inputdata:AddTonBalanceUI/AddTonBalanceController": ton.add_funds
@@ -473,7 +464,6 @@ items:
   "window_site:ChatUI/ChatController.viewDidLoad": {ignore: transient, note: "message effect picker on the send button"}
   "window_site:ChatUI/ChatRowItem": {ignore: transient, note: "reaction picker over a message"}
   "window_site:CrashRecoveryUI/CrashRecoveryWindowController.init": app.crash_recovery
-  "window_site:EntertainmentUI/EmojiPanelLabSession.openPanel": {ignore: lab}
   "window_site:EntertainmentUI/GifPanelLabSession.openPanel": {ignore: lab}
   "window_site:EntertainmentUI/ReactionsWindowController.makeView": {screens: [chat.reaction_picker, chat.message_effect_picker], note: "chat.reaction_picker in .reactions and .defaultTags modes; chat.message_effect_picker in .messageEffects mode"}
   "window_site:ForumSettingsUI/ForumNameRowItemView.set": {ignore: transient, note: "topic icon animation overlay"}
@@ -490,7 +480,6 @@ items:
   "window_site:PassportUI/PassportWindowController.init": {ignore: container, note: "hosts passport"}
   "window_site:PreviewSenderUI/PreviewSenderController.viewDidLoad": {ignore: transient, note: "message effect picker"}
   "window_site:PrivateCallScreen/PeerCallScreen.init": {ignore: container, note: "window of call.active"}
-  "window_site:StarsUI/UniqueGiftLabSession.openWindow": {ignore: lab}
   "window_site:StoriesUI/StoryRecorderOverlayWindowController.init#1": {ignore: transient, note: "story reply recording overlay"}
   "window_site:StoriesUI/StoryRecorderOverlayWindowController.init#2": {ignore: transient, note: "story reply recording lock overlay"}
   "window_site:StoriesUI/storyReactionsValues": {ignore: transient, note: "reaction picker in the story viewer"}

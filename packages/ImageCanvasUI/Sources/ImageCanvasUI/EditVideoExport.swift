@@ -20,23 +20,23 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
     public var title: String {
         switch self {
         case .enhance:
-            return strings().editVideoExportEnhance
+            return L.editVideo.exportEnhance
         case .exposure:
-            return strings().editVideoExportBrightness
+            return L.editVideo.exportBrightness
         case .contrast:
-            return strings().editVideoExportContrast
+            return L.editVideo.exportContrast
         case .saturation:
-            return strings().editVideoExportSaturation
+            return L.editVideo.exportSaturation
         case .warmth:
-            return strings().editVideoExportWarmth
+            return L.editVideo.exportWarmth
         case .fade:
-            return strings().editVideoExportFade
+            return L.editVideo.exportFade
         case .highlights:
-            return strings().editVideoExportHighlights
+            return L.editVideo.exportHighlights
         case .shadows:
-            return strings().editVideoExportShadows
+            return L.editVideo.exportShadows
         case .vignette:
-            return strings().editVideoExportVignette
+            return L.editVideo.exportVignette
         }
     }
 
@@ -51,10 +51,6 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
 
     public var maximum: Int {
         return 100
-    }
-
-    public var isBipolar: Bool {
-        return minimum < 0
     }
 }
 
@@ -201,9 +197,10 @@ public struct EditVideoRenderSpec {
     public var orientation: EditVideoOrientation
     public var crop: CGRect?
     public var overlay: CGImage?
+    public var overlayAtTime: ((Double) -> CGImage?)?
     public var quality: EditVideoQuality?
 
-    public init(url: URL, trimStart: Double, trimEnd: Double, isMuted: Bool, tools: [EditVideoTool: Int] = [:], tint: EditVideoTint = EditVideoTint(), orientation: EditVideoOrientation = .up, crop: CGRect? = nil, overlay: CGImage? = nil, quality: EditVideoQuality? = nil) {
+    public init(url: URL, trimStart: Double, trimEnd: Double, isMuted: Bool, tools: [EditVideoTool: Int] = [:], tint: EditVideoTint = EditVideoTint(), orientation: EditVideoOrientation = .up, crop: CGRect? = nil, overlay: CGImage? = nil, quality: EditVideoQuality? = nil, overlayAtTime: ((Double) -> CGImage?)? = nil) {
         self.url = url
         self.trimStart = trimStart
         self.trimEnd = trimEnd
@@ -213,6 +210,7 @@ public struct EditVideoRenderSpec {
         self.orientation = orientation
         self.crop = crop
         self.overlay = overlay
+        self.overlayAtTime = overlayAtTime
         self.quality = quality
     }
 
@@ -221,7 +219,7 @@ public struct EditVideoRenderSpec {
     }
 
     public var needsRender: Bool {
-        return hasAdjustments || orientation != .up || crop != nil || overlay != nil || quality != nil
+        return hasAdjustments || orientation != .up || crop != nil || overlay != nil || overlayAtTime != nil || quality != nil
     }
 }
 
@@ -396,9 +394,9 @@ public enum EditVideoRenderer {
         return CGSize(width: width, height: height)
     }
 
-    public static func render(_ source: CIImage, spec: EditVideoRenderSpec, enhance: [CIFilter], outputSize: CGSize?) -> CIImage {
+    public static func render(_ source: CIImage, spec: EditVideoRenderSpec, enhance: [CIFilter], outputSize: CGSize?, time: Double = 0) -> CIImage {
         var image = adjust(source, tools: spec.tools, tint: spec.tint, enhance: enhance)
-        if let overlay = spec.overlay {
+        if let overlay = spec.overlayAtTime?(time) ?? spec.overlay {
             let extent = image.extent
             let overlayImage = CIImage(cgImage: overlay)
             let scaled = overlayImage.transformed(by: CGAffineTransform(scaleX: extent.width / overlayImage.extent.width, y: extent.height / overlayImage.extent.height).concatenating(CGAffineTransform(translationX: extent.minX, y: extent.minY)))
@@ -428,12 +426,12 @@ public enum EditVideoRenderer {
     public static func videoComposition(for asset: AVAsset, spec: EditVideoRenderSpec, outputSize: CGSize?, enhanceAt seconds: Double = 0) -> AVMutableVideoComposition {
         let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhanceFilters(for: asset, at: seconds) : []
         let composition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-            let output = render(request.sourceImage, spec: spec, enhance: enhance, outputSize: outputSize)
+            let output = render(request.sourceImage, spec: spec, enhance: enhance, outputSize: outputSize, time: request.compositionTime.seconds)
             request.finish(with: output, context: context)
         })
         let display = composition.renderSize
         composition.renderSize = outputSize ?? croppedSize(display: display, spec: spec)
-        if outputSize != nil, spec.hasAdjustments || spec.overlay != nil {
+        if outputSize != nil, spec.hasAdjustments || spec.overlay != nil || spec.overlayAtTime != nil {
             composition.frameDuration = CMTime(value: 1, timescale: 30)
         }
         return composition
@@ -460,11 +458,6 @@ public enum EditVideoExport {
         }
         let size = track.naturalSize.applying(track.preferredTransform)
         return CGSize(width: abs(size.width), height: abs(size.height))
-    }
-
-    public static func estimatedSize(duration: Double, quality: EditVideoQuality, muted: Bool) -> Int64 {
-        let audio = muted ? 0 : quality.audioBitrate * quality.audioChannels
-        return Int64(Double(quality.videoBitrate + audio) * duration / 8.0)
     }
 
     static func preferredAudioTrack(in asset: AVAsset) -> AVAssetTrack? {

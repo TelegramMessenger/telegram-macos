@@ -1,0 +1,39 @@
+title "PeerInfo.Report"
+meta presentation = "modal"
+meta button = "ReportReason.Report"
+meta closeButton = true
+meta headerContentInset = 56
+meta returnKey = "primary"
+meta width = 300
+meta height = 350
+meta analytics = "report.reason"
+
+import report
+import ui
+
+on pick(reason) {
+    report.select(reason)
+    ui.done()
+}
+
+on primary() { emit("pick", "spam") }
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card(trailing: 0) {
+        let reasons = [["spam", "ReportReason.Spam"], ["fake", "ReportReason.Fake"], ["violence", "ReportReason.Violence"], ["porno", "ReportReason.Porno"], ["childAbuse", "ReportReason.ChildAbuse"], ["copyright", "ReportReason.Copyright"], ["personalDetails", "ReportReason.PersonalDetails"], ["illegalDrugs", "ReportReason.Drugs"], ["custom", "ReportReason.Other"]]
+        for r, i in reasons key r[0] {
+            ZStack(alignment: .bottom) {
+                Row(id: r[0], height: 0) {
+                    VStack(spacing: 0, alignment: .leading) {
+                        Spacer().frame(height: 11)
+                        Text(l10n(r[1])).font(.row).color(.text).lineLimit(1)
+                        Spacer().frame(height: 13)
+                    }
+                    Spacer()
+                }.onTap { emit("pick", r[0]) }
+                if i + 1 < count(reasons) { RowSeparator() }
+            }
+        }
+    }
+}

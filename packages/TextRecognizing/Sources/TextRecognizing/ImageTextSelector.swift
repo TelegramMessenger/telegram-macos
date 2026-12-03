@@ -1,6 +1,7 @@
 import Foundation
 import Cocoa
-import TGUIKit
+import LoomUI
+import LoomNative
 import AppKit
 
 
@@ -13,34 +14,50 @@ public extension TextRecognizing {
         class TranslateView : View {
             
             
-            private class DrawingTextLayer: SimpleLayer {
-                let textView = TextView()
+            private final class DrawingTextLayer: SimpleLayer {
+                private let drawingLayer = SimpleLayer()
+
                 override init() {
                     super.init()
-                    textView.lockDrawingLayer = true
-                    self.addSublayer(textView.drawingLayer)
-                    
-                    textView.drawingLayer.transform = CATransform3DMakeRotation(.pi, 1, 0, 0)
+                    addSublayer(drawingLayer)
+                    drawingLayer.transform = CATransform3DMakeRotation(.pi, 1, 0, 0)
                 }
-                
-                required init?(coder: NSCoder) {
+
+                required convenience init?(coder: NSCoder) {
                     fatalError("init(coder:) has not been implemented")
                 }
+
                 func set(translated: TextRecognizing.TranslateResult.Value, rect: NSRect, maxWidth: CGFloat) -> NSRect {
-                    
                     let font = fontSizeThatFits(text: translated.text, in: rect, initialFont: .medium(30), minFontSize: 10)
-                    
-                    let textLayout = TextViewLayout(.initialize(string: translated.text, color: NSColor.black, font: font), maximumNumberOfLines: 1)
-                    
-                    textLayout.measure(width: maxWidth - rect.minX)
-                    textView.update(textLayout)
-                    
-                    textView.drawingLayer.frame = textLayout.layoutSize.bounds //rect.focusY(textLayout.layoutSize, x: 0)
-                    
-                    return NSMakeRect(rect.minX, rect.minY, max(textView.frame.width, rect.width), max(textView.frame.height, rect.height))
+                    let text = NSAttributedString.initialize(string: translated.text, color: .black, font: font)
+                    let availableWidth = maxWidth - rect.minX
+                    let width = max(CGFloat.leastNonzeroMagnitude, availableWidth)
+                    var layout = TextSystem.shapeAttributedText(text, maxWidth: width, alignment: .natural, lineLimit: 1)
+                    if availableWidth <= 0, layout?.size.width == 0 {
+                        let ellipsis = NSAttributedString.initialize(string: "…", color: .black, font: font)
+                        layout = TextSystem.shapeAttributedText(ellipsis, maxWidth: width, alignment: .natural, lineLimit: 1)
+                    }
+                    let size = layout?.size ?? .zero
+                    drawingLayer.frame = size.bounds
+                    drawingLayer.onDraw = { [layout] _, context in
+                        guard let layout else { return }
+                        context.setAllowsFontSubpixelPositioning(true)
+                        context.setShouldSubpixelPositionFonts(true)
+                        context.setAllowsAntialiasing(true)
+                        context.setShouldAntialias(true)
+                        let smoothFonts = System.backingScale == 1
+                        context.setAllowsFontSmoothing(smoothFonts)
+                        context.setShouldSmoothFonts(smoothFonts)
+                        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+                        for (line, origin) in zip(layout.lines, layout.origins) {
+                            drawShapedTextLine(line, in: context, at: origin)
+                        }
+                    }
+                    drawingLayer.setNeedsDisplay()
+                    return NSMakeRect(rect.minX, rect.minY, max(size.width, rect.width), max(size.height, rect.height))
                 }
             }
-            
+
             private var shimmers: [ShimmerLayer] = []
             private var texts: [DrawingTextLayer] = []
             
@@ -55,7 +72,7 @@ public extension TextRecognizing {
                 return false
             }
             
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -312,7 +329,7 @@ public extension TextRecognizing {
             return false
         }
                 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         

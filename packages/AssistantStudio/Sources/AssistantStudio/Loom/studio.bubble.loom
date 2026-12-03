@@ -1,0 +1,139 @@
+state model = ""
+state phase = "idle"
+state busy = false
+state status = ""
+state chipTitle = ""
+state chipSymbol = "doc.text"
+state entries = []
+state prompt = ""
+
+func statusGlyph(s) = s == "running" ? "◌" : (s == "ok" || s == "passed" ? "✓" : (s == "failed" ? "✗" : (s == "blocked" ? "⛔" : (s == "undone" ? "↺" : "•"))))
+func statusColor(s) = s == "failed" || s == "blocked" ? "red" : (s == "ok" || s == "passed" ? "green" : "secondary")
+func phaseTitle(p) = p == "thinking" ? "Thinking" : (p == "writing" ? "Writing code" : (p == "checking" ? "Checking" : (p == "repairing" ? "Fixing" : (p == "stopped" ? "Stopped" : (p == "failed" ? "Needs attention" : "Ready")))))
+
+component EntryView(entry) {
+    if entry.kind == "user" {
+        HStack(spacing: 0) {
+            Spacer()
+            Text(entry.title).font(size: 12.5).color(.accentText).padding(h: 11, v: 7).background(.accent).cornerRadius(14).selectable()
+        }.fillWidth().id("entry:\(entry.id)")
+    } else if entry.kind == "assistant" {
+        Text(entry.title).font(size: 12.5).color(.text).fillWidth().selectable().id("entry:\(entry.id)")
+    } else if entry.kind == "plan" {
+        VStack(spacing: 3, alignment: .leading) {
+            Text("Plan").font(size: 10.5, weight: .semibold).color(.secondary)
+            for item in entry.items key item.index {
+                HStack(spacing: 6, alignment: .top) {
+                    Text(item.done ? "☑" : "☐").font(size: 11.5).color(item.done ? .green : .secondary)
+                    Text(item.text).font(size: 11.5).color(item.done ? .secondary : .text).grow(1)
+                }.fillWidth()
+            }
+        }.padding(8).fillWidth().background(.surface).cornerRadius(10).id("entry:\(entry.id)")
+    } else if entry.kind == "tool" || entry.kind == "attempt" || entry.kind == "export" {
+        VStack(spacing: 2, alignment: .leading) {
+            HStack(spacing: 6) {
+                Text(statusGlyph(entry.status)).font(size: 11.5, weight: .semibold).color(statusColor(entry.status))
+                Text(entry.title).font(size: 11.5, weight: entry.kind == "tool" ? .regular : .semibold).color(.text).lineLimit(2).grow(1)
+                if entry.undoable {
+                    Button("Undo") { emit("undo", entry.seq) }.font(size: 10.5, weight: .medium).color(.accent).background(.accentSoft).padding(h: 7, v: 2).cornerRadius(5).cursor("pointingHand").id("undo:\(entry.seq)")
+                }
+            }.fillWidth()
+            if entry.detail != "" {
+                Text(entry.detail).font(size: 10.5).monospaced().color(entry.status == "failed" || entry.status == "blocked" ? .red : .secondary).lineLimit(6).fillWidth().selectable()
+            }
+        }.padding(h: 8, v: 5).fillWidth().background(entry.kind == "tool" ? .clear : .surface).cornerRadius(8).id("entry:\(entry.id)")
+    } else if entry.kind == "tests" {
+        VStack(spacing: 3, alignment: .leading) {
+            HStack(spacing: 6) {
+                Text(statusGlyph(entry.status)).font(size: 11.5, weight: .semibold).color(statusColor(entry.status))
+                Text(entry.title).font(size: 11.5, weight: .semibold).color(.text).grow(1)
+            }.fillWidth()
+            for test in entry.tests key test.key {
+                HStack(spacing: 6, alignment: .top) {
+                    Text(test.passed ? "✓" : "✗").font(size: 11).color(test.passed ? .green : .red)
+                    VStack(spacing: 1, alignment: .leading) {
+                        Text(test.name).font(size: 11).color(.text)
+                        if test.error != "" { Text(test.error).font(size: 10).monospaced().color(.red).lineLimit(4) }
+                    }.grow(1)
+                }.fillWidth().id("test:\(test.key)")
+            }
+        }.padding(8).fillWidth().background(.surface).cornerRadius(10).id("entry:\(entry.id)")
+    } else if entry.kind == "capture" {
+        VStack(spacing: 4, alignment: .leading) {
+            Text(entry.title).font(size: 10.5, weight: .semibold).color(.secondary)
+            HStack(spacing: 8) {
+                Image(entry.day).contentMode("fit").frame(width: 146, height: 170).background(.surface).cornerRadius(7).id("capture:day")
+                Image(entry.night).contentMode("fit").frame(width: 146, height: 170).background(.surface).cornerRadius(7).id("capture:night")
+            }
+            if entry.detail != "" { Text(entry.detail).font(size: 10).color(.secondary).lineLimit(2) }
+        }.fillWidth().id("entry:\(entry.id)")
+    } else {
+        Text(entry.title).font(size: 11.5).color(entry.status == "failed" ? .red : (entry.status == "ok" ? .green : .secondary)).fillWidth().selectable().id("entry:\(entry.id)")
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 8) {
+                ZStack {
+                    Image("sparkles").frame(width: 14, height: 14).color(.accentText)
+                }.frame(width: 28, height: 28).background(.accent).cornerRadius(14)
+                VStack(spacing: 1, alignment: .leading) {
+                    Text("AI Assistant").font(size: 13, weight: .semibold).color(.text)
+                    Text(status != "" ? status : model).font(size: 10.5).color(.secondary).lineLimit(1).id("subtitle")
+                }.grow(1)
+                if busy { Spinner().frame(width: 13, height: 13) }
+                Text(phaseTitle(phase)).font(size: 10.5, weight: .medium).color(phase == "failed" ? .red : .secondary).padding(h: 7, v: 2).background(.surface).cornerRadius(6).id("phase")
+                Button {
+                    ZStack {
+                        Image("xmark").frame(width: 10, height: 10).color(.secondary)
+                    }.frame(width: 24, height: 24)
+                }.onTap { emit("close") }.background(.surface).hoverColor(.surfaceStrong).cornerRadius(12).cursor("pointingHand").tooltip("Minimize assistant bubble").id("bubble.close")
+            }.padding(h: 12, v: 10).fillWidth()
+
+            if chipTitle != "" {
+                HStack(spacing: 6) {
+                    HStack(spacing: 5) {
+                        Image(chipSymbol).frame(width: 11, height: 11).color(.accent)
+                        Text(chipTitle).font(size: 11.5, weight: .medium).color(.accent).lineLimit(1).id("chip.workingWith")
+                        Button {
+                            ZStack {
+                                Image("xmark").frame(width: 8, height: 8).color(.accent)
+                            }.frame(width: 16, height: 16)
+                        }.onTap { emit("detach") }.hoverColor(.surfaceStrong).cornerRadius(8).cursor("pointingHand").tooltip("Detach from this context").accessibility("Detach context", role: "button").id("chip.detach")
+                    }.padding(h: 9, v: 4).background(.accentSoft).cornerRadius(12)
+                    Spacer()
+                }.padding(h: 12, v: 4).fillWidth()
+            }
+
+            Divider()
+
+            ScrollView {
+                VStack(spacing: 8, alignment: .leading) {
+                    if count(entries) == 0 {
+                        VStack(spacing: 6, alignment: .leading) {
+                            Text("Ask AI Assistant about this Loom document, preview element, plugin or test.").font(size: 12.5).color(.secondary)
+                            Text("Edits stream directly into the editor with the live AI caret.").font(size: 11.5).color(.muted)
+                        }.padding(4).id("empty")
+                    }
+                    for entry in entries key entry.id {
+                        EntryView(entry: entry)
+                    }
+                    Rect().frame(height: 1).id("end:\(count(entries))")
+                }.padding(top: 10, right: 12, bottom: 16, left: 12).fillWidth()
+            }.grow(1).fillWidth()
+
+            Divider()
+
+            HStack(spacing: 8) {
+                TextField("Message AI Assistant…", text: $prompt).onTap { emit("send") }.frame(height: 30).grow(1).id("prompt")
+                if busy {
+                    Button("Stop") { emit("stop") }.font(size: 12, weight: .semibold).padding(h: 12, v: 5).background(.red).color(.white).cornerRadius(14).cursor("pointingHand").id("stop")
+                } else {
+                    Button("Send") { emit("send") }.font(size: 12, weight: .semibold).padding(h: 12, v: 5).background(.accent).color(.accentText).cornerRadius(14).disabled(prompt == "").cursor("pointingHand").id("send")
+                }
+            }.padding(h: 12, v: 9).fillWidth()
+        }.fillWidth().fillHeight().cornerRadius(16, curve: "continuous").clip().border("#d8dde6e6|#2a3c50e6", 1)
+    }.fillWidth().fillHeight().background(.background).cornerRadius(16, curve: "continuous").shadow(color: "#000000", radius: 22, x: 0, y: 8, opacity: 0.24)
+}.padding(32).fillWidth().fillHeight()

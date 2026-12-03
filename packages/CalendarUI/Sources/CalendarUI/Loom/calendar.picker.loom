@@ -1,0 +1,140 @@
+import calendarPicker
+import ui
+
+title ""
+meta analytics = "app.calendar"
+meta width = 300
+meta height = 300
+meta header = false
+meta size = "fixed"
+
+state month = nil
+state selectedDay = nil
+state chosenDay = nil
+state height = 300
+state backingScale = 2
+state autoclose = true
+state finished = false
+state transitionDirection = ""
+
+func pixel(value) = floor(value * backingScale) / backingScale
+func cellWidth() = pixel(276 / 7)
+func rowHeight() = pixel((height - 84) / 6)
+
+component DayCell(day, side) {
+    let selected = day.date == selectedDay
+    let emphasized = day.enabled && (selected || day.today)
+    let color = !day.enabled ? "secondary" : selected ? "accentText" : day.today ? "accent" : "text"
+    let value = join(filter([day.today ? l10n("Date.Today") : "", selected ? l10n("VoiceOver.Common.Selected") : ""], label => label != ""), ", ")
+    Button {
+        ZStack {
+            Text(str(day.number)).font(size: 15, weight: emphasized ? "medium" : "regular").color(color).offset(y: 2)
+        }.pixelCenter().frame(width: side, height: side)
+    }.justify(.center).pixelCenter().frame(width: side, height: side)
+        .background(selected && day.enabled ? "accent" : "").cornerRadius(side / 2)
+        .pressColor(!selected && day.enabled ? "surface" : "").pressScale(1.03).pressOpacity(1)
+        .disabled(!day.enabled || finished)
+        .accessibility(day.title, role: "button", value: value)
+        .id("day." + str(day.number))
+        .onTap { if day.enabled && !finished { emit("pickDay", day.date) } }
+}
+
+ZStack(alignment: .topLeading) {
+    let grid = calendarPicker.month(month)
+    let width = cellWidth()
+    let row = rowHeight()
+    let side = min(width, row) - 4
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 8) {
+            if grid.showsYearMenu {
+                Button {
+                    HStack(spacing: 6) {
+                        Text(grid.title).font(size: 15, weight: "medium").color(.text).lineLimit(1)
+                        Image("icon.calendarYearChevron")
+                    }.pixelCenter()
+                }.pressScale(1.03).pressOpacity(1).id("year")
+                    .accessibility(grid.title, role: "button")
+                    .onTap { emit("showYears") }.onMenu { emit("showYears") }.onLongPress { emit("showYears") }
+            } else {
+                Text(grid.title).font(size: 15, weight: "medium").color(.text).lineLimit(1).id("monthTitle")
+            }
+            Spacer()
+            ImageButton(image: grid.previous != nil ? "icon.calendarBack" : "icon.calendarBackDisabled", width: 32, height: 32, scale: 1.03, enabled: grid.previous != nil)
+                .id("previous").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
+                .onTap { emit("step", false) }
+            ImageButton(image: grid.next != nil ? "icon.calendarNext" : "icon.calendarNextDisabled", width: 32, height: 32, scale: 1.03, enabled: grid.next != nil)
+                .id("next").accessibility(l10n("VoiceOver.Common.Next"), role: "button")
+                .onTap { emit("step", true) }
+        }.pixelCenter().padding(leading: 18, trailing: 12).frame(height: 56).fillWidth()
+        HStack(spacing: 0) {
+            for weekday, index in grid.weekdays key index {
+                ZStack { Text(weekday).font(size: 11).color(.secondary) }.pixelCenter().frame(width: width, height: 24)
+            }
+        }.padding(leading: 12)
+        VStack(spacing: 0, alignment: .leading) {
+            for week, index in grid.weeks key index {
+                HStack(spacing: 0) {
+                    for day, column in week key column {
+                        ZStack {
+                            if day != nil { DayCell(day: day, side: side) }
+                        }.pixelCenter().frame(width: width, height: row)
+                    }
+                }.id("week." + str(index))
+            }
+        }.padding(leading: 12, top: 2)
+    }.id("month." + str(month))
+}.contentTransition(transitionDirection).frame(height: height).fillWidth().clip()
+
+on showYears() {
+    let grid = calendarPicker.month(month)
+    if !finished && count(grid.years) > 0 { ui.menu("yearPicked", grid.years) }
+}
+
+on step(forward) {
+    let grid = calendarPicker.month(month)
+    let target = forward ? grid.next : grid.previous
+    if !finished && target != nil {
+        transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
+        month = target
+    }
+}
+
+//TODOLOOM(S-259)
+on key(name) {
+    if name == "left" { emit("step", false) }
+    else if name == "right" { emit("step", true) }
+    else { ui.pass() }
+}
+
+on yearPicked(year) {
+    if !finished && year != nil {
+        let target = calendarPicker.changeYear(month, selectedDay, year)
+        if target != nil {
+            transitionDirection = "pushFromRight"
+            month = target.month
+            selectedDay = target.day
+            chosenDay = target.day
+        }
+    }
+}
+
+on hideYear() {
+    let target = calendarPicker.changeYear(selectedDay, selectedDay, nil)
+    if !finished && target != nil {
+        transitionDirection = ""
+        month = target.month
+        selectedDay = target.day
+        chosenDay = target.day
+    }
+}
+
+on pickDay(date) {
+    if !finished {
+        selectedDay = date
+        chosenDay = date
+        if autoclose {
+            finished = true
+            ui.done(date)
+        }
+    }
+}

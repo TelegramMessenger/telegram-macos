@@ -1,0 +1,24 @@
+import ui
+import "./chat.input.recording.chrome.loom"
+import "./chat.input.recording.overlay.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state o = [
+    "w": 0, "h": 0, "m": 0,
+    "blob": ["on": false, "x": 0, "y": 0, "w": 100, "h": 100, "side": 60, "bx": 20, "by": 20, "bm": 0, "gm": 0, "state": "", "sx": 0, "sy": 0, "sw": 0, "sh": 0, "send": 1, "lines": "", "lx": 35, "ly": 35, "lw": 30, "lh": 30, "lo": 0, "ls": 1, "scale": [1, 1], "times": [0, 1], "sd": 0.4, "alpha": [1, 1], "ad": 0.2, "ac": "easeOut", "sr": 0, "tip": "", "o": 1, "od": 0],
+    "lock": ["on": false, "x": 0, "y": 0, "o": 1, "od": 0, "k": [1, 1], "kd": 0.2, "kr": 0, "s": ["w": 40, "h": 50, "gx": 0, "gw": 40, "ax": 0, "ay": 5, "aw": 40, "ah": 40, "idle": true, "motion": 0]],
+    "pause": ["on": false, "x": 0, "y": 0, "o": 0, "od": 0, "k": [1, 1], "kd": 0.2, "kr": 0, "enabled": true, "label": "", "role": "button", "value": "", "s": ["icon": "", "x": 0, "y": 0, "iconW": 0, "iconH": 0, "w": 40, "h": 40, "gx": 0, "gy": 0, "gw": 40, "gh": 40, "glass": true]],
+    "once": ["on": false, "x": 0, "y": 0, "o": 0, "od": 0, "k": [1, 1], "kd": 0.2, "kr": 0, "enabled": true, "label": "", "role": "checkbox", "value": "", "s": ["icon": "", "x": 0, "y": 0, "iconW": 0, "iconH": 0, "w": 40, "h": 40, "gx": 0, "gy": 0, "gw": 40, "gh": 40, "glass": true]],
+    "tr": ["on": false, "x": 0, "y": 0, "o": 0, "od": 0, "k": [1, 1], "kd": 0.2, "kr": 0, "enabled": true, "label": "", "role": "button", "value": "", "s": ["icon": "", "x": 0, "y": 0, "iconW": 0, "iconH": 0, "w": 40, "h": 40, "gx": 0, "gy": 0, "gw": 40, "gh": 40, "glass": true]]
+]
+
+on update(value) {
+    o = value
+}
+
+ChatInputRecordingOverlayDocument(o: o)

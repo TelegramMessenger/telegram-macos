@@ -1,7 +1,7 @@
 import Cocoa
 import TGUIKit
-import InputDataUI
-import GeneralRows
+import LoomCore
+import LoomUI
 import TelegramMedia
 import TelegramTheme
 
@@ -9,105 +9,47 @@ private let walletCommentLockSize: CGFloat = 24
 private let walletCommentLockOpenFrame: Int32 = 10
 private let walletCommentLockClosedFrame: Int32 = 29
 
-private func walletCommentLockBlankImage() -> CGImage {
-    return generateImage(NSMakeSize(walletCommentLockSize, walletCommentLockSize), contextGenerator: { size, ctx in
-        ctx.clear(size.bounds)
-    })!
-}
-
-final class WalletCommentInputRowItem: InputDataRowItem {
-    fileprivate let commentEncrypted: Bool
-    fileprivate let lockEnabled: Bool
-    fileprivate let lockDescription: String
-    fileprivate let toggleEncryption: () -> Void
-    private let placeholderText: String
-
-    init(_ initialSize: NSSize, stableId: AnyHashable, viewType: GeneralViewType, currentText: String, inputPlaceholder: String, commentEncrypted: Bool, lockEnabled: Bool, lockDescription: String, limit: Int32, updated: @escaping (String) -> Void, toggleEncryption: @escaping () -> Void) {
-        self.commentEncrypted = commentEncrypted
-        self.lockEnabled = lockEnabled
-        self.lockDescription = lockDescription
-        self.toggleEncryption = toggleEncryption
-        self.placeholderText = inputPlaceholder
-        super.init(initialSize, stableId: stableId, mode: .plain, error: nil, viewType: viewType, currentText: currentText, placeholder: nil, inputPlaceholder: inputPlaceholder, rightItem: .action(walletCommentLockBlankImage(), .none), filter: walletCommentInputFilter, updated: updated, limit: limit, customTheme: GeneralRowItem.Theme(backgroundColor: theme.colors.grayBackground))
-    }
-
-    override func viewClass() -> AnyClass {
-        return WalletCommentInputRowView.self
-    }
-
-    override var accessibilityLabel: String? {
-        return placeholderText.isEmpty ? nil : placeholderText
-    }
-}
-
-private final class WalletCommentInputRowView: InputDataRowView {
-    private let lockControl = Control(frame: NSMakeRect(0, 0, walletCommentLockSize + 8, walletCommentLockSize + 8))
-    private let lockPlayer = LottiePlayerView(frame: NSMakeRect(0, 0, walletCommentLockSize, walletCommentLockSize))
+private final class WalletCommentLockPlayer: LottiePlayerView {
     private var displayedEncrypted: Bool?
     private var displayedColor: NSColor?
-    private var lockData: Data?
+    private let lockData = Bundle.module.url(forResource: "WalletCommentLock", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
 
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        lockPlayer.isEventLess = true
-        lockControl.scaleOnClick = true
-        lockControl.addSubview(lockPlayer)
-        lockControl.set(handler: { [weak self] _ in
-            (self?.item as? WalletCommentInputRowItem)?.toggleEncryption()
-        }, for: .Click)
-        containerView.addSubview(lockControl)
-        if let url = Bundle.module.url(forResource: "WalletCommentLock", withExtension: "tgs") {
-            lockData = try? Data(contentsOf: url)
-        }
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func lockAnimation(playPolicy: LottiePlayPolicy, color: NSColor) -> LottieAnimation? {
-        guard let lockData else {
-            return nil
-        }
-        return LottieAnimation(compressed: lockData, key: LottieAnimationEntryKey(key: .bundle("WalletCommentLock"), size: NSMakeSize(walletCommentLockSize, walletCommentLockSize)), cachePurpose: .none, playPolicy: playPolicy, maximumFps: 60, colors: [LottieColor(keyPath: "", color: color)])
-    }
-
-    override func set(item: TableRowItem, animated: Bool = false) {
-        super.set(item: item, animated: animated)
-        guard let item = item as? WalletCommentInputRowItem else {
-            return
-        }
-        let color = item.commentEncrypted ? walletClassicAccent : theme.colors.grayIcon
-        lockControl.userInteractionEnabled = item.lockEnabled
-        lockControl.isEnabled = item.lockEnabled
-        lockControl.toolTip = item.lockDescription
-        lockPlayer.layer?.opacity = item.lockEnabled ? 1.0 : 0.5
-        if let displayedEncrypted, displayedEncrypted != item.commentEncrypted, window != nil {
-            let range: ClosedRange<Int32> = item.commentEncrypted ? walletCommentLockOpenFrame ... walletCommentLockClosedFrame : 0 ... walletCommentLockOpenFrame
-            lockPlayer.set(lockAnimation(playPolicy: .loopAt(firstStart: range.lowerBound, range: range), color: color), reset: true, saveContext: false, animated: false)
-        } else if displayedEncrypted != item.commentEncrypted || displayedColor != color {
-            let frame = item.commentEncrypted ? walletCommentLockClosedFrame : walletCommentLockOpenFrame
-            lockPlayer.set(lockAnimation(playPolicy: .loopAt(firstStart: frame, range: (frame - 1) ... frame), color: color), reset: true, saveContext: false, animated: false)
-        }
-        displayedEncrypted = item.commentEncrypted
-        displayedColor = color
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        guard let item = item as? WalletCommentInputRowItem else {
-            return
-        }
-        let innerInsets = item.viewType.innerInset
-        let x = containerView.frame.width - innerInsets.right - walletCommentLockSize - 4
-        let y: CGFloat
-        if containerView.frame.height <= 44 {
-            y = floorToScreenPixels(backingScaleFactor, (containerView.frame.height - lockControl.frame.height) / 2)
+    func update(encrypted: Bool, enabled: Bool) {
+        layer?.opacity = enabled ? 1 : 0.5
+        let color = encrypted ? walletClassicAccent : theme.colors.grayIcon
+        guard displayedEncrypted != encrypted || displayedColor != color else { return }
+        let policy: LottiePlayPolicy
+        if let displayedEncrypted, displayedEncrypted != encrypted, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let range: ClosedRange<Int32> = encrypted ? walletCommentLockOpenFrame ... walletCommentLockClosedFrame : 0 ... walletCommentLockOpenFrame
+            policy = .loopAt(firstStart: range.lowerBound, range: range)
         } else {
-            y = max(0, innerInsets.top - 6)
+            let frame = encrypted ? walletCommentLockClosedFrame : walletCommentLockOpenFrame
+            policy = .loopAt(firstStart: frame, range: (frame - 1) ... frame)
         }
-        lockControl.setFrameOrigin(NSMakePoint(x, y))
-        lockPlayer.center()
+        let animation = lockData.map { data in
+            LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle("WalletCommentLock"), size: NSMakeSize(walletCommentLockSize, walletCommentLockSize)), cachePurpose: .none, playPolicy: policy, maximumFps: 60, colors: [LottieColor(keyPath: "", color: color)])
+        }
+        set(animation, reset: true, saveContext: false, animated: false)
+        displayedEncrypted = encrypted
+        displayedColor = color
+    }
+}
+
+final class WalletCommentLockLoomControl: LoomNativeControl {
+    private let player = WalletCommentLockPlayer(frame: NSMakeRect(0, 0, walletCommentLockSize, walletCommentLockSize))
+
+    static func make(_ element: Element, _ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
+        guard element.style.image == "walletCommentLock.open" || element.style.image == "walletCommentLock.closed" else { return nil }
+        return WalletCommentLockLoomControl()
+    }
+
+    private init() {
+        player.isEventLess = true
+    }
+
+    var view: NSView { player }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        player.update(encrypted: element.style.image == "walletCommentLock.closed", enabled: !element.style.disabled)
     }
 }

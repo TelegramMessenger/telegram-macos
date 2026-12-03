@@ -1,0 +1,201 @@
+import telegram
+import plugin
+import ui from "./chrome.loom"
+import metrics from "./metrics.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state selectedPeer = nil
+state tab: metrics.InsightTab = .activity
+state windowMode: metrics.DateWindow = .week
+state rangeFrom = 1794873600
+state rangeTo = 1795478399
+state dayRange = [0.0, 1.0]
+state dayVisible = ["in", "out"]
+state pickedMedia = ""
+state grantNote = ""
+
+state chats = "__loading__" from telegram.chats.list(folder: "root", count: 10)
+state rangePage = "__loading__" from telegram.messages.inRange(peerId: selectedPeer, from: rangeFrom, to: rangeTo, count: 200)
+state mediaCounts = "__loading__" from telegram.messages.mediaCounts(peerId: selectedPeer)
+state groupStats = "__loading__" from telegram.stats.group(peerId: selectedPeer)
+
+async func askGrant(permission: string) {
+    grantNote = ""
+    try {
+        let ok = await plugin.request(permission)
+        if !ok { grantNote = l10n("GrantDeclined", permission) }
+    } catch err {
+        grantNote = l10n("GrantError", err)
+    }
+}
+
+on invoke(input) {
+    if input.peerId != nil { selectedPeer = input.peerId }
+}
+
+on change(name) {
+    if name == "chats" && selectedPeer == nil && chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+        selectedPeer = chats.items[0].peerId
+    }
+}
+
+exclusive on requestMessages() { await askGrant("messages.read") }
+exclusive on requestChats() { await askGrant("chats.read") }
+
+ScrollView {
+    let hasMessages = contains(grants, "messages.read")
+    let hasChats = contains(grants, "chats.read")
+    let items = rangePage != "__loading__" && rangePage != nil ? (rangePage.items ?? []) : []
+    let dayCount = windowMode == .week ? 7 : (windowMode == .threeDays ? 3 : 2)
+    let senders = metrics.senderRows(items, l10n("UnknownSender"))
+    let topPeak = count(senders) > 0 ? max(1, senders[0].count) : 1
+
+    VStack(spacing: 12, alignment: .leading) {
+        ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle"))
+
+        if !hasMessages {
+            ui.StateBanner(kind: "denied", title: l10n("PermissionDeniedTitle"), detail: l10n("PermissionDeniedBody")) {
+                HStack(spacing: 8) {
+                    Button(l10n("GrantMessages")) { emit("requestMessages") }.id("grant-messages")
+                    if !hasChats {
+                        Button(l10n("GrantChats")) { emit("requestChats") }.id("grant-chats")
+                    }
+                }
+            }.id("permission-denied")
+        } else {
+            if hasChats && chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        for chat in chats.items ?? [] key chat.id {
+                            let active = selectedPeer == chat.peerId
+                            HStack(spacing: 6) {
+                                Image(chat.peerId).frame(width: 18, height: 18).cornerRadius(9)
+                                Text(chat.title ?? chat.peer.title ?? chat.peerId)
+                                    .font(size: 12, weight: active ? .semibold : .regular)
+                                    .color(active ? .accentText : .text)
+                                    .lineLimit(1)
+                            }
+                                .padding(h: 8, v: 4)
+                                .background(active ? .accent : .surface)
+                                .cornerRadius(12)
+                                .onTap {
+                                    selectedPeer = chat.peerId
+                                    rangePage = "__loading__"
+                                    mediaCounts = "__loading__"
+                                }.id("peer-\(chat.peerId)")
+                        }
+                    }
+                }.frame(height: 30)
+            }
+
+            HStack(spacing: 6) {
+                for w in [["id": "week", "from": 1794873600, "to": 1795478399], ["id": "threeDays", "from": 1795219200, "to": 1795478399], ["id": "day", "from": 1795305600, "to": 1795478399]] key w.id {
+                    let active = windowMode == w.id
+                    Text(l10n("Range_" + w.id))
+                        .font(size: 11, weight: active ? .semibold : .regular)
+                        .padding(h: 9, v: 4)
+                        .background(active ? .accent : .surface)
+                        .color(active ? .accentText : .text)
+                        .cornerRadius(8)
+                        .onTap {
+                            windowMode = w.id
+                            rangeFrom = w.from
+                            rangeTo = w.to
+                            dayRange = [0.0, 1.0]
+                            rangePage = "__loading__"
+                        }.id("range-" + w.id)
+                }
+                Spacer()
+                Text(l10nPlural("MessageCount", count(items))).font(size: 11, weight: .semibold).color(.secondary).id("total-count")
+            }.fillWidth()
+
+            Segments(titles: [l10n("TabActivity"), l10n("TabSenders"), l10n("TabMedia")], selected: tab == .activity ? 0 : (tab == .senders ? 1 : 2), compact: true)
+                .frame(height: 30).fillWidth()
+                .onChange {
+                    tab = newValue == 0 ? .activity : (newValue == 1 ? .senders : .media)
+                }.id("insight-tabs")
+
+            if tab == .activity {
+                ui.CardBox(heading: l10n("DailyChartTitle"), note: l10n("UtcNote")) {
+                    if rangePage == "__loading__" {
+                        ui.StateBanner(kind: "loading", title: l10n("LoadingRange"), detail: l10n("LoadingDetail")).id("range-loading")
+                    } else if rangePage == nil {
+                        ui.StateBanner(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorRangeBody")) {
+                            Button(l10n("Retry")) { rangePage = "__loading__" }.id("retry-range")
+                        }.id("range-error")
+                    } else if count(items) == 0 {
+                        ui.StateBanner(kind: "empty", title: l10n("EmptyRangeTitle"), detail: l10n("EmptyRangeBody")).id("range-empty")
+                    } else {
+                        let dSeries = metrics.dailySeries(items, rangeFrom, dayCount, l10n("SeriesIncoming"), l10n("SeriesOutgoing"))
+                        let dAxis = metrics.dayAxis(rangeFrom, dayCount)
+                        Chart(type: .stackedBars, series: dSeries, x: dAxis, range: $dayRange, visible: $dayVisible, xFormat: .day, header: false, style: .classic)
+                            .frame(height: 155).fillWidth().id("daily-chart")
+                        ChartLegend(series: dSeries, visible: $dayVisible, style: .classic)
+                    }
+                }
+
+                if rangePage != "__loading__" && rangePage != nil && count(items) > 0 {
+                    ui.CardBox(heading: l10n("HourlyChartTitle"), note: l10n("HourlyNote")) {
+                        let hSeries = metrics.hourlySeries(items, l10n("SeriesMessages"))
+                        Chart(type: .bars, series: hSeries, x: metrics.hourAxis(), xFormat: .timeOfDay, header: false, style: .classic)
+                            .frame(height: 125).fillWidth().id("hourly-chart")
+                    }
+                }
+            }
+
+            if tab == .senders {
+                ui.CardBox(heading: l10n("SendersTitle"), note: groupStats != "__loading__" && groupStats != nil ? l10n("AdminStatsBadge") : l10n("WindowBadge")) {
+                    if rangePage == "__loading__" {
+                        ui.StateBanner(kind: "loading", title: l10n("LoadingRange"), detail: l10n("LoadingDetail")) {}
+                    } else if count(senders) == 0 {
+                        ui.StateBanner(kind: "empty", title: l10n("EmptySendersTitle"), detail: l10n("EmptySendersBody")) {}
+                    } else {
+                        for sender in slice(senders, 0, 8) key sender.id {
+                            VStack(spacing: 4, alignment: .leading) {
+                                HStack {
+                                    Text(sender.name).font(size: 12, weight: .semibold).lineLimit(1)
+                                    Spacer()
+                                    Text(l10nPlural("MessageCount", sender.count)).font(size: 11).color(.secondary).monospaced("digits")
+                                }.fillWidth()
+                                Progress(sender.count / topPeak).tint(.accent).fillWidth()
+                            }.padding(v: 3)
+                        }
+                    }
+                }
+            }
+
+            if tab == .media {
+                ui.CardBox(heading: l10n("MediaTitle"), note: mediaCounts != "__loading__" && mediaCounts != nil ? formatNumber(metrics.mediaTotal(mediaCounts)) : "") {
+                    if mediaCounts == "__loading__" {
+                        ui.StateBanner(kind: "loading", title: l10n("LoadingMedia"), detail: l10n("LoadingDetail")) {}
+                    } else if mediaCounts == nil {
+                        ui.StateBanner(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorMediaBody")) {}
+                    } else {
+                        let slices = metrics.mediaSlices(mediaCounts, l10n("MediaPhotos"), l10n("MediaVideos"), l10n("MediaFiles"), l10n("MediaLinks"), l10n("MediaVoice"))
+                        if count(slices) == 0 {
+                            ui.StateBanner(kind: "empty", title: l10n("EmptyMediaTitle"), detail: l10n("EmptyMediaBody")) {}
+                        } else {
+                            PieChart(slices, text: formatNumber(metrics.mediaTotal(mediaCounts)))
+                                .frame(height: 170).fillWidth()
+                                .onChange { pickedMedia = newValue }
+                                .id("media-pie")
+                            Wrap(spacing: 6) {
+                                for s in slices key s.id {
+                                    HStack(spacing: 5) {
+                                        Circle().fill(s.color).frame(width: 8, height: 8)
+                                        Text("\(s.id): \(formatNumber(s.count))").font(size: 11)
+                                    }.padding(h: 8, v: 4).background(pickedMedia == s.id ? color(.accent, opacity: 0.16) : .surface).cornerRadius(8)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if grantNote != "" {
+            Text(grantNote).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8)
+        }
+    }.padding(14).fillWidth()
+}.fillWidth().fillHeight().background(.groupedBackground)

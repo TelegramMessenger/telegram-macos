@@ -1,0 +1,53 @@
+import XCTest
+@testable import InputView
+
+final class InputTextTokensTests: XCTestCase {
+    private let token = NSRange(location: 5, length: 22)
+    private lazy var tokens = [token, NSRange(location: 40, length: 20)]
+
+    func testDeletingNextToATokenRemovesAllOfIt() {
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 26, length: 1), tokens: tokens), token, "backspace right after a token")
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 5, length: 1), tokens: tokens), token, "forward delete right before a token")
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 4, length: 1), tokens: tokens), NSRange(location: 4, length: 1))
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 27, length: 1), tokens: tokens), NSRange(location: 27, length: 1))
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 20, length: 25), tokens: tokens), NSRange(location: 5, length: 55), "a selection over parts of two tokens takes both")
+    }
+
+    func testTypingNeverLandsInsideAToken() {
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 10, length: 0), tokens: tokens), NSRange(location: 27, length: 0))
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 5, length: 0), tokens: tokens), NSRange(location: 5, length: 0))
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 27, length: 0), tokens: tokens), NSRange(location: 27, length: 0))
+    }
+
+    func testTheCaretSkipsOverATokenAsOneCharacter() {
+        XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: 6, length: 0), from: NSRange(location: 5, length: 0), tokens: tokens), NSRange(location: 27, length: 0), "right arrow")
+        XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: 26, length: 0), from: NSRange(location: 27, length: 0), tokens: tokens), NSRange(location: 5, length: 0), "left arrow")
+        XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: 8, length: 0), from: NSRange(location: 8, length: 0), tokens: tokens), NSRange(location: 5, length: 0), "a click near the start")
+        XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: 24, length: 0), from: NSRange(location: 24, length: 0), tokens: tokens), NSRange(location: 27, length: 0), "a click near the end")
+        XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: 3, length: 4), from: NSRange(location: 3, length: 0), tokens: tokens), NSRange(location: 3, length: 24), "selecting into a token")
+        XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: 30, length: 2), from: NSRange(location: 30, length: 0), tokens: tokens), NSRange(location: 30, length: 2))
+    }
+
+    func testOnlyTokensTheOwnerKnowsCountAndCopyExpandsThem() {
+        let pattern = try! NSRegularExpression(pattern: "\\[Pasted #([0-9]{1,6})\\]")
+        let known = InputTextTokens(pattern: pattern, title: { $0 == "[Pasted #1]" ? "Pasted" : nil }, accessibilityLabel: { _ in nil }, expanded: { $0 == "[Pasted #1]" ? "FULL\nTEXT" : nil })
+        let text = "a [Pasted #1] b [Pasted #2]"
+        XCTAssertEqual(known.ranges(in: text), [NSRange(location: 2, length: 11)])
+        XCTAssertEqual(known.expandedText(NSAttributedString(string: text)).string, "a FULL\nTEXT b [Pasted #2]")
+        XCTAssertEqual(known.expandedText(NSAttributedString(string: "plain")).string, "plain")
+    }
+
+    func testATokenSurvivesTheDraftRoundTrip() throws {
+        let space = "\u{00A0}"
+        let token = "[Pasted" + space + "#4" + space + "·" + space + "44" + space + "lines]"
+        let pattern = try NSRegularExpression(pattern: "\\[Pasted" + space + "#([0-9]{1,6})" + space + "·" + space + "[^\\]\\s]{1,12}(?:" + space + "[^\\]\\s]{1,12}){0,2}\\]")
+        let known = InputTextTokens(pattern: pattern, title: { _ in "Pasted · 44 lines" }, accessibilityLabel: { _ in nil }, expanded: { _ in nil })
+        let text = "look at " + token + " please"
+        let typed = Updated_ChatTextInputState(inputText: NSAttributedString(string: text))
+        let stored = try JSONEncoder().encode(typed.textInputState())
+        let restored = try JSONDecoder().decode(ChatTextInputState.self, from: stored).textInputState()
+        XCTAssertEqual(restored.inputText.string, text)
+        XCTAssertEqual(known.ranges(in: restored.inputText.string), known.ranges(in: text))
+        XCTAssertEqual(known.ranges(in: text), [NSRange(location: 8, length: (token as NSString).length)])
+    }
+}

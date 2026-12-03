@@ -26,9 +26,13 @@ public func walletTonAddressActions(context: any AccountContextProtocol, environ
                 showWallet(context: context, environment: environment, walletContext: walletContext, for: window)
             case .restoring, .wallet:
                 if let owner {
-                    showModal(with: WalletSendController(context: context, environment: environment, walletContext: walletContext, peer: owner.peer._asPeer(), address: address, publicKey: owner.publicKey, completed: walletOpenRecipientChat(environment: environment, window: window, peerId: owner.peer.id)), for: window)
+                    if let controller = WalletSendController(context: context, environment: environment, walletContext: walletContext, peer: owner.peer._asPeer(), address: address, publicKey: owner.publicKey, completed: walletOpenRecipientChat(environment: environment, window: window, peerId: owner.peer.id)) {
+                        showModal(with: controller, for: window)
+                    }
                 } else {
-                    showModal(with: WalletSendController(context: context, environment: environment, walletContext: walletContext, initialAddress: address), for: window)
+                    if let controller = WalletSendController(context: context, environment: environment, walletContext: walletContext, initialAddress: address) {
+                        showModal(with: controller, for: window)
+                    }
                 }
             }
         }, openExplorer: {

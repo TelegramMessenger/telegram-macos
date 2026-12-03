@@ -65,7 +65,7 @@ public class ForwardPanelModel: ChatAccessoryModel {
         
         //hideNames ? strings().chatInputForwardHidden :  names.joined(separator: ", ")
         
-        let text = hideNames ? strings().chatAccessoryHiddenOther(forwardMessages.count) : strings().chatAccessoryForwardOther(forwardMessages.count)
+        let text = hideNames ? L.chat.accessoryHidden(forwardMessages.count) : L.chat.accessoryForward(forwardMessages.count)
         self.header = .init(.initialize(string: text, color: theme.colors.accent, font: .medium(.text)), maximumNumberOfLines: 1)
         if forwardMessages.count == 1, !forwardMessages[0].text.isEmpty, forwardMessages[0].media.isEmpty {
             let messageText = chatListText(account: context.account, for: forwardMessages[0], isPremium: context.isPremium, isReplied: true).mutableCopy() as! NSMutableAttributedString
@@ -73,7 +73,7 @@ public class ForwardPanelModel: ChatAccessoryModel {
             let author = forwardMessages[0].forwardInfo?.author ?? forwardMessages[0].effectiveAuthor
             
             if author?.id == context.peerId {
-                messageText.insert(.initialize(string: "\(strings().chatAccessoryForwardYou): ", color: theme.colors.grayText, font: .normal(.text)), at: 0)
+                messageText.insert(.initialize(string: "\(L.chat.accessoryForwardYou): ", color: theme.colors.grayText, font: .normal(.text)), at: 0)
             } else if let author = author {
                 messageText.insert(.initialize(string: "\(author.displayTitle): ", color: theme.colors.grayText, font: .normal(.text)), at: 0)
             }
@@ -81,7 +81,7 @@ public class ForwardPanelModel: ChatAccessoryModel {
         } else {
             let authors = uniquePeers(from: forwardMessages.compactMap { $0.forwardInfo?.author ?? $0.effectiveAuthor })
             let messageText = authors.map { $0.compactDisplayTitle }.joined(separator: ", ")
-            let text = "\(strings().chatAccessoryForwardFrom): \(messageText)"
+            let text = "\(L.chat.accessoryForwardFrom): \(messageText)"
 
             self.message = .init(.initialize(string: text, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
         }

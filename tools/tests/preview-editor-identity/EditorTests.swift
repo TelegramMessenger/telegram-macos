@@ -26,6 +26,7 @@ final class ChatInteraction {
 final class Slot { var resets = 0; func set(_ value: Int?) { resets += 1 } }
 struct EditedVideoData: Equatable { let value: Int }
 final class Journey {
+    func discard() {}
     enum Step: Equatable { case applyEditor, cancelEditor, openEditor, openCoverPicker, cancelCoverPicker, applyCover, removeCover }
     enum Blocker: Equatable { case emptySelection, preparation }
     var blockers: [Blocker] = []
@@ -69,6 +70,12 @@ final class EditImageModalController {
     static var instances: [EditImageModalController] = []
     static var failConstruction = false
     static var completeWithoutOutput = false
+    static var deferLoad = false
+    static var pendingLoads: [() -> Void] = []
+    static func load(_ url: URL, context: Context, settings: EditControllerSettings, completion: @escaping (EditImageModalController?) -> Void) {
+        let finish = { completion(EditImageModalController(url, context: context, settings: settings)) }
+        if deferLoad { pendingLoads.append(finish) } else { finish() }
+    }
     let pipe = ValuePipe<(URL, EditedImageData?)>()
     var result: Signal<(URL, EditedImageData?), NoError> { Self.completeWithoutOutput ? .complete() : pipe.signal() }
     var analyticsContext: Context?
@@ -90,6 +97,7 @@ final class Controller {
     let analyticsContext: Context? = Context()
     var analyticsMediaJourney: Journey? = Journey()
     var sent = false
+    var isRenderingEdit = false
     var urls: [URL] { didSet { attachmentEdits.update(urls); if urls != oldValue { pendingActions.invalidate() } } }
     var editedVideos: [URL: EditedVideoData] = [:]
     var previews: [String: String] = [:] { didSet { if previews != oldValue { pendingActions.invalidate() } } }
@@ -146,6 +154,30 @@ final class EditorTests: XCTestCase {
         XCTAssertFalse(edit.startRendering())
         XCTAssertFalse(edit.cancel())
         XCTAssertTrue(edit.apply())
+        XCTAssertFalse(edit.apply())
+    }
+    func testFailedPaintExportKeepsEditCurrentForRetryAndCannotPublishTwice() {
+        let owner = PreviewSenderAttachmentEdits()
+        let edit = owner.begin(for: a, urls: [a])!
+        XCTAssertTrue(edit.commit())
+        XCTAssertTrue(edit.startRendering())
+        XCTAssertTrue(edit.retryEditing())
+        XCTAssertTrue(edit.isActive)
+        XCTAssertFalse(edit.retryEditing())
+        XCTAssertTrue(edit.commit())
+        XCTAssertTrue(edit.startRendering())
+        XCTAssertTrue(edit.apply())
+        XCTAssertFalse(edit.retryEditing())
+        XCTAssertFalse(edit.apply())
+    }
+    func testFailedOldPaintExportCannotReviveRemovedAttachment() {
+        let owner = PreviewSenderAttachmentEdits()
+        let edit = owner.begin(for: a, urls: [a])!
+        XCTAssertTrue(edit.commit())
+        XCTAssertTrue(edit.startRendering())
+        owner.update([])
+        owner.update([a])
+        XCTAssertFalse(edit.retryEditing())
         XCTAssertFalse(edit.apply())
     }
     func testClosedOrDestroyedOwnerRejectsAllPendingStages() {
@@ -233,7 +265,7 @@ final class EditorTests: XCTestCase {
 final class CoverTests: XCTestCase {
     let video = URL(fileURLWithPath: "/video")
     let cover = URL(fileURLWithPath: "/cover")
-    override func setUp() { fileCallbacks = []; EditImageModalController.instances = []; EditImageModalController.failConstruction = false; EditImageModalController.completeWithoutOutput = false }
+    override func setUp() { fileCallbacks = []; EditImageModalController.instances = []; EditImageModalController.failConstruction = false; EditImageModalController.completeWithoutOutput = false; EditImageModalController.deferLoad = false; EditImageModalController.pendingLoads = [] }
     private func open(_ controller: Controller) -> FileCallbacks {
         controller.editVideoCover(for: video, media: TelegramMediaFile(dimensions: .init(size: 16)))
         return fileCallbacks.last!
@@ -304,6 +336,29 @@ final class CoverTests: XCTestCase {
             editor.pipe.putNext((cover, nil))
             XCTAssertTrue(controller.previews.isEmpty)
             XCTAssertEqual(controller.analyticsMediaJourney?.steps, [.openCoverPicker, .openEditor])
+        }
+    }
+    func testChatChangeDuringCoverDecodingCannotOpenEditor() {
+        EditImageModalController.deferLoad = true
+        let controller = Controller(urls: [video])
+        open(controller).completion(["/image"])
+        controller.chatInteraction.revision += 1
+        EditImageModalController.pendingLoads.removeFirst()()
+        XCTAssertEqual(controller.analyticsMediaJourney?.steps, [.openCoverPicker])
+        XCTAssertTrue(controller.previews.isEmpty)
+    }
+    func testClosedRemovedOrSupersededCoverDecodeCannotOpenEditor() {
+        for state in 0..<4 {
+            EditImageModalController.deferLoad = true
+            let controller = Controller(urls: [video])
+            open(controller).completion(["/image"])
+            if state == 0 { controller.pendingActions.close() }
+            if state == 1 { controller.urls = [] }
+            if state == 2 { controller.sent = true }
+            if state == 3 { controller.removeVideoCover(for: video) }
+            EditImageModalController.pendingLoads.removeFirst()()
+            XCTAssertEqual(controller.analyticsMediaJourney?.steps, [.openCoverPicker])
+            XCTAssertTrue(controller.previews.isEmpty)
         }
     }
     func testConstructorFailureIsPreparationBlocker() {

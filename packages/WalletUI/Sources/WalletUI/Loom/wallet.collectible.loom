@@ -1,0 +1,448 @@
+title ""
+meta presentation = "modal"
+meta header = false
+meta width = 400
+meta widthState = "viewportWidth"
+meta button = "Wallet.CollectibleDetailsController.OK"
+meta analytics = "wallet.collectible"
+meta ready = "data"
+
+import ui
+import wallet
+import walletCollectible
+
+state viewportWidth = 400
+state data = [
+    "ready": false,
+    "hasCollectible": false,
+    "isGift": false,
+    "allowsTrading": false,
+    "hasListing": false,
+    "ownListing": false,
+    "usesGlass": false,
+    "address": "",
+    "displayAddress": "",
+    "ownerDisplayAddress": "",
+    "walletAddress": "",
+    "needsTopUp": false,
+    "transferRoute": "unavailable",
+    "titleSpans": [],
+    "titleSpoken": "",
+    "subtitle": "",
+    "subtitleSpans": [],
+    "giftStatusSpoken": "",
+    "giftStatusTextHeight": 0,
+    "giftStatusTint": [],
+    "collectionUrl": "",
+    "description": "",
+    "descriptionSpans": [],
+    "giftLink": "",
+    "fragmentUrl": "",
+    "explorerUrl": "",
+    "displayedOnProfile": nil,
+    "backdropImage": "",
+    "mediaKey": "",
+    "mediaSide": 136,
+    "mediaY": 20,
+    "titleTop": 177,
+    "heroHeight": 290,
+    "actionHeight": 60,
+    "headerTint": "",
+    "actionTint": "",
+    "giftActionDarkInk": false,
+    "actions": [],
+    "cardActions": [],
+    "tableColumnWidth": 0,
+    "rows": []
+] from walletCollectible.state(viewportWidth)
+
+func captionSpans(spans, text) = count(spans) > 0 ? spans : [["text": text]]
+
+func cardMenuTitle(id) = id == "applyColor" || id == "restrictedColor" ? l10n("Wallet.Collectables.ApplyColor")
+    : id == "removeColor" ? l10n("Wallet.Collectables.RemoveColor")
+    : id == "addToCard" ? l10n("Wallet.Collectables.AddToCard")
+    : l10n("Wallet.Collectables.RemoveFromCard")
+
+func cardMenuId(id) = id == "restrictedColor" ? "card_restrictedColor"
+    : (id == "applyColor" || id == "removeColor" ? "card_color" : "card_card")
+
+func cardMenuItems() = map(data.cardActions, a => ["id": cardMenuId(a), "title": cardMenuTitle(a)])
+
+func sellMenuTitle() = !data.hasListing ? l10n("Wallet.CollectibleDetailsController.ContextSell") : (data.ownListing ? l10n("Wallet.CollectibleDetailsController.ManageListing") : l10n("Wallet.CollectibleDetailsController.ViewOnFragment"))
+
+func menuItems() = cardMenuItems()
+    + (count(data.cardActions) > 0 ? [["separator": true]] : [])
+    + (data.isGift && data.giftLink != "" ? [["id": "copyLink", "title": l10n("Modal.CopyLink")], ["id": "shareLink", "title": l10n("Modal.Share")]] : [])
+    + (data.displayedOnProfile != nil ? [["id": "toggleProfile", "title": l10n(data.displayedOnProfile ? "Gift.View.Context.HideFromProfile" : "Gift.View.Context.ShowOnProfile")]] : [])
+    + (data.isGift && data.allowsTrading && !data.hasListing ? [["id": "transfer", "title": l10n("Gift.Context.Transfer")]] : [])
+    + (data.explorerUrl != "" ? [["id": "explorer", "title": l10n("Wallet.CollectibleDetailsController.ViewInExplorer")]] : [])
+    + (data.isGift && data.allowsTrading ? [["id": "sell", "title": sellMenuTitle()]] : [])
+
+on primary() { ui.done() }
+
+on key(name) {
+    if name == "left" {
+        walletCollectible.previous()
+    } else if name == "right" {
+        walletCollectible.next()
+    } else {
+        ui.pass()
+    }
+}
+
+on swipe(direction) {
+    if direction > 0 { walletCollectible.next() } else { walletCollectible.previous() }
+}
+
+on runTransfer() {
+    if data.hasCollectible && data.allowsTrading && !data.hasListing {
+        if data.needsTopUp {
+            wallet.confirm("topUpConfirmed", l10n("Wallet.TransactionController.NotEnoughGramsTitle"), l10n("Wallet.TransactionController.CollectibleTopUpInfo"), l10n("Wallet.SettingsController.TopUp"), l10n("Wallet.SettingsController.Cancel"))
+        } else if data.transferRoute == "unavailable" {
+            ui.toast(l10n("Wallet.CollectibleDetailsController.StillSyncing"))
+        } else {
+            walletCollectible.transfer("transferDone")
+        }
+    }
+}
+
+on topUpConfirmed() { walletCollectible.openTopUp(data.walletAddress) }
+on transferDone(address) { ui.done(address) }
+
+on runSell() {
+    if data.hasCollectible && data.allowsTrading {
+        if data.ownListing {
+            ui.done()
+            walletCollectible.openOwnListing()
+        } else if data.fragmentUrl != "" {
+            wallet.openUrl(data.fragmentUrl)
+        }
+    }
+}
+
+on actionTap(id) {
+    if id == "transfer" {
+        emit("runTransfer")
+    } else if id == "sell" || id == "manageListing" || id == "viewOnFragment" {
+        emit("runSell")
+    } else if id == "applyColor" || id == "removeColor" {
+        walletCollectible.performCardAction(true, "cardActionDone")
+    } else if id == "addToCard" || id == "removeFromCard" {
+        walletCollectible.performCardAction(false, "cardActionDone")
+    } else if id == "restrictedColor" {
+        walletCollectible.restrictColor("action_restrictedColor", "closeForStore")
+    }
+}
+
+on cardActionDone() { ui.done() }
+on closeForStore() { ui.done() }
+
+on profileToggled(outcome) {
+    if outcome == "shown" {
+        ui.toast(l10n("Gift.Displayed.NewText"))
+    } else if outcome == "hidden" {
+        ui.toast(l10n("Gift.Hidden.NewText"))
+    } else if outcome == "error" {
+        ui.toast(l10n("UnknownError"))
+    }
+}
+
+on rowTap(kind, arg) {
+    if kind == "copyAddress" {
+        walletCollectible.copy(data.displayAddress)
+        ui.toast(l10n("Wallet.Format.AddressCopied"))
+    } else if kind == "copyOwner" {
+        if data.ownerDisplayAddress != "" {
+            walletCollectible.copy(data.ownerDisplayAddress)
+            ui.toast(l10n("Wallet.Format.AddressCopied"))
+        }
+    } else if kind == "openCollection" {
+        if data.collectionUrl != "" {
+            wallet.openUrl(data.collectionUrl)
+        }
+    } else if kind == "openTrait" {
+        walletCollectible.openTrait(arg)
+    } else if kind == "openValue" {
+        walletCollectible.openValue()
+    }
+}
+
+on menuPicked(id) {
+    if id == "card_color" {
+        walletCollectible.performCardAction(true, "cardActionDone")
+    } else if id == "card_card" {
+        walletCollectible.performCardAction(false, "cardActionDone")
+    } else if id == "card_restrictedColor" {
+        walletCollectible.restrictColor("", "closeForStore")
+    } else if id == "copyLink" {
+        if data.giftLink != "" {
+            walletCollectible.copy(data.giftLink)
+            ui.toast(l10n("Share.Link.Copied"))
+        }
+    } else if id == "shareLink" {
+        if data.giftLink != "" {
+            walletCollectible.shareLink(data.giftLink)
+        }
+    } else if id == "toggleProfile" {
+        walletCollectible.toggleProfile("profileToggled")
+    } else if id == "transfer" {
+        emit("runTransfer")
+    } else if id == "explorer" {
+        if data.explorerUrl != "" {
+            wallet.openUrl(data.explorerUrl)
+        }
+    } else if id == "sell" {
+        emit("runSell")
+    }
+}
+
+component CollectibleActionContents(action, height) {
+    let alpha = action.restricted ? 0.5 : 1
+    ZStack(alignment: .topLeading) {
+        Image(action.icon).frame(width: action.iconWidth, height: action.iconHeight)
+            .opacity(alpha).accessibility(role: "none").hardEdges().margin(leading: action.iconLeft, top: action.iconTop)
+        Text(spans: action.titleSpans).font(size: 13).textAlign(.center)
+            .frame(width: action.textWidth, height: action.textHeight)
+            .opacity(alpha).accessibility(role: "none").hardEdges().margin(leading: action.textLeft, top: action.textTop)
+    }.frame(width: action.width, height: height)
+}
+
+component GiftActionButton(action, height, usesGlass, tint, darkInk) {
+    let fill = darkInk ? "black@0.2" : "white@0.2"
+    if usesGlass {
+        Button {
+            CollectibleActionContents(action: action, height: height)
+        }.spacing(0).frame(width: action.width, height: height).hardEdges().offset(x: action.offset, y: 0).glass(radius: 20, tint: tint != "" ? tint : nil, appearance: "light").pressOpacity(1)
+            .accessibility(action.title, role: "button")
+            .id("action_" + action.id)
+            .onTap { emit("actionTap", action.id) }
+    } else {
+        Button {
+            CollectibleActionContents(action: action, height: height)
+        }.spacing(0).frame(width: action.width, height: height).hardEdges().offset(x: action.offset, y: 0).background(fill).cornerRadius(20, curve: "continuous").clip().pressScale(1.03).pressOpacity(1)
+            .accessibility(action.title, role: "button")
+            .id("action_" + action.id)
+            .onTap { emit("actionTap", action.id) }
+    }
+}
+
+component PlainActionButton(action) {
+    Button {
+        CollectibleActionContents(action: action, height: 76)
+    }.spacing(0).frame(width: action.width, height: 76).hardEdges().offset(x: action.offset, y: 0).background(.card).cornerRadius(20, curve: "continuous").clip().pressOpacity(0.8)
+        .accessibility(action.title, role: "button")
+        .id("action_" + action.id)
+        .onTap { emit("actionTap", action.id) }
+}
+
+
+component GiftStatus() {
+    let textHeight = data.giftStatusTextHeight
+    let height = data.hasListing ? max(20, textHeight + 4) : textHeight
+    let textTop = round((height - textHeight) / 2)
+    let radius = height / 2
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            Text(spans: captionSpans(data.subtitleSpans, data.subtitle)).font(size: data.hasListing ? 12 : 13)
+                .color(data.hasListing ? "white" : "white@0.6").lineLimit(data.hasListing ? 0 : 1).textAlign(.center)
+                .accessibility(role: "none")
+        }.padding(h: data.hasListing ? 8 : 0, top: textTop, bottom: height - textHeight - textTop).frame(height: height)
+            .backdrop(data.hasListing ? ["material": "glass", "radius": radius, "tint": data.giftStatusTint,
+                "customTint": true, "tintAlpha": 0.2, "appearance": "dark", "shadow": false, "border": true, "reuse": false] : nil)
+    }.frame(height: height).cornerRadius(data.hasListing ? radius : 0, curve: "continuous").clip()
+        .accessibility(data.giftStatusSpoken, role: "button")
+        .id("collectible_status")
+}
+
+component GiftHero() {
+    ZStack(alignment: .topLeading) {
+        Rect().background(.accent).frame(height: data.heroHeight).fillWidth()
+        if data.backdropImage != "" {
+            Image(data.backdropImage).contentMode("stretch").frame(height: data.heroHeight).fillWidth()
+        }
+        HStack(spacing: 0) {
+            Media(data.mediaKey).frame(width: data.mediaSide, height: data.mediaSide).id("collectible_model")
+        }.justify(.center).pixelCenter().padding(top: data.mediaY).fillWidth()
+        VStack(spacing: 6, alignment: .center) {
+            if count(data.titleSpans) > 0 {
+                HStack(spacing: 0) {
+                    Text(spans: data.titleSpans).font(size: 20, weight: "medium").lineLimit(2).textAlign(.center)
+                        .accessibility(data.titleSpoken, role: "staticText")
+                }.justify(.center).pixelCenter("round").padding(h: 44).fillWidth()
+            } else {
+                Spacer().frame(height: 0)
+            }
+            if data.subtitle != "" {
+                HStack(spacing: 0) {
+                    GiftStatus()
+                }.justify(.center).pixelCenter("round").fillWidth()
+            }
+        }.padding(top: data.titleTop).fillWidth()
+        if count(data.actions) > 0 {
+            VStack(spacing: 0) {
+                Spacer()
+                HStack(spacing: 10) {
+                    for action in data.actions key action.id {
+                        GiftActionButton(action: action, height: data.actionHeight, usesGlass: data.usesGlass, tint: data.actionTint, darkInk: data.giftActionDarkInk)
+                    }
+                }.padding(h: 10, bottom: 10).fillWidth()
+            }.frame(height: data.heroHeight).fillWidth()
+        }
+    }.frame(height: data.heroHeight).fillWidth().id("collectible_header")
+}
+
+component PlainHero() {
+    VStack(spacing: 0, alignment: .center) {
+        Media(data.mediaKey).frame(width: data.mediaSide, height: data.mediaSide).id("collectible_model")
+        if count(data.titleSpans) > 0 {
+            Text(spans: data.titleSpans).font(size: 20, weight: "medium").lineLimit(2).textAlign(.center)
+                .padding(h: 44).margin(top: 18)
+                .accessibility(data.titleSpoken, role: "staticText")
+        } else {
+            Spacer().frame(height: 18)
+        }
+        if data.subtitle != "" {
+            if data.collectionUrl != "" {
+                Button {
+                    HStack(spacing: 2, alignment: .center) {
+                        Text(spans: captionSpans(data.subtitleSpans, data.subtitle)).font(size: 13).color(.secondary).lineLimit(1).clip()
+                        Image("icon.walletCollectible.generalNext")
+                    }.pixelCenter("round")
+                }.spacing(0).pressScale(1.03).pressOpacity(1).margin(top: 6).id("collectible_collection")
+                    .accessibility(data.subtitle, role: "button")
+                    .onTap { wallet.openUrl(data.collectionUrl) }
+            } else {
+                Text(spans: captionSpans(data.subtitleSpans, data.subtitle)).font(size: 13).color(.secondary).lineLimit(1).textAlign(.center).padding(h: 44).margin(top: 6).clip()
+            }
+        }
+        if data.description != "" {
+            Text(spans: captionSpans(data.descriptionSpans, data.description)).font(size: 13).color(.secondary).textAlign(.center).padding(h: 44).margin(top: 12)
+        }
+    }.pixelCenter("round").padding(top: 56).fillWidth().id("collectible_header")
+}
+
+component DetailsRow(row, columnWidth, showSeparator) {
+    ZStack(alignment: .topLeading) {
+        if showSeparator {
+            Rect().background(color(light: "track", dark: "text@0.1")).frame(height: 1).fillWidth()
+        }
+        HStack(spacing: 0, alignment: .top) {
+            HStack(spacing: 0) {
+                Text(row.label).font(size: 13).color(.text).lineLimit(1)
+                Spacer()
+            }.padding(leading: 12, top: 11, trailing: 12).frame(width: columnWidth)
+            HStack(spacing: 6, alignment: .top) {
+                if row.isAddress {
+                    Text(spans: row.valueSpans).font(size: 13, weight: "medium").monospaced().frame(maxWidth: row.valueWidth)
+                } else {
+                    Text(row.value).font(size: 13).color(.text).frame(maxWidth: row.valueWidth)
+                }
+                if row.badgeText != "" {
+                    HStack(spacing: 0) {
+                        Text(row.badgeText).font(size: 11).color(row.badgeColor).lineLimit(1)
+                    }.justify(.center).pixelCenter("round")
+                        .frame(width: row.badgeWidth, height: row.badgeHeight)
+                        .background(row.badgeColor, opacity: 0.2)
+                        .cornerRadius(row.badgeHeight / 2, curve: "continuous").clip()
+                        .margin(top: row.badgeOffset)
+                }
+                if row.actionTitle != "" {
+                    Button {
+                        Text(row.actionTitle).font(size: 11).color(.accent).lineLimit(1)
+                    }.spacing(0).justify(.center).pixelCenter("round")
+                        .frame(width: row.actionWidth, height: 18)
+                        .background(.accent, opacity: 0.1)
+                        .cornerRadius(9, curve: "continuous").clip()
+                        .pressScale(1.03).pressOpacity(1)
+                        .margin(top: row.actionOffset)
+                        .accessibility(row.actionTitle, role: "button")
+                        .id("row_action_" + row.id)
+                        .onTap { walletCollectible.openValue() }
+                }
+                Spacer()
+            }.padding(leading: 12, top: 11, trailing: 12).grow()
+        }.frame(height: row.height).fillWidth()
+    }.frame(height: row.height).fillWidth().id("row_" + row.id)
+        .pressOpacity(1)
+        .onTap { if row.tapKind != "" { emit("rowTap", row.tapKind, row.tapArg) } }
+}
+
+component DetailsTable() {
+    VStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            Rect().background(color(light: "background", dark: "surface")).frame(width: data.tableColumnWidth).fillHeight()
+            Rect().background(color(light: "track", dark: "text@0.1")).frame(width: 1).fillHeight().margin(leading: data.tableColumnWidth)
+            VStack(spacing: 0, alignment: .leading) {
+                for row, index in data.rows key row.id {
+                    DetailsRow(row: row, columnWidth: data.tableColumnWidth, showSeparator: index > 0)
+                }
+            }.fillWidth()
+        }.background(.card).cornerRadius(20, curve: "continuous").clip()
+            .border(color(light: "track", dark: "text@0.1"), 1)
+            .fillWidth()
+            .accessibility(l10n("VoiceOver.Wallet.Details"), role: "group")
+    }.padding(h: 20).fillWidth().id("collectible_details")
+}
+
+component HeaderChromeButton(image, label, id, isGift, tint, tapOnPress = false) {
+    ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true)
+        .glass(radius: 999, tint: isGift && tint != "" ? tint : nil, appearance: isGift ? "light" : nil)
+        .tapOnPress(tapOnPress)
+        .accessibility(label, role: "button")
+        .id(id)
+}
+
+ZStack(alignment: .topLeading) {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            if data.ready && data.hasCollectible {
+                if data.isGift {
+                    GiftHero()
+                } else {
+                    PlainHero()
+                    if count(data.actions) > 0 {
+                        HStack(spacing: 10) {
+                            for action in data.actions key action.id {
+                                PlainActionButton(action: action)
+                            }
+                        }.justify(.start).padding(leading: 20, top: 28, trailing: 20).frame(height: 104).fillWidth().id("collectible_actions")
+                    }
+                }
+                SectionGap().frame(height: 30)
+                DetailsTable()
+                if data.displayedOnProfile != nil {
+                    SectionGap().frame(height: 12)
+                    Card {
+                        SwitchRow(title: l10n("Wallet.Collectible.AlsoShowInMyGifts"), on: data.displayedOnProfile, id: "collectible_profile")
+                            .onTap { walletCollectible.toggleProfile("profileToggled") }
+                    }
+                }
+                SectionGap()
+            }
+        }.fillWidth()
+    }.background(.background).fillWidth().fillHeight()
+    if data.ready && data.hasCollectible {
+        HStack(spacing: 0) {
+            HeaderChromeButton(
+                image: data.isGift ? "icon.walletCollectible.close.white" : "icon.walletCollectible.close",
+                label: l10n("VoiceOver.Common.Close"),
+                id: "collectible_close",
+                isGift: data.isGift,
+                tint: data.headerTint
+            ).onTap { ui.done() }
+            Spacer()
+            HeaderChromeButton(
+                image: data.isGift ? "icon.walletCollectible.more.white" : "icon.walletCollectible.more",
+                label: l10n("VoiceOver.Common.More"),
+                id: "collectible_menu",
+                isGift: data.isGift,
+                tint: data.headerTint,
+                tapOnPress: true
+            ).onTap {
+                let items = menuItems()
+                if count(items) > 0 { ui.menu("menuPicked", items) }
+            }
+        }.padding(leading: 16, top: 16, trailing: 16).fillWidth()
+    }
+}.fillWidth().fillHeight()
+    .onSwipe { emit("swipe", direction) }

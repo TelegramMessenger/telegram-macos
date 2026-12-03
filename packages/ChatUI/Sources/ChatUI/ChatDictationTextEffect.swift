@@ -1,5 +1,6 @@
 import Cocoa
 import QuartzCore
+import TGUIKit
 
 final class ChatDictationRevealTicker: NSObject {
     private let tick: () -> Void
@@ -57,7 +58,7 @@ final class ChatDictationTextEffect {
     private static let swapInterval: CFTimeInterval = 0.055
     private static let inPlaceLimit = 4
     private static let maxReveals = 64
-    private static let allSymbols: [String] = ["ᔑ", "ʖ", "ᓵ", "↸", "ᒷ", "⎓", "⊣", "⍑", "╎", "⋮", "ꖌ", "ꖎ", "ᒲ", "リ", "ᑑ", "∷", "ᓭ", "ℸ", "⚍", "⍊", "∴", "⨅", "⟟", "⟒", "⏃", "⋏", "⍜", "⌇", "⊑", "⍀", "⟊", "☊"]
+    static let allSymbols: [String] = ["ᔑ", "ʖ", "ᓵ", "↸", "ᒷ", "⎓", "⊣", "⍑", "╎", "⋮", "ꖌ", "ꖎ", "ᒲ", "リ", "ᑑ", "∷", "ᓭ", "ℸ", "⚍", "⍊", "∴", "⨅", "⟟", "⟒", "⏃", "⋏", "⍜", "⌇", "⊑", "⍀", "⟊", "☊"]
 
     static let symbols: [String] = {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize) as CTFont
@@ -485,7 +486,7 @@ final class ChatDictationTextEffect {
             }
             let glyphs = layout.glyphRange(forCharacterRange: reveal.range, actualCharacterRange: nil)
             let rect = layout.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: textView.textContainerOrigin.x, dy: textView.textContainerOrigin.y)
-            let font = (storage.attribute(.font, at: reveal.range.location, effectiveRange: nil) as? NSFont) ?? textView.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            let font = (storage.attribute(.font, at: reveal.range.location, effectiveRange: nil) as? NSFont) ?? textView.font ?? NSFont.normal(.text)
             if reveal.layer == nil, reveal.peak > 0, let parent = textView.layer {
                 let layer = CALayer()
                 layer.name = "dictationScramble"
@@ -744,7 +745,7 @@ final class ChatDictationTextEffect {
         }
         let farthest = glyphs.map { $0.distance }.max() ?? 0
         let speed = max(18, farthest / 0.6)
-        let font = (storage.attribute(.font, at: glyphs[0].range.location, effectiveRange: nil) as? NSFont) ?? textView.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let font = (storage.attribute(.font, at: glyphs[0].range.location, effectiveRange: nil) as? NSFont) ?? textView.font ?? NSFont.normal(.text)
         var started = pending
         started.text = storage.string
         started.glyphs = glyphs

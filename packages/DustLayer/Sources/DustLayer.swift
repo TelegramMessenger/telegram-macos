@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import MetalEngine
 import MetalKit
 
@@ -42,13 +42,28 @@ private let preferredRenderScale: CGFloat = 3.0
 private let maxRenderWidth: CGFloat = 8192.0
 private let maxRenderHeight: CGFloat = 16384.0
 
+private func dustLayerResourceBundle() -> Bundle? {
+    let bundleName = "DustLayer_DustLayer.bundle"
+    let candidates = [
+        Bundle.main.resourceURL,
+        Bundle(for: BundleMarker.self).resourceURL,
+        Bundle.main.bundleURL
+    ]
+    for candidate in candidates {
+        if let url = candidate?.appendingPathComponent(bundleName), let bundle = Bundle(url: url) {
+            return bundle
+        }
+    }
+    return nil
+}
+
 private var metalLibraryValue: MTLLibrary?
 func metalLibrary(device: MTLDevice) -> MTLLibrary? {
     if let metalLibraryValue {
         return metalLibraryValue
     }
 
-    guard let library = try? device.makeDefaultLibrary(bundle: .module) else {
+    guard let bundle = dustLayerResourceBundle(), let library = try? device.makeDefaultLibrary(bundle: bundle) else {
         return nil
     }
     
@@ -57,6 +72,15 @@ func metalLibrary(device: MTLDevice) -> MTLLibrary? {
 }
 
 public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
+    public static let isAvailable: Bool = {
+        #if arch(arm64)
+        guard isChipM2OrHigher(), let device = MTLCreateSystemDefaultDevice() else { return false }
+        return DustComputeState(device: device) != nil && RenderState(device: device) != nil
+        #else
+        return false
+        #endif
+    }()
+
     public var internalData: MetalEngineSubjectInternalData?
     
     private final class Item {
@@ -166,7 +190,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         super.init(layer: layer)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -226,21 +250,17 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         }
     }
     
-    public func addItem(frame: CGRect, image: NSImage) {
-        if let item = Item(frame: frame, image: image) {
-            self.items.append(item)
-            self.updateNeedsAnimation()
-            self.setNeedsUpdate()
-        }
+    @discardableResult
+    public func addItem(frame: CGRect, image: NSImage) -> Bool {
+        guard Self.isAvailable, frame.width >= 1, frame.height >= 1, let item = Item(frame: frame, image: image) else { return false }
+        self.items.append(item)
+        self.updateNeedsAnimation()
+        self.setNeedsUpdate()
+        return true
     }
     
-    private var delta = CACurrentMediaTime()
-    
     public func update(context: MetalEngineSubjectContext) {
-        
-        delta = CACurrentMediaTime()
-        
-        if self.bounds.isEmpty {
+        if self.bounds.isEmpty || self.items.isEmpty {
             return
         }
         
@@ -367,59 +387,49 @@ public class DustLayerView : View {
         metalLayer.frame = bounds
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
 
 public func ApplyDustAnimation(for currentView: NSView) {
-    guard let window = currentView.window, isChipM2OrHigher() else {
-        return
-    }
-    
-    #if arch(arm64)
-//    if MetalEngine.shared.rootLayer.superlayer == nil {
-    window.contentView?.layer?.addSublayer(MetalEngine.shared.rootLayer)
-//    }
-    let metalLayer = DustLayer()
-    metalLayer.isInHierarchy = true
-    metalLayer.frame = window.contentView!.bounds
-    let view = View(frame: metalLayer.frame.size.bounds)
-    view.isEventLess = true
-    view.layer?.addSublayer(metalLayer)
-    window.contentView?.addSubview(view)
+    _ = ApplyDustAnimations(for: [currentView])
+}
 
-    metalLayer.addItem(frame: CGRect(origin: currentView.convert(.zero, to: view), size: currentView.frame.size), image: currentView.snapshot)
-    metalLayer.becameEmpty = { [weak view] in
-        view?.removeFromSuperview()
+public func ApplyDustAnimation(in window: NSWindow, frame: CGRect, image: NSImage, superview: DustLayerView? = nil) -> DustLayerView? {
+    applyDustAnimations(in: window, superview: superview) { view in
+        view.metalLayer.addItem(frame: view.convert(frame, from: nil), image: image)
     }
-    #endif
-
 }
 
 public func ApplyDustAnimations(for views: [NSView], superview: DustLayerView? = nil) -> DustLayerView? {
-    guard let window = views.first?.window, isChipM2OrHigher() else {
-        return nil
+    guard let window = views.first?.window else { return nil }
+    return applyDustAnimations(in: window, superview: superview) { view in
+        var started = false
+        for source in views where source.window === window {
+            if view.metalLayer.addItem(frame: source.convert(source.bounds, to: view), image: source.snapshot) {
+                started = true
+            }
+        }
+        return started
     }
-    #if arch(arm64)
-    window.contentView?.layer?.addSublayer(MetalEngine.shared.rootLayer)
+}
 
-
-    let isNew = superview == nil
-    
-    let view = DustLayerView(frame: window.contentView!.bounds)
-    window.contentView?.addSubview(view)
-
-    for subview in views {
-        view.metalLayer.addItem(frame: CGRect(origin: subview.convert(.zero, to: view), size: subview.frame.size), image: subview.snapshot)
-    }
-    if isNew {
+private func applyDustAnimations(in window: NSWindow, superview: DustLayerView?, add: (DustLayerView) -> Bool) -> DustLayerView? {
+    guard DustLayer.isAvailable, let content = window.contentView, let contentLayer = content.layer else { return nil }
+    let existing = superview.flatMap { $0.superview === content ? $0 : nil }
+    let view = existing ?? DustLayerView(frame: content.bounds)
+    if existing == nil {
+        view.autoresizingMask = [.width, .height]
+        contentLayer.addSublayer(MetalEngine.shared.rootLayer)
+        content.addSubview(view)
         view.metalLayer.becameEmpty = { [weak view] in
             view?.removeFromSuperview()
         }
     }
-   
+    guard add(view) else {
+        if existing == nil { view.removeFromSuperview() }
+        return nil
+    }
     return view
-    #endif
-    return nil
 }

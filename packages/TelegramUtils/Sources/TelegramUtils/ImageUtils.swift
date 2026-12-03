@@ -45,17 +45,17 @@ private extension PeerNameColors.Colors {
 extension PeerNameColors {
     
     
-    public func getProfile(_ color: PeerNameColor, dark: Bool = false, subject: Subject = .background) -> Colors {
+    public func getProfile(_ color: PeerNameColor, dark: Bool = false, subject: Subject = .background, fallbackToRawColor: Bool = true) -> Colors {
         switch subject {
         case .background:
             if dark, let colors = self.profileDarkColors[color.rawValue] {
                 return colors
             } else if let colors = self.profileColors[color.rawValue] {
                 return colors
-            } else if case let .other(value) = color {
+            } else if fallbackToRawColor, case let .other(value) = color {
                 return Colors(main: NSColor(UInt32(bitPattern: value)))
             } else {
-                return Colors(main: .random)
+                return Colors(main: NSColor(rgb: 0xcc5049))
             }
         case .palette:
             if dark, let colors = self.profilePaletteDarkColors[color.rawValue] {
@@ -63,7 +63,7 @@ extension PeerNameColors {
             } else if let colors = self.profilePaletteColors[color.rawValue] {
                 return colors
             } else {
-                return self.getProfile(color, dark: dark, subject: .background)
+                return self.getProfile(color, dark: dark, fallbackToRawColor: fallbackToRawColor)
             }
         case .stories:
             if dark, let colors = self.profileStoryDarkColors[color.rawValue] {
@@ -71,7 +71,7 @@ extension PeerNameColors {
             } else if let colors = self.profileStoryColors[color.rawValue] {
                 return colors
             } else {
-                return self.getProfile(color, dark: dark, subject: .background)
+                return self.getProfile(color, dark: dark, fallbackToRawColor: fallbackToRawColor)
             }
         }
     }

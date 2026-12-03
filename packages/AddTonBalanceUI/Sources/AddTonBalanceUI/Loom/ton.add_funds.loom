@@ -1,0 +1,31 @@
+title "Fragment.Ton.AddFunds.Title"
+meta presentation = "modal"
+meta button = "Fragment.Ton.AddFunds.Action"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "ton.add_funds"
+
+import navigate
+import tonFunding
+import ui
+
+state tonAmount = 0
+state submitted = false
+
+on primary() {
+    if !submitted {
+        submitted = true
+        navigate.link(l10n("Fragment.Ton.AddFunds.Link"))
+        ui.done()
+    }
+}
+
+Screen {
+    StickerHeaderContent(source: "lottie:diamond", bottom: 10) {
+        Text {
+            Span(l10n("Fragment.Ton.AddFunds.Header.Amount", tonFunding.amount(tonAmount)))
+            Span("\n\n").font(size: 13, weight: .regular)
+            Span(l10n("Fragment.Ton.AddFunds.Header.Info")).font(size: 13, weight: .regular)
+        }.font(size: 18, weight: .medium).color(.text).textAlign(.center).padding(top: 10).fillWidth().id("funding-header")
+    }
+}

@@ -3,29 +3,23 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import CodeSyntax
 import ChatUI
+import TelegramContext
+import TelegramMediaUtils
+import NewsUI
+import AuthUI
+import ChatListUI
+import PollResultsUI
+import ShareUI
+import TelegramCallsCore
 
 extension ChatInteraction {
     var context: AccountContext {
         return self.interactionContext as! AccountContext
     }
-    var enqueueCodeSyntax: (MessageId, NSRange, String, String, SyntaxterTheme)->Void {
-        get {
-            let value = self.interactionEnqueueCodeSyntax
-            return { messageId, range, code, language, theme in
-                value(messageId, range, code, language, theme)
-            }
-        }
-        set {
-            self.interactionEnqueueCodeSyntax = { messageId, range, code, language, theme in
-                newValue(messageId, range, code, language, theme as! SyntaxterTheme)
-            }
-        }
-    }
 }
 
-extension SyntaxterTheme: @retroactive ChatInterfaceSyntaxTheme {
+extension SyntaxterTheme: ChatInterfaceSyntaxTheme {
 
 }
 
@@ -43,6 +37,8 @@ private func mapChatInterfaceInAppLink(_ link: inAppLink) -> ChatInterfaceInAppL
         return .external(link: link, confirm)
     case let .followResolvedName(link, username, postId, forceProfile, context, action, callback):
         return .followResolvedName(link: link, username: username, postId: postId, forceProfile: forceProfile, context: context, action: action, callback: callback)
+    case let .botInvite(link, _, _, _):
+        return .botInvite(link: link)
     case let .joinchat(link, hash, context, callback):
         return .joinchat(link: link, hash, context: context, callback: callback)
     case let .wallpaper(link, context, preview):
@@ -57,50 +53,60 @@ private func mapChatInterfaceInAppLink(_ link: inAppLink) -> ChatInterfaceInAppL
 }
 
 func installChatInterfaceUIHooks() {
-    installChatInterfaceHooks(ChatInterfaceHooks(freezeAlert: { context in
+    AppActions.register(.chatInterfaceFreezeAlert) { context, _ in
         guard let context = context as? AccountContext else {
             return
         }
         context.freezeAlert()
-    }, resolveUsername: { username, context in
+    }
+    AppActions.register(.chatInterfaceResolveUsername) { context, username in
         guard let context = context as? AccountContext else {
             return .single(nil)
         }
         return resolveUsername(username: username, context: context)
-    }, makeGroupCallPanelData: { context, peerId, isChannel, data in
+    }
+    AppActions.register(.chatInterfaceMakeGroupCallPanelData) { context, input in
+        let (peerId, isChannel, data) = input
         guard let context = context as? AccountContext else {
             return .single(nil)
         }
         return context.sharedContext.groupCallContext |> take(1) |> mapToSignalPromotingError { groupCallContext in
             return .single(GroupCallPanelData(peerId: peerId, isChannel: isChannel, info: data.info, topParticipants: data.topParticipants, participantCount: data.info.participantCount, activeSpeakers: [], groupCall: groupCallContext))
         }
-    }, setChatInterfaceTempState: { context, state, peerId in
+    }
+    AppActions.register(.chatInterfaceSetTempState) { context, input in
+        let (state, peerId) = input
         guard let context = context as? AccountContext else {
             return
         }
         context.setChatInterfaceTempState(state, for: peerId)
-    }, inputSource: { context in
+    }
+    AppActions.register(.chatInterfaceInputSource) { context, _ in
         guard let context = context as? AccountContext else {
             preconditionFailure("input source requires a concrete AccountContext")
         }
         return context.sharedContext.inputSource
-    }, executeUrl: { chatInteraction, url in
-        execute(inapp: inApp(for: url.nsstring, context: chatInteraction.context, openInfo: chatInteraction.openInfo, hashtag: chatInteraction.modalSearch, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy))
-    }, executeConfirmedUrl: { chatInteraction, url in
-        execute(inapp: inApp(for: url.nsstring, context: chatInteraction.context, openInfo: chatInteraction.openInfo, hashtag: chatInteraction.modalSearch, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy, confirm: true))
-    }, shareSwitchInlineQuery: { context, peerTypes, text in
+    }
+    AppActions.register(.chatInterfaceShareSwitchInlineQuery) { context, input in
+        let (peerTypes, text) = input
         guard let context = context as? AccountContext else {
             return
         }
         let object = ShareCallbackPeerTypesObject(context, peerTypes: peerTypes, callback: { peerIds in
             if let peerId = peerIds.first {
-                let controller = ChatAdditionController(context: context, chatLocation: .peer(peerId), initialAction: .inputText(text: .init(inputText: text), behavior: .automatic))
-                context.bindings.rootNavigation().push(controller)
+                confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                    let controller = ChatAdditionController(context: context, chatLocation: .peer(peerId), initialAction: .inputText(text: .init(inputText: text), behavior: .automatic))
+                    context.bindings.rootNavigation().push(controller)
+                }
             }
             return .complete()
         })
-        showModal(with: ShareModalController(object), for: context.window)
-    }, showLoginWidgetConfirmation: { context, domain, bot, clientData, flags, subject, matchCodes, userIdHint in
+        if let modal = ShareModalController(object) {
+            showModal(with: modal, for: context.window)
+        }
+    }
+    AppActions.register(.chatInterfaceShowLoginWidgetConfirmation) { context, input in
+        let (domain, bot, clientData, flags, subject, matchCodes, userIdHint) = input
         guard let context = context as? AccountContext else {
             return
         }
@@ -114,17 +120,26 @@ func installChatInterfaceUIHooks() {
             userIdHint: userIdHint
         )
         showLoginWidgetConfirmation(context: context, sharedContext: context.sharedContext, data: data)
+    }
+    AppActions.register(.chatInterfaceUrlPreviewInAppLink) { context, detectedUrl in
+        guard let context = context as? AccountContext else {
+            return .other
+        }
+        let link = inApp(for: detectedUrl.nsstring, context: context, peerId: nil, openInfo: { _, _, _, _ in }, hashtag: { _ in }, command: { _ in }, applyProxy: { _ in }, confirm: false)
+        return mapChatInterfaceInAppLink(link)
+    }
+    AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in
+        return newsFeedEnabled(context: context)
+    }
+    installChatInterfaceHooks(ChatInterfaceHooks(executeUrl: { chatInteraction, url in
+        execute(inapp: inApp(for: url.nsstring, context: chatInteraction.context, openInfo: chatInteraction.openInfo, hashtag: chatInteraction.modalSearch, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy))
+    }, executeConfirmedUrl: { chatInteraction, url in
+        execute(inapp: inApp(for: url.nsstring, context: chatInteraction.context, openInfo: chatInteraction.openInfo, hashtag: chatInteraction.modalSearch, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy, confirm: true))
     }, makeNewPollController: { chatInteraction, isQuiz in
         return NewPollController(chatInteraction: chatInteraction, isQuiz: isQuiz)
     }, makeTopicIconFile: { title, iconColor, isGeneral in
         return ForumUI.makeIconFile(title: title, iconColor: iconColor, isGeneral: isGeneral)
     }, peerIsForum: { peer in
         return peer.isForum
-    }, urlPreviewInAppLink: { detectedUrl, context in
-        guard let context = context as? AccountContext else {
-            return .other
-        }
-        let link = inApp(for: detectedUrl.nsstring, context: context, peerId: nil, openInfo: { _, _, _, _ in }, hashtag: { _ in }, command: { _ in }, applyProxy: { _ in }, confirm: false)
-        return mapChatInterfaceInAppLink(link)
     }))
 }

@@ -1,4 +1,5 @@
 import Cocoa
+import TGUIKit
 import TelegramCore
 import Postbox
 import ColorPalette
@@ -10,10 +11,9 @@ public let clown: String = "🤡"
 public let itunesAppLink = "https://apps.apple.com/us/app/telegram/id747648890"
 public let XTRSTAR: String = "⭐️"
 public var GOLD: NSColor {
-    return theme.colors.isDark ? NSColor(0xF5C555) : NSColor(0xD2720B)
+    return theme.contentFilter.apply(theme.colors.isDark ? NSColor(0xF5C555) : NSColor(0xD2720B))
 }
 public let clown_space: String = "\(clown)\(TINY_SPACE)"
-public let XTR_USD_RATE = 0.013
 
 public func restartApp() {
     let task = appRelaunchProcess()

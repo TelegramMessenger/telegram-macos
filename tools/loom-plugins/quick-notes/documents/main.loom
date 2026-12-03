@@ -1,0 +1,38 @@
+import store
+import plugin
+
+state context = [:]
+state saved = "" from store.watch("note", "")
+state draft = ""
+state feedback = ""
+state edited = false
+
+on change(name) {
+    if name == "saved" && !edited { draft = saved ?? "" }
+}
+on dirty() { edited = true; feedback = "" }
+on save() {
+    store.set("note", draft)
+    edited = false
+    feedback = "Saved"
+}
+on storeError(reason, key) { feedback = "Couldn’t save: \(reason)" }
+on request() {
+    let allowed = await plugin.request("store")
+}
+
+VStack(spacing: 14, alignment: .leading) {
+    Text("Quick Notes").font(size: 22, weight: .semibold)
+    Text("Your scratchpad for this account.").font(size: 13).color(.secondary)
+    TextField("Write a note", text: $draft).limit(400).onChange { emit("dirty") }.frame(height: 34).fillWidth().id("draft")
+    HStack(spacing: 12) {
+        Button("Save") { emit("save") }.id("save")
+        Button("Request storage access") { emit("request") }.id("request")
+    }
+    HStack(spacing: 12) {
+        Button("Open as Page") { plugin.openPage("page") }.id("open-page")
+        Button("Preview") { plugin.openModal("preview", draft) }.id("open-preview")
+    }
+    if feedback != "" { Text(feedback).font(size: 12).color(.secondary).id("feedback") }
+    Spacer()
+}.padding(16).fillWidth().fillHeight().background(.background)

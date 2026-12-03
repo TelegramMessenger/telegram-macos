@@ -135,11 +135,13 @@ private func qrStudioMeshBackdropImage(colors: [QrStudioColor], points: [SIMD2<F
     }
 }
 
-final class QrStudioMeshBackgroundView: View, QrStudioBackgroundContent {
+final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
     private static let overscan: Double = 0.12
     private static let pixelWidth: Int = 64
     private static let morphTime: Double = 9.0
     private static let morphPeriod: Double = 18.0
+
+    let layer = qrStudioMakeRootLayer(masksToBounds: false)
 
     private let palette: QrStudioPalette
     private let meshContainer = SimpleLayer()
@@ -154,26 +156,16 @@ final class QrStudioMeshBackgroundView: View, QrStudioBackgroundContent {
     init(palette: QrStudioPalette) {
         self.palette = palette
 
-        super.init(frame: CGRect())
-
         let base = palette.colors.count > 4 ? palette.colors[4] : (palette.colors.first ?? QrStudioColor(1.0, 1.0, 1.0))
-        self.backgroundColor = base.nsColor
-        for layer in [self.meshLayer, self.morphLayer] {
-            layer.contentsGravity = .resize
-            layer.magnificationFilter = .linear
-            layer.minificationFilter = .linear
-            self.meshContainer.addSublayer(layer)
+        self.layer.backgroundColor = base.nsColor.cgColor
+        for plane in [self.meshLayer, self.morphLayer] {
+            plane.contentsGravity = .resize
+            plane.magnificationFilter = .linear
+            plane.minificationFilter = .linear
+            self.meshContainer.addSublayer(plane)
         }
         self.morphLayer.opacity = 0.0
-        self.layer?.addSublayer(self.meshContainer)
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        self.layer.addSublayer(self.meshContainer)
     }
 
     func update(size: CGSize, revealCenter: CGPoint) {

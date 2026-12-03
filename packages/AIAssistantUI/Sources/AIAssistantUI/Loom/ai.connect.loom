@@ -1,0 +1,89 @@
+title "AIAssistant.ConnectController.AIAssistant"
+meta presentation = "modal"
+meta button = "AIAssistant.ConnectController.Connect"
+meta closeButton = true
+meta width = 380
+meta height = 0
+
+import ai
+import navigate
+import ui
+
+state paired = false from ai.pairingStatus()
+state phase = "waiting"
+state error = ""
+
+on primary() {
+    if phase == "waiting" {
+        phase = "connecting"
+        error = ""
+        ai.acceptPairing("pairingResult")
+    }
+}
+
+on pairingResult(result, message) {
+    if phase == "connecting" {
+        if result == "paired" {
+            emit("connected")
+        } else {
+            phase = "waiting"
+            error = message
+        }
+    }
+}
+
+on change(name) {
+    if name == "paired" && paired { emit("connected") }
+}
+
+on connected() {
+    if phase != "finished" {
+        phase = "finished"
+        ui.done()
+        navigate.aiChat()
+    }
+}
+
+on close() {
+    if phase != "finished" {
+        phase = "finished"
+        ai.declinePairing()
+        ui.done()
+    }
+}
+
+on key(name) {
+    if name != "return" { ui.pass() }
+}
+
+component ConnectionOption(id, icon, title, detail) {
+    HStack(spacing: 0, alignment: .top) {
+        ZStack(alignment: .topLeading) {
+            Image(icon).accessibility(role: "none")
+        }.frame(width: 40)
+        VStack(spacing: 5, alignment: .leading) {
+            Text(title).font(size: 13, weight: .medium).color(.text)
+            Text(detail).font(.body).color(.secondary)
+        }.fillWidth()
+    }.id(id).accessibility(title, role: "staticText", value: detail)
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    VStack(spacing: 0, alignment: .center) {
+        Image("ai.logo").frame(width: 84, height: 84).accessibility(role: "none")
+        Text {
+            Span(l10n("AIAssistant.ConnectController.ConnectAIAssistant")).font(size: 15, weight: .medium).color(.text)
+            Span("\n" + l10n("AIAssistant.ConnectController.ConnectionInfo")).font(size: 13, weight: .regular)
+        }.font(size: 15, weight: .medium).color(.secondary).textAlign(.center).padding(top: 16, bottom: 20).fillWidth()
+        VStack(spacing: 16, alignment: .leading) {
+            ConnectionOption(id: "chats", icon: "symbol:bubble.left.and.text.bubble.right:18:accent", title: l10n("AIAssistant.ConnectController.ReadsChatsYouAllow"), detail: l10n("AIAssistant.ConnectController.AllowedChatsInfo"))
+            ConnectionOption(id: "confirmation", icon: "symbol:checkmark.shield:18:accent", title: l10n("AIAssistant.ConnectController.AsksBeforeActing"), detail: l10n("AIAssistant.ConnectController.ConfirmationInfo"))
+            ConnectionOption(id: "mac", icon: "symbol:macwindow:18:accent", title: l10n("AIAssistant.ConnectController.WorksWithYourMac"), detail: l10n("AIAssistant.ConnectController.MacPermissionsInfo"))
+            ConnectionOption(id: "voice", icon: "symbol:waveform:18:accent", title: l10n("AIAssistant.ConnectController.UnderstandsVoice"), detail: l10n("AIAssistant.ConnectController.VoicePluginInfo"))
+        }
+    }.padding(h: 20, bottom: 10).fillWidth()
+    if error != "" {
+        Text(error).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("pairingError")
+    }
+}

@@ -3,9 +3,15 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TGUIKit
+import LoomUI
 import InAppSettings
 import AppKit
 import ComponentsUI
+import TelegramMediaUtils
+import EntertainmentUI
+import TelegramContext
+import TelegramTheme
+import TelegramUtils
 
 final class SupportAccountContext {
     
@@ -19,10 +25,10 @@ final class SupportAccountContext {
         let context: AccountContext
         let parentContext: AccountContext
         let navigation: MajorNavigationController
-        let splitView: SplitView
+        let splitView: LoomSplitView
         weak var forumSidebarOwner: ViewController?
         var entertainment: EntertainmentViewController?
-        init(context: AccountContext, parentContext: AccountContext, navigation: MajorNavigationController, splitView: SplitView, entertainment: EntertainmentViewController? = nil) {
+        init(context: AccountContext, parentContext: AccountContext, navigation: MajorNavigationController, splitView: LoomSplitView, entertainment: EntertainmentViewController? = nil) {
             self.context = context
             self.parentContext = parentContext
             self.navigation = navigation
@@ -69,6 +75,16 @@ final class SupportAccountContext {
     }
     
     func openChat(peerId: PeerId, parent: AccountContext) {
+        if let external = externalChats[.init(peerId: peerId, accountId: parent.account.id)] {
+            external.navigation.window?.makeKeyAndOrderFront(nil)
+            return
+        }
+        confirmLockdownChatNavigation(context: parent, peerId: peerId) { [weak self] in
+            self?.openAuthorizedChat(peerId: peerId, parent: parent)
+        }
+    }
+
+    private func openAuthorizedChat(peerId: PeerId, parent: AccountContext) {
         
         if let external = externalChats[.init(peerId: peerId, accountId: parent.account.id)] {
             external.navigation.window?.makeKeyAndOrderFront(nil)
@@ -85,7 +101,7 @@ final class SupportAccountContext {
         window.isReleasedWhenClosed = false
         
 
-        let context = AccountContext(sharedContext: parent.sharedContext, window: window, account: parent.account, isSupport: false, isExternal: true)
+        let context = AccountContext(sharedContext: parent.sharedContext, window: window, account: parent.account, isSupport: false, isExternal: true, initialData: AccountContextInitialData(isPremium: parent.isPremium, appConfiguration: parent.appConfiguration))
         let accountId = context.account.id
         
         
@@ -104,9 +120,11 @@ final class SupportAccountContext {
         navigation.alwaysAnimate = true
         navigation._frameRect = window.contentView?.bounds ?? window.bounds
         
+        let closedChatNavigation = MajorNavigationController(ViewController.self, ViewController(), window)
+        
         context.bindings = AccountContextBindings(rootNavigation: { [weak navigation] () -> MajorNavigationController in
             guard let navigation else {
-                fatalError()
+                return closedChatNavigation
             }
             return navigation
         }, mainController: { () -> MainViewController in
@@ -135,12 +153,12 @@ final class SupportAccountContext {
         telegramUpdateTheme(theme, window: window, animated: false)
         let windowControls = DetachedWindowControls.install(on: window)
 
-        let splitView = SplitView(frame: window.contentView?.bounds ?? window.bounds)
+        let splitView = LoomSplitView(frame: window.contentView?.bounds ?? window.bounds)
         splitView.canChangeState = false
         splitView.autoresizingMask = [.width, .height]
         self.externalChats[.init(peerId: peerId, accountId: context.account.id)] = ExternalChat(context: context, parentContext: parent, navigation: navigation, splitView: splitView)
         window.contentView?.addSubview(splitView)
-        splitView.addController(controller: navigation, proportion: SplitProportion(min: splitView.bounds.width, max: .greatestFiniteMagnitude))
+        splitView.add(pane: navigation, proportion: LoomSplitProportion(min: splitView.bounds.width, max: .greatestFiniteMagnitude))
         splitView.needsLayout = true
         windowControls.bringToFront()
         splitView.layoutSubtreeIfNeeded()
@@ -186,19 +204,22 @@ final class SupportAccountContext {
               external.navigation.controller === owner || external.forumSidebarOwner === owner else { return }
         external.forumSidebarOwner = controller == nil ? nil : owner
         let selected = external.navigation.controller === owner && open ? controller : nil
-        external.splitView.setTrailing(controller: selected, width: selected == nil ? 0 : EntertainmentSidebarController.paneWidth, minimumLeadingWidth: selected == nil ? 0 : 380, animated: true, overlayWhenNarrow: true, navigationOwner: owner)
+        external.splitView.setTrailing(pane: selected, width: selected == nil ? 0 : EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: selected == nil ? 0 : 380, animated: true, overlayWhenNarrow: true, owner: owner)
     }
 
     func open(account: Account) {
         let showTags = TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags())
 
-        let data = combineLatest(TelegramEngine(account: account).peers.updatedChatListFilters(), chatListFolderSettings(account.postbox), showTags) |> map {
-            return ChatListFolders(list: $0, sidebar: $1.sidebar, showTags: $2)
+        let initialData = account.postbox.transaction { transaction -> AccountContextInitialData in
+            return AccountContextInitialData.read(transaction, peerId: account.peerId)
+        }
+        let data = combineLatest(TelegramEngine(account: account).peers.updatedChatListFilters(), chatListFolderSettings(account.postbox), showTags, initialData) |> map {
+            return (ChatListFolders(list: $0, sidebar: $1.sidebar, showTags: $2), $3)
         }
         |> deliverOnMainQueue
         |> take(1)
         
-        _ = data.start(next: { [self] folders in
+        _ = data.start(next: { [self] folders, initialData in
             if let value = self.contexts.first(where: { $0.context.account.id == account.id }) {
                 value.context.window.makeKeyAndOrderFront(nil)
                 value.context.window.deminiaturize(nil)
@@ -231,7 +252,7 @@ final class SupportAccountContext {
                 window = self.windows.removeFirst()
             }
             
-            let context = AccountContext(sharedContext: sharedContext, window: window, account: account, isSupport: true)
+            let context = AccountContext(sharedContext: sharedContext, window: window, account: account, isSupport: true, initialData: initialData)
             let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: LaunchSettings.defaultSettings, callSession: sharedContext.getCrossAccountCallSession(), groupCallContext: sharedContext.getCrossAccountGroupCall(), inlinePlayerContext: sharedContext.getCrossInlinePlayer(), folders: folders)
 
             let out = account.loggedOut

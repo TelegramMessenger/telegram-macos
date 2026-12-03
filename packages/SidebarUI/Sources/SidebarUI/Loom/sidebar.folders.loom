@@ -1,0 +1,41 @@
+import foldersSidebar
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0.2
+
+state m = ["w": 80, "rows": [], "lo": 0]
+
+on update(v) {
+    m = v
+}
+
+func lo() = min(max(m.lo, 0), count(m.rows))
+
+component Folder(r) {
+    ZStack(alignment: .topLeading) {
+        Image(r.icon).frame(width: r.iw, height: r.ih).margin(leading: r.ix, top: 8)
+        Text(spans: r.spans).font(size: 10, weight: .medium).color(r.selected ? "accent" : "text").textAlign(.center).frame(width: r.tw, height: r.th).margin(leading: r.tx, top: 44)
+        if r.badge != "" {
+            Image(r.badge).frame(width: r.bw, height: r.bh).margin(leading: r.bx, top: 4)
+        }
+    }
+        .frame(width: m.w, height: r.h)
+        .pressOpacity(1)
+        .accessibility(r.label, role: "button", value: r.value)
+        .onTap { foldersSidebar.select(r.id) }
+        .onMenu { foldersSidebar.menu(r.id) }
+        .id("folder." + r.id)
+}
+
+ScrollView {
+    List(spacing: 0) {
+        for r in slice(m.rows, 0, lo()) key r.id {
+            Folder(r: r)
+        }
+        for r in slice(m.rows, lo(), count(m.rows)) key r.id {
+            Folder(r: r)
+        }.onMove(hold: true) { foldersSidebar.move(lo() + from, lo() + to) }
+    }
+}
+    .id("folders.list")

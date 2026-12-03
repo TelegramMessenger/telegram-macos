@@ -1,8 +1,8 @@
 import Cocoa
+import FoundationUtils
 
 import SwiftSignalKit
 import TelegramCore
-import TGModernGrowingTextView
 import Postbox
 import InAppSettings
 import TGUIKit
@@ -14,6 +14,7 @@ import TelegramUtils
 import AlertsUI
 import ShortPeerRow
 import HTMLBubbles
+import HiddenChats
 
 extension WebpagePreviewResult {
     public var result: TelegramMediaWebpage? {
@@ -123,10 +124,12 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
 //        })
     case let .emoji(query, firstWord):
         if !query.isEmpty {
-            let signal = ChatInterfaceHooks.shared.inputSource(context).searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
-                return context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
-                |> map { (results, $0.items) }
-            } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
+            let signal: Signal<([String], [TelegramMediaFile]), NoError> = AppActions.perform(.chatInterfaceInputSource, context).map { inputSource in
+                inputSource.searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
+                    return context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
+                    |> map { (results, $0.items) }
+                } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
+            } ?? .single(([], []))
 
             if firstWord {
                 return (inputQuery, signal |> map { matches -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
@@ -174,19 +177,25 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             
             var inlineSignal: Signal<[(Peer, Double)], NoError> = .single([])
             if includeRecent {
-                inlineSignal = context.engine.peers.recentlyUsedInlineBots() |> take(1) |> map {
-                    $0.map { ($0.0._asPeer(), $0.1) }
+                inlineSignal = combineLatest(context.engine.peers.recentlyUsedInlineBots() |> take(1), HiddenChatsContext.context(for: context.account).visibility |> take(1)) |> map { bots, visibility in
+                    bots.filter { visibility.isVisible($0.0.id) }.map { ($0.0._asPeer(), $0.1) }
                 }
+            }
+            
+            var pairedSignal: Signal<Peer?, NoError> = .single(nil)
+            if includeRecent, let signal = AppActions.perform(.chatAgentPairedInlineBot, context) {
+                pairedSignal = signal |> take(1)
             }
             
             let location = chatPresentationInterfaceState.chatLocation
             
             let members: Signal<[Peer], NoError> = searchPeerMembers(context: context, peerId: global.id, chatLocation: chatPresentationInterfaceState.chatLocation, query: query)
             
-            let participants = combineLatest(inlineSignal, members |> take(1) |> mapToSignal { participants -> Signal<[Peer], NoError> in
+            let participants = combineLatest(inlineSignal, pairedSignal, members |> take(1) |> mapToSignal { participants -> Signal<[Peer], NoError> in
                 return context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(.peer(peerId: global.id, threadId: location.threadId), count: 100, tag: nil, orderStatistics: [], additionalData: []) |> take(1) |> map { view in
+                    let allows = hiddenChatsMessageFilter(context, peerId: global.id)
                     let latestIds:[PeerId] = view.0.entries.reversed().compactMap({ entry in
-                        if entry.message.extendedMedia is TelegramMediaAction {
+                        if entry.message.extendedMedia is TelegramMediaAction || !allows(entry.message) {
                             return nil
                         }
                         return entry.message.author?.id
@@ -211,7 +220,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
                 }
                 
                 })
-                |> map { recent, participants -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
+                |> map { recent, paired, participants -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
                     
                     let filteredRecent = recent.filter ({ recent in
                         if recent.1 < 0.14 {
@@ -246,7 +255,9 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
                         return peer.addressName == nil && normalizedQuery.isEmpty
                     })
                     
-                    return { _ in return .mentions(filteredRecent + filteredParticipants) }
+                    let mentions = PairedInlineBotMention.merge(paired: paired, recent: filteredRecent, participants: filteredParticipants, query: normalizedQuery, id: { $0.id }, username: { $0.addressName }, nameMatches: { $0.indexName.matchesByTokens(normalizedQuery) })
+                    
+                    return { _ in return .mentions(mentions) }
             }
             
             return (inputQuery, signal |> then(participants))
@@ -260,6 +271,14 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             let bot = EnginePeer(contents.botPeer)
             let commands = contents.botCommands.filter { $0.text.hasPrefix(normalizedQuery) }.map { ChatInputCommand(peer: bot, command: $0) }
             return (inputQuery, .single({ _ in return .commands(commands) }))
+        }
+
+        if let contents = chatPresentationInterfaceState.chatMode.customChatContents, let inputCommands = contents.inputCommands, let bot = contents.avatarPeer {
+            let peer = EnginePeer(bot)
+            return (inputQuery, inputCommands |> map { list in
+                let commands = list.filter { $0.text.hasPrefix(normalizedQuery) }.map { ChatInputCommand(peer: peer, command: $0) }
+                return { _ in return .commands(commands) }
+            })
         }
 
         if let peer = chatPresentationInterfaceState.peer {
@@ -412,8 +431,9 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
         let participants: Signal<[Peer], NoError> = combineLatest(chatLocations.map { chatLocation in
             searchPeerMembers(context: context, peerId: chatLocation.peerId, chatLocation: chatLocation, query: normalizedQuery) |> take(1) |> mapToSignal { participants -> Signal<[Peer], NoError> in
                 return context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(.peer(peerId: chatLocation.peerId, threadId: chatLocation.threadId), count: 100, tag: nil, orderStatistics: [], additionalData: []) |> take(1) |> map { view in
+                    let allows = hiddenChatsMessageFilter(context, peerId: chatLocation.peerId)
                     let latestIds:[PeerId] = view.0.entries.reversed().compactMap({ entry in
-                        if entry.message.extendedMedia is TelegramMediaAction {
+                        if entry.message.extendedMedia is TelegramMediaAction || !allows(entry.message) {
                             return nil
                         }
                         return entry.message.author?.id
@@ -490,7 +510,7 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
                         return false
                     }
                 }
-                if peer.displayTitle == strings().peerDeletedUser {
+                if peer.displayTitle == L.peer.deletedUser {
                     return false
                 }
                 if peer.indexName.matchesByTokens(normalizedQuery) {
@@ -510,10 +530,12 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
     case let .emoji(query, firstWord):
         
         if !query.isEmpty {
-            let signal = ChatInterfaceHooks.shared.inputSource(context).searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
-                return context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
-                |> map { ($0.isFinalResult ? results : [], $0.items) }
-            } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
+            let signal: Signal<([String], [TelegramMediaFile]), NoError> = AppActions.perform(.chatInterfaceInputSource, context).map { inputSource in
+                inputSource.searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
+                    return context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
+                    |> map { ($0.isFinalResult ? results : [], $0.items) }
+                } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
+            } ?? .single(([], []))
 
             if firstWord {
                 return (inputQuery, .single({ _ in return nil }) |> then(signal |> map { matches -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
@@ -601,8 +623,8 @@ func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationIn
     guard let dataDetector, let detectedUrl = detectedPreviewUrl(chatPresentationInterfaceState, dataDetector: dataDetector) else {
         return false
     }
-    switch ChatInterfaceHooks.shared.urlPreviewInAppLink(detectedUrl, context) {
-    case let .external(url, _), let .joinchat(url, _, _, _), let .wallpaper(url, _, _), let .theme(url, _, _), let .instantView(url, _, _):
+    switch AppActions.perform(.chatInterfaceUrlPreviewInAppLink, context, detectedUrl) ?? .other {
+    case let .external(url, _), let .botInvite(url), let .joinchat(url, _, _, _), let .wallpaper(url, _, _), let .theme(url, _, _), let .instantView(url, _, _):
         return urlPreview.0 == url
     default:
         return urlPreview.0 == detectedUrl
@@ -662,12 +684,12 @@ func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationIn
             
             if detectedUrl != currentQuery {
                 if let detectedUrl = detectedUrl {
-                    let link = ChatInterfaceHooks.shared.urlPreviewInAppLink(detectedUrl, context)
+                    let link = AppActions.perform(.chatInterfaceUrlPreviewInAppLink, context, detectedUrl) ?? .other
                     
                     
                     let invoke:(ChatInterfaceInAppLink)->Void = { link in
                         switch link {
-                        case let .external(detectedUrl, _), let .joinchat(detectedUrl, _, _, _), let .wallpaper(detectedUrl, _, _), let .theme(detectedUrl, _, _), let .instantView(detectedUrl, _, _):
+                        case let .external(detectedUrl, _), let .botInvite(detectedUrl), let .joinchat(detectedUrl, _, _, _), let .wallpaper(detectedUrl, _, _), let .theme(detectedUrl, _, _), let .instantView(detectedUrl, _, _):
                             subscriber.putNext((detectedUrl, webpagePreview(account: context.account, urls: [detectedUrl]) |> filter { $0 != .progress } |> map { value in
                                 return { _ in return value.result }
                             }))
@@ -712,7 +734,7 @@ func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationIn
                             }
                             
                             if canLoad {
-                               verifyAlert_button(for: context.window, header: strings().chatSecretChatPreviewHeader, information: strings().chatSecretChatPreviewText, ok: strings().chatSecretChatPreviewOK, cancel: strings().chatSecretChatPreviewNO, successHandler: { result in
+                               verifyAlert_button(for: context.window, header: L.chat.secretChatPreviewHeader, information: L.chat.secretChatPreviewText, ok: L.chat.secretChatPreviewOK, cancel: L.chat.secretChatPreviewNO, successHandler: { result in
                                     FastSettings.setSecretChatWebPreviewAvailable(for: context.account.id.int64, value: true)
                                     invoke(link)
                                }, cancelHandler: {
@@ -747,4 +769,14 @@ func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationIn
     }
     
     
+}
+
+private func hiddenChatsMessageFilter(_ context: any AccountContextProtocol, peerId: PeerId) -> (Message) -> Bool {
+    let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
+    guard hiddenChatsContext.current.opensWithoutHistory(peerId) else {
+        return { _ in true }
+    }
+    return { message in
+        return hiddenChatsContext.isVisibleWithoutHistory(message, floor: .max)
+    }
 }

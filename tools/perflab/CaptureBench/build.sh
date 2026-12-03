@@ -37,6 +37,6 @@ cat > $APP/Contents/Info.plist <<PLIST
 </dict>
 </plist>
 PLIST
-IDENTITY=${CAPTUREBENCH_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/ {print $2; exit}')}
+IDENTITY=${CAPTUREBENCH_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/ && !/CSSMERR/ {print $2; exit}')}
 codesign --force --sign "${IDENTITY:--}" $APP
 echo "built $APP"

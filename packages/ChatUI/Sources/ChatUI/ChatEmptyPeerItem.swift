@@ -1,11 +1,12 @@
 import Cocoa
+import HostedRows
 import TGUIKit
 import TelegramCore
 import TelegramMedia
 import Postbox
 import SwiftSignalKit
 import ChatModeTypes
-import GeneralRows
+import InputTextView
 import Localization
 import PremiumUI
 import TelegramTheme
@@ -14,9 +15,13 @@ import InlineStickerLayer
 
 // MARK: - Item
 
-public class ChatEmptyPeerItem: TableRowItem {
+protocol ChatHistoryEmptyPeerRow: AnyObject {
+    var bottomObstruction: CGFloat { get set }
+}
 
-    fileprivate struct Metrics {
+public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow {
+
+    struct Metrics {
         static let textMeasureWidthDefault: CGFloat = 250
         static let textMeasureWidthWithStandImage: CGFloat = 280
         static let textMeasureWidthMargin: CGFloat = 80
@@ -47,7 +52,9 @@ public class ChatEmptyPeerItem: TableRowItem {
     public override var stableId: AnyHashable { 0 }
     public override var animatable: Bool { false }
     public override var index: Int { -1000 }
-    public override var height: CGFloat { table?.frame.height ?? initialSize.height }
+    public override var height: CGFloat { chatHistory?.frame.height ?? initialSize.height }
+    var bottomObstruction: CGFloat = 0
+    static let obstructionGap: CGFloat = 16
 
     public init(_ initialSize: NSSize, chatInteraction: ChatInteraction, theme: TelegramPresentationTheme) {
         self.chatInteraction = chatInteraction
@@ -85,7 +92,7 @@ public class ChatEmptyPeerItem: TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        let text = textViewLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textViewLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -98,13 +105,22 @@ public class ChatEmptyPeerItem: TableRowItem {
         var linkText: TextViewLayout? = nil
     }
 
+    static func compactText(chatInteraction: ChatInteraction, presentation: TelegramPresentationTheme) -> NSAttributedString? {
+        if chatInteraction.mode == .history && chatInteraction.peerId.namespace == Namespaces.Peer.CloudUser { return nil }
+        if chatInteraction.mode.customChatLink != nil { return nil }
+        let content = makeInitialContent(chatInteraction: chatInteraction, theme: presentation)
+        guard content.lineSpacing == nil, content.standImage == nil, content.linkText == nil,
+              content.attr.length > 0 else { return nil }
+        return NSAttributedString(attributedString: content.attr)
+    }
+
     private static func makeInitialContent(chatInteraction: ChatInteraction, theme: TelegramPresentationTheme) -> Content {
         let textColor = theme.colors.text
         let attr = NSMutableAttributedString()
         var content = Content(attr: attr, lineSpacing: 5)
 
         if chatInteraction.presentation.isNotAccessible, let peer = chatInteraction.peer {
-            attr.append(string: peer.isChannel ? strings().chatChannelUnaccessible : strings().chatGroupUnaccessible, color: textColor, font: .medium(.text))
+            attr.append(string: peer.isChannel ? L.chat.channelUnaccessible : L.chat.groupUnaccessible, color: textColor, font: .medium(.text))
             return content
         }
 
@@ -113,15 +129,21 @@ public class ChatEmptyPeerItem: TableRowItem {
             fillHistoryContent(into: &content, chatInteraction: chatInteraction, theme: theme, textColor: textColor)
         case .scheduled:
             content.lineSpacing = nil
-            attr.append(string: strings().chatEmptyChat, color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptyChat, color: textColor, font: .medium(.text))
         case let .thread(mode):
             content.lineSpacing = nil
             attr.append(string: threadEmptyText(for: mode), color: textColor, font: .medium(.text))
         case .pinned:
             content.lineSpacing = nil
-            attr.append(string: strings().chatEmptyChat, color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptyChat, color: textColor, font: .medium(.text))
         case let .customChatContents(contents):
-            fillCustomChatContentsContent(into: &content, kind: contents.kind, theme: theme)
+            if let note = contents.emptyNote {
+                attr.append(string: note.title, color: textColor, font: .medium(.text))
+                attr.append(string: "\n\n")
+                attr.append(string: note.text, color: textColor, font: .normal(.text))
+            } else {
+                fillCustomChatContentsContent(into: &content, kind: contents.kind, theme: theme)
+            }
         case let .customLink(contents):
             fillCustomLinkContent(into: &content, link: contents.link, theme: theme)
         }
@@ -130,10 +152,10 @@ public class ChatEmptyPeerItem: TableRowItem {
 
     private static func threadEmptyText(for mode: ReplyThreadMode) -> String {
         switch mode {
-        case .comments: return strings().chatEmptyComments
-        case .replies: return strings().chatEmptyReplies
-        case .topic: return strings().chatEmptyTopic
-        case .savedMessages, .saved: return strings().chatEmptySavedMessages
+        case .comments: return L.chat.emptyComments
+        case .replies: return L.chat.emptyReplies
+        case .topic: return L.chatEmpty.topic
+        case .savedMessages, .saved: return L.chatEmpty.savedMessages
         }
     }
 
@@ -141,11 +163,11 @@ public class ChatEmptyPeerItem: TableRowItem {
         let attr = content.attr
         if chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat {
             let lines = [
-                strings().chatSecretChatEmptyHeader,
-                strings().chatSecretChat1Feature,
-                strings().chatSecretChat2Feature,
-                strings().chatSecretChat3Feature,
-                strings().chatSecretChat4Feature
+                L.chat.secretChatEmptyHeader,
+                L.chat.secretChat1Feature,
+                L.chat.secretChat2Feature,
+                L.chat.secretChat3Feature,
+                L.chat.secretChat4Feature
             ]
             attr.append(linesString: lines, color: textColor, font: .medium(.text))
             return
@@ -155,23 +177,23 @@ public class ChatEmptyPeerItem: TableRowItem {
             if chatInteraction.presentation.chatLocation.threadId == nil {
                 let memberCount = chatInteraction.presentation.limitConfiguration.maxSupergroupMemberCount.formattedWithSeparator
                 let lines = [
-                    strings().emptyGroupInfoTitle,
-                    strings().emptyGroupInfoSubtitle,
-                    strings().emptyGroupInfoLine1(memberCount),
-                    strings().emptyGroupInfoLine2,
-                    strings().emptyGroupInfoLine3,
-                    strings().emptyGroupInfoLine4
+                    L.emptyGroupInfo.title,
+                    L.emptyGroupInfo.subtitle,
+                    L.emptyGroupInfo.line1(memberCount),
+                    L.emptyGroupInfo.line2,
+                    L.emptyGroupInfo.line3,
+                    L.emptyGroupInfo.line4
                 ]
                 attr.append(linesString: lines, color: textColor, font: .medium(.text))
             } else {
                 content.lineSpacing = nil
-                attr.append(string: strings().chatEmptyChat, color: textColor, font: .medium(.text))
+                attr.append(string: L.chat.emptyChat, color: textColor, font: .medium(.text))
             }
             return
         }
 
         if let paidMessageStars = chatInteraction.presentation.sendPaidMessageStars, let peer = chatInteraction.peer {
-            attr.append(string: strings().chatEmptyPaidMessage(peer.displayTitle, strings().starListItemCountOther(Int(paidMessageStars.value))), color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptyPaidMessage(peer.displayTitle, L.star.listItemCount(Int(paidMessageStars.value))), color: textColor, font: .medium(.text))
             content.lineSpacing = nil
             return
         }
@@ -180,7 +202,7 @@ public class ChatEmptyPeerItem: TableRowItem {
             attr.append(string: restriction, color: theme.chatServiceItemTextColor, font: .medium(.text))
         } else {
             content.lineSpacing = nil
-            attr.append(string: strings().chatEmptyChat, color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptyChat, color: textColor, font: .medium(.text))
         }
     }
 
@@ -191,32 +213,40 @@ public class ChatEmptyPeerItem: TableRowItem {
 
         switch kind {
         case .greetingMessageInput:
-            attr.append(string: strings().chatEmptyBusinessGreetingMessage, color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptyBusinessGreetingMessage, color: textColor, font: .medium(.text))
             attr.append(string: "\n\n")
-            attr.append(string: strings().chatEmptyBusinessGreetingMessageInfo, color: textColor, font: .normal(.text))
+            attr.append(string: L.chat.emptyBusinessGreetingMessageInfo, color: textColor, font: .normal(.text))
             content.standImage = (TelegramThemeHooks.shared.image(.iconBusinessChatGreetings).precomposed(accentTint), Metrics.standImageSmall)
         case .awayMessageInput:
-            attr.append(string: strings().chatEmptyBusinessAwayMessage, color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptyBusinessAwayMessage, color: textColor, font: .medium(.text))
             attr.append(string: "\n\n")
-            attr.append(string: strings().chatEmptyBusinessAwayMessageInfo, color: textColor, font: .normal(.text))
+            attr.append(string: L.chat.emptyBusinessAwayMessageInfo, color: textColor, font: .normal(.text))
             content.standImage = (TelegramThemeHooks.shared.image(.iconBusinessChatAway).precomposed(accentTint), Metrics.standImageSmall)
         case let .quickReplyMessageInput(shortcut):
-            attr.append(string: strings().chatEmptyBusinessQuickReply, color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptyBusinessQuickReply, color: textColor, font: .medium(.text))
             attr.append(string: "\n\n")
-            attr.append(string: strings().chatEmptyBusinessQuickReplyInfo1(shortcut), color: textColor, font: .normal(.text))
+            attr.append(string: L.chat.emptyBusinessQuickReplyInfo1(shortcut), color: textColor, font: .normal(.text))
             attr.append(string: "\n")
-            attr.append(string: strings().chatEmptyBusinessQuickReplyInfo2, color: textColor, font: .normal(.text))
+            attr.append(string: L.chat.emptyBusinessQuickReplyInfo2, color: textColor, font: .normal(.text))
             content.standImage = (TelegramThemeHooks.shared.image(.iconBusinessChatQuickReply).precomposed(accentTint), Metrics.standImageSmall)
             attr.detectBoldColorInString(with: .medium(.text))
         case .welcomeMessages:
-            attr.append(string: strings().welcomeMessageEmptyTitle, color: textColor, font: .medium(.text))
+            attr.append(string: L.welcomeMessage.emptyTitle, color: textColor, font: .medium(.text))
             attr.append(string: "\n\n")
-            attr.append(string: strings().welcomeMessageEmptyText, color: textColor, font: .normal(.text))
+            attr.append(string: L.welcomeMessage.emptyText, color: textColor, font: .normal(.text))
             content.standImage = (TelegramThemeHooks.shared.image(.iconBusinessChatGreetings).precomposed(accentTint), Metrics.standImageSmall)
         case .searchHashtag:
-            attr.append(string: strings().chatEmptySearchHashtag, color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptySearchHashtag, color: textColor, font: .medium(.text))
         case .htmlDemo:
-            attr.append(string: strings().chatEmptyChat, color: textColor, font: .medium(.text))
+            attr.append(string: L.chat.emptyChat, color: textColor, font: .medium(.text))
+        case .aiAssistant:
+            attr.append(string: L.chat.emptyPeerItemWhatCanIDoForYou, color: textColor, font: .medium(.text))
+            attr.append(string: "\n\n")
+            attr.append(string: L.chat.emptyPeerItemAssistantCapabilities, color: textColor, font: .normal(.text))
+            attr.append(string: "\n\n")
+            attr.append(string: L.chat.emptyPeerItemAssistantExamples, color: theme.colors.grayText, font: .normal(.text))
+            attr.append(string: "\n\n")
+            attr.append(string: L.chat.emptyPeerItemAssistantPrivacy, color: theme.colors.grayText, font: .normal(.short))
         }
     }
 
@@ -225,9 +255,9 @@ public class ChatEmptyPeerItem: TableRowItem {
         let textColor = theme.colors.text
         let accentTint: NSColor = theme.colors.isDark ? theme.colors.text : theme.colors.accent
 
-        attr.append(string: strings().chatEmptyBusinessLinkTitle, color: textColor, font: .medium(.text))
+        attr.append(string: L.chatEmpty.businessLinkTitle, color: textColor, font: .medium(.text))
         attr.append(string: "\n\n")
-        attr.append(string: strings().chatEmptyBusinessLinkText, color: textColor, font: .normal(.text))
+        attr.append(string: L.chatEmpty.businessLinkText, color: textColor, font: .normal(.text))
         content.standImage = (TelegramThemeHooks.shared.image(.iconChatLinksToChat).precomposed(accentTint), Metrics.standImageSmall)
 
         let linkLayout = TextViewLayout(.initialize(string: link, color: textColor, font: .medium(.text)))
@@ -291,16 +321,16 @@ public class ChatEmptyPeerItem: TableRowItem {
         let managerName = managerPeer?.displayTitle ?? "bot manager"
         let attr = NSMutableAttributedString()
         attr.append(string: "\(user.displayTitle) ", color: theme.colors.text, font: .bold(.text))
-        attr.append(string: strings().chatEmptyManagedBotIsReady, color: theme.colors.text, font: .normal(.text))
+        attr.append(string: L.chatEmpty.managedBotIsReady, color: theme.colors.text, font: .normal(.text))
         attr.append(string: "\n\n", color: theme.colors.text, font: .normal(.text))
-        attr.append(string: strings().chatEmptyManagedBotTap, color: theme.colors.text, font: .normal(.text))
-        attr.append(string: strings().chatEmptyManagedBotStart, color: theme.colors.text, font: .bold(.text))
-        attr.append(string: strings().chatEmptyManagedBotTestInfo, color: theme.colors.text, font: .normal(.text))
+        attr.append(string: L.chatEmpty.managedBotTap, color: theme.colors.text, font: .normal(.text))
+        attr.append(string: L.chatEmpty.managedBotStart, color: theme.colors.text, font: .bold(.text))
+        attr.append(string: L.chatEmpty.managedBotTestInfo, color: theme.colors.text, font: .normal(.text))
         attr.append(string: managerName, color: theme.colors.text, font: .bold(.text))
         attr.append(string: ".", color: theme.colors.text, font: .normal(.text))
         attr.append(string: "\n\n", color: theme.colors.text, font: .normal(.text))
-        attr.append(string: strings().chatEmptyManagedBotEditInfo, color: theme.colors.text, font: .normal(.text))
-        let hereRange = attr.append(string: strings().chatEmptyManagedBotHere, color: theme.colors.link, font: .normal(.text))
+        attr.append(string: L.chatEmpty.managedBotEditInfo, color: theme.colors.text, font: .normal(.text))
+        let hereRange = attr.append(string: L.chatEmpty.managedBotHere, color: theme.colors.link, font: .normal(.text))
 
         let peerId = chatInteraction.peerId
         let ctx = chatInteraction.interactionContext
@@ -368,16 +398,16 @@ public class ChatEmptyPeerItem: TableRowItem {
     private func applyBotInfo(botInfo: BotInfo, cachedData: CachedUserData, user: Peer, theme: TelegramPresentationTheme) {
         var about = botInfo.description
         if about.isEmpty {
-            about = cachedData.about ?? strings().chatEmptyChat
+            about = cachedData.about ?? L.chat.emptyChat
         }
         if about.isEmpty {
-            about = strings().chatEmptyChat
+            about = L.chat.emptyChat
         }
         if user.isScam {
-            about = strings().peerInfoScamWarning
+            about = L.peerInfo.scamWarning
         }
         if user.isFake {
-            about = strings().peerInfoFakeWarning
+            about = L.peerInfo.fakeWarning
         }
         let chatInteraction = self.chatInteraction
         let attr = NSMutableAttributedString()
@@ -395,7 +425,7 @@ public class ChatEmptyPeerItem: TableRowItem {
     private func applyPremiumRequired(user: Peer, theme: TelegramPresentationTheme) {
         let chatInteraction = self.chatInteraction
         let attr = NSMutableAttributedString()
-        attr.append(string: strings().chatEmptyPremiumRequiredState(user.compactDisplayTitle), color: theme.colors.text, font: .medium(.text))
+        attr.append(string: L.chat.emptyPremiumRequiredState(user.compactDisplayTitle), color: theme.colors.text, font: .medium(.text))
         attr.detectBoldColorInString(with: .medium(.text))
         ChatHistoryLink.detectLinks(attr, type: [.Links, .Mentions, .Hashtags, .Commands], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: { hashtag in
             chatInteraction.interactionContext.bindings.globalSearch(hashtag, nil, nil)
@@ -410,20 +440,21 @@ public class ChatEmptyPeerItem: TableRowItem {
 
     private func applyBusinessIntro(intro: TelegramBusinessIntro, user: Peer, greetingSticker: FoundStickerItem?, theme: TelegramPresentationTheme) {
         let attr = NSMutableAttributedString()
-        attr.append(string: intro.title.isEmpty ? strings().chatEmptyChat : intro.title, color: theme.colors.text, font: .medium(.text))
+        attr.append(string: intro.title.isEmpty ? L.chat.emptyChat : intro.title, color: theme.colors.text, font: .medium(.text))
         attr.append(string: "\n", color: theme.colors.text, font: .medium(.text))
-        attr.append(string: intro.text.isEmpty ? strings().chatEmptyChatInfo : intro.text, color: theme.colors.text, font: .normal(.text))
+        attr.append(string: intro.text.isEmpty ? L.chat.emptyChatInfo : intro.text, color: theme.colors.text, font: .normal(.text))
 
         self.textViewLayout = TextViewLayout(attr, alignment: .center)
         self.textViewLayout.interactions = LinkHooks.shared.globalLinkExecutor()
         self.sticker = intro.stickerFile ?? greetingSticker?.file
 
-        let info = parseMarkdownIntoAttributedString(strings().chatEmptyBusinessIntroHow(user.compactDisplayTitle), attributes: .init(
+        let markdownValues = MarkdownTemplateValues()
+        let info = markdownValues.render(L.chatEmpty.businessIntroHow(markdownValues.insert(user.compactDisplayTitle)), attributes: .init(
             body: .init(font: .normal(.text), textColor: theme.colors.text),
             bold: .init(font: .medium(.text), textColor: theme.colors.text),
             link: .init(font: .normal(.text), textColor: theme.colors.accent),
             linkAttribute: { _ in (NSAttributedString.Key.foregroundColor.rawValue, theme.colors.accent) }
-        )).detectBold(with: .medium(.text))
+        ), transform: { $0.detectBold(with: .medium(.text)) })
 
         let introInfo = TextViewLayout(info, alignment: .center)
         introInfo.interactions = LinkHooks.shared.globalLinkExecutor()
@@ -450,7 +481,7 @@ private extension NSMutableAttributedString {
 
 // MARK: - View
 
-public class ChatEmptyPeerView: TableRowView {
+public class ChatEmptyPeerView: HostedRowView {
 
     private let textView = InteractiveTextView()
     private let bgView: LiquidGlassView
@@ -471,7 +502,7 @@ public class ChatEmptyPeerView: TableRowView {
         textView.textView.disableBackgroundDrawing = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -479,11 +510,14 @@ public class ChatEmptyPeerView: TableRowView {
         return .clear
     }
 
-    public override func set(item: TableRowItem, animated: Bool) {
+    public override func set(item: HostedRowItem, animated: Bool) {
         super.set(item: item)
         guard let item = item as? ChatEmptyPeerItem else { return }
 
-        bgView.customTint = item.presentation.colors.background
+        let assistant = item.chatInteraction.assistantLayout
+        bgView.customTint = assistant ? item.presentation.colors.background.withAlphaComponent(0.4) : item.presentation.colors.background
+        bgView.hasBorder = assistant
+        bgView.hasShadow = assistant
         reparent(into: bgView)
 
         configureImageView(item: item, bgView: bgView)
@@ -520,7 +554,7 @@ public class ChatEmptyPeerView: TableRowView {
             bgView.addSubview(view)
             imageView = view
         }
-        imageView?.update(with: media, size: contentSize, context: item.chatInteraction.interactionContext, parent: nil, table: item.table)
+        imageView?.update(with: media, size: contentSize, context: item.chatInteraction.interactionContext, parent: nil)
         imageView?.fetch(userInitiated: true)
         // The media sits flush against the top edge of the glass bg, so its
         // top corners need to match `bgView.cornerRadius` (set to 20 whenever
@@ -550,7 +584,7 @@ public class ChatEmptyPeerView: TableRowView {
             bgView.addSubview(view)
             stickerView = view
         }
-        stickerView?.update(with: sticker, size: size, context: item.chatInteraction.interactionContext, parent: nil, table: item.table)
+        stickerView?.update(with: sticker, size: size, context: item.chatInteraction.interactionContext, parent: nil)
     }
 
     private func configureStandImage(item: ChatEmptyPeerItem, bgView: NSView) {
@@ -639,7 +673,7 @@ public class ChatEmptyPeerView: TableRowView {
         button.set(background: item.presentation.colors.accent, for: .Normal)
         button.set(font: .medium(.text), for: .Normal)
         button.set(color: item.presentation.colors.underSelectedColor, for: .Normal)
-        button.set(text: strings().chatEmptyPremiumRequiredAction, for: .Normal)
+        button.set(text: L.chat.emptyPremiumRequiredAction, for: .Normal)
         button.sizeToFit(NSMakeSize(20, 20))
         button.layer?.cornerRadius = button.frame.height / 2
     }
@@ -687,7 +721,11 @@ public class ChatEmptyPeerView: TableRowView {
             : 0
 
         bgView.setFrameSize(NSMakeSize(bgWidth, totalHeight))
-        transition.updateFrame(view: bgView, frame: bgView.centerFrame().offsetBy(dx: xOffset, dy: 0))
+        var bgFrame = bgView.centerFrame().offsetBy(dx: xOffset, dy: 0)
+        if item.bottomObstruction > 0 {
+            bgFrame.origin.y = max(0, min(bgFrame.minY, frame.height - item.bottomObstruction - ChatEmptyPeerItem.obstructionGap - bgFrame.height))
+        }
+        transition.updateFrame(view: bgView, frame: bgFrame)
 
         layoutMainStack(transition: transition)
 

@@ -6,7 +6,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramMedia
 import ObjcUtils
-import TGVideoCameraMovie
 import AVFoundation
 import MediaRecorderUI
 

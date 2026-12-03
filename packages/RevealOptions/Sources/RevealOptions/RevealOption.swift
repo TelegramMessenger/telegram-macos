@@ -138,7 +138,6 @@ struct RevealOptionLayoutMetrics {
     var titleSpacing: CGFloat { return 4 * self.scale }
     var titleGap: CGFloat { return 6 * self.scale }
     var iconlessTitleExpandedHorizontalPadding: CGFloat { return 8 * self.scale }
-    var iconlessTitleHorizontalPadding: CGFloat { return 8 * self.scale }
     var animationSide: CGFloat { return 66 * self.scale }
 
     static func metrics(for height: CGFloat, hasVisualIcons: Bool, scale: CGFloat, titleFont: NSFont) -> RevealOptionLayoutMetrics {
@@ -184,12 +183,5 @@ struct RevealOptionLayoutMetrics {
             spacing: self.spacing,
             edgeInset: self.edgeInset
         )
-    }
-
-    func revealWidth(count: Int) -> CGFloat {
-        if count == 0 {
-            return 0
-        }
-        return self.edgeInset * 2 + self.shapeSize.width * CGFloat(count) + self.spacing * CGFloat(count - 1)
     }
 }

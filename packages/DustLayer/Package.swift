@@ -7,6 +7,7 @@ let package = Package(
     name: "DustLayer",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "RadialDust", targets: ["RadialDust"]),
         // Products define the executables and libraries a package produces, and make them visible to other packages.
         .library(
             name: "DustLayer",
@@ -15,23 +16,23 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
     ],
     targets: [
+        .target(name: "RadialDust", path: "Sources/RadialDust"),
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "DustLayer",
-            dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                           .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
-                           .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                           .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil)],
+            dependencies: [.product(name: "SharedCore", package: "SharedCore"),
+                           .product(name: "MetalEngine", package: "MetalEngine", condition: nil)],
             path: "Sources/",
+            exclude: ["RadialDust"],
             resources: [.copy("DustEffectShaders.metal"),
                         .copy("loki_header.metal"),
-                        .copy("loki.metal")])
+                        .copy("loki.metal"),
+                        .copy("ThemeDissolveShaders.metal")]),
+        .testTarget(name: "DustLayerTests", dependencies: ["DustLayer"])
     ]
 )

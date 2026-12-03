@@ -4,21 +4,20 @@ import SwiftSignalKit
 import TelegramCore
 import Translate
 import Postbox
-import TGModernGrowingTextView
 import Localization
 import AlertsUI
 import AvatarUI
 import ChatHistoryModel
-import GeneralRows
 import InAppSettings
 import LocalAnimations
-import PremiumUI
+import InputDataUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import Strings
 import MessageUtils
 import InlineStickerLayer
+import CaptureExclusion
 
 
 
@@ -45,7 +44,7 @@ struct ChatHeaderState : Identifiable, Equatable {
         case requestChat(String, String)
         case shareInfo
         case pinned(ChatPinnedMessage, ChatLiveTranslateContext.State.Result?, doNotChangeTable: Bool)
-        case report(autoArchived: Bool, status: PeerEmojiStatus?)
+        case report(autoArchived: Bool, status: PeerEmojiStatus?, invitedBot: PeerStatusSettings.Flags = [])
         case promo(EngineChatList.AdditionalItem.PromoInfo.Content)
         case pendingRequests(Int, [PeerInvitationImportersState.Importer])
         case restartTopic
@@ -60,6 +59,11 @@ struct ChatHeaderState : Identifiable, Equatable {
                 } else {
                     return false
                 }
+            case let .report(autoArchived, status, invitedBot):
+                if case .report(autoArchived, status, invitedBot) = rhs {
+                    return true
+                }
+                return false
             case let .addContact(block, autoArchive):
                 if case .addContact(block, autoArchive) = rhs {
                     return true
@@ -122,14 +126,14 @@ struct ChatHeaderState : Identifiable, Equatable {
         init(message: Message, chatInteraction: ChatInteraction) {
             self.message = message
             
-            let dismissLayout = TextViewLayout(.initialize(string: strings().chatAdWhatThis, color: theme.colors.text, font: .normal(.small)), alignment: .center)
+            let dismissLayout = TextViewLayout(.initialize(string: L.chat.adWhatThis, color: theme.colors.text, font: .normal(.small)), alignment: .center)
             dismissLayout.measure(width: .greatestFiniteMagnitude)
 
             self.dismissLayout = dismissLayout
 
             let context = chatInteraction.interactionContext
 
-            adHeader = .init(.initialize(string: strings().chatBotAdAd, color: theme.colors.text, font: .medium(.text)))
+            adHeader = .init(.initialize(string: L.chat.botAdAd, color: theme.colors.text, font: .medium(.text)))
             adHeader.measure(width: .greatestFiniteMagnitude)
             
             let headerAttr = NSMutableAttributedString()
@@ -141,7 +145,7 @@ struct ChatHeaderState : Identifiable, Equatable {
             
             let entities = message.entities
             
-            let attr = ChatMessageItem.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entities)], for: message.text, message: nil, context: context, fontSize: .text, openInfo: chatInteraction.openInfo, textColor: theme.colors.text, linkColor: theme.colors.link, isDark: theme.colors.isDark, bubbled: theme.bubbled, confirm: false).mutableCopy() as! NSMutableAttributedString
+            let attr = ChatMessageEntities.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entities)], for: message.text, message: nil, context: context, fontSize: .text, openInfo: chatInteraction.openInfo, textColor: theme.colors.text, linkColor: theme.colors.link, isDark: theme.colors.isDark, bubbled: theme.bubbled, confirm: false).mutableCopy() as! NSMutableAttributedString
             
             InlineStickerItem.apply(to: attr, associatedMedia: message.associatedMedia, entities: entities, isPremium: context.isPremium)
             
@@ -185,47 +189,15 @@ struct ChatHeaderState : Identifiable, Equatable {
     }
     
     var primaryClass: AnyClass? {
-        switch main {
-        case .addContact:
-            return AddContactView.self
-        case .shareInfo:
-            return ShareInfoView.self
-        case .pinned:
-            return ChatPinnedView.self
-        case .search:
-            return ChatSearchHeader.self
-        case .report:
-            return ChatReportView.self
-        case .promo:
-            return ChatSponsoredView.self
-        case .pendingRequests:
-            return ChatPendingRequests.self
-        case .requestChat:
-            return ChatRequestChat.self
-        case .restartTopic:
-            return ChatRestartTopic.self
-        case .removePaidMessages:
-            return ChatRemovePaidMessage.self
-        case .setBotPhoto:
-            return ChatSetBotPhotoView.self
-        case .none:
-            return nil
-        }
+        ChatHeaderLoomPanels.loomClass(main)
     }
     var secondaryClass: AnyClass {
-        return ChatGroupCallView.self
+        return ChatGroupCallLoomView.self
     }
     var thirdClass: AnyClass {
-        return ChatTranslateHeader.self
+        return ChatTranslateLoomView.self
     }
-    var fourthClass: AnyClass {
-        return ChatBotManager.self
-    }
-    
-    var fifthClass: AnyClass {
-        return ChatAdHeaderView.self
-    }
-    
+
     var monoforumHeight: CGFloat {
         return monoforumHorizontal != nil ? 40 : 0
     }
@@ -278,7 +250,7 @@ struct ChatHeaderState : Identifiable, Equatable {
             if emojiTags != nil {
                 height += 35
             }
-        case let .report(_, status):
+        case let .report(_, status, _):
             if let _ = status {
                 height += 30
             }
@@ -331,15 +303,8 @@ struct ChatHeaderState : Identifiable, Equatable {
         }
         return height
     }
-    var fourthHeight:CGFloat {
-        var height: CGFloat = 0
-        if let _ = botManager {
-            height += 40
-        }
-        if let botAd = botAd {
-            height += botAd.height
-        }
-        return height
+    var fourthHeight: CGFloat {
+        return botAd?.height ?? (botManager != nil ? 40 : 0)
     }
     
     var toleranceHeight: CGFloat {
@@ -366,10 +331,8 @@ class ChatHeaderController {
 
     private(set) var currentView:View?
     private(set) var hasLayout = false
-    private var glassEffect: LiquidGlassView?
     private var inlinePinnedContainer: View?
-    private var inlinePinnedGlass: LiquidGlassView?
-    private var besideSearchPinnedView: ChatPinnedView?
+    private var besideSearchPinnedView: (View & ChatPinnedHeader)?
     private var besideSearchPinnedInited = false
 
     private func moveOutOfInlineContainer(_ view: View) {
@@ -381,10 +344,15 @@ class ChatHeaderController {
         currentView.addSubview(view)
         view.frame = frame
         if let control = view as? Control {
-            control.interactiveGlassTransformView = currentView
-            control.interactiveGlassView = glassEffect
-            control.additionalGlassEffectView = glassEffect
+            attachGlass(control, transformView: currentView)
         }
+    }
+
+    private func attachGlass(_ control: Control, transformView: NSView?) {
+        control.interactiveGlassTransformView = transformView
+        control.interactiveGlassView = transformView
+        control.additionalGlassEffectView = nil
+        control.glassTouchObserver = nil
     }
 
     private func removeInlinePinnedContainer() {
@@ -397,21 +365,10 @@ class ChatHeaderController {
         }
         inlinePinnedContainer?.removeFromSuperview()
         inlinePinnedContainer = nil
-        if let inlinePinnedGlass {
-            sharedGlassWrapper?.removeGhost(inlinePinnedGlass)
-            inlinePinnedGlass.removeFromSuperview()
-        }
-        inlinePinnedGlass = nil
     }
 
 
-    /// External `GlassContainerView` (typically `ChatHeaderBubblesView.sharedGlassWrapper`)
-    /// where the header's glass should be registered as a ghost so it shares the
-    /// merged backdrop pass with the bubble bar's glasses AND its
-    /// appearanceContainer + effectView are reparented for lockstep animations.
-    /// When set, the internal `glassEffect` is added via `addGhost` and updated
-    /// via `setGhostFrame` instead of being a plain subview.
-    public weak var sharedGlassWrapper: GlassContainerView?
+    weak var glassStack: ChatHeaderBubblesView?
     private var separatorViews: [View] = []
     private(set) var monoforumView: MonoforumHorizontalView?
 
@@ -449,6 +406,24 @@ class ChatHeaderController {
         }
     }
 
+    private let pinnedViews = NSHashTable<View>.weakObjects()
+    private var isCopyProtectionEnabled = false
+
+    func updateCopyProtection(_ enabled: Bool) {
+        isCopyProtectionEnabled = enabled
+        for view in pinnedViews.allObjects {
+            (view as? ChatPinnedHeader)?.updateCopyProtection(enabled)
+        }
+    }
+
+    private func makePinnedView(state: ChatHeaderState, frame: NSRect) -> ChatPinnedLoomView? {
+        guard let view = ChatHeaderLoomPanels.makePinned(chatInteraction, state: state, frame: frame) else { return nil }
+        view.updateCopyProtection(isCopyProtectionEnabled)
+        pinnedViews.add(view)
+        adoptPresentation(view)
+        return view
+    }
+
     var state:ChatHeaderState {
         return _headerState
     }
@@ -469,34 +444,34 @@ class ChatHeaderController {
     /// surrounding `ChatControllerView.updateLocalizationAndTheme` calls
     /// this method explicitly.
     func updateLocalizationAndTheme(theme: PresentationTheme) {
-        glassEffect?.updateLocalizationAndTheme(theme: theme)
-        inlinePinnedGlass?.updateLocalizationAndTheme(theme: theme)
+        if document != nil {
+            for part in documentParts where part.superview == nil {
+                part.updateLocalizationAndTheme(theme: theme)
+            }
+            if let presentation = theme as? TelegramPresentationTheme {
+                documentSearch?.updateTheme(presentation)
+            }
+        }
+        presentation = theme as? TelegramPresentationTheme
     }
 
-    private func glassTargetFrame(localSize: NSSize, containerFrame: NSRect?) -> NSRect {
-        if let wrapper = sharedGlassWrapper, let current = currentView, let parent = current.superview {
-            var frame = parent.convert(containerFrame ?? current.frame, to: wrapper.glassContent)
-            let inset: CGFloat = 1
-            frame.origin.x += inset
-            frame.size.width = max(0, frame.size.width - inset * 2)
-            return frame
+    private var presentation: TelegramPresentationTheme?
+
+    private func adoptPresentation(_ views: View?...) {
+        for view in views {
+            (view as? ChatHeaderLoomPanelView)?.applyPresentation(presentation)
         }
-        return NSMakeRect(0, 0, localSize.width, localSize.height)
     }
 
     func updateLayout(size: NSSize, containerFrame: NSRect, inlinePinnedFrame: NSRect? = nil, transition: ContainedViewLayoutTransition) {
-        if let glass = glassEffect {
-            glass.isHidden = size.height == 0
-            let glassFrame = glassTargetFrame(localSize: size, containerFrame: containerFrame)
-            if let wrapper = sharedGlassWrapper {
-                wrapper.setGhostFrame(glass, frame: glassFrame, transition: transition)
-            } else {
-                transition.updateFrame(view: glass, frame: glassFrame)
-                glass.updateLayout(size: glassFrame.size, transition: transition)
+        if let document {
+            document.batch {
+                updateDocumentLayout(size: size, containerFrame: containerFrame, inlinePinnedFrame: inlinePinnedFrame, transition: transition, document: document)
             }
+            return
         }
         if let inlinePinnedFrame, state.pinnedBesideSearch != nil, besideSearchPinnedView == nil {
-            besideSearchPinnedView = ChatPinnedView(chatInteraction, state: state, frame: NSRect(origin: .zero, size: inlinePinnedFrame.size))
+            besideSearchPinnedView = makePinnedView(state: state, frame: NSRect(origin: .zero, size: inlinePinnedFrame.size))
             besideSearchPinnedInited = false
         }
         let inlineView: View?
@@ -507,19 +482,14 @@ class ChatHeaderController {
         } else {
             inlineView = primaryView
         }
-        if let inlinePinnedFrame, let inlineView, let parent = currentView?.superview, let wrapper = sharedGlassWrapper {
+        if let inlinePinnedFrame, let inlineView, let parent = currentView?.superview, glassStack != nil {
             let container: View
-            let glass: LiquidGlassView
-            if let existingContainer = inlinePinnedContainer, let existingGlass = inlinePinnedGlass {
+            if let existingContainer = inlinePinnedContainer {
                 container = existingContainer
-                glass = existingGlass
             } else {
                 container = View(frame: inlinePinnedFrame)
-                glass = LiquidGlassView(frame: inlinePinnedFrame, cornerRadius: 20, hasShadow: true, hasBorder: true, tintAlpha: 0.4)
                 inlinePinnedContainer = container
-                inlinePinnedGlass = glass
                 parent.addSubview(container)
-                wrapper.addGhost(glass)
             }
             for view in [primaryView, thirdView] {
                 if let view, view !== inlineView, view.superview === container {
@@ -530,11 +500,8 @@ class ChatHeaderController {
                 container.addSubview(inlineView)
             }
             transition.updateFrame(view: container, frame: inlinePinnedFrame)
-            wrapper.setGhostFrame(glass, frame: parent.convert(inlinePinnedFrame, to: wrapper.glassContent), transition: transition)
             if let control = inlineView as? Control {
-                control.interactiveGlassTransformView = container
-                control.interactiveGlassView = glass
-                control.additionalGlassEffectView = glass
+                attachGlass(control, transformView: container)
             }
             let inited: Bool
             if inlineView === primaryView {
@@ -556,9 +523,7 @@ class ChatHeaderController {
         } else {
             removeInlinePinnedContainer()
             if let control = primaryView as? Control {
-                control.interactiveGlassTransformView = currentView
-                control.interactiveGlassView = glassEffect
-                control.additionalGlassEffectView = glassEffect
+                attachGlass(control, transformView: currentView)
             }
         }
         if let monoforumView {
@@ -575,10 +540,6 @@ class ChatHeaderController {
             (view as? ChatHeaderProtocol)?.updateLayout(size: NSMakeSize(size.width, height), transition: layoutTransition)
             return true
         }
-        let hasBotAd = fourthView?.isKind(of: state.fifthClass) == true
-        if !hasBotAd {
-            fourthInited = layoutSlot(fourthView, state.fourthHeight, fourthInited)
-        }
         seconderyInited = layoutSlot(seconderyView, state.secondaryHeight, seconderyInited)
         if inlinePinnedContainer == nil || primaryView?.superview !== inlinePinnedContainer {
             primaryInited = layoutSlot(primaryView, state.primaryHeight, primaryInited)
@@ -586,9 +547,7 @@ class ChatHeaderController {
         if inlinePinnedContainer == nil || thirdView?.superview !== inlinePinnedContainer {
             thirdInited = layoutSlot(thirdView, state.thirdHeight, thirdInited)
         }
-        if hasBotAd {
-            fourthInited = layoutSlot(fourthView, state.fourthHeight, fourthInited)
-        }
+        fourthInited = layoutSlot(fourthView, state.fourthHeight, fourthInited)
         layoutSeparators(size: size, transition: transition)
         hasLayout = true
     }
@@ -620,6 +579,12 @@ class ChatHeaderController {
     }
     
     func updateState(_ state:ChatHeaderState, animated:Bool, for view:View, inset: CGFloat, relativeView: NSView?, mergeGlassOnRemoval: Bool = false) -> Void {
+        if let document {
+            document.batch {
+                updateDocumentState(state, animated: animated, for: view, inset: inset, relativeView: relativeView, document: document)
+            }
+            return
+        }
         if _headerState != state {
             if !state.canDisplayPinnedInline {
                 removeInlinePinnedContainer()
@@ -642,7 +607,7 @@ class ChatHeaderController {
             
             let edge: CGFloat = 12
 
-            if state.pinnedBesideSearch != nil, besideSearchPinnedView == nil, let inlinePinnedContainer, let pinned = primaryView as? ChatPinnedView, pinned.superview === inlinePinnedContainer {
+            if state.pinnedBesideSearch != nil, besideSearchPinnedView == nil, let inlinePinnedContainer, let pinned = primaryView as? View & ChatPinnedHeader, pinned.superview === inlinePinnedContainer {
                 besideSearchPinnedView = pinned
                 besideSearchPinnedInited = primaryInited
                 primaryView = nil
@@ -694,11 +659,7 @@ class ChatHeaderController {
             viewInfos.append(("third", third, previousThird, state.thirdHeight))
 
             
-            if let fourth, fourth.isKind(of: state.fifthClass) {
-                viewInfos.append(("fourth", fourth, previousFourth, state.fourthHeight))
-            } else {
-                viewInfos.insert(("fourth", fourth, previousFourth, state.fourthHeight), at: 0)
-            }
+            viewInfos.append(("fourth", fourth, previousFourth, state.fourthHeight))
 
             var cumulativeY: CGFloat = state.monoforumHeight
             var positions: [String: NSPoint] = [:]
@@ -742,6 +703,10 @@ class ChatHeaderController {
                 }
             }
 
+            for view in removed {
+                (view as? ChatHeaderProtocol)?.remove(animated: animated)
+            }
+
             if !added.isEmpty || primary != nil || secondary != nil || third != nil || fourth != nil || monoforumView != nil {
                 let current: View
                 if let v = currentView {
@@ -749,13 +714,6 @@ class ChatHeaderController {
                 } else {
                     current = View(frame: NSMakeRect(inset + edge, ChatHeaderBubblesView.totalHeight, view.frame.width - inset - edge * 2, state.height))
                     current.layer?.masksToBounds = false
-                    let glass = LiquidGlassView(frame: current.frame, cornerRadius: 20, hasShadow: true, hasBorder: true, tintAlpha: 0.4)
-                    glassEffect = glass
-                    if let wrapper = sharedGlassWrapper {
-                        wrapper.addGhost(glass)
-                    } else {
-                        current.addSubview(glass, positioned: .below, relativeTo: nil)
-                    }
                     if let relativeView {
                         view.addSubview(current, positioned: .below, relativeTo: relativeView)
                     } else {
@@ -777,9 +735,6 @@ class ChatHeaderController {
                 }
 
                 for view in removed {
-                    if let view = view as? ChatHeaderProtocol {
-                        view.remove(animated: animated)
-                    }
                     if animated {
                         view.layer?.animateAlpha(from: 1, to: 0, duration: 0.2, removeOnCompletion: false, completion: { [weak view] _ in
                             view?.removeFromSuperview()
@@ -802,21 +757,11 @@ class ChatHeaderController {
                     if animated {
                         view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
                     }
-                    if let control = view as? Control, let glass = glassEffect {
-                        control.interactiveGlassTransformView = current
-                        control.interactiveGlassView = glass
-                        control.additionalGlassEffectView = glass
+                    if let control = view as? Control, glassStack != nil {
+                        attachGlass(control, transformView: current)
                     }
                 }
 
-                if let glass = glassEffect, glass.superview === current {
-                    glass.removeFromSuperview()
-                    if let firstSubview = current.subviews.first {
-                        current.addSubview(glass, positioned: .below, relativeTo: firstSubview)
-                    } else {
-                        current.addSubview(glass)
-                    }
-                }
 
                 if let monoforumView {
                     if monoforumView.superview !== current {
@@ -831,30 +776,8 @@ class ChatHeaderController {
                 if let currentView = currentView {
                     self.currentView = nil
                     self.hasLayout = false
-                    let removingGlass = self.glassEffect
-                    self.glassEffect = nil
                     self.separatorViews.removeAll()
                     performSubviewRemoval(currentView, animated: animated)
-                    if let removingGlass, removingGlass.superview !== currentView {
-                        let wrapper = sharedGlassWrapper
-                        if animated && mergeGlassOnRemoval {
-                            Queue.mainQueue().after(0.2) { [weak wrapper, weak removingGlass] in
-                                if let removingGlass {
-                                    wrapper?.removeGhost(removingGlass)
-                                    removingGlass.removeFromSuperview()
-                                }
-                            }
-                        } else {
-                            performSubviewRemoval(removingGlass, animated: animated, completed: { [weak wrapper, weak removingGlass] _ in
-                                if let removingGlass {
-                                    wrapper?.removeGhost(removingGlass)
-                                }
-                            })
-                            if !animated {
-                                wrapper?.removeGhost(removingGlass)
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -863,7 +786,7 @@ class ChatHeaderController {
     }
 
     func applySearchResponder() {
-         (primaryView as? ChatSearchHeader)?.applySearchResponder(true)
+         documentSearch?.applySearchResponder(true)
     }
     
     private func viewIfNecessary(primarySize: NSSize, secondarySize: NSSize, thirdSize: NSSize, fourthSize: NSSize, animated: Bool, p_v: View?, s_v: View?, t_v: View?, f_v: View?) -> (primary: View?, secondary: View?, third: View?, fourth: View?) {
@@ -871,37 +794,18 @@ class ChatHeaderController {
         let primary:View?
         let secondary:View?
         let third: View?
-        var fourth: View?
+        let fourth: View?
 
         let primaryRect: NSRect = .init(origin: .zero, size: primarySize)
         let secondaryRect: NSRect = .init(origin: .zero, size: secondarySize)
         let thirdRect: NSRect = .init(origin: .zero, size: thirdSize)
+        let fourthRect: NSRect = .init(origin: .zero, size: fourthSize)
         if p_v == nil || p_v?.className != NSStringFromClass(_headerState.primaryClass ?? NSView.self)  {
             switch _headerState.main {
-            case .addContact:
-                primary = AddContactView(chatInteraction, state: _headerState, frame: primaryRect)
-            case .shareInfo:
-                primary = ShareInfoView(chatInteraction, state: _headerState, frame: primaryRect)
             case .pinned:
-                primary = ChatPinnedView(chatInteraction, state: _headerState, frame: primaryRect)
-            case .search:
-                primary = ChatSearchHeader(chatInteraction, state: _headerState, frame: primaryRect)
-            case .report:
-                primary = ChatReportView(chatInteraction, state: _headerState, frame: primaryRect)
-            case .promo:
-                primary = ChatSponsoredView(chatInteraction, state: _headerState, frame: primaryRect)
-            case .pendingRequests:
-                primary = ChatPendingRequests(context: chatInteraction.interactionContext, openAction: chatInteraction.openPendingRequests, dismissAction: chatInteraction.dismissPendingRequests, state: _headerState, frame: primaryRect)
-            case .requestChat:
-                primary = ChatRequestChat(chatInteraction, state: _headerState, frame: primaryRect)
-            case .restartTopic:
-                primary = ChatRestartTopic(chatInteraction, state: _headerState, frame: primaryRect)
-            case .removePaidMessages:
-                primary = ChatRemovePaidMessage(chatInteraction, state: _headerState, frame: primaryRect)
-            case .setBotPhoto:
-                primary = ChatSetBotPhotoView(chatInteraction, state: _headerState, frame: primaryRect)
-            case .none:
-                primary = nil
+                primary = makePinnedView(state: _headerState, frame: primaryRect)
+            default:
+                primary = ChatHeaderLoomPanels.make(chatInteraction, state: _headerState, frame: primaryRect)
             }
         } else {
             primary = p_v
@@ -910,7 +814,12 @@ class ChatHeaderController {
         
         if let _ = self._headerState.voiceChat {
             if s_v == nil || s_v?.className != NSStringFromClass(_headerState.secondaryClass) {
-                secondary = ChatGroupCallView(chatInteraction.joinGroupCall, context: chatInteraction.interactionContext, state: _headerState, frame: secondaryRect)
+                if let environment = ChatHeaderLoomPanels.environment(chatInteraction), let view = ChatGroupCallLoomView(chatInteraction, environment: environment, state: _headerState, frame: secondaryRect) {
+                    view.update(with: _headerState, animated: false)
+                    secondary = view
+                } else {
+                    secondary = nil
+                }
             } else {
                 secondary = s_v
                 (secondary as? ChatHeaderProtocol)?.update(with: _headerState, animated: animated)
@@ -921,7 +830,12 @@ class ChatHeaderController {
         
         if let _ = self._headerState.translate {
             if t_v == nil || t_v?.className != NSStringFromClass(_headerState.thirdClass) {
-                third = ChatTranslateHeader(chatInteraction, state: _headerState, frame: thirdRect)
+                if let environment = ChatHeaderLoomPanels.environment(chatInteraction), let view = ChatTranslateLoomView(chatInteraction, environment: environment, state: _headerState, frame: thirdRect) {
+                    view.update(with: _headerState, animated: false)
+                    third = view
+                } else {
+                    third = nil
+                }
             } else {
                 third = t_v
                 (third as? ChatHeaderProtocol)?.update(with: _headerState, animated: animated)
@@ -930,28 +844,22 @@ class ChatHeaderController {
             third = nil
         }
         
-        if let _ = self._headerState.botManager {
-            if f_v == nil || f_v?.className != NSStringFromClass(_headerState.fourthClass) {
-                fourth = ChatBotManager(chatInteraction, state: _headerState, frame: thirdRect)
-            } else {
-                fourth = f_v
-                (fourth as? ChatHeaderProtocol)?.update(with: _headerState, animated: animated)
-            }
-        } else {
-            fourth = nil
-        }
-        
-        if let _ = self._headerState.botAd {
-            if f_v == nil || f_v?.className != NSStringFromClass(_headerState.fifthClass) {
-                fourth = ChatAdHeaderView(chatInteraction, state: _headerState, frame: thirdRect)
-            } else {
-                fourth = f_v
-                (fourth as? ChatHeaderProtocol)?.update(with: _headerState, animated: animated)
-            }
+        if _headerState.botAd != nil, let existing = f_v as? ChatBotAdLoomView {
+            existing.update(with: _headerState, animated: animated)
+            fourth = existing
+        } else if _headerState.botAd != nil, let environment = ChatHeaderLoomPanels.environment(chatInteraction), let view = ChatBotAdLoomView(chatInteraction, environment: environment, state: _headerState, frame: fourthRect) {
+            fourth = view
+        } else if _headerState.botAd == nil, _headerState.botManager != nil, let existing = f_v as? ChatBotManagerLoomView {
+            existing.update(with: _headerState, animated: animated)
+            fourth = existing
+        } else if _headerState.botAd == nil, _headerState.botManager != nil, let environment = ChatHeaderLoomPanels.environment(chatInteraction), let view = ChatBotManagerLoomView(chatInteraction, environment: environment, state: _headerState, frame: fourthRect) {
+            fourth = view
         } else {
             fourth = nil
         }
 
+
+        adoptPresentation(primary === p_v ? nil : primary, secondary === s_v ? nil : secondary, third === t_v ? nil : third, fourth === f_v ? nil : fourth)
 
         if primary?.superview !== inlinePinnedContainer || inlinePinnedContainer == nil {
             primary?.setFrameSize(primarySize)
@@ -968,7 +876,273 @@ class ChatHeaderController {
     init(_ chatInteraction:ChatInteraction) {
         self.chatInteraction = chatInteraction
     }
-    
+
+    private var document: ChatHeaderDocumentView? {
+        glassStack?.headerDocument
+    }
+
+    private var documentMonoforum: ChatHeaderMonoforumLoomView?
+    private var documentSearch: ChatSearchController?
+    var searchController: ChatSearchController? { documentSearch }
+    private var documentAnimated = false
+
+    var hasDocumentContent: Bool {
+        document != nil && (!documentParts.isEmpty || documentSearch != nil)
+    }
+    private var documentInlineKey: String?
+
+    private func documentPrimaryClass(_ main: ChatHeaderState.Value) -> AnyClass? {
+        if case .search = main {
+            return nil
+        }
+        return ChatHeaderLoomPanels.loomClass(main)
+    }
+
+    private func makeDocumentPinned(_ state: ChatHeaderState, frame: NSRect, document: ChatHeaderDocumentView) -> ChatPinnedLoomView? {
+        guard let view = ChatHeaderLoomPanels.makePinned(chatInteraction, state: state, frame: frame, document: document) else { return nil }
+        view.updateCopyProtection(isCopyProtectionEnabled)
+        pinnedViews.add(view)
+        return view
+    }
+
+    private func makeDocumentPrimary(_ state: ChatHeaderState, frame: NSRect, document: ChatHeaderDocumentView) -> View? {
+        switch state.main {
+        case .none, .search:
+            return nil
+        case .pinned:
+            return makeDocumentPinned(state, frame: frame, document: document)
+        default:
+            return ChatHeaderLoomPanels.make(chatInteraction, state: state, frame: frame, document: document)
+        }
+    }
+
+    private func documentSlot(_ view: View, height: CGFloat) -> ChatHeaderDocumentSlot? {
+        guard let kind = ChatHeaderLoomPanels.documentKind(view) else { return nil }
+        guard let part = view as? ChatHeaderLoomPanelView, !part.documentKey.isEmpty else { return nil }
+        return ChatHeaderDocumentSlot(key: part.documentKey, kind: kind, height: height)
+    }
+
+    private static func sameClass(_ view: View?, _ type: AnyClass) -> Bool {
+        guard let view else { return false }
+        return ObjectIdentifier(Swift.type(of: view)) == ObjectIdentifier(type)
+    }
+
+    private func updateDocumentState(_ state: ChatHeaderState, animated: Bool, for view: View, inset: CGFloat, relativeView: NSView?, document: ChatHeaderDocumentView) {
+        guard _headerState != state else { return }
+        _headerState = state
+        documentAnimated = animated
+        guard let environment = ChatHeaderLoomPanels.environment(chatInteraction) else { return }
+        let edge: CGFloat = 12
+        let width = max(0, view.frame.width - inset - edge * 2)
+        var removed: [View] = []
+
+        if let data = state.monoforumHorizontal {
+            if let current = documentMonoforum {
+                current.update(items: data.items, selected: data.selected)
+            } else if let current = ChatHeaderMonoforumLoomView(chatInteraction, environment: environment, state: ChatHeaderState(main: .none), frame: NSMakeRect(0, 0, width, 40), document: document) {
+                current.update(items: data.items, selected: data.selected)
+                documentMonoforum = current
+            }
+        } else if let current = documentMonoforum {
+            removed.append(current)
+            documentMonoforum = nil
+        }
+
+        if state.pinnedBesideSearch != nil, besideSearchPinnedView == nil, let pinned = primaryView as? ChatPinnedLoomView, !Self.isPinned(state.main) {
+            besideSearchPinnedView = pinned
+            primaryView = nil
+        }
+        if Self.isPinned(state.main), !(primaryView is ChatPinnedLoomView), let beside = besideSearchPinnedView {
+            if let primaryView {
+                removed.append(primaryView)
+            }
+            primaryView = beside
+            besideSearchPinnedView = nil
+        }
+
+        if state.pinnedBesideSearch != nil {
+            if let beside = besideSearchPinnedView {
+                beside.update(with: state, animated: animated)
+            } else {
+                besideSearchPinnedView = makeDocumentPinned(state, frame: NSMakeRect(0, 0, width, 40), document: document)
+            }
+        } else if let beside = besideSearchPinnedView {
+            removed.append(beside)
+            besideSearchPinnedView = nil
+        }
+
+        if let primaryType = documentPrimaryClass(state.main) {
+            if Self.sameClass(primaryView, primaryType) {
+                (primaryView as? ChatHeaderProtocol)?.update(with: state, animated: animated)
+            } else {
+                if let primaryView {
+                    removed.append(primaryView)
+                }
+                primaryView = makeDocumentPrimary(state, frame: NSMakeRect(0, 0, width, state.primaryHeight), document: document)
+            }
+        } else if let primaryView {
+            removed.append(primaryView)
+            self.primaryView = nil
+        }
+
+        if state.voiceChat != nil {
+            if let current = seconderyView as? ChatGroupCallLoomView {
+                current.update(with: state, animated: animated)
+            } else {
+                if let seconderyView {
+                    removed.append(seconderyView)
+                }
+                let current = ChatGroupCallLoomView(chatInteraction, environment: environment, state: state, frame: NSMakeRect(0, 0, width, state.secondaryHeight), document: document)
+                current?.update(with: state, animated: false)
+                seconderyView = current
+            }
+        } else if let seconderyView {
+            removed.append(seconderyView)
+            self.seconderyView = nil
+        }
+
+        if state.translate != nil {
+            if let current = thirdView as? ChatTranslateLoomView {
+                current.update(with: state, animated: animated)
+            } else {
+                if let thirdView {
+                    removed.append(thirdView)
+                }
+                let current = ChatTranslateLoomView(chatInteraction, environment: environment, state: state, frame: NSMakeRect(0, 0, width, state.thirdHeight), document: document)
+                current?.update(with: state, animated: false)
+                thirdView = current
+            }
+        } else if let thirdView {
+            removed.append(thirdView)
+            self.thirdView = nil
+        }
+
+        let fourthType: ChatHeaderLoomPanelView.Type? = state.botAd != nil ? ChatBotAdLoomView.self : (state.botManager != nil ? ChatBotManagerLoomView.self : nil)
+        if let fourthType {
+            if Self.sameClass(fourthView, fourthType) {
+                (fourthView as? ChatHeaderProtocol)?.update(with: state, animated: animated)
+            } else {
+                if let fourthView {
+                    removed.append(fourthView)
+                }
+                fourthView = fourthType.init(chatInteraction, environment: environment, state: state, frame: NSMakeRect(0, 0, width, state.fourthHeight), document: document)
+            }
+        } else if let fourthView {
+            removed.append(fourthView)
+            self.fourthView = nil
+        }
+
+        var searchGone: ChatSearchController?
+        if case .search = state.main {
+            if let documentSearch {
+                documentSearch.update(with: state, animated: animated)
+            } else {
+                documentSearch = ChatSearchController(chatInteraction, state: state, width: width, document: document)
+            }
+        } else if let documentSearch {
+            searchGone = documentSearch
+            self.documentSearch = nil
+        }
+
+        let parts = documentParts
+        let gone = removed.filter { view in !parts.contains(where: { $0 === view }) }
+        if !gone.isEmpty || searchGone != nil || parts.isEmpty && documentSearch == nil {
+            document.prepareRemoval(animated: animated)
+        }
+        for view in gone {
+            (view as? ChatHeaderProtocol)?.remove(animated: animated)
+        }
+        searchGone?.remove(animated: animated)
+
+        if parts.isEmpty && documentSearch == nil {
+            hasLayout = false
+            documentInlineKey = nil
+            document.update(stack: ChatHeaderDocumentStack(animated: animated), inline: ChatHeaderDocumentLayout.inline(nil, frame: nil, motion: .none, animated: animated), inlineFrame: nil)
+        }
+    }
+
+    private var documentParts: [View] {
+        [documentMonoforum, seconderyView, primaryView, thirdView, fourthView, besideSearchPinnedView].compactMap { $0 }
+    }
+
+    private static func isPinned(_ main: ChatHeaderState.Value) -> Bool {
+        if case .pinned = main {
+            return true
+        }
+        return false
+    }
+
+    private func updateDocumentLayout(size: NSSize, containerFrame: NSRect, inlinePinnedFrame: NSRect?, transition: ContainedViewLayoutTransition, document: ChatHeaderDocumentView) {
+        let state = self.state
+        let origin = document.frame.origin
+        let stackFrame = containerFrame.offsetBy(dx: -origin.x, dy: -origin.y)
+        let inlineFrame = inlinePinnedFrame.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
+        let inlineView: View?
+        if inlinePinnedFrame == nil {
+            inlineView = nil
+        } else if state.pinnedBesideSearch != nil {
+            inlineView = besideSearchPinnedView
+        } else if state.displaysTranslateInline {
+            inlineView = thirdView
+        } else if state.displaysMainInline {
+            inlineView = primaryView
+        } else {
+            inlineView = nil
+        }
+
+        var entries: [(view: View, slot: ChatHeaderDocumentSlot)] = []
+        let append: (View?, CGFloat) -> Void = { view, height in
+            guard let view, view !== inlineView, let slot = self.documentSlot(view, height: height) else { return }
+            entries.append((view, slot))
+        }
+        append(documentMonoforum, state.monoforumHeight)
+        append(seconderyView, state.secondaryHeight)
+        let primaryHeight = state.canDisplayInline && inlinePinnedFrame == nil ? size.height : state.primaryHeight
+        append(primaryView, primaryHeight)
+        var searchSlot: ChatHeaderDocumentSlot?
+        if let documentSearch, !documentSearch.documentRowKey.isEmpty {
+            searchSlot = ChatHeaderDocumentSlot(key: documentSearch.documentRowKey, kind: "search", tags: documentSearch.documentTagsKey, height: primaryHeight)
+        }
+        append(thirdView, state.thirdHeight)
+        append(fourthView, state.fourthHeight)
+
+        var slots = entries.map { $0.slot }
+        if let searchSlot {
+            let index = slots.firstIndex(where: { $0.kind == "translate" || $0.kind == "botad" || $0.kind == "botmanager" }) ?? slots.count
+            slots.insert(searchSlot, at: index)
+            documentSearch?.updateLayout(size: NSMakeSize(size.width, primaryHeight), transition: transition)
+        }
+        let placed = ChatHeaderDocumentLayout.positions(slots, top: state.monoforumHeight)
+        for entry in entries {
+            guard let position = placed.first(where: { $0.slot.key == entry.slot.key }) else { continue }
+            let frame = NSMakeRect(0, position.y, size.width, position.slot.height)
+            entry.view.frame = frame
+            (entry.view as? ChatHeaderProtocol)?.updateLayout(size: frame.size, transition: transition)
+        }
+
+        var inlineSlot: ChatHeaderDocumentSlot?
+        if let inlineView, let inlineFrame {
+            inlineSlot = documentSlot(inlineView, height: inlineFrame.height)
+            inlineView.frame = NSRect(origin: NSMakePoint(inlineFrame.minX - stackFrame.minX, inlineFrame.minY - stackFrame.minY), size: inlineFrame.size)
+            (inlineView as? ChatHeaderProtocol)?.updateLayout(size: inlineFrame.size, transition: transition)
+        }
+        var movedIntoStack: String?
+        let inlineEntering = inlineSlot.map { $0.key != documentInlineKey && !document.stackKeys().contains($0.key) } ?? false
+        if let previous = documentInlineKey, inlineSlot?.key != previous, slots.contains(where: { $0.key == previous }) {
+            document.prepareInlineExit(animated: false)
+            movedIntoStack = previous
+        }
+        if let key = inlineSlot?.key, key != documentInlineKey, document.stackKeys().contains(key) {
+            document.prepareStackExit(animated: false)
+        }
+        documentInlineKey = inlineSlot?.key
+
+        let motion = ChatHeaderStackLoom.motion(transition)
+        let stack = ChatHeaderDocumentStack(slots, frame: size.height > 0 ? stackFrame : nil, motion: motion, animated: documentAnimated, immediateSlot: movedIntoStack)
+        let inline = ChatHeaderDocumentLayout.inline(inlineSlot, frame: inlineSlot == nil ? nil : inlineFrame, motion: motion, animated: documentAnimated, entering: inlineEntering)
+        document.update(stack: stack, inline: ChatHeaderDocumentLayout.keeping(inline, previous: document.lastInline), inlineFrame: inlineSlot == nil ? nil : inlineFrame, preserveStackMotion: true)
+        hasLayout = true
+    }
 }
 
 struct ChatSearchInteractions {
@@ -979,7 +1153,7 @@ struct ChatSearchInteractions {
     let searchRequest:(String, PeerId?, SearchMessagesState?, [EmojiTag]) -> Signal<([Message], SearchMessagesState?, Int32), NoError>
 }
 
-private class ChatSponsoredModel: ChatAccessoryModel {
+class ChatSponsoredModel: ChatAccessoryModel {
     
 
     init(context: any AccountContextProtocol, title: String, text: String) {
@@ -996,19 +1170,19 @@ private class ChatSponsoredModel: ChatAccessoryModel {
     }
 }
 
-private extension EngineChatList.AdditionalItem.PromoInfo.Content {
+extension EngineChatList.AdditionalItem.PromoInfo.Content {
     var title: String {
         switch self {
         case .proxy:
-            return strings().chatProxySponsoredCapTitle
+            return L.chat.proxySponsoredCapTitle
         case .psa:
-            return strings().psaChatTitle
+            return L.psa.chatTitle
         }
     }
     var text: String {
         switch self {
         case .proxy:
-            return strings().chatProxySponsoredCapDesc
+            return L.chat.proxySponsoredCapDesc
         case let .psa(type, _):
             return localizedPsa("psa.chat.text", type: type)
         }
@@ -1021,2458 +1195,5 @@ private extension EngineChatList.AdditionalItem.PromoInfo.Content {
             let localized = localizedPsa("psa.chat.alert.learnmore", type: type)
             return localized != localized ? localized : nil
         }
-    }
-}
-
-
-
-private final class ChatSponsoredView : Control, ChatHeaderProtocol {
-   
-    
-    
-    
-    private let chatInteraction:ChatInteraction
-    private let container:ChatAccessoryView = ChatAccessoryView()
-    private let dismiss:ImageButton = ImageButton()
-    private var node: ChatSponsoredModel?
-    private var kind: EngineChatList.AdditionalItem.PromoInfo.Content?
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        super.init(frame: frame)
-        
-        dismiss.disableActions()
-        self.dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        _ = self.dismiss.sizeToFit()
-        
-        self.set(handler: { [weak self] _ in
-            guard let chatInteraction = self?.chatInteraction, let kind = self?.kind else {
-                return
-            }
-            switch kind {
-            case .proxy:
-                verifyAlert_button(for: chatInteraction.interactionContext.window, header: strings().chatProxySponsoredAlertHeader, information: strings().chatProxySponsoredAlertText, cancel: "", option: strings().chatProxySponsoredAlertSettings, successHandler: { [weak chatInteraction] result in
-                    switch result {
-                    case .thrid:
-                        chatInteraction?.openProxySettings()
-                    default:
-                        break
-                    }
-                })
-            case .psa:
-                if let learnMore = kind.learnMore {
-                    verifyAlert_button(for: chatInteraction.interactionContext.window, header: kind.title, information: kind.text, cancel: "", option: learnMore, successHandler: { result in
-                        switch result {
-                        case .thrid:
-                            LinkHooks.shared.openExternalLink(learnMore, false)
-                        default:
-                            break
-                        }
-                    })
-                }
-                
-            }
-            
-            
-        }, for: .Click)
-        
-        dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
-        dismiss.set(handler: { [weak chatInteraction] _ in
-            guard let chatInteraction = chatInteraction else { return }
-            FastSettings.removePromoTitle(for: chatInteraction.peerId)
-            chatInteraction.update({$0.withoutInitialAction()})
-        }, for: .SingleClick)
-
-        addSubview(dismiss)
-        container.userInteractionEnabled = false
-        self.style = ControlStyle(backgroundColor: theme.colors.background)
-        addSubview(container)
-
-        update(with: state, animated: false)
-
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        switch state.main {
-        case let .promo(kind):
-            self.kind = kind
-        default:
-            self.kind = nil
-        }
-        if let kind = kind {
-            node = ChatSponsoredModel(context: self.chatInteraction.interactionContext, title: kind.title, text: kind.text)
-            node?.view = container
-        }
-
-        updateLocalizationAndTheme(theme: theme)
-        needsLayout = true
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        self.backgroundColor = .clear
-        self.dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        container.backgroundColor = .clear
-        if let kind = kind {
-            node?.update(title: kind.title, text: kind.text)
-        }
-    }
-    
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        if let node = node {
-            node.measureSize(size.width - 70)
-            container.setFrameSize(NSSize(width: size.width - 70, height: node.size.height))
-        }
-
-        transition.updateFrame(view: container, frame: container.centerFrameY(x: 20))
-
-        let dismissX = size.width - 10 - dismiss.frame.width
-        transition.updateFrame(view: dismiss, frame: dismiss.centerFrameY(x: dismissX))
-
-        node?.setNeedDisplay()
-    }
-
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-class ChatPinnedView : Control, ChatHeaderProtocol {
-    private var node:ReplyModel?
-    private let chatInteraction:ChatInteraction
-    private let readyDisposable = MetaDisposable()
-    private var container:ChatAccessoryView = ChatAccessoryView()
-    private let dismiss:ImageButton = ImageButton()
-    private let loadMessageDisposable = MetaDisposable()
-    private var pinnedMessage: ChatPinnedMessage?
-    
-    private var inlineButton: TextButton? = nil
-    private var _state: ChatHeaderState
-    private let particleList: VerticalParticleListControl = VerticalParticleListControl()
-
-    override var accessibilityDefaultLabel: String? {
-        return container.accessibilityLabel()
-    }
-
-    override func accessibilityChildren() -> [Any]? {
-        let views: [NSView?] = [dismiss, inlineButton]
-        return views.compactMap { $0 }.filter { !$0.isHidden }
-    }
-
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-
-        self.chatInteraction = chatInteraction
-        _state = state
-        super.init(frame: frame)
-        
-        dismiss.disableActions()
-        self.contextMenu = { [weak self] in
-            guard let pinnedMessage = self?.pinnedMessage else {
-                return nil
-            }
-            let menu = ContextMenu()
-            menu.addItem(ContextMenuItem(strings().chatContextPinnedHide, handler: {
-                self?.chatInteraction.updatePinned(pinnedMessage.messageId, true, false, false)
-            }, itemImage: MenuAnimation.menu_unpin.value))
-
-            return menu
-        }
-
-        self.set(handler: { [weak self] _ in
-            guard let `self` = self, let pinnedMessage = self.pinnedMessage else {
-                return
-            }
-            if self.chatInteraction.chatLocation.threadMsgId == pinnedMessage.messageId {
-                self.chatInteraction.scrollToTheFirst()
-            } else {
-                self.chatInteraction.focusPinnedMessageId(pinnedMessage.messageId)
-            }
-            
-        }, for: .Click)
-        
-        dismiss.set(handler: { [weak self] _ in
-            guard let `self` = self, let pinnedMessage = self.pinnedMessage else {
-                return
-            }
-            if pinnedMessage.totalCount > 1 {
-                self.chatInteraction.openPinnedMessages(pinnedMessage.messageId)
-            } else {
-                self.chatInteraction.updatePinned(pinnedMessage.messageId, true, false, false)
-            }
-        }, for: .SingleClick)
-        
-        addSubview(dismiss)
-        container.userInteractionEnabled = false
-        self.style = ControlStyle(backgroundColor: .clear)
-        addSubview(container)
-
-        
-        particleList.frame = NSMakeRect(22, 5, 2, 30)
-        particleList.foregroundColor = theme.colors.text
-
-        addSubview(particleList)
-
-        update(with: state, animated: false)
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        self._state = state
-        switch state.pinnedValue {
-        case let .pinned(message, translate, _)?:
-            self.update(message, translate: translate, animated: animated)
-        default:
-            break
-        }
-    }
-    private var translate: ChatLiveTranslateContext.State.Result?
-    
-    private func update(_ pinnedMessage: ChatPinnedMessage, translate: ChatLiveTranslateContext.State.Result?, animated: Bool) {
-        
-        
-        
-        let animated = animated && self.pinnedMessage?.messageId != pinnedMessage.messageId && (self.pinnedMessage != nil && (!pinnedMessage.isLatest || (self.pinnedMessage?.isLatest != pinnedMessage.isLatest))) && self.translate == translate
-
-        
-        particleList.update(count: pinnedMessage.totalCount, selectedIndex: pinnedMessage.index, animated: animated)
-        
-        self.dismiss.set(image: pinnedMessage.totalCount <= 1 ? theme.icons.chat_header_dismiss : theme.icons.chat_header_pinned_list, for: .Normal)
-        self.dismiss.setAccessibilityLabel(pinnedMessage.totalCount <= 1 ? strings().voiceOverCommonClose : strings().chatTitlePinnedMessagesOther(Int(pinnedMessage.totalCount)))
-        
-        if pinnedMessage.messageId != self.pinnedMessage?.messageId || pinnedMessage.message?.stableVersion != self.pinnedMessage?.message?.stableVersion || translate != self.translate {
-            let oldContainer = self.container
-            let newContainer = ChatAccessoryView()
-            newContainer.userInteractionEnabled = false
-                        
-            let textColor = theme.colors.text
-            let customPresentation = ChatAccessoryPresentation(background: .clear, colors: .init(main: textColor), enabledText: textColor, disabledText: theme.colors.grayText, quoteIcon: theme.icons.message_quote_accent, pattern: nil, giftEmojiFileId: nil, app: theme)
-
-            let newNode = ReplyModel(message: nil, replyMessageId: pinnedMessage.messageId, context: chatInteraction.interactionContext, replyMessage: pinnedMessage.message, isPinned: true, presentation: customPresentation, headerAsName: chatInteraction.chatLocation.threadMsgId != nil, customHeader: pinnedMessage.isLatest ? nil : pinnedMessage.totalCount == 2 ? strings().chatHeaderPinnedPrevious : strings().chatHeaderPinnedMessageNumer(pinnedMessage.totalCount - pinnedMessage.index), drawLine: false, translate: translate)
-                        
-            newNode.view = newContainer
-            
-            
-            
-            addSubview(newContainer)
-            
-            let width = frame.width - (40 + (dismiss.isHidden ? 0 : 30))
-            newNode.measureSize(width)
-            newContainer.setFrameSize(width, newNode.size.height)
-            newContainer.centerY(x: 24)
-            
-            if animated {
-                let oldFrom = oldContainer.frame.origin
-                let oldTo = pinnedMessage.messageId > self.pinnedMessage!.messageId ? NSMakePoint(oldContainer.frame.minX, -oldContainer.frame.height) : NSMakePoint(oldContainer.frame.minX, frame.height)
-                
-                
-                oldContainer.layer?.animatePosition(from: oldFrom, to: oldTo, duration: 0.2, timingFunction: .easeInEaseOut, removeOnCompletion: false, completion: { [weak oldContainer] _ in
-                    oldContainer?.removeFromSuperview()
-                })
-                oldContainer.layer?.animateAlpha(from: 1, to: 0, duration: 0.2, timingFunction: .easeInEaseOut, removeOnCompletion: false)
-                
-                
-                
-                newContainer.layer?.animateAlpha(from: 0, to: 1, duration: 0.2
-                    , timingFunction: .easeInEaseOut)
-            } else {
-                oldContainer.removeFromSuperview()
-            }
-            
-            var telegramCall: TelegramMediaWebpageLoadedContent? = nil
-            
-            if let media = pinnedMessage.message?.media.first as? TelegramMediaWebpage {
-                switch media.content {
-                case let .Loaded(content):
-                    if content.type == "telegram_call" {
-                        telegramCall = content
-                    }
-                default:
-                    break
-                }
-            }
-            
-            if let content = telegramCall {
-
-                self.dismiss.isHidden = true
-                let current: TextButton
-                var isNew = false
-                if let view = self.inlineButton {
-                    current = view
-                } else {
-                    current = TextButton()
-                    current.autohighlight = false
-                    current.scaleOnClick = true
-
-
-
-                    if animated {
-                        current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                    }
-                    self.inlineButton = current
-                    isNew = true
-                }
-                current.setSingle(handler: { [weak self] _ in
-                    if let chatInteraction = self?.chatInteraction {
-                        ChatUIHooks.shared.executeInAppLink(content.url.nsstring, chatInteraction.interactionContext, chatInteraction.openInfo)
-                    }
-                }, for: .Click)
-
-                addSubview(current)
-
-                current.set(text: strings().chatJoinGroupCall, for: .Normal)
-                current.set(font: .medium(.text), for: .Normal)
-                current.set(color: theme.colors.underSelectedColor, for: .Normal)
-                current.set(background: theme.colors.accent, for: .Normal)
-                current.sizeToFit(NSMakeSize(14, 8), .zero, thatFit: false)
-                current.layer?.cornerRadius = current.frame.height / 2
-
-                if isNew {
-                    let buttonX = self.frame.width - 10 - current.frame.width
-                    current.frame = current.centerFrameY(x: buttonX)
-                }
-
-            } else {
-                if let message = pinnedMessage.message, let replyMarkup = pinnedMessage.message?.replyMarkup, replyMarkup.hasButtons, replyMarkup.rows.count == 1, replyMarkup.rows[0].buttons.count == 1 {
-                    self.installReplyMarkup(replyMarkup.rows[0].buttons[0], message: message, animated: animated)
-                } else {
-                    self.deinstallReplyMarkup(animated: animated)
-                }
-            }
-                        
-            self.container = newContainer
-            self.node = newNode
-        }
-        self.pinnedMessage = pinnedMessage
-        self.translate = translate
-        updateLocalizationAndTheme(theme: theme)
-    }
-    
-    private func installReplyMarkup(_ button: ReplyMarkupButton, message: Message, animated: Bool) {
-        self.dismiss.isHidden = true
-        let current: TextButton
-        var isNew = false
-        if let view = self.inlineButton {
-            current = view
-        } else {
-            current = TextButton()
-            current.autohighlight = false
-            current.scaleOnClick = true
-
-
-
-            if animated {
-                current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-            }
-            self.inlineButton = current
-            isNew = true
-        }
-        current.removeAllHandlers()
-        current.set(handler: { [weak self] _ in
-            self?.chatInteraction.processBotKeyboard(with: message).proccess(button, { _ in
-
-            })
-        }, for: .Click)
-
-        addSubview(current)
-
-
-        current.set(text: button.title, for: .Normal)
-        current.set(font: .medium(.text), for: .Normal)
-        current.set(color: theme.colors.underSelectedColor, for: .Normal)
-        current.set(background: theme.colors.accent, for: .Normal)
-        current.sizeToFit(NSMakeSize(6, 8), .zero, thatFit: false)
-        current.layer?.cornerRadius = current.frame.height / 2
-
-        if isNew {
-            let buttonX = self.frame.width - 10 - current.frame.width
-            current.frame = current.centerFrameY(x: buttonX)
-        }
-    }
-    private func deinstallReplyMarkup(animated: Bool) {
-        self.dismiss.isHidden = false
-        if let view = self.inlineButton {
-            performSubviewRemoval(view, animated: animated)
-            self.inlineButton = nil
-        }
-    }
-    
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-
-        // ReplyModel bakes attributed strings against the presentation it was
-        // initialized with, so a plain `node?.update()` redraws with stale
-        // colors after a dark/light flip. Rebuild the node against the
-        // current theme so the pinned header re-renders correctly.
-        if let pinnedMessage = self.pinnedMessage {
-            let textColor = theme.colors.text
-            let customPresentation = ChatAccessoryPresentation(background: .clear, colors: .init(main: textColor), enabledText: textColor, disabledText: theme.colors.grayText, quoteIcon: theme.icons.message_quote_accent, pattern: nil, giftEmojiFileId: nil, app: theme)
-
-            let newNode = ReplyModel(message: nil, replyMessageId: pinnedMessage.messageId, context: chatInteraction.interactionContext, replyMessage: pinnedMessage.message, isPinned: true, presentation: customPresentation, headerAsName: chatInteraction.chatLocation.threadMsgId != nil, customHeader: pinnedMessage.isLatest ? nil : pinnedMessage.totalCount == 2 ? strings().chatHeaderPinnedPrevious : strings().chatHeaderPinnedMessageNumer(pinnedMessage.totalCount - pinnedMessage.index), drawLine: false, translate: translate)
-            newNode.view = container
-            self.node = newNode
-        } else {
-            node?.update()
-        }
-
-        self.backgroundColor = .clear
-        if let pinnedMessage = pinnedMessage {
-            self.dismiss.set(image: pinnedMessage.totalCount <= 1 ? theme.icons.chat_header_dismiss : theme.icons.chat_header_pinned_list, for: .Normal)
-        }
-        self.dismiss.sizeToFit()
-        container.backgroundColor = .clear
-        particleList.foregroundColor = theme.colors.text
-
-        if let current = inlineButton {
-            current.set(color: theme.colors.underSelectedColor, for: .Normal)
-            current.set(background: theme.colors.accent, for: .Normal)
-        }
-
-        needsLayout = true
-    }
-    
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-    }
-    
- 
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        var availableWidth: CGFloat
-
-        if let inlineButton = inlineButton {
-            availableWidth = size.width - (40 + inlineButton.frame.width)
-        } else {
-            availableWidth = size.width - (40 + (dismiss.isHidden ? 0 : 30))
-        }
-
-        var isUnchanged = false
-        if let node = node {
-            let measureKey = MeasureKey(node: ObjectIdentifier(node), header: node.header.map { ObjectIdentifier($0) }, message: node.message.map { ObjectIdentifier($0) }, width: availableWidth)
-            isUnchanged = self.lastMeasureKey == measureKey && node.width == availableWidth
-            if !isUnchanged {
-                node.measureSize(availableWidth)
-                self.lastMeasureKey = MeasureKey(node: ObjectIdentifier(node), header: node.header.map { ObjectIdentifier($0) }, message: node.message.map { ObjectIdentifier($0) }, width: availableWidth)
-            }
-            container.setFrameSize(NSSize(width: availableWidth, height: node.size.height))
-        }
-
-        transition.updateFrame(view: container, frame: container.centerFrameY(x: 24))
-
-        let dismissX = size.width - 10 - dismiss.frame.width
-        ContainedViewLayoutTransition.immediate.updateFrame(view: dismiss, frame: dismiss.centerFrameY(x: dismissX))
-
-        if let inlineButton = inlineButton {
-            let buttonX = size.width - 10 - inlineButton.frame.width
-            transition.updateFrame(view: inlineButton, frame: inlineButton.centerFrameY(x: buttonX))
-        }
-
-        if !isUnchanged {
-            node?.setNeedDisplay()
-        }
-    }
-    
-    private struct MeasureKey: Equatable {
-        let node: ObjectIdentifier
-        let header: ObjectIdentifier?
-        let message: ObjectIdentifier?
-        let width: CGFloat
-    }
-    private var lastMeasureKey: MeasureKey?
-
-    
-    deinit {
-        readyDisposable.dispose()
-        loadMessageDisposable.dispose()
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-class ChatReportView : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private let report:TextButton = TextButton()
-    private let unarchiveButton = TextButton()
-    private let dismiss:ImageButton = ImageButton()
-
-    private var statusLayer: InlineStickerItemLayer?
-    
-    private let buttonsContainer = View()
-    
-    private var textView: TextView?
-    
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        super.init(frame: frame)
-        dismiss.disableActions()
-
-        self.style = ControlStyle(backgroundColor: .clear)
-        
-        report.autoSizeToFit = false
-        unarchiveButton.autoSizeToFit = false
-        report.set(text: strings().chatHeaderReportSpam, for: .Normal)
-        
-        self.dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        _ = self.dismiss.sizeToFit()
-        
-        report.set(handler: { [weak chatInteraction] _ in
-            chatInteraction?.blockContact()
-        }, for: .SingleClick)
-
-        dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
-        dismiss.set(handler: { [weak chatInteraction] _ in
-            chatInteraction?.dismissPeerStatusOptions()
-        }, for: .SingleClick)
-
-        unarchiveButton.set(handler: { [weak chatInteraction] _ in
-            chatInteraction?.unarchive()
-        }, for: .SingleClick)
-        
-
-        addSubview(buttonsContainer)
-        
-        addSubview(dismiss)
-        update(with: state, animated: false)
-    }
-
-
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        report.set(text: strings().chatHeaderReportSpam, for: .Normal)
-        report.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.redUI, backgroundColor: .clear, highlightColor: theme.colors.redUI)
-        
-        unarchiveButton.set(text: strings().peerInfoUnarchive, for: .Normal)
-        
-        unarchiveButton.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.text, backgroundColor: .clear, highlightColor: theme.colors.accentSelect)
-        
-        self.backgroundColor = .clear
-        buttonsContainer.backgroundColor = .clear
-        needsLayout = true
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        buttonsContainer.removeAllSubviews()
-        switch state.main {
-        case let .report(autoArchived, status):
-            buttonsContainer.addSubview(report)
-            if autoArchived {
-                buttonsContainer.addSubview(unarchiveButton)
-            }
-            
-            
-            let context = chatInteraction.interactionContext
-            let peerId = chatInteraction.peerId
-            
-            if let status = status {
-                let current: TextView
-                if let view = self.textView {
-                    current = view
-                } else {
-                    current = TextView()
-                    current.isSelectable = false
-                    self.textView = current
-                    addSubview(current)
-                }
-                let text = strings().customStatusReportSpam
-                let attr: NSMutableAttributedString
-                
-                attr = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.short), textColor: theme.colors.grayText), bold: MarkdownAttributeSet(font: .medium(.short), textColor: theme.colors.grayText), link: MarkdownAttributeSet(font: .medium(.short), textColor: theme.colors.link), linkAttribute: { contents in
-                    return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink(contents, { value in
-                        showModal(with: PremiumBoardingController.init(context: context, source: .profile(peerId)), for: context.window)
-                    }))
-                })).mutableCopy() as! NSMutableAttributedString
-                
-                
-                let range = attr.string.nsstring.range(of: clown)
-                if range.location != NSNotFound {
-                    attr.addAttribute(TextInputAttributes.embedded, value: InlineStickerItem(source: .attribute(.init(fileId: status.fileId, file: nil, emoji: ""))), range: range)
-                }
-                let layout = TextViewLayout(attr, alignment: .center)
-                layout.measure(width: frame.width - 80)
-                layout.interactions = LinkHooks.shared.globalLinkExecutor()
-                current.update(layout)
-                
-                self.statusLayer?.removeFromSuperlayer()
-                self.statusLayer = nil
-                
-                for embedded in layout.embeddedItems {
-                    let rect = embedded.rect.insetBy(dx: -1.5, dy: -1.5)
-                    let view = InlineStickerItemLayer(account: chatInteraction.interactionContext.account, inlinePacksContext: chatInteraction.interactionContext.inlinePacksContext, emoji: .init(fileId: status.fileId, file: nil, emoji: ""), size: rect.size)
-                    view.frame = rect
-                    current.addEmbeddedLayer(view)
-                    self.statusLayer = view
-                    view.isPlayable = true
-                }
-            } else if let view = self.textView {
-                performSubviewRemoval(view, animated: animated)
-                self.textView = nil
-            }
-        default:
-            break
-        }
-        updateLocalizationAndTheme(theme: theme)
-    }
-    
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        self.statusLayer?.isPlayable = window != nil
-    }
-
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        let dismissX = size.width - dismiss.frame.width - 10
-        let dismissY = floorToScreenPixels(backingScaleFactor, (size.height - dismiss.frame.height) / 2)
-        let dismissFrame = NSRect(x: dismissX, y: dismissY, width: dismiss.frame.width, height: dismiss.frame.height)
-        ContainedViewLayoutTransition.immediate.updateFrame(view: dismiss, frame: dismissFrame)
-
-        let buttonsContainerFrame = NSRect(x: 0, y: 0, width: size.width, height: size.height - .borderSize)
-        transition.updateFrame(view: buttonsContainer, frame: buttonsContainerFrame)
-
-        var buttons: [Control] = []
-        if report.superview != nil {
-            buttons.append(report)
-        }
-        if unarchiveButton.superview != nil {
-            buttons.append(unarchiveButton)
-        }
-
-        let buttonWidth: CGFloat = floor(buttonsContainerFrame.width / CGFloat(max(buttons.count, 1)))
-        for (index, button) in buttons.enumerated() {
-            let buttonFrame = NSRect(x: CGFloat(index) * buttonWidth, y: 0, width: buttonWidth, height: buttonsContainerFrame.height)
-            transition.updateFrame(view: button, frame: buttonFrame)
-        }
-
-        if let textView = textView {
-            let textViewFrame = textView.centerFrameX(y: size.height - textView.frame.height - 5)
-            transition.updateFrame(view: textView, frame: textViewFrame)
-        }
-    }
-
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-class ShareInfoView : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private let share:TextButton = TextButton()
-    private let dismiss:ImageButton = ImageButton()
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        super.init(frame: frame)
-        dismiss.disableActions()
-        
-        dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        _ = dismiss.sizeToFit()
-        
-        share.set(handler: { [weak self] _ in
-            self?.chatInteraction.shareSelfContact(nil)
-            self?.chatInteraction.dismissPeerStatusOptions()
-        }, for: .SingleClick)
-        
-        dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
-        dismiss.set(handler: { [weak self] _ in
-            self?.chatInteraction.dismissPeerStatusOptions()
-        }, for: .SingleClick)
-        
-
-        addSubview(share)
-        addSubview(dismiss)
-        updateLocalizationAndTheme(theme: theme)
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        share.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.text, backgroundColor: .clear, highlightColor: theme.colors.accentSelect)
-        
-        share.set(text: strings().peerInfoShareMyInfo, for: .Normal)
-
-        self.backgroundColor = .clear
-        needsLayout = true
-    }
-    
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: dismiss, frame: dismiss.centerFrameY(x: size.width - dismiss.frame.width - 10))
-        transition.updateFrame(view: share, frame: share.centerFrame())
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-class AddContactView : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private let add:TextButton = TextButton()
-    private let dismiss:ImageButton = ImageButton()
-    private let blockButton: TextButton = TextButton()
-    private let unarchiveButton = TextButton()
-    private let buttonsContainer = View()
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        super.init(frame: frame)
-        self.style = ControlStyle(backgroundColor: theme.colors.background)
-        dismiss.disableActions()
-        
-        dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        _ = dismiss.sizeToFit()
-
-        add.set(handler: { [weak self] _ in
-            self?.chatInteraction.addContact()
-        }, for: .SingleClick)
-        
-        dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
-        dismiss.set(handler: { [weak self] _ in
-            self?.chatInteraction.dismissPeerStatusOptions()
-        }, for: .SingleClick)
-        
-        blockButton.set(handler: { [weak self] _ in
-            self?.chatInteraction.blockContact()
-        }, for: .SingleClick)
-        
-        unarchiveButton.set(handler: { [weak self] _ in
-            self?.chatInteraction.unarchive()
-        }, for: .SingleClick)
-
-        
-        addSubview(buttonsContainer)
-        addSubview(dismiss)
-       
-        add.autoSizeToFit = false
-        blockButton.autoSizeToFit = false
-        unarchiveButton.autoSizeToFit = false
-        update(with: state, animated: false)
-        
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        add.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.text, backgroundColor: .clear, highlightColor: theme.colors.accentSelect)
-        blockButton.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.redUI, backgroundColor: .clear, highlightColor: theme.colors.redUI)
-        
-        if blockButton.superview == nil, let peer = chatInteraction.peer {
-            add.set(text: strings().peerInfoAddUserToContact(peer.compactDisplayTitle), for: .Normal)
-        } else {
-            add.set(text: strings().peerInfoAddContact, for: .Normal)
-        }
-        blockButton.set(text: strings().peerInfoBlockUser, for: .Normal)
-        unarchiveButton.set(text: strings().peerInfoUnarchive, for: .Normal)
-        
-        unarchiveButton.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.text, backgroundColor: .clear, highlightColor: theme.colors.accentSelect)
-        
-        self.backgroundColor = .clear
-        needsLayout = true
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-
-    func remove(animated: Bool) {
-        
-    }
-    
-    func update(with state: ChatHeaderState, animated: Bool) {
-        switch state.main {
-        case let .addContact(canBlock, autoArchived):
-            buttonsContainer.removeAllSubviews()
-
-            if canBlock {
-                buttonsContainer.addSubview(blockButton)
-            }
-            if autoArchived {
-                buttonsContainer.addSubview(unarchiveButton)
-            }
-
-            if !autoArchived && canBlock {
-                buttonsContainer.addSubview(add)
-            } else if !autoArchived && !canBlock {
-                buttonsContainer.addSubview(add)
-            }
-        default:
-            break
-        }
-        updateLocalizationAndTheme(theme: theme)
-        needsLayout = true
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        let dismissX = size.width - dismiss.frame.width - 10
-        transition.updateFrame(view: dismiss, frame: dismiss.centerFrameY(x: dismissX))
-
-        var buttons: [Control] = []
-        if add.superview != nil {
-            buttons.append(add)
-        }
-        if blockButton.superview != nil {
-            buttons.append(blockButton)
-        }
-        if unarchiveButton.superview != nil {
-            buttons.append(unarchiveButton)
-        }
-
-        let buttonsContainerFrame = NSRect(x: 0, y: 0, width: size.width, height: size.height - .borderSize)
-        transition.updateFrame(view: buttonsContainer, frame: buttonsContainerFrame)
-
-        let buttonWidth: CGFloat = floor(buttonsContainerFrame.width / CGFloat(max(buttons.count, 1)))
-        for (index, button) in buttons.enumerated() {
-            let buttonFrame = NSRect(x: CGFloat(index) * buttonWidth, y: 0, width: buttonWidth, height: buttonsContainerFrame.height)
-            transition.updateFrame(view: button, frame: buttonFrame)
-        }
-    }
-
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-
-
-private final class FakeAudioLevelGenerator {
-    private var isFirstTime: Bool = true
-    private var nextTarget: Float = 0.0
-    private var nextTargetProgress: Float = 0.0
-    private var nextTargetProgressNorm: Float = 1.0
-
-    func get() -> Float {
-        let wasFirstTime = self.isFirstTime
-        self.isFirstTime = false
-
-        self.nextTargetProgress *= 0.82
-        if self.nextTargetProgress <= 0.01 {
-            if Int.random(in: 0 ... 4) <= 1 && !wasFirstTime {
-                self.nextTarget = 0.0
-                self.nextTargetProgressNorm = Float.random(in: 0.1 ..< 0.3)
-            } else {
-                self.nextTarget = Float.random(in: 0.0 ..< 20.0)
-                self.nextTargetProgressNorm = Float.random(in: 0.2 ..< 0.7)
-            }
-            self.nextTargetProgress = self.nextTargetProgressNorm
-            return self.nextTarget
-        } else {
-            let value = self.nextTarget * max(0.0, self.nextTargetProgress / self.nextTargetProgressNorm)
-            return value
-        }
-    }
-}
-
-private final class TimerButtonView : Control {
-    private var nextTimer: SwiftSignalKit.Timer?
-    private let counter = DynamicCounterTextView(frame: .zero)
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(counter)
-        scaleOnClick = true
-    }
-    
-    override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-        
-        let purple = NSColor(rgb: 0x3252ef)
-        let pink = NSColor(rgb: 0xef436c)
-        
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        var locations:[CGFloat] = [0.0, 0.85, 1.0]
-        let gradient = CGGradient(colorsSpace: colorSpace, colors: [pink.cgColor, purple.cgColor, purple.cgColor] as CFArray, locations: &locations)!
-        ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0.0), end: CGPoint(x: frame.width, y: frame.height), options: [])
-    }
-    
-    func setTime(_ timeValue: Int32, animated: Bool, layout: @escaping(NSSize, NSView)->Void) {
-        let time = Int(timeValue - Int32(Date().timeIntervalSince1970))
-        
-        let text = timerText(time)
-        let value = DynamicCounterTextView.make(for: text, count: text, font: .avatar(13), textColor: .white, width: .greatestFiniteMagnitude)
-        
-        counter.update(value, animated: animated)
-        counter.change(size: value.size, animated: animated)
-
-        layout(value.size, self)
-        var point = focus(value.size).origin
-        point = point.offset(dx: 2, dy: 0)
-        counter.change(pos: point, animated: animated)
-        
-        
-        self.nextTimer = SwiftSignalKit.Timer(timeout: 0.5, repeat: false, completion: { [weak self] in
-            self?.setTime(timeValue, animated: true, layout: layout)
-        }, queue: .mainQueue())
-        
-        nextTimer?.start()
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-}
-
-
-final class ChatGroupCallView : Control, ChatHeaderProtocol {
-    
-    private var topPeers: [Avatar] = []
-    private var avatars:[AvatarContentView] = []
-    private let avatarsContainer = View(frame: NSMakeRect(0, 0, 25 * 3 + 10, 38))
-
-    private let joinButton = TextButton()
-    private var data: ChatActiveGroupCallInfo?
-    private let headerView = TextView()
-    private let membersCountView = DynamicCounterTextView()
-    private let button = Control()
-
-    private var scheduleButton: TimerButtonView?
-
-    private var audioLevelGenerators: [PeerId: FakeAudioLevelGenerator] = [:]
-    private var audioLevelGeneratorTimer: SwiftSignalKit.Timer?
-
-    private let context: any AccountContextProtocol
-    private let join:(CachedChannelData.ActiveCall, String?) -> Void
-
-    required init(_ join: @escaping (CachedChannelData.ActiveCall, String?) -> Void, context: any AccountContextProtocol, state: ChatHeaderState, frame: NSRect) {
-        self.context = context
-        self.join = join
-        super.init(frame: frame)
-        addSubview(headerView)
-        addSubview(membersCountView)
-        addSubview(avatarsContainer)
-        addSubview(button)
-        addSubview(joinButton)
-        avatarsContainer.isEventLess = true
-        
-        
-        headerView.userInteractionEnabled = false
-        headerView.isSelectable = false
-        membersCountView.userInteractionEnabled = false
-
-        joinButton.set(handler: { [weak self] _ in
-            if let `self` = self, let data = self.data {
-                join(data.activeCall, data.joinHash)
-            }
-        }, for: .SingleClick)
-        
-        
-        button.set(handler: { [weak self] _ in
-            if let `self` = self, let data = self.data {
-                join(data.activeCall, data.joinHash)
-            }
-        }, for: .SingleClick)
-        
-        button.set(handler: { [weak self] _ in
-            self?.headerView.change(opacity: 0.6, animated: true)
-            self?.membersCountView.change(opacity: 0.6, animated: true)
-            self?.avatarsContainer.change(opacity: 0.6, animated: true)
-        }, for: .Highlight)
-        
-        button.set(handler: { [weak self] _ in
-            self?.headerView.change(opacity: 1, animated: true)
-            self?.membersCountView.change(opacity: 1, animated: true)
-            self?.avatarsContainer.change(opacity: 1.0, animated: true)
-        }, for: .Normal)
-        
-        button.set(handler: { [weak self] _ in
-            self?.headerView.change(opacity: 1, animated: true)
-            self?.membersCountView.change(opacity: 1, animated: true)
-            self?.avatarsContainer.change(opacity: 1.0, animated: true)
-        }, for: .Hover)
-
-        joinButton.scaleOnClick = true
-
-        self.avatarsContainer.center()
-        self.border = []
-        self.backgroundColor = .clear
-
-        self.update(with: state, animated: false)
-        updateLocalizationAndTheme(theme: theme)
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        if let data = state.voiceChat {
-            self.update(data, animated: animated)
-        }
-    }
-
-    func update(_ data: ChatActiveGroupCallInfo, animated: Bool) {
-        
-        let context = self.context
-        
-        let activeCall = data.data?.groupCall != nil
-        joinButton.change(opacity: activeCall ? 0 : 1, animated: animated)
-        joinButton.userInteractionEnabled = !activeCall
-        joinButton.isEventLess = activeCall
-        
-        let duration: Double = 0.2
-        let timingFunction: CAMediaTimingFunctionName = .easeInEaseOut
-
-
-        var topPeers: [Avatar] = []
-        if let participants = data.data?.topParticipants {
-            var index:Int = 0
-            let participants = participants
-            for participant in participants {
-                if let participantPeer = participant.peer {
-                    topPeers.append(Avatar(peer: participantPeer._asPeer(), index: index))
-                }
-                index += 1
-            }
-
-
-        }
-        let (removed, inserted, updated) = mergeListsStableWithUpdates(leftList: self.topPeers, rightList: topPeers)
-        
-        let avatarSize = NSMakeSize(38, 38)
-        
-        for removed in removed.reversed() {
-            let control = avatars.remove(at: removed)
-            let peer = self.topPeers[removed]
-            let haveNext = topPeers.contains(where: { $0.stableId == peer.stableId })
-            control.updateLayout(size: avatarSize - NSMakeSize(8, 8), isClipped: false, animated: animated)
-            control.layer?.opacity = 0
-            if animated && !haveNext {
-                control.layer?.animateAlpha(from: 1, to: 0, duration: duration, timingFunction: timingFunction, removeOnCompletion: false, completion: { [weak control] _ in
-                    control?.removeFromSuperview()
-                })
-                control.layer?.animateScaleSpring(from: 1.0, to: 0.2, duration: duration, bounce: false)
-            } else {
-                control.removeFromSuperview()
-            }
-        }
-        for inserted in inserted {
-            let control = AvatarContentView(context: context, peer: inserted.1.peer, message: nil, synchronousLoad: false, size: avatarSize, inset: 6)
-            control.updateLayout(size: avatarSize - NSMakeSize(8, 8), isClipped: inserted.0 != 0, animated: animated)
-            control.userInteractionEnabled = false
-            control.setFrameSize(avatarSize)
-            control.setFrameOrigin(NSMakePoint(CGFloat(inserted.0) * (avatarSize.width - 14), 0))
-            avatars.insert(control, at: inserted.0)
-            avatarsContainer.subviews.insert(control, at: inserted.0)
-            if animated {
-                if let index = inserted.2 {
-                    control.layer?.animatePosition(from: NSMakePoint(CGFloat(index) * (avatarSize.width - 14), 0), to: control.frame.origin, timingFunction: timingFunction)
-                } else {
-                    control.layer?.animateAlpha(from: 0, to: 1, duration: duration, timingFunction: timingFunction)
-                    control.layer?.animateScaleSpring(from: 0.2, to: 1.0, duration: duration, bounce: false)
-                }
-            }
-        }
-        for updated in updated {
-            let control = avatars[updated.0]
-            control.updateLayout(size: avatarSize - NSMakeSize(8, 8), isClipped: updated.0 != 0, animated: animated)
-            let updatedPoint = NSMakePoint(CGFloat(updated.0) * (avatarSize.width - 14), 0)
-            if animated {
-                control.layer?.animatePosition(from: control.frame.origin - updatedPoint, to: .zero, duration: duration, timingFunction: timingFunction, additive: true)
-            }
-            control.setFrameOrigin(updatedPoint)
-        }
-        var index: CGFloat = 10
-        for control in avatarsContainer.subviews.compactMap({ $0 as? AvatarContentView }) {
-            control.layer?.zPosition = index
-            index -= 1
-        }
-
-
-
-        if let data = data.data, data.groupCall == nil {
-
-            let activeSpeakers = data.activeSpeakers
-
-            for peerId in activeSpeakers {
-                if self.audioLevelGenerators[peerId] == nil {
-                    self.audioLevelGenerators[peerId] = FakeAudioLevelGenerator()
-                }
-            }
-            var removeGenerators: [PeerId] = []
-            for peerId in self.audioLevelGenerators.keys {
-                if !activeSpeakers.contains(peerId) {
-                    removeGenerators.append(peerId)
-                }
-            }
-            for peerId in removeGenerators {
-                self.audioLevelGenerators.removeValue(forKey: peerId)
-            }
-
-            if self.audioLevelGenerators.isEmpty {
-                self.audioLevelGeneratorTimer?.invalidate()
-                self.audioLevelGeneratorTimer = nil
-                self.sampleAudioGenerators()
-            } else if self.audioLevelGeneratorTimer == nil {
-                let audioLevelGeneratorTimer = SwiftSignalKit.Timer(timeout: 1.0 / 30.0, repeat: true, completion: { [weak self] in
-                    self?.sampleAudioGenerators()
-                }, queue: .mainQueue())
-                self.audioLevelGeneratorTimer = audioLevelGeneratorTimer
-                audioLevelGeneratorTimer.start()
-            }
-        }
-
-        let subviewsCount = max(avatarsContainer.subviews.filter { $0.layer?.opacity == 1.0 }.count, 1)
-
-        if subviewsCount == 3 {
-            self.avatarsContainer.setFrameOrigin(self.focus(self.avatarsContainer.frame.size).origin)
-        } else {
-            let count = CGFloat(subviewsCount)
-            if count != 0 {
-                let animated = animated && self.data?.data?.activeSpeakers.count != 0
-                let avatarSize: CGFloat = avatarsContainer.subviews.map { $0.frame.maxX }.max() ?? 0
-                let pos = NSMakePoint(floorToScreenPixels(backingScaleFactor, (frame.width - avatarSize) / 2), self.avatarsContainer.frame.minY)
-                self.avatarsContainer.change(pos: pos, animated: animated)
-            }
-        }
-        let participantsCount = data.data?.participantCount ?? 0
-
-        var text: String
-        let pretty: String
-        if let scheduledDate = data.activeCall.scheduleTimestamp, participantsCount == 0 {
-            text = strings().chatGroupCallScheduledStatus(stringForMediumDate(timestamp: scheduledDate))
-            pretty = ""
-            var presented = false
-            let current: TimerButtonView
-            if let button = self.scheduleButton {
-                current = button
-            } else {
-                current = TimerButtonView(frame: NSMakeRect(0, 0, 60, 24))
-                self.scheduleButton = current
-                current.layer?.cornerRadius = current.frame.height / 2
-                addSubview(current)
-                presented = true
-                
-                current.set(handler: { [weak self] _ in
-                    if let `self` = self, let data = self.data {
-                        self.join(data.activeCall, data.joinHash)
-                    }
-                }, for: .SingleClick)
-
-            }
-            current.setTime(scheduledDate, animated: animated, layout: { [weak self] size, button in
-                guard let strongSelf = self else {
-                    return
-                }
-                let animated = animated && !presented
-                let size = NSMakeSize(size.width + 10, button.frame.height)
-                button._change(size: size, animated: animated)
-                button._change(pos: button.centerFrameY(x: strongSelf.frame.width - button.frame.width - 23).origin, animated: animated)
-                presented = false
-            })
-            joinButton.isHidden = true
-        } else {
-            text = strings().chatGroupCallMembersOther(participantsCount)
-            pretty = "\(Int(participantsCount).formattedWithSeparator)"
-            text = text.replacingOccurrences(of: "\(participantsCount)", with: pretty)
-            joinButton.isHidden = false
-            
-            self.scheduleButton?.removeFromSuperview()
-            self.scheduleButton = nil
-        }
-        let dynamicValues = DynamicCounterTextView.make(for: text, count: pretty, font: .normal(.short), textColor: theme.colors.grayText, width: frame.midX)
-
-        self.membersCountView.update(dynamicValues, animated: animated)
-        self.membersCountView.change(size: dynamicValues.size, animated: animated)
-
-
-        self.topPeers = topPeers
-        self.data = data
-        
-        
-        var title: String = data.activeCall.scheduleTimestamp != nil ? strings().chatGroupCallScheduledTitle : strings().chatGroupCallTitle
-        
-        if data.activeCall.scheduleTimestamp == nil {
-            if data.isLive {
-                title = strings().chatGroupCallLiveTitle
-            }
-        }
-        
-        let headerLayout = TextViewLayout(.initialize(string: title, color: theme.colors.text, font: .medium(.text)))
-        headerLayout.measure(width: frame.width - 100)
-        headerView.update(headerLayout)
-        button.setAccessibilityLabel(title)
-
-        needsLayout = true
-        
-
-    }
-
-    private func sampleAudioGenerators() {
-        var levels: [PeerId: Float] = [:]
-        for (peerId, generator) in self.audioLevelGenerators {
-            levels[peerId] = generator.get()
-        }
-        let avatars = avatarsContainer.subviews.compactMap { $0 as? AvatarContentView }
-        for avatar in avatars {
-            if let level = levels[avatar.peerId] {
-                avatar.updateAudioLevel(color: theme.colors.accent, value: level)
-            } else {
-                avatar.updateAudioLevel(color: theme.colors.accent, value: 0)
-            }
-        }
-    }
-
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        backgroundColor = .clear
-        joinButton.set(font: .medium(.text), for: .Normal)
-        joinButton.set(text: strings().chatGroupCallJoin, for: .Normal)
-        joinButton.sizeToFit(NSMakeSize(14, 8), .zero, thatFit: false)
-        joinButton.layer?.cornerRadius = joinButton.frame.height / 2
-        joinButton.set(color: theme.colors.underSelectedColor, for: .Normal)
-        joinButton.set(background: theme.colors.accent, for: .Normal)
-        joinButton.set(background: theme.colors.accent.highlighted, for: .Highlight)
-
-    }
-    
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        avatarsContainer.isHidden = size.width < 300
-
-        if let scheduleButton = scheduleButton {
-            let scheduleX = size.width - scheduleButton.frame.width - 10
-            transition.updateFrame(view: scheduleButton, frame: scheduleButton.centerFrameY(x: scheduleX))
-        }
-
-        let joinX = size.width - joinButton.frame.width - 10
-        transition.updateFrame(view: joinButton, frame: joinButton.centerFrameY(x: joinX))
-
-        let visibleSubviewsCount = max(avatarsContainer.subviews.filter { $0.layer?.opacity == 1.0 }.count, 1)
-
-        if visibleSubviewsCount == 3 || visibleSubviewsCount == 0 {
-            transition.updateFrame(view: avatarsContainer, frame: avatarsContainer.centerFrame())
-        } else {
-            let count = CGFloat(visibleSubviewsCount)
-            let avatarSize: CGFloat = (count * 30) - ((count - 1) * 3)
-            let x = floorToScreenPixels(backingScaleFactor, (size.width - avatarSize) / 2)
-            transition.updateFrame(view: avatarsContainer, frame: avatarsContainer.centerFrameY(x: x))
-        }
-
-        headerView.resize(size.width - 100)
-
-        let headerOrigin = NSPoint(x: 22, y: size.height / 2 - headerView.frame.height)
-        transition.updateFrame(view: headerView, frame: NSRect(origin: headerOrigin, size: headerView.frame.size))
-
-        let membersOrigin = NSPoint(x: 22, y: size.height / 2)
-        transition.updateFrame(view: membersCountView, frame: NSRect(origin: membersOrigin, size: membersCountView.frame.size))
-
-        transition.updateFrame(view: button, frame: NSRect(origin: .zero, size: size))
-    }
-
-    
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-
-private final class ChatRequestChat : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private let dismiss:ImageButton = ImageButton()
-    private let textView = TextView()
-    
-    
-    private var _state: ChatHeaderState?
-    
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        self._state = state
-        super.init(frame: frame)
-
-        dismiss.disableActions()
-        self.dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        _ = self.dismiss.sizeToFit()
-        
-        self.set(handler: { [weak self] control in
-            if let window = control._window, let state = self?._state {
-                switch state.main {
-                case let .requestChat(_, text):
-                    alert(for: window, info: text)
-                default:
-                    break
-                }
-            }
-            self?.chatInteraction.openPendingRequests()
-        }, for: .Click)
-        
-        dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
-        dismiss.set(handler: { [weak self] _ in
-            guard let `self` = self else {
-                return
-            }
-            self.chatInteraction.dismissPeerStatusOptions()
-        }, for: .SingleClick)
-
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        
-        addSubview(dismiss)
-        addSubview(textView)
-        self.style = ControlStyle(backgroundColor: theme.colors.background)
-
-        self.border = []
-        
-        update(with: state, animated: false)
-
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        _state = state
-        switch state.main {
-        case let .requestChat(text, _):
-            let attr = NSMutableAttributedString()
-            _ = attr.append(string: text, color: theme.colors.text, font: .normal(.text))
-            attr.detectBoldColorInString(with: .medium(.text))
-            let layout = TextViewLayout(attr)
-            textView.update(layout)
-            break
-        default:
-            break
-        }
-        updateLocalizationAndTheme(theme: theme)
-        needsLayout = true
-
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        self.backgroundColor = .clear
-        self.dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-    }
-    
-    override func layout() {
-        super.layout()
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: dismiss, frame: dismiss.centerFrameY(x: size.width - 10 - dismiss.frame.width))
-
-        let textWidth = size.width - 60
-        textView.resize(textWidth)
-     
-        transition.updateFrame(view: textView, frame: textView.centerFrame())
-    }
-    
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-final class ChatPendingRequests : Control, ChatHeaderProtocol {
-    private let dismiss:ImageButton = ImageButton()
-    private let textView = TextView()
-    private var avatars:[AvatarContentView] = []
-    private let avatarsContainer = View(frame: NSMakeRect(0, 0, 30 * 3, 30))
-    
-    private var peers:[Avatar] = []
-    private let context: any AccountContextProtocol
-    
-    required init(context: any AccountContextProtocol, openAction:@escaping()->Void, dismissAction:@escaping([PeerId])->Void, state: ChatHeaderState, frame: NSRect) {
-        self.context = context
-        super.init(frame: frame)
-        addSubview(avatarsContainer)
-        avatarsContainer.isEventLess = true
-
-        dismiss.disableActions()
-        self.dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-        _ = self.dismiss.sizeToFit()
-        
-        self.set(handler: { _ in
-            openAction()
-        }, for: .Click)
-        
-        dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
-        dismiss.set(handler: { [weak self] _ in
-            guard let `self` = self else {
-                return
-            }
-            dismissAction(self.peers.map { $0.peer.id })
-        }, for: .SingleClick)
-
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        
-        addSubview(dismiss)
-        addSubview(textView)
-        self.style = ControlStyle(backgroundColor: theme.colors.background)
-
-        self.border = []
-        
-        update(with: state, animated: false)
-
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-      
-        
-        switch state.main {
-        case let .pendingRequests(count, peers):
-            let text = strings().chatHeaderRequestToJoinOther(count)
-            let layout = TextViewLayout(.initialize(string: text, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
-            layout.measure(width: frame.width - 60)
-            textView.update(layout)
-            
-            let duration: TimeInterval = 0.4
-            let timingFunction: CAMediaTimingFunctionName = .spring
-
-            
-            let peers:[Avatar] = peers.prefix(3).reduce([], { current, value in
-                var current = current
-                if let peer = value.peer.peer {
-                    current.append(.init(peer: peer, index: current.count))
-                }
-                return current
-            })
-            
-            let (removed, inserted, updated) = mergeListsStableWithUpdates(leftList: self.peers, rightList: peers)
-            
-            for removed in removed.reversed() {
-                let control = avatars.remove(at: removed)
-                let peer = self.peers[removed]
-                let haveNext = peers.contains(where: { $0.stableId == peer.stableId })
-                control.updateLayout(size: NSMakeSize(30, 30), isClipped: false, animated: animated)
-                if animated && !haveNext {
-                    control.layer?.animateAlpha(from: 1, to: 0, duration: duration, timingFunction: timingFunction, removeOnCompletion: false, completion: { [weak control] _ in
-                        control?.removeFromSuperview()
-                    })
-                    control.layer?.animateScaleSpring(from: 1.0, to: 0.2, duration: duration)
-                } else {
-                    control.removeFromSuperview()
-                }
-            }
-            for inserted in inserted {
-                let control = AvatarContentView(context: context, peer: inserted.1.peer, message: nil, synchronousLoad: false, size: NSMakeSize(30, 30))
-                control.updateLayout(size: NSMakeSize(30, 30), isClipped: inserted.0 != 0, animated: animated)
-                control.userInteractionEnabled = false
-                control.setFrameSize(NSMakeSize(30, 30))
-                control.setFrameOrigin(NSMakePoint(CGFloat(inserted.0) * 27, 0))
-                avatars.insert(control, at: inserted.0)
-                avatarsContainer.subviews.insert(control, at: inserted.0)
-                if animated {
-                    if let index = inserted.2 {
-                        control.layer?.animatePosition(from: NSMakePoint(CGFloat(index) * 32, 0), to: control.frame.origin, timingFunction: timingFunction)
-                    } else {
-                        control.layer?.animateAlpha(from: 0, to: 1, duration: duration, timingFunction: timingFunction)
-                        control.layer?.animateScaleSpring(from: 0.2, to: 1.0, duration: duration)
-                    }
-                }
-            }
-            for updated in updated {
-                let control = avatars[updated.0]
-                control.updateLayout(size: NSMakeSize(30, 30), isClipped: updated.0 != 0, animated: animated)
-                let updatedPoint = NSMakePoint(CGFloat(updated.0) * 29, 0)
-                if animated {
-                    control.layer?.animatePosition(from: control.frame.origin - updatedPoint, to: .zero, duration: duration, timingFunction: timingFunction, additive: true)
-                }
-                control.setFrameOrigin(updatedPoint)
-            }
-            var index: CGFloat = 10
-            for control in avatarsContainer.subviews.compactMap({ $0 as? AvatarContentView }) {
-                control.layer?.zPosition = index
-                index -= 1
-            }
-            
-            self.peers = peers
-            
-        default:
-            break
-        }
-        updateLocalizationAndTheme(theme: theme)
-        
-        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
-        
-        updateLayout(size: self.frame.size, transition: transition)
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        self.backgroundColor = .clear
-        self.dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
-    }
-    
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        let dismissX = size.width - 10 - dismiss.frame.width
-        transition.updateFrame(view: dismiss, frame: dismiss.centerFrameY(x: dismissX))
-
-        textView.resize(size.width - 60 - avatarsContainer.frame.width)
-        transition.updateFrame(view: textView, frame: textView.centerFrame())
-
-        transition.updateFrame(view: avatarsContainer, frame: avatarsContainer.centerFrameY(x: 10))
-
-        let minX = 30 + CGFloat(avatars.count) * 15
-        let adjustedTextX = max(textView.frame.minX, minX)
-        let adjustedTextOrigin = NSPoint(x: adjustedTextX, y: textView.frame.minY)
-        transition.updateFrame(view: textView, frame: NSRect(origin: adjustedTextOrigin, size: textView.frame.size))
-    }
-
-    
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-
-private final class ChatRestartTopic : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private let textView = TextView()
-    
-    
-    private var _state: ChatHeaderState?
-    
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        self._state = state
-        super.init(frame: frame)
-        
-        self.set(handler: { [weak self] control in
-            self?.chatInteraction.restartTopic()
-        }, for: .SingleClick)
-        
-        self.set(handler: { [weak self] _ in
-            self?.textView.alphaValue = 0.8
-        }, for: .Highlight)
-        
-        self.set(handler: { [weak self] _ in
-            self?.textView.alphaValue = 1
-        }, for: .Normal)
-        
-        self.set(handler: { [weak self] _ in
-            self?.textView.alphaValue = 1
-        }, for: .Hover)
-        
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        
-        addSubview(textView)
-        self.style = ControlStyle(backgroundColor: theme.colors.background)
-
-        self.border = []
-        
-        update(with: state, animated: false)
-
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        _state = state
-        setAccessibilityLabel(strings().chatHeaderRestartTopic)
-        let attr = NSMutableAttributedString()
-        _ = attr.append(string: strings().chatHeaderRestartTopic, color: theme.colors.text, font: .normal(.text))
-        let layout = TextViewLayout(attr, maximumNumberOfLines: 1)
-        textView.update(layout)
-        updateLocalizationAndTheme(theme: theme)
-        needsLayout = true
-
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        _ = (theme as! TelegramPresentationTheme)
-        self.backgroundColor = .clear
-    }
-    
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        textView.resize(max(0, size.width - 40))
-        transition.updateFrame(view: textView, frame: textView.centerFrame())
-    }
-    
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-private final class ChatSetBotPhotoView : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private let button = TextButton()
-
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        super.init(frame: frame)
-
-        button.autoSizeToFit = false
-        button.set(handler: { [weak self] _ in
-            self?.chatInteraction.openSetPeerAvatar()
-        }, for: .SingleClick)
-
-        addSubview(button)
-        updateLocalizationAndTheme(theme: theme)
-    }
-
-    func measure(_ width: CGFloat) {
-
-    }
-
-    func remove(animated: Bool) {
-
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        updateLocalizationAndTheme(theme: theme)
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        button.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.accent, backgroundColor: .clear, highlightColor: theme.colors.accent.highlighted)
-        button.set(color: theme.colors.accent.highlighted, for: .Highlight)
-        button.set(image: theme.icons.chatAttachCamera, for: .Normal)
-        button.set(text: strings().chatHeaderControllerSetProfilePhoto, for: .Normal)
-        self.backgroundColor = .clear
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: button, frame: NSRect(x: 0, y: 0, width: size.width, height: size.height - .borderSize))
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-
-private final class ChatTranslateHeader : Control, ChatHeaderProtocol {
-    
-    private var container: View = View()
-    private let chatInteraction:ChatInteraction
-    
-    private var textView = TextButton()
-    private var action = ImageButton()
-    
-    private var _state: ChatHeaderState?
-    
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        self._state = state
-        super.init(frame: frame)
-        
-        self.set(handler: { [weak self] control in
-            self?.chatInteraction.toggleTranslate()
-        }, for: .Click)
-        
-        self.set(handler: { [weak self] _ in
-            self?.textView.alphaValue = 0.8
-        }, for: .Highlight)
-        
-        self.set(handler: { [weak self] _ in
-            self?.textView.alphaValue = 1
-        }, for: .Normal)
-        
-        self.set(handler: { [weak self] _ in
-            self?.textView.alphaValue = 1
-        }, for: .Hover)
-        
-       
-        
-        
-        self.container = View()
-        
-        container.addSubview(textView)
-        self.addSubview(action)
-        
-        addSubview(container)
-        
-        self.style = ControlStyle(backgroundColor: theme.colors.background)
-
-        self.border = []
-        
-        update(with: state, animated: false)
-        
-        action.contextMenu = { [weak self] in
-            return self?.makeContextMenu()
-        }
-
-    }
-    
-    private func makeContextMenu() -> ContextMenu? {
-        guard let translate = self._state?.translate else {
-            return nil
-        }
-        return chatTranslationSettingsMenu(chatInteraction: chatInteraction, translate: translate)
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        let updated = state.translate?.translate != _state?.translate?.translate
-        _state = state
-        
-        if updated || !animated {
-            let container = View(frame: bounds)
-            let textView = TextButton()
-            textView.userInteractionEnabled = false
-            textView.autohighlight = false
-            textView.isEventLess = true
-            textView.disableActions()
-            textView.animates = false
-            container.addSubview(textView)
-            let removeTo = state.translate?.translate == true ? NSMakePoint(0, frame.height) : NSMakePoint(0, -frame.height)
-            let appearFrom = state.translate?.translate == true ? NSMakePoint(0, -frame.height) : NSMakePoint(0, frame.height)
-            
-            performSubviewPosRemoval(self.container, pos: removeTo, animated: animated)
-            self.container = container
-            
-            if animated {
-                container.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                container.layer?.animatePosition(from: appearFrom, to: .zero)
-            }
-            self.textView = textView
-            addSubview(container, positioned: .below, relativeTo: action)
-        }
-        
-        applyAppearance()
-        textView.center()
-        updateLocalizationAndTheme(theme: theme)
-        needsLayout = true
-
-    }
-
-    private func applyAppearance() {
-        textView.set(font: .normal(.text), for: .Normal)
-        textView.set(color: theme.colors.text, for: .Normal)
-        textView.set(image: theme.icons.chat_header_translate, for: .Normal)
-
-        action.set(image: theme.icons.chat_header_translate_actions, for: .Normal)
-        action.setAccessibilityLabel(strings().voiceOverCommonOptions)
-        action.sizeToFit(NSZeroSize)
-        action.autohighlight = false
-        action.scaleOnClick = true
-
-        if let translate = _state?.translate {
-            let language = Translate.find(translate.to)
-            if let language = language {
-                if translate.translate {
-                    if let from = translate.from.flatMap(Translate.find) {
-                        textView.set(text: strings().chatTranslateShowOriginal + " (\(from.language))", for: .Normal)
-                    } else {
-                        textView.set(text: strings().chatTranslateShowOriginal, for: .Normal)
-                    }
-                } else {
-                    let toString = _NSLocalizedString(language.localizationKey)
-                    textView.set(text: strings().chatTranslateTo(toString), for: .Normal)
-                }
-                textView.sizeToFit(NSMakeSize(0, 6))
-            }
-        }
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        self.backgroundColor = .clear
-        applyAppearance()
-        textView.center()
-        needsLayout = true
-    }
-    
-    override func layout() {
-        super.layout()
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: container, frame: size.bounds)
-        transition.updateFrame(view: textView, frame: textView.centerFrame())
-        transition.updateFrame(view: action, frame: action.centerFrameY(x: size.width - action.frame.width - 10))
-    }
-
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-
-
-
-private final class ChatBotManager : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private let setup:ImageButton = ImageButton()
-    private let avatar = AvatarControl(font: .avatar(.title))
-    private let textView = TextView()
-    private let infoView = TextView()
-    
-    private let stop = TextButton()
-    
-    private var _state: ChatHeaderState?
-    
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        self._state = state
-        super.init(frame: frame)
-        
-        avatar.setFrameSize(NSMakeSize(30, 30))
-
-        setup.disableActions()
-        setup.setAccessibilityLabel(strings().voiceOverCommonSettings)
-        setup.autohighlight = false
-        setup.scaleOnClick = true
-        
-        stop.scaleOnClick = true
-        stop.autohighlight = false
-        
-        let context = self.chatInteraction.interactionContext
-        let peerId = self.chatInteraction.peerId
-        
-        self.set(handler: { [weak self] _ in
-            guard let self, let data = self._state?.botManager, let url = data.settings.manageUrl else {
-                return
-            }
-            ChatUIHooks.shared.executeInAppLink(url as NSString, context, self.chatInteraction.openInfo)
-        }, for: .Click)
-
-        
-        stop.set(handler: { _ in
-            context.engine.peers.toggleChatManagingBotIsPaused(chatId: peerId)
-        }, for: .Click)
-
-        setup.contextMenu = { [weak self] in
-            
-            guard self?._state?.botManager != nil else {
-                return nil
-            }
-            
-            let menu = ContextMenu()
-            
-
-            menu.addItem(ContextMenuItem(strings().chatBotManagerContextManage, handler: {
-                ChatNavigationHooks.shared.pushBusinessChatbot(context)
-            }, itemImage: MenuAnimation.menu_gear.value))
-            
-            menu.addItem(ContextSeparatorItem())
-            
-            menu.addItem(ContextMenuItem(strings().chatBotManagerContextRevoke, handler: {
-                context.engine.peers.removeChatManagingBot(chatId: peerId)
-            }, itemMode: .destruct, itemImage: MenuAnimation.menu_clear_history.value))
-            
-            
-            return menu
-        }
-
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        
-        infoView.userInteractionEnabled = false
-        infoView.isSelectable = false
-        
-        addSubview(avatar)
-        addSubview(setup)
-        addSubview(textView)
-        addSubview(infoView)
-        addSubview(stop)
-        self.style = ControlStyle(backgroundColor: .clear)
-
-        self.border = []
-        self.backgroundColor = .clear
-
-        update(with: state, animated: false)
-    }
-    
-    func measure(_ width: CGFloat) {
-        
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        _state = state
-        if let data = state.botManager  {
-            textView.update(TextViewLayout(.initialize(string: data.peer._asPeer().displayTitle, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1))
-            let status: String
-            if data.bot.rights.contains(.readMessages) {
-                if data.settings.isPaused {
-                    status = strings().chatBotManagerPaused
-                } else {
-                    status = strings().chatBotManagerReadOnly
-                }
-            } else {
-                status = strings().chatBotManagerFullAccess
-            }
-            stop.isHidden = false//!data.bot.canReply
-            self.stop.set(text: data.settings.isPaused ? strings().chatBotManagerStart : strings().chatBotManagerStop, for: .Normal)
-            infoView.update(TextViewLayout(.initialize(string: status, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1))
-            self.avatar.setPeer(account: chatInteraction.interactionContext.account, peer: data.peer._asPeer())
-
-        }
-        
-        updateLocalizationAndTheme(theme: theme)
-        needsLayout = true
-
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        self.backgroundColor = .clear
-        self.setup.set(image: theme.icons.chat_header_bot_settings, for: .Normal)
-        self.setup.sizeToFit()
-        
-        self.stop.set(font: .medium(.text), for: .Normal)
-        self.stop.set(background: theme.colors.accent, for: .Normal)
-        self.stop.set(color: theme.colors.underSelectedColor, for: .Normal)
-        self.stop.sizeToFit(NSMakeSize(8, 4))
-        self.stop.layer?.cornerRadius = self.stop.frame.height / 2
-    }
-    
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: avatar, frame: avatar.centerFrameY(x: 25))
-        
-        let setupX = size.width - 10 - setup.frame.width
-        transition.updateFrame(view: setup, frame: setup.centerFrameY(x: setupX))
-
-        let stopX = setupX - 10 - stop.frame.width
-        transition.updateFrame(view: stop, frame: stop.centerFrameY(x: stopX))
-
-        let textWidth = size.width - avatar.frame.maxX - 10 - setup.frame.width - 10 - stop.frame.width - 10
-        textView.resize(textWidth)
-        infoView.resize(textWidth)
-        
-        transition.updateFrame(view: textView, frame: CGRect(
-            origin: NSPoint(x: avatar.frame.maxX + 11, y: 6),
-            size: textView.frame.size
-        ))
-        
-        transition.updateFrame(view: infoView, frame: CGRect(
-            origin: NSPoint(x: avatar.frame.maxX + 11, y: size.height - infoView.frame.height - 6),
-            size: infoView.frame.size
-        ))
-    }
-
-
-    
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-
-
-
-private final class ChatAdHeaderView : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private var botAd: ChatHeaderState.BotAdMessage?
-    private let header: TextView = TextView()
-    private let adHeaderView = TextView()
-    private let text = InteractiveTextView()
-    private let whatsThis = TextView()
-    private var dismiss: ImageButton?
-    private var state: ChatHeaderState
-    
-    private var imageView: ChatInteractiveContentView?
-    
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        self.state = state
-        super.init(frame: frame)
-        
-        addSubview(adHeaderView)
-        addSubview(header)
-        addSubview(text)
-        
-        addSubview(whatsThis)
-        
-        whatsThis.scaleOnClick = true
-        whatsThis.isSelectable = false
-        
-        header.userInteractionEnabled = false
-        header.isSelectable = false
-        
-        text.userInteractionEnabled = false
-        
-        adHeaderView.userInteractionEnabled = false
-        adHeaderView.isSelectable = false
-        
-
-        self.set(handler: { [weak self] _ in
-            if let interactions = self?.chatInteraction, let adAttribute = self?.state.botAd?.message.adAttribute {
-                let context = interactions.interactionContext
-                ChatUIHooks.shared.executeInAppLink(adAttribute.url.nsstring, context, chatInteraction.openInfo)
-                interactions.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
-            }
-        }, for: .Click)
-        
-        let menu:(Control)->Void = { [weak self] control in
-            if let message = self?.state.botAd?.message, let interactions = self?.chatInteraction {
-                let signal = chatMenuItems(for: message, entry: nil, textLayout: nil, chatInteraction: interactions) |> deliverOnMainQueue
-                if let event = NSApp.currentEvent {
-                    _ = signal.startStandalone(next: { items in
-                        let menu = ContextMenu()
-                        menu.items = items
-                        AppMenu.show(menu: menu, event: event, for: control)
-                    })
-                }
-            }
-        }
-        
-        whatsThis.set(handler: menu, for: .Click)
-        self.set(handler: menu, for: .RightDown)
-        
-        update(with: state, animated: false)
-
-    }
-    
-    func measure(_ width: CGFloat) {
-        self.state.botAd?.measure(width)
-        self.update(with: self.state, animated: false)
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        
-        self.botAd = state.botAd
-        self.state = state
-
-        
-        guard let botAd = state.botAd else {
-            return
-        }
-        
-        adHeaderView.update(botAd.adHeader)
-                
-        let context = self.chatInteraction.interactionContext
-        
-        self.whatsThis.update(botAd.dismissLayout)
-        self.whatsThis.setFrameSize(NSMakeSize(botAd.dismissLayout.layoutSize.width + 8, botAd.dismissLayout.layoutSize.height + 4))
-        
-        self.whatsThis.layer?.cornerRadius = self.whatsThis.frame.height / 2
-        self.whatsThis.backgroundColor = theme.colors.accent.withAlphaComponent(0.2)
-        
-        self.header.update(botAd.header)
-        
-        self.text.set(text: botAd.text, context: context)
-        
-        
-        if let media = botAd.message.media.first {
-            let current: ChatInteractiveContentView
-            if let view = self.imageView {
-                current = view
-            } else {
-                current = ChatInteractiveContentView(frame: NSMakeRect(0, 0, 40, 40))
-                self.addSubview(current)
-                self.imageView = current
-            }
-            current.layer?.cornerRadius = 4
-            current.update(with: media, size: current.frame.size, context: self.chatInteraction.interactionContext, parent: botAd.message, table: nil, animated: false)
-            current.fetch(userInitiated: true)
-        } else if let view = self.imageView {
-            performSubviewRemoval(view, animated: animated)
-            self.imageView = nil
-        }
-        
-        if botAd.message.media.first == nil {
-            let current: ImageButton
-            if let view = self.dismiss {
-                current = view
-            } else {
-                current = ImageButton()
-                current.setAccessibilityLabel(strings().voiceOverCommonClose)
-                self.dismiss = current
-                addSubview(current)
-                current.autohighlight = false
-                current.scaleOnClick = true
-            }
-            
-            current.set(image: theme.icons.chat_header_story_close, for: .Normal)
-            current.setSingle(handler: { [weak self] _ in
-                if let interactions = self?.chatInteraction {
-                    let context = interactions.interactionContext
-                    if context.isPremium, let opaqueId = self?.botAd?.message.adAttribute?.opaqueId {
-                        _ = context.engine.accountData.updateAdMessagesEnabled(enabled: false).startStandalone()
-                        interactions.removeAd(opaqueId)
-                        showModalText(for: context.window, text: strings().chatDisableAdTooltip)
-                    } else {
-                        prem(with: PremiumBoardingController(context: context, source: .no_ads, openFeatures: true), for: context.window)
-                    }
-                }
-            }, for: .Click)
-            
-            current.sizeToFit(.zero, NSMakeSize(36, 36), thatFit: true)
-        } else if let dismiss {
-            performSubviewRemoval(dismiss, animated: animated)
-            self.dismiss = nil
-            
-        }
-        if let adAttribute = botAd.message.adAttribute {
-            chatInteraction.markAdAsSeen(adAttribute.opaqueId)
-        }
-        
-        updateLocalizationAndTheme(theme: theme)
-        needsLayout = true
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        self.backgroundColor = .clear
-    }
-    
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        let adHeaderOrigin = NSPoint(x: 20, y: 10)
-        transition.updateFrame(view: adHeaderView, frame: NSRect(origin: adHeaderOrigin, size: adHeaderView.frame.size))
-
-        let headerOrigin = NSPoint(x: 20, y: adHeaderView.frame.maxY + 4)
-        transition.updateFrame(view: header, frame: NSRect(origin: headerOrigin, size: header.frame.size))
-
-        let whatsThisOrigin = NSPoint(x: adHeaderView.frame.maxX + 5, y: adHeaderView.frame.minY)
-        transition.updateFrame(view: whatsThis, frame: NSRect(origin: whatsThisOrigin, size: whatsThis.frame.size))
-
-        let textOrigin = NSPoint(x: 20, y: header.frame.maxY + 4)
-        transition.updateFrame(view: text, frame: NSRect(origin: textOrigin, size: text.frame.size))
-
-        if let imageView = imageView {
-            let imageX = size.width - 50 - 10
-            transition.updateFrame(view: imageView, frame: imageView.centerFrameY(x: imageX))
-        }
-
-        if let dismiss = dismiss {
-            let dismissX = size.width - 30 - 10
-            transition.updateFrame(view: dismiss, frame: dismiss.centerFrameY(x: dismissX))
-        }
-    }
-
-    
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-}
-
-
-
-
-private final class ChatRemovePaidMessage : Control, ChatHeaderProtocol {
-    private let chatInteraction:ChatInteraction
-    private let header: InteractiveTextView = InteractiveTextView()
-    private let dismiss:ImageButton = ImageButton()
-    private let removeFee = TextButton()
-    private var state: ChatHeaderState
-    
-    private var headerLayout: TextViewLayout?
-        
-    required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
-        self.chatInteraction = chatInteraction
-        self.state = state
-        super.init(frame: frame)
-        
-        addSubview(header)
-        addSubview(removeFee)
-        
-        removeFee.scaleOnClick = true
-                
-        switch state.main {
-        case let .removePaidMessages(peer, amount):
-            let attr = NSMutableAttributedString()
-            let text: String
-            if let removePaidMessageFeeData = chatInteraction.presentation.removePaidMessageFeeData {
-                text = strings().chatHeaderRemoveFeeMonoforumText(removePaidMessageFeeData.peer._asPeer().compactDisplayTitle.prefixWithDots(30), clown_space + amount.stringValue)
-            } else {
-                text = strings().chatHeaderRemoveFeeText(peer.compactDisplayTitle.prefixWithDots(30), clown_space + amount.stringValue)
-            }
-            attr.append(string: text, color: theme.colors.grayText, font: .normal(.text))
-            attr.insertEmbedded(.embedded(name: "star_small", color: theme.colors.grayText, resize: false), for: clown)
-            headerLayout = .init(attr, alignment: .center)
-            
-            removeFee.setSingle(handler: { [weak chatInteraction] _ in
-                
-                if let chatInteraction = chatInteraction {
-                    let engine = chatInteraction.interactionContext.engine
-                    let window = chatInteraction.interactionContext.window
-                    let accountId = chatInteraction.interactionContext.peerId
-                    
-                    let removePaidMessageFeeData = chatInteraction.presentation.removePaidMessageFeeData
-                                        
-                    if let removePaidMessageFeeData  {
-                        _ = showModalProgress(signal: engine.peers.getPaidMessagesRevenue(scopePeerId: peer.id, peerId: removePaidMessageFeeData.peer.id), for: window).startStandalone(next: { amount in
-                            
-                            let option: String?
-                            if let amount, amount.value > 0 {
-                                option = strings().chatHeaderRemoveFeeConfirmOption(strings().starListItemCountOther(Int(amount.value)))
-                            } else {
-                                option = nil
-                            }
-                            verifyAlert(for: window, header: strings().chatHeaderRemoveFeeConfirmHeader, information: strings().chatHeaderRemoveFeeMonoforumConfirmInfo(removePaidMessageFeeData.peer._asPeer().displayTitle), ok: strings().chatHeaderRemoveFeeConfirmOK, option: option, optionIsSelected: false, successHandler: { result in
-                                _ = engine.peers.addNoPaidMessagesException(scopePeerId: peer.id, peerId: removePaidMessageFeeData.peer.id, refundCharged: result == .thrid).start()
-                            })
-                        })
-                    } else {
-                        _ = showModalProgress(signal: engine.peers.getPaidMessagesRevenue(scopePeerId: accountId, peerId: peer.id), for: window).startStandalone(next: { amount in
-                            
-                            let option: String?
-                            if let amount, amount.value > 0 {
-                                option = strings().chatHeaderRemoveFeeConfirmOption(strings().starListItemCountOther(Int(amount.value)))
-                            } else {
-                                option = nil
-                            }
-                            verifyAlert(for: window, header: strings().chatHeaderRemoveFeeConfirmHeader, information: strings().chatHeaderRemoveFeeConfirmInfo(peer.displayTitle), ok: strings().chatHeaderRemoveFeeConfirmOK, option: option, optionIsSelected: false, successHandler: { result in
-                                _ = engine.peers.addNoPaidMessagesException(scopePeerId: accountId, peerId: peer.id, refundCharged: result == .thrid).start()
-                            })
-                        })
-                    }
-                    
-                    
-                    
-                    
-                }
-                
-            }, for: .Click)
-            
-        default:
-            headerLayout = nil
-        }
-        
-        removeFee.set(text: strings().chatHeaderRemoveFee, for: .Normal)
-        removeFee.set(color: theme.colors.text, for: .Normal)
-        removeFee.set(font: .medium(.text), for: .Normal)
-        removeFee.sizeToFit()
-        
-        
-        
-        header.userInteractionEnabled = false
-        update(with: state, animated: false)
-
-    }
-    
-    func measure(_ width: CGFloat) {
-        headerLayout?.measure(width: width)
-        self.update(with: self.state, animated: false)
-    }
-    
-    func remove(animated: Bool) {
-        
-    }
-
-    func update(with state: ChatHeaderState, animated: Bool) {
-        
-        self.state = state
-   
-        let context = self.chatInteraction.interactionContext
-        self.header.set(text: headerLayout, context: context)
-        
-        updateLocalizationAndTheme(theme: theme)
-        needsLayout = true
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-    }
-    
-    override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: header, frame: header.centerFrameX(y: 5))
-
-        let removeFeeY = size.height - removeFee.frame.height - 5
-        transition.updateFrame(view: removeFee, frame: removeFee.centerFrameX(y: removeFeeY))
-    }
-    
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
     }
 }

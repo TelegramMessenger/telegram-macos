@@ -1,0 +1,16 @@
+import chatHeader
+import "./chat.header.part.title.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state width = 300
+state panel = ["title": "", "titleColor": "text", "titleX": 0, "titleY": 0, "status": [], "statusShown": false, "statusY": 0, "shimmer": false, "baseX": 0,
+               "avatarW": 32, "avatarH": 32, "avatarY": 4, "topic": false, "companions": [],
+               "leftW": 0, "leftH": 0, "leftY": 0, "lock": "", "lockX": 0, "lockY": 0, "lockW": 0, "lockH": 0,
+               "rightW": 0, "rightH": 0, "rightInset": 0, "activitiesW": 0, "activitiesH": 0, "activitiesY": 0,
+               "act": ["on": false, "kind": ""], "av": ["mode": "hosted", "live": "", "liveOn": false], "mark": ["on": false, "image": ""], "topicIcon": ["on": false, "image": ""]] from chatHeader.panel()
+
+HeaderTitle(p: panel, width: width, ns: "")

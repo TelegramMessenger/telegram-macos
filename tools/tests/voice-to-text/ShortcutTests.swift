@@ -2,7 +2,7 @@ import Cocoa
 import XCTest
 
 private enum ChatVoiceTranscription {
-    static var isSupported = true
+    static var isLiveDictationSupported = true
 }
 
 private enum ShortcutResult { case invoked, rejected }
@@ -44,8 +44,16 @@ private final class ShortcutInteraction {
     }
 }
 
+private struct ShortcutMode {
+    struct Contents {
+        var prefersDictation = false
+    }
+    var customChatContents: Contents?
+}
+
 private final class ShortcutController {
     let chatInteraction = ShortcutInteraction()
+    var mode = ShortcutMode()
     var pendingDictation = false
     var dictated: [Bool] = []
     init() {
@@ -60,7 +68,7 @@ private final class ShortcutController {
 
 final class DictationShortcutTests: XCTestCase {
     override func tearDown() {
-        ChatVoiceTranscription.isSupported = true
+        ChatVoiceTranscription.isLiveDictationSupported = true
         ChatDictationShortcut.current = .automatic
         super.tearDown()
     }
@@ -85,7 +93,7 @@ final class DictationShortcutTests: XCTestCase {
 
     func testDictateSettingRecordsWhereDictationIsUnavailable() {
         ChatDictationShortcut.current = .dictate
-        ChatVoiceTranscription.isSupported = false
+        ChatVoiceTranscription.isLiveDictationSupported = false
         let controller = ShortcutController()
         _ = controller.startRecordingShortcut()
         XCTAssertEqual(controller.dictated, [false])
@@ -135,7 +143,7 @@ final class DictationShortcutTests: XCTestCase {
     func testUnsupportedDictationKeepsTheExistingRecordingRoute() {
         let controller = ShortcutController()
         controller.chatInteraction.presentation.effectiveInput.inputText = "Draft"
-        ChatVoiceTranscription.isSupported = false
+        ChatVoiceTranscription.isLiveDictationSupported = false
         _ = controller.startRecordingShortcut()
         XCTAssertEqual(controller.dictated, [false])
     }

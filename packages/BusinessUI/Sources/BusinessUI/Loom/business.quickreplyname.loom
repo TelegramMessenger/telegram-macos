@@ -1,0 +1,44 @@
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "settings.business.quick_replies.name"
+
+import ui
+import quickReplies
+
+state name = ""
+state initial = ""
+state names = []
+state error = ""
+state submitted = false
+
+on input(id, raw) {
+    name = quickReplies.cleanName(raw)
+    error = ""
+}
+on submit(id) { emit("primary") }
+on primary() {
+    if !submitted {
+        if name == "" {
+            ui.shake("name")
+        } else if name != initial && any(names, n => n == name) {
+            error = l10n("Business.QuickReply.Add.Error")
+            ui.shake("name")
+        } else {
+            submitted = true
+            ui.done(name)
+        }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Header(text: l10n(initial == "" ? "Business.QuickReply.Add.Info" : "Business.QuickReply.Edit.Info"))
+    Card {
+        InputRow(text: $name, id: "name", placeholder: l10n("Business.QuickReply.Add.Placeholder"), limit: 40)
+    }
+    if error != "" { InputError(text: error) }
+}

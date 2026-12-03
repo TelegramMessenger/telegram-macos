@@ -13,10 +13,14 @@ public enum NetworkLab {
 
     @discardableResult
     public static func startIfRequested<Context: AccountContextProtocol>(context: Context, outputDirectory: URL) -> Bool {
-        guard !self.didStart, let configuration = PerfLabConfiguration.fromLaunchArguments(defaultOutputDirectory: outputDirectory), configuration.lab == "network" else {
+        guard !self.didStart, let configuration = PerfLabConfiguration.fromLaunchArguments(defaultOutputDirectory: outputDirectory), configuration.lab == "network" || configuration.lab == "agent-backend" else {
             return false
         }
         self.didStart = true
+        if configuration.lab == "agent-backend" {
+            AgentBackendProbe.start(context: context, configuration: configuration)
+            return true
+        }
         let session = NetworkLabSession(
             accounts: context.sharedContext.activeAccounts |> map { $0.accounts.map { $0.1 } },
             accountManager: context.sharedContext.accountManager,

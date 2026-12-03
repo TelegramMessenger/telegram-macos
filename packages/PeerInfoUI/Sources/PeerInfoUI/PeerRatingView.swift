@@ -1,23 +1,9 @@
 import Cocoa
 import Svg
 import TGUIKit
-import Postbox
-import SwiftSignalKit
 import TelegramCore
-import InputDataUI
-import GeneralRows
-import Localization
 import TelegramContext
-import TelegramUtils
 import TelegramTheme
-import ColorPalette
-import AlertsUI
-import InAppSettings
-import AvatarUI
-import LocalAnimations
-import TelegramMedia
-import PremiumUI
-import SceneEffects
 
 public final class PeerRatingView : Control {
     private let backgroundView = ImageView()
@@ -41,25 +27,15 @@ public final class PeerRatingView : Control {
     
     public override func accessibilityLabel() -> String? {
         if data.level < 0 {
-            return strings().peerRatingPreviewNegative
+            return L.peerRating.previewNegative
         }
-        return strings().peerRatingPreviewLevel(Int(data.level))
+        return L.peer.ratingPreviewLevel(Int(data.level))
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-//    func toggleState(animated: Bool) {
-//        self.state = self.state.toggle()
-//        let size = self.set(data: self.data, animated: animated)
-//        
-//        self.change(size: size, animated: true)
-//        self.updateLayout(size: size, transition: .animated(duration: 0.2, curve: .easeOut))
-//
-//    }
-//
-    
+
     public var smallSize: NSSize {
         return NSMakeSize(26, 26)
     }
@@ -82,7 +58,7 @@ public final class PeerRatingView : Control {
             context.clear(CGRect(origin: CGPoint(), size: size))
             
             if let url = Bundle.main.url(forResource: "profile_level\(levelIndex)_outer", withExtension: "svg"), let data = try? Data(contentsOf: url) {
-                let cgImage = drawSvgImage(data, size, nil, nil, 0.0, false)?._cgImage
+                let cgImage = drawSvgImage(data, size, nil, nil, 1.0, false)?._cgImage
                 if let cgImage, let image = generateTintedImage(image: cgImage, color: borderColor, flipVertical: false) {
                     context.draw(image, in: CGRect(origin: CGPoint(), size: size))
                 }
@@ -101,7 +77,7 @@ public final class PeerRatingView : Control {
                 context.clear(CGRect(origin: CGPoint(), size: size))
                 
                 if let url = Bundle.main.url(forResource: "profile_level\(levelIndex)_inner", withExtension: "svg"), let data = try? Data(contentsOf: url) {
-                    let cgImage = drawSvgImage(data, size, nil, nil, 0.0, false)?._cgImage
+                    let cgImage = drawSvgImage(data, size, nil, nil, 1.0, false)?._cgImage
                     if let cgImage, let image = generateTintedImage(image: cgImage, color: bgColor, flipVertical: false) {
                         context.draw(image, in: CGRect(origin: CGPoint(), size: size))
                     }
@@ -151,10 +127,6 @@ public final class PeerRatingView : Control {
         
     }
     
-    
-    public override func layout() {
-        super.layout()
-    }
     
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         

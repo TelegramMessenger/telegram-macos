@@ -59,7 +59,7 @@ func searchPeerFolderContains(_ filter: ChatListFilter, peer: Peer, state: Searc
     guard state.groupId != nil || predicate.includePeerIds.contains(peer.id) else {
         return false
     }
-    return predicate.includes(peer: peer, groupId: state.pinGroupId, isRemovedFromTotalUnreadCount: state.isMuted, isUnread: state.isUnread, isContact: state.isContact, messageTagSummaryResult: state.hasUnreadMention)
+    return predicate.includes(peer: peer, groupId: state.pinGroupId, isRemovedFromTotalUnreadCount: state.isMuted, isUnread: state.isUnread, isContact: state.isContact, messageCounterResult: state.hasUnreadMention)
 }
 
 func searchPeerFolderUpdate(_ filter: ChatListFilter, peer: Peer, state: SearchPeerFolderState, limit: Int) -> SearchPeerFolderUpdate {
@@ -102,16 +102,16 @@ func searchPeerMenuItems(state: SearchPeerMenuState, profileTitle: String, actio
         items.append(readItem)
     }
     if state.canManageChat {
-        let muteItem = ContextMenuItem(state.isMuted ? strings().chatListContextUnmute : strings().chatListContextMute, handler: actions.toggleMute, itemImage: state.isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value)
+        let muteItem = ContextMenuItem(state.isMuted ? L.chatList.contextUnmute : L.chatList.contextMute, handler: actions.toggleMute, itemImage: state.isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value)
         if !state.isMuted {
             let menu = ContextMenu()
             menu.items = [
-                ContextMenuItem(strings().chatListMute1Hour, handler: { actions.mute(60 * 60) }, itemImage: MenuAnimation.menu_mute_for_1_hour.value),
-                ContextMenuItem(strings().chatListMute8Hours, handler: { actions.mute(60 * 60 * 8) }, itemImage: MenuAnimation.menu_mute_for_1_hour.value),
-                ContextMenuItem(strings().chatListMute3Days, handler: { actions.mute(60 * 60 * 24 * 3) }, itemImage: MenuAnimation.menu_mute_for_2_days.value),
+                ContextMenuItem(L.chatList.mute1Hour, handler: { actions.mute(60 * 60) }, itemImage: MenuAnimation.menu_mute_for_1_hour.value),
+                ContextMenuItem(L.chatList.mute8Hours, handler: { actions.mute(60 * 60 * 8) }, itemImage: MenuAnimation.menu_mute_for_1_hour.value),
+                ContextMenuItem(L.chatList.mute3Days, handler: { actions.mute(60 * 60 * 24 * 3) }, itemImage: MenuAnimation.menu_mute_for_2_days.value),
                 ContextSeparatorItem(),
-                ContextMenuItem(strings().chatListMuteUntil, handler: actions.muteUntil, itemImage: MenuAnimation.menu_schedule_message.value),
-                ContextMenuItem(strings().chatListMuteForever, handler: { actions.mute(Int32.max) }, itemImage: MenuAnimation.menu_mute.value)
+                ContextMenuItem(L.chatList.muteUntil, handler: actions.muteUntil, itemImage: MenuAnimation.menu_schedule_message.value),
+                ContextMenuItem(L.chatList.muteForever, handler: { actions.mute(Int32.max) }, itemImage: MenuAnimation.menu_mute.value)
             ]
             muteItem.submenu = menu
         }
@@ -122,10 +122,10 @@ func searchPeerMenuItems(state: SearchPeerMenuState, profileTitle: String, actio
             items.append(ContextSeparatorItem())
         }
         if state.canPin {
-            items.append(ContextMenuItem(state.isPinned ? strings().chatListContextUnpin : strings().chatListContextPin, handler: actions.togglePin, itemImage: state.isPinned ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
+            items.append(ContextMenuItem(state.isPinned ? L.chatList.contextUnpin : L.chatList.contextPin, handler: actions.togglePin, itemImage: state.isPinned ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
         }
         if !folders.isEmpty {
-            let item = ContextMenuItem(strings().chatListFilterAddToFolder, itemImage: MenuAnimation.menu_add_to_folder.value)
+            let item = ContextMenuItem(L.chatList.filterAddToFolder, itemImage: MenuAnimation.menu_add_to_folder.value)
             let submenu = ContextMenu()
             submenu.items = folders
             item.submenu = submenu
@@ -160,7 +160,7 @@ func searchSavedPeerMenuItems(profileTitle: String?, isPinned: Bool, openProfile
         items.append(ContextMenuItem(profileTitle, handler: openProfile, itemImage: MenuAnimation.menu_open_profile.value))
         items.append(ContextSeparatorItem())
     }
-    items.append(ContextMenuItem(isPinned ? strings().chatListContextUnpin : strings().chatListContextPin, handler: togglePin, itemImage: isPinned ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
+    items.append(ContextMenuItem(isPinned ? L.chatList.contextUnpin : L.chatList.contextPin, handler: togglePin, itemImage: isPinned ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
     return items
 }
 
@@ -170,15 +170,15 @@ func searchPeerContextMenuItems(peer: Peer, context: any AccountContextProtocol,
         return context.account.postbox.transaction { transaction in
             transaction.getPeerPinnedThreads(peerId: savedPeerId).contains(threadId)
         } |> deliverOnMainQueue |> map { isPinned in
-            searchSavedPeerMenuItems(profileTitle: peer.id == context.peerId ? nil : (peer is TelegramUser ? strings().exportedInvitationContextOpenProfile : strings().chatContextPeerOpenInfo), isPinned: isPinned, openProfile: {
-                ChatListUIHooks.shared.pushPeerInfo(context.bindings.rootNavigation(), context, peer.id)
+            searchSavedPeerMenuItems(profileTitle: peer.id == context.peerId ? nil : (peer is TelegramUser ? L.exportedInvitation.contextOpenProfile : L.chat.contextPeerOpenInfo), isPinned: isPinned, openProfile: {
+                AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peer.id))
             }, togglePin: {
                 _ = (context.engine.peers.toggleForumChannelTopicPinned(id: savedPeerId, threadId: threadId) |> deliverOnMainQueue).start(error: { error in
                     switch error {
                     case let .limitReached(count):
-                        alert(for: context.window, info: strings().chatListContextPinErrorTopicsOther(count))
+                        alert(for: context.window, info: L.chatList.contextPinErrorTopics(count))
                     default:
-                        alert(for: context.window, info: strings().unknownError)
+                        alert(for: context.window, info: L.unscoped.unknownError)
                     }
                 })
             })
@@ -199,14 +199,13 @@ func searchPeerContextMenuItems(peer: Peer, context: any AccountContextProtocol,
             } else {
                 isMuted = resolvedIsRemovedFromTotalUnreadCount(globalSettings: transaction.getGlobalNotificationSettings(), peer: currentPeer, peerSettings: settings)
             }
-            let mentionCount = transaction.getMessageTagSummary(peerId: peerId, threadId: nil, tagMask: .unseenPersonalMessage, namespace: Namespaces.Message.Cloud, customTag: nil)?.count ?? 0
-            let pendingMentionCount = transaction.getPendingMessageActionsSummary(peerId: peerId, type: .consumeUnseenPersonalMessage, namespace: Namespaces.Message.Cloud) ?? 0
+            let mentionCount = transaction.getMessageCounterStats(MessageCounterKey(peerId: peerId, threadId: nil, kind: .mention))?.count ?? 0
             let folders = SearchPeerFolderState(
                 groupId: chatIndex?.0 ?? transaction.getPeerChatListInclusion(peerId).groupId,
                 isMuted: isMuted,
                 isUnread: readCounters.isUnread,
                 isContact: transaction.isPeerContact(peerId: notificationPeerId),
-                hasUnreadMention: mentionCount > pendingMentionCount,
+                hasUnreadMention: mentionCount > 0,
                 communityCategories: communityCategories
             )
             let isSelf = peerId == context.peerId
@@ -235,17 +234,17 @@ func searchPeerContextMenuItems(peer: Peer, context: any AccountContextProtocol,
         } |> deliverOnMainQueue
         let actions = SearchPeerMenuActions(openProfile: searchPeerOpenProfileAction(adPeer: adPeer, markAdAction: context.engine.messages.markAdAction, openProfile: {
             _ = storePeer.start(completed: {
-                ChatListUIHooks.shared.pushPeerInfo(context.bindings.rootNavigation(), context, peer.id)
+                AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peer.id))
             })
         }), toggleMute: {
             ChatListRowItem.toggleMuted(context: context, peerId: notificationPeerId, isMuted: state.isMuted, threadId: nil, threadData: nil)
         }, mute: { interval in
             _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: interval).start()
         }, muteUntil: {
-            FeatureNavigationHooks.shared.selectDate(context, context.window, nil, nil, .date(title: strings().chatListMuteUntilTitle, doneTitle: strings().chatListMuteUntilOK), { date, _ in
+            AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), nil, { date, _ in
                 let interval = Int32(clamping: Int64(max(0, date.timeIntervalSince1970 - Date().timeIntervalSince1970)))
                 _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: interval).start()
-            })
+            }, nil, nil))
         }, togglePin: {
             _ = (storePeer |> mapToSignal { _ in snapshotSignal } |> deliverOnMainQueue).start(next: { current in
                 ChatListRowItem.togglePinned(context: context, peerId: peerId, isPinned: current.state.isPinned, mode: .chat, filter: .allChats, associatedGroupId: EngineChatList.Group(current.folders.pinGroupId))
@@ -276,14 +275,14 @@ func searchPeerContextMenuItems(peer: Peer, context: any AccountContextProtocol,
                         switch result {
                         case .includeLimitReached:
                             if context.isPremium {
-                                alert(for: context.window, info: strings().chatListFilterIncludeLimitReached)
+                                alert(for: context.window, info: L.chatList.filterIncludeLimitReached)
                             } else {
-                                FeatureNavigationHooks.shared.showPremiumLimit(context, .chatInFolders)
+                                AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil))
                             }
                         case .excludeLimitReached:
-                            alert(for: context.window, info: strings().chatListFilterExcludeLimitReachedNew(limit))
+                            alert(for: context.window, info: L.chatList.filterExcludeLimitReachedNew(limit))
                         case .folderWouldBeEmpty:
-                            alert(for: context.window, info: strings().chatListFilterErrorEmpty)
+                            alert(for: context.window, info: L.chatList.filterErrorEmpty)
                         case .updated, .unchanged:
                             break
                         }
@@ -293,7 +292,7 @@ func searchPeerContextMenuItems(peer: Peer, context: any AccountContextProtocol,
                 folders.append(item)
             }
         }
-        return searchPeerMenuItems(state: state, profileTitle: peer is TelegramUser ? strings().exportedInvitationContextOpenProfile : strings().chatContextPeerOpenInfo, actions: actions, readItem: readItem, folders: folders, remove: remove)
+        return searchPeerMenuItems(state: state, profileTitle: peer is TelegramUser ? L.exportedInvitation.contextOpenProfile : L.chat.contextPeerOpenInfo, actions: actions, readItem: readItem, folders: folders, remove: remove)
     }
 }
 

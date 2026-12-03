@@ -19,9 +19,14 @@ import ChatHistoryModel
 import AlertsUI
 import InputDataUI
 import MediaRecorderUI
+import LoomUI
 
 
 public class ChatInputRecordingView: View {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
 
     private let descView: TextView = TextView()
     private let timerView = RecordingTimerView()
@@ -38,7 +43,6 @@ public class ChatInputRecordingView: View {
 
     public var glassInset: NSEdgeInsets = NSEdgeInsetsZero
 
-    private var glassLayoutFrame: NSRect = .zero
     private var glassFrameInLayout: NSRect {
         let bottomY = frame.height - 40
         let minX = glassInset.left
@@ -47,17 +51,19 @@ public class ChatInputRecordingView: View {
     }
 
     private let overlayView: ChatRecorderOverlayView
+    private let loomBar: ChatInputRecordingLoomHost?
+    private var loomDelete: ChatInputIconLoomHost?
+    private var loomDeleteRound: ChatInputRecordingRoundLoomHost?
+    private var deleteGlassHidden = false
+    private var loomFadeIn = false
     private let lockControl: ChatRecorderLockControl
     private let singleTimeControl: ChatRecorderSingleTimeControl
     private let pauseControl: ChatRecorderPauseControl
     private let transcribeControl: ChatRecorderTranscribeControl
 
     private let overlaySize: CGFloat = 100
-    private let overlayVisibleDiameter: CGFloat = 60
     private let controlSize: CGFloat
     private let lockHeight: CGFloat
-
-    private let stackGap: CGFloat = 10
 
     private var state: ChatRecordingOverlayState
     private var startMouseLocation: NSPoint = .zero
@@ -71,25 +77,18 @@ public class ChatInputRecordingView: View {
     private var transcribeProgress: CGFloat = 0
     private var isTranscribing: Bool = false
     private var didPlayStartFeedback = false
-    private var descMode: DescriptionMode = .plain
-
-    private enum DescriptionMode: Equatable {
-        case plain
-        case fixed
-        case transcribing
-    }
+    private var descMode: ChatInputRecordingDescription = .plain
 
     private var canTranscribe: Bool {
         return !isVideoRecorder && chatInteraction.voiceTranscription != nil && ChatRecordedAudioTranscriptionPolicy.showsRecorderButton(nativeAvailable: ChatVoiceTranscription.isLiveDictationSupported, isPaused: isPaused, isSecretChat: chatInteraction.presentation.peer?.isSecretChat ?? true)
     }
     private var columnAnchor: NSPoint?
 
-    private let deleteButton: ImageButton = ImageButton()
+    private let deleteButton: ChatInputGlassPressImageButton = ChatInputGlassPressImageButton()
     private let scrubber: RecordingTrimScrubberView = RecordingTrimScrubberView(frame: NSZeroRect)
 
     private let composerButtonSize: CGFloat = 40
     private let composerGap: CGFloat = 10
-    private let trimBarInset: CGFloat = 3
 
     private let isVideoRecorder: Bool
     private var isPaused: Bool = false
@@ -132,6 +131,7 @@ public class ChatInputRecordingView: View {
         singleTimeControl = ChatRecorderSingleTimeControl(frame: NSMakeRect(0, 0, controlSize, controlSize))
         pauseControl = ChatRecorderPauseControl(frame: NSMakeRect(0, 0, controlSize, controlSize))
         transcribeControl = ChatRecorderTranscribeControl(frame: NSMakeRect(0, 0, controlSize, controlSize))
+        loomBar = ChatInputRecordingLoomHost(context: chatInteraction.context)
 
         super.init(frame: frameRect)
 
@@ -141,14 +141,21 @@ public class ChatInputRecordingView: View {
         backgroundColor = .clear
 
 
-        statusImage.image = FastSettings.recordingState == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
+        statusImage.image = chatInteraction.recordingMode == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
         statusImage.animates = true
-        statusImage.setAccessibilityLabel(FastSettings.recordingState == .voice ? strings().voiceOverChatRecordModeVoiceMessage : strings().voiceOverChatRecordModeVideoMessage)
+        statusImage.setAccessibilityLabel(chatInteraction.recordingMode == .voice ? L.voiceOver.chatRecordModeVoiceMessage : L.voiceOver.chatRecordModeVideoMessage)
         statusImage.sizeToFit()
 
-        addSubview(descView)
-        addSubview(timerView)
-        addSubview(recView)
+        if let loomBar {
+            addSubview(loomBar.view, positioned: .above, relativeTo: glassEffect)
+            timerView.loomText = { [weak loomBar] text in
+                loomBar?.timer(text)
+            }
+        } else {
+            addSubview(descView)
+            addSubview(timerView)
+            addSubview(recView)
+        }
         addSubview(deleteButton)
         addSubview(scrubber)
 
@@ -156,7 +163,7 @@ public class ChatInputRecordingView: View {
         scrubber.isHidden = true
         deleteButton.autohighlight = false
         deleteButton.scaleOnClick = true
-        deleteButton.setAccessibilityLabel(strings().voiceOverCommonDelete)
+        deleteButton.setAccessibilityLabel(L.voiceOver.commonDelete)
 
         deleteButton.set(handler: { [weak self] _ in
             guard let self else {
@@ -176,13 +183,14 @@ public class ChatInputRecordingView: View {
 
         transcribeControl.layer?.opacity = 0
         transcribeControl.isHidden = true
-        transcribeControl.appTooltip = strings().chatInputDictationStart
+        transcribeControl.appTooltip = L.chat.inputDictationStart
         transcribeControl.contextMenu = { [weak self] in
-            self?.chatInteraction.voiceTranscription?.languageMenu()
+            guard let self else { return nil }
+            return self.chatInteraction.voiceTranscription?.languageMenu(recordedAudio: self.isPaused)
         }
         overlayView.contextMenu = { [weak self] in
             guard let self, self.canTranscribe else { return nil }
-            return self.chatInteraction.voiceTranscription?.languageMenu()
+            return self.chatInteraction.voiceTranscription?.languageMenu(recordedAudio: self.isPaused)
         }
         transcribeControl.set(handler: { [weak self] _ in
             guard let self, !self.isTranscribing else {
@@ -206,6 +214,10 @@ public class ChatInputRecordingView: View {
         }
 
         overlayView.updateState(state)
+        overlayView.enableLoom(context: chatInteraction.context)
+        if loomBar != nil {
+            lockControl.enableLoom(context: chatInteraction.context)
+        }
         singleTimeControl.layer?.opacity = 0
         singleTimeControl.selectionChanged = { [weak self] value in
             self?.recorder.isOneTime = value
@@ -284,17 +296,18 @@ public class ChatInputRecordingView: View {
     }
 
     private var floatingStack: [(view: NSView, height: CGFloat)] {
-        if isTranscribing {
-            return []
+        return ChatInputRecordingFloatingLayout.stack(state: state, isTranscribing: isTranscribing, canPause: recorder.canPause, canTranscribe: canTranscribe, lockness: lockness).map { entry in
+            (floatingView(entry.control), entry.height)
         }
-        if state != .fixed {
-            return [(lockControl, lockHeight - (lockHeight - controlSize) * lockness)]
+    }
+
+    private func floatingView(_ control: ChatInputRecordingFloatingLayout.Control) -> NSView {
+        switch control {
+        case .lock: return lockControl
+        case .pause: return pauseControl
+        case .once: return singleTimeControl
+        case .transcribe: return transcribeControl
         }
-        var stack: [(view: NSView, height: CGFloat)] = recorder.canPause ? [(pauseControl, controlSize), (singleTimeControl, controlSize)] : [(singleTimeControl, controlSize)]
-        if canTranscribe {
-            stack.append((transcribeControl, controlSize))
-        }
-        return stack
     }
 
     private func layoutFloatingControls(transition: ContainedViewLayoutTransition) {
@@ -304,42 +317,50 @@ public class ChatInputRecordingView: View {
             }
             return
         }
+        updateFloatingVisibility {
+            layoutFloatingFrames(transition: transition)
+        }
+    }
+
+    private func layoutFloatingFrames(transition: ContainedViewLayoutTransition) {
         overlayWindow?.updateFrame()
         let center = sendButtonCenterInOverlaySpace
         if !overlayHandedOff {
-            transition.updateFrame(view: overlayView, frame: NSMakeRect(
-                center.x - overlaySize / 2 - overlayDragOffsetX,
-                center.y - overlaySize / 2 + overlayDragOffset,
-                overlaySize, overlaySize
-            ))
+            transition.updateFrame(view: overlayView, frame: ChatInputRecordingFloatingLayout.overlayFrame(center: center, dragX: overlayDragOffsetX, dragY: overlayDragOffset))
         }
 
-        let controlX = center.x - controlSize / 2
-        let anchorTop: CGFloat
+        let anchorTop: CGFloat?
         if let columnAnchor, let overlayWindow, let window = self.window {
             anchorTop = overlayWindow.convert(columnAnchor, fromWindow: window).y
         } else if let columnAnchor, let host = overlayView.superview {
             anchorTop = host.convert(columnAnchor, from: nil).y
         } else {
-            anchorTop = center.y + overlayVisibleDiameter / 2
+            anchorTop = nil
         }
-        let baseY = anchorTop + stackGap
-        var y = baseY
 
         let stack = floatingStack
-        for entry in stack {
-            transition.updateFrame(view: entry.view, frame: NSMakeRect(controlX, y, controlSize, entry.height))
-            (entry.view as? ChatRecorderLockControl)?.updateLayout(size: NSMakeSize(controlSize, entry.height), transition: transition)
-            y += entry.height + stackGap
+        for (entry, placed) in zip(stack, ChatInputRecordingFloatingLayout.frames(center: center, anchorTop: anchorTop, stack: stack.map { (control: ChatInputRecordingFloatingLayout.Control.lock, height: $0.height) })) {
+            transition.updateFrame(view: entry.view, frame: placed.frame)
+            (entry.view as? ChatRecorderLockControl)?.updateLayout(size: placed.frame.size, transition: transition)
         }
 
         for view in floatingControls where view !== overlayView && !stack.contains(where: { $0.view === view }) {
-            transition.updateFrame(view: view, frame: NSMakeRect(controlX, baseY, controlSize, view.frame.height))
+            transition.updateFrame(view: view, frame: ChatInputRecordingFloatingLayout.restingFrame(center: center, anchorTop: anchorTop, height: view.frame.height))
         }
-        updateFloatingVisibility()
     }
 
-    private func updateFloatingVisibility() {
+    private func updateFloatingVisibility(layout: () -> Void) {
+        if state == .fixed && !isTranscribing, loomBar != nil {
+            singleTimeControl.enableLoom(context: chatInteraction.context)
+            if recorder.canPause {
+                pauseControl.enableLoom(context: chatInteraction.context)
+            }
+            if canTranscribe {
+                transcribeControl.enableLoom(context: chatInteraction.context)
+            }
+        }
+        layout()
+
         let key = (state, recorder.canPause, isTranscribing, canTranscribe)
         if let applied = appliedFloatingVisibility, applied == key {
             return
@@ -387,13 +408,57 @@ public class ChatInputRecordingView: View {
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
         super.updateLocalizationAndTheme(theme: theme)
         let theme = (theme as! TelegramPresentationTheme)
-        statusImage.image = FastSettings.recordingState == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
+        statusImage.image = chatInteraction.recordingMode == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
         recView.backgroundColor = theme.colors.accent
+        if loomBar != nil {
+            needsLayout = true
+        }
         deleteButton.set(image: theme.icons.chatDeleteMessagesActive, for: .Normal)
         _ = deleteButton.sizeToFit(.zero, NSMakeSize(composerButtonSize, composerButtonSize), thatFit: true)
         deleteButton.setGlassEffect(size: NSMakeSize(composerButtonSize, composerButtonSize))
+        syncLoomDelete(size: deleteButton.frame.size)
+    }
+
+    private func makeLoomDeleteIfNeeded() {
+        if loomBar != nil, loomDelete == nil, loomDeleteRound == nil, let round = ChatInputRecordingRoundLoomHost(context: chatInteraction.context, image: theme.icons.chatDeleteMessagesActive, size: deleteButton.frame.size, glassSize: NSMakeSize(composerButtonSize, composerButtonSize)) {
+            loomDeleteRound = round
+            deleteButton.imageView.isHidden = true
+            deleteButton.setGlassEffectHidden(true)
+            deleteButton.glassPress.referenceSize = { control in control.bounds.size }
+            deleteButton.glassPress.onPress = { [weak round] transform, motion in
+                round?.press(transform: transform, motion: motion)
+            }
+            round.setGlassHidden(deleteGlassHidden)
+            deleteButton.addSubview(round.container)
+            return
+        }
+        guard loomBar != nil, loomDelete == nil, loomDeleteRound == nil, let host = ChatInputIconLoomHost(context: chatInteraction.context, image: theme.icons.chatDeleteMessagesActive, size: NSMakeSize(composerButtonSize, composerButtonSize)) else { return }
+        loomDelete = host
+        deleteButton.imageView.isHidden = true
+        deleteButton.addSubview(host.container)
+    }
+
+    private func setDeleteGlassHidden(_ hidden: Bool) {
+        deleteGlassHidden = hidden
+        if let loomDeleteRound {
+            loomDeleteRound.setGlassHidden(hidden)
+        } else {
+            deleteButton.setGlassEffectHidden(hidden)
+        }
+    }
+
+    private func syncLoomDelete(size: NSSize) {
+        if let loomDeleteRound {
+            deleteButton.imageView.isHidden = true
+            loomDeleteRound.update(image: theme.icons.chatDeleteMessagesActive, size: size)
+            return
+        }
+        guard let loomDelete else { return }
+        deleteButton.imageView.isHidden = true
+        loomDelete.update(image: theme.icons.chatDeleteMessagesActive, size: size)
     }
 
     public override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -408,6 +473,7 @@ public class ChatInputRecordingView: View {
             (window as? Window)?.removeAllHandlers(for: self)
             hideOverlay()
             recView.layer?.removeAllAnimations()
+            loomBar?.blink(false)
         }
     }
 
@@ -423,13 +489,8 @@ public class ChatInputRecordingView: View {
         recView.isHidden = isPaused || isTranscribing
         timerView.isHidden = isPaused || isTranscribing
         descView.isHidden = isPaused || isTranscribing
-        let width = glassFrameInLayout.width - 50 - 60 - (isTranscribing ? composerButtonSize + composerGap : 0)
-        let mode: DescriptionMode
-        if isTranscribing {
-            mode = .transcribing
-        } else {
-            mode = hold ? .fixed : .plain
-        }
+        let width = ChatInputRecordingLayout.descriptionWidth(layoutWidth: glassFrameInLayout.width, isTranscribing: isTranscribing)
+        let mode = ChatInputRecordingDescription(hold: hold, isTranscribing: isTranscribing)
         guard hold != descHold || width != descWidth || mode != descMode || descView.textLayout == nil else {
             return
         }
@@ -438,22 +499,16 @@ public class ChatInputRecordingView: View {
         descWidth = width
         descMode = mode
 
-        let text: String
-        switch mode {
-        case .plain:
-            text = canTranscribe ? strings().chatRecordingTranscribeSwipe : strings().audioRecordHelpPlain
-        case .fixed:
-            text = strings().audioRecordHelpFixed
-        case .transcribing:
-            text = strings().chatInputRecordingViewClickToEdit
-        }
+        let text = mode.text(canTranscribe: canTranscribe)
         if modeChanged, window != nil {
-            descView.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+            if loomBar != nil {
+                loomFadeIn = true
+            } else {
+                descView.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+            }
         }
 
-        let descLayout = TextViewLayout(.initialize(string: text, color: theme.colors.text, font: .normal(.text)), maximumNumberOfLines: 2, truncationType: .middle, alignment: .center)
-        descLayout.measure(width: width)
-        descView.update(descLayout)
+        descView.update(ChatInputRecordingDescription.layout(text, color: theme.colors.text, width: width))
 
         self.needsLayout = true
     }
@@ -468,7 +523,7 @@ public class ChatInputRecordingView: View {
         submissionDisposable.dispose()
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -485,6 +540,14 @@ public class ChatInputRecordingView: View {
         updateLayout(size: frame.size, transition: .immediate)
     }
 
+    private func recordingGlassFrame(size: NSSize, minX: CGFloat, maxX: CGFloat) -> NSRect {
+        return ChatInputRecordingLayout.glassFrame(size: size, minX: minX, maxX: maxX, isPaused: isPaused, isTranscribing: isTranscribing, sendCenterX: sendButtonCenter.x)
+    }
+
+    private func scrubberFrame(in glassFrame: NSRect) -> NSRect {
+        return ChatInputRecordingLayout.trimFrame(in: glassFrame)
+    }
+
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         let bottomY = size.height - 40
         let glassMinX = glassInset.left
@@ -492,26 +555,20 @@ public class ChatInputRecordingView: View {
         let midY = bottomY + 20
 
         var barMinX = glassMinX
-        var barMaxX = glassMaxX
         if isPaused || isTranscribing {
             let deleteFrame = NSMakeRect(glassMinX, bottomY, composerButtonSize, 40)
             updateFloatingFrame(deleteButton, deleteFrame, transition: transition)
             barMinX = deleteFrame.maxX + composerGap
         }
-        if isPaused {
-            barMaxX = max(barMinX, sendButtonCenter.x - composerButtonSize / 2 - composerGap)
-        }
-
-        let glassHeight = isTranscribing ? max(40, size.height) : 40
-        let glassFrame = NSMakeRect(barMinX, size.height - glassHeight, max(0, barMaxX - barMinX), glassHeight)
-        glassLayoutFrame = glassFrame
+        let glassFrame = recordingGlassFrame(size: size, minX: barMinX, maxX: glassMaxX)
         glassEffect.isHidden = isTranscribing
-        deleteButton.setGlassEffectHidden(isTranscribing)
+        setDeleteGlassHidden(isTranscribing)
         transition.updateFrame(view: glassEffect, frame: glassFrame)
         glassEffect.updateLayout(size: glassFrame.size, transition: transition)
 
+        loomBar?.view.isHidden = isPaused || isTranscribing
         if isPaused {
-            let trimFrame = glassFrame.insetBy(dx: trimBarInset, dy: trimBarInset)
+            let trimFrame = scrubberFrame(in: glassFrame)
             updateFloatingFrame(scrubber, trimFrame, transition: transition)
             scrubber.updateLayout(size: trimFrame.size, transition: transition)
             return
@@ -526,6 +583,11 @@ public class ChatInputRecordingView: View {
         let maxDescWidth = glassFrame.width - (statusImage.frame.width + 20 + 50)
         let descX = barMinX + 60 + floorToScreenPixels(backingScaleFactor, (maxDescWidth - descView.frame.width) / 2)
         transition.updateFrame(view: descView, frame: NSMakeRect(descX, midY - descView.frame.height / 2, descView.frame.width, descView.frame.height))
+        if let loomBar {
+            transition.updateFrame(view: loomBar.view, frame: glassFrame)
+            loomBar.update(width: glassFrame.width, theme: theme, timerX: recView.frame.width + 30, timerY: 20 - loomBar.timerHeight(timerView.font) / 2, descText: descView.textLayout?.attributedString.string ?? "", descX: descX - barMinX, descY: 20 - descView.frame.height / 2, descWidth: descWidth, fadeIn: loomFadeIn)
+            loomFadeIn = false
+        }
     }
 
     private func showOverlay(window: Window) {
@@ -635,6 +697,7 @@ public class ChatInputRecordingView: View {
         micLevelDisposable.set(nil)
         resetPreviewState()
         recView.layer?.removeAllAnimations()
+        loomBar?.blink(false)
 
         let duration: Double = 0.3
         let fade: Double = 0.18
@@ -680,28 +743,26 @@ public class ChatInputRecordingView: View {
     private func handleDrag() {
         guard let parent else { return }
         let location = parent.mouseLocationOutsideOfEventStream
-        let dif = max(0, location.y - startMouseLocation.y)
-        let lockThreshold: CGFloat = 110
-
-        if canTranscribe {
-            let dx = max(0, startMouseLocation.x - location.x)
-            let progress = dx > dif ? min(1, dx / lockThreshold) : 0
-            if progress >= 1 {
-                beginTranscription()
-                return
+        let outcome = ChatInputRecordingDrag.evaluate(dx: startMouseLocation.x - location.x, dy: location.y - startMouseLocation.y, canTranscribe: canTranscribe, transcribeProgress: transcribeProgress)
+        switch outcome {
+        case .transcribe:
+            beginTranscription()
+            return
+        case let .lock(progress):
+            if let progress {
+                updateTranscribeProgress(progress)
             }
-            updateTranscribeProgress(progress)
-        }
-
-        overlayView.updateInside()
-
-        if dif > lockThreshold {
+            overlayView.updateInside()
             hold()
             return
+        case let .update(lockness, dragOffset, progress):
+            if let progress {
+                updateTranscribeProgress(progress)
+            }
+            overlayView.updateInside()
+            self.lockness = lockness
+            overlayDragOffset = dragOffset
         }
-
-        lockness = min(1.0, dif / lockThreshold) * (1 - transcribeProgress)
-        overlayDragOffset = dif * 0.3
 
         layoutFloatingControls(transition: .immediate)
         lockControl.updateLockness(lockness)
@@ -724,7 +785,7 @@ public class ChatInputRecordingView: View {
 
         let proccessMouseUp: (NSEvent) -> KeyHandlerResult = { [weak self] _ in
             guard let self else { return .rejected }
-            if findModal(InputDataModalController.self) != nil {
+            if findModal(LoomModalController.self) != nil {
                 return .rejected
             }
             if self.isMouseOverChatNavigation || self.isMouseOverTranscription {
@@ -760,7 +821,7 @@ public class ChatInputRecordingView: View {
 
     private func updateTranscribeProgress(_ progress: CGFloat) {
         transcribeProgress = progress
-        overlayDragOffsetX = progress * 60
+        overlayDragOffsetX = ChatInputRecordingDrag.transcribeOffset(progress)
         overlayView.updateTranscribeProgress(progress)
         lockControl.layer?.opacity = Float(1 - progress)
     }
@@ -804,6 +865,9 @@ public class ChatInputRecordingView: View {
         let transition = ChatVoiceTranscriptionView.composerTransition
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if deleteButton.isHidden {
+            makeLoomDeleteIfNeeded()
+        }
         overlayView.setTranscribing(true, transition: transition)
         if state != .fixed {
             hold(transition: transition)
@@ -831,9 +895,9 @@ public class ChatInputRecordingView: View {
             transcription.animateButton(from: buttonOrigin)
         }
         CATransaction.commit()
-        deleteButton.setAccessibilityLabel(strings().chatTranscriptionCancel)
-        deleteButton.appTooltip = strings().chatTranscriptionCancel
-        overlayView.appTooltip = strings().voiceOverCommonDone
+        deleteButton.setAccessibilityLabel(L.chat.transcriptionCancel)
+        deleteButton.appTooltip = L.chat.transcriptionCancel
+        overlayView.appTooltip = L.voiceOver.commonDone
     }
 
     private func dictationButtonOrigin() -> ChatDictationButtonOrigin? {
@@ -874,8 +938,8 @@ public class ChatInputRecordingView: View {
             recorder.discard(from: chatInteraction)
             return
         }
-        deleteButton.setAccessibilityLabel(strings().voiceOverCommonDelete)
-        deleteButton.appTooltip = strings().voiceOverCommonDelete
+        deleteButton.setAccessibilityLabel(L.voiceOver.commonDelete)
+        deleteButton.appTooltip = L.voiceOver.commonDelete
         overlayView.appTooltip = nil
         overlayView.setTranscribing(false)
         overlayWindow?.attach()
@@ -893,8 +957,8 @@ public class ChatInputRecordingView: View {
         }
         var view = contentView.hitTest(parent.mouseLocationOutsideOfEventStream)
         while let current = view {
-            if current is ChatInputContainerView {
-                return true
+            if let input = current as? ChatInputView, input.document != nil {
+                return input.fieldContains(windowPoint: parent.mouseLocationOutsideOfEventStream)
             }
             view = current.superview
         }
@@ -929,7 +993,7 @@ public class ChatInputRecordingView: View {
         }
         var view = contentView.hitTest(parent.mouseLocationOutsideOfEventStream)
         while let current = view {
-            if current is ChatNavigationScroller {
+            if current is ChatNavigationScroller || current is ChatScreenChromeView {
                 return true
             }
             view = current.superview
@@ -972,11 +1036,17 @@ public class ChatInputRecordingView: View {
         timerView.isHidden = paused || isTranscribing
         descView.isHidden = paused || isTranscribing
         statusImage.isHidden = paused
+        if paused, loomBar != nil {
+            makeLoomDeleteIfNeeded()
+            let glassFrame = recordingGlassFrame(size: frame.size, minX: glassInset.left + composerButtonSize + composerGap, maxX: frame.width - glassInset.right)
+            scrubber.enableLoom(context: chatInteraction.context, size: scrubberFrame(in: glassFrame).size)
+        }
         deleteButton.isHidden = !paused
         scrubber.isHidden = !paused
 
         if paused {
             recView.layer?.removeAllAnimations()
+            loomBar?.blink(false)
             overlayView.updateLevel(0)
             loadPreview()
         } else {
@@ -1010,6 +1080,7 @@ public class ChatInputRecordingView: View {
         animate.duration = 1.5
         animate.timingFunction = CAMediaTimingFunction(name: CAMediaTimingFunctionName.linear)
         recView.layer?.add(animate, forKey: "opacity")
+        loomBar?.blink(true)
     }
 
     private func refreshScrubber() {
@@ -1081,7 +1152,7 @@ public class ChatInputRecordingView: View {
             let range = recorder.trimRange
             recorder.analyticsRecordingJourney?.step(.openConfirmation)
             let presentation = (recorder.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
-            verifyAlert_button(for: parent, information: strings().chatInputRecordingViewResumeDiscardTrimmed, ok: strings().chatInputRecordingViewResume, cancel: strings().modalCancel, successHandler: { [weak self] _ in
+            verifyAlert_button(for: parent, information: L.chatInput.recordingViewResumeDiscardTrimmed, ok: L.chatInput.recordingViewResume, cancel: L.modal.cancel, successHandler: { [weak self] _ in
                 guard let self, self.previewGeneration == generation, self.recorder.trimRange == range else { return }
                 self.resumeAfterConfirm()
             }, cancelHandler: { [weak self] in
@@ -1111,7 +1182,7 @@ public class ChatInputRecordingView: View {
                 self.setResuming(false)
                 self.applyPreview(preview)
                 if let parent = self.parent {
-                    alert(for: parent, info: strings().unknownError)
+                    alert(for: parent, info: L.unscoped.unknownError)
                 }
             }
         }))
@@ -1140,7 +1211,7 @@ public class ChatInputRecordingView: View {
             setResuming(false)
             loadPreview()
             if let parent {
-                alert(for: parent, info: strings().unknownError)
+                alert(for: parent, info: L.unscoped.unknownError)
             }
         }
     }
@@ -1163,7 +1234,7 @@ public class ChatInputRecordingView: View {
         if state == .fixed {
             recorder.analyticsRecordingJourney?.step(.openConfirmation)
             let presentation = (recorder.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
-            verifyAlert_button(for: parent, information: strings().chatRecordingCancel, ok: strings().alertDiscard, cancel: strings().alertNO, successHandler: { [weak self] _ in
+            verifyAlert_button(for: parent, information: L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, successHandler: { [weak self] _ in
                 self?.discardRecording()
             }, cancelHandler: { [weak self] in
                 self?.recorder.analyticsRecordingJourney?.step(.cancelConfirmation)
@@ -1191,66 +1262,51 @@ extension ChatInputRecordingView: ChatInputGlassMorphing {
 
     func setMorphGlassHidden(_ hidden: Bool) {
         glassEffect.isHidden = hidden
-        deleteButton.setGlassEffectHidden(hidden)
+        setDeleteGlassHidden(hidden)
     }
 }
 
 final class RecordingTimerView: View {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
+
+    override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
+        super.updateLocalizationAndTheme(theme: theme)
+    }
     private let textView = TextView()
-    private let font = NSFont.monospacedDigitSystemFont(ofSize: .text, weight: .regular)
-    private var base: Double = 0
-    private var baseTimestamp: Double = 0
-    private var displayed: Double = 0
-    private var text: String = ""
-    private var animator: ConstantDisplayLinkAnimator?
+    let font = NSFont.digits(.text, weight: .regular)
+    var loomText: ((String) -> Void)?
+    private let clock = RecordingTimerClock()
 
     required init(frame frameRect: NSRect = NSZeroRect) {
         super.init(frame: frameRect)
         backgroundColor = .clear
         addSubview(textView)
+        clock.onText = { [weak self] text in
+            self?.render(text)
+        }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     func update(duration: TimeInterval, running: Bool) {
-        if duration < base {
-            displayed = duration
-        }
-        base = duration
-        baseTimestamp = CACurrentMediaTime()
-
-        if running {
-            if animator == nil {
-                animator = ConstantDisplayLinkAnimator(update: { [weak self] in
-                    self?.render()
-                })
-                animator?.isPaused = false
-            }
-        } else {
-            stop()
-        }
-        render()
+        clock.update(duration: duration, running: running)
     }
 
     func stop() {
-        animator?.isPaused = true
-        animator = nil
+        clock.stop()
     }
 
-    private func render() {
-        let elapsed = animator != nil ? max(0, CACurrentMediaTime() - baseTimestamp) : 0
-        displayed = max(displayed, base + elapsed)
-
-        let seconds = Int(displayed)
-        let centiseconds = Int((displayed - TimeInterval(seconds)) * 100)
-        let text = String.durationTransformed(elapsed: seconds) + String(format: ",%02d", centiseconds)
-        guard text != self.text else {
+    private func render(_ text: String) {
+        if let loomText {
+            loomText(text)
             return
         }
-        self.text = text
-
         let layout = TextViewLayout(.initialize(string: text, color: theme.colors.text, font: font), maximumNumberOfLines: 1, alignment: .left)
         layout.measure(width: .greatestFiniteMagnitude)
         textView.update(layout)

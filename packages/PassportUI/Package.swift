@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -9,18 +9,13 @@ let package = Package(
         .library(name: "PassportUI", targets: ["PassportUI"]),
     ],
     dependencies: [
-        .package(name: "ObjcUtils", path: "../ObjcUtils"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "ColorPalette", path: "../ColorPalette"),
-        .package(name: "Localization", path: "../Localization"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "ShortPeerRow", path: "../ShortPeerRow"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "AvatarUI", path: "../AvatarUI"),
         .package(name: "AlertsUI", path: "../AlertsUI"),
@@ -28,7 +23,6 @@ let package = Package(
         .package(name: "SecureIdUtils", path: "../SecureIdUtils"),
         .package(name: "TelegramLinks", path: "../TelegramLinks"),
         .package(name: "PhoneNumberUtils", path: "../PhoneNumberUtils"),
-        .package(name: "KeyboardKey", path: "../KeyboardKey"),
         .package(name: "TGPassportMRZ", path: "../TGPassportMRZ"),
         .package(name: "OCR", path: "../OCR"),
         .package(name: "FilePanels", path: "../FilePanels"),
@@ -38,18 +32,14 @@ let package = Package(
         .target(
             name: "PassportUI",
             dependencies: [
-                .product(name: "ObjcUtils", package: "ObjcUtils", condition: nil),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
-                .product(name: "Localization", package: "Localization", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "ShortPeerRow", package: "ShortPeerRow"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
-                .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "AvatarUI", package: "AvatarUI", condition: nil),
                 .product(name: "AlertsUI", package: "AlertsUI", condition: nil),
@@ -57,12 +47,20 @@ let package = Package(
                 .product(name: "SecureIdUtils", package: "SecureIdUtils", condition: nil),
                 .product(name: "TelegramLinks", package: "TelegramLinks", condition: nil),
                 .product(name: "PhoneNumberUtils", package: "PhoneNumberUtils", condition: nil),
-                .product(name: "KeyboardKey", package: "KeyboardKey", condition: nil),
                 .product(name: "TGPassportMRZ", package: "TGPassportMRZ", condition: nil),
                 .product(name: "OCR", package: "OCR", condition: nil),
                 .product(name: "FilePanels", package: "FilePanels", condition: nil),
                 .product(name: "PhoneInputUI", package: "PhoneInputUI", condition: nil),
             ],
-            path: "Sources/PassportUI"),
+            path: "Sources/PassportUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "PassportUITests",
+            dependencies: [
+                "PassportUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "SecureIdUtils", package: "SecureIdUtils"),
+            ]),
     ]
 )

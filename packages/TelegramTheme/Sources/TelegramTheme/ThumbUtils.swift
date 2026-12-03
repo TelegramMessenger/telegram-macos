@@ -1,135 +1,7 @@
 import Cocoa
 import ImageIO
-import SwiftSignalKit
+import ImageDecodeXPC
 import TGUIKit
-private let extensionImageCache = Atomic<[String: CGImage]>(value: [:])
-
-private let redColors: (UInt32, UInt32) = (0xf0625d, 0xde524e)
-private let greenColors: (UInt32, UInt32) = (0x72ce76, 0x54b658)
-private let blueColors: (UInt32, UInt32) = (0x60b0e8, 0x4597d1)
-private let yellowColors: (UInt32, UInt32) = (0xf5c565, 0xe5a64e)
-
-private let extensionColorsMap: [String: (UInt32, UInt32)] = [
-    "ppt": redColors,
-    "pptx": redColors,
-    "pdf": redColors,
-    "key": redColors,
-    
-    "xls": greenColors,
-    "xlsx": greenColors,
-    "csv": greenColors,
-    
-    "zip": yellowColors,
-    "rar": yellowColors,
-    "gzip": yellowColors,
-    "ai": yellowColors
-]
-
-public func generateExtensionImage(colors: (UInt32, UInt32), ext:String) -> CGImage? {
-    return generateImage(CGSize(width: 42.0, height: 42.0), contextGenerator: { size, context in
-        context.clear(CGRect(origin: CGPoint(), size: size))
-        
-        context.round(CGRect(origin: CGPoint(), size: size), flags: [.left, .bottom, .right])
-        
-        context.translateBy(x: size.width / 2.0, y: size.height / 2.0)
-        context.scaleBy(x: 1.0, y: -1.0)
-        context.translateBy(x: -size.width / 2.0 + 1.0, y: -size.height / 2.0 + 1.0)
-        
-        let radius: CGFloat = .cornerRadius
-        let cornerSize: CGFloat = 10.0
-        
-        context.setFillColor(NSColor(rgb: colors.0).cgColor)
-        context.beginPath()
-        context.move(to: CGPoint(x: 0.0, y: radius))
-        if !radius.isZero {
-            context.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: radius, y: 0.0), radius: radius)
-        }
-        context.addLine(to: CGPoint(x: size.width - cornerSize, y: 0.0))
-        context.addLine(to: CGPoint(x: size.width - cornerSize + cornerSize / 4.0, y: cornerSize - cornerSize / 4.0))
-        context.addLine(to: CGPoint(x: size.width, y: cornerSize))
-        context.addLine(to: CGPoint(x: size.width, y: size.height - radius))
-        if !radius.isZero {
-            context.addArc(tangent1End: CGPoint(x: size.width, y: size.height), tangent2End: CGPoint(x: size.width - radius, y: size.height), radius: radius)
-        }
-        context.addLine(to: CGPoint(x: radius, y: size.height))
-        
-        if !radius.isZero {
-            context.addArc(tangent1End: CGPoint(x: 0.0, y: size.height), tangent2End: CGPoint(x: 0.0, y: size.height - 5), radius: 5)
-        }
-        context.closePath()
-        context.fillPath()
-        
-        context.setFillColor(NSColor(rgb: colors.1).cgColor)
-        context.beginPath()
-        context.move(to: CGPoint(x: size.width - cornerSize, y: 0.0))
-        context.addLine(to: CGPoint(x: size.width, y: cornerSize))
-        context.addLine(to: CGPoint(x: size.width - cornerSize + radius, y: cornerSize))
-        
-        if !radius.isZero {
-            context.addArc(tangent1End: CGPoint(x: size.width - cornerSize, y: cornerSize), tangent2End: CGPoint(x: size.width - cornerSize, y: cornerSize - radius), radius: radius)
-        }
-        
-        context.closePath()
-        context.fillPath()
-
-        
-        
-        let layout = TextViewLayout(.initialize(string: ext, color: .white, font: .medium(.short)), maximumNumberOfLines: 1, truncationType: .middle)
-        layout.measure(width: size.width - 4)
-        if !layout.lines.isEmpty {
-            let line = layout.lines[0]
-            context.textMatrix = CGAffineTransform(scaleX: 1.0, y: -1.0)
-            context.textPosition = NSMakePoint(floorToScreenPixels(System.backingScale, (size.width - line.frame.width)/2.0) - 1, floorToScreenPixels(System.backingScale, (size.height )/2.0) + 4)
-            
-            CTLineDraw(line.line, context)
-        } 
-    })
-}
-
-
-public func generateMediaEmptyLinkThumb(color: NSColor, textColor: NSColor, host:String) -> CGImage? {
-    return generateImage(CGSize(width: 40, height: 40), contextGenerator: { size, context in
-        context.clear(CGRect(origin: CGPoint(), size: size))
-        let host = host.isEmpty ? "L" : host
-        context.round(size, .cornerRadius)
-        context.setFillColor(color.cgColor)
-        context.fill(CGRect(origin: CGPoint(), size: size))
-        if !host.isEmpty {
-            let layout = TextViewLayout(.initialize(string: host, color: textColor, font: .bold(.huge)), maximumNumberOfLines: 1, truncationType: .middle)
-            layout.measure(width: size.width - 4)
-            let line = layout.lines[0]
-            
-            context.textMatrix = CGAffineTransform(scaleX: 1.0, y: 1.0)
-            context.textPosition = NSMakePoint(floorToScreenPixels(System.backingScale, (size.width - line.frame.width)/2.0) , floorToScreenPixels(System.backingScale, (size.height - line.frame.width)/2.0))
-            CTLineDraw(line.line, context)
-        }
-    })
-}
-
-
-public func extensionImage(fileExtension: String) -> CGImage? {
-    let colors: (UInt32, UInt32)
-    if let extensionColors = extensionColorsMap[fileExtension] {
-        colors = extensionColors
-    } else {
-        colors = blueColors
-    }
-    
-    if let cachedImage = (extensionImageCache.with { dict in
-        return dict[fileExtension]
-    }) {
-        return cachedImage
-    } else if let image = generateExtensionImage(colors: colors, ext: fileExtension) {
-        let _ = extensionImageCache.modify { dict in
-            var dict = dict
-            dict[fileExtension] = image
-            return dict
-        }
-        return image
-    } else {
-        return nil
-    }
-}
 
 public func capIcon(for text:NSAttributedString, size:NSSize = NSMakeSize(50, 50), cornerRadius:CGFloat = 4, background:NSColor = .border) -> CGImage? {
     return generateImage(size, contextGenerator: { (size, ctx) in
@@ -209,10 +81,10 @@ private func senderOptionsHeaderImageSize(_ url: URL) -> NSSize? {
     guard !url.lastPathComponent.contains("@"), senderOptionsHeaderImageExtensions.contains(url.pathExtension.lowercased()) else {
         return nil
     }
-    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) == 1, let type = CGImageSourceGetType(source) as String?, ["public.jpeg", "public.heic", "public.heif", "public.png"].contains(type) else {
+    guard let source = remoteImageSourceCreateWithURL(url as CFURL, nil), remoteImageSourceGetCount(source) == 1, let type = remoteImageSourceGetType(source) as String?, ["public.jpeg", "public.heic", "public.heif", "public.png"].contains(type) else {
         return nil
     }
-    guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue, let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, width > 0, height > 0 else {
+    guard let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue, let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, width > 0, height > 0 else {
         return nil
     }
     let dpiWidth = (properties[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue
@@ -233,7 +105,7 @@ public func takeSenderOptions(for urls:[URL]) -> [PreviewOptions] {
         let mime = MIMEType(url.path)
         
         if mime.hasPrefix("image") {
-            if let size = senderOptionsHeaderImageSize(url) ?? NSImage(contentsOf: url)?.size {
+            if let size = senderOptionsHeaderImageSize(url) ?? NSImage(isolatedContentsOf: url)?.size {
                 if size.width / 10 > size.height || size.height < 40 {
                     continue
                 } else if size.height / 10 > size.width || size.width < 40 {

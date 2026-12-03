@@ -1,0 +1,34 @@
+title "Chat.VoiceChat.JoinLink.Title"
+meta presentation = "modal"
+meta button = "Chat.VoiceChat.JoinLink.OK"
+meta closeButton = true
+meta headerContentInset = 56
+meta returnKey = "primary"
+meta width = 250
+meta height = 250
+meta analytics = "group_call.invitation"
+
+import ui
+
+state title = ""
+state participants = 0
+state submitted = false
+
+on primary() {
+    if !submitted {
+        submitted = true
+        ui.done(true)
+    }
+}
+
+Screen {
+    let count = l10n("Chat.VoiceChat.JoinLink.Participants_other", participants)
+    SectionGap()
+    VStack(spacing: 0) {
+        Image("joinVoiceChat:avatar").frame(width: 70, height: 70).accessibility(role: "none").id("avatar")
+        VStack(spacing: 0) {
+            Text(title).font(size: 14, weight: .medium).color(.text).textAlign(.center)
+            Text(count).font(size: 13).color(.secondary).textAlign(.center).padding(top: 1)
+        }.pixelCenter().padding(top: 10).id("title")
+    }.pixelCenter("round").padding(h: 30).fillWidth().accessibility(title + "\n" + count, role: "staticText")
+}

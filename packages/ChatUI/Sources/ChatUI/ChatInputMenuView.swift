@@ -1,99 +1,36 @@
-import Foundation
+import Cocoa
+import LoomCore
+import LoomUI
 import TGUIKit
 import SwiftSignalKit
 import TelegramMedia
-import Cocoa
 import Postbox
 import TelegramCore
-import TelegramContext
 import TelegramTheme
-import TelegramUtils
-import TelegramMediaUtils
-import TelegramMediaResources
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
-import ChatHistoryModel
 import LocalAnimations
 
-public final class ChatInputMenuView : View {
-    private let button = Control()
-    private let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 999, hasShadow: false, hasBorder: false)
-    private let accentFill = View(frame: NSZeroRect)
-    private let animationView: LottiePlayerView = LottiePlayerView(frame: NSMakeRect(0, 0, 30, 30))
-    public weak var chatInteraction: ChatInteraction?
-    private var botMenu: ChatPresentationInterfaceState.BotMenu?
-    private var text: TextView?
-    private var compact: Bool = false
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+enum ChatInputBotMenuShared {
+    static let height: CGFloat = 40
+    static let lottieSize = NSMakeSize(30, 30)
 
-        addSubview(button)
-        button.layer?.masksToBounds = false
-
-        button.addSubview(glass)
-        accentFill.layer?.cornerRadius = 17
-        accentFill.layer?.masksToBounds = true
-        button.addSubview(accentFill)
-        button.addSubview(animationView)
-        button.scaleOnClick = true
-        button.setAccessibilityLabel(strings().voiceOverCommonBotMenu)
-        button.layer?.cornerRadius = 20
-        button.stretchReferenceView = glass
-
-        self.layer?.masksToBounds = false
-
-
-        updateLocalizationAndTheme(theme: theme)
-        
-        button.set(handler: { [weak self] _ in
-            if let botMenu = self?.botMenu {
-                switch botMenu.menuButton {
-                case .commands:
-                    self?.chatInteraction?.update {
-                        $0.updateBotMenu { current in
-                            var current = current
-                            if let value = current {
-                                current?.revealed = !value.revealed
-                            }
-                            return current
-                        }
+    static func perform(_ botMenu: ChatPresentationInterfaceState.BotMenu, chatInteraction: ChatInteraction) {
+        switch botMenu.menuButton {
+        case .commands:
+            chatInteraction.update {
+                $0.updateBotMenu { current in
+                    var current = current
+                    if let value = current {
+                        current?.revealed = !value.revealed
                     }
-                case let .webView(text, url):
-                    self?.chatInteraction?.openWebviewFromMenu(buttonText: text, url: url)
+                    return current
                 }
             }
-            
-        }, for: .Click)
-
-    }
-
-    public func setInnerGlassHidden(_ hidden: Bool) {
-        glass.isHidden = hidden
-    }
-
-    public func setSharedGlassGhost(_ ghost: NSView?) {
-        button.additionalGlassEffectView = ghost
-    }
-
-    public var glassFrame: NSRect {
-        return button.frame
-    }
-
-
-    public func update(_ botMenu: ChatPresentationInterfaceState.BotMenu, compact: Bool = false, animated: Bool) {
-
-        let previous = self.botMenu
-        self.botMenu = botMenu
-        if case let .webView(text, _) = botMenu.menuButton, !text.isEmpty {
-            button.setAccessibilityLabel(text)
-        } else {
-            button.setAccessibilityLabel(strings().voiceOverCommonBotMenu)
+        case let .webView(text, url):
+            chatInteraction.openWebviewFromMenu(buttonText: text, url: url)
         }
-        self.compact = compact
+    }
 
+    static func updateAnimation(_ animationView: LottiePlayerView, botMenu: ChatPresentationInterfaceState.BotMenu, previous: ChatPresentationInterfaceState.BotMenu?, animated: Bool, theme: TelegramPresentationTheme) {
         let sticker: LocalAnimatedSticker
         let playPolicy: LottiePlayPolicy
 
@@ -115,122 +52,183 @@ public final class ChatInputMenuView : View {
         }
 
         if let data = sticker.data {
-            animationView.set(.init(compressed: data, key: .init(key: .bundle(sticker.rawValue + theme.colors.name), size: NSMakeSize(30, 30)), cachePurpose: .none, playPolicy: playPolicy, colors: [.init(keyPath: "", color: theme.colors.underSelectedColor)], runOnQueue: .mainQueue()))
+            animationView.set(.init(compressed: data, key: .init(key: .bundle(sticker.rawValue + theme.colors.name), size: lottieSize), cachePurpose: .none, playPolicy: playPolicy, colors: [.init(keyPath: "", color: theme.colors.underSelectedColor)], runOnQueue: .mainQueue()))
         }
+    }
 
+    static func label(_ botMenu: ChatPresentationInterfaceState.BotMenu?) -> String {
+        if let botMenu, case let .webView(text, _) = botMenu.menuButton, !text.isEmpty {
+            return text
+        }
+        return L.voiceOver.commonBotMenu
+    }
+
+    static func desiredWidth(compact: Bool, title: CGFloat?) -> CGFloat {
         if compact {
-            if let view = self.text {
-                performSubviewRemoval(view, animated: animated)
-                self.text = nil
-            }
+            return 40
+        }
+        if let title {
+            return title + 67
+        }
+        return 60
+    }
+
+    static func pill(size: NSSize, compact: Bool, title: CGFloat?) -> NSRect {
+        let width: CGFloat
+        if let title, !compact {
+            width = 50 + title
         } else {
-            switch botMenu.menuButton {
-            case let .webView(text, _):
-                let current: TextView
-                var isNew: Bool = false
-                if let view = self.text {
-                    current = view
-                } else {
-                    current = TextView()
-                    current.isSelectable = false
-                    current.userInteractionEnabled = false
-                    self.text = current
-                    isNew = true
-                    button.addSubview(current)
-                    if animated {
-                        current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                    }
-                }
-                let layout = TextViewLayout(.initialize(string: text, color: theme.colors.underSelectedColor, font: .medium(.text)))
-                layout.measure(width: .greatestFiniteMagnitude)
-                current.update(layout)
-                if isNew {
-                    current.centerY()
-                }
-            default:
-                if let view = self.text {
-                    performSubviewRemoval(view, animated: animated)
-                    self.text = nil
-                }
+            width = 40
+        }
+        return NSMakeRect(size.width - width, floor((size.height - height) / 2), width, height)
+    }
+
+    static func content(pill: NSSize, title: NSSize?) -> (fill: NSRect, lottie: NSRect, title: NSPoint) {
+        let bounds = NSRect(origin: .zero, size: pill)
+        let animY = floor((pill.height - lottieSize.height) / 2)
+        let lottie: NSRect
+        if title != nil {
+            lottie = NSMakeRect(5, animY, lottieSize.width, lottieSize.height)
+        } else {
+            lottie = NSMakeRect(floor((pill.width - lottieSize.width) / 2), animY, lottieSize.width, lottieSize.height)
+        }
+        let titleOrigin = NSMakePoint(lottie.maxX + 3, floor((pill.height - (title?.height ?? 0)) / 2))
+        return (bounds.insetBy(dx: 3, dy: 3), lottie, titleOrigin)
+    }
+}
+
+final class ChatInputBotMenuLottieControl: LoomNativeControl {
+    let view: NSView
+
+    init(_ view: NSView) {
+        self.view = view
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+}
+
+final class ChatInputBotMenuModel {
+    let host: ChatInputBotMenuLoomHost
+    let chatInteraction: ChatInteraction
+    private let animationView: LottiePlayerView
+    private let glassDrag = ChatInputGlassDrag()
+    private var botMenu: ChatPresentationInterfaceState.BotMenu?
+    private var compact = false
+    private var title: TextViewLayout?
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
+    private(set) var isVisible = false
+    private(set) var glassFrame: NSRect = .zero
+    private var size: NSSize = .zero
+    private var laidOut = false
+    private var lastDocumentFrame: NSRect?
+
+    var screen: ChatInputPartScreen {
+        host.screen
+    }
+
+    init?(chatInteraction: ChatInteraction) {
+        let animationView = LottiePlayerView(frame: NSRect(origin: .zero, size: ChatInputBotMenuShared.lottieSize))
+        let media: LoomNativeControlFactory = { [weak animationView] element, _ in
+            guard element.style.image == "botmenu:lottie", let animationView else { return nil }
+            return ChatInputBotMenuLottieControl(animationView)
+        }
+        guard let host = ChatInputBotMenuLoomHost(context: chatInteraction.context, size: NSMakeSize(40, ChatInputBotMenuShared.height), media: media) else { return nil }
+        self.host = host
+        self.chatInteraction = chatInteraction
+        self.animationView = animationView
+        host.screen.role = "botmenu"
+        host.set(visible: false, animated: false)
+        host.onTap = { [weak self] in
+            self?.performMenuAction()
+        }
+        host.onDrag = { [weak self] dx, dy, ended in
+            self?.glassDrag.drag(dx, dy, ended)
+        }
+    }
+
+    func performMenuAction() {
+        guard let botMenu else { return }
+        ChatInputBotMenuShared.perform(botMenu, chatInteraction: chatInteraction)
+    }
+
+    func setVisible(_ visible: Bool, animated: Bool) {
+        guard visible != isVisible else { return }
+        isVisible = visible
+        if visible {
+            laidOut = false
+        }
+        host.set(visible: visible, animated: animated && host.screen.hostWindow != nil)
+    }
+
+    func attach(to document: ChatInputDocumentHost) {
+        host.screen.attach(to: document, role: "botmenu")
+    }
+
+    func setGlassPress(_ press: @escaping (CATransform3D?, LoomGlassPressMotion) -> Void) {
+        glassDrag.press = press
+        glassDrag.size = { [weak self] in
+            self?.glassFrame.size ?? NSMakeSize(40, 40)
+        }
+    }
+
+    func update(_ botMenu: ChatPresentationInterfaceState.BotMenu, compact: Bool = false, animated: Bool) {
+        let previous = self.botMenu
+        self.botMenu = botMenu
+        self.compact = compact
+        ChatInputBotMenuShared.updateAnimation(animationView, botMenu: botMenu, previous: previous, animated: animated, theme: theme)
+        if !compact, case let .webView(text, _) = botMenu.menuButton {
+            let layout = TextViewLayout(.initialize(string: text, color: theme.colors.underSelectedColor, font: .medium(.text)))
+            layout.measure(width: .greatestFiniteMagnitude)
+            title = layout
+        } else {
+            title = nil
+        }
+    }
+
+    var desiredSize: NSSize {
+        NSMakeSize(ChatInputBotMenuShared.desiredWidth(compact: compact, title: title?.layoutSize.width), ChatInputBotMenuShared.height)
+    }
+
+    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        self.size = size
+        let titleWidth = title?.layoutSize.width
+        if !laidOut, transition.isAnimated, titleWidth != nil, !compact {
+            let start = ChatInputBotMenuShared.pill(size: size, compact: true, title: nil)
+            push(pill: start.size, title: nil, transition: .immediate)
+        }
+        laidOut = true
+        let pill = ChatInputBotMenuShared.pill(size: size, compact: compact, title: titleWidth)
+        glassFrame = pill
+        push(pill: pill.size, title: compact ? nil : title, transition: transition)
+    }
+
+    private func push(pill: NSSize, title: TextViewLayout?, transition: ContainedViewLayoutTransition) {
+        let content = ChatInputBotMenuShared.content(pill: pill, title: title?.layoutSize)
+        let layout = ChatInputBotMenuLoomLayout(size: pill, fill: content.fill, title: title?.attributedString.string, titleOrigin: content.title, lottie: content.lottie)
+        host.update(layout, fillColor: theme.colors.accent, titleColor: theme.colors.underSelectedColor, label: ChatInputBotMenuShared.label(botMenu), transition: transition)
+    }
+
+    func documentFrame(edge: CGFloat, contentY: CGFloat, height: CGFloat) -> NSRect {
+        if isVisible || lastDocumentFrame == nil {
+            let pill = isVisible && glassFrame.width > 0 ? glassFrame : NSMakeRect(0, 0, 40, ChatInputBotMenuShared.height)
+            let rect = NSRect(x: edge, y: contentY + pill.minY, width: pill.width, height: pill.height)
+            let frame = ChatInputDocumentLayout.container(rect, height: height)
+            if isVisible {
+                lastDocumentFrame = frame
             }
+            return frame
         }
-        button.set(background: .clear, for: .Normal)
-        button.set(background: .clear, for: .Hover)
-        button.set(background: .clear, for: .Highlight)
-        glass.customTint = nil
-        accentFill.backgroundColor = theme.colors.accent
+        return lastDocumentFrame ?? .zero
     }
 
-    /// Natural size for the current state. The parent (ChatInputView) drives
-    /// resizing by reading this and applying it via `transition.updateFrame`.
-    public var desiredSize: NSSize {
-        if compact {
-            return NSMakeSize(40, frame.height > 0 ? frame.height : 40)
-        }
-        let height: CGFloat = frame.height > 0 ? frame.height : 40
-        if let botMenu = botMenu, case .webView = botMenu.menuButton, let text = self.text {
-            return NSMakeSize(text.frame.width + 67, height)
-        }
-        return NSMakeSize(60, height)
-    }
-
-    deinit {
-    }
-
-    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        button.set(background: .clear, for: .Normal)
-        button.set(background: .clear, for: .Hover)
-        button.set(background: .clear, for: .Highlight)
-        glass.customTint = nil
-        accentFill.backgroundColor = (theme as! TelegramPresentationTheme).colors.accent
-    }
-
-    public override func layout() {
-        super.layout()
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-
-    public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        if button.frame == .zero && transition.isAnimated {
-            let compact = self.compact
-            self.compact = true
+    func updateLocalizationAndTheme(theme: PresentationTheme) {
+        chatTheme = theme as? TelegramPresentationTheme
+        if let botMenu {
+            update(botMenu, compact: compact, animated: false)
             updateLayout(size: size, transition: .immediate)
-            self.compact = compact
-            button.frame.origin.x -= text.map { $0.frame.width + 10 } ?? 0
-            text?.centerY(button, x: 38)
         }
-        let buttonSize: NSSize
-        if let textView = self.text, !compact {
-            buttonSize = NSMakeSize(50 + textView.frame.width, 40)
-        } else {
-            buttonSize = NSMakeSize(40, 40)
-        }
-        let buttonOriginY = floor((size.height - buttonSize.height) / 2)
-        let buttonFrame = NSMakeRect(size.width - buttonSize.width, buttonOriginY, buttonSize.width, buttonSize.height)
-        transition.updateFrame(view: button, frame: buttonFrame)
-
-        let buttonBounds = NSRect(origin: .zero, size: buttonSize)
-        transition.updateFrame(view: glass, frame: buttonBounds)
-        glass.updateLayout(size: buttonSize, transition: transition)
-        transition.updateFrame(view: accentFill, frame: buttonBounds.insetBy(dx: 3, dy: 3))
-
-        let animSize = animationView.frame.size
-        let animY = floor((buttonSize.height - animSize.height) / 2)
-        if let textView = self.text, !compact {
-            let animFrame = NSMakeRect(5, animY, animSize.width, animSize.height)
-            transition.updateFrame(view: animationView, frame: animFrame)
-            let textY = floor((buttonSize.height - textView.frame.height) / 2)
-            let textFrame = NSMakeRect(animFrame.maxX + 3, textY, textView.frame.width, textView.frame.height)
-            transition.updateFrame(view: textView, frame: textFrame)
-        } else {
-            let animX = floor((buttonSize.width - animSize.width) / 2)
-            let animFrame = NSMakeRect(animX, animY, animSize.width, animSize.height)
-            transition.updateFrame(view: animationView, frame: animFrame)
-        }
-    }
-    
-    public required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 }

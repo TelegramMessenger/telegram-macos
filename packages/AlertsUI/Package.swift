@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -9,38 +9,37 @@ let package = Package(
         .library(name: "AlertsUI", targets: ["AlertsUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "Localization", path: "../Localization"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "PremiumStatusUI", path: "../PremiumStatusUI"),
-        .package(name: "AvatarUI", path: "../AvatarUI"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
     ],
     targets: [
         .target(
             name: "AlertsUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                .product(name: "Localization", package: "Localization", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
-                .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
-                .product(name: "PremiumStatusUI", package: "PremiumStatusUI", condition: nil),
-                .product(name: "AvatarUI", package: "AvatarUI", condition: nil),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom")
             ],
-            path: "Sources/AlertsUI"),
+            path: "Sources/AlertsUI",
+            exclude: ["Loom"], resources: [.copy("Resources/LockdownWarning.tgs")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "AlertsUITests",
+            dependencies: [
+                "AlertsUI",
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+            ]),
     ]
 )

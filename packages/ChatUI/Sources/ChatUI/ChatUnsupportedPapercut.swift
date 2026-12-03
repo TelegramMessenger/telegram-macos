@@ -556,8 +556,8 @@ extension ChatUnsupportedPapercutLayout {
     /// silhouette with the plane drawn over it, and the lighter pill under the action label — in the
     /// coordinates `ChatRowView.applyCutBands` wants, i.e. bubble-local. Shared by the whole-message
     /// card and the band inside a rich message, which differ only in that offset.
-    public func frostedPanels(in rect: CGRect, offsetBy offset: CGPoint) -> [ChatRowView.FrostedPanel] {
-        var result: [ChatRowView.FrostedPanel] = []
+    public func frostedPanels(in rect: CGRect, offsetBy offset: CGPoint) -> [ChatFrostedPanel] {
+        var result: [ChatFrostedPanel] = []
         result.append(.init(
             rect: self.panelRect(in: rect).offsetBy(dx: offset.x, dy: offset.y),
             cornerRadius: self.panelCornerRadius,
@@ -594,7 +594,7 @@ public final class ChatUnsupportedPapercutView: Control {
         self.layer?.masksToBounds = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

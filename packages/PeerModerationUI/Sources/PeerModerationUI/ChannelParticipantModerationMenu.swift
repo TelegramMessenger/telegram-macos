@@ -6,6 +6,10 @@ import SwiftSignalKit
 import Localization
 import LocalAnimations
 import TelegramTheme
+import TelegramContext
+import TelegramUtils
+import AlertsUI
+import InputDataUI
 
 private func canModerateChannelParticipant(channel: TelegramChannel, accountPeerId: PeerId, member: Peer, participant: ChannelParticipant?) -> Bool {
     guard !channel.isChannel, channel.hasPermission(.banMembers), member.id != accountPeerId, member.isUser || member.isBot,
@@ -53,8 +57,8 @@ final class ChannelParticipantModerationMenu {
         if let participant, !canModerateChannelParticipant(channel: channel, accountPeerId: accountPeerId, member: member, participant: participant) {
             return []
         }
-        let restrict = ChannelParticipantModerationMenuItem(strings().chatContextRestrict, authorization: self, handler: restrict, itemImage: MenuAnimation.menu_restrict.value)
-        let ban = ChannelParticipantModerationMenuItem(strings().chatContextBan, authorization: self, handler: ban, itemMode: .destruct, itemImage: MenuAnimation.menu_ban.value)
+        let restrict = ChannelParticipantModerationMenuItem(L.chat.contextRestrict, authorization: self, handler: restrict, itemImage: MenuAnimation.menu_restrict.value)
+        let ban = ChannelParticipantModerationMenuItem(L.chat.contextBan, authorization: self, handler: ban, itemMode: .destruct, itemImage: MenuAnimation.menu_ban.value)
         disposable.set(authorizedParticipant.start(next: { [weak self, weak restrict, weak ban] participant in
             let isAuthorized = participant != nil
             self?.isAuthorized = isAuthorized
@@ -82,7 +86,7 @@ private final class ChannelParticipantModerationMenuItem: ContextMenuItem, NSMen
         self.isEnabled = false
     }
 
-    required init(coder decoder: NSCoder) {
+    required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -128,4 +132,99 @@ private final class ChannelParticipantModerationMenuItem: ContextMenuItem, NSMen
             removeFromMenu(parent)
         }
     }
+}
+
+private func channelParticipantHasBannedRights(_ participant: ChannelParticipant?, rights: TelegramChatBannedRights) -> Bool {
+    guard case let .member(_, _, _, banInfo, _, _)? = participant else {
+        return false
+    }
+    var expectedFlags = rights.flags
+    expectedFlags.remove(.banSendMedia)
+    expectedFlags.remove(TelegramChatBannedRightsFlags(rawValue: 1 << 1))
+    guard let banInfo = banInfo else {
+        return expectedFlags.isEmpty
+    }
+    let expectedUntilDate = rights.untilDate == 0 ? Int32.max : rights.untilDate
+    let actualUntilDate = banInfo.rights.untilDate == 0 ? Int32.max : banInfo.rights.untilDate
+    if rights.flags.contains(.banReadMessages) {
+        return banInfo.rights.flags.contains(.banReadMessages) && actualUntilDate == expectedUntilDate
+    }
+    return banInfo.rights.flags == expectedFlags && (expectedFlags.isEmpty || actualUntilDate == expectedUntilDate)
+}
+
+private enum ChannelParticipantModerationResult {
+    case unauthorized
+    case verified
+    case unverified
+}
+
+public func channelParticipantModerationMenuItems(context: any AccountContextProtocol, channel: TelegramChannel, member: Peer, participant: ChannelParticipant? = nil) -> [ContextMenuItem] {
+    let peerId = channel.id
+    let currentParticipant = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+    |> mapToSignal { peer -> Signal<(TelegramChannel?, ChannelParticipant?), NoError> in
+        guard let channel = peer?._asPeer() as? TelegramChannel, !channel.isChannel, channel.hasPermission(.banMembers) else {
+            return .single((nil, nil))
+        }
+        return context.engine.peers.fetchChannelParticipant(peerId: peerId, participantId: member.id)
+        |> map { (channel, $0) }
+    }
+    let moderationMenu = ChannelParticipantModerationMenu(accountPeerId: context.peerId, member: member, participant: currentParticipant)
+    let authorizedParticipant = moderationMenu.authorizedParticipant
+
+    let updateRights: (TelegramChatBannedRights) -> Void = { rights in
+        let update = authorizedParticipant |> mapToSignal { participant -> Signal<ChannelParticipantModerationResult, NoError> in
+            guard participant != nil else {
+                return .single(.unauthorized)
+            }
+            return Signal { subscriber in
+                let update = context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: member.id, bannedRights: rights)
+                |> then(.single(()))
+                |> mapToSignal { _ in
+                    return context.engine.peers.fetchChannelParticipant(peerId: peerId, participantId: member.id)
+                    |> take(1)
+                    |> timeout(10.0, queue: .mainQueue(), alternate: .single(nil))
+                    |> map { participant -> ChannelParticipantModerationResult in
+                        return channelParticipantHasBannedRights(participant, rights: rights) ? .verified : .unverified
+                    }
+                }
+                _ = update.startStandalone(next: { success in
+                    subscriber.putNext(success)
+                }, completed: {
+                    subscriber.putCompletion()
+                })
+                return EmptyDisposable
+            }
+        }
+        |> deliverOnMainQueue
+
+        _ = showModalProgress(signal: update, for: context.window).startStandalone(next: { result in
+            switch result {
+            case .verified:
+                _ = showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 3.0).startStandalone()
+            case .unauthorized:
+                alert(for: context.window, info: L.unscoped.unknownError)
+            case .unverified:
+                alert(for: context.window, info: L.channelParticipant.controllerPermissionsUnverified)
+            }
+        })
+    }
+
+    return moderationMenu.items(channel: channel, participant: participant, restrict: {
+        _ = showModalProgress(signal: authorizedParticipant, for: context.window).startStandalone(next: { participant in
+            guard let participant = participant else {
+                alert(for: context.window, info: L.unscoped.unknownError)
+                return
+            }
+            if let controller = LoomScreens.modal("peer.restricted", context: context, native: [
+                "peerId": peerId,
+                "memberId": member.id,
+                "initialParticipant": participant,
+                "updated": updateRights,
+            ]) {
+                showModal(with: controller, for: context.window)
+            }
+        })
+    }, ban: {
+        updateRights(TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max))
+    })
 }

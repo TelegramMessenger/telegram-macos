@@ -6,6 +6,8 @@ import Postbox
 import TGUIKit
 import ApiCredentials
 import AppKit
+import AIAssistantUI
+import ChatUI
 
 
 
@@ -70,6 +72,16 @@ class UNUserNotifications : NSObject {
     }
     
     fileprivate func activateNotification(userInfo:[AnyHashable : Any], replyText: String? = nil) {
+        if manager.deferUntilPasscodeUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo) }) {
+            manager.find(nil)?.window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        if let conversation = userInfo["ai.conversation"] as? Int, let accountId = userInfo["accountId"] as? Int64 {
+            NSApp.activate(ignoringOtherApps: true)
+            _ = AIAssistantChats.activateNotification(account: accountId, conversation: Int32(conversation))
+            return
+        }
         if let id = userInfo["story.peer.id"] as? Int64, let namespace = userInfo["story.peer.namespace"] as? Int32, let accountId = userInfo["accountId"] as? Int64 {
             guard let account = manager.activeAccounts.accounts.first(where: { $0.0 == AccountRecordId(rawValue: accountId) })?.1 else {
                 return
@@ -89,19 +101,29 @@ class UNUserNotifications : NSObject {
             closeAllModals()
             
             if let text = replyText {
+                let reply: (PeerId, MessageId?) -> Void = { peerId, replyToMessageId in
+                    let enqueue: (String) -> Void = { text in
+                        _ = enqueueMessages(account: account, peerId: peerId, messages: [EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: Int64(messageId.id), replyToMessageId: replyToMessageId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]).start()
+                        ChatAgentHooks.shared.observe?(peerId, "", .messageSent(text: text))
+                    }
+                    if let rewrite = ChatAgentHooks.shared.transform?(peerId, .send, text) {
+                        _ = (rewrite |> take(1) |> deliverOnMainQueue).start(next: { enqueue($0) })
+                    } else {
+                        enqueue(text)
+                    }
+                }
                 if let sourceMessageId = getNotificationMessageId(userInfo: userInfo, for: "source") {
                     var replyToMessageId:MessageId?
                     if sourceMessageId.peerId.namespace != Namespaces.Peer.CloudUser {
                         replyToMessageId = sourceMessageId
                     }
-                    _ = enqueueMessages(account: account, peerId: sourceMessageId.peerId, messages: [EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: Int64(messageId.id), replyToMessageId: replyToMessageId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]).start()
-
+                    reply(sourceMessageId.peerId, replyToMessageId)
                 } else {
                     var replyToMessageId:MessageId?
                     if messageId.peerId.namespace != Namespaces.Peer.CloudUser {
                         replyToMessageId = messageId
                     }
-                    _ = enqueueMessages(account: account, peerId: messageId.peerId, messages: [EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: Int64(messageId.id), replyToMessageId: replyToMessageId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]).start()
+                    reply(messageId.peerId, replyToMessageId)
                 }
             } else {
                 let fromId = getNotificationMessageId(userInfo: userInfo, for: "source")
@@ -138,6 +160,20 @@ class UNUserNotifications : NSObject {
 
     func clearNotifies(by msgIds: [MessageId]) {
        
+    }
+
+    func clearNotifies(peerIds: Set<PeerId>) {
+
+    }
+
+    static func notificationPeerId(_ userInfo: [AnyHashable: Any]) -> PeerId? {
+        if let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply") {
+            return messageId.peerId
+        }
+        if let id = userInfo["story.peer.id"] as? Int64, let namespace = userInfo["story.peer.namespace"] as? Int32 {
+            return PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id))
+        }
+        return nil
     }
     
     func authorize(completion:@escaping(UNUserNotifications)->Void) {
@@ -179,6 +215,9 @@ final class UNUserNotificationsOld : UNUserNotifications, NSUserNotificationCent
     
 
     @objc func userNotificationCenter(_ center: NSUserNotificationCenter, didDismissAlert notification: NSUserNotification) {
+        guard !manager._lockedValue.passcodeLock else {
+            return
+        }
         if let userInfo = notification.userInfo, let timestamp = userInfo["timestamp"] as? Int32, let _ = userInfo["accountId"] as? Int64, let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply") {
             
             bindings.applyMaxReadIndexInteractively(MessageIndex(id: messageId, timestamp: timestamp))
@@ -212,6 +251,19 @@ final class UNUserNotificationsOld : UNUserNotifications, NSUserNotificationCent
         }
     }
 
+
+    override func clearNotifies(peerIds: Set<PeerId>) {
+        guard !peerIds.isEmpty else {
+            return
+        }
+        queue.async {
+            for notification in NSUserNotificationCenter.default.deliveredNotifications {
+                if let peerId = UNUserNotifications.notificationPeerId(notification.userInfo ?? [:]), peerIds.contains(peerId) {
+                    NSUserNotificationCenter.default.removeDeliveredNotification(notification)
+                }
+            }
+        }
+    }
 
     override func clearNotifies(by msgIds: [MessageId]) {
         queue.async {
@@ -272,7 +324,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
     }
     
     override func registerCategories() {
-        let replyAction = UNTextInputNotificationAction(identifier: "reply", title: strings().notificationReply, options: [], textInputButtonTitle: strings().notificationTitleReply, textInputPlaceholder: strings().notificationInputReply)
+        let replyAction = UNTextInputNotificationAction(identifier: "reply", title: L.notification.reply, options: [], textInputButtonTitle: L.notification.titleReply, textInputPlaceholder: L.notification.inputReply)
         
         
         let replyCategory = UNNotificationCategory(identifier: "reply", actions: [replyAction], intentIdentifiers: [], options: [])
@@ -359,6 +411,31 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
     }
 
 
+    override func clearNotifies(peerIds: Set<PeerId>) {
+        guard !peerIds.isEmpty else {
+            return
+        }
+        queue.async {
+            let manager = UNUserNotificationCenter.current()
+            manager.getDeliveredNotifications(completionHandler: { notifications in
+                let identifiers = notifications.filter { notification in
+                    return UNUserNotifications.notificationPeerId(notification.request.content.userInfo).map { peerIds.contains($0) } ?? false
+                }.map { $0.request.identifier }
+                if !identifiers.isEmpty {
+                    manager.removeDeliveredNotifications(withIdentifiers: identifiers)
+                }
+            })
+            manager.getPendingNotificationRequests(completionHandler: { requests in
+                let identifiers = requests.filter { request in
+                    return UNUserNotifications.notificationPeerId(request.content.userInfo).map { peerIds.contains($0) } ?? false
+                }.map { $0.identifier }
+                if !identifiers.isEmpty {
+                    manager.removePendingNotificationRequests(withIdentifiers: identifiers)
+                }
+            })
+        }
+    }
+
     override func clearNotifies(by msgIds: [MessageId]) {
         queue.async {
              UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
@@ -372,7 +449,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
                         }
                     }
                 }
-                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: Array(remove))
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: Array(remove))
             })
         }
     }

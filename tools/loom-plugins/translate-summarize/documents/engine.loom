@@ -1,0 +1,26 @@
+export enum TargetLang { en, ru, es, de, fr }
+export enum PanelMode { translate, summarize }
+
+let languages = ["en", "ru", "es", "de", "fr"]
+
+func hasEngineTranslation(summary, lang) =
+    summary != nil && summary != "__loading__" && (summary.hasTranslation ?? false) && (summary.translationText ?? "") != "" && (summary.translationToLang ?? "en") == lang
+
+func hasEngineSummary(summary) =
+    summary != nil && summary != "__loading__" && (summary.hasSummary ?? false) && (summary.summaryText ?? "") != ""
+
+func mockTranslate(text, lang) =
+    lang == "ru" ? "[RU mock] " + replace(replace(text, "Shipped", "Выпущено"), "live", "в реальном времени") :
+    lang == "es" ? "[ES mock] " + replace(replace(text, "Shipped", "Publicado"), "live", "en vivo") :
+    lang == "de" ? "[DE mock] " + replace(replace(text, "Shipped", "Veröffentlicht"), "live", "live") :
+    lang == "fr" ? "[FR mock] " + replace(replace(text, "Shipped", "Déployé"), "live", "en direct") :
+    text
+
+func extractiveBullets(messages) = map(
+    slice(filter(messages ?? [], m => trim(m.text ?? "") != ""), 0, 3),
+    m => "• " + (m.author.title ?? "") + ": " + substring(trim(m.text ?? ""), 0, 96)
+)
+
+func capabilityStatus(avail, summary, lang, liveTranslation, liveSummary) =
+    (liveTranslation != "" || liveSummary != "" || hasEngineTranslation(summary, lang) || hasEngineSummary(summary)) ? "engine" :
+    (avail != nil && avail != "__loading__" && ((avail.manualEnabled ?? false) || (avail.summaryEnabled ?? false)) ? "cachedOnly" : "fallback")

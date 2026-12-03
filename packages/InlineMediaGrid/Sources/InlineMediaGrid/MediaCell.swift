@@ -13,7 +13,6 @@ import TelegramTheme
 import TelegramUtils
 import TelegramMediaUtils
 import MessageUtils
-import AvatarUI
 
 private let story_privacy_some_users = TelegramThemeHooks.shared.image(.iconPeerStorySomeUsers).precomposed(.white)
 private let story_privacy_contacts = TelegramThemeHooks.shared.image(.iconPeerStoryContacts).precomposed(.white)
@@ -25,7 +24,6 @@ public protocol MediaCellLayoutable {
     var viewType:MediaCell.Type { get }
     var frame: NSRect { get }
     var corners:ImageCorners { get }
-    var hasImmediateData: Bool { get }
     var isSecret: Bool { get }
     var isSpoiler: Bool { get }
     var isSensitive: Bool { get }
@@ -39,7 +37,6 @@ public protocol MediaCellLayoutable {
     func isEqual(to: MediaCellLayoutable) -> Bool
     
     func makeImageReference(_ image: TelegramMediaImage) -> ImageMediaReference
-    func makeFileReference(_ file: TelegramMediaFile) -> FileMediaReference
 
 }
 
@@ -103,60 +100,6 @@ public struct MediaCellLayoutItem : Equatable, MediaCellLayoutable {
     public func makeImageReference(_ image: TelegramMediaImage) -> ImageMediaReference {
         return .message(message: MessageReference(message), media: image)
     }
-    public func makeFileReference(_ file: TelegramMediaFile) -> FileMediaReference {
-        return .message(message: MessageReference(message), media: file)
-    }
-
-    
-    public var hasImmediateData: Bool {
-        if let image = message.media.first as? TelegramMediaImage {
-            return image.immediateThumbnailData != nil
-        } else if let file = message.media.first as? TelegramMediaFile {
-            return file.immediateThumbnailData != nil
-        }
-        return false
-    }
-}
-
-final class StoryViewsView: ShadowView {
-    private static let icon = TelegramThemeHooks.shared.image(.iconChannelViews).precomposed(.white)
-    
-    let iconLayer = SimpleLayer()
-    private let textView = TextView()
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        iconLayer.masksToBounds = true
-        layer?.addSublayer(iconLayer)
-        addSubview(textView)
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        
-        self.isEventLess = true
-        self.textView.isEventLess = true
-        
-        self.direction = .vertical(true)
-        self.shadowBackground = NSColor.black.withAlphaComponent(0.25)
-    }
-    
-    func update(_ seenCount: Int, animated: Bool) {
-        let layout = TextViewLayout.init(.initialize(string: seenCount.prettyNumber, color: .white, font: .normal(.small)))
-        layout.measure(width: .greatestFiniteMagnitude)
-        self.textView.update(layout)
-        
-        self.iconLayer.contents = StoryViewsView.icon
-        self.iconLayer.frame.size = StoryViewsView.icon.backingSize
-        
-    }
-    
-    override func layout() {
-        super.layout()
-        self.iconLayer.frame.origin = NSMakePoint(10, round((frame.height - iconLayer.frame.height) / 2.0))
-        self.textView.centerY(x: self.iconLayer.frame.maxX + 5)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
 }
 
 final class StoryPrivacyView: ShadowView {
@@ -199,56 +142,23 @@ final class StoryPrivacyView: ShadowView {
         self.iconLayer.frame.origin = NSMakePoint(frame.width - iconLayer.frame.width - 5, round((frame.height - iconLayer.frame.height) / 2.0))
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
-
-private final class StoryHeaderView: View {
-    private let avatar = AvatarControl(font: .avatar(5))
-    private let nameView = TextView()
-    private let shadowView = ShadowView(frame: .zero)
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(shadowView)
-        shadowView.direction = .vertical(false)
-        shadowView.shadowBackground = NSColor.black.withAlphaComponent(0.6)
-        addSubview(self.avatar)
-        addSubview(self.nameView)
-        
-        nameView.userInteractionEnabled = false
-        nameView.isSelectable = false
-        
-        self.avatar.userInteractionEnabled = false
-        
-        self.avatar.setFrameSize(NSMakeSize(15, 15))
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    func set(_ peer: EnginePeer, context: any AccountContextProtocol) {
-        self.avatar.setPeer(account: context.account, peer: peer._asPeer())
-        
-        let layout = TextViewLayout(.initialize(string: peer._asPeer().displayTitle, color: NSColor.white, font: .medium(.small)), maximumNumberOfLines: 1)
-        layout.measure(width: frame.width - (10 + 15 + 5))
-        
-        self.nameView.update(layout)
-    }
-    
-    override func layout() {
-        super.layout()
-        shadowView.frame = bounds
-        self.avatar.centerY(x: 5)
-        self.nameView.centerY(x: avatar.frame.maxX + 5)
-    }
-}
-
 
 open class MediaCell : Control {
     
     private var selectionView:SelectingControl?
+    public var selectedControlImage: CGImage? {
+        didSet {
+            if oldValue !== selectedControlImage, let selectionView {
+                selectionView.update(unselectedImage: theme.icons.chatGroupToggleUnselected,
+                                     selectedImage: selectedControlImage ?? theme.icons.chatGroupToggleSelected,
+                                     selected: selectionView.isSelected, animated: false)
+            }
+        }
+    }
     
     public var selecting: Bool? {
         return selectionView?.isSelected
@@ -258,9 +168,10 @@ open class MediaCell : Control {
     public private(set) var layoutItem: MediaCellLayoutable?
     fileprivate var context: (any AccountContextProtocol)?
     
-    private var unsupported: TextView?
+    private var unsupported: MediaGridSensitiveCaption?
     
     private var inkView: MediaInkView?
+    public var makeSensitiveCaption: ((NSAttributedString) -> NSView?)?
     
 
     public required init(frame frameRect: NSRect) {
@@ -269,11 +180,62 @@ open class MediaCell : Control {
         addSubview(imageView)
         userInteractionEnabled = false
     }
-    private var storyViews: StoryViewsView?
     private var storyPrivacy: StoryPrivacyView?
-    
-    
-    private var storyHeaderView: StoryHeaderView?
+
+    public var accessibilityOpen: (() -> Void)?
+
+    open override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && layoutItem != nil && accessibilityOpen != nil && !TGUIKitAccessibility.isVisuallyHidden(self)
+    }
+
+    open override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .button : super.accessibilityRole()
+    }
+
+    open override var accessibilityDefaultLabel: String? {
+        guard let layoutItem else {
+            return nil
+        }
+        if let file = layoutItem.fileMedia?.media {
+            if file.isAnimated {
+                return L.chat.listGIF
+            }
+            if file.isVideo {
+                return L.voiceOver.commonVideo
+            }
+        }
+        return L.voiceOver.commonPhoto
+    }
+
+    private static let accessibilityDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
+    open override func accessibilityValue() -> Any? {
+        guard isAccessibilityElement(), let message = (layoutItem as? MediaCellLayoutItem)?.message else {
+            return super.accessibilityValue()
+        }
+        return MediaCell.accessibilityDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
+    }
+
+    open override func isAccessibilitySelected() -> Bool {
+        return selecting ?? false
+    }
+
+    open override func accessibilityChildren() -> [Any]? {
+        return isAccessibilityElement() ? [] : super.accessibilityChildren()
+    }
+
+    open override func accessibilityPerformPress() -> Bool {
+        guard let accessibilityOpen else {
+            return false
+        }
+        accessibilityOpen()
+        return true
+    }
 
     open override func mouseMoved(with event: NSEvent) {
         superview?.superview?.mouseMoved(with: event)
@@ -284,12 +246,13 @@ open class MediaCell : Control {
     open override func mouseExited(with event: NSEvent) {
         superview?.superview?.mouseExited(with: event)
     }
-    open func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, table: TableView?, animated: Bool) {
+    open func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, animated: Bool) {
         let previousLayout = self.layoutItem
         self.layoutItem = layout
         self.context = context
         let isUpdated = previousLayout == nil || !previousLayout!.isEqual(to: layout)
         if isUpdated, !(self is MediaGifCell) {
+            let scale = self.backingScaleFactor
             let media: Media
             let imageSize: NSSize
             let cacheArguments: TransformImageArguments
@@ -301,9 +264,9 @@ open class MediaCell : Control {
                 cacheArguments = TransformImageArguments(corners: layout.corners, imageSize: imageSize, boundingSize: layout.frame.size, intrinsicInsets: NSEdgeInsets())
                 
                 if layout.isSecret {
-                    signal = chatSecretPhoto(account: context.account, imageReference: imageMedia, scale: backingScaleFactor, synchronousLoad: false)
+                    signal = chatSecretPhoto(account: context.account, imageReference: imageMedia, scale: scale, synchronousLoad: false)
                 } else {
-                    signal = mediaGridMessagePhoto(account: context.account, imageReference: imageMedia, scale: backingScaleFactor)
+                    signal = mediaGridMessagePhoto(account: context.account, imageReference: imageMedia, scale: scale)
                 }
 
             } else if let fileMedia = layout.fileMedia  {
@@ -312,30 +275,25 @@ open class MediaCell : Control {
                 cacheArguments = TransformImageArguments(corners: layout.corners, imageSize: imageSize, boundingSize: layout.frame.size, intrinsicInsets: NSEdgeInsets())
                 if layout.isSecret {
                     media = fileMedia.media
-                    signal = chatSecretMessageVideo(account: context.account, fileReference: fileMedia, scale: backingScaleFactor)
+                    signal = chatSecretMessageVideo(account: context.account, fileReference: fileMedia, scale: scale)
                 } else if fileMedia.media.previewRepresentations.isEmpty {
                     let blur = TelegramMediaImage(imageId: fileMedia.media.fileId, representations: [], immediateThumbnailData: fileMedia.media.immediateThumbnailData, reference: nil, partialReference: nil, flags: TelegramMediaImageFlags())
                     media = blur
-                    signal = mediaGridMessagePhoto(account: context.account, imageReference: layout.makeImageReference(blur), scale: backingScaleFactor)
+                    signal = mediaGridMessagePhoto(account: context.account, imageReference: layout.makeImageReference(blur), scale: scale)
                 } else {
                     media = fileMedia.media
-                    signal = chatMessageVideo(account: context.account, fileReference: fileMedia, scale: backingScaleFactor)
+                    signal = chatMessageVideo(account: context.account, fileReference: fileMedia, scale: scale)
                 }
             } else {
-                
-                let current: TextView
-                if let view = self.unsupported {
-                    current = view
+                let text = NSAttributedString.initialize(string: L.mediaCell.unsupported, color: theme.colors.listGrayText, font: .italic(.short))
+                let width = layout.frame.width - 10
+                if let unsupported = self.unsupported {
+                    unsupported.update(text, width: width)
                 } else {
-                    current = TextView()
-                    self.unsupported = current
-                    current.userInteractionEnabled = false
-                    current.isSelectable = false
-                    addSubview(current)
+                    let unsupported = MediaGridSensitiveCaption(text, width: width)
+                    self.unsupported = unsupported
+                    addSubview(unsupported)
                 }
-                let text = TextViewLayout(.initialize(string: strings().mediaCellUnsupported, color: theme.colors.listGrayText, font: .italic(.short)))
-                text.measure(width: layout.frame.width - 10)
-                current.update(text)
                 
                 self.imageView.clear()
                 needsLayout = true
@@ -347,22 +305,23 @@ open class MediaCell : Control {
                 self.unsupported = nil
             }
             
-            self.imageView.setSignal(signal: cachedMedia(media: media, arguments: cacheArguments, scale: backingScaleFactor), clearInstantly: previousLayout?.id != layout.id)
+            self.imageView.setSignal(signal: cachedGridMedia(media: media, arguments: cacheArguments, scale: scale), clearInstantly: previousLayout?.id != layout.id)
             
            
             if !self.imageView.isFullyLoaded {
                 self.imageView.setSignal(signal, animate: animated, cacheImage: { result in
-                    cacheMedia(result, media: media, arguments: cacheArguments, scale: System.backingScale)
+                    cacheGridMedia(result, media: media, arguments: cacheArguments, scale: scale)
                 })
             }
             self.imageView.set(arguments: cacheArguments)
         }
-        if layout.isSpoiler {
+        if layout.isSpoiler, self.unsupported == nil {
             let current: MediaInkView
             if let view = self.inkView {
                 current = view
             } else {
                 current = MediaInkView(frame: layout.frame.size.bounds)
+                current.makeSensitiveCaption = makeSensitiveCaption ?? { MediaGridSensitiveCaption($0) }
                 current.userInteractionEnabled = false
                 self.inkView = current
                 
@@ -387,43 +346,6 @@ open class MediaCell : Control {
                 self.inkView = nil
             }
         }
-        
-        if let layout = layout as? StoryCellLayoutItem, let itemPeer = layout.item.peer {
-            let current: StoryHeaderView
-            if let view = self.storyHeaderView {
-                current = view
-            } else {
-                current = StoryHeaderView(frame: NSMakeRect(0, 0, frame.width, 25))
-                addSubview(current)
-                self.storyHeaderView = current
-                if animated {
-                    current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                }
-            }
-            current.set(itemPeer, context: layout.context)
-        } else if let view = self.storyHeaderView {
-            performSubviewRemoval(view, animated: animated)
-            self.storyHeaderView = nil
-        }
-        
-        if let layout = layout as? StoryCellLayoutItem, let seenCount = layout.item.storyItem.views?.seenCount {
-            let current: StoryViewsView
-            if let view = self.storyViews {
-                current = view
-            } else {
-                current = StoryViewsView(frame: NSMakeRect(0, 0, frame.width, 20))
-                addSubview(current)
-                self.storyViews = current
-                if animated {
-                    current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                }
-            }
-            current.update(seenCount, animated: animated)
-        } else if let view = self.storyViews {
-            performSubviewRemoval(view, animated: animated)
-            self.storyViews = nil
-        }
-        
         
         if let layout = layout as? StoryCellLayoutItem, let privacy = layout.item.storyItem.privacy, context.peerId == layout.peerId, selected == nil {
             let current: StoryPrivacyView
@@ -451,10 +373,6 @@ open class MediaCell : Control {
         return imageView.copy()
     }
     
-    open func innerAction() -> MediaCellInvokeActionResult {
-        return .gallery
-    }
-    
     open func addAccesoryOnCopiedView(view: NSView) {
         
     }
@@ -468,7 +386,7 @@ open class MediaCell : Control {
             if let selectionView = self.selectionView {
                 selectionView.set(selected: selected, animated: animated)
             } else {
-                selectionView = SelectingControl(unselectedImage: theme.icons.chatGroupToggleUnselected, selectedImage: theme.icons.chatGroupToggleSelected)
+                selectionView = SelectingControl(unselectedImage: theme.icons.chatGroupToggleUnselected, selectedImage: selectedControlImage ?? theme.icons.chatGroupToggleSelected)
                 addSubview(selectionView!)
                 selectionView?.set(selected: selected, animated: animated)
                 if animated {
@@ -492,7 +410,7 @@ open class MediaCell : Control {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -505,18 +423,14 @@ open class MediaCell : Control {
         inkView?.frame = imageView.frame
         self.unsupported?.resize(frame.width - 10)
         self.unsupported?.center()
-        
-        if let storyViews = storyViews {
-            storyViews.frame = NSMakeRect(0, frame.height - storyViews.frame.height, frame.width, storyViews.frame.height)
-        }
     }
 }
 
 public final class MediaPhotoCell : MediaCell {
     private var livePhotoBadge: ImageView?
 
-    public override func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, table: TableView?, animated: Bool) {
-        super.update(layout: layout, selected: selected, context: context, table: table, animated: animated)
+    public override func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, animated: Bool) {
+        super.update(layout: layout, selected: selected, context: context, animated: animated)
         if layout.imageMedia?.media.video != nil, !layout.isSecret, !layout.isSpoiler {
             let current: ImageView
             if let view = self.livePhotoBadge {
@@ -543,19 +457,9 @@ public final class MediaPhotoCell : MediaCell {
     }
 }
 
-public enum MediaCellInvokeActionResult {
-    case nothing
-    case gallery
-}
-
-
-
 public class MediaVideoCell : MediaCell {
     
-    
-    private let mediaPlayerStatusDisposable = MetaDisposable()
-    
-    private let videoAccessory: ChatMessageAccessoryView = ChatMessageAccessoryView(frame: NSZeroRect)
+    private let videoAccessory = ChatMessageAccessoryView(frame: .zero, usesLoomCaption: true)
     private var status:MediaResourceStatus?
     private var authenticStatus: MediaResourceStatus?
     private let statusDisposable = MetaDisposable()
@@ -571,7 +475,7 @@ public class MediaVideoCell : MediaCell {
            
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -585,13 +489,6 @@ public class MediaVideoCell : MediaCell {
         if let context = context, let layoutItem = self.layoutItem, let fileMedia = layoutItem.fileMedia {
             cancelFreeMediaFileInteractiveFetch(context: context, resource: fileMedia.media.resource)
         }
-    }
-      
-    public override func innerAction() -> MediaCellInvokeActionResult {
-        if layoutItem?.fileMedia != nil, self.window != nil {
-            return .gallery
-        }
-        return .nothing
     }
     
     public func preloadStreamblePart() {
@@ -610,7 +507,7 @@ public class MediaVideoCell : MediaCell {
                         }
                         partDisposable.set(fetchSignal.start())
                     } else {
-                        let preload = preloadVideoResource(postbox: context.account.postbox, userLocation: .peer(layoutItem.peerId), userContentType: .init(file: fileMedia.media), resourceReference: fileMedia.resourceReference(fileMedia.media.resource), duration: 2.5)
+                        let preload = preloadVideoPrefix(postbox: context.account.postbox, userLocation: .peer(layoutItem.peerId), userContentType: .init(file: fileMedia.media), resourceReference: fileMedia.resourceReference(fileMedia.media.resource), duration: 2.5)
                         partDisposable.set(preload.start())
                     }
                 }
@@ -655,8 +552,8 @@ public class MediaVideoCell : MediaCell {
         needsLayout = true
     }
     
-    public override func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, table: TableView?, animated: Bool) {
-        super.update(layout: layout, selected: selected, context: context, table: table, animated: animated)
+    public override func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, animated: Bool) {
+        super.update(layout: layout, selected: selected, context: context, animated: animated)
         let fileMedia = layout.fileMedia!
         
         let updatedStatusSignal = context.account.postbox.mediaBox.resourceStatus(fileMedia.media.resource) |> deliverOnMainQueue |> map { status -> (MediaResourceStatus, MediaResourceStatus) in
@@ -697,7 +594,6 @@ public class MediaVideoCell : MediaCell {
         statusDisposable.dispose()
         fetchingDisposable.dispose()
         partDisposable.dispose()
-        mediaPlayerStatusDisposable.dispose()
     }
 }
 
@@ -714,33 +610,24 @@ public class MediaGifCell : MediaCell {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     private func fetch() {
         
     }
-    
-    private func cancelFetching() {
-
-    }
-    
-    public override func innerAction() -> MediaCellInvokeActionResult {
-        return .gallery
-    }
-    
 
     public override func copy() -> Any {
         return gifView.copy()
     }
     
-    public override func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, table: TableView?, animated: Bool) {
+    public override func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, animated: Bool) {
         let previousLayout = self.layoutItem
         let isUpdated = previousLayout == nil || !previousLayout!.isEqual(to: layout)
-        super.update(layout: layout, selected: selected, context: context, table: table, animated: animated)
+        super.update(layout: layout, selected: selected, context: context, animated: animated)
         if isUpdated, let fileMedia = layout.fileMedia {
-            gifView.update(with: fileMedia, size: frame.size, viewSize: frame.size, context: context, table: nil)
+            gifView.update(with: fileMedia, size: frame.size, viewSize: frame.size, context: context)
             gifView.userInteractionEnabled = false
         }
     }
@@ -755,20 +642,5 @@ public class MediaGifCell : MediaCell {
     deinit {
         statusDisposable.dispose()
         fetchingDisposable.dispose()
-    }
-}
-
-public func mediaCellInteractionContentView<T: MediaCell>(_ contentViews: [T?], for innerId: AnyHashable, fallback: NSView) -> NSView {
-    if let innerId = innerId.base as? MessageId {
-        let view = contentViews.compactMap { $0 }.first(where: { $0.layoutItem?.id == innerId })
-        return view ?? NSView()
-    }
-    return fallback
-}
-
-public func addMediaCellAccesoryOnCopiedView<T: MediaCell>(_ contentViews: [T?], innerId: AnyHashable, view: NSView) {
-    if let innerId = innerId.base as? MessageId {
-        let cell = contentViews.compactMap { $0 }.first(where: { $0.layoutItem?.id == innerId })
-        cell?.addAccesoryOnCopiedView(view: view)
     }
 }

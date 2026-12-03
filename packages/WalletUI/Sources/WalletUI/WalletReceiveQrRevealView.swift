@@ -66,12 +66,8 @@ func walletReceiveQrRevealBatchDelay(index: Int, delay: Double, duration: Double
     return delay + Double(index) / Double(walletReceiveQrRevealBatchCount - 1) * max(0.0, duration - 0.12)
 }
 
-final class WalletReceiveQrRevealView: View {
-    func animateIn(image: CGImage, moduleCount: Int, delay: Double, duration: Double) {
-        guard let layer = self.layer else {
-            return
-        }
-        let imageSize = self.frame.size
+enum WalletReceiveQrRevealView {
+    static func animateIn(on layer: CALayer, imageSize: CGSize, image: CGImage, moduleCount: Int, delay: Double, duration: Double) {
         let scale = CGFloat(image.width) / max(1.0, imageSize.width)
         let (moduleSide, padding) = walletReceiveQrRevealGeometry(moduleCount: moduleCount, imageSize: imageSize, scale: scale)
         guard moduleSide > 0.0, moduleCount >= 21 else {

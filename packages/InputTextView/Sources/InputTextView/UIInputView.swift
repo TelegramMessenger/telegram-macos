@@ -13,8 +13,11 @@ import Localization
 import InAppSettings
 import TelegramUtils
 import TelegramContext
+import InlineStickers
 import TelegramTheme
 import InlineStickerLayer
+import InputDataUI
+import LoomCore
 
 public final class InputAnimatedEmojiAttach: View {
     
@@ -77,7 +80,7 @@ public final class InputAnimatedEmojiAttach: View {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -87,14 +90,20 @@ public final class InputAnimatedEmojiAttach: View {
 
 
 
-public final class TextView_Interactions : InterfaceObserver {
-    public var presentation: Updated_ChatTextInputState
+public final class TextView_Interactions {
+    public private(set) var presentation: Updated_ChatTextInputState
+    private let presentationPromise: ValuePromise<Updated_ChatTextInputState>
+
+    var presentationUpdates: Signal<Updated_ChatTextInputState, NoError> {
+        presentationPromise.get()
+    }
     
     public var max_height: CGFloat = 40
     public var min_height: CGFloat = 40
     public var max_input: Int = 100000
-    public var supports_continuity_camera: Bool = false
     public var inputIsEnabled: Bool = true
+    fileprivate var allowsContentMutation: (() -> Bool)?
+    public var canMutateContent: Bool { allowsContentMutation?() ?? true }
     public var canTransform: Bool = true
     public var simpleTransform: Bool = false
     public var emojiPlayPolicy: LottiePlayPolicy = .loop
@@ -103,19 +112,25 @@ public final class TextView_Interactions : InterfaceObserver {
     
     public init(presentation: Updated_ChatTextInputState = .init()) {
         self.presentation = presentation
+        self.presentationPromise = ValuePromise(presentation, ignoreRepeated: true)
     }
     
     public func update(animated:Bool = true, _ f:(Updated_ChatTextInputState)->Updated_ChatTextInputState)->Void {
+        guard canMutateContent else { return }
+        setPresentation(f(presentation), animated: animated)
+    }
+
+    fileprivate func setPresentation(_ presentation: Updated_ChatTextInputState, animated: Bool) {
         let oldValue = self.presentation
-        let presentation = f(oldValue)
         self.presentation = presentation
         if oldValue != presentation {
-            self.notifyObservers(value: presentation, oldValue:oldValue, animated:animated)
+            presentationPromise.set(presentation)
         }
     }
     
     public func insertText(_ text: NSAttributedString, selectedRange:Range<Int>? = nil) -> Updated_ChatTextInputState {
         
+        guard canMutateContent else { return presentation }
         var selectedRange = selectedRange ?? presentation.selectionRange
         let inputText = presentation.inputText.mutableCopy() as! NSMutableAttributedString
         
@@ -140,9 +155,17 @@ public final class TextView_Interactions : InterfaceObserver {
 }
 
 
-public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
+public final class UITextView : View, ChatInputTextViewDelegate {
+    public var allowsContentMutation: (() -> Bool)? {
+        get { interactions.allowsContentMutation }
+        set {
+            interactions.allowsContentMutation = newValue
+            view.allowsUndoMutation = newValue
+        }
+    }
+
     public func inputViewIsEnabled(_ event: NSEvent) -> Bool {
-        return interactions.filterEvent(event) && interactions.inputIsEnabled
+        return interactions.canMutateContent && interactions.filterEvent(event) && interactions.inputIsEnabled
     }
     
     public func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool {
@@ -151,15 +174,6 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     
     public func inputViewMaybeClosed() -> Bool {
         return false
-    }
-    public func inputMaximumHeight() -> CGFloat {
-        return max_height
-    }
-    public func inputMaximumLenght() -> Int {
-        return max_input_length
-    }
-    public func inputViewSupportsContinuityCamera() -> Bool {
-        return supports_continuity_camera
     }
     public func inputViewProcessPastepoard(_ pboard: NSPasteboard) -> Bool {
         return self.interactions.processPaste(pboard)
@@ -184,6 +198,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     public var placeholder: String = "" {
         didSet {
             self.view.placeholderString = .initialize(string: placeholder, color: inputTheme.grayTextColor, font: .normal(placeholderFontSize ?? inputTheme.fontSize))
+            self.inputView.setAccessibilityLabel(placeholder.isEmpty ? nil : placeholder)
         }
     }
     public var placeholderMaxLines: Int32 {
@@ -193,7 +208,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     
     private var revealSpoilers: Bool = false {
         didSet {
-            self.updateInput(current: self.interactions.presentation, previous: self.interactions.presentation)
+            self.updateInput(current: self.interactions.presentation, notifyInputChange: false)
         }
     }
     
@@ -245,15 +260,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     }
     
     public func chatInputTextView(shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        return true
-    }
-    
-    public func chatInputTextViewShouldCopy() -> Bool {
-        return true
-    }
-    
-    public func chatInputTextViewShouldPaste() -> Bool {
-        return true
+        return interactions.canMutateContent
     }
     
     public func inputTextCanTransform() -> Bool {
@@ -269,16 +276,6 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
         delayDisposable.set(delaySignal(5.0).start(completed: { [weak self] in
             self?.revealSpoilers = false
         }))
-    }
-
-    public func inputApplyDateEdit(range: NSRange, currentDate: Int32) {
-        guard let window = _window, let context = self.context else { return }
-        let defaultDate = Date(timeIntervalSince1970: TimeInterval(currentDate))
-        InputTextViewHooks.shared.showDateSelector(context, window, defaultDate, { [weak self] date in
-            self?.interactions.update { current in
-                return chatTextInputAddDateAttribute(current, selectionRange: range.min ..< range.max, date: Int32(date.timeIntervalSince1970))
-            }
-        })
     }
 
     public func inputTextCanTranslate() -> Bool {
@@ -302,7 +299,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         if !context.isPremium {
-            InputTextViewHooks.shared.showPremiumBoardingObserved(context, window, analyticsContext: analyticsContext)
+            InputTextViewAppActions.showPremiumBoardingObserved(context, window, analyticsContext: analyticsContext)
             return
         }
 
@@ -318,7 +315,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
 
         let language = Translate.detectLanguage(for: selectedText)
 
-        InputTextViewHooks.shared.showTranslateObserved(context, window, language, selectedDraft, analyticsContext: analyticsContext, onUse: { [weak self] translated in
+        InputTextViewAppActions.showTranslateObserved(context, window, language, selectedDraft, analyticsContext: analyticsContext, onUse: { [weak self] translated in
             guard let self else { return }
             let currentOrigin = self.captureInputAnalyticsContext(inherited: analyticsContext)
             let presentation = currentOrigin.beginPresentation()
@@ -332,7 +329,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
 
     public func inputApplyTransform(_ reason: InputViewTransformReason) {
         
-        if !interactions.canTransform {
+        if !interactions.canTransform || !interactions.canMutateContent {
             return
         }
         switch reason {
@@ -355,19 +352,32 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
                     link = linkAttribute.url
                 }
             }
-            
-            InputTextViewHooks.shared.showURLFormatter(window, text.string, link, self.interactions.allowedLinkHosts, { [weak self] text, url in
-                
-                self?.interactions.update { current in
-                    var current = current
-                    if let url = url {
-                        current = chatTextInputAddLinkAttribute(current, selectionRange: textRange.min ..< textRange.max, url: url, text: text, inheritedAnalyticsExclusion: inheritedAnalyticsExclusion)
-                    } else {
-                        current = chatTextInputClearFormattingAttributes(current, targetKey: TextInputAttributes.textUrl)
-                    }
-                    return current
-                }
-            })
+
+            guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+                  let modal = LoomScreens.controller(
+                      "input.urlformatter",
+                      environment: environment,
+                      account: nil,
+                      state: [
+                          "text": .string(text.string),
+                          "defaultURL": link.map(Value.string) ?? .null,
+                          "hosts": .list(self.interactions.allowedLinkHosts.map(Value.string)),
+                      ],
+                      onResult: { [weak self] result in
+                          guard case let .record(fields) = result, let formattedText = fields["text"]?.asString else { return }
+                          let formattedUrl = fields["url"]?.asString
+                          self?.interactions.update { current in
+                              var current = current
+                              if let url = formattedUrl {
+                                  current = chatTextInputAddLinkAttribute(current, selectionRange: textRange.min ..< textRange.max, url: url, text: formattedText, inheritedAnalyticsExclusion: inheritedAnalyticsExclusion)
+                              } else {
+                                  current = chatTextInputClearFormattingAttributes(current, targetKey: TextInputAttributes.textUrl)
+                              }
+                              return current
+                          }
+                      }
+                  ) as? ModalViewController else { return }
+            showModal(with: modal, for: window)
             
         case .date:
             let range = self.interactions.presentation.selectionRange
@@ -390,11 +400,11 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
             } else {
                 defaultDate = Date(timeIntervalSince1970: Date().timeIntervalSince1970 + 60 * 60)
             }
-            InputTextViewHooks.shared.showDateSelector(context, window, defaultDate, { [weak self] date in
+            AppActions.perform(.inputTextViewShowDateSelector, context, (window, defaultDate, { [weak self] date in
                 self?.interactions.update { current in
                     return chatTextInputAddDateAttribute(current, selectionRange: textRange.min ..< textRange.max, date: Int32(date.timeIntervalSince1970))
                 }
-            })
+            }))
         case .clear:
             self.interactions.update({ current in
                 return chatTextInputClearFormattingAttributes(current)
@@ -404,7 +414,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
                 return chatTextInputAddQuoteAttribute(current, selectionRange: range.min ..< range.max, collapsed: !quote.collapsed, doNotUpdateSelection: true)
             })
             if let window = self._window {
-                showModalText(for: window, text: !quote.collapsed ? strings().inputQuoteCollapsed : strings().inputQuoteExpanded)
+                showModalText(for: window, text: !quote.collapsed ? L.input.quoteCollapsed : L.input.quoteExpanded)
             }
         }
     }
@@ -435,6 +445,14 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     public var selectedRange: NSRange {
         return self.view.selectedRange
     }
+    public var tokens: InputTextTokens? {
+        get {
+            return self.view.textView.tokens
+        }
+        set {
+            self.view.textView.tokens = newValue
+        }
+    }
     public var scrollView: ScrollView {
         return self.view
     }
@@ -442,25 +460,31 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     public var max_height: CGFloat {
         return interactions.max_height
     }
-    public var max_input_length: Int {
-        return interactions.max_input
-    }
     public var min_height: CGFloat {
         return interactions.min_height
-    }
-    public var supports_continuity_camera: Bool {
-        return interactions.supports_continuity_camera
     }
     
     public let view: ChatInputTextView
     
     private var passNext: Bool = false
     
+    private let presentationDisposable = MetaDisposable()
+
     public var interactions: TextView_Interactions {
         didSet {
-            oldValue.remove(observer: self)
-            interactions.add(observer: self)
+            observeInput()
         }
+    }
+
+    private func observeInput() {
+        var previous = interactions.presentation
+        presentationDisposable.set((interactions.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] current in
+            guard let self, current != previous else { return }
+            previous = current
+            self.passNext = true
+            defer { self.passNext = false }
+            self.updateInput(current: current)
+        }))
     }
     
     public var context: (any AccountContextProtocol)?
@@ -481,7 +505,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
         self.view = ChatInputTextView(frame: frameRect.size.bounds)
         self.interactions = interactions
         super.init(frame: frameRect)
-        self.interactions.add(observer: self)
+        observeInput()
         addSubview(view)
         view.delegate = self
         
@@ -510,7 +534,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
         super.layout()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -518,35 +542,17 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
         self.init(frame: frameRect, interactions: .init())
     }
     
-    public func isEqual(to other: Notifable) -> Bool {
-        if let other = other as? UITextView {
-            return other === self
-        }
-        return false
-    }
-        
-    
     public func set(_ input: ChatTextInputState) {
         if passNext {
             return
         }
         let inputState = input.textInputState()
         if self.interactions.presentation != inputState {
-            self.interactions.update { _ in
-                return inputState
-            }
+            self.interactions.setPresentation(inputState, animated: true)
         }
     }
     
-    public func notify(with value: Any, oldValue: Any, animated: Bool) {
-        if let value = value as? Updated_ChatTextInputState, let oldValue = oldValue as? Updated_ChatTextInputState {
-            passNext = true
-            self.updateInput(current: value, previous: oldValue)
-            passNext = false
-        }
-    }
-    
-    private func updateInput(current: Updated_ChatTextInputState, previous: Updated_ChatTextInputState) {
+    private func updateInput(current: Updated_ChatTextInputState, notifyInputChange: Bool = true) {
         
         self.updatingInputState = true
         
@@ -564,12 +570,15 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
         if attributedText.string != textViewAttributed.string || chatTextAttributes(from: attributedText) != chatTextAttributes(from: textViewAttributed) {
             let undoItem = InputViewUndoItem(was: textViewAttributed, be: attributedText, wasRange: self.view.selectedRange, beRange: selectionRange)
             self.view.addUndoItem(undoItem)
+            if attributedText.length == 0 {
+                self.view.removeAllUndoActions()
+            }
         }
         
         refreshInputView()
 
         
-        if previous != current {
+        if notifyInputChange {
             self.interactions.inputDidUpdate(current)
         }
         self.updatingInputState = false
@@ -579,6 +588,11 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     public var textAnchorHeight: CGFloat? {
         get { view.textAnchorHeight }
         set { view.textAnchorHeight = newValue }
+    }
+
+    public var animatesTextPlacement: Bool {
+        get { view.animatesTextPlacement }
+        set { view.animatesTextPlacement = newValue }
     }
 
     public func updateLayout(size: NSSize, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
@@ -614,31 +628,13 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
         self.window?.makeFirstResponder(self.inputView)
     }
 
-    private var clickFocusMonitor: Any?
-
-    public func installClickToFocus() {
-        guard clickFocusMonitor == nil else { return }
-//        self.clickFocusMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
-//            guard let self, let window = self.window, event.window === window, let target = self.superview else {
-//                return event
-//            }
-//            let pointInTarget = target.convert(event.locationInWindow, from: nil)
-//            if target.bounds.contains(pointInTarget) {
-//                self.makeFirstResponder()
-//            }
-//            return event
-//        }
-    }
-
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         self.inputTheme = theme.inputTheme
     }
 
     deinit {
+        presentationDisposable.dispose()
         delayDisposable.dispose()
-        if let monitor = clickFocusMonitor {
-            NSEvent.removeMonitor(monitor)
-        }
     }
 }

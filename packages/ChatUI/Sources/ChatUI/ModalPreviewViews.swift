@@ -18,7 +18,6 @@ import FoundationUtils
 public class StickerPreviewModalView : View, ModalPreviewControllerView {
     fileprivate let imageView:TransformImageView = TransformImageView()
     fileprivate let textView:TextView = TextView()
-    private let fetchDisposable = MetaDisposable()
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(imageView)
@@ -26,10 +25,6 @@ public class StickerPreviewModalView : View, ModalPreviewControllerView {
         textView.backgroundColor = .clear
         imageView.setFrameSize(100,100)
         self.background = .clear
-    }
-    
-    deinit {
-        fetchDisposable.dispose()
     }
     
     public override func layout() {
@@ -65,7 +60,7 @@ public class StickerPreviewModalView : View, ModalPreviewControllerView {
         return imageView
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -111,7 +106,7 @@ public class GifPreviewModalView : View, ModalPreviewControllerView {
             let size = reference.media.dimensions?.size.aspectFitted(NSMakeSize(frame.size.width, frame.size.height - 40)) ?? frame.size
             
 
-            player.update(with: reference, size: size, viewSize: size, context: context, table: nil, isPreview: true)
+            player.update(with: reference, size: size, viewSize: size, context: context, isPreview: true)
             player.frame = NSMakeRect(0, frame.height - size.height, size.width, size.height)
             if animated {
                 player.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
@@ -120,7 +115,7 @@ public class GifPreviewModalView : View, ModalPreviewControllerView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -179,7 +174,7 @@ public class ImagePreviewModalView : View, ModalPreviewControllerView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -235,7 +230,7 @@ public class VideoPreviewModalView : View, ModalPreviewControllerView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -308,22 +303,16 @@ public class AnimatedStickerPreviewModalView : View, ModalPreviewControllerView 
             
             let data: Signal<MediaResourceData, NoError>
             if let resource = reference.media.resource as? LocalBundleResource {
-                data = Signal { subscriber in
-                    if let path = Bundle.main.path(forResource: resource.name, ofType: resource.ext), let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: [.mappedRead]) {
-                        subscriber.putNext(MediaResourceData(path: path, offset: 0, size: Int64(data.count), complete: true))
-                        subscriber.putCompletion()
-                    }
-                    return EmptyDisposable
-                }
+                data = LocalBundleResources.data(name: resource.name, ext: resource.ext)
             } else {
                 data = context.account.postbox.mediaBox.resourceData(reference.media.resource, attemptSynchronously: true)
             }
             
             self.loadResourceDisposable.set((data |> map { resourceData -> Data? in
                 
-                if resourceData.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
+                if resourceData.complete, let data = resourceData.read() {
                     if reference.media.isWebm {
-                        return resourceData.path.data(using: .utf8)!
+                        return resourceData.storagePath.data(using: .utf8)!
                     }
                     return data
                 }
@@ -369,7 +358,7 @@ public class AnimatedStickerPreviewModalView : View, ModalPreviewControllerView 
                     animationSize = dimensions.aspectFitted(animationSize)
                 }
                 let signal: Signal<LottieAnimation?, NoError> = context.account.postbox.mediaBox.resourceData(effect.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                    if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                    if data.complete, let data = data.read() {
                         return LottieAnimation(compressed: data, key: .init(key: .bundle("_premium_\(reference.media.fileId)"), size: animationSize, backingScale: Int(System.backingScale)), cachePurpose: .none, playPolicy: .loop)
                     } else {
                         return nil
@@ -397,7 +386,7 @@ public class AnimatedStickerPreviewModalView : View, ModalPreviewControllerView 
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

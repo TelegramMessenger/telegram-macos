@@ -1,6 +1,6 @@
 # Power labs
 
-Standalone measurements for `docs/perflab/power-audit.md`. None of them need an account or the app.
+Standalone power measurements for idle animations, emitters and audio output. None of them need an account or the app.
 
 | Lab | Run | Measures |
 |---|---|---|

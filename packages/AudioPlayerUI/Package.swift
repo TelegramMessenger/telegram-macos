@@ -1,11 +1,9 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("TGUIKit", "../TGUIKit"),
-    ("InAppSettings", "../InAppSettings"),
-    ("Localization", "../Localization"),
+    ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
@@ -14,13 +12,9 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("MessageUtils", "../MessageUtils"),
     ("LocalAnimations", "../LocalAnimations"),
-    ("GeneralRows", "../GeneralRows"),
+    ("InputDataUI", "../InputDataUI"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("GalleryUI", "../GalleryUI"),
-    ("ChatUI", "../ChatUI"),
-    ("PeerMediaUI", "../PeerMediaUI"),
-    ("RangeSet", "../../submodules/telegram-ios/submodules/Utils/RangeSet"),
 ]
 
 let package = Package(
@@ -30,18 +24,29 @@ let package = Package(
         .library(name: "AudioPlayerUI", targets: ["AudioPlayerUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "AudioPlayerUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/AudioPlayerUI"),
+            path: "Sources/AudioPlayerUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "AudioPlayerUITests",
+            dependencies: [
+                "AudioPlayerUI",
+                .product(name: "AudioPlayerCore", package: "AudioPlayerCore"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "rnoise", package: "rnoise"),
+            ],
+            path: "Tests/AudioPlayerUITests"),
     ]
 )

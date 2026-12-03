@@ -1,0 +1,127 @@
+title "ChannelWallpaper.Title"
+meta presentation = "modal"
+meta titleState = "titleKey"
+meta button = "Modal.Apply"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 370
+meta height = 320
+meta analytics = "peer_info.wallpaper"
+meta ready = "data"
+
+import channelWallpapers
+import ui
+
+state isGroup = false
+state titleKey = "ChannelWallpaper.Title"
+state data = ["ready": false, "loaded": false, "tiles": [], "custom": nil, "installedTheme": ""] from channelWallpapers.state()
+state picked = ""
+state hovered = ""
+state customEdited = false
+state importedCustom = nil
+
+func defaultTile() = ["id": "none", "emoji": "❌", "sticker": "", "image": "", "colors": []]
+func customTile() = customEdited ? importedCustom : data.custom
+func tiles() = data.loaded || customTile() != nil ? [customTile() ?? defaultTile()] + data.tiles : []
+func selectedId() = any(tiles(), tile => tile.id == picked) ? picked : (any(data.tiles, tile => tile.id == data.installedTheme) ? data.installedTheme : (customTile().id ?? "none"))
+
+on appear() { titleKey = isGroup ? "ChannelWallpaper.Title.Group" : "ChannelWallpaper.Title" }
+on primary() {
+    channelWallpapers.cancelImport()
+    ui.done(selectedId())
+}
+on close() {
+    channelWallpapers.cancelImport()
+    ui.done()
+}
+on imported(status, tile) {
+    if status == "invalid" {
+        ui.info(l10n("Appearance.CustomBackground.FileError"))
+    } else {
+        if status == "applied" {
+            customEdited = true
+            importedCustom = tile
+            picked = tile.id ?? "none"
+        }
+    }
+}
+
+component WallpaperTile(tile, selected) {
+    let empty = tile.id == "none"
+    let label = empty ? l10n("ChannelWallpaper.NoWallpaper") : (tile.emoji == "" ? l10n("VoiceOver.Common.Wallpaper") : l10n("VoiceOver.Common.Wallpaper") + ", " + tile.emoji)
+    ZStack(alignment: .topLeading) {
+        if count(tile.colors) > 0 {
+            Wallpaper(colors: tile.colors, rotation: tile.rotation, phase: tile.phase).frame(width: 100, height: 140)
+        }
+        if tile.image != "" {
+            for column in range(tile.repeat) {
+                Image(tile.image).contentMode("stretch").frame(width: tile.width, height: tile.height)
+                    .offset(x: tile.x + column * tile.width, y: tile.y)
+                    .blend(tile.blend ? "softLight" : "normal").opacity(tile.blend ? tile.intensity : 1)
+            }
+        }
+        if empty {
+            Text(l10n("ChannelWallpaper.NoWallpaper")).font(.body).color(.secondary).textAlign(.center).frame(width: 100).offset(y: 40)
+        }
+        if tile.sticker != "" {
+            Media(tile.sticker + (hovered == tile.id ? ":play" : ":still")).frame(width: 30, height: 30).offset(x: 35, y: 100)
+        } else {
+            if tile.emoji != "" {
+                Text(tile.emoji).font(size: 18).textAlign(.center).frame(width: 30, height: 30).offset(x: 35, y: 100)
+            }
+        }
+        Overlay()
+            .onTap { picked = tile.id }
+            .onHover { hovered = hovering ? tile.id : "" }
+            .id(tile.id)
+            .accessibility(label, role: "button", value: selected ? l10n("VoiceOver.Common.Selected") : "")
+    }.frame(width: 100, height: 140).cornerRadius(5).clip().border(selected ? "accent" : "separator", selected || empty ? 2 : 0)
+}
+
+FillScreen(bottom: 0) {
+    if data.ready {
+        let choices = tiles()
+        let selection = selectedId()
+        let canRemove = customTile().id == selection
+        SectionGap().frame(height: 10)
+        Card {
+            Row(id: "choose") {
+                RowIcon(name: "icon.attachPhotoAccent")
+                RowTitle(text: l10n("ChannelWallpaper.ChooseFromFile"), color: "accent")
+                if data.boostLevel < data.requiredLevel {
+                    Spacer().frame(width: 8)
+                    Image("channelWallpaper:boostBadge").frame(width: data.badgeWidth, height: 20).offset(y: 1)
+                }
+                Spacer()
+            }.onTap { channelWallpapers.importFile(selection, "imported") }
+            if canRemove {
+                RowSeparator(inset: data.iconWidth + 10)
+                Row(id: "remove") {
+                    RowIcon(name: "icon.editorDeleteRed")
+                    RowTitle(text: l10n("ChannelWallpaper.RemoveWallpaper"), color: "red")
+                    Spacer()
+                }.onTap {
+                    customEdited = true
+                    importedCustom = nil
+                    picked = "none"
+                }
+            }
+        }
+        SectionGap()
+        Card(trailing: 0) {
+            VStack(spacing: 5, alignment: .leading) {
+                List(spacing: 5) {
+                    for row in range(ceil(count(choices) / 3)) key choices[row * 3].id {
+                        HStack(spacing: 5) {
+                            for tile in slice(choices, row * 3, row * 3 + 3) key tile.id {
+                                WallpaperTile(tile: tile, selected: tile.id == selection)
+                            }
+                        }.justify(.start)
+                    }
+                }
+                Spacer()
+            }.padding(10).frame(height: max(450, ceil(count(choices) / 3) * 145 + 15)).fillWidth().id("list")
+        }
+        SectionGap()
+    }
+}

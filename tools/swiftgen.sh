@@ -1,1 +1,3 @@
-swiftgen strings -p ./tools/strings.stencil  --output ./packages/Localization/Sources/Localization/Localizable.swift  ./Telegram-Mac/en.lproj/Localizable.strings
+set -e
+cd "$(dirname "$0")/.."
+exec python3 -B ./tools/l10n gen "$@"

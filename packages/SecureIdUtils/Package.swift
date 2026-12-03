@@ -9,22 +9,14 @@ let package = Package(
         .library(name: "SecureIdUtils", targets: ["SecureIdUtils"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "Localization", path: "../Localization"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TGPassportMRZ", path: "../TGPassportMRZ"),
     ],
     targets: [
         .target(
             name: "SecureIdUtils",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "Localization", package: "Localization", condition: nil),
-                .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TGPassportMRZ", package: "TGPassportMRZ", condition: nil),
             ],
             path: "Sources/SecureIdUtils"),

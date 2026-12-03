@@ -15,10 +15,14 @@ public struct UniqueGiftBackgroundKey: Hashable {
         self.scale = scale
         self.colorSpace = UniqueGiftBackgroundRenderer.renderColorSpace(colorSpace)
     }
+
+    var withoutGlyph: UniqueGiftBackgroundKey {
+        return UniqueGiftBackgroundKey(geometry: self.geometry, colors: self.colors, glyphId: nil, scale: self.scale, colorSpace: self.colorSpace)
+    }
 }
 
 public final class UniqueGiftBackgroundCache {
-    public static let shared = UniqueGiftBackgroundCache(byteLimit: 16 * 1024 * 1024, idleTimeout: 5.0 * 60.0)
+    public static let shared = UniqueGiftBackgroundCache(byteLimit: 16 * 1024 * 1024, idleTimeout: 5.0 * 60.0, unusedIdleTimeout: 60.0, sweepInterval: 30.0)
 
     private struct Entry {
         let image: CGImage
@@ -29,6 +33,7 @@ public final class UniqueGiftBackgroundCache {
 
     private let byteLimit: Int
     private let idleTimeout: TimeInterval
+    private let unusedIdleTimeout: TimeInterval
     private let sweepInterval: TimeInterval
     private let lock = NSLock()
     private var entries: [UniqueGiftBackgroundKey: Entry] = [:]
@@ -37,9 +42,10 @@ public final class UniqueGiftBackgroundCache {
     private var sweepTimer: DispatchSourceTimer?
     private let sweepQueue = DispatchQueue(label: "org.telegram.uniqueGiftBackgroundCache.sweep", qos: .utility)
 
-    public init(byteLimit: Int, idleTimeout: TimeInterval = .infinity, sweepInterval: TimeInterval = 60.0) {
+    public init(byteLimit: Int, idleTimeout: TimeInterval = .infinity, unusedIdleTimeout: TimeInterval = .infinity, sweepInterval: TimeInterval = 60.0) {
         self.byteLimit = byteLimit
         self.idleTimeout = idleTimeout
+        self.unusedIdleTimeout = min(unusedIdleTimeout, idleTimeout)
         self.sweepInterval = sweepInterval
     }
 
@@ -85,6 +91,10 @@ public final class UniqueGiftBackgroundCache {
             self.totalBytes -= previous.bytes
             released.append(previous.image)
         }
+        if key.glyphId != nil, let placeholder = self.entries.removeValue(forKey: key.withoutGlyph) {
+            self.totalBytes -= placeholder.bytes
+            released.append(placeholder.image)
+        }
         self.clock += 1
         self.entries[key] = Entry(image: image, bytes: bytes, lastUse: self.clock, lastUseTime: CFAbsoluteTimeGetCurrent())
         self.totalBytes += bytes
@@ -111,10 +121,18 @@ public final class UniqueGiftBackgroundCache {
     func sweepIdleEntries(now: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()) {
         var released: [CGImage] = []
         self.lock.lock()
-        for (key, entry) in self.entries where now - entry.lastUseTime >= self.idleTimeout {
-            self.entries.removeValue(forKey: key)
-            self.totalBytes -= entry.bytes
-            released.append(entry.image)
+        for key in Array(self.entries.keys) {
+            guard let lastUseTime = self.entries[key]?.lastUseTime else {
+                continue
+            }
+            let idle = now - lastUseTime
+            guard idle >= self.idleTimeout || (idle >= self.unusedIdleTimeout && UniqueGiftBackgroundCache.isSolelyOwned(self.entries, key)) else {
+                continue
+            }
+            if let entry = self.entries.removeValue(forKey: key) {
+                self.totalBytes -= entry.bytes
+                released.append(entry.image)
+            }
         }
         if self.entries.isEmpty {
             self.stopSweepTimer()
@@ -123,8 +141,35 @@ public final class UniqueGiftBackgroundCache {
         released.removeAll()
     }
 
+    @inline(never)
+    private static func retainCount(_ entries: [UniqueGiftBackgroundKey: Entry], _ key: UniqueGiftBackgroundKey) -> Int {
+        guard let image = entries[key]?.image else {
+            return Int.max
+        }
+        return CFGetRetainCount(image)
+    }
+
+    private static func isSolelyOwned(_ entries: [UniqueGiftBackgroundKey: Entry], _ key: UniqueGiftBackgroundKey) -> Bool {
+        return retainCount(entries, key) <= soleOwnerRetainCount
+    }
+
+    private static let probeKey = UniqueGiftBackgroundKey(geometry: .item(size: CGSize(width: 1.0, height: 1.0), giftCenterY: 0.0, cornerRadius: 0.0), colors: UniqueGiftColors(centerRGB: 0, edgeRGB: 0, patternRGB: 0), glyphId: nil, scale: 1.0)
+
+    static let soleOwnerRetainCount: Int = {
+        let entries = probeEntries()
+        return entries.isEmpty ? 0 : retainCount(entries, probeKey)
+    }()
+
+    @inline(never)
+    private static func probeEntries() -> [UniqueGiftBackgroundKey: Entry] {
+        guard let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue), let image = context.makeImage() else {
+            return [:]
+        }
+        return [probeKey: Entry(image: image, bytes: 0, lastUse: 0, lastUseTime: 0)]
+    }
+
     private func startSweepTimerIfNeeded() {
-        guard self.sweepTimer == nil, self.idleTimeout.isFinite else {
+        guard self.sweepTimer == nil, self.unusedIdleTimeout.isFinite else {
             return
         }
         let timer = DispatchSource.makeTimerSource(queue: self.sweepQueue)

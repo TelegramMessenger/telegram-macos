@@ -1,0 +1,32 @@
+title "Business.Links.Name.Title"
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "settings.business.links.name"
+
+import ui
+
+state name = ""
+state submitted = false
+
+on submit(id) {
+    if id == "name" { emit("primary") }
+}
+
+on primary() {
+    if !submitted {
+        submitted = true
+        ui.done(name)
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card {
+        InputRow(text: $name, id: "name", placeholder: l10n("Business.Links.Name.Placeholder"), limit: 32)
+    }
+    Footer(text: l10n("Business.Links.Name.Info"))
+}

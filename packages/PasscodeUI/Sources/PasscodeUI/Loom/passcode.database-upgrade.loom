@@ -1,0 +1,95 @@
+title ""
+meta background = "clear"
+meta widthState = "viewWidth"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import motion
+
+state progress = 0
+state percent = 0
+state smoothText = false
+state viewWidth = 0
+state reduce = false from motion.reduced()
+state dismissing = false
+
+func keepOpenText() = l10n("Telegram.UpgradeDatabase.Text") + ", " + l10n("Opmize.DatabaseView.KeepOpen")
+func dismissMotion(on) = on ? ["duration": 0.35, "curve": "easeIn", "delay": 0.2] : 0
+func upgradeValue(value) = value > 0 ? "\(value)%" : keepOpenText()
+
+on dismiss() {
+    dismissing = true
+    after(0.55) { emit("dismissed") }
+}
+
+component Glow(animated) {
+    if animated {
+        Rect().gradient(colors: ["accent@0.2|accent@0.32", "accent@0"], type: "radial", start: [0.5, 0.5], end: [1, 1])
+            .frame(width: 340, height: 340).keyframes(opacity: [0.55, 1], duration: 1.6, repeat: true, autoreverse: true, curve: "easeInOut")
+            .accessibility(role: "none")
+    } else {
+        Rect().gradient(colors: ["accent@0.2|accent@0.32", "accent@0"], type: "radial", start: [0.5, 0.5], end: [1, 1])
+            .frame(width: 340, height: 340).accessibility(role: "none")
+    }
+}
+
+component Hero(animated) {
+    ZStack(alignment: .center) {
+        Glow(animated: animated)
+        Image("app.icon").frame(width: 84, height: 84).contentMode("fit")
+    }.frame(width: 84, height: 84).accessibility(role: "none")
+}
+
+component Header() {
+    VStack(spacing: 6, alignment: .center) {
+        Text(l10n("Telegram.UpgradeDatabase.Title")).font(size: 20, weight: .semibold).color(.text).textAlign(.center).frame(maxWidth: 356)
+        Text(l10n("Telegram.UpgradeDatabase.Text")).font(size: 13).color(.secondary).textAlign(.center).frame(maxWidth: 356)
+    }.accessibility(role: "none")
+}
+
+component ProgressBar(width, fraction) {
+    ZStack(alignment: .leading) {
+        Rect().background("secondary@0.2").cornerRadius(2).frame(width: width, height: 4)
+        Rect().background(.accent).cornerRadius(2).frame(width: width * fraction, height: 4)
+    }.frame(width: width, height: 4).accessibility(role: "none")
+}
+
+component Percent(value, smooth) {
+    ZStack(alignment: .center) {
+        Text("\(value)%").font(size: 12, weight: .medium).monospaced().smoothFonts(smooth).color(.secondary).textAlign(.end).lineLimit(1)
+            .frame(width: 44)
+    }.frame(width: 44, height: 4).accessibility(role: "none")
+}
+
+component Card(width, fraction, value, smooth) {
+    HStack(spacing: 0, alignment: .center) {
+        Spinner().frame(width: 20, height: 20).color(.secondary).margin(leading: 18, trailing: 14)
+        VStack(spacing: 12, alignment: .leading) {
+            Text(l10n("Opmize.DatabaseView.KeepOpen")).font(size: 13, weight: .medium).color(.text).lineLimit(2).frame(maxWidth: width - 68)
+            HStack(spacing: 8, alignment: .center) {
+                ProgressBar(width: width - 68 - (value > 0 ? 52 : 0), fraction: fraction)
+                if value > 0 {
+                    Percent(value: value, smooth: smooth)
+                }
+            }
+        }
+        Spacer()
+    }.pixelCenter().frame(width: width, height: 76).glass(radius: 18, tintAlpha: 0.12, shadow: false, border: true).accessibility(role: "none")
+}
+
+component Content(dismissing, reduce, width, fraction, value, smooth) {
+    VStack(spacing: 0, alignment: .center) {
+        Hero(animated: !reduce)
+        Spacer().frame(height: 16)
+        Header()
+        Spacer().frame(height: 24)
+        Card(width: width, fraction: fraction, value: value, smooth: smooth)
+    }.justify(.center).pixelCenter().padding(v: 24).fillWidth().fillHeight().accessibility(role: "none")
+        .scale(dismissing && !reduce ? 1.06 : 1).offset(y: dismissing && !reduce ? -10.6 : 0)
+        .animation(dismissMotion(dismissing)).id("content")
+}
+
+ZStack(alignment: .center) {
+    Rect().background(.background).fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+    Content(dismissing: dismissing, reduce: reduce, width: max(0, min(380, viewWidth - 32)), fraction: progress, value: percent, smooth: smoothText)
+}.fillWidth().fillHeight().accessibility(l10n("Telegram.UpgradeDatabase.Title"), role: "progressIndicator", value: upgradeValue(percent)).opacity(dismissing ? 0 : 1).animation(dismissMotion(dismissing)).id("upgrade")

@@ -1,0 +1,58 @@
+title "Premium"
+state plan = "annual"
+state plans = [["id": "annual", "title": "Annual", "price": 2.99, "total": "$35.99 per year", "save": 40], ["id": "monthly", "title": "Monthly", "price": 4.99, "total": "billed monthly", "save": 0]]
+state features = [["icon": "infinity", "color": "purple", "title": "Doubled Limits", "text": "Up to 1000 channels, 30 folders, 10 pins, 20 public links, 4 accounts and more."], ["icon": "arrow.down.circle.fill", "color": "pink", "title": "Unlimited Cloud Storage", "text": "4 GB per each document, unlimited storage for your chats and media overall."], ["icon": "bolt.fill", "color": "orange", "title": "Faster Download Speed", "text": "No more limits on the speed with which media and documents are downloaded."], ["icon": "mic.fill", "color": "indigo", "title": "Voice-to-Text Conversion", "text": "Ability to read the transcript of any incoming voice message."], ["icon": "hand.raised.fill", "color": "red", "title": "No Ads", "text": "No more ads in public channels where Telegram sometimes shows ads."], ["icon": "heart.fill", "color": "green", "title": "Infinite Reactions", "text": "React with thousands of emoji — with multiple reactions per message."]]
+
+VStack(spacing: 0) {
+    ScrollView {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle().frame(width: 96, height: 96).fill(.purple).opacity(0.15)
+                Image("star.fill").frame(width: 56, height: 56).color(.purple)
+            }.padding(top: 18)
+            Text("Telegram Premium").font(.largeTitle)
+            Text("Go beyond the limits, get exclusive features and support us by subscribing to Telegram Premium.").textAlign(.center).color(.secondary).padding(h: 24)
+
+            VStack(spacing: 8) {
+                for p in plans key p.id {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle().frame(width: 22, height: 22).border(plan == p.id ? .accent : .separator, width: 2)
+                            if plan == p.id { Circle().frame(width: 12, height: 12).fill(.accent).transition(.pop) }
+                        }
+                        VStack(spacing: 2, alignment: .leading) {
+                            HStack(spacing: 6) {
+                                Text(p.title).font(.headline)
+                                if p.save > 0 { Text("-\(p.save)%").font(size: 11, weight: .bold).color(.white).padding(h: 6, v: 2).background(.accent).cornerRadius(5) }
+                            }
+                            Text(p.total).color(.secondary).font(.callout)
+                        }
+                        Spacer()
+                        Text("$\(fixed(p.price, 2))/month").color(.secondary)
+                    }.padding(12).background(.card).cornerRadius(12).border(plan == p.id ? .accent : .separator, width: plan == p.id ? 2 : 1).onTap { withAnimation(0.2) { plan = p.id } }
+                }
+            }.padding(h: 16)
+
+            VStack(spacing: 0) {
+                for f, i in features key f.title {
+                    HStack(spacing: 12, alignment: .top) {
+                        ZStack {
+                            Rect().frame(width: 30, height: 30).fill(f.color).cornerRadius(8)
+                            Image(f.icon).frame(width: 18, height: 18).color(.white)
+                        }
+                        VStack(spacing: 3, alignment: .leading) {
+                            Text(f.title).font(.headline)
+                            Text(f.text).color(.secondary).font(.callout)
+                        }
+                        Spacer()
+                    }.padding(h: 14, v: 10)
+                    if i < count(features) - 1 { Divider().padding(leading: 56) }
+                }
+            }.background(.card).cornerRadius(12).padding(h: 16)
+        }.padding(bottom: 16)
+    }.fillHeight()
+    VStack {
+        Button("Subscribe for \(plan == "annual" ? "$35.99 per year" : "$4.99 per month")") { emit("subscribe", plan) }
+            .font(.headline).color(.accentText).padding(v: 12).fillWidth().background(.accent).cornerRadius(10)
+    }.padding(16).background(.background)
+}.background(.surface)

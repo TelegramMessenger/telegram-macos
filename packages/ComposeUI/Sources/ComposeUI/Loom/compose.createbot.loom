@@ -1,0 +1,127 @@
+meta presentation = "modal"
+meta header = false
+meta button = "CreateBot.Create"
+meta cancelButton = "Modal.Cancel"
+meta buttonLayout = "glass"
+meta buttonEnabled = "canSubmit"
+meta returnKey = "primary"
+meta analytics = "create.bot"
+
+import account
+import createBot
+import navigate
+import ui
+
+state managerUsername = ""
+state botName = ""
+state botUsername = ""
+state openAutomatically = true
+state managerAvatar = "" from createBot.managerAvatar()
+state premium = false from account.isPremium()
+state username = ["text": "", "premium": false, "available": false, "footer": "", "error": false, "link": false] from createBot.username(botUsername, premium)
+state submitting = false
+state submittedName = ""
+state finished = false
+state canSubmit = false
+
+func canCreate() = !finished && !submitting && managerAvatar != "" && botName != "" && username.text == botUsername && username.premium == premium && username.available
+
+on input(id, text) {
+    if id == "bot_name" { botName = text }
+    if id == "bot_username" { botUsername = text }
+    canSubmit = canCreate()
+}
+
+on change(slot) {
+    canSubmit = canCreate()
+}
+
+on submit(id) {
+    if id == "bot_name" || id == "bot_username" { emit("primary") }
+}
+
+on primary() {
+    if canCreate() {
+        submitting = true
+        submittedName = botName
+        canSubmit = canCreate()
+        createBot.create(botName, botUsername)
+    }
+}
+
+on created(peerId, error) {
+    if submitting && !finished {
+        submitting = false
+        if peerId != nil {
+            finished = true
+            canSubmit = canCreate()
+            createBot.successNotice(l10n("CreateBot.SuccessTitle", submittedName), l10n("CreateBot.SuccessInfo", managerUsername))
+            if openAutomatically { navigate.chat(peerId) }
+            ui.done(peerId)
+        } else {
+            canSubmit = canCreate()
+            if error.kind == "limitExceeded" {
+                if error.premium {
+                    ui.alert(l10n("CreateBot.LimitReachedPremium", error.premiumLimit))
+                } else {
+                    ui.alert(l10n("CreateBot.LimitReached", error.standardLimit, error.premiumLimit), l10n("Premium.Limit.Increase"), "increaseLimit")
+                }
+            } else {
+                if error.kind == "failed" { ui.info(error.text) }
+            }
+        }
+    }
+}
+
+on increaseLimit() { createBot.openPremiumLimits() }
+
+on link(url) { if url == "premium" { navigate.premium("settings") } }
+
+on close() {
+    if !submitting && !finished {
+        ui.confirm("discard", l10n("CreateBot.ModalController.UnsavedChangesHeader"), l10n("CreateBot.ModalController.UnsavedChangesInfo"), l10n("CreateBot.ModalController.UnsavedChangesDiscard"))
+    }
+}
+
+on cancel() { emit("discard") }
+
+on discard() {
+    if !submitting && !finished {
+        finished = true
+        canSubmit = canCreate()
+        ui.done()
+    }
+}
+
+Screen {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 10) {
+            if managerAvatar != "" {
+                Image(managerAvatar).frame(width: 70, height: 70).cornerRadius(35).clip().accessibility(role: "none")
+            } else {
+                Spacer().frame(width: 70, height: 70)
+            }
+            Text(l10n("CreateBot.Title")).font(size: 15, weight: "medium").color(.text).textAlign(.center)
+            Text(l10n("CreateBot.Description", managerUsername)).font(.body).color(.text).textAlign(.center)
+                .markdown(["weight": "bold", "color": "accent"])
+        }.pixelCenter("round").padding(h: 20, top: 15, bottom: 5).fillWidth()
+        ModalChromeButton(image: "icon.glassClose").id("dismiss").onTap { emit("cancel") }
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").padding(leading: 10, top: 10)
+    }.fillWidth()
+    SectionGap()
+    Header(text: l10n("CreateBot.BotNameHeader"))
+    Card {
+        InputRow(text: $botName, id: "bot_name", placeholder: l10n("CreateBot.BotNamePlaceholder"), limit: 64, counter: true)
+    }
+    SectionGap()
+    Header(text: l10n("CreateBot.BotUsernameHeader"))
+    Card {
+        InputRow(text: $botUsername, id: "bot_username", limit: 32, prefix: "@", suffix: createBot.suffix(botUsername))
+    }
+    if username.error {
+        Text(username.footer).font(.caption).color(.red).markdown(username.link).onLink { emit("link", url) }
+            .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+    } else {
+        Footer(text: username.footer)
+    }
+}

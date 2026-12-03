@@ -1,0 +1,101 @@
+import Foundation
+import CoreMedia
+import CoreVideo
+import MediaDecodeXPC
+import TelegramMediaPlayer
+import LoomNative
+
+final class IsolatedVideoSource {
+    let filterFrames = ContentFilterVideoFrames()
+    let info: MediaDecodeInfo
+    let framerate: Int
+    private let stream: MediaDecodeStream
+    private let buffer: MediaDecodePrefetch<MediaDecodeVideoFrame>
+
+    private init(stream: MediaDecodeStream, first: MediaDecodeVideoFrame, capacity: Int) {
+        self.stream = stream
+        self.info = stream.info
+        self.framerate = Int(stream.info.frameRate)
+        var initial: MediaDecodeVideoFrame? = first
+        self.buffer = MediaDecodePrefetch(capacity: capacity, read: { completion in
+            if let first = initial {
+                initial = nil
+                completion(.success(first))
+            } else {
+                stream.read { result in
+                    switch result {
+                    case let .success(.video(frame)): completion(.success(frame))
+                    case .success(nil): completion(.success(nil))
+                    case .success(.audio): completion(.failure(.invalidReply))
+                    case let .failure(error): completion(.failure(error))
+                    }
+                }
+            }
+        }, seek: { time, completion in stream.seek(to: time, completion: completion) })
+        self.buffer.start()
+    }
+
+    deinit {
+        buffer.close()
+        stream.close()
+    }
+
+    static func open(path: String, hardware: Bool = false, capacity: Int = 1, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (IsolatedVideoSource?) -> Void) {
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        queue.async {
+            guard !isCancelled(), let input = IsolatedMediaFileInput(path: path) else { completion(nil); return }
+            let deadline = DispatchTime.now() + 10
+            var busy = MediaDecodeBackoff(initial: 0.01, maximum: 0.2)
+            func attempt() {
+                guard !isCancelled() else { completion(nil); return }
+                openIsolatedMedia(input: input, audio: false, hardware: hardware, prefetchVideo: false) { result in
+                    if case .failure(.busy) = result, !isCancelled(), DispatchTime.now() < deadline {
+                        queue.asyncAfter(deadline: .now() + busy.next()) { attempt() }
+                        return
+                    }
+                    guard case let .success(stream) = result else { completion(nil); return }
+                    guard !isCancelled() else { stream.close(); completion(nil); return }
+                    stream.read { result in
+                        guard !isCancelled(), case let .success(.video(first)) = result else { stream.close(); completion(nil); return }
+                        completion(IsolatedVideoSource(stream: stream, first: first, capacity: capacity))
+                    }
+                }
+            }
+            attempt()
+        }
+    }
+
+    func takeFrame(loop: Bool = true) -> MediaDecodePrefetched<MediaDecodeVideoFrame> {
+        let value = buffer.take()
+        if loop, case .end = value { buffer.seek(to: .zero) }
+        return value
+    }
+
+    func seek(to time: CMTime) {
+        buffer.seek(to: time)
+    }
+
+    func readFrame(maxPts: CMTime?) -> (MediaTrackFrame?, CGFloat, CGFloat, Bool, Bool) {
+        switch takeFrame() {
+        case let .value(frame):
+            let offset = maxPts.flatMap { CMTimeCompare(frame.pts, $0) < 0 ? $0 : nil } ?? .zero
+            return (isolatedMediaTrackFrame(frame, offset: offset, filterFrames: filterFrames), CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, false)
+        case .end:
+            return (nil, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), true, false)
+        case .failed:
+            return (nil, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, true)
+        case .waiting:
+            return (nil, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, false)
+        }
+    }
+}
+
+func isolatedMediaTrackFrame(_ frame: MediaDecodeVideoFrame, offset: CMTime = .zero, filterFrames: ContentFilterVideoFrames?) -> MediaTrackFrame? {
+    let imageBuffer = filterFrames?.filtered(frame.pixelBuffer, filter: presentation.contentFilter) ?? frame.pixelBuffer
+    var format: CMVideoFormatDescription?
+    guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: imageBuffer, formatDescriptionOut: &format) == noErr, let format else { return nil }
+    var timing = CMSampleTimingInfo(duration: frame.duration, presentationTimeStamp: CMTimeAdd(frame.pts, offset), decodeTimeStamp: .invalid)
+    var sample: CMSampleBuffer?
+    guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: imageBuffer, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr, let sample else { return nil }
+    return MediaTrackFrame(type: .video, sampleBuffer: sample, resetDecoder: false, decoded: true)
+}

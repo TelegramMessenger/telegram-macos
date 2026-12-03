@@ -12,7 +12,6 @@ public protocol SharedAccountContextProtocol: AnyObject {
     var appEncryptionValue: AppEncryptionParameters { get }
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { get }
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { get }
-    func updateAppEncryption(_ f: (AppEncryptionParameters) -> AppEncryptionParameters)
 
     #if !SHARE
     var baseSettings: BaseApplicationSettings { get }

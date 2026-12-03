@@ -1,0 +1,104 @@
+import telegram
+import store
+
+state context = [:]
+state draftText = "Thanks! Looking into this now."
+state writeStatus = ""
+state writeError = ""
+state lastUndoToken = ""
+
+state mentionCount = 0 from store.watch("mentions.count", 0)
+state reactionCount = 0 from store.watch("reactions.count", 0)
+state stats = nil from telegram.analytics.messageStats(context.peerId, nil, nil, 1000, 10)
+state liveReaction = nil from telegram.events.onReaction(context.peerId)
+
+on invoke(input) {}
+
+ScrollView {
+    VStack(spacing: 12, alignment: .leading) {
+        Text("Smart Assistant").font(size: 18, weight: .semibold).color(.text)
+        HStack(spacing: 10) {
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Mentions").font(size: 11).color(.secondary)
+                Text("\(mentionCount)").font(size: 16, weight: .semibold).color(.text)
+            }.padding(8).background(.highlight).cornerRadius(8).grow(1)
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Reactions").font(size: 11).color(.secondary)
+                Text("\(reactionCount)").font(size: 16, weight: .semibold).color(.text)
+            }.padding(8).background(.highlight).cornerRadius(8).grow(1)
+        }.fillWidth()
+        if stats != nil {
+            VStack(spacing: 4, alignment: .leading) {
+                Text("Chat Activity").font(size: 13, weight: .semibold).color(.text)
+                Text("\(stats.scannedCount) messages · \(stats.computeMs) ms").font(size: 12).color(.secondary)
+            }.padding(10).background(.highlight).cornerRadius(8).fillWidth()
+        }
+        if liveReaction != nil {
+            Text("Latest reaction event seq \(liveReaction.seq)").font(size: 12).color(.secondary)
+        }
+        VStack(spacing: 8, alignment: .leading) {
+            Text("Confirmed Actions").font(size: 13, weight: .semibold).color(.text)
+            TextField(draftText, placeholder: "Reply or draft text").onChange { draftText = newValue }
+            HStack(spacing: 8) {
+                Button("Send…") {
+                    writeError = ""
+                    if context.peerId == nil {
+                        writeError = "Open a chat first"
+                    } else {
+                        try {
+                            let res = await telegram.write.sendText(context.peerId, draftText)
+                            writeStatus = res.status
+                            lastUndoToken = res.undoToken ?? ""
+                        } catch err {
+                            writeError = err.code ?? "ERR_BACKEND_FAILED"
+                        }
+                    }
+                }.id("send")
+                Button("Save Draft…") {
+                    writeError = ""
+                    if context.peerId != nil {
+                        try {
+                            let res = await telegram.write.saveDraft(context.peerId, draftText)
+                            writeStatus = res.status
+                            lastUndoToken = res.undoToken ?? ""
+                        } catch err {
+                            writeError = err.code ?? "ERR_BACKEND_FAILED"
+                        }
+                    }
+                }.id("draft")
+                Button("Mute 1h…") {
+                    writeError = ""
+                    if context.peerId != nil {
+                        try {
+                            let res = await telegram.write.mute(context.peerId, 3600)
+                            writeStatus = res.status
+                            lastUndoToken = res.undoToken ?? ""
+                        } catch err {
+                            writeError = err.code ?? "ERR_BACKEND_FAILED"
+                        }
+                    }
+                }.id("mute")
+                if lastUndoToken != "" {
+                    Button("Undo…") {
+                        writeError = ""
+                        try {
+                            let res = await telegram.write.undo(lastUndoToken)
+                            writeStatus = res.status
+                            if res.ok == true {
+                                lastUndoToken = ""
+                            }
+                        } catch err {
+                            writeError = err.code ?? "ERR_BACKEND_FAILED"
+                        }
+                    }.id("undo")
+                }
+            }
+            if writeStatus != "" {
+                Text("Status: \(writeStatus)").font(size: 12).color(.secondary)
+            }
+            if writeError != "" {
+                Text("Error: \(writeError)").font(size: 12).color(.text)
+            }
+        }.padding(10).background(.highlight).cornerRadius(8).fillWidth()
+    }.padding(14).fillWidth()
+}.background(.background)

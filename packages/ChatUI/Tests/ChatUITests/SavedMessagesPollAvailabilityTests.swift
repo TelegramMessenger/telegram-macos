@@ -21,67 +21,67 @@ final class SavedMessagesPollAvailabilityTests: XCTestCase {
 
     func testSavedMessagesAllowPollsWithoutPremium() {
         let peer = user(1)
-        XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: accountPeerId))
+        XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: accountPeerId))
     }
 
     func testSavedMessagesAllowPollsWithPremium() {
         let peer = user(1, premium: true)
-        XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: accountPeerId))
+        XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: accountPeerId))
     }
 
     func testSavedMessagesDoNotRequireMainPeer() {
-        XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: user(1), mainPeer: nil, accountPeerId: accountPeerId))
+        XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: user(1), mainPeer: nil, accountPeerId: accountPeerId))
     }
 
     func testSavedThreadWithDifferentMainPeerStillAllowsPolls() {
-        XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: user(1), mainPeer: user(2), accountPeerId: accountPeerId))
+        XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: user(1), mainPeer: user(2), accountPeerId: accountPeerId))
     }
 
     func testMainPeerAloneDoesNotEnablePollsForAnotherPrivateUser() {
-        XCTAssertFalse(ChatInputAttachButton.canAttachPoll(peer: user(2), mainPeer: user(1), accountPeerId: accountPeerId))
+        XCTAssertFalse(ChatInputAttachMenu.canAttachPoll(peer: user(2), mainPeer: user(1), accountPeerId: accountPeerId))
     }
 
     func testOtherPrivateUsersDoNotGainPollCreation() {
         for premium in [false, true] {
             let peer = user(2, premium: premium)
-            XCTAssertFalse(ChatInputAttachButton.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: accountPeerId))
+            XCTAssertFalse(ChatInputAttachMenu.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: accountPeerId))
         }
     }
 
     func testDifferentActiveAccountDoesNotTreatAnotherUserAsSavedMessages() {
         let peer = user(1)
-        XCTAssertFalse(ChatInputAttachButton.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: user(2).id))
+        XCTAssertFalse(ChatInputAttachMenu.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: user(2).id))
     }
 
     func testBotPollCreationRemainsAvailable() {
         let peer = user(2, bot: true)
-        XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: accountPeerId))
+        XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: peer, mainPeer: peer, accountPeerId: accountPeerId))
     }
 
     func testGroupPollPermissionsArePreserved() {
         let unrestricted = group()
-        XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: unrestricted, mainPeer: unrestricted, accountPeerId: accountPeerId))
+        XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: unrestricted, mainPeer: unrestricted, accountPeerId: accountPeerId))
         for banned: TelegramChatBannedRightsFlags in [.banSendPolls, .banSendMedia] {
             let restricted = group(banned: banned)
-            XCTAssertFalse(ChatInputAttachButton.canAttachPoll(peer: restricted, mainPeer: restricted, accountPeerId: accountPeerId))
+            XCTAssertFalse(ChatInputAttachMenu.canAttachPoll(peer: restricted, mainPeer: restricted, accountPeerId: accountPeerId))
             let creator = group(banned: banned, role: .creator(rank: nil))
-            XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: creator, mainPeer: creator, accountPeerId: accountPeerId))
+            XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: creator, mainPeer: creator, accountPeerId: accountPeerId))
         }
     }
 
     func testSupergroupPollPermissionsArePreserved() {
         let unrestricted = channel()
-        XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: unrestricted, mainPeer: unrestricted, accountPeerId: accountPeerId))
+        XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: unrestricted, mainPeer: unrestricted, accountPeerId: accountPeerId))
         for banned: TelegramChatBannedRightsFlags in [.banSendPolls, .banSendMedia] {
             let restricted = channel(banned: banned)
-            XCTAssertFalse(ChatInputAttachButton.canAttachPoll(peer: restricted, mainPeer: restricted, accountPeerId: accountPeerId))
+            XCTAssertFalse(ChatInputAttachMenu.canAttachPoll(peer: restricted, mainPeer: restricted, accountPeerId: accountPeerId))
         }
     }
 
     func testBroadcastChannelStillRequiresPostingRights() {
         let reader = channel(broadcast: true)
-        XCTAssertFalse(ChatInputAttachButton.canAttachPoll(peer: reader, mainPeer: reader, accountPeerId: accountPeerId))
+        XCTAssertFalse(ChatInputAttachMenu.canAttachPoll(peer: reader, mainPeer: reader, accountPeerId: accountPeerId))
         let writer = channel(broadcast: true, rights: [.canPostMessages])
-        XCTAssertTrue(ChatInputAttachButton.canAttachPoll(peer: writer, mainPeer: writer, accountPeerId: accountPeerId))
+        XCTAssertTrue(ChatInputAttachMenu.canAttachPoll(peer: writer, mainPeer: writer, accountPeerId: accountPeerId))
     }
 }

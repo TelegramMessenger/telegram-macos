@@ -1,31 +1,31 @@
-#!/bin/sh
-set -e
+#!/bin/bash
+set -euo pipefail
 
 
-BUILD_CONFIGURATION=$1
+BUILD_CONFIGURATION="$1"
 
 PWDPATH=$PWD
 
 CPPATH="${TELEGRAM_BUILD_ROOT:-$HOME}/build-${BUILD_CONFIGURATION}"
 PROJECT="${CPPATH}/telegrammacos"
 
+export TELEGRAM_CACHE_NAMESPACE="${TELEGRAM_CACHE_NAMESPACE:-${BUILD_CONFIGURATION}${TELEGRAM_EXTRA_CONDITION:+-$TELEGRAM_EXTRA_CONDITION}}"
+source "$PWDPATH/buildbox/cache-paths.sh"
+telegram_configure_caches "$PWDPATH" "$CPPATH"
 
 sh "$PWDPATH/scripts/time-step.sh" source-sync \
     sh "$PWDPATH/buildbox/sync-source.sh" "$PWDPATH" "$PROJECT"
 
 cd "$PROJECT"
 cd ..
-files_to_remove=$(ls -A | grep -v telegrammacos || true)
-if [ -n "$files_to_remove" ]; then
-    rm -r $files_to_remove
-else
-    echo "No files to remove."
-fi
-
-rm -r telegrammacos.xcarchive || true
+find "$CPPATH" -mindepth 1 -maxdepth 1 ! -name telegrammacos -exec rm -rf {} +
 
 cd telegrammacos
 
+python3 "$PWDPATH/buildbox/configure-update-feed.py" Telegram-Mac/Info.plist
+if [ -z "${TELEGRAM_EXTRA_CONDITION:-}" ] && [ -z "${TELEGRAM_FEED_CHANNEL:-}" ]; then
+    python3 -I "$PWDPATH/buildbox/loom-publish.py" --repository "$PWDPATH" stamp --flavour "$BUILD_CONFIGURATION" Telegram-Mac/Info.plist
+fi
 
 BUILD_LOG_DIR="${CI_BUILD_LOG_DIR:-$CPPATH}"
 mkdir -p "$BUILD_LOG_DIR"
@@ -46,30 +46,28 @@ case "${BUILD_CONFIGURATION}" in
     AppStore|Appstore) CHANNEL_CONDITION="APP_STORE" ;;
     *) echo "Unknown build configuration: ${BUILD_CONFIGURATION}" >&2; exit 1 ;;
 esac
-
-set --
-case "${TELEGRAM_COMPILATION_CACHE:-}" in
-    YES|NO)
-        set -- "COMPILATION_CACHE_ENABLE_CACHING=$TELEGRAM_COMPILATION_CACHE" \
-            "COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES"
-        ;;
+case "${TELEGRAM_EXTRA_CONDITION:-}" in
+    HARNESS) CHANNEL_CONDITION="${CHANNEL_CONDITION} HARNESS" ;;
     "") ;;
-    *) echo "TELEGRAM_COMPILATION_CACHE must be YES or NO" >&2; exit 1 ;;
+    *) echo "TELEGRAM_EXTRA_CONDITION must be HARNESS or empty" >&2; exit 1 ;;
 esac
 
-XCODEBUILD_LOG="$BUILD_LOG_DIR/xcodebuild.log"
-echo "Archiving, full log: ${XCODEBUILD_LOG}"
-if ! sh scripts/time-step.sh archive xcodebuild archive -showBuildTimingSummary -workspace "Telegram-Mac.xcworkspace" \
--scheme Release \
--configuration Release \
--archivePath ./ \
-COMPILER_INDEX_STORE_ENABLE=NO \
-"SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) ${CHANNEL_CONDITION}" "$@" > "${XCODEBUILD_LOG}" 2>&1; then
-    grep -E -A3 '(^|: )(fatal )?error: |^ld: [^w]|^Undefined symbols' "${XCODEBUILD_LOG}" | head -300 || true
-    echo "..."
-    tail -20 "${XCODEBUILD_LOG}"
-    exit 1
+set --
+if [ "${TELEGRAM_EXTRA_CONDITION:-}" = "HARNESS" ]; then
+    set -- "$@" "TELEGRAM_APP_ICON=AppIconAlpha"
 fi
+
+SOURCE_ROOT_LOGICAL=$(pwd)
+SOURCE_ROOT_PHYSICAL=$(pwd -P)
+PATH_PREFIX_MAP="-fmacro-prefix-map=$SOURCE_ROOT_LOGICAL=telegrammacos"
+if [ "$SOURCE_ROOT_PHYSICAL" != "$SOURCE_ROOT_LOGICAL" ]; then
+    PATH_PREFIX_MAP="$PATH_PREFIX_MAP -fmacro-prefix-map=$SOURCE_ROOT_PHYSICAL=telegrammacos"
+fi
+PATH_PREFIX_MAP="$PATH_PREFIX_MAP -fmacro-prefix-map=$HOME=~"
+set -- "$@" "SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES" "OTHER_CFLAGS=\$(inherited) $PATH_PREFIX_MAP"
+
+XCODEBUILD_LOG="$BUILD_LOG_DIR/xcodebuild.log"
+bash buildbox/archive-release.sh "$XCODEBUILD_LOG" "$CHANNEL_CONDITION" ../telegrammacos.xcarchive "$BUILD_LOG_DIR/sharedcore-exports" "$@"
 echo "Archive succeeded"
 sed -n '/^Build Timing Summary/,$p' "$XCODEBUILD_LOG" | tail -60
 
@@ -79,10 +77,17 @@ cd ..
 archive="./telegrammacos.xcarchive"
 appname="Telegram.app"
 
-rm -rf ${appname} ${appname}.dSYM ${appname}.DSYM.zip
-cp -R "${archive}/Products/Applications/Telegram.app" ${appname}
-cp -R "${archive}/dSYMs/Telegram.app.dSYM" ${appname}.dSYM
+rm -rf "$appname" "$appname.dSYM" SharedCore.framework.dSYM "$appname.DSYM.zip" dsym-bundle
+cp -R "${archive}/Products/Applications/Telegram.app" "$appname"
+python3 -I "$PWDPATH/buildbox/loom-strip-sources.py" "$appname"
+if [ "${TELEGRAM_DEFER_SYMBOLS:-0}" = 1 ]; then
+    exit 0
+fi
+cp -R "${archive}/dSYMs/Telegram.app.dSYM" "$appname.dSYM"
+cp -R "${archive}/dSYMs/SharedCore.framework.dSYM" SharedCore.framework.dSYM
 
-
+mkdir dsym-bundle
+cp -R "$appname.dSYM" SharedCore.framework.dSYM dsym-bundle/
 sh "$PWDPATH/scripts/time-step.sh" dsym-compression \
-    ditto -c -k --sequesterRsrc --keepParent ${appname}.dSYM ${appname}.DSYM.zip
+    ditto -c -k --sequesterRsrc dsym-bundle "$appname.DSYM.zip"
+rm -rf dsym-bundle

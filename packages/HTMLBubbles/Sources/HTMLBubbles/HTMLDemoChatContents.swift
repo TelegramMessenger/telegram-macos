@@ -50,10 +50,10 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         assert(Thread.isMainThread)
         self.chat = chat
         self.kind = .htmlDemo(title: chat.title, status: chat.status)
-        self.accountPeer = HTMLDemoCatalog.makeUser(id: accountPeerId, name: strings().htmlDemoChatContentsYou, isBot: false)
+        self.accountPeer = HTMLDemoCatalog.makeUser(id: accountPeerId, name: L.htmlDemo.chatContentsYou, isBot: false)
         self.lastTimestamp = Int32(Date().timeIntervalSince1970)
         if #available(macOS 10.15, *), chat.id == "html-voxel-clash" {
-            self.multiplayerClient = HTMLMultiplayerDemoClient(name: accountName, accountKey: String(accountPeerId.toInt64()))
+            self.multiplayerClient = HTMLMultiplayerDemoClient(name: accountName, accountKey: String(accountPeerId.toInt64()), openExternalLink: { [weak self] url in self?.openExternalLink?(url) })
         }
         if let preset = chat.preset {
             for file in HTMLDemoCatalog.widgetFiles(preset) {
@@ -141,9 +141,6 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         } |> runOn(Queue.mainQueue())
     }
 
-    public func hashtagSearchUpdate(query: String) {
-    }
-
     public func loadMore() {
     }
 
@@ -186,7 +183,6 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         state.linkHandler = { [weak self] state, url in
             self?.handleLink(url, from: state)
         }
-        state.start()
         return state
     }
 
@@ -288,8 +284,8 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
             } else if parts.count == 2, ["/raid", "/attack", "/upgrade", "/repair", "/meteor"].contains(parts[0]), let tile = multiplayerTile(parts[1]) {
                 action = ["type": parts[0] == "/raid" ? "attack" : String(parts[0].dropFirst()), "tile": tile]
             }
-            if let action = action, let data = try? JSONSerialization.data(withJSONObject: action), let json = String(data: data, encoding: .utf8) {
-                client.receive(json, state: state)
+            if let action = action {
+                client.receive(action, state: state)
             }
             return
         }

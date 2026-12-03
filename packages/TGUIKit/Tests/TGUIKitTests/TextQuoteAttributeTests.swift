@@ -1,6 +1,7 @@
 import Cocoa
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TextQuoteAttributeTests: XCTestCase {
     override func setUp() { TGUIKitTestBootstrap.install() }

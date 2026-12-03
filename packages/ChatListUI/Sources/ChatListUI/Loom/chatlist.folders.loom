@@ -1,0 +1,95 @@
+import ui
+import chatListChrome
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0.2
+
+state smoothText = false
+state tabs = []
+state selected = 0
+state movable = [0, 0]
+state revealTab = "folder.start"
+state alternateRevealTarget = false
+
+on folders(list, index, lo, hi, hasLayout, shouldReveal) {
+    tabs = list
+    selected = index
+    movable = [lo, hi]
+    if shouldReveal && count(list) > 0 {
+        alternateRevealTarget = !alternateRevealTarget
+        revealTab = (alternateRevealTarget ? "folder.center." : "folder.") + list[index].id
+    } else {
+        revealTab = hasLayout ? "" : "folder.start"
+    }
+}
+
+on select(id, index) {
+    chatListChrome.selectFolder(index)
+}
+
+on move(id, from, to) {
+    chatListChrome.moveFolder(from, to)
+}
+
+on menu(id, index) {
+    chatListChrome.folderMenu(index)
+}
+
+on folderMenuItems(items) {
+    ui.menu("folderMenuPick", items)
+}
+
+on folderMenuPick(index) {
+    chatListChrome.menuPick(index)
+}
+
+component FolderBadge(tab) {
+    ZStack(alignment: .topLeading) {
+        Text(spans: tab.badgeSpans).frame(width: tab.badgeWidth, height: tab.badgeHeight)
+            .hardEdges().offsetY(tab.badgeTop).accessibility(role: "none")
+    }.frame(width: tab.badgeWidth, height: 40)
+}
+
+component FolderTab(tab, index, selected) {
+    Button {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                if tab.titleWidth > 0 {
+                    ZStack(alignment: .topLeading) {
+                        Text(spans: tab.spans).smoothFonts(smoothText).color(selected ? "text" : "secondary").frame(width: tab.titleWidth, height: tab.titleHeight)
+                            .offsetY(round((40 - tab.titleHeight) / 2)).accessibility(role: "none")
+                    }.frame(width: tab.titleWidth, height: 40)
+                }
+                if tab.badgeWidth > 0 {
+                    if tab.titleWidth > 0 { Spacer().frame(width: 5) }
+                    FolderBadge(tab: tab)
+                }
+            }.pixelCenter("round").padding(h: tab.titleWidth > 0 ? 10 : (tab.badgeWidth > 0 ? 5 : 2.5)).frame(height: 40)
+            if selected {
+                HStack(spacing: 0) {
+                    Rect().background("accent").cornerRadius(2, curve: "drawn").hardEdges().fillWidth().frame(height: 6).matchedGeometry("tabsel.folders").animation(duration: 0.2, curve: "easeOut")
+                }.padding(leading: 10, trailing: 10, top: 37)
+            }
+        }.id("folder.center." + tab.id)
+    }.spacing(0).frame(height: 40).pressOpacity(selected ? 1 : 0.8).id("folder." + tab.id).onTap { emit("select", "folders", index) }.onMenu { emit("menu", "folders", index) }.accessibility(tab.label, role: "radioButton", value: selected)
+}
+
+func lo() = min(max(movable[0], 0), count(tabs))
+func hi() = min(max(movable[1], lo()), count(tabs))
+
+ZStack(alignment: .bottomLeading) {
+    Rect().background("separator").frame(height: 1).fillWidth()
+    ScrollView(.horizontal, reveal: revealTab, justify: .center) {
+        Spacer().frame(width: 0, height: 0).id("folder.start").accessibility(role: "none")
+        for t, i in slice(tabs, 0, lo()) key t.id {
+            FolderTab(tab: t, index: i, selected: i == selected)
+        }
+        for t, i in slice(tabs, lo(), hi()) key t.id {
+            FolderTab(tab: t, index: lo() + i, selected: lo() + i == selected)
+        }.onMove(hold: true) { emit("move", "folders", lo() + from, lo() + to) }
+        for t, i in slice(tabs, hi(), count(tabs)) key t.id {
+            FolderTab(tab: t, index: hi() + i, selected: hi() + i == selected)
+        }
+    }.frame(height: 40).fillWidth().id("folderStrip")
+}.frame(height: 40).fillWidth().clip().accessibility(l10n("ChatList.Filter.List.Title"), role: "tabGroup", value: count(tabs) > 0 ? tabs[selected].label + ", " + l10n("VoiceOver.Common.Selected") : "")

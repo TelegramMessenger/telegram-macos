@@ -1,0 +1,12 @@
+import chatHeader
+import "./chat.header.part.panels.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state width = 380
+state panel = ["avatars": [], "count": 0, "title": "", "titleWidth": 0, "dismissWidth": 0, "dismissY": 0] from chatHeader.panel()
+
+HeaderPendingRequests(p: panel, width: width, ns: "")

@@ -339,8 +339,14 @@ public class Zip {
                 var isDirectory: ObjCBool = false
                 fileManager.fileExists(atPath: filePath, isDirectory: &isDirectory)
                 if !isDirectory.boolValue {
-                    let input = fopen(filePath, "r")
-                    if input == nil {
+                    let descriptor = open(filePath, O_RDONLY | O_NOFOLLOW)
+                    if descriptor < 0 && errno == ELOOP {
+                        continue
+                    }
+                    guard descriptor >= 0, let input = fdopen(descriptor, "r") else {
+                        if descriptor >= 0 {
+                            close(descriptor)
+                        }
                         throw ZipError.zipFail
                     }
                     let fileName = path.fileName

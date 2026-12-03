@@ -14,80 +14,82 @@ public protocol GalleryContentInteractions: AnyObject {
     func remove_timeCodeInitializer()
 }
 
-public protocol GalleryStickerView: NSView {
-    func updateSticker(animation: LocalAnimatedSticker, size: NSSize, context: any AccountContextProtocol)
+public extension AppAction where Input == (String, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Output == Void {
+    static var galleryOpenAdUrl: Self { .init("gallery.openAdUrl") }
 }
 
-public struct GalleryHooks {
-    public let makeStickerView: () -> GalleryStickerView
-    public let openAdUrl: (String, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Void
-    public let executeLink: (Any, @escaping (Bool) -> Void) -> Void
-    public let openInfo: (any AccountContextProtocol, PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
-    public let showShare: (any AccountContextProtocol, Message, [Message]?, Window) -> Void
-    public var showShareWithContext: ((any AccountContextProtocol, Message, [Message]?, Window, AnalyticsContext) -> Void)?
+public extension AppAction where Input == (PeerId, Bool, MessageId?, ChatInitialAction?), Output == Void {
+    static var galleryOpenInfo: Self { .init("gallery.openInfo") }
+}
 
-    public func showShareObserved(_ context: any AccountContextProtocol, _ message: Message, _ messages: [Message]?, _ window: Window, analyticsContext: AnalyticsContext) {
+public extension AppAction where Input == (Message, [Message]?, Window, AnalyticsContext), Output == Void {
+    static var galleryShowShare: Self { .init("gallery.showShare") }
+}
+
+public extension AppAction where Input == (Message, [MessageTextEntity], String, () -> Void), Output == NSAttributedString {
+    static var galleryMakeCaption: Self { .init("gallery.makeCaption") }
+}
+
+public extension AppAction where Input == Message, Output == NSAttributedString {
+    static var galleryMakeAdMessageText: Self { .init("gallery.makeAdMessageText") }
+}
+
+public extension AppAction where Input == Window, Output == Void {
+    static var galleryShowAdAbout: Self { .init("gallery.showAdAbout") }
+}
+
+public extension AppAction where Input == (String?, String, String, Window), Output == Void {
+    static var galleryShowTranslate: Self { .init("gallery.showTranslate") }
+}
+
+public extension AppAction where Input == Message, Output == Bool {
+    static var galleryCanSendHere: Self { .init("gallery.canSendHere") }
+}
+
+public extension AppAction where Input == String, Output == Void {
+    static var gallerySendHere: Self { .init("gallery.sendHere") }
+}
+
+public extension AppAction where Input == PeerId, Output == Void {
+    static var galleryOpenSharedMedia: Self { .init("gallery.openSharedMedia") }
+}
+
+public extension AppAction where Input == Void, Output == Void {
+    static var galleryOpenDownloadSearch: Self { .init("gallery.openDownloadSearch") }
+}
+
+public extension AppAction where Input == (String, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, (Bool) -> Void), Output == Void {
+    static var galleryOpenRecognizedLink: Self { .init("gallery.openRecognizedLink") }
+}
+
+public extension AppAction where Input == Message, Output == ((String) -> Void)? {
+    static var galleryStickerSender: Self { .init("gallery.stickerSender") }
+}
+
+public enum GalleryAppActions {
+    public static func showShareObserved(_ context: any AccountContextProtocol, _ message: Message, _ messages: [Message]?, _ window: Window, analyticsContext: AnalyticsContext) {
         let origin = GalleryAnalyticsContext(accountContext: context, inherited: analyticsContext)
         origin.restrict(messages: [message] + (messages ?? []))
         let presentation = origin.context.beginPresentation()
         defer { presentation.end() }
-        if let showShareWithContext {
-            showShareWithContext(context, message, messages, window, origin.context)
-        } else {
-            showShare(context, message, messages, window)
-        }
+        AppActions.perform(.galleryShowShare, context, (message, messages, window, origin.context))
     }
+}
 
-    public let makeCaption: (any AccountContextProtocol, Message, [MessageTextEntity], String, @escaping () -> Void) -> NSAttributedString
-    public let makeAdMessageText: (any AccountContextProtocol, Message) -> NSAttributedString
-    public let showAdAbout: (any AccountContextProtocol, Window) -> Void
-    public let showTranslate: (any AccountContextProtocol, String?, String, String, Window) -> Void
-    public let canSendHere: (any AccountContextProtocol, Message) -> Bool
-    public let sendHere: (any AccountContextProtocol, String) -> Void
-    public let openSharedMedia: (any AccountContextProtocol, PeerId) -> Void
-    public let openDownloadSearch: (any AccountContextProtocol) -> Void
+public struct GalleryHooks {
+    public let executeLink: (Any, @escaping (Bool) -> Void) -> Void
     public let pauseGlobalAudio: (any AccountContextProtocol) -> Bool
     public let resumeGlobalAudio: (any AccountContextProtocol) -> Void
     public let makeRateMenuItem: (CGFloat, CGFloat, CGFloat, CGFloat, @escaping (CGFloat, Bool) -> Void) -> ContextMenuItem
-    public let openRecognizedLink: (String, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, @escaping (Bool) -> Void) -> Void
-    public let stickerSender: (any AccountContextProtocol, Message) -> ((String) -> Void)?
 
-    public init(makeStickerView: @escaping () -> GalleryStickerView,
-                openAdUrl: @escaping (String, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Void,
-                executeLink: @escaping (Any, @escaping (Bool) -> Void) -> Void,
-                openInfo: @escaping (any AccountContextProtocol, PeerId, Bool, MessageId?, ChatInitialAction?) -> Void,
-                showShare: @escaping (any AccountContextProtocol, Message, [Message]?, Window) -> Void,
-                makeCaption: @escaping (any AccountContextProtocol, Message, [MessageTextEntity], String, @escaping () -> Void) -> NSAttributedString,
-                makeAdMessageText: @escaping (any AccountContextProtocol, Message) -> NSAttributedString,
-                showAdAbout: @escaping (any AccountContextProtocol, Window) -> Void,
-                showTranslate: @escaping (any AccountContextProtocol, String?, String, String, Window) -> Void,
-                canSendHere: @escaping (any AccountContextProtocol, Message) -> Bool,
-                sendHere: @escaping (any AccountContextProtocol, String) -> Void,
-                openSharedMedia: @escaping (any AccountContextProtocol, PeerId) -> Void,
-                openDownloadSearch: @escaping (any AccountContextProtocol) -> Void,
+    public init(executeLink: @escaping (Any, @escaping (Bool) -> Void) -> Void,
                 pauseGlobalAudio: @escaping (any AccountContextProtocol) -> Bool,
                 resumeGlobalAudio: @escaping (any AccountContextProtocol) -> Void,
-                makeRateMenuItem: @escaping (CGFloat, CGFloat, CGFloat, CGFloat, @escaping (CGFloat, Bool) -> Void) -> ContextMenuItem,
-                openRecognizedLink: @escaping (String, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, @escaping (Bool) -> Void) -> Void,
-                stickerSender: @escaping (any AccountContextProtocol, Message) -> ((String) -> Void)?) {
-        self.makeStickerView = makeStickerView
-        self.openAdUrl = openAdUrl
+                makeRateMenuItem: @escaping (CGFloat, CGFloat, CGFloat, CGFloat, @escaping (CGFloat, Bool) -> Void) -> ContextMenuItem) {
         self.executeLink = executeLink
-        self.openInfo = openInfo
-        self.showShare = showShare
-        self.makeCaption = makeCaption
-        self.makeAdMessageText = makeAdMessageText
-        self.showAdAbout = showAdAbout
-        self.showTranslate = showTranslate
-        self.canSendHere = canSendHere
-        self.sendHere = sendHere
-        self.openSharedMedia = openSharedMedia
-        self.openDownloadSearch = openDownloadSearch
         self.pauseGlobalAudio = pauseGlobalAudio
         self.resumeGlobalAudio = resumeGlobalAudio
         self.makeRateMenuItem = makeRateMenuItem
-        self.openRecognizedLink = openRecognizedLink
-        self.stickerSender = stickerSender
     }
 
     private static var _shared: GalleryHooks?
@@ -110,28 +112,9 @@ public struct GalleryHooks {
     }
 
     public static let placeholder = GalleryHooks(
-        makeStickerView: { PlaceholderGalleryStickerView(frame: .zero) },
-        openAdUrl: { _, _, _ in },
         executeLink: { _, _ in },
-        openInfo: { _, _, _, _, _ in },
-        showShare: { _, _, _, _ in },
-        makeCaption: { _, _, _, text, _ in NSAttributedString(string: text) },
-        makeAdMessageText: { _, message in NSAttributedString(string: message.text) },
-        showAdAbout: { _, _ in },
-        showTranslate: { _, _, _, _, _ in },
-        canSendHere: { _, _ in false },
-        sendHere: { _, _ in },
-        openSharedMedia: { _, _ in },
-        openDownloadSearch: { _ in },
         pauseGlobalAudio: { _ in false },
         resumeGlobalAudio: { _ in },
-        makeRateMenuItem: { _, _, _, _, _ in ContextMenuItem("") },
-        openRecognizedLink: { _, _, _, _ in },
-        stickerSender: { _, _ in nil }
+        makeRateMenuItem: { _, _, _, _, _ in ContextMenuItem("") }
     )
-}
-
-private final class PlaceholderGalleryStickerView: NSView, GalleryStickerView {
-    func updateSticker(animation: LocalAnimatedSticker, size: NSSize, context: any AccountContextProtocol) {
-    }
 }

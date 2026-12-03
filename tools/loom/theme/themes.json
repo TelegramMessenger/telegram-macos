@@ -1,0 +1,229 @@
+{
+  "Current" : {
+    "colors" : {
+      "accent" : "#2481ccff",
+      "accentText" : "#ffffffff",
+      "background" : "#efeff3ff",
+      "black" : "#000000ff",
+      "blue" : "#2481ccff",
+      "card" : "#ffffffff",
+      "clear" : "#00000000",
+      "disabledTrack" : "#f4f4f499",
+      "gray" : "#999999ff",
+      "grayIcon" : "#9e9e9eff",
+      "green" : "#63da6eff",
+      "highlight" : "#f8f8f8ff",
+      "indigo" : "#5856d6ff",
+      "link" : "#2481ccff",
+      "listGray" : "#6d6d71ff",
+      "orange" : "#ff9500ff",
+      "pink" : "#ff2d55ff",
+      "purple" : "#af52deff",
+      "red" : "#ff3b30ff",
+      "secondary" : "#999999ff",
+      "separator" : "#eaeaeaff",
+      "surface" : "#f4f4f4ff",
+      "teal" : "#30b0c7ff",
+      "text" : "#000000ff",
+      "track" : "#e4e4e4ff",
+      "white" : "#ffffffff",
+      "yellow" : "#ffcc00ff"
+    },
+    "fonts" : {
+      "body" : [
+        13,
+        "regular"
+      ],
+      "callout" : [
+        12,
+        "regular"
+      ],
+      "caption" : [
+        11.5,
+        "regular"
+      ],
+      "footnote" : [
+        11,
+        "regular"
+      ],
+      "headline" : [
+        13,
+        "medium"
+      ],
+      "largeTitle" : [
+        18,
+        "semibold"
+      ],
+      "row" : [
+        14,
+        "regular"
+      ],
+      "subheadline" : [
+        12,
+        "regular"
+      ],
+      "title" : [
+        15,
+        "medium"
+      ],
+      "title2" : [
+        14,
+        "medium"
+      ]
+    },
+    "isDark" : false
+  },
+  "Day" : {
+    "colors" : {
+      "accent" : "#2481ccff",
+      "accentText" : "#ffffffff",
+      "background" : "#efeff3ff",
+      "black" : "#000000ff",
+      "blue" : "#2481ccff",
+      "card" : "#ffffffff",
+      "clear" : "#00000000",
+      "disabledTrack" : "#f4f4f499",
+      "gray" : "#999999ff",
+      "grayIcon" : "#9e9e9eff",
+      "green" : "#63da6eff",
+      "highlight" : "#f8f8f8ff",
+      "indigo" : "#5856d6ff",
+      "link" : "#2481ccff",
+      "listGray" : "#6d6d71ff",
+      "orange" : "#ff9500ff",
+      "pink" : "#ff2d55ff",
+      "purple" : "#af52deff",
+      "red" : "#ff3b30ff",
+      "secondary" : "#999999ff",
+      "separator" : "#eaeaeaff",
+      "surface" : "#f4f4f4ff",
+      "teal" : "#30b0c7ff",
+      "text" : "#000000ff",
+      "track" : "#e4e4e4ff",
+      "white" : "#ffffffff",
+      "yellow" : "#ffcc00ff"
+    },
+    "fonts" : {
+      "body" : [
+        13,
+        "regular"
+      ],
+      "callout" : [
+        12,
+        "regular"
+      ],
+      "caption" : [
+        11.5,
+        "regular"
+      ],
+      "footnote" : [
+        11,
+        "regular"
+      ],
+      "headline" : [
+        13,
+        "medium"
+      ],
+      "largeTitle" : [
+        18,
+        "semibold"
+      ],
+      "row" : [
+        14,
+        "regular"
+      ],
+      "subheadline" : [
+        12,
+        "regular"
+      ],
+      "title" : [
+        15,
+        "medium"
+      ],
+      "title2" : [
+        14,
+        "medium"
+      ]
+    },
+    "isDark" : false
+  },
+  "Night" : {
+    "colors" : {
+      "accent" : "#2ea6ffff",
+      "accentText" : "#ffffffff",
+      "background" : "#101820ff",
+      "black" : "#000000ff",
+      "blue" : "#2ea6ffff",
+      "card" : "#18222dff",
+      "clear" : "#00000000",
+      "disabledTrack" : "#2f313d99",
+      "gray" : "#b1c3d5ff",
+      "grayIcon" : "#b1c3d5ff",
+      "green" : "#49ad51ff",
+      "highlight" : "#161f29ff",
+      "indigo" : "#5856d6ff",
+      "link" : "#62bcf9ff",
+      "listGray" : "#b1c3d5ff",
+      "orange" : "#ff9500ff",
+      "pink" : "#ff2d55ff",
+      "purple" : "#af52deff",
+      "red" : "#ef5b5bff",
+      "secondary" : "#b1c3d5ff",
+      "separator" : "#213040ff",
+      "surface" : "#213040ff",
+      "teal" : "#30b0c7ff",
+      "text" : "#ffffffff",
+      "track" : "#213040ff",
+      "white" : "#ffffffff",
+      "yellow" : "#ffcc00ff"
+    },
+    "fonts" : {
+      "body" : [
+        13,
+        "regular"
+      ],
+      "callout" : [
+        12,
+        "regular"
+      ],
+      "caption" : [
+        11.5,
+        "regular"
+      ],
+      "footnote" : [
+        11,
+        "regular"
+      ],
+      "headline" : [
+        13,
+        "medium"
+      ],
+      "largeTitle" : [
+        18,
+        "semibold"
+      ],
+      "row" : [
+        14,
+        "regular"
+      ],
+      "subheadline" : [
+        12,
+        "regular"
+      ],
+      "title" : [
+        15,
+        "medium"
+      ],
+      "title2" : [
+        14,
+        "medium"
+      ]
+    },
+    "isDark" : true
+  },
+  "order" : [
+    "Current",
+    "Day",
+    "Night"
+  ]
+}

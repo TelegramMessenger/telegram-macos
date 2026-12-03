@@ -1,0 +1,29 @@
+test "the full player shows every control at the top of the playlist" {
+    expect(element("albumCover").frame.width == 172 && element("albumCover").frame.y == 21)
+    expect(element("volume").visible && element("shuffle").visible && element("repeat").visible && element("saveCurrent").visible)
+    expect(element("t0").frame.y == 435)
+    tap("shuffle")
+    expectCall("audioPlaylist.control", args: ["shuffle", false])
+    tap("artist")
+    expectCall("audioPlaylist.searchArtist", args: ["M83"])
+}
+
+test "scrolling the playlist collapses the player into a bar with its transport" {
+    scroll(172, id: "playlist")
+    expect(state("scrollY") == 172)
+    expect(!element("volume").visible && !element("shuffle").visible && !element("progress").visible)
+    scroll(400, id: "playlist")
+    expect(state("scrollY") > 344)
+    expect(element("barTitle").text == "Midnight City" && element("barArtist").text == "M83")
+    expect(element("playlistHeading").frame.y < 58)
+    tap("playPause")
+    expectCall("audioPlaylist.control", args: ["playPause", false])
+    tap("previous")
+    expectCall("audioPlaylist.control", args: ["previous", true])
+    tap("next")
+    expectCall("audioPlaylist.control", args: ["next", true])
+    tap("t9")
+    expectCall("audioPlaylist.control", args: ["track", "t9"])
+    tap("barLabel")
+    expect(state("scrollY") == 0)
+}

@@ -1,0 +1,70 @@
+title "AIAssistant.SidebarController.EditAgentTitle"
+meta presentation = "modal"
+meta button = "AIAssistant.SidebarController.Save"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 400
+
+import aiAgentEditor
+import ui
+
+state creating = false
+state name = ""
+state instructions = ""
+state callNotes = false
+state showsCallNotes = false
+state otherCallAgent = false
+state saving = false
+
+on primary() {
+    if trim(name) == "" {
+        ui.shake("name")
+    } else if trim(instructions) == "" {
+        ui.shake("instructions")
+    } else if !saving {
+        saving = true
+        aiAgentEditor.save(trim(name), trim(instructions), callNotes)
+    }
+}
+
+on open(id) {
+    if id == "create" {
+        if trim(name) == "" {
+            ui.shake("name")
+        } else if trim(instructions) == "" {
+            ui.shake("instructions")
+        } else if !saving {
+            saving = true
+            aiAgentEditor.save(trim(name), trim(instructions), callNotes)
+        }
+    }
+}
+
+on saved(error) {
+    saving = false
+    if error == nil {
+        ui.done(true)
+    } else {
+        ui.info(error)
+    }
+}
+
+Screen {
+    SectionGap()
+    Header(text: l10n("AIAssistant.SidebarController.NameHeader"))
+    Card { InputRow(text: $name, id: "name", placeholder: l10n("AIAssistant.SidebarController.NamePlaceholder"), limit: 60) }
+    SectionGap()
+    Header(text: l10n("AIAssistant.SidebarController.InstructionsHeader"))
+    Card { InputRow(text: $instructions, id: "instructions", placeholder: l10n("AIAssistant.SidebarController.InstructionsPlaceholder"), limit: 8000) }
+    Footer(text: l10n("AIAssistant.SidebarController.AgentUsage"))
+    SectionGap()
+    if showsCallNotes {
+        Card { SwitchRow(title: l10n("AIAssistant.SidebarController.ListenToCalls"), on: callNotes, id: "call_notes").onTap { callNotes = !callNotes } }
+        Footer(text: l10n("AIAssistant.SidebarController.CallRecordingInfo") + (otherCallAgent && callNotes ? l10n("AIAssistant.SidebarController.ReplacesCallAgent") : ""))
+        SectionGap()
+    }
+    if creating {
+        Card { ActionRow(title: l10n("AIAssistant.SidebarController.CreateAgent"), id: "create", color: "accent") }
+        SectionGap()
+    }
+}

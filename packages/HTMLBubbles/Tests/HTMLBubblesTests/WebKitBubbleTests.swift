@@ -3,7 +3,7 @@ import XCTest
 import WidgetSandbox
 @testable import HTMLBubbles
 
-final class WebKitBubbleTests: XCTestCase {
+final class WebKitBubbleTests: NovaTestCase {
     @MainActor
     func testWebKitBubbleMeasuresInteractsAndCapturesPreview() async throws {
         let state = HTMLBubbleState(html: "<style>body{margin:0}button{height:120px;width:100%}</style><button id='count'>0</button><script>var n=0; document.getElementById('count').onclick=function(){this.textContent=String(++n)}</script>", outgoing: false, engine: .webKit, selfContained: true)

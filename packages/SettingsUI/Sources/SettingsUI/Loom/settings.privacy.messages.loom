@@ -1,0 +1,127 @@
+title "PrivacySettings.Messages"
+meta ready = "initial"
+meta backKeyPassThrough = true
+meta priority = "medium"
+
+import messagesPrivacy
+import navigate
+import ui
+
+state initial = nil from messagesPrivacy.initial()
+state selection = nil
+state exceptionCount = 0
+state exceptionsChanged = false
+state saved = false
+
+func anchors(maximum) = filter([1, 10, 50, 100, 500, 1000, 2000, 5000, 7500, 10000], value => value < maximum) + [maximum]
+func sliderPosition(price, points, maximum) = positionInScale(max(1, min(price, maximum)), points, count(points) - 1)
+func positionInScale(price, points, segments) = segments == 0 ? 0 : positionInSegment(price, points, segments, findIndex(points, point => point >= price && point > 1) - 1)
+func positionInSegment(price, points, segments, i) = (i + (price - points[i]) / (points[i + 1] - points[i])) / segments
+func priceAt(position, maximum) = position <= 0 ? 1 : (position >= 1 || maximum == 1 ? maximum : priceInScale(position, anchors(maximum), maximum))
+func priceInScale(position, points, maximum) = priceInSegment(position * (count(points) - 1), points, maximum)
+func priceInSegment(offset, points, maximum) = interpolatePrice(offset, points, maximum, min(floor(offset), count(points) - 2))
+func interpolatePrice(offset, points, maximum, i) = quantize(points[i] + (offset - i) * (points[i + 1] - points[i]), maximum)
+func priceStep(price) = price < 100 ? 1 : (price < 500 ? 5 : (price < 1000 ? 10 : (price < 5000 ? 25 : 50)))
+func quantize(price, maximum) = min(maximum, round(price / priceStep(price)) * priceStep(price))
+
+on change(name) {
+    if name == "initial" && initial != nil && selection == nil {
+        selection = initial.selection
+        exceptionCount = initial.exceptionCount
+    }
+}
+
+on open(id) {
+    if id == "everyone" {
+        selection = ["mode": "everyone", "price": 0, "nanos": 0]
+    } else if id == "contacts" || id == "charge" {
+        if initial.contactsAvailable {
+            if id == "contacts" {
+                selection = ["mode": "contacts", "price": 0, "nanos": 0]
+            } else if initial.paidAvailable {
+                selection = ["mode": "paid", "price": min(10, initial.maximum), "nanos": 0]
+            }
+        } else if !initial.premium {
+            ui.alert(l10n("PrivacySettings.Messages.PremiumError"), l10n("Alert.LearnMore"), "learnPremium")
+        }
+    } else if id == "exceptions" && selection.mode == "paid" {
+        messagesPrivacy.openExceptions("exceptionsUpdated", l10n("PrivacySettingsController.RemoveFee"))
+    }
+}
+
+on learnPremium() { navigate.premium("messagePrivacy", true) }
+on link(url) { emit("learnPremium") }
+
+on update(id, position) {
+    if id == "price" && selection.mode == "paid" {
+        emit("priceEdited", priceAt(position, initial.maximum))
+    }
+}
+
+on edit(id) {
+    if id == "price" && selection.mode == "paid" {
+        messagesPrivacy.editPrice("priceEdited", initial.maximum, initial.commission)
+    }
+}
+
+on priceEdited(price) {
+    if selection.mode == "paid" && price >= 1 && price <= initial.maximum && price != selection.price {
+        selection = ["mode": "paid", "price": price, "nanos": 0]
+    }
+}
+
+on exceptionsUpdated(count, changed) {
+    exceptionCount = count
+    exceptionsChanged = changed
+}
+
+on removed() {
+    if !saved && selection != nil && (selection != initial.selection || exceptionsChanged) {
+        saved = true
+        messagesPrivacy.save(selection)
+    }
+}
+
+component PrivacyChoice(title, id, selected, locked = false) {
+    Row(id: id) {
+        RowTitle(text: title).lineLimit(1)
+        Spacer()
+        if locked { Image("icon.premiumLockGray") } else { RowCheck(on: selected) }
+    }
+}
+
+SettingsScreen {
+    if selection != nil {
+        SectionGap()
+        Header(text: l10n("PrivacySettings.Messages.Header"))
+        Card {
+            PrivacyChoice(title: l10n("PrivacySettings.Messages.Everyone"), id: "everyone", selected: selection.mode == "everyone")
+            RowSeparator()
+            PrivacyChoice(title: l10n("PrivacySettings.Messages.Contacts"), id: "contacts", selected: selection.mode == "contacts", locked: selection.mode != "contacts" && !initial.contactsAvailable)
+            if initial.paidAvailable {
+                RowSeparator()
+                PrivacyChoice(title: l10n("MessagesPrivacy.ChargeforMessages"), id: "charge", selected: selection.mode == "paid", locked: !initial.contactsAvailable)
+            }
+        }
+        if initial.paidAvailable {
+            Footer(text: l10n("MessagesPrivacy.ChargeforMessages.Info"))
+        }
+        if selection.mode == "paid" {
+            SectionGap()
+            Header(text: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"))
+            let price = selection.price
+            let maximum = initial.maximum
+            let usd = price * 0.013
+            Card(trailing: 0) {
+                PreciseSliderRow(value: sliderPosition(price, anchors(maximum), maximum), id: "price", markers: ["1", str(maximum)], showValue: messagesPrivacy.stars(price), valueDetail: "~$" + messagesPrivacy.usdAmount(usd), editable: true, label: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"))
+            }
+            Footer(text: l10n("MessagesPrivacy.ChargeforMessages.Select.Info", str(initial.commission / 10) + "%", messagesPrivacy.usdAmount(usd * (initial.commission / 1000)))).markdown(false)
+            SectionGap()
+            Header(text: l10n("MessagesPrivacy.ChargeforMessages.Exceptions"))
+            Card {
+                LinkRow(title: l10n("MessagesPrivacy.ChargeforMessages.Exceptions.RemoveFee"), id: "exceptions", value: exceptionCount > 0 ? str(exceptionCount) : "")
+            }
+            Footer(text: l10n("MessagesPrivacy.ChargeforMessages.Exceptions.Info")).markdown(false)
+        }
+    }
+}

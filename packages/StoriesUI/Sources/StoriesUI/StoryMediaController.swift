@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TGUIKit
 import TelegramCore
 import SwiftSignalKit
@@ -7,357 +8,16 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import Localization
-import GeneralRows
 import InputDataUI
 import AlertsUI
 import LocalAnimations
 import ChatUI
 import InlineStickerLayer
 import AppAnalytics
+import LoomCore
+import LoomUI
 
 
-
-private final class CollectionRowItem : TableStickItem {
-    
-    struct Item : Comparable, Identifiable {
-        let value: State.Collection
-        let index: Int
-        let selected: Bool
-        
-        var stableId: AnyHashable {
-            return value.stableId
-        }
-        static func < (lhs: Item, rhs: Item) -> Bool {
-            return lhs.index < rhs.index
-        }
-        
-        func makeItem(_ size: NSSize, arguments: Arguments) -> TableRowItem {
-            return FilterChipRowItem(size, stableId: stableId, context: arguments.context, text: self.text, selected: self.selected, select: { arguments.collection(self.value, nil) }, contextMenu: { arguments.collectionContextMenu(self.value) })
-        }
-        
-        var text: NSAttributedString {
-            let attr = NSMutableAttributedString()
-            switch self.value {
-            case .all:
-                attr.append(
-                    string: strings().storyMediaAlbumAll,
-                    color: theme.colors.text,
-                    font: .medium(.title)
-                )
-            case let .collection(value):
-                attr.append(
-                    string: value.title,
-                    color: theme.colors.text,
-                    font: .medium(.title)
-                )
-            case .add:
-                attr.append(
-                    string: "\(clown_space)\(strings().storyMediaAlbumAdd)",
-                    color: theme.colors.text,
-                    font: .medium(.title)
-                )
-                attr.insertEmbedded(
-                    .embeddedAnimated(LocalAnimatedSticker.menu_add.file, color: theme.colors.text, playPolicy: .framesCount(1)),
-                    for: clown
-                )
-            }
-            return attr
-        }
-
-    }
-    
-    fileprivate let items: [Item]
-    fileprivate let selected: Int64?
-    fileprivate let context: (any AccountContextProtocol)?
-    fileprivate let arguments: Arguments?
-    fileprivate let _stableId: AnyHashable
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, filters: [State.Collection], selected: Int64, arguments: Arguments) {
-        var items: [Item] = []
-        for (i, filter) in filters.enumerated() {
-            items.append(.init(value: filter, index: i, selected: filter.stableId == selected))
-        }
-        self.items = items
-        self.context = context
-        self.selected = selected
-        self.arguments = arguments
-        self._stableId = stableId
-        super.init(initialSize)
-    }
-    
-    override var stableId: AnyHashable {
-        return _stableId
-    }
-    
-    required init(_ initialSize: NSSize) {
-        self.arguments = nil
-        self.context = nil
-        self.items = []
-        self._stableId = AnyHashable(InputDataEntryId.custom(_id_collections))
-        self.selected = nil
-        super.init(initialSize)
-        
-    }
-    
-    override var height: CGFloat {
-        return 40
-    }
-    
-    override func viewClass() -> AnyClass {
-        return CollectionFilterRowView.self
-    }
-
-    override var accessibilityLabel: String? {
-        return strings().voiceOverCommonFilter
-    }
-}
-
-private final class CollectionFilterRowView : TableStickView, TableViewDelegate {
-    func selectionDidChange(row: Int, item: TableRowItem, byClick: Bool, isNew: Bool) {
-        if let item = item as? FilterChipRowItem {
-            item.select()
-        }
-    }
-    
-    func selectionWillChange(row: Int, item: TableRowItem, byClick: Bool) -> Bool {
-        return true
-    }
-    
-    func isSelectable(row: Int, item: TableRowItem) -> Bool {
-        return true
-    }
-    private let tableView = HorizontalTableView(frame: .zero)
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(tableView)
-        tableView.getBackgroundColor = {
-            .clear
-        }
-        
-        tableView.delegate = self
-        
-
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    private var items: [CollectionRowItem.Item] = []
-    
-    override func set(item: TableRowItem, animated: Bool) {
-        super.set(item: item, animated: animated)
-        
-        
-        guard let item = item as? CollectionRowItem else {
-            return
-        }
-        _ = item.context
-        let items = item.items
-        let arguments = item.arguments
-        
-        guard let arguments else {
-            return
-        }
-        
-        applyMergedRows(tableView, current: &self.items, items: items, animated: animated, makeItem: { item in
-            return item.makeItem(bounds.size, arguments: arguments)
-        })
-        
-
-        let albumIndices = items.indices.filter { index in
-            if case .collection = items[index].value { return true }
-            return false
-        }
-        if arguments.state()?.access(arguments.context.peerId) == true, let first = albumIndices.first, albumIndices.count > 1 {
-            tableView.resortController = .init(resortRange: NSMakeRange(first, albumIndices.count), start: { _ in }, resort: { _ in }, complete: { [weak self] from, to in
-                guard let self else { return }
-                let matchesSnapshot = self.items.map(\.stableId) == items.map(\.stableId)
-                let validIndices = albumIndices.contains(from) && albumIndices.contains(to)
-                if matchesSnapshot && validIndices {
-                    self.items.move(at: from, to: to)
-                    self.items = self.items.enumerated().map { index, item in
-                        CollectionRowItem.Item(value: item.value, index: index, selected: item.selected)
-                    }
-                } else {
-                    self.tableView.removeAll()
-                    self.items.removeAll()
-                }
-                if let currentItem = self.item {
-                    self.set(item: currentItem, animated: false)
-                }
-                guard matchesSnapshot, validIndices, from != to,
-                      case let .collection(source) = items[from].value,
-                      case let .collection(target) = items[to].value else { return }
-                arguments.resort(source.id, target.id)
-            })
-        } else {
-            tableView.resortController = nil
-        }
-        
-    }
-    
-    override func layout() {
-        super.layout()
-        if tableView.listHeight < bounds.width - 40 {
-            tableView.frame = focus(NSMakeSize(tableView.listHeight, 40))
-        } else {
-            tableView.frame = focus(NSMakeSize(bounds.width - 40, 40))
-        }
-    }
-}
-
-
-private enum Entry : TableItemListNodeEntry {
-    case headerText(index: MessageIndex, stableId: MessageIndex, text: String, viewType: GeneralViewType)
-    case month(index: MessageIndex, stableId: MessageIndex, peerId: PeerId, peerReference: PeerReference, items: [StoryListContextState.Item], selected: Set<StoryId>?, pinnedIds: [Int32], rowCount: Int, viewType: GeneralViewType, nextRowCount: Int?, collections: [State.Collection])
-    case date(index: MessageIndex)
-    case section(index: MessageIndex, height: CGFloat)
-    case collections(index: MessageIndex, [State.Collection], Int64)
-    case emptySelf(index: MessageIndex, collection: State.Collection, viewType: GeneralViewType)
-    static func < (lhs: Entry, rhs: Entry) -> Bool {
-        return lhs.index < rhs.index
-    }
-
-    func item(_ arguments: Arguments, initialSize: NSSize) -> TableRowItem {
-        switch self {
-        case let .headerText(_, stableId, text, viewType):
-            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: viewType, text: text, font: .normal(.text))
-        case let .month(_, stableId, peerId, peerReference, items, selected, pinnedIds, rowCount, viewType, nextRowCount, collections):
-            return StoryMonthRowItem(initialSize, stableId: stableId, context: arguments.context, standalone: arguments.standalone, peerId: peerId, peerReference: peerReference, items: items, selected: selected, pinnedIds: pinnedIds, rowCount: rowCount, nextRowCount: nextRowCount, clipsToPosts: !arguments.standalone, viewType: viewType, openStory: arguments.openStory, toggleSelected: arguments.toggleSelected, menuItems: { [arguments] story in
-                var items: [ContextMenuItem] = []
-                if selected == nil, arguments.isMy, let state = arguments.state() {
-                    
-                    let addItem = ContextMenuItem(
-                        strings().storyMediaAlbumContextMenuAddToAlbum,
-                        handler: {},
-                        itemImage: MenuAnimation.menu_add_to_folder.value
-                    )
-
-                    let foldersLimit = arguments.context.appConfiguration.getGeneralValue("stories_albums_limit", orElse: 16)
-
-                    let addMenu = ContextMenu()
-                    if foldersLimit > state.folderCount {
-                        addMenu.addItem(ContextMenuItem(
-                            strings().storyMediaAlbumContextMenuNewAlbum,
-                            handler: {
-                                arguments.collection(.add, story)
-                            },
-                            itemImage: MenuAnimation.menu_folder_add.value
-                        ))
-
-                        addMenu.addItem(ContextSeparatorItem())
-                    }
-
-                    
-                    for collection in collections {
-                        switch collection {
-                        case let .collection(value):
-                            
-                            let contains = state.contains(collectionId: value.id, story: story.storyItem)
-                            
-                            let item = ContextMenuItem(value.title, handler: {
-                                arguments.addToCollection(collection, story)
-                            }, state: contains ? .on : nil)
-                            
-                            if let preview = state.previews {
-                                if let folder = preview.folder.first(where: { $0.folder.id == collection.stableId }), let story = folder.item {
-                                    ContextMenuItem.makeFolderPreview(item, context: arguments.context, peerReference: preview.peer, story: story)
-                                }
-                            }
-                            
-                            
-                            addMenu.addItem(item)
-                            
-                        default:
-                            break
-                        }
-                    }
-                    
-                    if !addMenu.items.isEmpty  {
-                        addItem.submenu = addMenu
-                        
-                        items.append(addItem)
-                        items.append(ContextSeparatorItem())
-                    }
-
-                    if !story.storyItem.isPinned {
-                        items.append(ContextMenuItem(strings().storyMediaUnarchive, handler: { [weak arguments] in
-                            arguments?.toggleStory(story.storyItem)
-                        }, itemImage: MenuAnimation.menu_save_to_profile.value))
-                    } else {
-                        items.append(ContextMenuItem(strings().storyMediaArchive, handler: { [weak arguments] in
-                            arguments?.toggleStory(story.storyItem)
-                        }, itemImage: MenuAnimation.menu_archive.value))
-                    }
-                    
-                    items.append(ContextMenuItem(pinnedIds.contains(story.storyItem.id) ? strings().messageContextUnpin : strings().messageContextPin, handler: { [weak arguments] in
-                        arguments?.togglePinned(story.storyItem)
-                    }, itemImage: pinnedIds.contains(story.storyItem.id) ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
-                    
-                    items.append(ContextMenuItem(strings().messageContextSelect, handler: { [weak arguments] in
-                        arguments?.toggleSelected(.init(peerId: peerId, id: story.storyItem.id))
-                    }, itemImage: MenuAnimation.menu_check_selected.value))
-                    
-                    items.append(ContextSeparatorItem())
-                    
-                    items.append(ContextMenuItem(strings().messageContextDelete, handler: { [weak arguments] in
-                        arguments?.deleteStory(story.storyItem)
-                    }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
-                }
-                return items
-            })
-        case let .emptySelf(index, collection, viewType):
-            if collection != .all {
-                return SearchEmptyRowItem(
-                    initialSize,
-                    stableId: stableId,
-                    header: strings().storyMediaAlbumEmptyHeader,
-                    text: strings().storyMediaAlbumEmptyText,
-                    action: .init(
-                        click: {
-                            arguments.addToCollection(collection, nil)
-                        },
-                        title: strings().storyMediaAlbumEmptyAction
-                    )
-                )
-            } else {
-                return StoryMyEmptyRowItem(initialSize, stableId: index, context: arguments.context, viewType: viewType, isArchive: arguments.isArchive, showArchive: arguments.showArchive)
-            }
-        case .date:
-            return PeerMediaDateItem(initialSize, index: index, stableId: stableId, inset: !arguments.standalone ? .init() : NSEdgeInsets(left: 20, right: 20))
-        case let .collections(_, collections, selected):
-            return CollectionRowItem(initialSize, stableId: stableId, context: arguments.context, filters: collections, selected: selected, arguments: arguments)
-        case let .section(_, height):
-            return GeneralRowItem(initialSize, height: height, stableId: stableId, viewType: .separator)
-        }
-    }
-    
-    var stableId: MessageIndex {
-        switch self {
-        case let .month(_, stableId, _, _, _, _, _, _, _, _, _):
-            return stableId
-        default:
-            return self.index
-        }
-    }
-    
-    var index: MessageIndex {
-        switch self {
-        case let .month(index, _, _, _, _, _, _, _, _, _, _):
-            return index
-        case let .headerText(index, _, _, _):
-            return index
-        case let .emptySelf(index, _, _):
-            return index
-        case let .date(index):
-            return index
-        case let .section(index, _):
-            return index
-        case let .collections(index, _, _):
-            return index
-        }
-    }
-}
 
 private final class Arguments {
     let context: any AccountContextProtocol
@@ -371,14 +31,14 @@ private final class Arguments {
     let toggleStory: (EngineStoryItem)->Void
     let deleteStory:(EngineStoryItem)->Void
     let togglePinned:(EngineStoryItem)->Void
-    let deleteSelected:()->Void
+    let deleteSelected:([Int32], String, String)->Void
     let togglePinSelected:()->Void
     let collection:(State.Collection, StoryListContextState.Item?)->Void
     let addToCollection:(State.Collection, StoryListContextState.Item?)->Void
-    let collectionContextMenu:(State.Collection)->[ContextMenuItem]
-    let resort:(Int64, Int64)->Void
+    let renameCollection:(State.Collection)->Void
+    let shareCollection:(State.Collection)->Void
     let state:()->State?
-    init(context: any AccountContextProtocol, standalone: Bool, isArchive: Bool, isMy: Bool, openStory: @escaping(StoryInitialIndex?)->Void, toggleSelected:@escaping(StoryId)->Void, showArchive:@escaping()->Void, archiveSelected:@escaping()->Void, toggleStory: @escaping(EngineStoryItem)->Void, deleteStory:@escaping(EngineStoryItem)->Void, deleteSelected:@escaping()->Void, togglePinned:@escaping(EngineStoryItem)->Void, togglePinSelected:@escaping()->Void, collection:@escaping(State.Collection, StoryListContextState.Item?)->Void, addToCollection: @escaping(State.Collection, StoryListContextState.Item?)->Void, collectionContextMenu:@escaping(State.Collection)->[ContextMenuItem], resort:@escaping(Int64, Int64)->Void, state:@escaping()->State?) {
+    init(context: any AccountContextProtocol, standalone: Bool, isArchive: Bool, isMy: Bool, openStory: @escaping(StoryInitialIndex?)->Void, toggleSelected:@escaping(StoryId)->Void, showArchive:@escaping()->Void, archiveSelected:@escaping()->Void, toggleStory: @escaping(EngineStoryItem)->Void, deleteStory:@escaping(EngineStoryItem)->Void, deleteSelected:@escaping([Int32], String, String)->Void, togglePinned:@escaping(EngineStoryItem)->Void, togglePinSelected:@escaping()->Void, collection:@escaping(State.Collection, StoryListContextState.Item?)->Void, addToCollection: @escaping(State.Collection, StoryListContextState.Item?)->Void, renameCollection:@escaping(State.Collection)->Void, shareCollection:@escaping(State.Collection)->Void, state:@escaping()->State?) {
         self.context = context
         self.standalone = standalone
         self.isArchive = isArchive
@@ -394,8 +54,8 @@ private final class Arguments {
         self.togglePinSelected = togglePinSelected
         self.collection = collection
         self.addToCollection = addToCollection
-        self.collectionContextMenu = collectionContextMenu
-        self.resort = resort
+        self.renameCollection = renameCollection
+        self.shareCollection = shareCollection
         self.state = state
     }
 }
@@ -448,9 +108,11 @@ private struct State : Equatable {
 
     var selected:Set<StoryId>? = nil
     var perRowCount: Int
+    var width: CGFloat = 0
     var peer: EnginePeer?
     var collectionStates:[Int64: PeerStoryListContext.State] = [:]
     var onStage: Bool = false
+    var profileTheme: StoryMediaColors?
     
     var previews: Preview?
     
@@ -483,115 +145,6 @@ private struct State : Equatable {
     }
 }
 
-private let _id_collections = InputDataIdentifier("_id_collections")
-
-private func entries(_ state: State, arguments: Arguments) -> [Entry] {
-    var entries:[Entry] = []
-    
-    let standalone = arguments.standalone
-
-    let selected = state.selected
-    
-    let perRowCount = state.perRowCount
-    
-    var index = MessageIndex.absoluteLowerBound()
-
-    
-    if !arguments.standalone, !state.collections.isEmpty {
-        entries.append(.collections(index: index, state.collections, state.selectedCollection))
-        index = index.peerLocalSuccessor()
-        entries.append(.section(index: index, height: 12))
-        index = index.peerLocalSuccessor()
-    }
-
-    if let contextState = state.state, !contextState.items.isEmpty, let peerReference = contextState.peerReference {
-        
-        
-        
-        let items = contextState.items.uniqueElements
-        let peerId = peerReference.id
-        let viewType: GeneralViewType = .modern(position: .single, insets: NSEdgeInsetsMake(0, 0, 0, 0))
-        
-        entries.append(.month(index: MessageIndex.absoluteUpperBound(), stableId: MessageIndex.absoluteUpperBound(), peerId: peerId, peerReference: peerReference, items: items, selected: selected, pinnedIds: contextState.pinnedIds, rowCount: perRowCount, viewType: viewType, nextRowCount: nil, collections: state.collections))
-
-        var index = MessageIndex.absoluteUpperBound()
-        
-        if standalone {
-            if arguments.isArchive, arguments.isMy {
-                entries.append(.section(index: index, height: 20))
-                index = index.peerLocalPredecessor()
-                entries.insert(.headerText(index: index, stableId: index, text: strings().storyMediaArchiveText, viewType: .singleItem), at: 0)
-                index = index.peerLocalPredecessor()
-            } else if arguments.isMy {
-                entries.insert(.section(index: index, height: 20), at: 0)
-                index = index.peerLocalPredecessor()
-            }
-            entries.append(.section(index: index, height: 20))
-            index = index.peerLocalPredecessor()
-        } else {
-            if standalone {
-                entries.append(.section(index: index, height: 20))
-                index = index.peerLocalSuccessor()
-            }
-        }
-
-    } else {
-        if standalone {
-            entries.append(.section(index: index, height: 20))
-            index = index.peerLocalSuccessor()
-        }
-        if arguments.isMy {
-            entries.append(.emptySelf(index: index, collection: state.collection, viewType: .singleItem))
-        }
-    }
-
-    var updated:[Entry] = []
-    
-
-    var j: Int = 0
-    for entry in entries {
-        switch entry {
-        case let .month(index, _, peerId, peerReference, items, _, pinnedIds, rowCount, _, _, collections):
-            let chunks = items.chunks(state.perRowCount)
-            for (i, chunk) in chunks.enumerated() {
-                let item = chunk[0]
-                let stableId = MessageIndex(id: MessageId(peerId: index.id.peerId, namespace: 0, id: item.storyItem.id), timestamp: item.storyItem.timestamp)
-
-                let viewType: GeneralViewType = bestGeneralViewType(chunks, for: i)
-                let updatedViewType: GeneralViewType = .modern(position: viewType.position, insets: NSEdgeInsetsMake(0, 0, 0, 0))
-                let nextRowCount = i + 1 < chunks.count ? chunks[i + 1].count : nil
-                updated.append(.month(index: index, stableId: stableId, peerId: peerId, peerReference: peerReference, items: chunk, selected: selected, pinnedIds: pinnedIds, rowCount: rowCount, viewType: updatedViewType, nextRowCount: nextRowCount, collections: collections))
-            }
-            j += 1
-        case .date:
-            updated.append(entry)
-        case .emptySelf:
-            updated.append(entry)
-        case .section:
-            updated.append(entry)
-        case .headerText:
-            updated.append(entry)
-        case .collections:
-            updated.append(entry)
-        }
-    }
-
- 
-    
-    return updated
-}
-
-
-
-
-fileprivate func prepareTransition(left:[AppearanceWrapperEntry<Entry>], right: [AppearanceWrapperEntry<Entry>], animated: Bool, initialSize:NSSize, arguments: Arguments) -> TableUpdateTransition {
-    let (removed, inserted, updated) = proccessEntriesWithoutReverse(left, right: right) { entry -> TableRowItem in
-        return entry.entry.item(arguments, initialSize: initialSize)
-    }
-    return TableUpdateTransition(deleted: removed, inserted: inserted, updated: updated, animated: animated, state: .none(nil))
-}
-
-
 public final class StoryMediaView : View {
     
     fileprivate var willMove: ((NSWindow?)->Void)? = nil
@@ -602,215 +155,73 @@ public final class StoryMediaView : View {
         self.willMove?(newWindow)
     }
     
-    private class Panel : View {
-        private static let buttonHeight: CGFloat = 40
-        private var pin = ImageButton()
-        private var archive = TextButton()
-        private var delete = ImageButton()
+    public private(set) var tableView: PageScrollable?
+    private var gridView: NSView?
+    private var panel: NSView?
+    private var panelVisible = false
+    private var panelGeneration = 0
 
-        private var arguments: Arguments?
-
-        required init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            self.layer?.masksToBounds = false
-            addSubview(pin)
-            addSubview(archive)
-            addSubview(delete)
-
-            self.pin.autohighlight = false
-            self.pin.scaleOnClick = true
-
-            self.archive.autohighlight = false
-            self.archive.scaleOnClick = true
-
-            self.delete.autohighlight = false
-            self.delete.scaleOnClick = true
-
-            let iconSize = NSMakeSize(Panel.buttonHeight, Panel.buttonHeight)
-            self.pin.setGlassEffect(size: iconSize)
-            self.archive.setGlassEffect()
-            self.delete.setGlassEffect(size: iconSize)
-
-            self.pin.setAccessibilityLabel(strings().voiceOverCommonPin)
-            self.delete.setAccessibilityLabel(strings().voiceOverCommonDelete)
-
-            delete.set(handler: { [weak self] _ in
-                self?.arguments?.deleteSelected()
-            }, for: .Click)
-
-
-            archive.set(handler: { [weak self] _ in
-                if let arguments = self?.arguments {
-                    arguments.archiveSelected()
-                }
-            }, for: .Click)
-
-            pin.set(handler: { [weak self] _ in
-                if let arguments = self?.arguments {
-                    arguments.togglePinSelected()
-                }
-            }, for: .Click)
-        }
-
-
-        func update(selected: Set<StoryId>, isArchive: Bool, arguments: Arguments) {
-
-            self.arguments = arguments
-
-            self.border = []
-            self.backgroundColor = .clear
-
-            self.pin.set(image: theme.icons.chatSwiping_pin, for: .Normal)
-            self.pin.sizeToFit(.zero, NSMakeSize(Panel.buttonHeight, Panel.buttonHeight), thatFit: true)
-
-            self.archive.set(font: .medium(.text), for: .Normal)
-            self.archive.set(color: theme.colors.text, for: .Normal)
-            self.archive.set(text: isArchive ? strings().storyMediaUnarchive : strings().storyMediaArchive, for: .Normal)
-            self.archive.sizeToFit(NSMakeSize(20, 0), NSMakeSize(0, Panel.buttonHeight), thatFit: false)
-
-            self.delete.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(theme.colors.text), for: .Normal)
-            self.delete.sizeToFit(.zero, NSMakeSize(Panel.buttonHeight, Panel.buttonHeight), thatFit: true)
-
-            self.pin.isEnabled = !selected.isEmpty
-            self.archive.isEnabled = !selected.isEmpty
-            self.delete.isEnabled = !selected.isEmpty
-
-            needsLayout = true
-        }
-
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        override func layout() {
-            super.layout()
-            pin.centerY(x: 12)
-            archive.center()
-            delete.centerY(x: frame.width - delete.frame.width - 12)
-        }
-    }
-    
-    private class FolderPanel : View {
-        private var add = TextButton()
-        private var arguments: Arguments?
-        
-        private var collection: State.Collection?
-        
-        required init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            self.backgroundColor = .clear
-            self.layer?.masksToBounds = false
-            addSubview(add)
-
-            add.set(handler: { [weak self] _ in
-                if let arguments = self?.arguments, let collection = self?.collection {
-                    arguments.addToCollection(collection, nil)
-                }
-            }, for: .Click)
-
-            add.setGlassEffect(tintColor: theme.colors.accent)
-        }
-
-
-        func update(collection: State.Collection, arguments: Arguments) {
-
-            self.arguments = arguments
-            self.collection = collection
-
-            self.border = []
-            self.backgroundColor = .clear
-
-            self.add.set(font: .medium(.text), for: .Normal)
-            self.add.set(color: theme.colors.text, for: .Normal)
-            self.add.set(text: strings().storyMediaAlbumButtonAddStories, for: .Normal)
-            self.add.sizeToFit(.zero, NSMakeSize(frame.width - 40, 40), thatFit: true)
-
-            self.add.scaleOnClick = true
-            self.add.autohighlight = false
-
-            self.add.layer?.cornerRadius = 20
-
-            needsLayout = true
-        }
-
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        override func layout() {
-            super.layout()
-            add.frame = NSMakeRect(10, 0, frame.width - 20, 40)
-        }
-    }
-
-    
-    public let tableView: TableView
-    private var panel: Panel?
-    private var folderPanel: FolderPanel?
-    
     public required init(frame frameRect: NSRect) {
-        self.tableView = .init(frame: frameRect.size.bounds)
         super.init(frame: frameRect)
-        addSubview(tableView)
     }
-    
-    public required init?(coder: NSCoder) {
+
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-    private static let panelHeight: CGFloat = 50
 
-    fileprivate func updateState(_ state: State, arguments: Arguments, animated: Bool) {
+    static let panelHeight: CGFloat = 50
 
-        if let selected = state.selected, !selected.isEmpty, state.onStage {
+    private var panelFrame: NSRect {
+        return NSMakeRect(0, frame.height - StoryMediaView.panelHeight, frame.width, StoryMediaView.panelHeight)
+    }
 
-            if let view = self.folderPanel {
-                performSubviewPosRemoval(view, pos: NSMakePoint(0, frame.height + view.frame.height), animated: animated)
-                self.folderPanel = nil
-            }
+    func set(grid controller: LoomScreenController) {
+        self.gridView?.removeFromSuperview()
+        controller.view.frame = bounds
+        addSubview(controller.view, positioned: .below, relativeTo: nil)
+        self.gridView = controller.view
+        self.tableView = controller
+    }
 
-            let current: Panel
-            if let view = self.panel {
-                current = view
-            } else {
-                current = Panel(frame: NSMakeRect(0, frame.height - StoryMediaView.panelHeight, frame.width, StoryMediaView.panelHeight))
-                current.autoresizingMask = [.width, .minYMargin]
-                self.panel = current
-                addSubview(current)
+    func set(panel: NSView) {
+        self.panel?.removeFromSuperview()
+        self.panel = panel
+        panel.autoresizingMask = []
+        panel.frame = panelFrame
+        panelVisible = false
+    }
 
-                if animated {
-                    current.layer?.animatePosition(from: NSMakePoint(0, frame.height), to: current.frame.origin)
-                }
-            }
-            current.update(selected: selected, isArchive: arguments.isArchive, arguments: arguments)
-        } else {
-
-            if let view = self.panel {
-                performSubviewPosRemoval(view, pos: NSMakePoint(0, frame.height + view.frame.height), animated: animated)
-                self.panel = nil
-            }
-
-            if state.access(arguments.context.peerId), state.selectedCollection != State.Collection.all.stableId, let storyState = state.state, !storyState.items.isEmpty, state.onStage {
-                let current: FolderPanel
-                if let view = self.folderPanel {
-                    current = view
-                } else {
-                    current = FolderPanel(frame: NSMakeRect(0, frame.height - StoryMediaView.panelHeight, frame.width, StoryMediaView.panelHeight))
-                    current.autoresizingMask = [.width, .minYMargin]
-                    self.folderPanel = current
-                    addSubview(current)
-
-                    if animated {
-                        current.layer?.animatePosition(from: NSMakePoint(0, frame.height), to: current.frame.origin)
-                    }
-                }
-                current.update(collection: state.collection, arguments: arguments)
-            } else if let view = self.folderPanel {
-                performSubviewPosRemoval(view, pos: NSMakePoint(0, frame.height + view.frame.height), animated: animated)
-                self.folderPanel = nil
-            }
+    func showPanel(_ visible: Bool, animated: Bool) {
+        guard let panel, visible != panelVisible else {
+            return
         }
-        tableView.contentInsets = .init(top: tableView.contentInsets.top, left: 0, bottom: self.panel != nil || folderPanel != nil ? StoryMediaView.panelHeight + 10 : 0, right: 0)
+        panelVisible = visible
+        panelGeneration += 1
+        let generation = panelGeneration
+        panel.layer?.removeAllAnimations()
+        if visible {
+            panel.frame = panelFrame
+            addSubview(panel)
+            if animated {
+                panel.layer?.animatePosition(from: NSMakePoint(0, frame.height), to: panel.frame.origin)
+            }
+        } else if animated {
+            panel.layer?.animatePosition(from: panel.frame.origin, to: NSMakePoint(0, frame.height + panel.frame.height), duration: 0.2, timingFunction: .easeInEaseOut, removeOnCompletion: false, completion: { [weak self, weak panel] _ in
+                guard let self, self.panelGeneration == generation else {
+                    return
+                }
+                panel?.removeFromSuperview()
+                panel?.layer?.removeAllAnimations()
+            })
+        } else {
+            panel.removeFromSuperview()
+        }
+        let bottomInset = visible ? StoryMediaView.panelHeight + 10 : 0
+        if let page = tableView, page.pageInsets.bottom != bottomInset {
+            var insets = page.pageInsets
+            insets.bottom = bottomInset
+            page.pageInsets = insets
+        }
     }
 
     public override func layout() {
@@ -819,13 +230,12 @@ public final class StoryMediaView : View {
     }
 
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        if let panel = self.panel {
+        if let panel = self.panel, panelVisible {
             transition.updateFrame(view: panel, frame: NSMakeRect(0, size.height - StoryMediaView.panelHeight, size.width, StoryMediaView.panelHeight))
         }
-        if let panel = self.folderPanel {
-            transition.updateFrame(view: panel, frame: NSMakeRect(0, size.height - StoryMediaView.panelHeight, size.width, StoryMediaView.panelHeight))
+        if let gridView {
+            transition.updateFrame(view: gridView, frame: size.bounds)
         }
-        transition.updateFrame(view: tableView, frame: size.bounds)
     }
 }
 
@@ -843,6 +253,7 @@ private struct StoryReferenceEntry : Comparable, Identifiable {
 
 
 public final class StoryMediaController<Context: AccountContextProtocol> : TelegramGenericViewController<StoryMediaView, Context> {
+    private let isEmbeddedInProfile: Bool
 
     public override var defaultBarTitle: String {
         return localizedString("Telegram.StoryMediaController")
@@ -851,6 +262,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
     private let actionsDisposable = DisposableSet()
     private let deleteStoriesDisposable = MetaDisposable()
     private var deleteStoriesOperationId: UUID?
+    private var deleteStoriesConfirmationGeneration = UUID()
     private var acceptsStoryDeletion = true
     private let pinStoriesDisposable = MetaDisposable()
     private var pinStoriesOperationId: UUID?
@@ -890,82 +302,252 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
 
     
     public var parentToggleSelection: (()->Void)?
+    public var onSelectionChanged: ((Bool) -> Void)?
 
     private func updateState(_ f:(State) -> State) {
         statePromise.set(stateValue.modify (f))
     }
 
     
-    private var editButton:ImageButton? = nil
-    private var doneButton:TextButton? = nil
+    private var panelController: LoomScreenController?
+    private var barController: LoomScreenController?
+    private var albumsController: LoomScreenController?
+    private var gridController: LoomScreenController?
+    private let grid: StoryMediaGrid
+    private var libraries: LoomLibraries?
+    private var panelArguments: Arguments?
+    private var panelAnimated = false
 
-    public override func requestUpdateRightBar() {
-        editButton?.style = navigationButtonStyle
-        editButton?.set(image: theme.icons.chatActions, for: .Normal)
-        editButton?.set(image: theme.icons.chatActionsActive, for: .Highlight)
-
-        
-        editButton?.setFrameSize(70, 50)
-        editButton?.center()
-        doneButton?.set(color: theme.colors.accent, for: .Normal)
-        doneButton?.style = navigationButtonStyle
-    }
-    
-    private func addCollection(_ story: PeerStoryListContext.State.Item?) {
-        guard self.acceptsCollectionMutation, self.collectionMutationOperationId == nil else { return }
-        let generation = self.collectionMutationGeneration
-        var text: String = ""
-
-        var footer: ModalAlertData.Footer = .init(id: "footer", value: { initialSize, stableId, presentation, updateData in
-            return InputDataRowItem(
-                initialSize,
-                stableId: stableId,
-                mode: .plain,
-                error: nil,
-                viewType: .singleItem,
-                currentText: "",
-                placeholder: nil,
-                inputPlaceholder: strings().storyMediaAlbumNewPlaceholder,
-                filter: { $0 },
-                updated: { updated in
-                    text = updated
-                    DispatchQueue.main.async(execute: updateData)
-                },
-                limit: 16
-            )
+    private func loomLibraries() -> LoomLibraries? {
+        if let libraries = self.libraries {
+            return libraries
+        }
+        let isArchived = self.isArchived
+        let accountPeerId = context.peerId
+        let panel = statePromise.get() |> map { state in
+            let selection = state.selected?.map(\.id).sorted() ?? []
+            return StoryMediaLoomLibrary.panelRecord(selection: selection, archived: isArchived, onStage: state.onStage, access: state.access(accountPeerId), album: state.selectedCollection != State.Collection.all.stableId, hasItems: state.state.map { !$0.items.isEmpty } ?? false, ink: state.profileTheme?.textColor, tint: state.profileTheme?.backgroundColor)
+        } |> distinctUntilChanged
+        let bar = statePromise.get() |> map { state in
+            return StoryMediaLoomLibrary.barRecord(selecting: state.selected != nil, archived: isArchived, hasItems: state.state.map { !$0.items.isEmpty } ?? true)
+        } |> distinctUntilChanged
+        let albums = statePromise.get() |> map { state in
+            let chips: [StoryMediaLoomLibrary.AlbumChip] = state.collections.map { collection in
+                switch collection {
+                case .all:
+                    return .all(selected: state.selectedCollection == collection.stableId)
+                case let .collection(value):
+                    return .album(id: value.id, title: value.title, selected: state.selectedCollection == value.id)
+                case .add:
+                    return .add
+                }
+            }
+            return StoryMediaLoomLibrary.albumsRecord(chips: chips, access: state.access(accountPeerId), shareable: state.peer?.addressName != nil, ink: state.profileTheme?.textColor)
+        } |> distinctUntilChanged
+        var actions = StoryMediaLoomLibrary.Actions(showPanel: { [weak self] visible in
+            guard let self else { return }
+            self.genericView.showPanel(visible, animated: self.panelAnimated)
+        }, pinSelected: { [weak self] in
+            self?.panelArguments?.togglePinSelected()
+        }, archiveSelected: { [weak self] in
+            self?.panelArguments?.archiveSelected()
+        }, confirmDeleteSelection: { [weak self] ids, message, button in
+            self?.panelArguments?.deleteSelected(ids, message, button)
+        }, addStories: { [weak self] in
+            guard let self, let arguments = self.panelArguments else { return }
+            arguments.addToCollection(self.stateValue.with { $0.collection }, nil)
+        }, openArchive: { [weak self] in
+            self?.openArchive()
+        }, toggleSelection: { [weak self] in
+            self?.toggleSelection()
         })
-
-        footer.validateData = { _ in
-            if text.isEmpty {
-                return .fail(.fields([InputDataIdentifier("footer") : .shake]))
-            } else {
-                return .none
+        actions.selectAlbum = { [weak self] id in
+            guard let self, let collection = self.stateValue.with({ $0.collections.first(where: { $0.stableId == id }) }), collection != .add else { return }
+            self.panelArguments?.collection(collection, nil)
+        }
+        actions.newAlbum = { [weak self] in
+            self?.panelArguments?.collection(.add, nil)
+        }
+        actions.addToAlbum = { [weak self] id in
+            guard let self, let collection = self.album(id) else { return }
+            self.panelArguments?.addToCollection(collection, nil)
+        }
+        actions.shareAlbum = { [weak self] id in
+            guard let self, let collection = self.album(id) else { return }
+            self.panelArguments?.shareCollection(collection)
+        }
+        actions.renameAlbum = { [weak self] id in
+            guard let self, let collection = self.album(id) else { return }
+            self.panelArguments?.renameCollection(collection)
+        }
+        actions.mutationToken = { [weak self] in
+            guard let self, self.acceptsCollectionMutation, self.collectionMutationOperationId == nil, self.window != nil else { return nil }
+            return self.collectionMutationGeneration.uuidString
+        }
+        actions.deleteAlbum = { [weak self] id, token in
+            guard let self, self.collectionMutationGeneration.uuidString == token, self.album(id) != nil else { return }
+            self.updateCollection(id: id, title: nil)
+        }
+        actions.reorderAlbums = { [weak self] from, to in
+            self?.reorderCollections(from: from, to: to)
+        }
+        actions.openStory = { [weak self] key, _ in
+            self?.openStory(key)
+        }
+        actions.toggleStory = { [weak self] key in
+            guard let self, let item = self.grid.stories[key] else { return }
+            self.panelArguments?.toggleSelected(StoryId(peerId: item.id.peerId, id: item.storyItem.id))
+        }
+        actions.storyMenu = { [weak self] key, origin in
+            guard let self, let item = self.grid.stories[key], let view = origin as? LoomView, let menu = self.storyMenuRecord(item, key: key) else { return }
+            var options = LoomMenuOptions(event: NSApp.currentEvent)
+            options.images = self.grid.menuImages
+            DispatchQueue.main.async { [weak view] in
+                guard let view else { return }
+                view.withMenu(options) {
+                    _ = view.handle("storyMenu", [menu])
+                }
             }
         }
+        actions.storyAction = { [weak self] action, key, album in
+            guard let self, let item = self.grid.stories[key], let arguments = self.panelArguments else { return }
+            switch action {
+            case "new":
+                arguments.collection(.add, item)
+            case "album":
+                guard let album, let collection = self.album(album) else { return }
+                arguments.addToCollection(collection, item)
+            case "archive":
+                arguments.toggleStory(item.storyItem)
+            case "pin":
+                arguments.togglePinned(item.storyItem)
+            case "select":
+                arguments.toggleSelected(StoryId(peerId: item.id.peerId, id: item.storyItem.id))
+            case "delete":
+                arguments.deleteStory(item.storyItem)
+            default:
+                break
+            }
+        }
+        actions.loadMore = { [weak self] in
+            self?.loadMore()
+        }
+        let standalone = self.standalone
+        let isMy = peerId == context.peerId || isArchived
+        let isEmbeddedInProfile = self.isEmbeddedInProfile
+        let grid = self.grid
+        let gridSignal = combineLatest(queue: .mainQueue(), statePromise.get(), appearanceSignal) |> map { state, _ -> Value in
+            let list = state.state
+            var input = StoryMediaGrid.Input(accountPeerId: accountPeerId)
+            input.items = list?.items ?? []
+            input.pinnedIds = list?.pinnedIds ?? []
+            input.peerReference = list?.peerReference
+            input.selected = state.selected
+            input.standalone = standalone
+            input.archive = isArchived
+            input.isMy = isMy
+            input.albums = !standalone && !state.collections.isEmpty
+            input.album = state.collection != .all
+            input.width = state.width
+            input.rowCount = state.perRowCount
+            input.transparent = !standalone && (isEmbeddedInProfile || state.profileTheme != nil)
+            input.plain = theme.colors.listBackground == theme.colors.background
+            input.theme = state.profileTheme
+            input.loading = list.map { !$0.isCacheRead || ($0.items.isEmpty && $0.isLoading) } ?? true
+            return grid.record(input)
+        }
+        let libraries = StoryMediaLoomLibrary.make(panel: panel, bar: bar, albums: albums, grid: gridSignal, actions: actions)
+        self.libraries = libraries
+        return libraries
+    }
+    
+    private func openStory(_ key: String) {
+        guard let item = self.grid.stories[key], let arguments = self.panelArguments else { return }
+        weak var page = self.gridController
+        let stateValue = self.stateValue
+        arguments.openStory(.init(peerId: item.id.peerId, id: item.storyItem.id, messageId: nil, takeControl: { peerId, _, storyId in
+            guard let view = page?.loomView else { return nil }
+            let id: StoryId
+            if let storyId {
+                id = StoryId(peerId: peerId, id: storyId)
+            } else if let first = stateValue.with({ $0.state?.items.first(where: { $0.id.peerId == peerId }) }) {
+                id = first.id
+            } else {
+                return nil
+            }
+            let key = StoryMediaGrid.key(id)
+            if let source = view.interactionView(id: key), StoryMorphEndpoint.visibleFraction(of: source) >= 0.5 {
+                return source
+            }
+            _ = view.reveal(id: key, animated: false, flash: false)
+            return view.interactionView(id: key)
+        }))
+    }
 
-        let data = ModalAlertData(
-            title: strings().storyMediaAlbumNewTitle,
-            info: strings().storyMediaAlbumNewInfo,
-            description: nil,
-            ok: strings().storyMediaAlbumNewOk,
-            options: [],
-            mode: .confirm(text: strings().modalCancel, isThird: false),
-            footer: footer
-        )
+    private func loadMore() {
+        let selected = self.stateValue.with { $0.selectedCollection }
+        if selected == State.Collection.all.stableId {
+            listContext.loadMore(completion: {})
+        } else {
+            collectionsContexts[selected]?.loadMore(completion: {})
+        }
+    }
 
-        if let window = self.window {
-            showModalAlert(for: window, data: data, completion: { [weak self] result in
-                guard let self, self.collectionMutationGeneration == generation else { return }
-                self.createCollection(title: text, story: story)
+    private func storyMenuRecord(_ story: StoryListContextState.Item, key: String) -> Value? {
+        guard let arguments = self.panelArguments, let state = arguments.state(), state.selected == nil, arguments.isMy else {
+            return nil
+        }
+        let foldersLimit = arguments.context.appConfiguration.getGeneralValue("stories_albums_limit", orElse: 16)
+        var previews: [Int64: (peer: PeerReference, story: EngineStoryItem)] = [:]
+        var albums: [(id: Int64, title: String, contains: Bool)] = []
+        for collection in state.collections {
+            guard case let .collection(value) = collection else { continue }
+            albums.append((value.id, value.title, state.contains(collectionId: value.id, story: story.storyItem)))
+            if let preview = state.previews, let folder = preview.folder.first(where: { $0.folder.id == collection.stableId }), let previewStory = folder.item {
+                previews[value.id] = (preview.peer, previewStory)
+            }
+        }
+        let images = grid.menuImages.set(previews)
+        return .record([
+            "id": .string(key),
+            "newAlbum": .bool(foldersLimit > state.folderCount),
+            "albums": .list(albums.map { album in
+                .record([
+                    "id": .int(Int(album.id)),
+                    "title": .string(album.title),
+                    "contains": .bool(album.contains),
+                    "image": .string(images[album.id] ?? ""),
+                ])
+            }),
+            "inProfile": .bool(story.storyItem.isPinned),
+            "pinned": .bool((state.state?.pinnedIds ?? []).contains(story.storyItem.id)),
+        ])
+    }
+
+    private func album(_ id: Int64) -> State.Collection? {
+        return self.stateValue.with { state in
+            state.collections.first(where: { collection in
+                if case let .collection(value) = collection { return value.id == id }
+                return false
             })
         }
+    }
+
+    private func addCollection(_ story: PeerStoryListContext.State.Item?) {
+        guard self.acceptsCollectionMutation, self.collectionMutationOperationId == nil, let window = self.window else { return }
+        let generation = self.collectionMutationGeneration
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI, let controller = StoryAlbumNamePrompt.controller(StoryAlbumNamePrompt.create, text: "", environment: environment, account: context, completion: { [weak self] text in
+            guard let self, self.collectionMutationGeneration == generation else { return }
+            self.createCollection(title: text, story: story)
+        }) else { return }
+        showModal(with: controller, for: window, animationType: .scaleCenter)
     }
 
     private func createCollection(title: String, story: PeerStoryListContext.State.Item?) {
         guard self.acceptsCollectionMutation, self.collectionMutationOperationId == nil,
               let peerListContext = self.peerListContext, let window = self.window else { return }
         if let story, story.id.peerId != self.peerId || story.id.id != story.storyItem.id {
-            alert(for: window, info: strings().unknownError)
+            alert(for: window, info: L.unscoped.unknownError)
             return
         }
         guard !title.isEmpty else { return }
@@ -994,7 +576,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                     return current
                 }
             } else {
-                alert(for: window, info: strings().unknownError)
+                alert(for: window, info: L.unscoped.unknownError)
             }
         }))
     }
@@ -1027,10 +609,10 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             guard let self, self.acceptsCollectionMutation, self.collectionMutationOperationId == operationId else { return }
             if success {
                 if title != nil {
-                    showModalText(for: window, text: strings().storyMediaAlbumUpdateSuccess)
+                    showModalText(for: window, text: L.storyMedia.albumUpdateSuccess)
                 }
             } else {
-                alert(for: window, info: strings().unknownError)
+                alert(for: window, info: L.unscoped.unknownError)
             }
         }))
     }
@@ -1060,7 +642,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             if success {
                 if let successText { showModalText(for: window, text: successText) }
             } else {
-                alert(for: window, info: strings().unknownError)
+                alert(for: window, info: L.unscoped.unknownError)
             }
         }))
     }
@@ -1094,82 +676,42 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         }
         requestDisposable.set(showModalProgress(signal: signal, for: window).start(next: { [weak self] success in
             guard let self, self.acceptsCollectionMutation, self.collectionMutationOperationId == operationId else { return }
-            if !success { alert(for: window, info: strings().unknownError) }
+            if !success { alert(for: window, info: L.unscoped.unknownError) }
         }))
     }
 
     public override func getRightBarViewOnce() -> BarView {
-        let back = BarView(70, controller: self) //MajorBackNavigationBar(self, account: account, excludePeerId: peerId)
-        
-        let editButton = ImageButton()
-        editButton.setAccessibilityLabel(strings().voiceOverCommonMore)
-       // editButton.disableActions()
-        back.addSubview(editButton)
-        
-        self.editButton = editButton
-//
-        let doneButton = TextButton()
-      //  doneButton.disableActions()
-        doneButton.set(font: .medium(.text), for: .Normal)
-        doneButton.set(text: strings().navigationDone, for: .Normal)
-        
-        
-        _ = doneButton.sizeToFit()
-        back.addSubview(doneButton)
-        doneButton.center()
-        
-        self.doneButton = doneButton
-
-        doneButton.set(handler: { [weak self] _ in
-            self?.toggleSelection()
-        }, for: .Click)
-        
-        doneButton.isHidden = true
-        
-        _ = self.context
-        let isArchived = self.isArchived
-        _ = self.stateValue
-        
-        
-        editButton.contextMenu = { [weak self] in
-            
-            let menu = ContextMenu()
-            
-                       
-            if !isArchived {
-                menu.addItem(ContextMenuItem(strings().storyMediaContextArchive, handler: {
-                    self?.openArchive()
-                }, itemImage: MenuAnimation.menu_archive.value))
-            }
-            let selecting = self?.stateValue.with { $0.selected != nil } == true
-            let hasItems = self?.stateValue.with { $0.state?.items.count } != 0
-            if hasItems {
-                menu.addItem(ContextMenuItem(selecting ? strings().storyMediaDone : strings().storyMediaSelect, handler: {
-                    self?.toggleSelection()
-                }, itemImage: MenuAnimation.menu_select_multiple.value))
-            }
-
-            return menu
+        let bar = BarView(70, controller: self)
+        if standalone, let libraries = self.loomLibraries(), let controller = StoryMediaLoomController(id: "stories.media.bar", context: context, libraries: libraries) {
+            controller.isEmbeddedPage = true
+            controller.loadViewIfNeeded(NSMakeRect(0, 0, 70, 50))
+            controller.view.autoresizingMask = [.width, .height]
+            controller.view.frame = bar.bounds
+            bar.addSubview(controller.view)
+            self.barController = controller
         }
-        requestUpdateRightBar()
-        return back
+        return bar
     }
 
     public override func menuItems() -> [ContextMenuItem] {
+        return profileMenuItems(select: { [weak self] in
+            self?.parentController?.changeState()
+        })
+    }
+
+    public func profileMenuItems(select: @escaping () -> Void) -> [ContextMenuItem] {
         let state = stateValue.with { $0 }
         
         var items: [ContextMenuItem] = []
         
         let foldersLimit = context.appConfiguration.getGeneralValue("stories_albums_limit", orElse: 16)
         
-        items.append(ContextMenuItem(strings().chatContextEdit1, handler: { [weak self] in
-            self?.parentController?.changeState()
-        }, itemImage: MenuAnimation.menu_edit.value))
+        items.append(ContextMenuItem(L.chat.contextEdit1, handler: select, itemImage: MenuAnimation.menu_edit.value))
         
         if state.access(context.peerId), !self.isArchived, foldersLimit > state.folderCount {
             items.append(ContextSeparatorItem())
             items.append(ContextMenuItem(
-                strings().storyMediaAlbumContextMenuAddFolder,
+                L.storyMedia.albumContextMenuAddFolder,
                 handler: { [weak self] in
                     self?.addCollection(nil)
                 },
@@ -1181,6 +723,14 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         return items
     }
     
+    public func setProfileTheme(_ profileTheme: StoryMediaColors?) {
+        updateState { current in
+            var current = current
+            current.profileTheme = profileTheme
+            return current
+        }
+    }
+
     public func toggleSelection() {
         
         let button = self.rightBarView as? TextButtonBarView
@@ -1196,12 +746,13 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             return current
         }
         
-        button?.set(text: stateValue.with { $0.selected != nil } ? strings().storyMediaDone : strings().storyMediaSelect, for: .Normal)
+        button?.set(text: stateValue.with { $0.selected != nil } ? L.storyMedia.done : L.storyMedia.select, for: .Normal)
     }
     
-    private func openArchive() {
+    public func openArchive() {
         if let archiveContext = self.archiveContext {
-            self.navigationController?.push(StoryMediaController(context: context, peerId: peerId, listContext: archiveContext, standalone: self.standalone, isArchived: true).analytics(.storiesArchive))
+            let navigation = self.navigationController ?? context.bindings.rootNavigation()
+            navigation.push(StoryMediaController(context: context, peerId: peerId, listContext: archiveContext, standalone: true, isArchived: true).analytics(.storiesArchive))
         }
     }
     
@@ -1214,7 +765,8 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         context.bindings.rootNavigation().push(StoryMediaController(context: context, peerId: peerId, listContext: listContext, standalone: standalone, isArchived: isArchived))
     }
     
-    public init(context: Context, peerId: EnginePeer.Id, listContext: StoryListContext, standalone: Bool = false, isArchived: Bool = false) {
+    public init(context: Context, peerId: EnginePeer.Id, listContext: StoryListContext, standalone: Bool = false, isArchived: Bool = false, isEmbeddedInProfile: Bool = false) {
+        self.isEmbeddedInProfile = isEmbeddedInProfile
         self.peerId = peerId
         self.isArchived = isArchived
         self.standalone = standalone
@@ -1224,6 +776,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         } else {
             self.archiveContext = nil
         }
+        self.grid = StoryMediaGrid(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         super.init(context)
         self.bar = standalone ? .init(height: 50) : .init(height: 0)
         if isArchived {
@@ -1239,7 +792,8 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         
         updateState { current in
             var current = current
-            current.perRowCount = self.perRowCount
+            current.width = size.width
+            current.perRowCount = StoryMediaGrid.rowCount(width: size.width)
             return current
         }
     }
@@ -1259,15 +813,6 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
     public override func viewDidLoad() {
         super.viewDidLoad()
         
-        genericView.tableView.verticalScrollElasticity = .none
-
-        
-        
-        
-//        genericView.tableView.set(stickClass: CollectionRowItem.self, handler: { _ in
-//            
-//        })
-        
         genericView.willMove = { [weak self] window in
             self?.updateState { current in
                 var current = current
@@ -1278,31 +823,17 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         
         let context = self.context
         let peerId = self.peerId
-        let initialSize = self.atomicSize
         let isArchived = self.isArchived
         let standalone = self.standalone
-        
-        genericView.tableView.getBackgroundColor = {
-            return standalone ? theme.colors.background : theme.colors.listBackground
+
+        let width = self.atomicSize.with { $0.width }
+        updateState { current in
+            var current = current
+            current.width = width
+            current.perRowCount = StoryMediaGrid.rowCount(width: width)
+            return current
         }
-        
-        genericView.tableView.setScrollHandler({ [weak self] _ in
-            
-            guard let self else {
-                return
-            }
-            let state = self.stateValue.with { $0 }
-            if state.selectedCollection == State.Collection.all.stableId {
-                listContext.loadMore(completion: {
-                    
-                })
-            } else {
-                self.collectionsContexts[state.selectedCollection]?.loadMore(completion: {
-                    
-                })
-            }
-            
-        })
+
         let maxPinLimit = context.appConfiguration.getGeneralValue("stories_pinned_to_top_count_max", orElse: 3)
         
         
@@ -1314,55 +845,15 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             
             switch collection {
             case let .collection(value):
-                guard self.acceptsCollectionMutation, self.collectionMutationOperationId == nil else { return }
+                guard self.acceptsCollectionMutation, self.collectionMutationOperationId == nil, let window = self.window else { return }
                 let generation = self.collectionMutationGeneration
-                var text: String = value.title
-
-                var footer: ModalAlertData.Footer = .init(id: "footer", value: { initialSize, stableId, presentation, updateData in
-                    return InputDataRowItem(
-                        initialSize,
-                        stableId: stableId,
-                        mode: .plain,
-                        error: nil,
-                        viewType: .singleItem,
-                        currentText: value.title,
-                        placeholder: nil,
-                        inputPlaceholder: strings().storyMediaAlbumUpdatePlaceholder,
-                        filter: { $0 },
-                        updated: { updated in
-                            text = updated
-                            DispatchQueue.main.async(execute: updateData)
-                        },
-                        limit: 16
-                    )
-                })
-
-                footer.validateData = { _ in
-                    if text.isEmpty {
-                        return .fail(.fields([InputDataIdentifier("footer") : .shake]))
-                    } else {
-                        return .none
+                guard let environment = (context as? LoomUIContextProviding)?.loomUI, let controller = StoryAlbumNamePrompt.controller(StoryAlbumNamePrompt.rename, text: value.title, environment: environment, account: context, completion: { [weak self, weak window] text in
+                    guard let self, window != nil, self.collectionMutationGeneration == generation else {
+                        return
                     }
-                }
-
-                let data = ModalAlertData(
-                    title: strings().storyMediaAlbumUpdateTitle,
-                    info: strings().storyMediaAlbumUpdateInfo,
-                    description: nil,
-                    ok: strings().storyMediaAlbumUpdateOk,
-                    options: [],
-                    mode: .confirm(text: strings().modalCancel, isThird: false),
-                    footer: footer
-                )
-
-                if let window = self.window {
-                    showModalAlert(for: window, data: data, completion: { [weak self, weak window] result in
-                        guard let self, window != nil, self.collectionMutationGeneration == generation else {
-                            return
-                        }
-                        self.updateCollection(id: value.id, title: text)
-                    })
-                }
+                    self.updateCollection(id: value.id, title: text)
+                }) else { return }
+                showModal(with: controller, for: window, animationType: .scaleCenter)
 
             default:
                 break
@@ -1377,7 +868,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             case let .collection(value):
                 let peer = self.stateValue.with { $0.peer }
                 if let address = peer?._asPeer().addressName, let window = self.window {
-                    StoriesHooks.shared.showShareLink(context, context.meUrlPrefix + "\(address)/a/\(value.id)", window)
+                    AppActions.perform(.storiesShowShareLink, context, (context.meUrlPrefix + "\(address)/a/\(value.id)", window))
                 }
             default:
                 break
@@ -1392,26 +883,27 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                 guard self.collectionsContexts[value.id] != nil else { return }
                 if let story {
                     guard story.id.peerId == peerId, story.id.id == story.storyItem.id else {
-                        alert(for: window, info: strings().unknownError)
+                        alert(for: window, info: L.unscoped.unknownError)
                         return
                     }
                     let contains = self.stateValue.with { $0.contains(collectionId: value.id, story: story.storyItem) }
-                    self.updateCollectionStories(id: value.id, added: contains ? [] : [story.storyItem], removed: contains ? [story.id.id] : [], successText: contains ? strings().storyMediaAlbumAlertRemoved(value.title) : strings().storyMediaAlbumAlertAdded(value.title))
+                    self.updateCollectionStories(id: value.id, added: contains ? [] : [story.storyItem], removed: contains ? [story.id.id] : [], successText: contains ? L.storyMedia.albumAlertRemoved(value.title) : L.storyMedia.albumAlertAdded(value.title))
                 } else {
                     let generation = self.collectionMutationGeneration
                     var submitted = false
-                    showModal(with: SelectStoryModalController(context: context, folderId: value.id, peerId: peerId, listContext: self.peerListContext, albumContext: self.collectionsContexts[value.id], callback: { [weak self] selected, unselected in
+                    guard let controller = SelectStoryModalController(context: context, window: window, folderId: value.id, peerId: peerId, listContext: self.peerListContext, albumContext: self.collectionsContexts[value.id], callback: { [weak self] selected, unselected in
                         guard let self, self.acceptsCollectionMutation, self.collectionMutationGeneration == generation, !submitted else { return }
                         submitted = true
                         self.updateCollectionStories(id: value.id, added: selected, removed: unselected.map(\.id), successText: nil)
-                    }), for: window)
+                    }) else { return }
+                    showModal(with: controller, for: window)
                 }
             default:
                 break
             }
         }
 
-        self.setCenterTitle(isArchived ? strings().storyMediaTitleArchive : peerId == context.peerId ? strings().storyMediaTitleMyStories : "")
+        self.setCenterTitle(isArchived ? L.storyMedia.titleArchive : peerId == context.peerId ? L.storyMedia.titleMyStories : "")
         
         let setProfileStories: ([Int32: EngineStoryItem], Set<StoryId>?, Bool) -> Void = { [weak self] stories, selected, single in
             guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == nil,
@@ -1427,7 +919,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             }
             requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
                 guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
-                alert(for: context.window, info: strings().unknownError)
+                alert(for: context.window, info: L.unscoped.unknownError)
             }, completed: { [weak self] in
                 guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
                 if let selected {
@@ -1447,11 +939,11 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                 let text: String
                 let title: String?
                 if isArchived {
-                    text = peerId.namespace == Namespaces.Peer.CloudChannel ? strings().storyTooltipSavedToProfileChannel : strings().storyTooltipSavedToProfile
-                    title = single ? strings().storyTooltipSavedTitle : nil
+                    text = peerId.namespace == Namespaces.Peer.CloudChannel ? L.story.tooltipSavedToProfileChannel : L.story.tooltipSavedToProfile
+                    title = single ? L.story.tooltipSavedTitle : nil
                 } else {
-                    text = peerId.namespace == Namespaces.Peer.CloudChannel ? strings().storyTooltipRemovedFromProfileChannel : strings().storyTooltipRemovedFromProfile
-                    title = single ? strings().storyTooltipRemovedTitle : nil
+                    text = peerId.namespace == Namespaces.Peer.CloudChannel ? L.story.tooltipRemovedFromProfileChannel : L.story.tooltipRemovedFromProfile
+                    title = single ? L.story.tooltipRemovedTitle : nil
                 }
                 showModalText(for: context.window, text: text, title: title)
             }))
@@ -1460,7 +952,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         let pinStories: ([Int32], String, Set<StoryId>?) -> Void = { [weak self] ids, text, selected in
             guard let self, self.acceptsStoryPinning, self.pinStoriesOperationId == nil, self.profileStoriesOperationId == nil, self.deleteStoriesOperationId == nil else { return }
             guard ids.count <= maxPinLimit else {
-                showModalText(for: context.window, text: strings().storyMediaTooltipLimitOther(Int(maxPinLimit)))
+                showModalText(for: context.window, text: L.storyMedia.tooltipLimit(Int(maxPinLimit)))
                 return
             }
             let operationId = UUID()
@@ -1474,7 +966,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             }
             requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
                 guard let self, self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
-                alert(for: context.window, info: strings().unknownError)
+                alert(for: context.window, info: L.unscoped.unknownError)
             }, completed: { [weak self] in
                 guard let self, self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
                 self.updateState { current in
@@ -1509,7 +1001,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             }
             requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
                 guard let self, self.acceptsStoryDeletion, self.deleteStoriesOperationId == operationId else { return }
-                alert(for: context.window, info: strings().unknownError)
+                alert(for: context.window, info: L.unscoped.unknownError)
             }, completed: { [weak self] in
                 guard let self, self.acceptsStoryDeletion, self.deleteStoriesOperationId == operationId else { return }
                 _ = showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 3).startStandalone()
@@ -1521,7 +1013,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             if let self {
                 let list = self.currentContext
                 let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: self.analyticsContext ?? Analytics.shared.unresolvedContext())
-                StoriesHooks.shared.showListStoryObserved(context, list, peerId, initialId, analyticsContext: origin)
+                StoriesAppActions.showListStoryObserved(context, list, peerId, initialId, analyticsContext: origin)
             }
         }, toggleSelected: { [weak self] storyId in
             
@@ -1555,7 +1047,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             var stories: [Int32: EngineStoryItem] = [:]
             for selectedId in selected {
                 guard selectedId.peerId == peerId, let story = list.first(where: { $0.id == selectedId }) else {
-                    alert(for: context.window, info: strings().unknownError)
+                    alert(for: context.window, info: L.unscoped.unknownError)
                     return
                 }
                 stories[story.storyItem.id] = story.storyItem
@@ -1564,13 +1056,14 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         }, toggleStory: { story in
             setProfileStories([story.id: story], nil, true)
         }, deleteStory: { story in
-            verifyAlert_button(for: context.window, information: strings().storyConfirmDelete, ok: strings().modalDelete, successHandler: { _ in
+            verifyAlert_button(for: context.window, information: L.story.confirmDelete, ok: L.modal.delete, successHandler: { _ in
                 deleteStories([story.id], nil)
             })
-        }, deleteSelected: { [weak self] in
-            let ids: [Int32] = self?.stateValue.with { state in state.selected?.map { $0.id } } ?? []
-            guard !ids.isEmpty else { return }
-            verifyAlert_button(for: context.window, information: strings().storyMediaDeleteConfirmOther(ids.count), ok: strings().modalDelete, successHandler: { _ in
+        }, deleteSelected: { [weak self] ids, message, button in
+            guard let self, self.acceptsStoryDeletion, !ids.isEmpty else { return }
+            let generation = self.deleteStoriesConfirmationGeneration
+            verifyAlert_button(for: context.window, information: message, ok: button, successHandler: { [weak self] _ in
+                guard let self, self.deleteStoriesConfirmationGeneration == generation else { return }
                 deleteStories(ids, { [weak self] in
                     guard let self else { return }
                     self.updateState { current in
@@ -1592,10 +1085,10 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             let text: String
             if let index = pinned.firstIndex(of: story.id) {
                 pinned.remove(at: index)
-                text = strings().storyMediaTooltipUnpinnedOther(1)
+                text = L.storyMedia.tooltipUnpinned(1)
             } else {
                 pinned.append(story.id)
-                text = strings().storyMediaTooltipPinnedOther(1)
+                text = L.storyMedia.tooltipPinned(1)
             }
             pinStories(pinned, text, nil)
         }, togglePinSelected: { [weak self] in
@@ -1607,7 +1100,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             for id in selected.map({ $0.id }).sorted() where !pinned.contains(id) {
                 pinned.append(id)
             }
-            pinStories(pinned, strings().storyMediaTooltipPinnedOther(selected.count), selected)
+            pinStories(pinned, L.storyMedia.tooltipPinned(selected.count), selected)
         }, collection: { [weak self] collection, story in
             if collection == .add {
                 self?.addCollection(story)
@@ -1619,80 +1112,15 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                 }
             }
             
-            self?.parentController?.currentMainTableView?(self?.parentController?.genericView.mainTable, true, true)
+            self?.parentController?.currentMainPage?(self?.parentController?.genericView.mainTable, true, true)
         }, addToCollection: { collection, story in
     //        let state = stateValue.with { $0 }
     //        let collection = state.collections.first(where: { $0.stableId == state.selectedCollection }) ?? .all
             addToCollection(collection, story)
-        }, collectionContextMenu: { [weak self] collection in
-            
-            guard let self else {
-                return []
-            }
-            
-            switch collection {
-            case .add:
-               return []
-            case .all:
-                return []
-            case let .collection(value):
-                var items: [ContextMenuItem] = []
-                
-                let state = self.stateValue.with { $0 }
-                let access = state.access(context.peerId)
-
-                if access {
-                    items.append(ContextMenuItem(
-                        strings().storyMediaAlbumContextMenuAddStories,
-                        handler: {
-                            addToCollection(collection, nil)
-                        },
-                        itemImage: MenuAnimation.menu_add.value
-                    ))
-                    if state.peer?.addressName != nil {
-                        items.append(ContextMenuItem(
-                            strings().modalShare,
-                            handler: {
-                                share(collection)
-                            },
-                            itemImage: MenuAnimation.menu_share.value
-                        ))
-                    }
-
-                    items.append(ContextMenuItem(
-                        strings().storyMediaAlbumContextMenuRename,
-                        handler: {
-                            renameCollection(collection)
-                        },
-                        itemImage: MenuAnimation.menu_edit.value
-                    ))
-
-                    items.append(ContextSeparatorItem())
-
-                    items.append(ContextMenuItem(
-                        strings().storyMediaAlbumContextMenuDelete,
-                        handler: { [weak self] in
-                            if let self, self.acceptsCollectionMutation, self.collectionMutationOperationId == nil, let window = self.window {
-                                let generation = self.collectionMutationGeneration
-                                verifyAlert(
-                                    for: window,
-                                    information: strings().storyMediaAlbumContextMenuDeleteConfirm(value.title),
-                                    successHandler: { [weak self] _ in
-                                        guard let self, self.collectionMutationGeneration == generation else { return }
-                                        self.updateCollection(id: value.id, title: nil)
-                                    }
-                                )
-                            }
-                        },
-                        itemMode: .destruct,
-                        itemImage: MenuAnimation.menu_delete.value
-                    ))
-                }
-               
-                return items
-            }
-        }, resort: { [weak self] from, to in
-            self?.reorderCollections(from: from, to: to)
+        }, renameCollection: { collection in
+            renameCollection(collection)
+        }, shareCollection: { collection in
+            share(collection)
         }, state: { [weak self] in
             let state = self?.stateValue.with { $0 }
             return state
@@ -1750,7 +1178,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             }
             
             if state.totalCount > 0 {
-                self.setCenterStatus(strings().chatListArchiveStoryCountOther(state.totalCount).lowercased())
+                self.setCenterStatus(L.chatList.archiveStoryCount(state.totalCount).lowercased())
             } else {
                 self.setCenterStatus(nil)
             }
@@ -1787,29 +1215,39 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         }))
 
 
-        let signal: Signal<([Entry], State), NoError> = statePromise.get() |> deliverOnPrepareQueue |> map { state in
-            return (entries(state, arguments: arguments), state)
+        self.panelArguments = arguments
+        if let libraries = self.loomLibraries(), let controller = StoryMediaLoomController(id: "stories.media.panel", context: context, libraries: libraries) {
+            controller.isEmbeddedPage = true
+            controller.loadViewIfNeeded(NSMakeRect(0, 0, genericView.frame.width, StoryMediaView.panelHeight))
+            genericView.set(panel: controller.view)
+            self.panelController = controller
+        }
+        if !standalone, let libraries = self.loomLibraries(), let controller = StoryMediaLoomController(id: "stories.media.albums", context: context, libraries: libraries) {
+            controller.isEmbeddedPage = true
+            controller.loadViewIfNeeded(NSMakeRect(0, 0, genericView.frame.width, 40))
+            self.albumsController = controller
+        }
+        let media: LoomNativeControlFactory = { [weak self] element, _ in
+            guard element.style.image == "storyMedia:albums", let view = self?.albumsController?.view else { return nil }
+            return StoryMediaHostedView(view)
+        }
+        if let environment = (context as? LoomUIContextProviding)?.loomUI,
+           let libraries = self.loomLibraries(),
+           let controller = StoryMediaLoomController(id: "stories.media.grid", context: context, environment: grid.environment(environment), libraries: libraries, media: media, images: grid.source) {
+            controller.isEmbeddedPage = true
+            controller.pageElasticity = .none
+            controller.loadViewIfNeeded(genericView.bounds)
+            genericView.set(grid: controller)
+            self.gridController = controller
         }
 
-        let previous: Atomic<[AppearanceWrapperEntry<Entry>]> = Atomic(value: [])
-        let first = Atomic(value: true)
-
-        let transition: Signal<(TableUpdateTransition, State), NoError> = combineLatest(signal, appearanceSignal) |> map { values, appearance -> (TableUpdateTransition, State) in
-            let entries = values.0.map { AppearanceWrapperEntry(entry: $0, appearance: appearance)}
-            return (prepareTransition(left: previous.swap(entries), right: entries, animated: !first.swap(false), initialSize: initialSize.with { $0 }, arguments: arguments), values.1)
-        } |> deliverOnMainQueue
-
-        actionsDisposable.add(transition.start(next: { [weak self, weak arguments] (transition, state) in
-            guard let arguments = arguments else {
-                return
+        actionsDisposable.add((statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] state in
+            if state.state?.isCacheRead == true {
+                self?.gridController?.loomView?.updateNow()
+                self?.readyOnce()
             }
-            self?.genericView.tableView.merge(with: transition)
-            self?.readyOnce()
-            
-            self?.genericView.updateState(state, arguments: arguments, animated: transition.animated)
-            self?.doneButton?.isHidden = state.selected == nil
-            self?.editButton?.isHidden = state.selected != nil
-            
+            self?.panelAnimated = true
+            self?.onSelectionChanged?(state.selected != nil)
         }))
         
     }
@@ -1828,22 +1266,6 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         return true
     }
     
-    private var perRowCount: Int {
-        var rowCount:Int = 6
-        var perWidth: CGFloat = 0
-        let blockWidth = atomicSize.with ({ $0.width })//min(600, atomicSize.with { $0.width }) - (standalone ? 60 : 0)
-        while true {
-            let maximum = blockWidth - CGFloat(rowCount * 2)
-            perWidth = maximum / CGFloat(rowCount)
-            if perWidth >= 100 {
-                break
-            } else {
-                rowCount -= 1
-            }
-        }
-        return rowCount
-    }
-    
     public override func viewWillDisappear(_ animated: Bool) {
         self.acceptsStoryPinning = false
         self.pinStoriesOperationId = nil
@@ -1851,6 +1273,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         self.profileStoriesOperationId = nil
         self.acceptsStoryDeletion = false
         self.deleteStoriesOperationId = nil
+        self.deleteStoriesConfirmationGeneration = UUID()
         self.acceptsCollectionMutation = false
         self.collectionMutationGeneration = UUID()
         self.collectionMutationOperationId = nil

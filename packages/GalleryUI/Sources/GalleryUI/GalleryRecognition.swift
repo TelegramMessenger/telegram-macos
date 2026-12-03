@@ -11,7 +11,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import TelegramMedia
@@ -109,7 +108,7 @@ public final class GalleryRecognition {
     private func copy(_ text: String) {
         copyToClipboard(text)
         if let window = view.window as? Window {
-            showModalText(for: window, text: strings().contextAlertCopied)
+            showModalText(for: window, text: L.context.alertCopied)
         }
     }
     
@@ -117,20 +116,26 @@ public final class GalleryRecognition {
     private func menu(for barcode: TextRecognizing.Result.Barcode) -> ContextMenu {
         let menu = ContextMenu(presentation: .current(darkPalette), betterInside: true)
         if let link = barcode.link {
-            menu.addItem(ContextMenuItem(strings().chatMessageOpenLink, handler: { [weak self] in
+            menu.addItem(ContextMenuItem(L.chat.messageOpenLink, handler: { [weak self] in
                 self?.openLink?(link)
             }, itemImage: MenuAnimation.menu_open_with.value))
-            menu.addItem(ContextMenuItem(strings().textContextCopyLink, handler: { [weak self] in
+            menu.addItem(ContextMenuItem(L.text.contextCopyLink, handler: { [weak self] in
                 self?.copy(link)
             }, itemImage: MenuAnimation.menu_copy_link.value))
         } else {
-            menu.addItem(ContextMenuItem(strings().contextCopy, handler: { [weak self] in
+            menu.addItem(ContextMenuItem(L.context.copy, handler: { [weak self] in
                 self?.copy(barcode.payload)
             }, itemImage: MenuAnimation.menu_copy.value))
         }
         return menu
     }
     
+    public func prewarmSubjectLifting() {
+        if #available(macOS 14.0, *), isFullImageLoaded {
+            TextRecognizing.prewarmSubjectLifting()
+        }
+    }
+
     public var canLiftSubject: Bool {
         if #available(macOS 14.0, *) {
             return isFullImageLoaded
@@ -166,7 +171,7 @@ public final class GalleryRecognition {
                     completion(subject)
                 })
             } else if let window = self.view.window as? Window {
-                showModalText(for: window, text: strings().gallerySubjectNotFound)
+                showModalText(for: window, text: L.gallery.subjectNotFound)
             }
         }))
     }
@@ -187,7 +192,7 @@ public final class GalleryRecognition {
                 pasteboard.setData(tiff, forType: .tiff)
             }
             if let window = self?.view.window as? Window {
-                showModalText(for: window, text: strings().contextAlertCopied)
+                showModalText(for: window, text: L.context.alertCopied)
             }
         })
     }

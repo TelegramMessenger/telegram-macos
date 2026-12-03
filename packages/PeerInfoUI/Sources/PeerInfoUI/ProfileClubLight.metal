@@ -1,0 +1,1 @@
+../../../../submodules/telegram-ios/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/MetalResources/ProfileClubLight.metal

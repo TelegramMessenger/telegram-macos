@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Foundation
 import AppKit
 import ImageIO
@@ -31,7 +32,10 @@ final class QrStudioExportSticker {
 
 private let qrStudioExportMaxFrames = 600
 
-func qrStudioDecodeExportPlane(pixelSide: Int) -> QrStudioExportSticker? {
+private let qrStudioExportRenderTimeout: TimeInterval = 10.0
+
+func qrStudioDecodeExportPlane(pixelSide: Int, firstFrameOnly: Bool = false) -> QrStudioExportSticker? {
+    assert(!Thread.isMainThread)
     guard pixelSide > 0, let data = NSDataAsset(name: "PlaneLogoPlain")?.data else {
         return nil
     }
@@ -47,28 +51,17 @@ func qrStudioDecodeExportPlane(pixelSide: Int) -> QrStudioExportSticker? {
     let step = QrStudioExportMotion.frameStep(frameDuration: 1.0 / Double(frameRate))
     var frames: [CGImage] = []
     var index = 0
-    while index < frameCount {
-        if let image = renderer.render(at: renderer.startFrame + Int32(index), frames: [], previousFrame: nil)?.image, let tinted = qrStudioTinted(image, color: .white) {
-            frames.append(tinted)
+    while index < (firstFrameOnly ? 1 : frameCount) {
+        guard let image = renderer.renderWaiting(at: renderer.startFrame + Int32(index), timeout: qrStudioExportRenderTimeout)?.image, let tinted = qrStudioTinted(image, color: .white) else {
+            return nil
         }
+        frames.append(tinted)
         index += step
     }
     guard !frames.isEmpty else {
         return nil
     }
     return QrStudioExportSticker(frames: frames, period: Double(frameCount) / Double(frameRate))
-}
-
-func qrStudioExportCGImage(rgba data: Data, width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
-    guard width > 0, height > 0, bytesPerRow >= width * 4, data.count >= height * bytesPerRow else {
-        return nil
-    }
-    let settings = DeviceGraphicsContextSettings.shared
-    let copy = data.subdata(in: 0 ..< height * bytesPerRow)
-    guard let provider = CGDataProvider(data: copy as CFData) else {
-        return nil
-    }
-    return CGImage(width: width, height: height, bitsPerComponent: settings.bitsPerComponent, bitsPerPixel: settings.bitsPerPixel, bytesPerRow: bytesPerRow, space: settings.colorSpace, bitmapInfo: settings.opaqueBitmapInfo, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
 }
 
 private func qrStudioExportSquared(_ image: CGImage, side: Int) -> CGImage? {
@@ -99,13 +92,23 @@ private func qrStudioExportFrame(_ image: CGImage, side: Int, tint: NSColor?) ->
 }
 
 private func qrStudioExportStill(path: String, pixelSide: Int, tint: NSColor?) -> QrStudioExportSticker? {
-    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil), let frame = qrStudioExportFrame(image, side: pixelSide, tint: tint) else {
+    guard let data = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(data as CFData, nil), let image = remoteImageSourceCreateImageAtIndex(source, 0, nil), let frame = qrStudioExportFrame(image, side: pixelSide, tint: tint) else {
         return nil
     }
     return QrStudioExportSticker(frames: [frame], period: 0.0)
 }
 
+func qrStudioDecodeExportPlaneSignal(pixelSide: Int) -> Signal<CGImage?, NoError> {
+    return Signal { subscriber in
+        subscriber.putNext(qrStudioDecodeExportPlane(pixelSide: pixelSide, firstFrameOnly: true)?.frames.first)
+        subscriber.putCompletion()
+        return EmptyDisposable
+    }
+    |> runOn(qrStudioExportDecodeQueue)
+}
+
 private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSide: Int, tint: NSColor?, firstFrameOnly: Bool) -> QrStudioExportSticker? {
+    assert(!Thread.isMainThread)
     let type: LottieAnimationType
     let data: Data
     var renderSize = CGSize(width: CGFloat(pixelSide), height: CGFloat(pixelSide))
@@ -120,7 +123,7 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
             renderSize = CGSize(width: max(1.0, (CGFloat(dimensions.width) * scale).rounded()), height: max(1.0, (CGFloat(dimensions.height) * scale).rounded()))
         }
     } else if file.mimeType == "image/webp" {
-        guard let value = try? Data(contentsOf: URL(fileURLWithPath: path), options: [.mappedIfSafe]) else {
+        guard let value = MediaBoxContent.read(path: path) else {
             return nil
         }
         type = .webp
@@ -128,7 +131,7 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
     } else if file.mimeType.hasPrefix("image/") {
         return qrStudioExportStill(path: path, pixelSide: pixelSide, tint: tint)
     } else {
-        guard let value = try? Data(contentsOf: URL(fileURLWithPath: path), options: [.mappedIfSafe]) else {
+        guard let value = MediaBoxContent.read(path: path) else {
             return nil
         }
         type = .lottie
@@ -166,7 +169,7 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
             index += 1
             continue
         }
-        guard let rendered = renderer.render(at: start + Int32(index), frames: [], previousFrame: nil) else {
+        guard let rendered = renderer.renderWaiting(at: start + Int32(index), timeout: qrStudioExportRenderTimeout) else {
             break
         }
         let duration = fixedDuration ?? rendered.duration
@@ -193,7 +196,7 @@ private func qrStudioExportResourcePath(context: any AccountContextProtocol, fil
         let data = (mediaBox.resourceData(file.resource)
         |> filter { $0.complete }
         |> take(1)).start(next: { data in
-            subscriber.putNext(data.path)
+            subscriber.putNext(data.storagePath)
             subscriber.putCompletion()
         })
         return ActionDisposable {

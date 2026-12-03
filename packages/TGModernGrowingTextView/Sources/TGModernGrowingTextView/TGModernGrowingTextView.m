@@ -99,6 +99,7 @@ NSString *const TGEmojiHolderAttributeName = @"TGEmojiHolderAttributeName";
 @property (nonatomic, strong) NSUndoManager *undo;
 @property (nonatomic, strong) NSMutableArray<MarkdownUndoItem *> *markdownItems;
 @property (nonatomic, strong) NSTrackingArea *trackingArea;
+@property (nonatomic, copy) NSString *explicitAccessibilityLabel;
 - (NSRect) highlightRectForRange:(NSRange)aRange whole: (BOOL)whole;
 @end
 
@@ -221,6 +222,18 @@ NSString *const TGEmojiHolderAttributeName = @"TGEmojiHolderAttributeName";
     return nil;
 }
 
+- (void)setAccessibilityLabel:(NSString *)accessibilityLabel {
+    self.explicitAccessibilityLabel = accessibilityLabel;
+}
+
+- (NSString *)accessibilityLabel {
+    if (self.explicitAccessibilityLabel.length > 0) {
+        return self.explicitAccessibilityLabel;
+    }
+    NSString *placeholder = self.weakTextView.placeholderAttributedString.string;
+    return placeholder.length > 0 ? placeholder : nil;
+}
+
 
 - (NSRect) highlightRectForRange:(NSRange)aRange whole: (BOOL)whole
 {
@@ -265,7 +278,10 @@ NSString *const TGEmojiHolderAttributeName = @"TGEmojiHolderAttributeName";
 }
     
 - (id)accessibilityParent {
-    return nil;
+    if (self.window == nil) {
+        return nil;
+    }
+    return NSAccessibilityUnignoredAncestor(self.enclosingScrollView ?: self.superview);
 }
     
 -(void)setSelectedRange:(NSRange)selectedRange {
@@ -900,7 +916,17 @@ NSString *const TGEmojiHolderAttributeName = @"TGEmojiHolderAttributeName";
 
 
 @implementation TGModernGrowingTextView
-    
+
+- (NSArray *)accessibilityChildren {
+    NSArray *children = [super accessibilityChildren];
+    NSMutableArray *visible = [NSMutableArray array];
+    for (id child in children) {
+        if (child != _placeholder && child != _placeholder.cell) {
+            [visible addObject:child];
+        }
+    }
+    return visible;
+}
     
 -(instancetype)initWithFrame:(NSRect)frameRect {
     if (self = [self initWithFrame: frameRect unscrollable: false]) {

@@ -44,7 +44,7 @@ Example:
 becomes:
 ```
 "Key" = "%1$@ chance to win";
-strings().key("\(percent)%")
+L.unscoped.key("\(percent)%")
 ```
 
 Example:
@@ -65,14 +65,14 @@ If the string involves a count (int value), ALWAYS generate both the `_one` and 
 "Key_other" = "%1$d items selected";
 ```
 
-The generated Swift function will always take an `Int` parameter for plural selection and is named after the `_other` key. If the string has no `%d` placeholder but still needs plural selection, pass the count anyway - it will be used for form selection but won't appear in the output:
+The generated Swift function for the `_other` entry takes an `Int` for plural selection. Pass the count even if the string has no `%d` placeholder and displays no number:
 
 ```
 "Key_one" = "Item selected";
 "Key_other" = "Items selected";
 ```
 
-Usage: `strings().keyOther(count)` - the count determines plural form even if not displayed.
+Usage: `L.unscoped.key(count)`.
 
 ### 6. Write to Localizable.strings
 
@@ -94,19 +94,17 @@ text = "Your offer \(amount.fullyFormatted) for \(authorName)'s gift \(giftStrin
 
 **After:**
 ```swift
-text = strings().starGiftOfferViewAcceptedOffer(amount.fullyFormatted, authorName, giftString)
+text = L.starGift.offerViewAcceptedOffer(amount.fullyFormatted, authorName, giftString)
 ```
 
 **Critical:** No indentation changes, no line breaks, no whitespace modifications.
 
-### 8. Run SwiftGen
+### 8. Generate the target accessors
 
 After updating Localizable.strings, execute:
 
 ```bash
-swiftgen strings -p ./tools/strings.stencil \
-  --output ./packages/Localization/Sources/Localization/Localizable.swift \
-  ./Telegram-Mac/en.lproj/Localizable.strings
+tools/l10n gen
 ```
 
 Report the command output.
@@ -114,7 +112,7 @@ Report the command output.
 ### 9. Validation
 
 Ensure:
-- SwiftGen output compiles
+- Generated Swift accessors compile
 - Correct number of parameters in each rewritten call
 - All `.strings` entries use ordered format specifiers
 - Prefixes follow inference rules

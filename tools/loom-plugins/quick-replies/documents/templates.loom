@@ -1,0 +1,43 @@
+export type ReplyTemplate { id: string, slug: string, title: string, category: string, body: string }
+export enum ReplyCategory { all, support, schedule, handoff }
+export enum ReplyTab { browse, create }
+
+let categories = ["all", "support", "schedule", "handoff"]
+
+func defaultTemplates() = [
+    ["id": "tpl-status", "slug": "status", "title": "Status Update", "category": "handoff", "body": "Hi {{name}}, quick update on {{topic}} for {{chat}} ({{date}}): ready for review. — {{me}}"],
+    ["id": "tpl-call", "slug": "call", "title": "Schedule Sync", "category": "schedule", "body": "Hey {{name}}, can we hop on a 15-min call about {{topic}} today? — {{me}}"],
+    ["id": "tpl-triage", "slug": "thanks", "title": "Acknowledge Report", "category": "support", "body": "Thanks for flagging {{topic}} in {{chat}}, {{name}}! Logging it now ({{date}})."]
+]
+
+func resolvedTemplates(stored) = stored != nil && count(stored) > 0 ? stored : defaultTemplates()
+
+func byCategory(items, category) = category == "all" ? items : filter(items, t => t.category == category)
+
+func matchingPrefix(items, prefix) {
+    let q = lower(replace(trim(prefix ?? ""), "/", ""))
+    return q == "" ? slice(items, 0, 4) : slice(filter(items, t => contains(lower(t.slug + " " + t.title), q)), 0, 4)
+}
+
+func findById(items, id) = first(items, t => t.id == id) ?? first(items)
+
+func findBySlug(items, slug) = first(items, t => lower(t.slug ?? "") == lower(trim(slug)))
+
+func extractVars(body) {
+    let raw = regexFindAll(body ?? "", "\\{\\{[a-zA-Z0-9_]+\\}\\}", 12)
+    return unique(map(raw, tok => replace(replace(tok, "{{", ""), "}}", "")))
+}
+
+func renderBody(body, nameVal, chatVal, meVal, dateVal, topicVal) = replace(
+    replace(
+        replace(
+            replace(
+                replace(body ?? "", "{{name}}", nameVal),
+                "{{chat}}", chatVal
+            ),
+            "{{me}}", meVal
+        ),
+        "{{date}}", dateVal
+    ),
+    "{{topic}}", topicVal
+)

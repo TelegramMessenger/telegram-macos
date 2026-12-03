@@ -1,0 +1,86 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import navigate
+import widgetRecentPeers
+
+state data = ["favorite": [], "recent": [], "monochrome": false, "bubbled": false] from widgetRecentPeers.data()
+state section = "favorite"
+
+on change(name) {
+    if name == "data" {
+        if (section == "favorite" || section == "both") && isEmpty(data.favorite) {
+            section = "recent"
+        }
+        if (section == "recent" || section == "both") && isEmpty(data.recent) {
+            section = "favorite"
+        }
+    }
+}
+
+func tabs(hasFavorite, hasRecent) {
+    return (hasFavorite ? [["id": "favorite", "title": "Widget.Recent.Popular"]] : [])
+        + (hasRecent ? [["id": "recent", "title": "Widget.Recent.Recent"]] : [])
+        + (hasFavorite && hasRecent ? [["id": "both", "title": "Widget.Recent.Mixed"]] : [])
+}
+
+func mixed(recent, favorite) {
+    return reduce(favorite, slice(recent, 0, 4), (peers, peer) =>
+        count(peers) >= 8 || contains(map(peers, "id"), peer.id) ? peers : peers + [peer])
+}
+
+component SectionButton(tab, selected, choices) {
+    HStack(alignment: .center, spacing: 4) {
+        Image("icon.widgetPeers." + tab.id + (selected ? ".active" : "")).frame(width: 20, height: 20)
+        Text(l10n(tab.title)).font(size: 12, weight: .medium).color(selected ? "accent" : "text").lineLimit(1)
+    }
+    .pixelCenter("round")
+    .frame(width: "infinity", height: 30)
+    .background(data.monochrome && selected ? "track" : "surface")
+    .cornerRadius(15, curve: "continuous")
+    .border(selected ? "accent" : "separator", selected ? (data.monochrome ? 1.5 : 1.66) : (data.bubbled ? 0 : 1), opacity: data.monochrome && selected ? 0.65 : 1)
+    .id(tab.id)
+    .accessibility(l10n(tab.title), role: choices ? "radioButton" : "button", value: choices ? selected : nil)
+    .pressScale(1.03)
+    .onTap { section = tab.id }
+}
+
+component PeerTile(peer) {
+    VStack(alignment: .center, spacing: 6) {
+        Image(peer.avatar).frame(width: 56, height: 56)
+        Text(peer.title).font(size: 11, weight: .medium).lineLimit(1).textAlign(.center).padding(leading: 4, trailing: 4)
+        Spacer()
+    }
+    .pixelCenter("round")
+    .frame(height: 90)
+    .id("peer-" + peer.id)
+    .pressScale(1.03)
+    .onTap { navigate.chat(peer.id) }
+}
+
+ZStack(alignment: .topLeading) {
+    let available = tabs(!isEmpty(data.favorite), !isEmpty(data.recent))
+    let peers = section == "favorite" ? data.favorite : (section == "recent" ? data.recent : mixed(data.recent, data.favorite))
+    VStack(alignment: .center, spacing: 0) {
+        Text(l10n("Widget.Recent.Title")).font(size: 13, weight: .medium)
+    }.pixelCenter("round").padding(leading: 15, top: 18, trailing: 15).frame(width: 320)
+    if !isEmpty(available) {
+        Grid(columns: count(available), spacing: 10) {
+            for tab in available key tab.id {
+                SectionButton(tab, section == tab.id, count(available) > 1)
+            }
+        }.padding(leading: 15, top: 53, trailing: 15).frame(width: 320)
+        Grid(columns: 4, spacing: 0) {
+            for peer in peers key peer.id {
+                PeerTile(peer)
+            }
+        }.padding(leading: 15, top: 103, trailing: 15).frame(width: 320)
+    }
+    VStack(alignment: .center, spacing: 0) {
+        Spacer()
+        Text(l10n("Widget.Recent.Desc")).font(.body).color(.secondary).textAlign(.center).markdown()
+            .id("search-description")
+            .onLink { widgetRecentPeers.openSearch() }
+    }.pixelCenter("round").padding(leading: 15, bottom: 20, trailing: 15).frame(width: 320, height: 320)
+}.frame(width: 320, height: 320).glass(radius: 20, tintAlpha: 1, shadow: true, border: true, forceBlur: true)

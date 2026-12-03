@@ -8,6 +8,7 @@ import SwiftSignalKit
 import TelegramMedia
 import FoundationUtils
 import TelegramContext
+import DiceCache
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaUtils
@@ -46,7 +47,7 @@ public class SlotsMediaContentView: ChatMediaContentView {
         view.frame = bounds
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -80,18 +81,18 @@ public class SlotsMediaContentView: ChatMediaContentView {
         let media = self.media as? TelegramMediaDice
         
         if let media = media, let message = self.parent {
-            let item = self.table?.item(stableId: ChatHistoryEntryId.message(message))
+            let item = mediaHistory?.item(stableId: ChatHistoryEntryId.message(message))
             
             if let item = item as? ChatMediaParentRowItem, let peer = item.peer, peer.canSendMessage(item.chatInteraction.mode.isThreadMode) {
                 let text: String
                 
                 switch media.emoji {
                 case diceSymbol:
-                    text = strings().chatEmojiDiceResultNew
+                    text = L.chat.emojiDiceResultNew
                 case dartSymbol:
-                    text = strings().chatEmojiDartResultNew
+                    text = L.chat.emojiDartResultNew
                 default:
-                    text = strings().chatEmojiDefResultNew(media.emoji)
+                    text = L.chat.emojiDefResultNew(media.emoji)
                 }
                 let view: NSView
                 if !thumbView.isHidden {
@@ -99,7 +100,7 @@ public class SlotsMediaContentView: ChatMediaContentView {
                 } else {
                     view = idlePlayer
                 }
-                tooltip(for: view, text: text, interactions: LinkHooks.shared.globalLinkExecutor(), button: (strings().chatEmojiSend, { [weak item] in
+                tooltip(for: view, text: text, interactions: LinkHooks.shared.globalLinkExecutor(), button: (L.chat.emojiSend, { [weak item] in
                     item?.chatInteraction.sendPlainText(media.emoji)
                 }), offset: NSMakePoint(0, -30))
             }
@@ -107,16 +108,14 @@ public class SlotsMediaContentView: ChatMediaContentView {
     }
     
     public var chatLoopAnimated: Bool {
-        if let context = self.context {
-            return context.autoplayMedia.loopAnimatedStickers
-        }
-        return true
+        return !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
     }
     
     private let animatableContentObserver = AnimatableContentObserver()
 
     public func updateListeners() {
-        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), options: [.contentBounds, .documentFrame])
+        let observables = mediaScrollObservables
+        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), contentView: observables.content, documentView: observables.document, options: [.contentBounds, .documentFrame])
     }
     
     public override func viewWillDraw() {
@@ -144,7 +143,7 @@ public class SlotsMediaContentView: ChatMediaContentView {
         return [idlePlayer, pullPlayer, spin1Player, spin2Player, spin3Player]
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, parameters: ChatMediaLayoutParameters?, animated: Bool, positionFlags: LayoutPositionFlags?, approximateSynchronousValue: Bool) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, parameters: ChatMediaLayoutParameters?, animated: Bool, positionFlags: LayoutPositionFlags?, approximateSynchronousValue: Bool) {
         
         
         
@@ -155,7 +154,7 @@ public class SlotsMediaContentView: ChatMediaContentView {
         }
         
         
-        super.update(with: media, size: size, context: context, parent: parent, table: table, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
+        super.update(with: media, size: size, context: context, parent: parent, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
         
         
         guard let media = media as? TelegramMediaDice, let parent = parent else {
@@ -190,7 +189,7 @@ public class SlotsMediaContentView: ChatMediaContentView {
                 spinPolicy = .onceEnd
             }
         } else {
-            spinPolicy = .loop
+            spinPolicy = chatLoopAnimated ? .loop : .onceEnd
         }
         
         self.loadResourceDisposable.set((data |> deliverOnMainQueue).start(next: { [weak self] data in

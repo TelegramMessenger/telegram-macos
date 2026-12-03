@@ -67,8 +67,8 @@ private func instantPageButtonHasDisabledMarker(_ text: RichText) -> Bool {
 /// against the attachment's own size drifts by half that difference on both axes.
 public struct InstantPageInlineButtonEmojiItem {
     public let frame: CGRect
-    public let emoji: ChatTextCustomEmojiAttribute
-    public init(frame: CGRect, emoji: ChatTextCustomEmojiAttribute) {
+    public let emoji: TextInputTextCustomEmojiAttribute
+    public init(frame: CGRect, emoji: TextInputTextCustomEmojiAttribute) {
         self.frame = frame
         self.emoji = emoji
     }

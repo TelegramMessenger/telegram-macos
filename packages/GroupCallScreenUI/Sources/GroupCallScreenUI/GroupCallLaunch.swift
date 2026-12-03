@@ -52,7 +52,11 @@ public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: P
                                     } else {
                                         return Signal { subscriber in
                                             let disposable = MetaDisposable()
-                                            let callContext = GroupCallScreenUIHooks.shared.cachedGroupCallContexts(context)
+                                            guard let callContext = AppActions.perform(.groupCallCachedGroupCallContexts, context) else {
+                                                subscriber.putNext(nil)
+                                                subscriber.putCompletion()
+                                                return EmptyDisposable
+                                            }
                                             callContext.impl.syncWith { impl in
                                                 let callContext = impl.get(account: context.account, engine: context.engine, peerId: peerId, isChannel: isChannel, call: .init(activeCall), isMuted: true, e2eContext: nil)
                                                 disposable.set((callContext.context.panelData
@@ -191,7 +195,9 @@ public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId,
             }
             if let displayAsList = displayAsList {
                 if displayAsList.count > 1 || canBeScheduled {
-                    showModal(with: GroupCallDisplayAsController(context: context, mode: .create, peerId: peerId, list: displayAsList, completion: create, canBeScheduled: canBeScheduled, isCreator: peer.groupAccess.isCreator), for: context.window)
+                    if let controller = GroupCallDisplayAsController(context: context, mode: .create, peerId: peerId, list: displayAsList, completion: create, canBeScheduled: canBeScheduled, isCreator: peer.groupAccess.isCreator) {
+                        showModal(with: controller, for: context.window)
+                    }
                 } else {
                     create(context.peerId, nil, false)
                 }
@@ -223,13 +229,13 @@ public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId,
         case let .success(callContext), let .samePeer(callContext):
             applyGroupCallResult(context.sharedContext, callContext)
         default:
-            alert(for: context.window, info: strings().errorAnError)
+            alert(for: context.window, info: L.error.anError)
         }
     }, error: { error in
         if case .anonymousNotAllowed = error {
-            alert(for: context.window, info: strings().voiceChatAnonymousDisabledAlertText)
+            alert(for: context.window, info: L.voiceChat.anonymousDisabledAlertText)
         } else {
-            alert(for: context.window, info: strings().errorAnError)
+            alert(for: context.window, info: L.error.anError)
         }
     })
 }

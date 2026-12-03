@@ -1,0 +1,17 @@
+[package]
+name = "telegram_speech"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+tinyasr = { path = "upstream/tinyasr", features = ["c-api"] }
+tinylid = { path = "upstream/tinylid", features = ["c-api"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"

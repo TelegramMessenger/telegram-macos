@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 
 public protocol CubeMountableLayer: AnyObject {
     func setOnCube(_ onCube: Bool)

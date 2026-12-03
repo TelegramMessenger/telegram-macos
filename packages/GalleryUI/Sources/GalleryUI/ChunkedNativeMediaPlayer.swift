@@ -20,11 +20,6 @@ public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
     private let postbox: Postbox
     private let reference: FileMediaReference
     private let playbackCompletedListeners = Bag<() -> Void>()
-    private let fetchDisposable = MetaDisposable()
-
-    public var fileRef: FileMediaReference {
-        return self.reference
-    }
 
     public init(postbox: Postbox, reference: FileMediaReference, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
         self.postbox = postbox
@@ -33,7 +28,7 @@ public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
         mediaPlayerView.preventsCapture = preventsCapture
         self.mediaPlayerView = mediaPlayerView
         self.mediaPlayer = ChunkMediaPlayerV2(
-            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true),
+            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
             source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
                 postbox: postbox,
                 size: reference.media.size ?? 0,
@@ -68,7 +63,7 @@ public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
         fatalError("init(frame:) has not been implemented")
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -158,24 +153,11 @@ public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
         self.playbackCompletedListeners.remove(index)
     }
 
-    public func fetchControl(_ control: UniversalVideoNodeFetchControl) {
-        switch control {
-        case .fetch:
-            self.fetchDisposable.set(fetchedMediaResource(mediaBox: self.postbox.mediaBox, userLocation: self.reference.userLocation, userContentType: .video, reference: self.reference.resourceReference(self.reference.media.resource), statsCategory: statsCategoryForFileWithAttributes(self.reference.media.attributes)).start())
-        case .cancel:
-            self.postbox.mediaBox.cancelInteractiveResourceFetch(self.reference.media.resource)
-        }
-    }
-
     public func setVolume(_ value: Float) {
         self.mediaPlayer.setVolume(volume: value)
     }
 
     public func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
         self.mediaPlayerView.setVideoLayerGravity(gravity)
-    }
-
-    deinit {
-        fetchDisposable.dispose()
     }
 }

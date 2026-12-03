@@ -9,50 +9,51 @@ import TelegramTheme
 import ThemeSettings
 import TelegramMediaUtils
 import ColorPalette
+import ImageDecodeXPC
 
-final class QrStudioThemeBackgroundView: View, QrStudioBackgroundContent {
-    private let backgroundView: BackgroundView
+final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
+    let layer = qrStudioMakeRootLayer(masksToBounds: false)
+
+    private let contentLayer = qrStudioMakeRootLayer(masksToBounds: false)
+    private let baseColor: NSColor
     private let wallpaperDisposable = MetaDisposable()
     private var mode: TableBackgroundMode = .plain
     private var size = CGSize()
+    private var gradientLayer: CAGradientLayer?
+    private var previewLayer: CALayer?
+    private var tileLayers: [CALayer] = []
+    private var tileSpec: TileSpec?
+    private weak var tileParent: CALayer?
+    private var gradientColors: [NSColor] = []
+    private var gradientRotation: Int32?
 
     let theme: QrStudioTheme
     let wantsFullFrameRate: Bool = false
 
     init(context: any AccountContextProtocol, theme: QrStudioTheme) {
         self.theme = theme
-        self.backgroundView = BackgroundView(frame: CGRect())
+        self.baseColor = theme.colors.first?.nsColor ?? .white
 
-        super.init(frame: CGRect())
-
-        self.backgroundColor = self.theme.colors.first?.nsColor ?? .white
-        self.backgroundView.useSharedAnimationPhase = false
-        self.backgroundView.checkDarkPattern = false
-        self.addSubview(self.backgroundView)
+        self.layer.backgroundColor = self.baseColor.cgColor
+        self.layer.addSublayer(self.contentLayer)
 
         let wallpaper = Wallpaper(theme.wallpaper)
-        let emoticonThemes = context.emoticonThemes
+        let emoticonThemes = accountEmoticonThemes(for: context)
         switch wallpaper {
         case .image, .file, .custom:
             self.setMode(QrStudioThemeBackgroundView.fallbackMode(colors: theme.colors), animated: false)
             self.wallpaperDisposable.set((moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper)
-            |> deliverOnMainQueue).start(next: { [weak self] wallpaper in
+            |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+            |> map { wallpaper in generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes) }
+            |> deliverOnMainQueue).start(next: { [weak self] mode in
                 guard let self = self else {
                     return
                 }
-                self.setMode(generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes), animated: true)
+                self.setMode(mode, animated: true)
             }))
         default:
             self.setMode(generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes), animated: false)
         }
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -74,16 +75,183 @@ final class QrStudioThemeBackgroundView: View, QrStudioBackgroundContent {
             return
         }
         self.mode = mode
-        if animated, let layer = self.backgroundView.layer {
+        if animated {
             let transition = CATransition()
             transition.type = .fade
             transition.duration = 0.25
             transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            layer.add(transition, forKey: "transition")
+            self.contentLayer.add(transition, forKey: "transition")
         }
-        self.backgroundView.backgroundMode = mode
-        if self.size.width > 0.0, self.size.height > 0.0 {
-            self.backgroundView.updateLayout(size: self.size, transition: .immediate)
+        self.rebuild()
+    }
+
+    private struct TileSpec {
+        let image: NSImage
+        let intensity: Int32?
+        let blends: Bool
+        let shouldTile: Bool
+    }
+
+    private func clearSublayers() {
+        self.gradientLayer?.removeFromSuperlayer()
+        self.gradientLayer = nil
+        self.previewLayer?.removeFromSuperlayer()
+        self.previewLayer = nil
+        for tile in self.tileLayers {
+            tile.removeFromSuperlayer()
+        }
+        self.tileLayers = []
+        self.tileSpec = nil
+        self.tileParent = nil
+        self.gradientColors = []
+    }
+
+    private func rebuild() {
+        guard self.size.width > 0.0, self.size.height > 0.0 else {
+            return
+        }
+        let size = self.size
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.clearSublayers()
+        self.contentLayer.frame = CGRect(origin: CGPoint(), size: size)
+        self.contentLayer.backgroundColor = nil
+        switch self.mode {
+        case let .color(color):
+            self.contentLayer.backgroundColor = color.withAlphaComponent(1.0).cgColor
+        case let .gradient(colors, rotation):
+            self.buildGradient(colors: colors.map { $0.withAlphaComponent(1.0) }, rotation: rotation)
+        case let .background(image, intensity, colors, rotation, _):
+            let resolved = colors?.map { $0.withAlphaComponent(1.0) }
+            var parent: CALayer = self.contentLayer
+            if let resolved, !resolved.isEmpty {
+                parent = self.buildGradient(colors: resolved, rotation: rotation)
+            }
+            let hasColors = !(resolved?.isEmpty ?? true)
+            let invertsPattern = (resolved?.count ?? 0) == 1
+            self.tileSpec = TileSpec(image: image, intensity: intensity, blends: hasColors && !invertsPattern, shouldTile: (resolved?.count ?? 0) > 1)
+            self.tileParent = parent
+        case .tiled, .plain:
+            break
+        }
+        self.layoutContent()
+        CATransaction.commit()
+    }
+
+    private func relayout() {
+        guard self.size.width > 0.0, self.size.height > 0.0 else {
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.layoutContent()
+        CATransaction.commit()
+    }
+
+    private func layoutContent() {
+        let size = self.size
+        let bounds = CGRect(origin: CGPoint(), size: size)
+        self.contentLayer.frame = bounds
+        if let plane = self.previewLayer {
+            let fitted = size.fitted(CGSize(width: 16.0, height: 16.0))
+            plane.contents = AnimatedGradientBackgroundView.generatePreview(size: CGSize(width: max(1.0, floor(fitted.width)), height: max(1.0, floor(fitted.height))), colors: self.gradientColors)
+            plane.frame = bounds
+        }
+        if let gradient = self.gradientLayer {
+            gradient.frame = bounds
+            let angle = CGFloat(self.gradientRotation ?? 0) * CGFloat.pi / 180.0
+            let x = size.width * sin(angle) / size.height
+            let y = cos(angle)
+            let length = x * x + y * y
+            if length > 0.0 {
+                let dx = x / length / 2.0
+                let dy = y / length / 2.0
+                gradient.startPoint = CGPoint(x: 0.5 - dx, y: 0.5 + dy)
+                gradient.endPoint = CGPoint(x: 0.5 + dx, y: 0.5 - dy)
+            }
+        }
+        if let spec = self.tileSpec, let parent = self.tileParent {
+            self.layoutTiles(spec: spec, parent: parent)
+        }
+    }
+
+    @discardableResult
+    private func buildGradient(colors: [NSColor], rotation: Int32?) -> CALayer {
+        let scale = System.backingScale
+        self.gradientColors = colors
+        self.gradientRotation = rotation
+        if colors.count > 2 {
+            let plane = CALayer()
+            plane.contentsGravity = .resize
+            plane.contentsScale = scale
+            self.contentLayer.addSublayer(plane)
+            self.previewLayer = plane
+            return plane
+        }
+        let gradient = CAGradientLayer()
+        gradient.contentsScale = scale
+        let cgColors = [colors.last, colors.first].compactMap { $0?.cgColor }
+        if let first = cgColors.first, let last = cgColors.last {
+            let space = CGColorSpaceCreateDeviceRGB()
+            let stopCount = 9
+            var stops: [CGColor] = []
+            var locations: [NSNumber] = []
+            if let from = first.converted(to: space, intent: .defaultIntent, options: nil)?.components, from.count == 4, let to = last.converted(to: space, intent: .defaultIntent, options: nil)?.components, to.count == 4 {
+                for index in 0 ..< stopCount {
+                    let fraction = CGFloat(index) / CGFloat(stopCount - 1)
+                    var components = (0 ..< 4).map { from[$0] + (to[$0] - from[$0]) * fraction }
+                    if let color = CGColor(colorSpace: space, components: &components) {
+                        stops.append(color)
+                        locations.append(NSNumber(value: Double(fraction)))
+                    }
+                }
+            }
+            if stops.count == stopCount {
+                gradient.colors = stops
+                gradient.locations = locations
+            } else {
+                gradient.colors = [first, last]
+            }
+        }
+        self.contentLayer.addSublayer(gradient)
+        self.gradientLayer = gradient
+        return gradient
+    }
+
+    private func layoutTiles(spec: TileSpec, parent: CALayer) {
+        var frame = CGRect(origin: CGPoint(), size: self.size)
+        frame.size.height = max(500.0, frame.height)
+        let imageSize = spec.image.size
+        guard imageSize.width > 0.0, imageSize.height > 0.0 else {
+            return
+        }
+        let tileSize = imageSize.aspectFitted(frame.size)
+        var rects: [CGRect] = []
+        if spec.shouldTile && tileSize.width > 0.0 && tileSize.width < frame.width {
+            var x: CGFloat = 0.0
+            while x < frame.width {
+                rects.append(CGRect(origin: CGPoint(x: x, y: (frame.height - tileSize.height) / 2.0), size: tileSize))
+                x += tileSize.width
+            }
+        } else {
+            rects.append(frame.focus(imageSize.aspectFilled(frame.size)))
+        }
+        while self.tileLayers.count > rects.count {
+            self.tileLayers.removeLast().removeFromSuperlayer()
+        }
+        while self.tileLayers.count < rects.count {
+            let tile = SimpleLayer()
+            tile.contents = spec.image
+            tile.contentsScale = System.backingScale
+            if spec.blends {
+                tile.compositingFilter = "softLightBlendMode"
+                tile.opacity = Float(abs(spec.intensity ?? 50)) / 100.0
+            }
+            parent.addSublayer(tile)
+            self.tileLayers.append(tile)
+        }
+        for (index, rect) in rects.enumerated() {
+            self.tileLayers[index].frame = rect
         }
     }
 
@@ -91,9 +259,13 @@ final class QrStudioThemeBackgroundView: View, QrStudioBackgroundContent {
         guard self.size != size, size.width > 0.0, size.height > 0.0 else {
             return
         }
+        let isFirst = self.size.width <= 0.0 || self.size.height <= 0.0
         self.size = size
-        self.backgroundView.frame = CGRect(origin: CGPoint(), size: size)
-        self.backgroundView.updateLayout(size: size, transition: .immediate)
+        if isFirst {
+            self.rebuild()
+        } else {
+            self.relayout()
+        }
     }
 
     func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
@@ -118,7 +290,7 @@ final class QrStudioThemeBackgroundView: View, QrStudioBackgroundContent {
         context.scaleBy(x: CGFloat(width) / size.width, y: CGFloat(height) / size.height)
         context.interpolationQuality = .high
         let bounds = CGRect(origin: CGPoint(), size: size)
-        context.setFillColor(self.backgroundColor.cgColor)
+        context.setFillColor(self.baseColor.cgColor)
         context.fill(bounds)
 
         switch self.mode {

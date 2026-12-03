@@ -1,0 +1,119 @@
+title "Telegram.GeneralSettingsViewController"
+meta analytics = "settings.general"
+meta ready = "data"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import generalSettings
+
+state data = ["ready": false, "liteMode": false, "spellWhileTyping": false, "spellGrammar": false, "spellAuto": false, "emojiReplacements": false, "predictEmoji": true, "bigEmoji": false, "showAssistant": false, "contactsTab": false, "callsTab": false, "statusBar": false, "previewChats": false, "rtf": false, "largePhotos": false, "forceTouch": "", "sending": "enter", "profileId": false] from generalSettings.state()
+
+on toggle(id) { generalSettings.toggle(id) }
+
+component CheckRow(title, id, on) {
+    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }
+}
+
+component TableHeader(text) {
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+}
+
+component TableFooter(text) {
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 5, bottom: 0, trailing: 20)
+}
+
+SettingsScreen {
+    if data.ready {
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.EnergySaving"))
+        Card {
+            Row(id: "liteMode") {
+                RowTitle(text: l10n("GeneralSettings.LiteMode"))
+                Spacer()
+                RowValue(text: data.liteMode ? l10n("LiteMode.Enabled") : l10n("LiteMode.Disabled")).lineLimit(1).padding(leading: 16)
+                RowNext()
+            }.onTap { generalSettings.open("liteMode") }
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.Spelling.Title"))
+        Card {
+            SwitchRow(title: l10n("GeneralSettings.Spelling.CheckWhileTyping"), on: data.spellWhileTyping, id: "spellWhileTyping")
+            RowSeparator()
+            SwitchRow(title: l10n("GeneralSettings.Spelling.CheckGrammarSpelling"), on: data.spellGrammar, id: "spellGrammar")
+            RowSeparator()
+            SwitchRow(title: l10n("GeneralSettings.Spelling.CheckSpellingAutomatically"), on: data.spellAuto, id: "spellAuto")
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.Emoji"))
+        Card {
+            SwitchRow(title: l10n("GeneralSettings.EmojiReplacements"), on: data.emojiReplacements, id: "emojiReplacements")
+            if !data.predictEmoji {
+                RowSeparator()
+                SwitchRow(title: l10n("GeneralSettings.EmojiPrediction"), on: data.predictEmoji, id: "predictEmoji")
+            }
+            RowSeparator()
+            SwitchRow(title: l10n("GeneralSettings.BigEmoji"), on: data.bigEmoji, id: "bigEmoji")
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.InterfaceHeader"))
+        Card {
+            if !data.showAssistant {
+                SwitchRow(title: l10n("GeneralSettings.ShowContactsTab"), on: data.contactsTab, id: "contactsTab")
+                RowSeparator()
+            }
+            SwitchRow(title: l10n("GeneralSettings.ShowCallsTab"), on: data.callsTab, id: "callsTab")
+            RowSeparator()
+            SwitchRow(title: l10n("GeneralSettings.StatusBarItem"), on: data.statusBar, id: "statusBar")
+            RowSeparator()
+            SwitchRow(title: l10n("GeneralSettings.PreviewChats.Text"), on: data.previewChats, id: "previewChats")
+        }
+        TableFooter(text: l10n("GeneralSettings.PreviewChats.Info"))
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.ShortcutsHeader"))
+        Card {
+            Row(id: "shortcuts") {
+                RowTitle(text: l10n("GeneralSettings.Shortcuts"))
+                Spacer()
+                RowValue(text: "⌘ + ?").lineLimit(1).padding(leading: 16)
+                RowNext()
+            }.onTap { generalSettings.open("shortcuts") }
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.AdvancedHeader"))
+        Card {
+            SwitchRow(title: l10n("GeneralSettings.CopyRTF"), on: data.rtf, id: "rtf")
+            RowSeparator()
+            SwitchRow(title: l10n("GeneralSettings.SendLargePhotos"), on: data.largePhotos, id: "largePhotos")
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.ForceTouchHeader"))
+        Card {
+            CheckRow(title: l10n("GeneralSettings.ForceTouch.Reply"), id: "forceTouchReply", on: data.forceTouch == "reply").onTap { generalSettings.setForceTouch("reply") }
+            RowSeparator()
+            CheckRow(title: l10n("GeneralSettings.ForceTouch.Edit"), id: "forceTouchEdit", on: data.forceTouch == "edit").onTap { generalSettings.setForceTouch("edit") }
+            RowSeparator()
+            CheckRow(title: l10n("GeneralSettings.ForceTouch.Forward"), id: "forceTouchForward", on: data.forceTouch == "forward").onTap { generalSettings.setForceTouch("forward") }
+            RowSeparator()
+            CheckRow(title: l10n("GeneralSettings.ForceTouch.React"), id: "forceTouchReact", on: data.forceTouch == "react").onTap { generalSettings.setForceTouch("react") }
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.InputSettings"))
+        Card {
+            CheckRow(title: l10n("GeneralSettings.SendByEnter"), id: "sendEnter", on: data.sending == "enter").onTap { generalSettings.setSending("enter") }
+            RowSeparator()
+            CheckRow(title: l10n("GeneralSettings.SendByCmdEnter"), id: "sendCmdEnter", on: data.sending == "cmdEnter").onTap { generalSettings.setSending("cmdEnter") }
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("GeneralSettings.CallSettings.Header"))
+        Card { LinkRow(title: l10n("GeneralSettings.CallSettings.Text"), id: "calls").onTap { generalSettings.open("calls") } }
+        SectionGap()
+        Card { SwitchRow(title: l10n("GeneralSettings.ShowProfileId.Text"), on: data.profileId, id: "profileId") }
+        if data.plugins {
+            SectionGap().frame(height: 16)
+            TableHeader(text: l10n("Plugins.Title"))
+            Card {
+                LinkRow(title: l10n("Plugins.Manage"), id: "plugins").onTap { generalSettings.open("plugins") }
+            }
+        }
+    }
+}

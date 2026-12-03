@@ -9,9 +9,11 @@ import AlertsUI
 import Localization
 import SystemPermissions
 import TelegramTheme
+import OnDeviceSpeech
 import ChatHistoryModel
 import MediaRecorderUI
 import TelegramCore
+import TelegramContext
 
 private let audioFileComposerLog = OSLog(subsystem: "org.telegram.AudioFileTranscription", category: "Composer")
 
@@ -23,6 +25,23 @@ protocol ChatVoiceTranscriptionHost: AnyObject {
     func hideTranscriptionView(animated: Bool)
     func showDictationEnhance(_ view: ChatDictationEnhanceView)
     func hideDictationEnhance(_ view: ChatDictationEnhanceView, animated: Bool)
+    func showDictationEnhanceLoom(_ loom: ChatDictationEnhanceLoom) -> Bool
+    func hideDictationEnhanceLoom(_ loom: ChatDictationEnhanceLoom, animated: Bool)
+    func showTranscriptionAura(context: any AccountContextProtocol) -> ChatVoiceTranscriptionAura?
+    var hasInputDocument: Bool { get }
+}
+
+extension ChatVoiceTranscriptionHost {
+    func showDictationEnhanceLoom(_ loom: ChatDictationEnhanceLoom) -> Bool {
+        false
+    }
+
+    func hideDictationEnhanceLoom(_ loom: ChatDictationEnhanceLoom, animated: Bool) {
+    }
+
+    func showTranscriptionAura(context: any AccountContextProtocol) -> ChatVoiceTranscriptionAura? {
+        nil
+    }
 }
 
 final class ChatVoiceTranscription {
@@ -41,7 +60,7 @@ final class ChatVoiceTranscription {
 
     private weak var chatInteraction: ChatInteraction?
     private weak var host: ChatVoiceTranscriptionHost?
-    private var view: ChatVoiceTranscriptionView?
+    private var view: ChatVoiceTranscriptionAura?
     private var engine: ChatDictationEngine?
     private let permissionDisposable = MetaDisposable()
     private let clipDisposable = MetaDisposable()
@@ -51,7 +70,6 @@ final class ChatVoiceTranscription {
     private var chatLanguage: String?
     private var suggestedLanguages: [String] = []
     private var closeClipRecorder: (() -> Bool)?
-    private var recordingStartTime: Double = 0
     private var pendingAction: ChatVoiceTranscriptionView.Action?
     private var analyticsContext: AnalyticsContext?
     private var recordingJourney: AnalyticsRecordingJourney?
@@ -128,7 +146,6 @@ final class ChatVoiceTranscription {
         }
         self.audio = audio
         self.closeClipRecorder = closeRecorder
-        recordingStartTime = 0
         self.onEnd = onEnd
         self.analyticsContext = analyticsContext
         self.recordingJourney = journey
@@ -156,9 +173,20 @@ final class ChatVoiceTranscription {
         }
         guard #available(macOS 10.15, *) else { return }
 
+        if SpeechModels.shared.isAvailable, let chatInteraction {
+            let source = ChatDictationRecordingSource(audio: audio)
+            let engine = ChatOnDeviceDictation(source: source, account: chatInteraction.context.account, peerId: chatInteraction.peerId)
+            begin(with: engine, token: token)
+            return
+        }
+
         let detectedLanguage: Signal<String?, NoError>
         if let chatInteraction {
-            detectedLanguage = chatDictationLanguage(context: chatInteraction.context, peerId: chatInteraction.peerId)
+            if let floor = chatInteraction.hiddenChatsFloor {
+                detectedLanguage = chatDictationLanguage(visibleHistory: hiddenChatsVisibleHistory(context: chatInteraction.context, peerId: chatInteraction.peerId, threadId: chatInteraction.chatLocation.threadId, floor: floor))
+            } else {
+                detectedLanguage = chatDictationLanguage(context: chatInteraction.context, peerId: chatInteraction.peerId)
+            }
         } else {
             detectedLanguage = .single(nil)
         }
@@ -190,7 +218,12 @@ final class ChatVoiceTranscription {
         let native: (() -> Signal<String, ChatDictationError>)?
         if #available(macOS 10.15, *) {
             native = { [weak self] in
-                let language = chatDictationLanguage(context: chatInteraction.context, peerId: chatInteraction.peerId)
+                let language: Signal<String?, NoError>
+                if let floor = chatInteraction.hiddenChatsFloor {
+                    language = chatDictationLanguage(visibleHistory: hiddenChatsVisibleHistory(context: chatInteraction.context, peerId: chatInteraction.peerId, threadId: chatInteraction.chatLocation.threadId, floor: floor))
+                } else {
+                    language = chatDictationLanguage(context: chatInteraction.context, peerId: chatInteraction.peerId)
+                }
                 let suggestions = chatInteraction.context.engine.messages.getTranscriptionLanguages(peerId: chatInteraction.peerId)
                 return combineLatest(queue: .mainQueue(), requestSpeechRecognitionPermission(), language, suggestions)
                 |> castError(ChatDictationError.self)
@@ -265,7 +298,7 @@ final class ChatVoiceTranscription {
             return
         }
         let requiresOnDevice = chatInteraction?.presentation.peer?.isSecretChat == true
-        let source = ChatDictationRecordingSource(audio: audio, recordingStartTime: recordingStartTime)
+        let source = ChatDictationRecordingSource(audio: audio)
         ChatDictationEngineFactory.make(selection: ChatInputDictationLanguage.selected, chatLanguage: chatLanguage, suggestedLanguages: suggestedLanguages, requiresOnDevice: requiresOnDevice, source: source, completion: { [weak self] result in
             guard let self, self.token == token, self.phase == .preparing else {
                 if case let .success(engine) = result {
@@ -322,9 +355,8 @@ final class ChatVoiceTranscription {
     }
 
     private func engineFinished(_ error: ChatDictationError?) {
-        let wasListening = phase == .listening
         engine = nil
-        if let error, wasListening, text.isEmpty {
+        if let error, text.isEmpty {
             fail(error)
             return
         }
@@ -480,9 +512,15 @@ final class ChatVoiceTranscription {
 
     private func showView() {
         guard let host, let chatInteraction else { return }
-        let view = ChatVoiceTranscriptionView(context: chatInteraction.interactionContext)
+        let view: ChatVoiceTranscriptionAura
+        if host.hasInputDocument, let aura = host.showTranscriptionAura(context: chatInteraction.interactionContext) {
+            view = aura
+        } else {
+            let legacy = ChatVoiceTranscriptionView(context: chatInteraction.interactionContext)
+            host.showTranscriptionView(legacy)
+            view = legacy
+        }
         self.view = view
-        host.showTranscriptionView(view)
         textEffect = ChatDictationTextEffect(textView: host.transcriptionTextView, animationsEnabled: !chatInteraction.context.isLite(.animations))
         updateComposer()
         chatInteraction.focusInputField()
@@ -561,38 +599,6 @@ final class ChatVoiceTranscription {
         view?.setListening(phase == .listening || phase == .preparing, animated: animated)
     }
 
-    private func restartForLanguageChange() {
-        guard #available(macOS 10.15, *), phase == .listening || phase == .preparing, case let .recording(recorder)? = audio, let chatInteraction else {
-            return
-        }
-        let switchTime = CACurrentMediaTime()
-        updateComposer()
-        insertion = makeInsertion(chatInteraction.presentation.effectiveInput)
-        text = ""
-        language = nil
-        token += 1
-        let token = self.token
-        engine?.cancel()
-        engine = nil
-        phase = .preparing
-        permissionDisposable.set((combineLatest(requestSpeechRecognitionPermission(), recorder.recordingState |> take(1)) |> deliverOnMainQueue).start(next: { [weak self] granted, state in
-            guard let self, self.token == token, self.phase == .preparing else {
-                return
-            }
-            guard granted else {
-                self.fail(.speechDenied)
-                return
-            }
-            switch state {
-            case let .recording(duration, durationMediaTimestamp):
-                self.recordingStartTime = max(0, duration + switchTime - durationMediaTimestamp)
-            case let .paused(duration):
-                self.recordingStartTime = duration
-            }
-            self.createEngine(token: token)
-        }))
-    }
-
     private func showError(_ error: ChatDictationError, analyticsContext: AnalyticsContext) {
         guard let window = self.window else {
             return
@@ -600,8 +606,8 @@ final class ChatVoiceTranscription {
         let presentation = analyticsContext.beginPresentation()
         switch error {
         case .microphoneDenied, .speechDenied:
-            let information = error == .microphoneDenied ? strings().chatInputDictationErrorMicrophone : strings().chatInputDictationErrorSpeech
-            verifyAlert_button(for: window, information: information, ok: strings().modalOK, cancel: "", option: strings().requestAccesErrorConirmSettings, successHandler: { result in
+            let information = error == .microphoneDenied ? L.chat.inputDictationErrorMicrophone : L.chat.inputDictationErrorSpeech
+            verifyAlert_button(for: window, information: information, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
                 switch result {
                 case .thrid:
                     openSystemSettings(error == .microphoneDenied ? .microphone : .speechRecognition)
@@ -612,44 +618,37 @@ final class ChatVoiceTranscription {
                 presentation.end()
             })
         case .unsupportedLanguage:
-            alert(for: window, info: strings().chatInputDictationErrorLanguage, onDeinit: {
+            alert(for: window, info: L.chat.inputDictationErrorLanguage, onDeinit: {
                 presentation.end()
             })
         case .unavailable, .failed:
-            alert(for: window, info: strings().chatInputDictationErrorUnavailable, onDeinit: {
+            alert(for: window, info: L.chat.inputDictationErrorUnavailable, onDeinit: {
                 presentation.end()
             })
         }
     }
 
-    func languageMenu() -> ContextMenu? {
-        guard let language = languageMenuItem() else {
-            return nil
-        }
+    func languageMenu(recordedAudio: Bool = false) -> ContextMenu? {
         let menu = ContextMenu()
-        menu.addItem(language)
-        menu.addItem(punctuationMenuItem())
-        menu.addItem(ChatDictationShortcut.menuItem())
-        return menu
-    }
-
-    func punctuationMenuItem() -> ContextMenuItem {
-        let enabled = ChatDictationPunctuation.automatic
-        return ContextMenuItem(strings().chatVoiceTranscriptionAutomaticPunctuation, handler: { [weak self] in
-            ChatDictationPunctuation.automatic = !enabled
-            if self?.isActive == true {
-                self?.restartForLanguageChange()
+        if recordedAudio {
+            guard let (submenu, current) = languageSubmenu() else { return nil }
+            let language = ContextMenuItem(L.chatVoice.transcriptionLanguage(current))
+            language.submenu = submenu
+            menu.addItem(language)
+            let enabled = ChatDictationPunctuation.automatic
+            menu.addItem(ContextMenuItem(L.chatVoice.transcriptionAutomaticPunctuation, handler: {
+                ChatDictationPunctuation.automatic = !enabled
+            }, state: enabled ? .on : nil))
+        } else {
+            guard Self.isLiveDictationSupported else { return nil }
+            if !isActive, chatInteraction?.presentation.recordingState == nil {
+                menu.addItem(ContextMenuItem(L.chat.inputDictationStart, handler: { [weak self] in
+                    self?.chatInteraction?.startDictation()
+                }, keyEquivalent: .cmdr))
             }
-        }, state: enabled ? .on : nil)
-    }
-
-    func languageMenuItem() -> ContextMenuItem? {
-        guard let (submenu, current) = languageSubmenu() else {
-            return nil
+            menu.addItem(ChatDictationShortcut.menuItem())
         }
-        let item = ContextMenuItem(strings().chatVoiceTranscriptionLanguage(current))
-        item.submenu = submenu
-        return item
+        return menu
     }
 
     private func languageSubmenu() -> (ContextMenu, String)? {
@@ -679,21 +678,20 @@ final class ChatVoiceTranscription {
         let automaticNames = ChatDictationEngineFactory.automaticIdentifiers(chatLanguage: chatLanguage, suggestedLanguages: suggestedLanguages, requiresOnDevice: requiresOnDevice).compactMap { option($0)?.title }
         let automaticTitle: String
         if automaticNames.isEmpty {
-            automaticTitle = strings().chatInputDictationLanguageAutomatic
+            automaticTitle = L.chat.inputDictationLanguageAutomatic
         } else {
-            automaticTitle = "\(strings().chatInputDictationLanguageAutomatic) (\(automaticNames.joined(separator: ", ")))"
+            automaticTitle = "\(L.chat.inputDictationLanguageAutomatic) (\(automaticNames.joined(separator: ", ")))"
         }
 
-        let choose: (String?) -> Void = { [weak self] code in
+        let choose: (String?) -> Void = { code in
             guard ChatInputDictationLanguage.selected != code else {
                 return
             }
             ChatInputDictationLanguage.selected = code
-            self?.restartForLanguageChange()
         }
 
         let menu = ContextMenu()
-        let info = ContextMenuItem(strings().chatVoiceTranscriptionLanguageInfo, removeTail: false, overrideWidth: 240)
+        let info = ContextMenuItem(L.chatVoice.transcriptionLanguageInfo, removeTail: false, overrideWidth: 240)
         info.isEnabled = false
         menu.addItem(info)
         menu.addItem(ContextSeparatorItem())
@@ -727,7 +725,7 @@ final class ChatVoiceTranscription {
         if selection != nil, let value = options.first(where: { $0.identifier == selectedIdentifier }) {
             current = title(value)
         } else {
-            current = strings().chatInputDictationLanguageAutomatic
+            current = L.chat.inputDictationLanguageAutomatic
         }
         return (menu, current)
     }
@@ -769,18 +767,18 @@ enum ChatDictationShortcut: String, CaseIterable {
     var title: String {
         switch self {
         case .automatic:
-            return strings().chatInputDictationLanguageAutomatic
+            return L.chat.inputDictationLanguageAutomatic
         case .record:
-            return strings().chatVoiceTranscriptionRecordMessage
+            return L.chatVoice.transcriptionRecordMessage
         case .dictate:
-            return strings().chatInputDictationStart
+            return L.chat.inputDictationStart
         }
     }
 
     static func menuItem() -> ContextMenuItem {
         let item = ContextMenuItem("⌘R: \(current.title)")
         let submenu = ContextMenu()
-        let info = ContextMenuItem(strings().chatVoiceTranscriptionShortcutInfo, removeTail: false, overrideWidth: 240)
+        let info = ContextMenuItem(L.chatVoice.transcriptionShortcutInfo, removeTail: false, overrideWidth: 240)
         info.isEnabled = false
         submenu.addItem(info)
         submenu.addItem(ContextSeparatorItem())

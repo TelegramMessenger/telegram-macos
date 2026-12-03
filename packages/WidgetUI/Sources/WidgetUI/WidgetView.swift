@@ -80,6 +80,7 @@ public final class WidgetView<T> : View  where T:View {
         buttonsView.removeAllSubviews()
         for data in data.buttons {
             let button = WidgetButton()
+            button.isAccessibilityChoice = (self.data?.buttons.count ?? 0) > 1
             buttonsView.addSubview(button)
             button.set(handler: { _ in
                 data.click()
@@ -150,7 +151,7 @@ public final class WidgetView<T> : View  where T:View {
         descView.centerX(y: frame.height - descView.frame.height - 20)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

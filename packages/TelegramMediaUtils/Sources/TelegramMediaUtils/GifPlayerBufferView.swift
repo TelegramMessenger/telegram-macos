@@ -32,6 +32,9 @@ public final class GifPlayerBufferView : TransformImageView {
     
     public private(set) var isRendering: Bool = false
     
+    private static let idleReleaseDelay: TimeInterval = 5
+    private var idleRelease: DispatchWorkItem?
+    
     public func update(_ fileReference: FileMediaReference, context: any AccountContextProtocol, resizeInChat: Bool = false) -> Void {
         
         let updated = self.fileReference == nil || fileReference.media.fileId != self.fileReference!.media.fileId
@@ -42,7 +45,7 @@ public final class GifPlayerBufferView : TransformImageView {
             self.isRendering = false
             self.videoLayer?.1.layer.removeFromSuperlayer()
             self.videoLayer = nil
-            if self.window != nil {
+            if self.window != nil, self.ticking {
                 self.setupVideoLayer()
             }
         }
@@ -66,13 +69,22 @@ public final class GifPlayerBufferView : TransformImageView {
         let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: fileReference, layerHolder: layerHolder)
         self.videoLayer = (manager, layerHolder)
         
-        manager.onRender = { [weak self] in
-            if self?.image != nil {
-                self?.imageHolder = self?.image
-                self?.clear()
-                self?.image = nil
-                self?.isRendering = true
+        manager.onRender = { [weak self, weak manager] in
+            guard let self, let manager, self.videoLayer?.0 === manager else {
+                return
             }
+            if self.image != nil {
+                self.imageHolder = self.image
+                self.clear()
+                self.image = nil
+                self.isRendering = true
+            }
+        }
+        manager.onFailure = { [weak self, weak manager] in
+            guard let self, let manager, self.videoLayer?.0 === manager else {
+                return
+            }
+            self.restoreThumbnail()
         }
         manager.start()
         needsLayout = true
@@ -84,19 +96,51 @@ public final class GifPlayerBufferView : TransformImageView {
         }
         videoLayer.1.layer.removeFromSuperlayer()
         self.videoLayer = nil
+        self.restoreThumbnail()
+    }
+    
+    private func restoreThumbnail() {
         if self.isRendering, self.image == nil, let imageHolder = self.imageHolder {
             self.image = imageHolder
         }
         self.isRendering = false
     }
     
+    private func cancelIdleRelease() {
+        self.idleRelease?.cancel()
+        self.idleRelease = nil
+    }
+    
+    private func scheduleIdleRelease() {
+        self.cancelIdleRelease()
+        guard self.videoLayer != nil else {
+            return
+        }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else {
+                return
+            }
+            self.idleRelease = nil
+            if !self.ticking {
+                self.releaseVideoLayer()
+            }
+        }
+        self.idleRelease = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + GifPlayerBufferView.idleReleaseDelay, execute: item)
+    }
+    
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if self.window == nil {
+            self.cancelIdleRelease()
             self.releaseVideoLayer()
-        } else if self.videoLayer == nil {
+        } else if self.videoLayer == nil, self.ticking {
             self.setupVideoLayer()
         }
+    }
+    
+    deinit {
+        self.idleRelease?.cancel()
     }
     
     public override func layout() {
@@ -119,7 +163,7 @@ public final class GifPlayerBufferView : TransformImageView {
         self.gravity = gravity
         videoLayer?.1.layer.videoGravity = gravity
     }
-    required public init?(coder aDecoder: NSCoder) {
+    required public convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -133,17 +177,24 @@ public final class GifPlayerBufferView : TransformImageView {
         didSet {
             if self.ticking != oldValue {
                 if self.ticking {
+                    self.cancelIdleRelease()
+                    if self.videoLayer == nil, self.window != nil {
+                        self.setupVideoLayer()
+                    }
                     let displayLink = ConstantDisplayLinkAnimator(update: { [weak self] in
                         self?.displayLinkEvent()
                     }, fps: 25)
                     self.displayLink = displayLink
                     displayLink.isPaused = false
                     CMTimebaseSetRate(self.timebase, rate: 1.0)
-                } else if let displayLink = self.displayLink {
-                    self.displayLink = nil
-                    displayLink.isPaused = true
-                    displayLink.invalidate()
-                    CMTimebaseSetRate(self.timebase, rate: 0.0)
+                } else {
+                    if let displayLink = self.displayLink {
+                        self.displayLink = nil
+                        displayLink.isPaused = true
+                        displayLink.invalidate()
+                        CMTimebaseSetRate(self.timebase, rate: 0.0)
+                    }
+                    self.scheduleIdleRelease()
                 }
             }
         }

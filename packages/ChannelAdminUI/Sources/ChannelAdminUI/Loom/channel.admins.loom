@@ -1,0 +1,67 @@
+title "Telegram.ChannelAdminsViewController"
+meta done = "Navigation.Edit"
+meta doneState = "data"
+meta ready = "data"
+meta analytics = "peer_info.admins"
+
+import channelAdmins
+
+state data = ["ready": false, "admins": [], "hidden": true, "title": "Navigation.Edit", "enabled": true, "editing": false] from channelAdmins.state()
+
+on done() { channelAdmins.toggleEditing() }
+on open(id) {
+    if id == "events" { channelAdmins.eventLog() }
+    if id == "add" { channelAdmins.add() }
+    if id != "events" && id != "add" && !data.editing { channelAdmins.open(id) }
+}
+on toggle(id) {
+    if id == "antispam" { channelAdmins.toggleAntispam(!data.antispamOn) }
+    if id == "sign" { channelAdmins.setSignatures(!data.sign, data.show) }
+    if id == "show" { channelAdmins.setSignatures(data.sign, !data.show) }
+}
+on remove(id) { channelAdmins.remove(id) }
+
+Screen {
+    if data.ready {
+        SectionGap()
+        if data.events {
+            Card {
+                LinkRow(title: l10n("ChannelAdmins.RecentActions"), id: "events")
+                if data.antispam {
+                    RowSeparator()
+                    SwitchRow(title: l10n("ChannelAdmins.AggressiveAntiSpam"), on: data.antispamOn, id: "antispam")
+                }
+            }
+            if data.antispam { Footer(text: l10n("ChannelAdmins.AggressiveAntiSpam.Info"), tight: true) }
+            SectionGap()
+        }
+        Header(text: data.group ? l10n("Admins.GroupAdmins") : l10n("Admins.ChannelAdmins"), tight: true)
+        if data.canAdd {
+            Card {
+                Row(id: "add") { RowTitle(text: l10n("Admins.AddAdmin"), color: "accent"); Spacer(); RowNext() }
+            }
+            Footer(text: data.group ? l10n("Admins.GroupDescription") : l10n("Admins.ChannelDescription"), tight: true)
+            SectionGap()
+        }
+        if count(data.admins) > 0 {
+            Card {
+                for a, i in data.admins key a.id {
+                    if i > 0 { RowSeparator(inset: data.editing ? 84 : 46) }
+                    PeerRow(id: a.id, avatar: a.avatar, title: a.title, status: a.status, deleting: data.editing, deletable: a.editable)
+                }
+            }
+            SectionGap()
+        }
+        if data.canSign {
+            Card {
+                SwitchRow(title: l10n("PeerInfo.SignMessages"), on: data.sign, id: "sign")
+                if data.sign {
+                    RowSeparator()
+                    SwitchRow(title: l10n("PeerInfo.ShowAuthorProfiles"), on: data.show, id: "show")
+                }
+            }
+            Footer(text: data.sign ? l10n("PeerInfo.SignMessagesAndShowAuthor.Desc") : l10n("PeerInfo.SignMessages.Desc"), tight: true)
+            SectionGap()
+        }
+    }
+}

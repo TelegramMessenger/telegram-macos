@@ -3,9 +3,7 @@ import TGUIKit
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TGModernGrowingTextView
 import InputView
-import ImageCanvasUI
 import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
@@ -109,31 +107,6 @@ public struct ChatInterfaceMessageActionsState: Codable, Equatable {
     }
 }
 
-
-public final class ChatEmbeddedInterfaceState {
-    public let timestamp: Int32
-    public let text: String
-
-    public init(timestamp: Int32, text: String) {
-        self.timestamp = timestamp
-        self.text = text
-    }
-
-    public init(decoder: PostboxDecoder) {
-        self.timestamp = decoder.decodeInt32ForKey("d", orElse: 0)
-        self.text = decoder.decodeStringForKey("t", orElse: "")
-    }
-
-    public func encode(_ encoder: PostboxEncoder) {
-        encoder.encodeInt32(self.timestamp, forKey: "d")
-        encoder.encodeString(self.text, forKey: "t")
-    }
-
-    public func isEqual(to: ChatEmbeddedInterfaceState) -> Bool {
-        return self.timestamp == to.timestamp && self.text == to.text
-    }
-}
-
 public struct ChatInterfaceHistoryScrollState: Codable, Equatable {
     public let messageIndex: MessageIndex
     public let relativeOffset: Double
@@ -185,17 +158,38 @@ public enum EditStateLoading : Equatable {
     case progress(Float)
 }
 
+public struct OpaqueEditedImageData: Equatable {
+    private let value: Any
+    private let isEqual: (Any) -> Bool
+
+    public init<T: Equatable>(_ value: T) {
+        self.value = value
+        self.isEqual = { other in
+            guard let other = other as? T else { return false }
+            return value == other
+        }
+    }
+
+    public func unwrap<T>(as _: T.Type = T.self) -> T? {
+        return value as? T
+    }
+
+    public static func == (lhs: OpaqueEditedImageData, rhs: OpaqueEditedImageData) -> Bool {
+        return lhs.isEqual(rhs.value)
+    }
+}
+
 public final class ChatEditState : Equatable {
     public let inputState:ChatTextInputState
     public let originalMedia: Media?
     public let message:Message
     public let editMedia: RequestEditMessageMedia
     public let loadingState: EditStateLoading
-    public let editedData: EditedImageData?
+    public let editedData: OpaqueEditedImageData?
     public let invertMedia: Bool
     public let addedMedia: Bool
 
-    public init(message:Message, originalMedia: Media? = nil, state:ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: EditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false) {
+    public init(message:Message, originalMedia: Media? = nil, state:ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false) {
         self.message = message
         if originalMedia == nil {
             self.originalMedia = message.anyMedia
@@ -213,7 +207,11 @@ public final class ChatEditState : Equatable {
             }
             var attributes:[ChatTextInputAttribute] = []
             if let attribute = attribute {
-                attributes = chatTextAttributes(from: attribute)
+                let textRange = 0 ..< message.text.length
+                attributes = chatTextAttributes(from: attribute).compactMap { value in
+                    let range = value.range.clamped(to: textRange)
+                    return range.isEmpty ? nil : value.updateRange(range)
+                }
             }
             
             let newText = ChatTextInputState(inputText:message.text, selectionRange: message.text.length ..< message.text.length, attributes: attributes).makeAttributeString(addPreAsBlock: true)
@@ -245,7 +243,7 @@ public final class ChatEditState : Equatable {
         return ChatEditState(message: self.message, originalMedia: self.originalMedia, state: state, loadingState: loadingState, editMedia: self.editMedia, editedData: self.editedData, invertMedia: self.invertMedia, addedMedia: self.addedMedia)
     }
 
-    public func withUpdatedEditedData(_ editedData: EditedImageData?) -> ChatEditState {
+    public func withUpdatedEditedData(_ editedData: OpaqueEditedImageData?) -> ChatEditState {
         return ChatEditState(message: self.message, originalMedia: self.originalMedia, state: self.inputState, loadingState: self.loadingState, editMedia: self.editMedia, editedData: editedData, invertMedia: self.invertMedia, addedMedia: self.addedMedia)
     }
     public func withUpdatedInvertMedia(_ invertMedia: Bool) -> ChatEditState {
@@ -574,7 +572,7 @@ public struct ChatInterfaceState: Codable, Equatable {
     }
 
     public func withoutEditMessage() -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: nil, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
+        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: nil, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
     }
 
     public func withUpdatedReplyMessageId(_ replyMessageId: EngineMessageReplySubject?) -> ChatInterfaceState {

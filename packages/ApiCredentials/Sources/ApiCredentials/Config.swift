@@ -28,6 +28,9 @@ public final class ApiEnvironment {
     }
     
     public static func migrate() {
+        if isolatedTestProfile != nil {
+            return
+        }
         if let containerURL = containerURL, let legacy = legacyContainerURL, let sequence = FileManager.default.enumerator(atPath: legacy.path) {
             let contents = try? FileManager.default.contentsOfDirectory(at: containerURL, includingPropertiesForKeys: nil, options: [])
             if let contents = contents, !contents.isEmpty {
@@ -35,7 +38,7 @@ public final class ApiEnvironment {
             }
             for value in sequence {
                 if let value = value as? String {
-                    if !prefixList.contains(value) {
+                    if !prefixList.contains(value) && !value.hasPrefix("debug-") {
                         try? FileManager.default.moveItem(at: legacy.appendingPathComponent(value), to: containerURL.appendingPathComponent(value))
                     }
                 }
@@ -62,6 +65,22 @@ public final class ApiEnvironment {
         return "macos"
     }
     
+    public static var isolatedTestProfile: String? {
+        guard Configuration.value(for: .source) == "DEBUG", let value = ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"], !value.isEmpty, value.count <= 32 else {
+            return nil
+        }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
+        guard value.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+            return nil
+        }
+        return value
+    }
+
+    public static var keychainScope: String? {
+        let prefix = ApiEnvironment.prefix
+        return prefix == "debug" || prefix.hasPrefix("debug-") ? prefix : nil
+    }
+
     public static var prefixList:[String] {
         return ["debug", "stable", "appstore", "beta"]
     }
@@ -70,7 +89,11 @@ public final class ApiEnvironment {
         var prefix: String = ""
         switch Configuration.value(for: .source) {
         case "DEBUG":
-            prefix = "debug"
+            if let profile = isolatedTestProfile {
+                prefix = "debug-" + profile
+            } else {
+                prefix = "debug"
+            }
         case "STABLE":
             prefix = "stable"
         case "APP_STORE":

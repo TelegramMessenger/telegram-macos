@@ -1,0 +1,44 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "widget.stickers"
+meta ready = "data"
+
+import widgetStickers
+
+state data = nil from widgetStickers.state()
+
+on link(url) { widgetStickers.openTrending() }
+
+component Choice(id, title, image, selected, x) {
+    ZStack {
+        HStack(spacing: 4) {
+            Image(image)
+            Text(title).font(size: 12, weight: .medium).color(selected ? "accent" : "text").lineLimit(1)
+        }
+    }.frame(width: 90, height: 30).background(.surface).cornerRadius(15).border(selected ? "accent" : "separator", selected ? 1.66 : 1).pressScale(0.95).accessibility(title, role: "radio", value: selected).id(id).margin(leading: x, top: 53)
+}
+
+component Pack(p, width) {
+    VStack(spacing: 6, alignment: .center) {
+        Media(p.media).frame(width: 72, height: 72)
+        Text(p.title).font(size: 12, weight: .medium).color(.text).textAlign(.center).lineLimit(2).frame(maxWidth: width - 10)
+    }.padding(top: 6).frame(width: width, alignment: .top).fillHeight().pressScale(0.95).onTap { widgetStickers.preview(p.id) }.accessibility(p.title, role: "button").id("pack." + p.id)
+}
+
+ZStack(alignment: .topLeading) {
+    Text(l10n("EmptyChat.Stickers")).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 18)
+    if data != nil {
+        Choice(id: "none", title: l10n("EmptyChat.Stickers.None"), image: data.mode == "none" ? "widgetStickers.none.active" : "widgetStickers.none", selected: data.mode == "none", x: 15).onTap { widgetStickers.setMode("none") }
+        Choice(id: "installed", title: l10n("EmptyChat.Stickers.MySets"), image: data.mode == "installed" ? "widgetStickers.mysets.active" : "widgetStickers.mysets", selected: data.mode == "installed", x: 115).onTap { widgetStickers.setMode("installed") }
+        Choice(id: "all", title: l10n("EmptyChat.Stickers.AllSets"), image: data.mode == "all" ? "widgetStickers.allsets.active" : "widgetStickers.allsets", selected: data.mode == "all", x: 215).onTap { widgetStickers.setMode("all") }
+        VStack(spacing: 10, alignment: .center) {
+            Text(l10n("EmptyChat.Stickers.Trending")).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1)
+            HStack(spacing: 0, alignment: .top) {
+                for p in data.packs key p.id { Pack(p: p, width: data.cellWidth) }
+            }.frame(width: 290).fillHeight()
+        }.frame(width: 290, height: 144).id("packs").margin(leading: 15, top: 103)
+    }
+    ZStack(alignment: .bottom) {
+        Text(l10n("Widged.Stickers.InfoText")).font(size: 13).color(.secondary).markdown().textAlign(.center).frame(width: 290).id("desc")
+    }.frame(width: 320, height: 300)
+}.frame(width: 320, height: 320).glass(radius: 20, shadow: true, border: true, tintAlpha: 1, forceBlur: true)

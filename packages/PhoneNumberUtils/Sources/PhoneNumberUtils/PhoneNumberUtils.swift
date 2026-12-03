@@ -29,15 +29,6 @@ public class CountriesConfiguration {
 
 
 
-private let phoneNumberUtil = NBPhoneNumberUtil()
-public func formatPhoneNumber(_ string: String) -> String {
-    do {
-        let number = try phoneNumberUtil.parse("+" + string, defaultRegion: nil)
-        return try phoneNumberUtil.format(number, numberFormat: .INTERNATIONAL)
-    } catch _ {
-        return string
-    }
-}
 
 
 private func removePlus(_ text: String?) -> String {
@@ -112,14 +103,12 @@ public func formatPhoneNumberToMask(_ string: String, mask: String) -> String {
 
 
 
-public func isViablePhoneNumber(_ string: String) -> Bool {
-    return phoneNumberUtil.isViablePhoneNumber(string)
-}
 
 public class ParsedPhoneNumber: Equatable {
     public let rawPhoneNumber: NBPhoneNumber?
     
     public init?(string: String) {
+        guard string.utf16.prefix(4097).count <= 4096 else { return nil }
         if let number = try? phoneNumberUtil.parse(string, defaultRegion: NB_UNKNOWN_REGION) {
             self.rawPhoneNumber = number
         } else {

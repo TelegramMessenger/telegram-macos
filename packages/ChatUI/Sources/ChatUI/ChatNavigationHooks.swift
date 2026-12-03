@@ -1,5 +1,6 @@
 import WidgetSandbox
 import AppAnalytics
+import AlertsUI
 import Cocoa
 import ColorPalette
 import Postbox
@@ -8,14 +9,13 @@ import TGUIKit
 import TelegramCore
 import TelegramContext
 import TelegramCallsCore
-import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import ImageCanvasUI
 import ThemeSettings
-import InputView
 import InstantPageUI
-import GeneralRows
+import HiddenChats
+import InputDataUI
+import LoomCore
 
 public protocol ChatMediaEditControl: NSView {
 }
@@ -68,77 +68,38 @@ public enum ChatGroupCallJoinResult {
     case samePeer(any GroupCallContextProtocol)
 }
 
-public protocol ChatBirthdayCalendar: ViewController {
-    var date: Date { get }
-    func hideYear()
-}
+public struct ChatOnchainGiftOfferActions {
+    public let originalMessageId: MessageId?
+    public let accept: (() -> Void)?
+    public let decline: (() -> Void)?
+    public let cancel: (() -> Void)?
 
-public protocol ChatQuickReplyRow: AnyObject {
-    var reply: ShortcutMessageList.Item { get }
-}
-
-public struct ChatNewContactState: Equatable {
-    public let stateInited: Bool
-    public let firstName: String
-    public let lastName: String
-    public let phone: String?
-    public let representation: TelegramMediaImageRepresentation?
-    public let peer: Peer?
-    public let peerStatusSettings: PeerStatusSettings?
-    public let addToException: Bool
-    public let note: Updated_ChatTextInputState
-
-    public init(stateInited: Bool = false, firstName: String = "", lastName: String = "", phone: String? = nil, representation: TelegramMediaImageRepresentation? = nil, peer: Peer? = nil, peerStatusSettings: PeerStatusSettings? = nil, addToException: Bool = false, note: Updated_ChatTextInputState = .init()) {
-        self.stateInited = stateInited
-        self.firstName = firstName
-        self.lastName = lastName
-        self.phone = phone
-        self.representation = representation
-        self.peer = peer
-        self.peerStatusSettings = peerStatusSettings
-        self.addToException = addToException
-        self.note = note
-    }
-
-    public static func == (lhs: ChatNewContactState, rhs: ChatNewContactState) -> Bool {
-        if let lhsPeer = lhs.peer, let rhsPeer = rhs.peer {
-            if !lhsPeer.isEqual(rhsPeer) {
-                return false
-            }
-        } else if (lhs.peer != nil) != (rhs.peer != nil) {
-            return false
-        }
-        return lhs.stateInited == rhs.stateInited && lhs.firstName == rhs.firstName && lhs.lastName == rhs.lastName && lhs.phone == rhs.phone && lhs.representation == rhs.representation && lhs.peerStatusSettings == rhs.peerStatusSettings && lhs.addToException == rhs.addToException && lhs.note == rhs.note
-    }
-
-    public func withUpdatedFirstName(_ firstName: String) -> ChatNewContactState {
-        return ChatNewContactState(stateInited: stateInited, firstName: firstName, lastName: lastName, phone: phone, representation: representation, peer: peer, peerStatusSettings: peerStatusSettings, addToException: addToException, note: note)
-    }
-    public func withUpdatedLastName(_ lastName: String) -> ChatNewContactState {
-        return ChatNewContactState(stateInited: stateInited, firstName: firstName, lastName: lastName, phone: phone, representation: representation, peer: peer, peerStatusSettings: peerStatusSettings, addToException: addToException, note: note)
-    }
-    public func withUpdatedAddToException(_ addToException: Bool) -> ChatNewContactState {
-        return ChatNewContactState(stateInited: stateInited, firstName: firstName, lastName: lastName, phone: phone, representation: representation, peer: peer, peerStatusSettings: peerStatusSettings, addToException: addToException, note: note)
-    }
-    public func withUpdatedNotes(_ note: Updated_ChatTextInputState) -> ChatNewContactState {
-        return ChatNewContactState(stateInited: stateInited, firstName: firstName, lastName: lastName, phone: phone, representation: representation, peer: peer, peerStatusSettings: peerStatusSettings, addToException: addToException, note: note)
-    }
-    public func withUpdatedPeerView(_ peerView: PeerView) -> ChatNewContactState {
-        let cachedData = peerView.cachedData as? CachedUserData
-        let peer = peerView.peers[peerView.peerId] as? TelegramUser
-        return ChatNewContactState(stateInited: true, firstName: stateInited ? firstName : peer?.firstName ?? firstName, lastName: stateInited ? lastName : peer?.lastName ?? lastName, phone: peer?.phone, representation: peer?.smallProfileImage, peer: peer, peerStatusSettings: cachedData?.peerStatusSettings, addToException: addToException, note: note)
+    public init(originalMessageId: MessageId?, accept: (() -> Void)?, decline: (() -> Void)?, cancel: (() -> Void)?) {
+        self.originalMessageId = originalMessageId
+        self.accept = accept
+        self.decline = decline
+        self.cancel = cancel
     }
 }
 
 public struct ChatNavigationHooks {
+    public var showBusinessIntroPremium: (any AccountContextProtocol) -> Void = { _ in }
+    public var showPremiumGift: (any AccountContextProtocol, PeerId, PeerId, Int32, String?, Bool, (() -> NSView?)?) -> Void = { _, _, _, _, _, _, _ in }
+    public var showStarsAccount: (any AccountContextProtocol) -> Void = { _ in }
+    public var openMarkdownDocument: (any AccountContextProtocol, FileMediaReference) -> Disposable? = { _, _ in nil }
+    public var showGiftTransaction: (any AccountContextProtocol, EnginePeer?, StarsContext.State.Transaction, ChatGiftTransactionPurpose, StarGiftReference?, (() -> NSView?)?) -> Void = { _, _, _, _, _, _ in }
+    public var showCollectibleGift: (any AccountContextProtocol, StarGift.UniqueGift, StarsContext.State.Transaction?, ChatGiftTransactionPurpose?, Bool, (() -> NSView?)?) -> Void = { _, _, _, _, _, _ in }
+
+    public var giftPurchaseOfferConfirmationDetails: (any AccountContextProtocol, StarGift.UniqueGift, EnginePeer) -> (header: ModalAlertData.Header, footer: ModalAlertData.Footer)? = { _, _, _ in nil }
+    public var allowsGiftOfferCurrency: (CurrencyAmount.Currency) -> Bool = { _ in true }
+    public var onchainGiftOfferActions: (any AccountContextProtocol, Message) -> ChatOnchainGiftOfferActions? = { _, _ in nil }
+    public var onchainGiftOfferDetails: (StarGiftOnchainOffer, Int32) -> String = { _, _ in "" }
+    public var onchainGiftOfferFiatEstimate: (Int64, any AccountContextProtocol) -> String? = { _, _ in nil }
+
     public var widgetWalletAvailable: (any AccountContextProtocol) -> Bool = { _ in false }
-    public var openWidgetWallet: (any AccountContextProtocol, Message, WalletCall, @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) -> Void = { _, _, _, complete in complete(.failure(.notAllowed)) }
-    public var showAddTonBalance: (any AccountContextProtocol, Int64, Window) -> Void = { _, _, _ in }
+    public var openProfileWidgetWallet: (any AccountContextProtocol, TelegramUser, WalletCall, @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) -> Void = { _, _, _, complete in complete(.failure(.notAllowed)) }
     public var makeCalendarModal: (any AccountContextProtocol, PeerId, Int64?, Date, @escaping (Date) -> Void) -> ModalViewController? = { _, _, _, _, _ in nil }
-    public var makeSearchCalendar: (any AccountContextProtocol, PeerId, Int64?, Date, @escaping (Date) -> Void) -> ModalViewController? = { _, _, _, _, _ in nil }
-    public var makeBirthdayCalendar: (Window, Date) -> (any ChatBirthdayCalendar)? = { _, _ in nil }
-    public var makeDateSelector: (any AccountContextProtocol, Date?, Int32?, ChatDateSelectorMode, @escaping (Date, Int32?) -> Void, TextViewLayout?) -> ModalViewController = { _, _, _, _, _, _ in ModalViewController() }
-    public var showGigagroupLanding: (any AccountContextProtocol, PeerId, Window) -> Void = { _, _, _ in }
+    public var makeDateSelector: (any AccountContextProtocol, Date?, Int32?, ChatDateSelectorMode, @escaping (Date, Int32?) -> Void, String?) -> ModalViewController? = { _, _, _, _, _, _ in nil }
     public var pushGroupsInCommon: (any AccountContextProtocol, PeerId) -> Void = { _, _ in }
     public var pushGroupsInCommonWithContext: ((any AccountContextProtocol, PeerId, AnalyticsContext) -> Void)?
     public func pushGroupsInCommonObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
@@ -165,7 +126,6 @@ public struct ChatNavigationHooks {
         }
     }
 
-    public var showFrozenAccount: (any AccountContextProtocol, Window) -> Void = { _, _ in }
     public var pushMessageStats: (any AccountContextProtocol, MessageId) -> Void = { _, _ in }
     public var pushMessageStatsWithContext: ((any AccountContextProtocol, MessageId, AnalyticsContext) -> Void)?
     public func pushMessageStatsObserved(_ context: any AccountContextProtocol, _ message: Message, analyticsContext: AnalyticsContext) {
@@ -178,13 +138,9 @@ public struct ChatNavigationHooks {
             pushMessageStats(context, message.id)
         }
     }
-    public var showVerifyAgeAlert: (any AccountContextProtocol, Window) -> Void = { _, _ in }
-    public var openHTMLPage: (any AccountContextProtocol, URL) -> Void = { _, _ in }
     public var chatExportMenuTitle: () -> String = { "" }
     public var showChatExport: (any AccountContextProtocol, Peer) -> Void = { _, _ in }
     public var canExportChat: (Peer, CachedPeerData?) -> Bool = { _, _ in false }
-    public var makeRequestJoinMemberListController: (any AccountContextProtocol, PeerId, PeerInvitationImportersContext, @escaping () -> Void) -> ViewController = { _, _, _, _ in ViewController() }
-    public var makeInviteLinksController: (any AccountContextProtocol, PeerId, Bool) -> ViewController = { _, _, _ in ViewController() }
     public var showPaymentsReceipt: (any AccountContextProtocol, MessageId, TelegramMediaInvoice, Window) -> Void = { _, _, _, _ in }
     public var showPaymentsCheckout: (any AccountContextProtocol, MessageId, TelegramMediaInvoice, Window) -> Void = { _, _, _, _ in }
     public var showPaymentsReceiptWithContext: ((any AccountContextProtocol, MessageId, TelegramMediaInvoice, Window, AnalyticsContext) -> Void)?
@@ -213,14 +169,10 @@ public struct ChatNavigationHooks {
     }
 
     public var applyExternalProxy: (ProxyServerSettings, AccountManager<TelegramAccountManagerTypes>) -> Void = { _, _ in }
-    public var makeProxyListController: (AccountManager<TelegramAccountManagerTypes>, Network, @escaping (ViewController) -> Void) -> ViewController = { _, _, _ in ViewController() }
     public var showWallpaperPreview: (any AccountContextProtocol, Wallpaper, MessageId, @escaping () -> Void, Window) -> Void = { _, _, _, _, _ in }
     public var showChatWallpaperSelector: (any AccountContextProtocol, Wallpaper, Peer, @escaping () -> Void, Window) -> Void = { _, _, _, _, _ in }
     public var pushBusinessQuickReplies: (any AccountContextProtocol) -> Void = { _ in }
     public var pushBusinessChatbot: (any AccountContextProtocol) -> Void = { _ in }
-    public var makeQuickReplyRowItem: (NSSize, AnyHashable, ShortcutMessageList.Item, any AccountContextProtocol, String?) -> TableRowItem = { size, stableId, _, _, _ in GeneralRowItem(size, stableId: stableId) }
-    public var showEditTagLabel: (any AccountContextProtocol, MessageReaction.Reaction, String?, Window) -> Void = { _, _, _, _ in }
-    public var showEditTagLabelWithContext: ((any AccountContextProtocol, MessageReaction.Reaction, String?, Window, AnalyticsContext) -> Void)?
     public func showEditTagLabelObserved(_ context: any AccountContextProtocol, _ reaction: MessageReaction.Reaction, _ label: String?, _ window: Window, analyticsContext: AnalyticsContext, entry: AnalyticsEvents.ChatSavedTagEditSelectEntry? = nil) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         if let entry {
@@ -228,37 +180,47 @@ public struct ChatNavigationHooks {
         }
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let showEditTagLabelWithContext {
-            showEditTagLabelWithContext(context, reaction, label, window, origin)
-        } else {
-            showEditTagLabel(context, reaction, label, window)
+        let reactionValue: Value
+        switch reaction {
+        case let .builtin(emoji):
+            reactionValue = .record(["builtin": .string(emoji)])
+        case let .custom(fileId):
+            reactionValue = .record(["custom": .int(Int(fileId))])
+        case .stars:
+            reactionValue = .record(["stars": .bool(true)])
+        }
+        if let modal = LoomScreens.modal("chat.savedtagname", context: context, state: ["reaction": reactionValue, "label": .string(label ?? "")]) as? LoomModalController {
+            modal.screen.analyticsContext = origin
+            modal.analyticsContext = origin
+            showModal(with: modal, for: window)
         }
     }
 
-    public var showUserTagInfo: (any AccountContextProtocol, String, String, String, AdminBadgeType, Window) -> Void = { _, _, _, _, _, _ in }
-    public var showUserTagInfoWithContext: ((any AccountContextProtocol, String, String, String, AdminBadgeType, Window, AnalyticsContext) -> Void)?
     public func showUserTagInfoObserved(_ context: any AccountContextProtocol, _ tag: String, _ authorName: String, _ groupName: String, _ badgeType: AdminBadgeType, _ window: Window, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let showUserTagInfoWithContext {
-            showUserTagInfoWithContext(context, tag, authorName, groupName, badgeType, window, origin)
-        } else {
-            showUserTagInfo(context, tag, authorName, groupName, badgeType, window)
+        let badge = badgeType == .owner ? "owner" : badgeType == .admin ? "admin" : "member"
+        let state: [String: Value] = [
+            "tag": .string(tag),
+            "authorName": .string(authorName),
+            "groupName": .string(groupName),
+            "badge": .string(badge),
+            "canEditRank": .bool(false),
+        ]
+        if let modal = LoomScreens.modal("chat.member_tag_info", context: context, state: state) as? LoomModalController {
+            modal.screen.analyticsContext = origin
+            modal.analyticsContext = origin
+            showModal(with: modal, for: window)
         }
     }
 
-    public var showReportDetails: (any AccountContextProtocol, ReportReasonValue, @escaping (ReportReasonValue) -> Void, Window) -> Void = { _, _, _, _ in }
     public var reportSponsoredAd: (any AccountContextProtocol, Data, @escaping () -> Void, Window) -> Void = { _, _, _, _ in }
     public var reportMessages: (any AccountContextProtocol, [MessageId], String) -> Void = { _, _, _ in }
     public var selectChannelOwner: (any AccountContextProtocol, Peer, String, String) -> Signal<(PeerId, ChannelParticipant?)?, NoError> = { _, _, _, _ in .single(nil) }
     public var selectRichTextButtonUser: (any AccountContextProtocol, String) -> Signal<Peer?, NoError> = { _, _ in .single(nil) }
     public var selectSpecificPeer: (any AccountContextProtocol, ReplyMarkupButtonRequestPeerType, MessageId, Int32, Int32) -> Void = { _, _, _, _, _ in }
-    public var pushTwoStepVerificationUnlock: (any AccountContextProtocol, @escaping (ViewController, Bool, Bool) -> Void) -> Void = { _, _ in }
-    public var updateAccountBirthday: (Date, any AccountContextProtocol) -> Void = { _, _ in }
-    public var makeEditAccountInfoItem: (NSSize, AnyHashable, Account, ChatNewContactState, @escaping (String, String) -> Void) -> TableRowItem = { size, stableId, _, _, _ in GeneralRowItem(size, stableId: stableId) }
-    public var makeSelectColorController: (any AccountContextProtocol, Peer) -> ViewController = { _, _ in ViewController() }
-    public var showAutoremoveMessages: (any AccountContextProtocol, Peer, Window) -> Void = { _, _, _ in }
+    public var makeSelectColorController: (any AccountContextProtocol, Peer) -> ViewController? = { _, _ in nil }
     public var generateChatThemeThumb: (ColorPalette, Bool, TableBackgroundMode) -> Signal<CGImage, NoError> = { _, _, _ in .complete() }
     public var showChatGallery: (any AccountContextProtocol, Message, InteractionContentViewProtocol?, ChatMediaLayoutParameters?, ChatGalleryAppearType, Bool, ChatMode?, ChatLocation?, Atomic<ChatLocationContextHolder?>, CachedPeerData?) -> Void = { _, _, _, _, _, _, _, _, _, _ in }
     public var showChatGalleryWithContext: ((any AccountContextProtocol, Message, InteractionContentViewProtocol?, ChatMediaLayoutParameters?, ChatGalleryAppearType, Bool, ChatMode?, ChatLocation?, Atomic<ChatLocationContextHolder?>, CachedPeerData?, AnalyticsContext) -> Void)?
@@ -267,14 +229,13 @@ public struct ChatNavigationHooks {
     public var showGalleryMedia: (any AccountContextProtocol, [Media], Message, Int, AnyHashable?, InteractionContentViewProtocol?, ChatMediaLayoutParameters?) -> Void = { _, _, _, _, _, _, _ in }
     public var roundToStandardQuality: (Int) -> Int = { $0 }
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
+    public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<ChatGroupCallJoinResult, NoError> = { _, _, _ in .single(.fail) }
     public var showJoinVoiceChatAlert: (any AccountContextProtocol, GroupCallPanelData, Peer, @escaping () -> Void, Window) -> Void = { _, _, _, _, _ in }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void) -> Void = { _, _, _ in }
     public var applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void = { _, _ in }
     public var showNewTodo: (ChatInteraction, ChatTodoSource, Window, (() -> NSView?)?) -> Void = { _, _, _, _ in }
     public var showNewPoll: (ChatInteraction, ChatPollSource, Window, (() -> NSView?)?) -> Void = { _, _, _, _ in }
     public var showPollResult: (any AccountContextProtocol, Message, Data?, Window) -> Void = { _, _, _, _ in }
-    public var pushMessagePollStats: (any AccountContextProtocol, MessageId) -> Void = { _, _ in }
-    public var showLocationPreview: (any AccountContextProtocol, TelegramMediaMap, Peer?, MessageId, Window) -> Void = { _, _, _, _, _ in }
     public var showLocationPicker: (ChatInteraction, Window, (() -> NSView?)?) -> Void = { _, _, _ in }
     public var showLocationSelector: (ChatInteraction, @escaping (TelegramMediaMap) -> Void, Window) -> Void = { _, _, _ in }
     public var showLocationSelectorWithContext: ((ChatInteraction, @escaping (TelegramMediaMap) -> Void, Window, AnalyticsContext) -> Void)?
@@ -300,15 +261,15 @@ public struct ChatNavigationHooks {
         }
     }
     public var openPhotoEditor: (any AccountContextProtocol, TelegramMediaImage) -> Void = { _, _ in }
-    public var editImage: (any AccountContextProtocol, URL, EditedImageData?) -> Signal<(URL, EditedImageData?), NoError> = { _, _, _ in .never() }
-    public var editImageWithContext: ((any AccountContextProtocol, URL, EditedImageData?, AnalyticsContext) -> Signal<(URL, EditedImageData?), NoError>)?
-    public var editImageWithEvents: ((any AccountContextProtocol, URL, EditedImageData?, AnalyticsContext, @escaping () -> Void, @escaping () -> Void) -> Signal<(URL, EditedImageData?), NoError>)?
+    public var editImage: (any AccountContextProtocol, URL, OpaqueEditedImageData?) -> Signal<(URL, OpaqueEditedImageData?), NoError> = { _, _, _ in .never() }
+    public var editImageWithContext: ((any AccountContextProtocol, URL, OpaqueEditedImageData?, AnalyticsContext) -> Signal<(URL, OpaqueEditedImageData?), NoError>)?
+    public var editImageWithEvents: ((any AccountContextProtocol, URL, OpaqueEditedImageData?, AnalyticsContext, @escaping () -> Void, @escaping () -> Void) -> Signal<(URL, OpaqueEditedImageData?), NoError>)?
 
-    public func editImageObserved(_ context: any AccountContextProtocol, _ url: URL, _ data: EditedImageData?, analyticsContext: AnalyticsContext) -> Signal<(URL, EditedImageData?), NoError> {
+    public func editImageObserved(_ context: any AccountContextProtocol, _ url: URL, _ data: OpaqueEditedImageData?, analyticsContext: AnalyticsContext) -> Signal<(URL, OpaqueEditedImageData?), NoError> {
         return editImageObserved(context, url, data, analyticsContext: analyticsContext, cancelled: {}, dismissed: {})
     }
 
-    public func editImageObserved(_ context: any AccountContextProtocol, _ url: URL, _ data: EditedImageData?, analyticsContext: AnalyticsContext, cancelled: @escaping () -> Void, dismissed: @escaping () -> Void) -> Signal<(URL, EditedImageData?), NoError> {
+    public func editImageObserved(_ context: any AccountContextProtocol, _ url: URL, _ data: OpaqueEditedImageData?, analyticsContext: AnalyticsContext, cancelled: @escaping () -> Void, dismissed: @escaping () -> Void) -> Signal<(URL, OpaqueEditedImageData?), NoError> {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         let resolved = Atomic(value: false)
@@ -376,7 +337,6 @@ public struct ChatNavigationHooks {
         }
     }
 
-    public var makeInlineWebViewRowItem: (NSSize, String, String, Account, @escaping () -> Void) -> TableRowItem = { size, _, _, _, _ in GeneralRowItem(size) }
     #if DEBUG
     public var showFirstGramsModal: (any AccountContextProtocol, Window) -> Void = { _, _ in }
     #endif
@@ -395,6 +355,10 @@ public struct ChatNavigationHooks {
 }
 
 func showChatGallery(context: any AccountContextProtocol, message: Message, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: ChatMediaLayoutParameters? = nil, type: ChatGalleryAppearType = .history, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, contextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), cachedPeerData: CachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil) {
+    var type = type
+    if case .history = type, HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(message.id.peerId) {
+        type = .alone
+    }
     var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: message.id.peerId)
     if let peerId = chatLocation?.peerId { origin = origin.restricting(peerId: peerId) }
     var messages = [message]
@@ -429,7 +393,7 @@ func showGalleryMedia(context: any AccountContextProtocol, medias: [Media], pare
     ChatNavigationHooks.shared.showGalleryMedia(context, medias, parent, firstIndex, firstStableId, delegate, contentInteractions)
 }
 
-func chatDateSelector(context: any AccountContextProtocol, defaultDate: Date? = nil, repeatPeriod: Int32? = nil, mode: ChatDateSelectorMode, analyticsContext: AnalyticsContext? = nil, selectedAt: @escaping (Date, Int32?) -> Void, infoText: TextViewLayout? = nil) -> ModalViewController {
+func chatDateSelector(context: any AccountContextProtocol, defaultDate: Date? = nil, repeatPeriod: Int32? = nil, mode: ChatDateSelectorMode, analyticsContext: AnalyticsContext? = nil, selectedAt: @escaping (Date, Int32?) -> Void, infoText: String? = nil) -> ModalViewController? {
     let analyticsContext = analyticsContext ?? Analytics.shared.unresolvedContext()
     let construction = analyticsContext.beginPresentation()
     defer { construction.end() }
@@ -448,8 +412,13 @@ func chatDateSelector(context: any AccountContextProtocol, defaultDate: Date? = 
         defer { presentation.end() }
         selectedAt(date, repeatPeriod)
     }, infoText)
-    controller.analyticsContext = analyticsContext
+    controller?.analyticsContext = analyticsContext
     return controller
+}
+
+func showDateSelector(_ controller: ModalViewController?, for window: Window) {
+    guard let controller else { return }
+    showModal(with: controller, for: window)
 }
 
 func generateChatThemeThumb(palette: ColorPalette, bubbled: Bool, backgroundMode: TableBackgroundMode) -> Signal<CGImage, NoError> {

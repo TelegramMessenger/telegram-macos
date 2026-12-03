@@ -1,0 +1,32 @@
+state progress = 0.5
+state uploadingText = ""
+state smoothText = false
+
+on updateProgress(value, title) {
+    progress = value
+    uploadingText = title
+}
+
+on cancelPressed() {
+    emit("cancel")
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 20, alignment: .center) {
+        Media("shareExtension:uploadAnimation").frame(width: 150, height: 150).id("uploadAnimation")
+        if uploadingText != "" {
+            Text(uploadingText).font(size: 14).smoothFonts(smoothText).color(.text).lineLimit(1).id("uploadLabel")
+        } else {
+            Spacer().frame(height: 0)
+        }
+        ZStack(alignment: .topLeading) {
+            Rect().fill(.accent).frame(width: 250 * progress, height: 8)
+                .animation(0.2, curve: .linear).id("progressFill")
+        }.frame(width: 250, height: 8).background(.surface).cornerRadius(4).clip().id("progressTrack")
+    }.padding(top: 90).fillWidth().pixelCenter("round")
+
+    ImageButton(image: "icon.modalClose", width: 30, height: 30, scale: 1.03)
+        .margin(top: 10, leading: 10).id("cancel")
+        .accessibility(l10n("VoiceOver.Common.Cancel"))
+        .onTap { emit("cancelPressed") }
+}.fillWidth().fillHeight().background(.card)

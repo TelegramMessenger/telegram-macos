@@ -1,0 +1,25 @@
+import ui
+import chatAccessory
+import "./chat.input.accessory.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state acc = ["width": 0, "height": 0, "dismiss": "", "dismissX": 0, "dismissY": 0, "dismissW": 0, "dismissH": 0, "hasTap": false, "dismissLabel": "", "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": ""]
+
+on update(value) {
+    acc = value
+}
+
+on picked(id) {
+    chatAccessory.pick(id)
+}
+
+on accessoryPicked(id) {
+    chatAccessory.pick(id)
+}
+
+ChatInputAccessoryPart(key: "", st: ["acc": acc])

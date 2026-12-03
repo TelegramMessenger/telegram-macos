@@ -1,0 +1,42 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "widget.hidden_space"
+
+import widgetHiddenSpace
+
+on link(url) { widgetHiddenSpace.explain() }
+
+component Fact(symbol, tint, title, subtitle, index) {
+    HStack(spacing: 14, alignment: .center) {
+        ZStack {
+            Image(symbol).font(size: 13, weight: .semibold).color("#ffffff").frame(width: 16.25, height: 16.25)
+        }.frame(width: 28, height: 28).background(tint).cornerRadius(8)
+        VStack(spacing: 1, alignment: .leading) {
+            Text(title).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+            Text(subtitle).font(size: 12).color(.secondary).lineLimit(1)
+        }
+        Spacer()
+    }.frame(width: 278, height: 40).accessibility(title + ", " + subtitle, role: "text").id("fact." + str(index)).margin(leading: 21, top: 103 + index * 40)
+}
+
+component Action(id, symbol, title, x) {
+    ZStack {
+        HStack(spacing: 4) {
+            Image(symbol).font(size: 13, weight: .semibold).color(.accent).frame(width: 18, height: 18)
+            Text(title).font(size: 12, weight: .medium).color(.text).lineLimit(1)
+        }
+    }.frame(width: 140, height: 30).background(.surface).cornerRadius(15).border(.separator, 1).pressScale(0.95).accessibility(title, role: "button").id(id).margin(leading: x, top: 53)
+}
+
+ZStack(alignment: .topLeading) {
+    Text(l10n("HiddenChats.Phrase.Title")).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 18)
+    Action(id: "add", symbol: "plus", title: l10n("HiddenChats.Widget.AddChats"), x: 15).onTap { widgetHiddenSpace.hideChats() }
+    Action(id: "leave", symbol: "lock.fill", title: l10n("HiddenChats.Widget.Leave"), x: 165).onTap { widgetHiddenSpace.leave() }
+    Fact(symbol: "key.fill", tint: "#5856D6", title: l10n("HiddenChats.Widget.PhraseTitle"), subtitle: l10n("HiddenChats.Widget.PhraseText"), index: 0)
+    Fact(symbol: "eye.slash.fill", tint: "#007AFF", title: l10n("HiddenChats.Widget.HiddenTitle"), subtitle: l10n("HiddenChats.Widget.HiddenText"), index: 1)
+    Fact(symbol: "phone.down.fill", tint: "#FF3B30", title: l10n("HiddenChats.Widget.CallsTitle"), subtitle: l10n("HiddenChats.Widget.CallsText"), index: 2)
+    Fact(symbol: "lock.fill", tint: "#FF9500", title: l10n("HiddenChats.Widget.CloseTitle"), subtitle: l10n("HiddenChats.Widget.CloseText"), index: 3)
+    ZStack(alignment: .bottom) {
+        Text(l10n("HiddenChats.Widget.HowSafe")).font(size: 13).color(.secondary).markdown().textAlign(.center).frame(width: 290).id("desc")
+    }.frame(width: 320, height: 300)
+}.frame(width: 320, height: 320).glass(radius: 20, shadow: true, border: true, tintAlpha: 1, forceBlur: true)

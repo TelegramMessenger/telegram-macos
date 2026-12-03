@@ -21,7 +21,7 @@ private let submoduleReceivePath = "submodules/telegram-ios/submodules/TelegramU
 private let submoduleRevealPath = "submodules/telegram-ios/submodules/TelegramUI/Components/Wallet/WalletReceiveScreen/Sources/WalletReceiveQrRevealView.swift"
 private let submoduleIntroPath = "submodules/telegram-ios/submodules/TelegramUI/Components/Premium/PremiumDiamondComponent/Sources/InteractiveDiamondIntro.swift"
 private let submoduleQrCodePath = "submodules/telegram-ios/submodules/QrCode/Sources/QrCode.swift"
-private let actualReceivePath = "packages/WalletUI/Sources/WalletUI/WalletReceiveController.swift"
+private let actualReceivePath = "packages/WalletUI/Sources/WalletUI/WalletReceiveLoomLibrary.swift"
 private let actualRevealPath = "packages/WalletUI/Sources/WalletUI/WalletReceiveQrRevealView.swift"
 private let actualIntroPath = "packages/SceneEffects/Sources/InteractiveDiamond/InteractiveDiamondIntro.swift"
 
@@ -185,7 +185,7 @@ private final class SeededJitter {
     }
 }
 
-final class WalletReceiveQrSubmoduleCompatibilityTests: XCTestCase {
+final class WalletReceiveQrSubmoduleCompatibilityTests: WalletUITestCase {
     func testDiamondIntroIsTheSubmoduleFile() throws {
         XCTAssertEqual(try source(actualIntroPath), try source(submoduleIntroPath))
     }
@@ -256,9 +256,9 @@ final class WalletReceiveQrSubmoduleCompatibilityTests: XCTestCase {
         }
         let receive = collapsed(try source(actualReceivePath))
         for line in [
-            "qrDiamondView.setFrameOrigin(NSMakePoint(qrDiamondFrame.minX, qrDiamondFrame.minY + frame.lift))",
+            "positionQrDiamond(qrDiamondFrame.offsetBy(dx: 0, dy: frame.lift))",
             "qrDiamondView.updateOpeningScale(frame.openingScale)",
-            "revealView.animateIn(image: image, moduleCount: qrModuleCount, delay: walletReceiveQrIntroDelay, duration: walletReceiveQrRevealDuration)"
+            "WalletReceiveQrRevealView.animateIn(on: reveal, imageSize: bounds.size, image: image, moduleCount: qrModuleCount, delay: walletReceiveQrIntroDelay, duration: walletReceiveQrRevealDuration)"
         ] {
             XCTAssertTrue(receive.contains(collapsed(line)), line)
         }
@@ -331,7 +331,9 @@ final class WalletReceiveQrSubmoduleCompatibilityTests: XCTestCase {
             "let k = Self.clamp01(time / Self.revealTime)",
             "let center = Double(n - 1) / 2.0",
             "let reach = hypot(center, center)",
-            "width: 7.0 * moduleSide,"
+            "let markerSide = floor(6.0 * moduleSide * 1.05 * self.image.scale) / self.image.scale",
+            "let markerOuter = markerSide + moduleSide",
+            "width: markerOuter, height: markerOuter"
         ] {
             XCTAssertTrue(submodule.contains(collapsed(line)), line)
         }
@@ -371,8 +373,8 @@ final class WalletReceiveQrSubmoduleCompatibilityTests: XCTestCase {
         for line in [
             "let icon: QrCodeIcon = .cutout",
             "icon: icon, ecl: \"Q\")",
-            "let cutoutFrame = walletReceiveQrCutoutFrame(moduleCount: qrModuleCount, qrSize: qrView.frame.size, scale: backingScaleFactor)",
-            "qrDiamondView.update(size: cutoutFrame.size, diamondWidth: cutoutFrame.width * walletReceiveQrDiamondWidthRatio, isVisible: window != nil && !item.displaysAddress, lightBackground: !theme.colors.isDark, animationMode: .continuous)"
+            "let cutoutFrame = walletReceiveQrCutoutFrame(moduleCount: qrModuleCount, qrSize: bounds.size, scale: scale)",
+            "qrDiamondView.update(size: cutoutFrame.size, diamondWidth: cutoutFrame.width * walletReceiveQrDiamondWidthRatio, isVisible: window != nil, lightBackground: !isDark, animationMode: .continuous)"
         ] {
             XCTAssertTrue(compact.contains(collapsed(line)), line)
         }
@@ -394,13 +396,13 @@ final class WalletReceiveQrSubmoduleCompatibilityTests: XCTestCase {
         }
         let actual = collapsed(try source(actualReceivePath))
         for line in [
-            "if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { qrDidAnimateIn = true finishQrReveal() return }",
-            "guard !qrDidAnimateIn, let image = qrView.image, let qrModuleCount, qrView.frame.width > 0 else { return } qrDidAnimateIn = true",
-            "qrContainer.addSubview(revealView, positioned: .above, relativeTo: qrView) qrRevealView = revealView qrView.isHidden = true",
-            "qrModuleCount = nil #if arch(arm64) finishQrReveal() qrDidAnimateIn = false",
+            "if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { qrDidAnimateIn = true qrState.markRevealed(qrAddress) finishQrReveal() return }",
+            "guard !qrDidAnimateIn, let image = qrImage, let qrModuleCount, bounds.width > 0 else { return } qrDidAnimateIn = true",
+            "visuals.layer.insertSublayer(reveal, below: visuals.diamondContainer)",
+            "qrModuleCount = nil qrImage = nil finishQrReveal()",
             "if expanded, self.qrRevealStartTime != nil { self.finishQrReveal() } self.updateQrDiamondRefraction()",
-            "qrView.isHidden = false qrDiamondView.updateOpeningScale(nil) qrDiamondView.frame = qrDiamondFrame",
-            "qrDiamondView.layer?.masksToBounds = false qrContainer.layer?.masksToBounds = false"
+            "qrDiamondView.updateOpeningScale(nil) positionQrDiamond(qrDiamondFrame)",
+            "qrDiamondView.layer?.masksToBounds = false"
         ] {
             XCTAssertTrue(actual.contains(collapsed(line)), line)
         }
@@ -417,8 +419,8 @@ final class WalletReceiveQrSubmoduleCompatibilityTests: XCTestCase {
         }
         let actual = collapsed(try source(actualReceivePath))
         for line in [
-            "guard qrDiamondView.isExpanded, let image = qrView.image else { qrDiamondView.updateRefractionSource(nil) return }",
-            "let rect = qrView.frame.offsetBy(dx: -qrDiamondView.frame.midX, dy: -qrDiamondView.frame.midY)",
+            "guard qrDiamondView.isExpanded, let image = qrImage else { qrDiamondView.updateRefractionSource(nil) return }",
+            "let rect = bounds.offsetBy(dx: -qrDiamondView.frame.midX, dy: -qrDiamondView.frame.midY)",
             "InteractiveDiamondView.RefractionSource(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true)"
         ] {
             XCTAssertTrue(actual.contains(collapsed(line)), line)

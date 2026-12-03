@@ -1,0 +1,40 @@
+meta presentation = "modal"
+meta button = "Modal.Save"
+meta closeButton = true
+meta width = 310
+meta height = 300
+meta analytics = "app.time_range_picker"
+meta returnKey = "primary"
+meta autoFocus = false
+
+import ui
+
+state from = ["hours": 0, "minutes": 0, "seconds": nil]
+state to = ["hours": 0, "minutes": 0, "seconds": nil]
+state fromLabel = ""
+state toLabel = ""
+
+on pick(id, time) {
+    if id == "from" { from = time } else { to = time }
+}
+
+on primary() {
+    ui.done(["from": from, "to": to])
+}
+
+component TimeColumn(label, time, id) {
+    VStack(spacing: 0) {
+        Text(label).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+        Spacer()
+        TimePicker(time: time).frame(width: 115, height: 30).glass(radius: 16).id(id + ".picker").accessibility(label)
+            .onChange { emit("pick", id, newValue) }
+    }.pixelCenter().frame(width: 115, height: 55).id(id)
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    HStack(spacing: 40) {
+        TimeColumn(label: fromLabel, time: from, id: "from")
+        TimeColumn(label: toLabel, time: to, id: "to")
+    }.padding(h: 20).fillWidth()
+}

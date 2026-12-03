@@ -1,0 +1,14 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state radius = 20
+
+on corners(value) {
+    radius = value
+}
+
+ZStack(alignment: .topLeading) {
+    Rect().background(.card).cornerRadius(radius, curve: "continuous").fillWidth().fillHeight().id("background")
+    Rect().fillWidth().fillHeight().glass(radius: radius, tint: "card", tintAlpha: 0, customTint: true, forceBlur: true).id("glass").disabled(true).accessibility(role: "none")
+}.fillWidth().fillHeight()

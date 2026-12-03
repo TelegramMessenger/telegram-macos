@@ -18,29 +18,7 @@ struct EditVideoStreamingConfiguration {
     var frameRate: Int32
 }
 
-protocol EditVideoExportWriter {
-    func setup(configuration: EditVideoStreamingConfiguration, outputPath: String)
-    func setupVideoInput(configuration: EditVideoStreamingConfiguration, preferredTransform: CGAffineTransform?, sourceFrameRate: Float)
-    func setupAudioInput(configuration: EditVideoStreamingConfiguration)
-    func startWriting() -> Bool
-    func startSession(atSourceTime time: CMTime)
-    func finishWriting(completion: @escaping () -> Void)
-    func cancelWriting()
-    func requestVideoDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void)
-    func requestAudioDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void)
-    var isReadyForMoreVideoData: Bool { get }
-    func appendVideoBuffer(_ buffer: CMSampleBuffer) -> Bool
-    func appendPixelBuffer(_ buffer: CVPixelBuffer, at time: CMTime) -> Bool
-    func markVideoAsFinished()
-    var pixelBufferPool: CVPixelBufferPool? { get }
-    var isReadyForMoreAudioData: Bool { get }
-    func appendAudioBuffer(_ buffer: CMSampleBuffer) -> Bool
-    func markAudioAsFinished()
-    var status: EditVideoExportWriterStatus { get }
-    var error: Error? { get }
-}
-
-final class EditVideoStreamingWriter: EditVideoExportWriter {
+final class EditVideoStreamingWriter {
     private struct Packet {
         let isVideo: Bool
         let data: Data

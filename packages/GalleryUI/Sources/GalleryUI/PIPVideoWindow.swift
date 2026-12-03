@@ -11,7 +11,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import AvatarUI
@@ -31,7 +30,6 @@ import ObjcUtils
 public protocol PictureInPictureControl {
     func pause()
     func play()
-    func didEnter()
     func didExit()
     func isPlaying() -> Bool
     var view: NSView { get }
@@ -41,37 +39,38 @@ public protocol PictureInPictureControl {
 }
 
 
-private class PictureInpictureView : Control {
+private final class PictureInPictureContentView: NSView {
     private weak var __window: Window?
-    public init(frame: NSRect, window: Window) {
+
+    init(frame: NSRect, window: Window) {
         __window = window
         super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        if #available(macOS 10.15, *) {
+            layer?.cornerCurve = .continuous
+        }
         autoresizesSubviews = true
     }
-    
-    public override func mouseEntered(with event: NSEvent) {
-        super.mouseEntered(with: event)
-    }
-    
-    public override func mouseExited(with event: NSEvent) {
-        super.mouseEntered(with: event)
-    }
-    
-    public required init?(coder decoder: NSCoder) {
+
+    required init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-    public required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    public override var window: NSWindow? {
-        set {
 
-        }
-        get {
-            return __window
-        }
+    override var isFlipped: Bool {
+        return true
+    }
+
+    override var window: NSWindow? {
+        return __window
+    }
+
+    override var mouseDownCanMoveWindow: Bool {
+        return true
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        return true
     }
 }
 
@@ -115,10 +114,8 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
 
         
         
-        let view = PictureInpictureView(frame: bounds, window: __window)
+        let view = PictureInPictureContentView(frame: bounds, window: __window)
         self.contentView = view
-        
-        view.forceMouseDownCanMoveWindow = true
         
         self.contentView?.layer?.cornerRadius = 4;
 
@@ -372,8 +369,12 @@ public func pausepip() {
     }
 }
 
+func shouldResumePip(forcePaused: Bool, isPlaying: Bool) -> Bool {
+    return forcePaused && !isPlaying
+}
+
 public func playPipIfNeeded() {
-    if let window = window as? ModernPictureInPictureVideoWindow, window.forcePaused, window.control.isPlaying()  {
+    if let window = window as? ModernPictureInPictureVideoWindow, shouldResumePip(forcePaused: window.forcePaused, isPlaying: window.control.isPlaying()) {
         window.control.play()
         window.forcePaused = false
     }

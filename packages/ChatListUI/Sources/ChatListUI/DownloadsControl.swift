@@ -7,10 +7,11 @@ import FetchManager
 import Cocoa
 import Localization
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
-import GeneralRows
 import TelegramMediaUtils
+import InputDataUI
+import LoomCore
+import LoomUI
 
 
 public final class DownloadsControlArguments {
@@ -22,160 +23,53 @@ public final class DownloadsControlArguments {
     }
 }
 
-public final class DownloadsControl : Control {
-
-    private let progressView = LinearProgressControl(progressHeight: 2)
-
-    private let titleView = TextView()
-    private let textContainer = View()
-    private let nextView = ImageView()
-    private var glassView: LiquidGlassView!
-
-    private var state: DownloadsSummary.State = .empty
-    private var arguments: DownloadsControlArguments? = nil
+final class DownloadsControl {
+    private let screen: LoomEmbeddedScreen
     private let unseenDisposable = MetaDisposable()
+    private var open: (() -> Void)?
 
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    var view: LoomView { screen.view }
 
-        self.layer?.cornerRadius = frameRect.height / 2
-
-        let glass = LiquidGlassView(frame: bounds, cornerRadius: frameRect.height / 2, hasShadow: true, hasBorder: true, tintAlpha: 0.15)
-        glass.isEventLess = true
-        self.glassView = glass
-        addSubview(glass)
-        self.stretchReferenceView = glass
-        
-        self.layer?.masksToBounds = false
-
-        titleView.userInteractionEnabled = false
-        titleView.isSelectable = false
-
-        textContainer.addSubview(titleView)
-        addSubview(textContainer)
-
-        addSubview(nextView)
-        nextView.isAccessibilityDecorative = true
-        titleView.isAccessibilityDecorative = true
-
-        addSubview(progressView)
-
-        scaleOnClick = true
-
-        updateLocalizationAndTheme(theme: theme)
+    init?(frame: NSRect, context: any AccountContextProtocol) {
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI,
+              let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.downloads-capsule", bundle: .module), environment: environment, account: context, frame: frame) else { return nil }
+        self.screen = screen
+        screen.onEvent = { [weak self] event, _ in
+            if event == "open" { self?.open?() }
+        }
     }
 
-    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = theme as! TelegramPresentationTheme
-        self.backgroundColor = .clear
-        self.border = []
-
-        progressView.style = ControlStyle(foregroundColor: theme.colors.accent, backgroundColor: .clear, highlightColor: .clear)
-
-        let attr = NSMutableAttributedString()        
-        attr.append(getTitle(self.state))
-        attr.append(.initialize(string: "  "))
-        attr.append(getStatus(self.state))
-
-        
-        let titleLayout = TextViewLayout(attr, maximumNumberOfLines: 1, truncationType: .middle)
-        titleLayout.measure(width: textContainer.frame.width)
-        titleLayout.interactions = LinkHooks.shared.globalLinkExecutor()
-        titleView.update(titleLayout)
-        
-        
-        nextView.image = theme.icons.generalNext
-        nextView.sizeToFit()
-        needsLayout = true
-    }
-    
-    
-    
-    public override var accessibilityDefaultLabel: String? {
-        return titleView.textLayout?.attributedString.string
-    }
-
-    public override func layout() {
-        super.layout()
-
-        glassView.frame = bounds
-        glassView.updateLayout(size: bounds.size, transition: .immediate)
-
-        let progressInset = frame.height / 2
-        progressView.frame = NSMakeRect(progressInset, frame.height - progressView.frame.height, frame.width - progressInset * 2, 2)
-
-        let textWidth = max(0, frame.width - 30 - nextView.frame.width)
-        titleView.resize(textWidth)
-        titleView.setFrameOrigin(.zero)
-        textContainer.setFrameSize(NSMakeSize(textWidth, titleView.frame.height))
-        textContainer.centerY(x: 10)
-        nextView.centerY(x: frame.width - 10 - nextView.frame.width)
-
-    }
-    
     deinit {
         unseenDisposable.dispose()
     }
-    
-    public func update(_ state: DownloadsSummary.State, context: any AccountContextProtocol, arguments: DownloadsControlArguments, animated: Bool) {
-        self.state = state
-        self.arguments = arguments
-        progressView.set(progress: state.totalProgress, animated: animated)
-        switch state {
-        case .downloading:
-            self.progressView.change(opacity: 1, animated: animated)
-            self.unseenDisposable.set(nil)
-        case .hasUnseen:
-            self.progressView.change(opacity: 0, animated: animated)
-            let signal = markAllRecentDownloadItemsAsSeen(postbox: context.account.postbox) |> delay(5.0, queue: .mainQueue())
-            self.unseenDisposable.set(signal.start())
-        case .empty:
-            self.progressView.change(opacity: 0, animated: animated)
-            self.unseenDisposable.set(nil)
-        }
-        updateLocalizationAndTheme(theme: theme)
-    }
-    private func getTitle(_ state: DownloadsSummary.State) -> NSAttributedString {
-        switch state {
-        case let .downloading(_, _, msgs), let .hasUnseen(msgs):
-            let text: String
-            text = strings().downloadsManagerControlTitleOther(msgs.count)
-            return .initialize(string: text, color: theme.colors.text, font: .medium(.text))
-        case .empty:
-            return self.titleView.textLayout?.attributedString ?? NSAttributedString()
-        }
-    }
-    private func getStatus(_ state: DownloadsSummary.State) -> NSAttributedString {
+
+    func update(_ state: DownloadsSummary.State, context: any AccountContextProtocol, arguments: DownloadsControlArguments, animated: Bool) {
+        open = arguments.open
+        let status: String
+        let downloading: Bool
         switch state {
         case let .downloading(bytesLoaded, totalBytes, _):
-            let attr = NSMutableAttributedString()
-            let status = String.prettySized(with: Int(bytesLoaded), forceDecimal: true) + " / " + String.prettySized(with: Int(totalBytes))
-            _ = attr.append(string: status, color: theme.colors.grayText, font: .normal(.text))
-            return attr
-        case let .hasUnseen(msgs):
-            let attr = NSMutableAttributedString()
-            let size: Int64 = msgs.reduce(0, { current, value in
-                if let file = value.anyMedia as? TelegramMediaFile {
-                    return current + (file.size ?? 0)
-                } else {
-                    return current
-                }
-            })
-            let sizeText = String.prettySized(with: size)
-            _ = attr.append(string: sizeText, color: theme.colors.grayText, font: .normal(.text))
-            return attr
-        default:
-            break
+            status = String.prettySized(with: Int(bytesLoaded), forceDecimal: true) + " / " + String.prettySized(with: Int(totalBytes))
+            downloading = true
+            unseenDisposable.set(nil)
+        case let .hasUnseen(messages):
+            let size = messages.reduce(Int64(0)) { $0 + (($1.anyMedia as? TelegramMediaFile)?.size ?? 0) }
+            status = String.prettySized(with: size)
+            downloading = false
+            unseenDisposable.set((markAllRecentDownloadItemsAsSeen(postbox: context.account.postbox) |> delay(5.0, queue: .mainQueue())).start())
+        case .empty:
+            status = ""
+            downloading = false
+            unseenDisposable.set(nil)
         }
-        return NSAttributedString()
-    }
-    
-    public required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        let title = L.downloadsManager.controlTitle(state.messages.count)
+        let scale = (view.window ?? context.window).backingScaleFactor
+        screen.handle("update", [
+            .string(title), .string(status), .double(state.totalProgress),
+            .bool(downloading), .double(Double(scale)), .bool(animated),
+        ])
     }
 }
-
 
 public final class DownloadsSummary {
     

@@ -1,0 +1,40 @@
+title "Checkout.PaymentMethod.Title"
+meta presentation = "modal"
+meta button = "Modal.Cancel"
+meta analytics = "payments.method"
+
+import payments
+import ui
+
+state methods = [] from payments.methods()
+
+on open(id) {
+    if id == "addNew" {
+        ui.done()
+        payments.addCard()
+    } else {
+        let method = find(methods, item => item.id == id)
+        if method.kind == "savedCard" {
+            ui.done()
+            payments.selectSavedCard(method.id)
+        } else if method.kind == "provider" {
+            payments.openProvider(method.id)
+        }
+    }
+}
+
+on primary() { ui.done() }
+
+Screen {
+    SectionGap().frame(height: 10)
+    if count(methods) > 0 {
+        Card {
+            for method, i in methods key method.id {
+                if i > 0 { RowSeparator() }
+                Row(id: method.id) { RowTitle(text: method.title); Spacer() }
+            }
+        }
+        SectionGap()
+    }
+    Card { Row(id: "addNew") { RowTitle(text: l10n("Checkout.PaymentMethod.New"), color: "accent"); Spacer() } }
+}

@@ -479,6 +479,22 @@ private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
+    typealias FfiType = UInt8
+    typealias SwiftType = UInt8
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt8 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: UInt8, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
     typealias FfiType = UInt16
     typealias SwiftType = UInt16
@@ -1621,8 +1637,7 @@ public protocol WalletClientProtocol: AnyObject, Sendable {
      *
      * The client fetches account state and `seqno` once, resolves one
      * `valid_until`, and unlocks the protected phrase once. Both returned BOCs
-     * therefore authorize the same transfer and are mutually exclusive
-     * delivery alternatives. This method does not read or write the send
+     * share a sequence number and are mutually exclusive delivery alternatives. This method does not read or write the send
      * journal and does not submit either message.
      */
     func prepareTransfer(request: PrepareTransferRequest) async throws  -> PreparedTransfer
@@ -2252,8 +2267,7 @@ open func sendNftTransfer(request: NftTransferRequest)async throws  -> SendResul
      *
      * The client fetches account state and `seqno` once, resolves one
      * `valid_until`, and unlocks the protected phrase once. Both returned BOCs
-     * therefore authorize the same transfer and are mutually exclusive
-     * delivery alternatives. This method does not read or write the send
+     * share a sequence number and are mutually exclusive delivery alternatives. This method does not read or write the send
      * journal and does not submit either message.
      */
 @available(macOS 10.15, *)
@@ -6812,9 +6826,13 @@ public struct PrepareTransferRequest: Equatable, Hashable {
      */
     public let operationId: NonEmptyString
     /**
-     * The immutable messages and expiration policy covered by both signatures.
+     * The normal messages and the expiration policy shared by both forms.
      */
     public let intent: SendIntent
+    /**
+     * Optional alternate messages for internal delivery through the relayer.
+     */
+    public let gaslessMessages: [SendMessage]?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -6823,10 +6841,14 @@ public struct PrepareTransferRequest: Equatable, Hashable {
          * A unique identifier chosen by the application for the prepared transfer.
          */operationId: NonEmptyString,
         /**
-         * The immutable messages and expiration policy covered by both signatures.
-         */intent: SendIntent) {
+         * The normal messages and the expiration policy shared by both forms.
+         */intent: SendIntent,
+        /**
+         * Optional alternate messages for internal delivery through the relayer.
+         */gaslessMessages: [SendMessage]?) {
         self.operationId = operationId
         self.intent = intent
+        self.gaslessMessages = gaslessMessages
     }
 
 
@@ -6847,13 +6869,15 @@ public struct FfiConverterTypePrepareTransferRequest: FfiConverterRustBuffer {
         return
             try PrepareTransferRequest(
                 operationId: FfiConverterTypeNonEmptyString.read(from: &buf),
-                intent: FfiConverterTypeSendIntent.read(from: &buf)
+                intent: FfiConverterTypeSendIntent.read(from: &buf),
+                gaslessMessages: FfiConverterOptionSequenceTypeSendMessage.read(from: &buf)
         )
     }
 
     public static func write(_ value: PrepareTransferRequest, into buf: inout [UInt8]) {
         FfiConverterTypeNonEmptyString.write(value.operationId, into: &buf)
         FfiConverterTypeSendIntent.write(value.intent, into: &buf)
+        FfiConverterOptionSequenceTypeSendMessage.write(value.gaslessMessages, into: &buf)
     }
 }
 
@@ -10067,6 +10091,90 @@ public func FfiConverterTypeTonConnectSessionConfig_lower(_ value: TonConnectSes
 
 
 /**
+ * One decoded field of a `signData` cell.
+ */
+public struct TonConnectSignDataCellField: Equatable, Hashable {
+    /**
+     * Nesting level: 0 for the root's fields; entries after a structure entry
+     * with a greater depth are its sub-fields.
+     */
+    public let depth: UInt32
+    /**
+     * The field name exactly as the schema names it (`_` when unnamed).
+     */
+    public let name: String
+    /**
+     * The display value; for a structure, its constructor name (empty for `_`).
+     */
+    public let value: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Nesting level: 0 for the root's fields; entries after a structure entry
+         * with a greater depth are its sub-fields.
+         */depth: UInt32,
+        /**
+         * The field name exactly as the schema names it (`_` when unnamed).
+         */name: String,
+        /**
+         * The display value; for a structure, its constructor name (empty for `_`).
+         */value: String) {
+        self.depth = depth
+        self.name = name
+        self.value = value
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension TonConnectSignDataCellField: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public struct FfiConverterTypeTonConnectSignDataCellField: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TonConnectSignDataCellField {
+        return
+            try TonConnectSignDataCellField(
+                depth: FfiConverterUInt32.read(from: &buf),
+                name: FfiConverterString.read(from: &buf),
+                value: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TonConnectSignDataCellField, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.depth, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public func FfiConverterTypeTonConnectSignDataCellField_lift(_ buf: RustBuffer) throws -> TonConnectSignDataCellField {
+    return try FfiConverterTypeTonConnectSignDataCellField.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public func FfiConverterTypeTonConnectSignDataCellField_lower(_ value: TonConnectSignDataCellField) -> RustBuffer {
+    return FfiConverterTypeTonConnectSignDataCellField.lower(value)
+}
+
+
+/**
  * A `signData` request already validated against the session's wallet.
  */
 public struct TonConnectSignDataRequest: Equatable, Hashable {
@@ -12994,6 +13102,8 @@ public enum SendAmount: Equatable, Hashable {
      * Send the complete remaining wallet balance after network fees.
      */
     case all
+    case exactWithMode(nanograms: UnsignedDecimalString, mode: UInt8
+    )
 
 
 
@@ -13021,6 +13131,9 @@ public struct FfiConverterTypeSendAmount: FfiConverterRustBuffer {
 
         case 2: return .all
 
+        case 3: return .exactWithMode(nanograms: try FfiConverterTypeUnsignedDecimalString.read(from: &buf), mode: try FfiConverterUInt8.read(from: &buf)
+        )
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -13036,6 +13149,12 @@ public struct FfiConverterTypeSendAmount: FfiConverterRustBuffer {
 
         case .all:
             writeInt(&buf, Int32(2))
+
+
+        case let .exactWithMode(nanograms,mode):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypeUnsignedDecimalString.write(nanograms, into: &buf)
+            FfiConverterUInt8.write(mode, into: &buf)
 
         }
     }
@@ -14589,6 +14708,238 @@ public func FfiConverterTypeTonConnectSessionPhase_lift(_ buf: RustBuffer) throw
 @available(macOS 10.15, *)
 public func FfiConverterTypeTonConnectSessionPhase_lower(_ value: TonConnectSessionPhase) -> RustBuffer {
     return FfiConverterTypeTonConnectSessionPhase.lower(value)
+}
+
+
+
+/**
+ * The result of decoding a `signData` cell by its TL-B schema.
+ */
+
+public enum TonConnectSignDataCellDecoding: Equatable, Hashable {
+
+    /**
+     * The cell matches the schema exactly.
+     */
+    case decoded(
+        /**
+         * The root declaration's fields in cell order.
+         */fields: [TonConnectSignDataCellField]
+    )
+    /**
+     * The cell cannot be shown by its schema; no field is reported.
+     */
+    case notDecodable(
+        /**
+         * The typed reason.
+         */failure: TonConnectSignDataCellFailure,
+        /**
+         * A short diagnostic for logs; it echoes at most 32 characters of input.
+         */detail: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension TonConnectSignDataCellDecoding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public struct FfiConverterTypeTonConnectSignDataCellDecoding: FfiConverterRustBuffer {
+    typealias SwiftType = TonConnectSignDataCellDecoding
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TonConnectSignDataCellDecoding {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .decoded(fields: try FfiConverterSequenceTypeTonConnectSignDataCellField.read(from: &buf)
+        )
+
+        case 2: return .notDecodable(failure: try FfiConverterTypeTonConnectSignDataCellFailure.read(from: &buf), detail: try FfiConverterString.read(from: &buf)
+        )
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TonConnectSignDataCellDecoding, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case let .decoded(fields):
+            writeInt(&buf, Int32(1))
+            FfiConverterSequenceTypeTonConnectSignDataCellField.write(fields, into: &buf)
+
+
+        case let .notDecodable(failure,detail):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeTonConnectSignDataCellFailure.write(failure, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public func FfiConverterTypeTonConnectSignDataCellDecoding_lift(_ buf: RustBuffer) throws -> TonConnectSignDataCellDecoding {
+    return try FfiConverterTypeTonConnectSignDataCellDecoding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public func FfiConverterTypeTonConnectSignDataCellDecoding_lower(_ value: TonConnectSignDataCellDecoding) -> RustBuffer {
+    return FfiConverterTypeTonConnectSignDataCellDecoding.lower(value)
+}
+
+
+
+/**
+ * Why a `signData` cell could not be decoded by its schema.
+ */
+
+public enum TonConnectSignDataCellFailure: Equatable, Hashable {
+
+    /**
+     * The schema is not valid TL-B text.
+     */
+    case invalidSchema
+    /**
+     * The schema uses a construct the decoder does not support.
+     */
+    case unsupportedSchema
+    /**
+     * The cell is not a valid one-root `BoC` or contains an exotic cell.
+     */
+    case invalidCell
+    /**
+     * No constructor tag of a type matches the cell.
+     */
+    case tagMismatch
+    /**
+     * A `{ … }` constraint or a `#<`/`#<=` bound does not hold.
+     */
+    case constraintViolated
+    /**
+     * Bits or references remain after the schema is fully read.
+     */
+    case trailingData
+    /**
+     * The cell ends before the schema is fully read.
+     */
+    case truncatedCell
+    /**
+     * A size, nesting, work, or output bound was exceeded.
+     */
+    case limitExceeded
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension TonConnectSignDataCellFailure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public struct FfiConverterTypeTonConnectSignDataCellFailure: FfiConverterRustBuffer {
+    typealias SwiftType = TonConnectSignDataCellFailure
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TonConnectSignDataCellFailure {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .invalidSchema
+
+        case 2: return .unsupportedSchema
+
+        case 3: return .invalidCell
+
+        case 4: return .tagMismatch
+
+        case 5: return .constraintViolated
+
+        case 6: return .trailingData
+
+        case 7: return .truncatedCell
+
+        case 8: return .limitExceeded
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TonConnectSignDataCellFailure, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .invalidSchema:
+            writeInt(&buf, Int32(1))
+
+
+        case .unsupportedSchema:
+            writeInt(&buf, Int32(2))
+
+
+        case .invalidCell:
+            writeInt(&buf, Int32(3))
+
+
+        case .tagMismatch:
+            writeInt(&buf, Int32(4))
+
+
+        case .constraintViolated:
+            writeInt(&buf, Int32(5))
+
+
+        case .trailingData:
+            writeInt(&buf, Int32(6))
+
+
+        case .truncatedCell:
+            writeInt(&buf, Int32(7))
+
+
+        case .limitExceeded:
+            writeInt(&buf, Int32(8))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public func FfiConverterTypeTonConnectSignDataCellFailure_lift(_ buf: RustBuffer) throws -> TonConnectSignDataCellFailure {
+    return try FfiConverterTypeTonConnectSignDataCellFailure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+public func FfiConverterTypeTonConnectSignDataCellFailure_lower(_ value: TonConnectSignDataCellFailure) -> RustBuffer {
+    return FfiConverterTypeTonConnectSignDataCellFailure.lower(value)
 }
 
 
@@ -16340,6 +16691,31 @@ fileprivate struct FfiConverterOptionTypePendingReason: FfiConverterRustBuffer {
 @_documentation(visibility: private)
 #endif
 @available(macOS 10.15, *)
+fileprivate struct FfiConverterOptionSequenceTypeSendMessage: FfiConverterRustBuffer {
+    typealias SwiftType = [SendMessage]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeSendMessage.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeSendMessage.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
 fileprivate struct FfiConverterOptionTypeBase64Hash: FfiConverterRustBuffer {
     typealias SwiftType = Base64Hash?
 
@@ -16638,6 +17014,32 @@ fileprivate struct FfiConverterSequenceTypeSendMessage: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSendMessage.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@available(macOS 10.15, *)
+fileprivate struct FfiConverterSequenceTypeTonConnectSignDataCellField: FfiConverterRustBuffer {
+    typealias SwiftType = [TonConnectSignDataCellField]
+
+    public static func write(_ value: [TonConnectSignDataCellField], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTonConnectSignDataCellField.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TonConnectSignDataCellField] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TonConnectSignDataCellField]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTonConnectSignDataCellField.read(from: &buf))
         }
         return seq
     }
@@ -17186,6 +17588,23 @@ public func tonConnectSessionRestore(persisted: String, config: TonConnectSessio
 })
 }
 /**
+ * Decodes a `signData` cell by the last declaration of its TL-B schema.
+ *
+ * The cell is the decoded `BoC` from the request. `testnet` selects the
+ * test-only flag of friendly addresses. No fields are returned on failure.
+ */
+@available(macOS 10.15, *)
+public func decodeTonConnectSignDataCell(schema: String, cell: Data, testnet: Bool) -> TonConnectSignDataCellDecoding  {
+    return try!  FfiConverterTypeTonConnectSignDataCellDecoding_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_wallet_engine_fn_func_decode_ton_connect_sign_data_cell(
+        FfiConverterString.lower(schema),
+        FfiConverterData.lower(cell),
+        FfiConverterBool.lower(testnet),uniffiCallStatus
+    )
+})
+}
+/**
  * Converts a TON address to the requested canonical representation.
  *
  * Raw output is lowercase `workchain:64-hex`. User-friendly output is
@@ -17288,6 +17707,16 @@ public func rotationMnemonicPublicKey(phrase: String)throws  -> Data  {
     )
 })
 }
+@available(macOS 10.15, *)
+public func buildContractStateInit(code: Data, data: Data) -> Boc?  {
+    return try!  FfiConverterOptionTypeBoc.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_wallet_engine_fn_func_build_contract_state_init(
+        FfiConverterData.lower(code),
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -17317,6 +17746,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wallet_engine_checksum_func_ton_connect_session_restore() != 63276) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_wallet_engine_checksum_func_decode_ton_connect_sign_data_cell() != 37375) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_wallet_engine_checksum_func_convert_ton_address() != 28540) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17333,6 +17765,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wallet_engine_checksum_func_rotation_mnemonic_public_key() != 40177) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_wallet_engine_checksum_func_build_contract_state_init() != 10988) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wallet_engine_checksum_method_walletclient_cancel_load_more_activity() != 30855) {
@@ -17383,7 +17818,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wallet_engine_checksum_method_walletclient_send_nft_transfer() != 6467) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wallet_engine_checksum_method_walletclient_prepare_transfer() != 35005) {
+    if (uniffi_wallet_engine_checksum_method_walletclient_prepare_transfer() != 26193) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wallet_engine_checksum_method_walletclient_cancel_send_preview() != 28394) {

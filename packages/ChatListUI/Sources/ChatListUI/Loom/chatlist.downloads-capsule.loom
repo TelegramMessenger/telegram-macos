@@ -1,0 +1,38 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta widthState = "viewportWidth"
+
+state viewportWidth = 0
+state title = ""
+state status = ""
+state progress = 0
+state downloading = false
+state scale = 1
+state duration = 0
+
+on update(name, detail, value, isDownloading, backingScale, animated) {
+    title = name
+    status = detail
+    progress = value
+    downloading = isDownloading
+    scale = max(1, backingScale)
+    duration = animated ? 0.2 : 0
+}
+
+Button {
+    ZStack(alignment: .bottomLeading) {
+        HStack(spacing: 10) {
+            Text {
+                Span(title).fontWeight(.medium)
+                Span("  ")
+                Span(status).color(.secondary)
+            }.font(size: 13).lineLimit(1).lineBreak(.middle).fillWidth()
+            Image("next").accessibility(role: "none")
+        }.padding(leading: 10, trailing: 10).pixelCenter("round").fillWidth().frame(height: 30)
+        HStack(spacing: 0) {
+            Rect().background(.accent).frame(width: floor(max(0, viewportWidth - 30) * progress * scale) / scale, height: 2)
+                .hardEdges().animation(duration: duration, curve: "linear")
+        }.margin(leading: 15).opacity(downloading ? 1 : 0).animation(duration: duration, curve: "easeOut")
+    }.fillWidth().frame(height: 30)
+}.spacing(0).fillWidth().frame(height: 30).glass(radius: 15, tintAlpha: 0.15, interactive: true)
+    .accessibility(title + " " + status, role: "button").id("downloads").onTap { emit("open") }

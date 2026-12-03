@@ -9,13 +9,13 @@ let package = Package(
         .library(name: "CaptureExclusion", targets: ["CaptureExclusion"]),
     ],
     dependencies: [
-        .package(name: "ObjcUtils", path: "../ObjcUtils"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
             name: "CaptureExclusion",
             dependencies: [
-                .product(name: "ObjcUtils", package: "ObjcUtils", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Sources/CaptureExclusion"),
     ]

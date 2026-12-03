@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TelegramCore
 import InAppSettings
@@ -10,7 +11,6 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import AlertsUI
 import LocalAnimations
@@ -31,7 +31,7 @@ private func cloudThemeData(context: any AccountContextProtocol, theme: Telegram
         let resourceData = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
         
         let dataDisposable = resourceData.start(next: { data in
-            if let palette = importPalette(data.path) {
+            if let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) {
                 var wallpaper: Signal<TelegramWallpaper?, GetWallpaperError> = .single(nil)
                 var newSettings: WallpaperSettings = WallpaperSettings()
                 switch palette.wallpaper {
@@ -42,7 +42,7 @@ private func cloudThemeData(context: any AccountContextProtocol, theme: Telegram
                 case let .color(color):
                     wallpaper = .single(.color(color.argb))
                 case let .url(string):
-                    let link = SettingsHooks.shared.inAppLink(string as NSString, context)
+                    let link = AppActions.perform(.settingsInAppLink, context, string as NSString) ?? .other
                     switch link {
                     case let .wallpaper(_, _, preview):
                         switch preview {
@@ -87,7 +87,7 @@ private func cloudThemeData(context: any AccountContextProtocol, theme: Telegram
 
 private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wallpaper, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]) -> Signal<CGImage, NoError> {
     return Signal { subscriber in
-        let image = generateImage(NSMakeSize(80, 55), rotatedContext: { size, ctx in
+        let image = generateDisplayImage(NSMakeSize(80, 55), rotatedContext: { size, ctx in
             let rect = NSMakeRect(0, 0, size.width, size.height)
             ctx.clear(rect)
             ctx.round(size, 10)
@@ -103,14 +103,14 @@ private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wall
                 case let .gradient(_, colors, rotation):
                     backgroundMode = .gradient(colors: colors.map { NSColor(argb: $0).withAlphaComponent(1.0) }, rotation: rotation)
                 case let .image(representation, settings):
-                    if let resource = largestImageRepresentation(representation)?.resource, let image = downsampledImage(contentsOfFile: wallpaperPath(resource, settings: settings), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let resource = largestImageRepresentation(representation)?.resource, let image = MediaBoxContent.read(path: wallpaperPath(resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
                     }
                     
                 case let .file(_, file, settings, _, _):
-                    if let image = downsampledImage(contentsOfFile: wallpaperPath(file.resource, settings: settings), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let image = MediaBoxContent.read(path: wallpaperPath(file.resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
@@ -118,7 +118,7 @@ private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wall
                 case .none:
                     backgroundMode = .color(color: palette.chatBackground)
                 case let .custom(representation, blurred):
-                    if let image = downsampledImage(contentsOfFile: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred)), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let image = MediaBoxContent.read(path: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred))).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: nil, colors: nil, rotation: nil, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
@@ -204,13 +204,13 @@ private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wall
         subscriber.putCompletion()
         
         return EmptyDisposable
-    } |> runOn(Queue.concurrentDefaultQueue())
+    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
 }
 
 
 private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wallpaper, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]) -> Signal<CGImage, NoError> {
     return Signal { subscriber in
-        let image = generateImage(NSMakeSize(132, 86), rotatedContext: { size, ctx in
+        let image = generateDisplayImage(NSMakeSize(132, 86), rotatedContext: { size, ctx in
             let rect = NSMakeRect(0, 0, size.width, size.height)
             ctx.clear(rect)
             ctx.round(size, 17)
@@ -226,14 +226,14 @@ private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper
                 case let .gradient(_, colors, rotation):
                     backgroundMode = .gradient(colors: colors.map { NSColor(argb: $0).withAlphaComponent(1.0) }, rotation: rotation)
                 case let .image(representation, settings):
-                    if let resource = largestImageRepresentation(representation)?.resource, let image = downsampledImage(contentsOfFile: wallpaperPath(resource, settings: settings), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let resource = largestImageRepresentation(representation)?.resource, let image = MediaBoxContent.read(path: wallpaperPath(resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
                     }
                     
                 case let .file(_, file, settings, _, _):
-                    if let image = downsampledImage(contentsOfFile: wallpaperPath(file.resource, settings: settings), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let image = MediaBoxContent.read(path: wallpaperPath(file.resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
@@ -241,7 +241,7 @@ private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper
                 case .none:
                     backgroundMode = .color(color: palette.chatBackground)
                 case let .custom(representation, blurred):
-                    if let image = downsampledImage(contentsOfFile: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred)), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let image = MediaBoxContent.read(path: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred))).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: nil, colors: nil, rotation: nil, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
@@ -377,12 +377,12 @@ private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper
         subscriber.putCompletion()
         
         return EmptyDisposable
-    } |> runOn(Queue.concurrentDefaultQueue())
+    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
 }
 
 public func generateChatThemeThumb(palette: ColorPalette, bubbled: Bool, backgroundMode: TableBackgroundMode) -> Signal<CGImage, NoError> {
     return Signal { subscriber in
-        let image = generateImage(NSMakeSize(70, 80), rotatedContext: { size, ctx in
+        let image = generateDisplayImage(NSMakeSize(70, 80), rotatedContext: { size, ctx in
             let rect = NSMakeRect(0, 0, size.width, size.height)
             ctx.clear(rect)
             ctx.round(size, 10)
@@ -477,7 +477,7 @@ public func themeAppearanceThumbAndData(context: any AccountContextProtocol, bub
     case let .cloud(cloud):
         if let file = cloud.file {
             return cloudThemeData(context: context, theme: cloud, file: file) |> mapToSignal { data in
-                return thumbGenerator(data.0, bubbled, data.1, context.emoticonThemes) |> map { image in
+                return thumbGenerator(data.0, bubbled, data.1, accountEmoticonThemes(for: context)) |> map { image in
                     return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: data.0, wallpaper: data.1, cloudWallpaper: data.2)))
                 }
             }
@@ -494,7 +494,7 @@ public func themeAppearanceThumbAndData(context: any AccountContextProtocol, bub
                     .installDefaultWallpaper()
                 return (settings.wallpaper.wallpaper, settings.palette)
             } |> mapToSignal { wallpaper, palette in
-                return thumbGenerator(palette, bubbled, wallpaper, context.emoticonThemes) |> map { image in
+                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
                     return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: palette, wallpaper: wallpaper, cloudWallpaper: cloud.effectiveSettings(for: palette)?.wallpaper)))
                 }
             }
@@ -513,11 +513,11 @@ public func themeAppearanceThumbAndData(context: any AccountContextProtocol, bub
             return (settings.wallpaper.wallpaper, settings.palette)
         } |> mapToSignal { wallpaper, palette in
             if let cloud = cloud {
-                return thumbGenerator(palette, bubbled, wallpaper, context.emoticonThemes) |> map { image in
+                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
                     return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: palette, wallpaper: wallpaper, cloudWallpaper: cloud.effectiveSettings(for: palette)?.wallpaper)))
                 }
             } else {
-                return thumbGenerator(palette, bubbled, wallpaper, context.emoticonThemes) |> map { image in
+                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
                     return (TransformImageResult(image, true), .local(palette))
                 }
             }

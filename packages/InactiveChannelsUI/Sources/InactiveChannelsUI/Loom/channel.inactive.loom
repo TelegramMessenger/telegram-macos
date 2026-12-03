@@ -1,0 +1,159 @@
+title "InactiveChannels.Title"
+meta presentation = "modal"
+meta button = "InactiveChannels.OK"
+meta buttonState = "button"
+meta closeButton = true
+meta width = 400
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "app.too_many_chats"
+
+import inactiveChannels
+import ui
+
+state reason = "Join.ChannelsTooMuch"
+state data = ["isPremium": false, "premiumIsBlocked": true, "freeLimit": 0, "premiumLimit": 0, "channels": nil] from inactiveChannels.state()
+state selected = []
+state submitted = false
+state button = ["title": "InactiveChannels.OK", "enabled": false]
+
+func activityStatus(activity) = l10nPlural(activity.unit == "year" ? "InactiveChannels.InactiveYear" :
+    activity.unit == "month" ? "InactiveChannels.InactiveMonth" : "InactiveChannels.InactiveWeek", activity.count)
+func empty() = data.channels != nil && count(data.channels) == 0
+func canLeave() = data.channels != nil && count(selected) > 0 && !submitted
+func primaryButton() = ["title": empty() ? "Modal.OK" : "InactiveChannels.OK", "enabled": !submitted && (empty() || canLeave())]
+
+on change(name) {
+    if name == "data" {
+        if data.channels != nil {
+            let ids = map(data.channels, "id")
+            selected = filter(selected, id => contains(ids, id))
+        }
+        button = primaryButton()
+    }
+}
+
+on pick(row) {
+    let id = first(data.channels, channel => "_id_peer_\(channel.id)" == row).id
+    if !submitted && id != nil {
+        selected = contains(selected, id) ? filter(selected, item => item != id) : selected + [id]
+        button = primaryButton()
+    }
+}
+
+on primary() {
+    if canLeave() {
+        let peers = map(selected, id => first(data.channels, channel => channel.id == id))
+        submitted = true
+        button = primaryButton()
+        inactiveChannels.leave(selected, l10n("InactiveChannels.Title"), join(map(peers, "compactTitle"), "\n"), l10n("InactiveChannels.OK"))
+        ui.done()
+    } else if empty() && !submitted {
+        submitted = true
+        button = primaryButton()
+        ui.done()
+    }
+}
+
+component LimitBadge(free, ratio, gradient) {
+    HStack(spacing: 0) {
+        Spacer().grow(ratio)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image("icon.premiumLimitChats").frame(width: 24, height: 24)
+                //TODOLOOM(E-103) Use the rounded system font for the membership count.
+                Text(free).font(size: 20, weight: .bold).color(.white).lineLimit(1)
+            }.padding(h: 20).frame(height: 40).pixelCenter("round")
+            Spacer().frame(height: 10)
+        }.gradient(colors: gradient, angle: 0).mask {
+            VStack(spacing: 0) {
+                Rect().fill(.white).frame(height: 40).fillWidth().cornerRadius(20)
+                Svg("<svg viewBox='0 0 30 10'><path d='M0 0 H28.6 C26.5 0 24.4 .84 22.95 2.34 L17.12 8.16 C15.57 9.72 13.04 9.72 11.47 8.16 L5.65 2.34 C4.15 .84 2.12 0 0 0 Z' fill='white'/></svg>")
+                    .frame(width: 30, height: 10)
+            }.fillWidth()
+        }
+        Spacer().grow(1 - ratio)
+    }.fillWidth()
+}
+
+component PremiumLimit(free, maximum) {
+    let gradient = ["#6B93FF", "#976FFF", "#E46ACE"]
+    let ratio = maximum > 0 ? min(1, max(0, free / maximum)) : 0.5
+    VStack(spacing: 0) {
+        HStack {
+            Text(l10n("Premium.Limit.Reached")).font(size: 14, weight: .medium).lineLimit(1).textAlign(.center)
+        }.frame(height: 50).fillWidth().pixelCenter("round")
+        Spacer().frame(height: 7)
+        LimitBadge(free: free, ratio: ratio, gradient: gradient)
+        Spacer().frame(height: 10)
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text(l10n("Premium.Limit.Free")).font(size: 13, weight: .medium).lineLimit(1)
+                Spacer()
+                Text(free).font(size: 13, weight: .medium).lineLimit(1)
+            }.padding(leading: 10, trailing: 12).frame(width: 160, height: 30).background(.track).pixelCenter("round")
+            HStack(spacing: 0) {
+                Text(l10n("Premium.Limit.Premium")).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+                Spacer()
+                Text(maximum).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+            }.padding(h: 10).frame(width: 160, height: 30).gradient(colors: gradient, angle: 45).pixelCenter("round")
+        }.cornerRadius(15, curve: "continuous").clip().fillWidth()
+        Spacer().frame(height: 20)
+        Text(l10n("Premium.Limit.Channels.Info", "\(free)", "\(maximum)"))
+            .font(.body).markdown("medium").textAlign(.center).fillWidth()
+        Spacer().frame(height: 20)
+        Button {
+            ZStack {
+                ZStack(alignment: .leading) {
+                    Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
+                        .keyframes(x: [-480, 160, 160], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
+                }.frame(width: 0, height: 40)
+                HStack(spacing: 10) {
+                    Text(l10n("Premium.Limit.Increase")).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+                    Media("lottie:premium_double").frame(width: 24, height: 24).color(.white)
+                }.padding(h: 50).frame(height: 40).pixelCenter("round")
+            }
+        }.frame(height: 40).gradient(colors: gradient, angle: 45).cornerRadius(20, curve: "continuous").clip()
+            .pressScale(0.98).pressOpacity(1).onTap { if !submitted { inactiveChannels.upgrade() } }.id("_id_premium")
+        Spacer().frame(height: 30)
+    }.padding(h: 20).fillWidth().pixelCenter("round")
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .leading) {
+        SectionGap().frame(height: 10)
+        if !data.premiumIsBlocked {
+            Card(trailing: 0) {
+                if data.isPremium {
+                    VStack(spacing: 4, alignment: .leading) {
+                        HStack(spacing: 4, alignment: .top) {
+                            Image("icon.sentFailed").frame(width: 13, height: 13).margin(top: 2)
+                            Text(l10n("InactiveChannels.BlockHeader")).font(size: 14, weight: .medium).lineLimit(3)
+                        }
+                        Text(l10n(reason)).font(.body).markdown("medium")
+                    }.padding(h: 14, v: 12).fillWidth().id("_id_text")
+                } else {
+                    PremiumLimit(free: data.freeLimit, maximum: data.premiumLimit)
+                }
+            }
+            SectionGap()
+        }
+        if !empty() {
+            Header(text: l10n("InactiveChannels.Header")).color(.secondary)
+            if data.channels == nil {
+                Card(trailing: 1) { LoadingRow().id("_id_loading") }
+            } else {
+                Card {
+                    List(spacing: 0) {
+                        for channel, i in data.channels key channel.id {
+                            PeerRow(id: "_id_peer_\(channel.id)", avatar: channel.avatar, title: channel.title, status: activityStatus(channel.activity),
+                                select: "right", picked: contains(selected, channel.id))
+                            if i < count(data.channels) - 1 { RowSeparator(inset: 46) }
+                        }
+                    }
+                }
+            }
+            SectionGap()
+        }
+    }
+}

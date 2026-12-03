@@ -4,10 +4,10 @@ import XCTest
 public typealias PeerId = Int64
 protocol AccountContextProtocol {}
 struct AccountContext: AccountContextProtocol {}
-final class TextViewLayout {}
 final class ModalViewController {
     var analyticsContext: AnalyticsContext?
 }
+func showModal(with controller: ModalViewController, for window: Window) {}
 final class AnalyticsContext {
     let excluded: Bool
     var depth = 0
@@ -35,7 +35,7 @@ final class Analytics {
 }
 struct ChatNavigationHooks {
     static var shared = ChatNavigationHooks()
-    var makeDateSelector: (any AccountContextProtocol, Date?, Int32?, ChatDateSelectorMode, @escaping (Date, Int32?) -> Void, TextViewLayout?) -> ModalViewController = { _, _, _, _, _, _ in ModalViewController() }
+    var makeDateSelector: (any AccountContextProtocol, Date?, Int32?, ChatDateSelectorMode, @escaping (Date, Int32?) -> Void, String?) -> ModalViewController? = { _, _, _, _, _, _ in ModalViewController() }
 }
 
 __DATE_MODE__
@@ -62,7 +62,7 @@ final class DateContextTests: XCTestCase {
             XCTAssertEqual(repeatPeriod, 10)
             deliveries += 1
         })
-        XCTAssertTrue(controller.analyticsContext === origin)
+        XCTAssertTrue(controller?.analyticsContext === origin)
         XCTAssertEqual(deliveries, 1)
         XCTAssertEqual(origin.depth, 0)
     }
@@ -131,7 +131,7 @@ final class DateContextTests: XCTestCase {
             XCTAssertEqual(origin?.depth, 1)
             XCTAssertEqual(origin?.excluded, true)
         })
-        origin = controller.analyticsContext
+        origin = controller?.analyticsContext
         XCTAssertNotNil(origin)
         XCTAssertEqual(origin?.excluded, true)
         try XCTUnwrap(selected)(Date(), nil)
@@ -141,11 +141,11 @@ final class DateContextTests: XCTestCase {
     func testOrdinaryContextAndFactoryArgumentsArePreserved() {
         let origin = AnalyticsContext(excluded: false)
         let date = Date(timeIntervalSince1970: 123)
-        let info = TextViewLayout()
+        let info = "Scheduling details"
         ChatNavigationHooks.shared.makeDateSelector = { _, defaultDate, repeatPeriod, mode, _, infoText in
             XCTAssertEqual(defaultDate, date)
             XCTAssertEqual(repeatPeriod, 45)
-            XCTAssertTrue(infoText === info)
+            XCTAssertEqual(infoText, info)
             guard case .schedule(9) = mode else {
                 XCTFail("Schedule peer was not preserved")
                 return ModalViewController()
@@ -153,7 +153,7 @@ final class DateContextTests: XCTestCase {
             return ModalViewController()
         }
         let controller = chatDateSelector(context: AccountContext(), defaultDate: date, repeatPeriod: 45, mode: .schedule(9), analyticsContext: origin, selectedAt: { _, _ in }, infoText: info)
-        XCTAssertTrue(controller.analyticsContext === origin)
+        XCTAssertTrue(controller?.analyticsContext === origin)
         XCTAssertFalse(origin.excluded)
         XCTAssertEqual(origin.depth, 0)
     }

@@ -9,21 +9,21 @@ public func formatDateTimeEntity(format: MessageTextEntityType.DateTimeFormat, d
         let value = RelativeDateTimeEntityValue(date: date, timestamp: currentTimestamp)
         switch (value.isPast, value.unit) {
         case (true, .seconds):
-            return strings().formattedDateSecondsAgoOther(value.value)
+            return L.formattedDate.secondsAgo(value.value)
         case (true, .minutes):
-            return strings().formattedDateMinutesAgoOther(value.value)
+            return L.formattedDate.minutesAgo(value.value)
         case (true, .hours):
-            return strings().formattedDateHoursAgoOther(value.value)
+            return L.formattedDate.hoursAgo(value.value)
         case (true, .days):
-            return strings().formattedDateDaysAgoOther(value.value)
+            return L.formattedDate.daysAgo(value.value)
         case (false, .seconds):
-            return strings().formattedDateInSecondsOther(value.value)
+            return L.formattedDate.inSeconds(value.value)
         case (false, .minutes):
-            return strings().formattedDateInMinutesOther(value.value)
+            return L.formattedDate.inMinutes(value.value)
         case (false, .hours):
-            return strings().formattedDateInHoursOther(value.value)
+            return L.formattedDate.inHours(value.value)
         case (false, .days):
-            return strings().formattedDateInDaysOther(value.value)
+            return L.formattedDate.inDays(value.value)
         }
     case let .full(timeFormat, dateFormat, dayOfWeek):
         var t: time_t = Int(date)
@@ -54,7 +54,7 @@ public func formatDateTimeEntity(format: MessageTextEntityType.DateTimeFormat, d
                 timeString = stringForEntityLongTime(date: date)
             }
             if !string.isEmpty {
-                string = strings().timeAtPreciseDate(string, timeString)
+                string = L.time.atPreciseDate(string, timeString)
             } else {
                 string = timeString
             }
@@ -65,21 +65,22 @@ public func formatDateTimeEntity(format: MessageTextEntityType.DateTimeFormat, d
 
 private func stringForDayOfWeek(day: Int32, short: Bool) -> String {
     switch day {
-    case 0: return short ? strings().weekdayShortSunday : strings().weekdaySunday
-    case 1: return short ? strings().weekdayShortMonday : strings().weekdayMonday
-    case 2: return short ? strings().weekdayShortTuesday : strings().weekdayTuesday
-    case 3: return short ? strings().weekdayShortWednesday : strings().weekdayWednesday
-    case 4: return short ? strings().weekdayShortThursday : strings().weekdayThursday
-    case 5: return short ? strings().weekdayShortFriday : strings().weekdayFriday
-    case 6: return short ? strings().weekdayShortSaturday : strings().weekdaySaturday
+    case 0: return short ? L.weekday.shortSunday : L.weekday.sunday
+    case 1: return short ? L.weekday.shortMonday : L.weekday.monday
+    case 2: return short ? L.weekday.shortTuesday : L.weekday.tuesday
+    case 3: return short ? L.weekday.shortWednesday : L.weekday.wednesday
+    case 4: return short ? L.weekday.shortThursday : L.weekday.thursday
+    case 5: return short ? L.weekday.shortFriday : L.weekday.friday
+    case 6: return short ? L.weekday.shortSaturday : L.weekday.saturday
     default: return ""
     }
 }
 
 private func stringForEntityLongTime(date: Int32) -> String {
-    let formatter = DateFormatter()
-    formatter.dateStyle = .none
-    formatter.timeStyle = .medium
+    let formatter = FormatterCache.dateFormatter("time.medium", { formatter in
+        formatter.dateStyle = .none
+        formatter.timeStyle = .medium
+    })
     return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(date)))
 }
 
@@ -88,7 +89,7 @@ private func stringForEntityShortDate(timeinfo: tm) -> String {
     var suffix = ""
     var requiresFullYear = false
     var monthFirst = false
-    if let format = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: Locale.current) {
+    if let format = FormatterCache.dateFormat(fromTemplate: "MdY") {
         for candidate in [". ", ".", "/", "-"] {
             if format.contains(candidate) {
                 if candidate == ". " {
@@ -117,18 +118,18 @@ private func stringForEntityLongDate(timeinfo: tm) -> String {
     let dayString = "\(timeinfo.tm_mday)"
     let yearString = "\(2000 + timeinfo.tm_year - 100)"
     switch timeinfo.tm_mon + 1 {
-    case 1: return strings().formattedDateLongDateM1(dayString, yearString)
-    case 2: return strings().formattedDateLongDateM2(dayString, yearString)
-    case 3: return strings().formattedDateLongDateM3(dayString, yearString)
-    case 4: return strings().formattedDateLongDateM4(dayString, yearString)
-    case 5: return strings().formattedDateLongDateM5(dayString, yearString)
-    case 6: return strings().formattedDateLongDateM6(dayString, yearString)
-    case 7: return strings().formattedDateLongDateM7(dayString, yearString)
-    case 8: return strings().formattedDateLongDateM8(dayString, yearString)
-    case 9: return strings().formattedDateLongDateM9(dayString, yearString)
-    case 10: return strings().formattedDateLongDateM10(dayString, yearString)
-    case 11: return strings().formattedDateLongDateM11(dayString, yearString)
-    case 12: return strings().formattedDateLongDateM12(dayString, yearString)
+    case 1: return L.formattedDate.longDateM1(dayString, yearString)
+    case 2: return L.formattedDate.longDateM2(dayString, yearString)
+    case 3: return L.formattedDate.longDateM3(dayString, yearString)
+    case 4: return L.formattedDate.longDateM4(dayString, yearString)
+    case 5: return L.formattedDate.longDateM5(dayString, yearString)
+    case 6: return L.formattedDate.longDateM6(dayString, yearString)
+    case 7: return L.formattedDate.longDateM7(dayString, yearString)
+    case 8: return L.formattedDate.longDateM8(dayString, yearString)
+    case 9: return L.formattedDate.longDateM9(dayString, yearString)
+    case 10: return L.formattedDate.longDateM10(dayString, yearString)
+    case 11: return L.formattedDate.longDateM11(dayString, yearString)
+    case 12: return L.formattedDate.longDateM12(dayString, yearString)
     default: return ""
     }
 }

@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 
 public final class CallWindowSource {
     private static let maxControlSize = NSMakeSize(200, 120)
@@ -265,8 +265,15 @@ public final class CallWindowTransition {
     }
 
     public static func dismiss(window: NSWindow, content: NSView, source: CallWindowSource?, cornerRadius: CGFloat, completion: (() -> Void)? = nil) {
+        var pending: (window: NSWindow, content: NSView, source: CallWindowSource?, completion: (() -> Void)?)? = (window, content, source, completion)
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 1_999_999, { _, _ in
-            CallWindowTransition.collapse(window: window, content: content, source: source, cornerRadius: cornerRadius, completion: completion)
+            autoreleasepool {
+                guard let dismissed = pending else {
+                    return
+                }
+                pending = nil
+                CallWindowTransition.collapse(window: dismissed.window, content: dismissed.content, source: dismissed.source, cornerRadius: cornerRadius, completion: dismissed.completion)
+            }
         })
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }

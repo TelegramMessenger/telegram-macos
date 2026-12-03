@@ -12,9 +12,7 @@ public enum TelegramThemeImage {
     case iconChannelViews
     case iconChatInvoice
     case iconChatPinnedMessage
-    case iconChatRepliesCount
     case iconCopyCode
-    case iconEmptyCloseTips
     case iconEmptyShowTips
     case iconGeneralNext
     case iconGotoBubbleMessage
@@ -22,8 +20,6 @@ public enum TelegramThemeImage {
     case iconInlineBotProfile
     case iconInlineBotShare
     case iconInlineBotUrl
-    case iconLikeMessageButton
-    case iconLikeMessageButtonUnlike
     case iconMessageCheckMark1
     case iconMessageCheckmark2
     case iconMessageSentFailed
@@ -31,9 +27,6 @@ public enum TelegramThemeImage {
     case iconQuote
     case iconQuoteCollapse
     case iconQuoteExpand
-    case iconSuggestPostApprove
-    case iconSuggestPostDecline
-    case iconSuggestPostEdit
     case iconTonCurrency
     case icons8CircledPlay48
     case iconYouTubePlay
@@ -69,7 +62,6 @@ public enum TelegramThemeImage {
     case iconNftUnlist
     case iconNftSell
     case iconAuctionPreviewArrow
-    case iconSearchMessagesChevron
     case giftRibbon
     case iconAffiliateEarnStars
     case iconAuctionInfoOption1
@@ -157,7 +149,6 @@ public enum TelegramThemeImage {
     case iconPremiumBusinessAway
     case iconPremiumBusinessBot
     case iconPremiumBusinessFeatureAway
-    case iconPremiumBusinessFeatureBot
     case iconPremiumBusinessFeatureGreeting
     case iconPremiumBusinessFeatureHours
     case iconPremiumBusinessFeatureIntro
@@ -272,7 +263,6 @@ public enum TelegramThemeImage {
     case iconNewThreadLarge
     case iconPollSelected
     case iconReactionTagBackground
-    case iconReplyUser
     case iconTodoOtherCheck
     case iconUnsupportedBackground
     case iconUnsupportedForeground
@@ -377,17 +367,12 @@ public enum TelegramThemeImage {
     case iconVoiceChatUnpinVideo
     case iconVoiceChatVideoLimit
     case iconTouchBarSearch
-    case iconGlobalSearch
-    case iconGlobalSearchChevron
     case iconFilterArchive
     case iconPeerMusicChevron
     case iconCommunityAvatarDropdown
-    case iconSearchAd
     case iconRecentLogs
     case iconChannelPromoInfo
     case iconCalendar
-    case iconBoostIndicatorSingle
-    case iconBoostIndicatorMultiple
     case iconPersonalChannelOff
     case iconChatActionClose
     case iconChatEntertainmentSticker
@@ -419,25 +404,19 @@ public enum TelegramThemeImage {
     case iconStoryViewRepost
     case iconChannelFeatureCover
     case iconSettingsBotCap
-    case iconFragmentStarTopUp
     case iconDoubleChevron
     case iconAccountChangeStatus
     case iconAccountSetStatus
     case iconAddFeaturedStickers
     case iconAiInput
-    case iconAlertCheckBoxMark
     case iconAppearanceAddTheme
     case iconAppearanceSettings
     case iconAppUpdate
     case iconArchiveAvatar
     case iconAttachCamera
-    case iconAttachFile
     case iconAttachLocation
-    case iconAttachPoll
     case iconAudioPlayerList
     case iconAuthorHidden
-    case iconAutoDeleteCircle
-    case iconAvatarScheduled
     case iconBoostBoost
     case iconBoostGift
     case iconBoostInfo
@@ -445,27 +424,13 @@ public enum TelegramThemeImage {
     case iconBoostTranslation
     case iconBotManagerSettings
     case iconBrowserClose
-    case iconCallAcceptWindow
-    case iconCallBatteryLow
-    case iconCallCameraOff
-    case iconCallCancelIcon
     case iconCallDeclineInline
-    case iconCallDeclineSmallWindow
-    case iconCallDeclineWindow
     case iconCallDeviceSettings
-    case iconCallMicroOff
-    case iconCallMutedWindow
     case iconCallMuteInline
     case iconCallNavigationHeader
     case iconCallOutgoing
-    case iconCallScreenSettings
-    case iconCallScreenSharing
     case iconCallUnmutedInline
-    case iconCallVideoWindow
     case iconCallWindowClose
-    case iconChangeColors
-    case iconChangeNumberIntro
-    case iconChannelComments
     case iconChannelCommentsBubble
     case iconChannelCommentsNext
     case iconChannelFeatureBackground
@@ -481,16 +446,6 @@ public enum TelegramThemeImage {
     case iconChannelIntro
     case iconChannelStatsLikes
     case iconChannelStatsShares
-    case iconChatActionEdit
-    case iconChatActionEditMessage
-    case iconChatActionForwardMessage
-    case iconChatActionMenuUpdateChat
-    case iconChatActionMute
-    case iconChatActionReplyMessage
-    case iconChatActionScheduled
-    case iconChatActionUnmute
-    case iconChatActionUrlPreview
-    case iconChatArchive
     case iconChatBanned
     case iconChatDoneCheckbox
     case iconChatGoMessage
@@ -501,8 +456,6 @@ public enum TelegramThemeImage {
     case iconChatListArrow
     case iconChatListMention
     case iconChatListPollBadge
-    case iconChatListSwipingArchive
-    case iconChatListSwipingUnarchive
     case iconChatListThumbPlay
     case iconChatMembers
     case iconChatMention
@@ -514,21 +467,10 @@ public enum TelegramThemeImage {
     case iconChatSearchFrom
     case iconChatStateSending
     case iconChatSwipingDelete
-    case iconChatSwipingMute
     case iconChatSwipingPin
-    case iconChatSwipingRead
-    case iconChatSwipingUnmute
-    case iconChatSwipingUnpin
-    case iconChatSwipingUnread
     case iconChatTranslate
-    case iconChatUnarchive
-    case iconChatUndoAction
     case iconClearChat
     case iconCompactStreamingFetchingCancel
-    case iconConfirmAppAccessory
-    case iconConfirmDeleteChatAccessory
-    case iconConfirmDeleteMessagesAccessory
-    case iconConfirmPinAccessory
     case iconCreateChannel
     case iconCreateGroup
     case iconDeletedAccount
@@ -536,7 +478,6 @@ public enum TelegramThemeImage {
     case iconDialogMute
     case iconDialogSendingError
     case iconDropdownArrow
-    case iconEditMessageCurrentPhoto
     case iconEditorCrop
     case iconEditorPaint
     case iconEmojiTabCar
@@ -553,30 +494,16 @@ public enum TelegramThemeImage {
     case iconEmptyChatStickersAllSets
     case iconEmptyChatStickersMySets
     case iconEmptyChatStickersNone
-    case iconEmptyChatStorageClear
-    case iconEmptyChatStorageHigh
-    case iconEmptyChatStorageMedium
-    case iconEmptyChatStorageNoLimit
     case iconEmptyChatSystem
     case iconEmptySharedFiles
     case iconEmptySharedLinks
     case iconEmptySharedMedia
     case iconEmptySharedMusic
-    case iconEntertainmentEmoji
-    case iconEntertainmentGifs
-    case iconEntertainmentSearch
-    case iconEntertainmentSearchCancel
-    case iconEntertainmentSettings
-    case iconEntertainmentStickers
     case iconFastCopyLink
-    case iconFastSettingsDark
-    case iconFastSettingsLock
-    case iconFastSettingsSunny
     case iconFaveStickers
     case iconFilterAdd
     case iconFilterChannels
     case iconFilterCustom
-    case iconFilterEdit
     case iconFilterExistingChats
     case iconFilterGroups
     case iconFilterLargeGroups
@@ -585,7 +512,6 @@ public enum TelegramThemeImage {
     case iconFilterNonContacts
     case iconFilterPrivateChats
     case iconFilterRead
-    case iconFilterSecretChats
     case iconFilterUnmuted
     case iconFilterUnread
     case iconForumClosedTopic
@@ -598,13 +524,11 @@ public enum TelegramThemeImage {
     case iconGalleryShare
     case iconGalleryZoomIn
     case iconGalleryZoomOut
-    case iconGifToggle
     case iconGifTrending
     case iconGigagroupInfo
     case iconGradientAdd
     case iconGradientClose
     case iconGradientRotate
-    case iconGradientSwap
     case iconGroupInfoAddMember
     case iconGroupStickerNotFound
     case iconInlinePlayerNext
@@ -612,10 +536,7 @@ public enum TelegramThemeImage {
     case iconInlinePlayerRepeatOne
     case iconInlinePlayerVolumeOff
     case iconInlinePlayerVolumeOn
-    case iconInlinePlayerX2
     case iconInlineResultCancel
-    case iconInlineVideoSoundOff
-    case iconInlineVideoSoundOn
     case iconInputChannelMute
     case iconInputChannelUnmute
     case iconInstalledStickersArchive
@@ -626,12 +547,8 @@ public enum TelegramThemeImage {
     case iconInstalledStickersSuggest
     case iconInstalledStickersTrending
     case iconInstantViewBack
-    case iconInstantViewCheck
     case iconInstantViewSafari
     case iconLeftSidebarEditFolders
-    case iconLikeMessageInside
-    case iconLikeMessageInsideEmpty
-    case iconLoginCap
     case iconLoginQRCap
     case iconLogoutOptionAddAccount
     case iconLogoutOptionChangePhoneNumber
@@ -641,19 +558,11 @@ public enum TelegramThemeImage {
     case iconMapLocate
     case iconMapPinned
     case iconMediaDownload
-    case iconMessageCall
-    case iconMessageCallIncoming
-    case iconMessageCallOutgoing
     case iconMessageFile
-    case iconMoveCaptionDown
-    case iconMoveCaptionUp
     case iconMusicPlayerSmallAlbumArtPlaceholder
     case iconMyNotes
-    case iconNewChannel
     case iconNewContact
-    case iconNewGroup
     case iconNewMessage
-    case iconNewSecretChat
     case iconNotificationAdd
     case iconPasscodeLogin
     case iconPassportDriverLicense
@@ -681,17 +590,10 @@ public enum TelegramThemeImage {
     case iconPlayListRepeat
     case iconPlayListRepeatOne
     case iconPollAddOption
-    case iconPollDeleteOption
     case iconPollSelectedIncorrect
-    case iconPremiumReactionLock
     case iconPremiumRequiredForward
     case iconPremiumSettings
-    case iconPreviewCollage
-    case iconPreviewSenderArchive
-    case iconPreviewSenderCrop
     case iconPreviewSenderDelete
-    case iconPreviewSenderFile
-    case iconPreviewSenderPhoto
     case iconPrivacySettingsActiveSessions
     case iconPrivacySettingsAutoDelete
     case iconPrivacySettingsBlocked
@@ -700,9 +602,7 @@ public enum TelegramThemeImage {
     case iconProfileArchive
     case iconProfileBlock
     case iconProfileBoost
-    case iconProfileCall
     case iconProfileCallNew
-    case iconProfileChannelSign
     case iconProfileChannelStats
     case iconProfileChannelType
     case iconProfileDestruct
@@ -736,35 +636,20 @@ public enum TelegramThemeImage {
     case iconQuizExplanation
     case iconReactionBadge
     case iconReactionButton
-    case iconReactionsAdd
     case iconRecordingVoice
-    case iconReplaceMessageMedia
     case iconRepliesChat
     case iconReplyMarkupButton
     case iconResort
-    case iconSavedMessages
-    case iconSaveEditedMessage
     case iconSearchArrow
-    case iconSearchArticles
     case iconSearchChatMessages
     case iconSearchClear
     case iconSearchField
-    case iconSearchFilter
-    case iconSearchFilterAddPeer
-    case iconSearchFilterDownloads
-    case iconSearchFilterFiles
-    case iconSearchFilterHashtag
-    case iconSearchFilterLinks
-    case iconSearchFilterMedia
-    case iconSearchFilterMusic
     case iconSearchRemoveRecent
     case iconSearchSaved
     case iconSecretAutoremoveMedia
     case iconSecretChatLock
     case iconSecretTimer
     case iconSecureIdAuth
-    case iconSecureIdForgotPassword
-    case iconSettingsAbout
     case iconSettingsAddPassword
     case iconSettingsAskQuestion
     case iconSettingsBio
@@ -790,14 +675,10 @@ public enum TelegramThemeImage {
     case iconSettingsStories
     case iconSettingsUpdate
     case iconSettingsWallet
-    case iconSlider
-    case iconSliderNormal
     case iconStarCurrencyBigSize
     case iconStarOutline
     case iconStarOutlineBigSize
-    case iconStoryExpired
     case iconStoryReply
-    case iconStoryViewReaction
     case iconStoryViewRead
     case iconStreamingDownload
     case iconTabChatList
@@ -809,7 +690,6 @@ public enum TelegramThemeImage {
     case iconTwoStepVerificationCreate
     case iconVerifiedTelegram
     case iconVerifyDialog
-    case iconVideoCall
     case iconVideoCompactFetching
     case iconVideoPlayerClose
     case iconVideoPlayerEnterFullScreen
@@ -821,25 +701,17 @@ public enum TelegramThemeImage {
     case iconVideoPlayerVolume
     case iconVideoPlayerVolumeOff
     case iconVoiceChatTitle
-    case iconWalletPasscodeHidden
-    case iconWalletPasscodeVisible
     case iconWalletQR
-    case iconWalletReceive
-    case iconWalletSend
-    case iconWalletSettings
-    case iconWalletUpdate
     case iconWidgetPeersBoth
     case iconWidgetPeersFavorite
     case iconWidgetPeersRecent
     case msgEmojiActivities
     case msgEmojiAngry
-    case msgEmojiAway
     case msgEmojiBath
     case msgEmojiBusy
     case msgEmojiDislike
     case msgEmojiFood
     case msgEmojiHaha
-    case msgEmojiHappy
     case msgEmojiHeart
     case msgEmojiHi2
     case msgEmojiHome
@@ -848,10 +720,8 @@ public enum TelegramThemeImage {
     case msgEmojiOmg
     case msgEmojiParty
     case msgEmojiPremium
-    case msgEmojiRecent
     case msgEmojiSad
     case msgEmojiSleep
-    case msgEmojiStudy
     case msgEmojiTongue
     case msgEmojiVacation
     case msgEmojiWhat
@@ -903,8 +773,6 @@ public enum TelegramThemeImage {
 public struct TelegramThemeHooks {
     public let image: (TelegramThemeImage) -> NSImage
     public let icons: (ColorPalette, Bool) -> TelegramIconsTheme
-    public let sendingFrame: (NSColor) -> CGImage
-    public let clockMinImage: (NSColor) -> CGImage
     public let chatGroupToggleSelected: (NSColor, NSColor) -> CGImage
     public let chatGroupToggleUnselected: (NSColor, NSColor) -> CGImage
     public let setDefaultTheme: (Window?) -> Void
@@ -914,18 +782,16 @@ public struct TelegramThemeHooks {
 
     public init(image: @escaping (TelegramThemeImage) -> NSImage,
                 icons: @escaping (ColorPalette, Bool) -> TelegramIconsTheme,
-                sendingFrame: @escaping (NSColor) -> CGImage,
-                clockMinImage: @escaping (NSColor) -> CGImage,
                 chatGroupToggleSelected: @escaping (NSColor, NSColor) -> CGImage,
                 chatGroupToggleUnselected: @escaping (NSColor, NSColor) -> CGImage,
                 setDefaultTheme: @escaping (Window?) -> Void,
                 liteMode: @escaping () -> LiteMode,
                 darkAppearance: @escaping () -> TelegramPresentationTheme,
                 liveStreamBadgeColor: @escaping () -> NSColor) {
-        self.image = image
+        self.image = { name in
+            return TelegramThemeContentImages.resolve(name, image)
+        }
         self.icons = icons
-        self.sendingFrame = sendingFrame
-        self.clockMinImage = clockMinImage
         self.chatGroupToggleSelected = chatGroupToggleSelected
         self.chatGroupToggleUnselected = chatGroupToggleUnselected
         self.setDefaultTheme = setDefaultTheme
@@ -936,6 +802,9 @@ public struct TelegramThemeHooks {
 
     private static var _shared: TelegramThemeHooks?
 
+    public static var themeTransition: ((Window, CGImage, Bool, Bool?) -> Bool)?
+    public static var cancelThemeTransition: ((Window) -> Bool)?
+
     public static var shared: TelegramThemeHooks {
         guard let value = _shared else {
             fatalError("TelegramThemeHooks.install must be called before the theme is used")
@@ -945,5 +814,71 @@ public struct TelegramThemeHooks {
 
     public static func install(_ hooks: TelegramThemeHooks) {
         _shared = hooks
+    }
+}
+
+enum TelegramThemeContentImages {
+    static let names: Set<TelegramThemeImage> = [
+        .iconStarCurrency,
+        .iconStarCurrencyBigSize,
+        .iconTonCurrency,
+        .iconTonBalanceFilled,
+        .iconPeerInfoStarsBalance,
+        .iconPeerInfoTonBalance,
+        .iconStarTransactionRowStars,
+        .iconGiveawayStars,
+        .iconAffiliateEarnStars,
+        .iconMenuStar
+    ]
+
+    private struct Key: Hashable {
+        let name: TelegramThemeImage
+        let filter: ContentFilter
+        let scale: CGFloat
+    }
+
+    private static let lock = NSLock()
+    private static var cache: [Key: NSImage] = [:]
+
+    static func resolve(_ name: TelegramThemeImage, _ load: (TelegramThemeImage) -> NSImage) -> NSImage {
+        let filter = presentation.contentFilter
+        guard !filter.isIdentity, names.contains(name) else {
+            return load(name)
+        }
+        let key = Key(name: name, filter: filter, scale: System.backingScale)
+        lock.lock()
+        if let image = cache[key] {
+            lock.unlock()
+            return image
+        }
+        lock.unlock()
+        let source = load(name)
+        let filtered = apply(filter, to: source, scale: key.scale) ?? source
+        lock.lock()
+        if cache.count >= 64 {
+            cache.removeAll()
+        }
+        cache[key] = filtered
+        lock.unlock()
+        return filtered
+    }
+
+    private static func apply(_ filter: ContentFilter, to image: NSImage, scale: CGFloat) -> NSImage? {
+        let size = image.size
+        let width = Int(ceil(size.width * scale))
+        let height = Int(ceil(size.height * scale))
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let data = context.data else {
+            return nil
+        }
+        var rect = CGRect(x: 0, y: 0, width: width, height: height)
+        guard let source = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)]) else {
+            return nil
+        }
+        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        filter.applyBGRA(data, width: width, height: height, bytesPerRow: context.bytesPerRow)
+        guard let result = context.makeImage() else {
+            return nil
+        }
+        return NSImage(cgImage: result, size: size)
     }
 }

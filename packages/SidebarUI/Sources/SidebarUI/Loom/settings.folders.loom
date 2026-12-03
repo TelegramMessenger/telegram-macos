@@ -1,0 +1,180 @@
+title "ChatList.Filter.List.Title"
+meta analytics = "settings.folders"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta returnKey = "ignoreReturn"
+meta widthState = "viewportWidth"
+
+import ui
+import folders
+
+state data = ["ready": false, "premium": false, "limit": 0, "maxLimit": 0, "sidebar": false, "showTags": false, "filters": [], "suggested": [], "thumbTop": "", "thumbLeft": "", "thumbWidth": 0, "thumbHeight": 0] from folders.list()
+state removing = ""
+state viewportWidth = 360
+
+func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
+
+on ignoreReturn() {}
+
+on open(id) {
+    if id == "add" {
+        if count(data.filters) < data.limit { folders.create() } else { folders.limitReached() }
+    } else if id != "-1" {
+        folders.open(id)
+    }
+}
+on menu(id) {
+    let f = find(data.filters, x => x.id == id)
+    if f != nil && !f.all {
+        ui.menu("folderMenu", [["title": l10n("ChatList.Filter.Edit"), "id": ["edit", id], "icon": "menu_edit"], ["title": l10n("ChatList.Filter.AddChats"), "id": ["addChats", id], "icon": "menu_plus"]] + (f.shared ? [["title": l10n("ChatList.Filter.Share"), "id": ["share", id], "icon": "menu_share"]] : []) + [["separator": true], ["title": l10n("ChatList.Filter.Delete"), "id": ["delete", id], "icon": "menu_delete", "destructive": true]])
+    }
+}
+on folderMenu(pick) {
+    let action = pick[0]
+    let id = pick[1]
+    if action == "edit" { folders.open(id) }
+    if action == "addChats" { folders.addChats(id) }
+    if action == "share" { folders.share(id) }
+    if action == "delete" {
+        let f = find(data.filters, x => x.id == id)
+        if f != nil && f.shared {
+            folders.deleteShared(id)
+        } else {
+            removing = id
+            ui.confirm("removeConfirmed", l10n("ChatList.Filter.Confirm.Remove.Header"), l10n("ChatList.Filter.Confirm.Remove.Text"), l10n("ChatList.Filter.Confirm.Remove.OK"))
+        }
+    }
+}
+on removeConfirmed() { folders.remove(removing) }
+on reordered(from, to) {
+    if from != to {
+        data["filters"] = moved(data.filters, from, to)
+        folders.move(from, to)
+    }
+}
+on toggle(id) {
+    if data.ready && id == "tags" {
+        if data.premium { folders.setTags(!data.showTags) } else { folders.tagsPremium() }
+    }
+}
+on recommended(index) { folders.addRecommended(index) }
+
+component FolderSkeletonRow(titleWidth, last, index) {
+    ZStack(alignment: .bottom) {
+        Row(id: "folder-skeleton-" + str(index), enabled: false) {
+            ShimmerBlock(radius: 6).frame(width: 24, height: 24).margin(trailing: 10)
+            ShimmerBlock(radius: 6).frame(width: titleWidth, height: 13)
+            Spacer()
+            ShimmerBlock(radius: 5).frame(width: 22, height: 12)
+            RowNext().margin(bottom: 2)
+        }.accessibility(role: "none")
+        if !last { RowSeparator(inset: 34) }
+    }
+}
+
+component FolderRow(f, last) {
+    ZStack(alignment: .bottom) {
+        Row(id: f.id) {
+            Image(f.icon).frame(width: f.iconWidth, height: f.iconWidth).margin(trailing: 10)
+            if f.all { RowTitle(text: f.title) } else { Text(spans: f.spans).font(size: 13).color(.text).lineLimit(1).padding(bottom: 1) }
+            Spacer()
+            if !f.all {
+                if f.tag != "" {
+                    Image(f.tag).frame(width: f.tagWidth, height: f.tagHeight).margin(bottom: 4)
+                } else if f.count > 0 {
+                    RowValue(text: "\(f.count)")
+                }
+                RowNext().margin(bottom: 2)
+            }
+        }.accessibility(f.title, role: "button", value: f.count > 0 ? "\(f.count)" : "")
+        if !last { RowSeparator(inset: f.iconWidth + 10) }
+    }
+}
+
+component Recommended(r, last) {
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 0) {
+            VStack(spacing: 0, alignment: .leading) {
+                Text(r.title).font(size: 14).color(.text)
+                Text(r.text).font(.body).color(.secondary).padding(top: 1)
+            }.accessibility(r.title, value: r.text)
+            Spacer()
+            Button { Text(l10n("ChatList.Filter.Recommended.Add")).font(size: 13, weight: .medium).color(.accentText).padding(h: 4, v: 4) }
+                .background(.accent).cornerRadius(999).pressOpacity(0.85).onTap { emit("recommended", r.index) }
+                .accessibility(l10n("ChatList.Filter.Recommended.Add") + ", " + r.title, role: "button")
+        }.padding(h: 14, v: 12).fillWidth()
+        if !last { RowSeparator() }
+    }
+}
+
+component TabChoice(data, left = false) {
+    let id = left ? "left" : "top"
+    let image = left ? data.thumbLeft : data.thumbTop
+    let title = left ? l10n("ChatList.Filter.TabBar.OnTheLeft") : l10n("ChatList.Filter.TabBar.OnTheTop")
+    let selected = left == data.sidebar
+    VStack(spacing: 0, alignment: .center) {
+        Image(image).frame(width: data.thumbWidth, height: data.thumbHeight).cornerRadius(8).border(selected ? "accent" : "grayIcon", selected ? 2 : 0)
+        Text(title).font(.body).color(selected ? "accent" : "secondary").frame(maxWidth: 140).padding(top: 10)
+    }.pixelCenter("round").frame(width: 150).onTap { folders.setSidebar(left) }.accessibility(title, role: "radioButton", value: selected).id(id)
+}
+
+SettingsScreen {
+    let filters = data.filters
+    SectionGap()
+    VStack(spacing: 0, alignment: .center) {
+        Media("lottie:folder").frame(width: 112, height: 112)
+        Text(l10n("ChatList.Filter.Header")).font(.body).color(.listGray).textAlign(.center).padding(top: 10).fillWidth()
+    }.pixelCenter("round").padding(h: 20).fillWidth()
+    SectionGap()
+    Header(text: l10n("ChatList.Filter.List.Header"))
+    Card {
+        if !data.ready {
+            FolderSkeletonRow(titleWidth: 92, last: false, index: 0)
+            FolderSkeletonRow(titleWidth: 118, last: false, index: 1)
+            FolderSkeletonRow(titleWidth: 84, last: false, index: 2)
+            Row(id: "add", enabled: false) { RowTitle(text: l10n("ChatList.Filter.List.AddNew"), color: "accent", enabled: false); Spacer(); RowNext() }
+        } else {
+            for f, i in filters key f.id {
+                FolderRow(f: f, last: i == count(filters) - 1 && count(filters) >= data.maxLimit)
+            }.onMove { emit("reordered", from, to) }
+            if count(filters) < data.maxLimit {
+                Row(id: "add") { RowTitle(text: l10n("ChatList.Filter.List.AddNew"), color: "accent"); Spacer(); RowNext() }
+            }
+        }
+    }
+    Footer(text: l10n("ChatList.Filter.List.Desc"))
+    if count(data.suggested) > 0 && count(filters) < 10 {
+        SectionGap()
+        Header(text: l10n("ChatList.Filter.Recommended.Header"))
+        Card(trailing: 0) {
+            for r, i in data.suggested key r.index { Recommended(r: r, last: i == count(data.suggested) - 1) }
+        }
+    }
+    SectionGap()
+    Card { SwitchRow(title: l10n("ChatList.Folder.Tags"), on: data.showTags, id: "tags", enabled: data.ready) }
+    Footer(text: l10n("ChatList.Folder.Tags.Info"))
+    if count(filters) > 0 {
+        SectionGap()
+        Header(text: l10n("ChatList.Filter.TabBar.Header"))
+        Card(trailing: 0) {
+            VStack(spacing: 0, alignment: .center) {
+                if viewportWidth < 2 * 150 + 3 * 14 + 2 * 20 {
+                    VStack(spacing: 12, alignment: .center) {
+                        TabChoice(data: data)
+                        TabChoice(data: data, left: true)
+                    }
+                } else {
+                    HStack(spacing: 0, alignment: .top) {
+                        Spacer()
+                        TabChoice(data: data)
+                        Spacer()
+                        TabChoice(data: data, left: true)
+                        Spacer()
+                    }.fillWidth()
+                }
+            }.pixelCenter().padding(v: 12).fillWidth().accessibility(l10n("ChatList.Filter.TabBar.Header"), role: "radioGroup")
+        }
+        Footer(text: l10n("ChatList.Filter.TabBar.Desc"))
+    }
+}

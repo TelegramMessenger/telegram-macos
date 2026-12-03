@@ -2,6 +2,7 @@ import Cocoa
 import XCTest
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TransformImageViewTests: XCTestCase {
     override func setUp() { TGUIKitTestBootstrap.install() }
@@ -102,33 +103,42 @@ final class TransformImageViewTests: XCTestCase {
         XCTAssertTrue(candidate.isFullyLoaded)
     }
 
-    func testBackgroundTransformsAndProtectedBuffersStillDeliver() {
-        for protected in [false, true] {
-            let view = TransformImageView()
-            let rendered = expectation(description: "rendered \(protected)")
-            rendered.expectedFulfillmentCount = 2
-            var sizes: [Int] = []
-            view.setSignal(.single(transformation { value in
-                let context = DrawingContext(size: value.drawingSize, scale: 1, clear: true)
-                context.withContext { ctx in
-                    ctx.setFillColor(NSColor.red.cgColor)
-                    ctx.fill(CGRect(origin: .zero, size: value.drawingSize))
-                }
-                return context
-            }), synchronousLoad: false, cacheImage: { result in
-                XCTAssertTrue(Thread.isMainThread)
-                XCTAssertNotNil(result.image)
-                XCTAssertEqual(result.sampleBuffer != nil, protected)
-                sizes.append(result.image?.width ?? 0)
-                rendered.fulfill()
-            }, isProtected: protected)
-            view.set(arguments: arguments())
-            view.set(arguments: arguments())
-            view.set(arguments: arguments(insets: .init(top: 0, left: 3, bottom: 0, right: 0)))
-            wait(for: [rendered], timeout: 5)
-            XCTAssertEqual(sizes, [20, 23])
-            view.dispose()
+    func testBackgroundTransformsStillDeliverInOrder() {
+        checkBackgroundTransforms(protected: false)
+    }
+
+    func testProtectedBuffersStillDeliverInOrder() throws {
+        guard testImage(CGSize(width: 20, height: 20)).cmSampleBuffer != nil else {
+            throw XCTSkip("CoreVideo cannot allocate a sample buffer in this environment")
         }
+        checkBackgroundTransforms(protected: true)
+    }
+
+    private func checkBackgroundTransforms(protected: Bool) {
+        let view = TransformImageView()
+        let rendered = expectation(description: "rendered \(protected)")
+        rendered.expectedFulfillmentCount = 2
+        var sizes: [Int] = []
+        view.setSignal(.single(transformation { value in
+            let context = DrawingContext(size: value.drawingSize, scale: 1, clear: true)
+            context.withContext { ctx in
+                ctx.setFillColor(NSColor.red.cgColor)
+                ctx.fill(CGRect(origin: .zero, size: value.drawingSize))
+            }
+            return context
+        }), synchronousLoad: false, cacheImage: { result in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertNotNil(result.image)
+            XCTAssertEqual(result.sampleBuffer != nil, protected)
+            sizes.append(result.image?.width ?? 0)
+            rendered.fulfill()
+        }, isProtected: protected)
+        view.set(arguments: arguments())
+        view.set(arguments: arguments())
+        view.set(arguments: arguments(insets: .init(top: 0, left: 3, bottom: 0, right: 0)))
+        wait(for: [rendered], timeout: 5)
+        XCTAssertEqual(sizes, [20, 23])
+        view.dispose()
     }
 
     func testSynchronousReentrantArgumentUpdateKeepsLatestValue() {

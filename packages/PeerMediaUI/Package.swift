@@ -1,36 +1,24 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("TGUIKit", "../TGUIKit"),
-    ("ColorPalette", "../ColorPalette"),
-    ("InAppSettings", "../InAppSettings"),
-    ("Localization", "../Localization"),
-    ("Strings", "../Strings"),
-    ("FoundationUtils", "../FoundationUtils"),
-    ("ThemeSettings", "../ThemeSettings"),
+    ("SharedCore", "../SharedCore"),
+    ("HiddenChats", "../HiddenChats"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramLinks", "../TelegramLinks"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("TelegramMediaResources", "../TelegramMediaResources"),
     ("MessageUtils", "../MessageUtils"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatUI", "../ChatUI"),
-    ("AlertsUI", "../AlertsUI"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
     ("GalleryUI", "../GalleryUI"),
-    ("GeneralRows", "../GeneralRows"),
     ("InlineMediaGrid", "../InlineMediaGrid"),
     ("InputDataUI", "../InputDataUI"),
     ("FilePanels", "../FilePanels"),
-    ("InstantPageUI", "../InstantPageUI"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("InputView", "../InputView"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
@@ -41,29 +29,25 @@ let package = Package(
         .library(name: "PeerMediaUI", targets: ["PeerMediaUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "PeerMediaUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/PeerMediaUI"),
+            path: "Sources/PeerMediaUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PeerMediaUITests",
             dependencies: [
                 "PeerMediaUI",
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel", condition: nil),
                 .product(name: "MessageUtils", package: "MessageUtils", condition: nil),
                 .product(name: "rnoise", package: "rnoise"),

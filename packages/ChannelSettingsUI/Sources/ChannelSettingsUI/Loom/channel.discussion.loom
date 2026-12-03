@@ -1,0 +1,216 @@
+meta analytics = "peer_info.discussion"
+meta ready = "linked"
+meta search = "searching"
+meta rightButton = "bar"
+meta priority = "medium"
+
+import discussion
+import navigate
+import peers
+import ui
+
+state isChannel = false
+state peerId = ""
+state peerTitle = ""
+state available = [] from discussion.available()
+state linked = nil from discussion.linked()
+state groups = [] from peers.get(linked != nil && linked.id == "" ? available : [])
+state linkedPeers = [] from peers.get(linked != nil && linked.id != "" ? [linked.id] : [])
+state searching = false
+state query = ""
+state bar = ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true]
+state updating = false
+state unlinkTarget = ""
+state retry = nil
+
+func canSearch() = isChannel && linked != nil && linked.id == "" && count(available) >= 5
+func searchQuery() = searching ? query : ""
+func candidates() = searchQuery() == "" ? groups : filter(groups, group => discussion.wordPrefix(group.title, searchQuery()))
+func linkedPeer() = linkedPeers[0].id == linked.id ? linkedPeers[0] : nil
+func status(peer) = peer.username != "" ? "@\(peer.username)" : (peer.group ? l10n("DiscussionController.PrivateGroup") : l10n("DiscussionController.PrivateChannel"))
+func header(peer) = isChannel ? l10n("DiscussionController.Channel.Set.Header1", peer.title) : l10n("DiscussionController.Group.Set.Header", peer.title)
+func description() = isChannel ? l10n("DiscussionController.Channel.Set.Description") : l10n("DiscussionController.Group.Set.Description")
+func showCreate() = searchQuery() == ""
+
+on change(name) {
+    bar["hidden"] = !canSearch()
+    if name == "linked" && linked.id != "" {
+        searching = false
+        query = ""
+    }
+}
+
+on rightButton() {
+    if canSearch() {
+        searching = !searching
+        query = ""
+    }
+}
+
+on search(text) {
+    query = text
+}
+
+on key(name) {
+    if name == "search" && canSearch() {
+        searching = !searching
+        query = ""
+    } else if name == "delete" && linked != nil && linked.id != "" && linked.canUnlink {
+        emit("askUnlink")
+    } else if name == "return" && isChannel && linked != nil && linked.id == "" && searchQuery() != "" {
+        let results = candidates()
+        if count(results) == 1 && contains(available, results[0].id) {
+            discussion.confirmLink(results[0].id)
+        } else {
+            ui.pass()
+        }
+    } else {
+        ui.pass()
+    }
+}
+
+on open(id) {
+    if id == "create" && isChannel && linked.id == "" && showCreate() {
+        discussion.createGroup(l10n("Channel.DiscussionGroup.DefaultTitle", peerTitle))
+    } else if id == "unlink" && linked.id != "" && (!isChannel || linked.canUnlink) {
+        emit("askUnlink")
+    } else if linked.id != "" && id == linked.id {
+        discussion.openLinkedChat(id)
+    } else if isChannel && linked.id == "" && contains(available, id) {
+        discussion.confirmLink(id)
+    }
+}
+
+on askUnlink() {
+    if !updating {
+        unlinkTarget = linked.id
+        ui.confirm("unlinkAccepted", nil, linked.channel ? l10n("DiscussionController.Confrim.UnlinkChannel") : l10n("DiscussionController.Confrim.UnlinkGroup"))
+    }
+}
+
+on unlinkAccepted() {
+    if !updating && unlinkTarget != "" && unlinkTarget == linked.id && (!isChannel || linked.canUnlink) {
+        updating = true
+        discussion.setLink(linked.channel ? linked.id : peerId, "", false)
+    }
+    unlinkTarget = ""
+}
+
+on linkAccepted(group) {
+    if !updating && isChannel && linked.id == "" {
+        updating = true
+        discussion.setLink(peerId, group, false)
+    }
+}
+
+on groupCreated(group) {
+    navigate.back()
+    if !updating && isChannel && linked.id == "" {
+        updating = true
+        discussion.setLink(peerId, group, false)
+    }
+}
+
+on linkFinished(result, channel, group) {
+    updating = false
+    retry = nil
+    if result == "applied" || result == "unchanged" {
+        searching = false
+        query = ""
+        if result == "applied" && group == "" && !isChannel {
+            ui.done()
+        }
+    } else if result == "privateHistory" {
+        retry = ["channel": channel, "group": group]
+        ui.confirm("historyAccepted", nil, l10n("DiscussionController.Error.PreHistory"), l10n("DiscussionController.Error.OK"))
+    } else if result == "channelLimit" {
+        discussion.inactiveChannels()
+    } else if result == "noPermission" {
+        ui.info(l10n("Channel.Error.DontHavePermissions"))
+    } else {
+        ui.info(l10n("UnknownError"))
+    }
+}
+
+on historyAccepted() {
+    if retry != nil && !updating {
+        let request = retry
+        retry = nil
+        updating = true
+        discussion.setLink(request.channel, request.group, true)
+    }
+}
+
+component DiscussionHeader(text, bold = false) {
+    StickerHeaderContent(source: "lottie:discussion", bottom: 9) {
+        Text(text).font(.body).color(.secondary).markdown(bold ? "medium" : false).textAlign(.center).padding(top: 10, bottom: 1).fillWidth()
+    }
+}
+
+component DiscussionPeer(peer, separator) {
+    VStack(spacing: 0) {
+        PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: status(peer))
+        if separator {
+            RowSeparator(inset: 46)
+        } else {
+            Spacer().frame(height: 1)
+        }
+    }.fillWidth()
+}
+
+Screen {
+    if linked != nil {
+        SectionGap()
+        if linked.id != "" {
+            if linkedPeer() != nil {
+                DiscussionHeader(text: header(linkedPeer()), bold: true)
+                SectionGap()
+                VStack(spacing: 0, alignment: .leading) {
+                    Card(trailing: 0) {
+                        DiscussionPeer(peer: linkedPeer(), separator: false)
+                    }
+                    Footer(text: description()).fillWidth()
+                    if !isChannel || linked.canUnlink {
+                        SectionGap()
+                        Card {
+                            ActionRow(title: isChannel ? l10n("DiscussionController.Channel.Set.UnlinkGroup") : l10n("DiscussionController.Group.Set.UnlinkChannel"), id: "unlink", color: "red")
+                        }
+                    }
+                }.frame(maxWidth: 640).alignSelf(.center)
+            }
+        } else if isChannel {
+            DiscussionHeader(text: l10n("DiscussionController.Channel.Empty.Header1"))
+            SectionGap()
+            VStack(spacing: 0, alignment: .leading) {
+                let rows = candidates()
+                let hasGroups = count(rows) > 0
+                if showCreate() || hasGroups {
+                    VStack(spacing: 0) {
+                        List(spacing: 0) {
+                            if showCreate() {
+                                Row(id: "create") {
+                                    Image("icon.peerInfoAddMember").padding(leading: 5).offset(y: 1)
+                                    RowTitle(text: l10n("DiscussionController.Channel.Empty.CreateGroup"), color: "accent").padding(leading: 17)
+                                    Spacer()
+                                }
+                                if hasGroups { RowSeparator(inset: 52) }
+                                if !hasGroups { Spacer().frame(height: 1) }
+                            }
+                            for group, i in rows key group.id {
+                                DiscussionPeer(peer: group, separator: i == 0 || i < count(rows) - 1)
+                            }
+                        }.background(.card).cornerRadius(
+                            topLeading: showCreate() ? 20 : 0, topTrailing: showCreate() ? 20 : 0,
+                            bottomLeading: count(rows) != 1 ? 20 : 0, bottomTrailing: count(rows) != 1 ? 20 : 0
+                        ).clip().fillWidth()
+                    }.padding(h: 20)
+                }
+                Footer(text: l10n("DiscussionController.Channel.Empty.Description")).fillWidth()
+            }.frame(maxWidth: 640).alignSelf(.center)
+        } else {
+            VStack {
+                Text(l10n("DiscussionController.Group.Unset.Description")).font(.body).color(.secondary).textAlign(.center).padding(leading: 27, top: 6, bottom: 5, trailing: 27).fillWidth()
+            }.frame(maxWidth: 640).alignSelf(.center)
+        }
+    }
+}

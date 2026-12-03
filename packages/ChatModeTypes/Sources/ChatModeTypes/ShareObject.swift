@@ -75,7 +75,7 @@ open class ShareObject {
         return false
     }
     open var interactionOk: String {
-        return strings().modalOK
+        return L.modal.ok
     }
     open var mutableSelection: Bool {
         return true
@@ -139,7 +139,7 @@ open class ShareObject {
         return peer.canSendMessage(false) && !self.excludePeerIds.contains(peer.id)
     }
     open func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? {
-        return peer.id == context.peerId ? (multipleSelection ? nil : strings().forwardToSavedMessages) : presence?.status.string
+        return peer.id == context.peerId ? (multipleSelection ? nil : L.forward.toSavedMessages) : presence?.status.string
     }
     open func statusStyle(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> ControlStyle {
         let color = presence?.status.string.isEmpty == false ? presence?.status.attribute(NSAttributedString.Key.foregroundColor, at: 0, effectiveRange: nil) as? NSColor : nil

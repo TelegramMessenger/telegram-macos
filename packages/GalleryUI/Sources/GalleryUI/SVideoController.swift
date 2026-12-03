@@ -14,7 +14,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import AvatarUI
@@ -42,6 +41,90 @@ private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, f
     return player
 }
 
+private final class ReleasedVideoContentView: View, UniversalVideoContentView {
+    let duration: Double
+    private let placeholderStatus: MediaPlayerStatus
+
+    init(timestamp: Double, duration: Double) {
+        self.duration = duration
+        self.placeholderStatus = MediaPlayerStatus(generationTimestamp: 0, duration: duration, dimensions: CGSize(), timestamp: timestamp, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, seekId: 0, status: .paused)
+        super.init(frame: NSZeroRect)
+    }
+
+    required init(frame frameRect: NSRect) {
+        fatalError("init(frame:) has not been implemented")
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    var ready: Signal<Void, NoError> {
+        return .single(Void())
+    }
+
+    var status: Signal<MediaPlayerStatus, NoError> {
+        return .single(placeholderStatus)
+    }
+
+    var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
+        return .single(nil)
+    }
+
+    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
+    }
+
+    func play() {
+    }
+
+    func pause() {
+    }
+
+    func togglePlayPause() {
+    }
+
+    func setSoundEnabled(_ value: Bool) {
+    }
+
+    func setVolume(_ value: Float) {
+    }
+
+    func seek(_ timestamp: Double) {
+    }
+
+    func seek(_ timestamp: Double, play: Bool) {
+    }
+
+    func playOnceWithSound(playAndRecord: Bool, actionAtEnd: MediaPlayerActionAtEnd) {
+    }
+
+    func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
+    }
+
+    func setSoundMuted(soundMuted: Bool) {
+    }
+
+    func setBaseRate(_ baseRate: Double) {
+    }
+
+    func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
+    }
+
+    func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
+        return nil
+    }
+
+    func addPlaybackCompleted(_ f: @escaping () -> Void) -> Int {
+        return 0
+    }
+
+    func removePlaybackCompleted(_ index: Int) {
+    }
+
+    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
+    }
+}
+
 public enum SVideoStyle {
     case regular
     case pictureInPicture
@@ -59,6 +142,10 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
     private var fullScreenWindow: Window?
     private var fullScreenRestoreState: (rect: NSRect, view: NSView)?
     public private(set) var mediaPlayer: (UniversalVideoContentView & NSView)!
+    private let playerStatus = Promise<MediaPlayerStatus>()
+    private let playerBufferingStatus = Promise<(RangeSet<Int64>, Int64)?>()
+    public private(set) var isPlayerReleased: Bool = false
+    public private(set) var hasPlayed: Bool = false
     private let reference: FileMediaReference
     private let statusDisposable = MetaDisposable()
     private let bufferingDisposable = MetaDisposable()
@@ -78,8 +165,6 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
     private var _videoFramePreview: MediaPlayerFramePreview?
     private var mode: PictureInPictureControlMode = .normal
     private var frameStepTimestamp: Double?
-    
-    private var updateControls: SwiftSignalKit.Timer?
     
     private var videoFramePreview: MediaPlayerFramePreview? {
         if let videoFramePreview = _videoFramePreview {
@@ -154,7 +239,7 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         mediaControls.activate()
         mediaControls.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false)
         if let status = genericView.status {
-            mediaControls.setupNowPlaying(videoTitle: strings().chatListVideo, status: status)
+            mediaControls.setupNowPlaying(videoTitle: L.chat.listVideo, status: status)
         }
     }
 
@@ -164,7 +249,88 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
     }
 
     public var status: Signal<MediaPlayerStatus, NoError> {
-        return mediaPlayer.status
+        return playerStatus.get()
+    }
+
+    public var playbackPosition: (timestamp: Double, duration: Double)? {
+        guard isLoaded(), let status = genericView.status else {
+            return nil
+        }
+        return (status.timestamp, status.duration)
+    }
+
+    private func bind(player: (UniversalVideoContentView & NSView)) {
+        playerStatus.set(player.status |> deliverOnMainQueue)
+        playerBufferingStatus.set(player.bufferingStatus |> deliverOnMainQueue)
+        guard !(player is ReleasedVideoContentView) else {
+            return
+        }
+        if let duration = reference.media.duration, duration < 30 {
+            player.setActionAtEnd(.loop({ [weak self] in
+                Queue.mainQueue().async {
+                    self?.updateIdleTimer()
+                }
+            }))
+        } else {
+            endPlaybackId = player.addPlaybackCompleted { [weak self] in
+                DispatchQueue.main.async {
+                    if let duration = self?.mediaPlayer.duration, duration < 30 {
+                        self?.mediaPlayer.seek(0, play: true)
+                    } else {
+                        self?.isPaused = true
+                    }
+                    self?.hideControls.set(false)
+                    self?.updateIdleTimer()
+                }
+            }
+        }
+    }
+
+    private func swapPlayer(_ player: (UniversalVideoContentView & NSView)) {
+        let previous = self.mediaPlayer
+        if let previous, let endPlaybackId {
+            previous.removePlaybackCompleted(endPlaybackId)
+        }
+        self.endPlaybackId = nil
+        previous?.pause()
+        if isLoaded() {
+            scrubbingFrame.set(.single(nil))
+            _videoFramePreview?.cancelPendingFrames()
+            scrubbingFrames = false
+            frameStepDisposable?.dispose()
+            frameStepDisposable = nil
+            frameStepTimestamp = nil
+        }
+        _videoFramePreview = nil
+        self.mediaPlayer = player
+        bind(player: player)
+        if isLoaded() {
+            genericView.replace(mediaPlayer: player)
+        }
+    }
+
+    @discardableResult
+    public func releasePlayer(resumeAt timestamp: Double) -> Bool {
+        guard isLoaded(), !isPlayerReleased, !pictureInPicture, fullScreenRestoreState == nil else {
+            return false
+        }
+        let duration = genericView.status?.duration ?? mediaPlayer.duration
+        isPaused = true
+        isPlayerReleased = true
+        swapPlayer(ReleasedVideoContentView(timestamp: timestamp, duration: duration))
+        return true
+    }
+
+    public func restorePlayer(resumeAt timestamp: Double) {
+        guard isPlayerReleased else {
+            return
+        }
+        isPlayerReleased = false
+        let player = makePlayer(engine: context.engine, reference: reference, isProtected: isProtected)
+        swapPlayer(player)
+        if timestamp > 0 {
+            player.seek(timestamp, play: false)
+        }
     }
     
     public func play(_ startTime: TimeInterval? = nil) {
@@ -183,6 +349,9 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
     public func setBaseRate(_ baseRate: Double) {        
         mediaPlayer.setBaseRate(baseRate)
         FastSettings.setPlayingVideoRate(baseRate)
+        if isLoaded() {
+            genericView.refreshOptions()
+        }
     }
     
     public func playOrPause() {
@@ -205,11 +374,6 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         self.isPaused = false
         self.frameStepTimestamp = nil
         self.play(nil)
-    }
-    
-    
-    public func didEnter() {
-        
     }
     
     public func didExit() {
@@ -239,7 +403,7 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         
         
         if let rootView = genericView.superview?.superview {
-            var hide = !genericView._mouseInside() && !rootView.isHidden && (NSEvent.pressedMouseButtons & (1 << 0)) == 0
+            var hide = !genericView._mouseInside() && !genericView.insideControls && !rootView.isHidden && (NSEvent.pressedMouseButtons & (1 << 0)) == 0
             
            
             if !hide, (NSEvent.pressedMouseButtons & (1 << 0)) != 0 {
@@ -299,9 +463,9 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         }, with: self, for: .mouseExited, priority: .modal)
         
         window.set(mouseHandler: { [weak self] (event) -> KeyHandlerResult in
-            self?.updateIdleTimer()
-            
-            return .rejected
+            guard let self else { return .rejected }
+            self.updateIdleTimer()
+            return self.genericView.trackControlsMouse(event) ? .invoked : .rejected
         }, with: self, for: .leftMouseDragged, priority: .modal)
         
         window.set(mouseHandler: { [weak self] (event) -> KeyHandlerResult in
@@ -316,11 +480,12 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         }, with: self, for: .mouseEntered, priority: .modal)
         
         window.set(mouseHandler: { [weak self] (event) -> KeyHandlerResult in
-            if self?.genericView.mediaPlayer._mouseInside() == true {
-                self?.updateControlVisibility(true)
+            guard let self else { return .rejected }
+            if self.genericView.mediaPlayer._mouseInside() {
+                self.updateControlVisibility(true)
             }
-            self?.updateIdleTimer()
-            return .rejected
+            self.updateIdleTimer()
+            return self.genericView.trackControlsMouse(event) ? .invoked : .rejected
         }, with: self, for: .leftMouseDown, priority: .modal)
         
         window.set(mouseHandler: { [weak self] (event) -> KeyHandlerResult in
@@ -332,14 +497,13 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
                 }
             }
             self.updateIdleTimer()
-            self.genericView.subviews.last?.mouseUp(with: event)
-            return .rejected
+            return self.genericView.trackControlsMouse(event) ? .invoked : .rejected
         }, with: self, for: .leftMouseUp, priority: .modal)
         
         #if DEBUG
-        let fromUser1 = TelegramUser(id: PeerId(1), accessHash: nil, firstName: strings().appearanceSettingsChatPreviewUserName1, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let fromUser1 = TelegramUser(id: PeerId(1), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName1, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         
-        let fromUser2 = TelegramUser(id: PeerId(2), accessHash: nil, firstName: strings().appearanceSettingsChatPreviewUserName2, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let fromUser2 = TelegramUser(id: PeerId(2), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName2, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
         let timestamp2: Int32 = 60 * 22 + 60 * 60 * 18
 
@@ -438,9 +602,9 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
                         _ = context.engine.accountData.updateAdMessagesEnabled(enabled: false).startStandalone()
                         self?.genericView.set(adMessage: nil, arguments: nil, animated: true)
                     }
-                    showModalText(for: window, text: strings().chatDisableAdTooltip)
+                    showModalText(for: window, text: L.chat.disableAdTooltip)
                 } else {
-                    FeatureNavigationHooks.shared.showPremiumBoarding(context, window, .noAds, true, nil)
+                    AppActions.perform(.featureShowPremiumBoarding, context, (window, .noAds, true, nil, nil))
                 }
             }
         }, maybeNext: { current in
@@ -452,9 +616,9 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {
                 self?.adContext?.markAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: true)
-                GalleryHooks.shared.openAdUrl(adAttribute.url, context, { peerId, toChat, messageId, initialAction in
+                AppActions.perform(.galleryOpenAdUrl, context, (adAttribute.url, { peerId, toChat, messageId, initialAction in
                     getGalleryViewer()?.openInfo(peerId, toChat, messageId, initialAction)
-                })
+                }))
             }
         })
         
@@ -489,9 +653,10 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         super.viewDidLoad()
         
         let account = self.account
+        bind(player: mediaPlayer)
         
-        if !(self.mediaPlayer is HLSVideoNativeContentView) {
-            let preload = preloadVideoResource(postbox: account.postbox, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0)
+        if !(self.mediaPlayer is HLSVideoNativeContentView), !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {
+            let preload = preloadVideoPrefix(postbox: account.postbox, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0)
             partDisposable.set(preload.start())
         }
         
@@ -539,10 +704,11 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         
         let duration = Double(reference.media.duration ?? 0)
         
-        statusDisposable.set((mediaPlayer.status |> deliverOnMainQueue).start(next: { [weak self] status in
+        statusDisposable.set((playerStatus.get() |> deliverOnMainQueue).start(next: { [weak self] status in
             let status = status.withUpdatedDuration(status.duration != 0 ? status.duration : duration)
             switch status.status {
             case .playing:
+                self?.hasPlayed = true
                 _ = self?.screenSleep.disableScreenSleep()
             case let .buffering(_, whilePlaying):
                 if whilePlaying {
@@ -557,12 +723,12 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
            
             self?.genericView.status = status
             if self?.mediaControlsActive == true {
-                self?.mediaControls.setupNowPlaying(videoTitle: strings().chatListVideo, status: status)
+                self?.mediaControls.setupNowPlaying(videoTitle: L.chat.listVideo, status: status)
             }
         }))
         _ = reference.media.resource.size ?? 0
         
-        let bufferingStatus = mediaPlayer.bufferingStatus |> deliverOnMainQueue
+        let bufferingStatus = playerBufferingStatus.get() |> deliverOnMainQueue
         
         bufferingDisposable.set(bufferingStatus.start(next: { [weak self] bufferingStatus in
             self?.genericView.bufferingStatus = bufferingStatus
@@ -630,27 +796,8 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
             }
         })
         
-        if let duration = reference.media.duration, duration < 30 {
-            mediaPlayer.setActionAtEnd(.loop({ [weak self] in
-                Queue.mainQueue().async {
-                    self?.updateIdleTimer()
-                }
-            }))
-        } else {
-            endPlaybackId = mediaPlayer.addPlaybackCompleted { [weak self] in
-                DispatchQueue.main.async {
-                    if let duration = self?.mediaPlayer.duration, duration < 30 {
-                        self?.mediaPlayer.seek(0, play: true)
-                    }
-                    self?.hideControls.set(false)
-                    self?.updateIdleTimer()
-                }
-            }
-        }
-        
-        
         if let message {
-            let throttledSignal = self.mediaPlayer.status
+            let throttledSignal = self.playerStatus.get()
             |> mapToThrottled { next -> Signal<MediaPlayerStatus, NoError> in
                 return .single(next) |> then(.complete() |> delay(2.0, queue: Queue.concurrentDefaultQueue()))
             }
@@ -770,6 +917,7 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
                 window.removeAllHandlers(for: self)
                 if let window = self.window {
                     setHandlersOn(window: window)
+                    window.makeKeyAndOrderFront(nil)
                 }
                 
                 self.fullScreenWindow = nil
@@ -786,14 +934,15 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
                 window?.removeAllHandlers(for: self)
                 
                 
+                fullScreenWindow?.colorSpace = nil
+                fullScreenWindow?.isReleasedWhenClosed = false
                 fullScreenWindow?.isOpaque = true
                 fullScreenWindow?.hasShadow = false
                 fullScreenWindow?.level = .screenSaver
                 self.view.frame = self.view.bounds
                 fullScreenWindow?.contentView?.addSubview(self.view)
-                fullScreenWindow?.orderFront(nil)
                 genericView.set(isInFullScreen: true)
-                fullScreenWindow?.becomeKey()
+                fullScreenWindow?.makeKeyAndOrderFront(nil)
                 fullScreenWindow?.setFrame(screen.frame, display: true, animate: true)
             }
         }
@@ -801,7 +950,7 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
     
     public override func initializer() -> SVideoView {
         mediaPlayer = makePlayer(engine: context.engine, reference: reference, isProtected: isProtected)
-        return SVideoView(frame: _frameRect, mediaPlayer: self.mediaPlayer)
+        return SVideoView(frame: _frameRect, mediaPlayer: self.mediaPlayer, context: context)
     }
     
     deinit {
@@ -818,7 +967,6 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         if let endPlaybackId {
             mediaPlayer.removePlaybackCompleted(endPlaybackId)
         }
-        updateControls?.invalidate()
         _ = screenSleep.enableScreenSleep()
     }
     

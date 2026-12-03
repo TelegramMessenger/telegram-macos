@@ -1,0 +1,39 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state shown = true
+state smoothText = false
+state tip = ["text": "", "w": 0, "h": 0, "arrowX": 0, "arrowColor": "#46b8fe"]
+state job = nil
+
+func ex(x) = pow(2.718281828459045, x)
+func clamp01(x) = max(0, min(1, x))
+func steps(n, dur) = map(range(n), i => i * dur / (n - 1))
+func unit(n) = map(range(n), i => i / (n - 1))
+func tipEase(x) = 0.5 - 0.5 * cos(3.141592653589793 * clamp01(x))
+func tipIn(f) = 1 - ex(0 - 19.305 * f) * (cos(15.355 * f) + 1.2572 * sin(15.355 * f))
+
+let tipTimes = unit(25)
+let tipScale = map(steps(25, 0.4), f => 0.01 + 0.99 * tipIn(f))
+let tipOpacity = map(steps(25, 0.4), f => tipEase(f / 0.2))
+
+on start() {
+    job.cancel()
+    job = after(5) {
+        shown = false
+        emit("hidden")
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    if shown {
+        ZStack(alignment: .topLeading) {
+            Rect().gradient(colors: ["#47bafe", "#44b5ff"], start: [0, 0], end: [1, 0]).cornerRadius(14, curve: "continuous").frame(width: tip.w, height: tip.h)
+            Path("M17.75 0 C 16.43 0 15.17 0.5225 14.24 1.453 L 10.63 5.066 C 9.66 6.034 8.089 6.034 7.121 5.066 L 3.507 1.453 C 2.577 0.5225 1.315 0 0 0 Z M17.75 7").fill(tip.arrowColor).frame(width: 17.75, height: 7).margin(leading: tip.arrowX, top: tip.h)
+            Text(tip.text).font(size: 11, weight: "medium").color("#ffffff").smoothFonts(smoothText).frame(width: tip.w - 18).margin(leading: 11, top: 6).accessibility(role: "none")
+        }.frame(width: tip.w, height: tip.h + 7).anchor(x: (tip.arrowX + 9) / tip.w, y: 1)
+            .keyframes(opacity: tipOpacity, scale: tipScale, times: tipTimes, duration: 0.4, curve: "linear")
+            .transition("|shrink@0.01/0.2/easeInOut").animation(duration: 0.2, curve: "easeInOut")
+            .accessibility(tip.text, role: "text").id("gramTip")
+    }
+}

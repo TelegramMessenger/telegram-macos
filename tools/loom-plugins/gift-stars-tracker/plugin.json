@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.gift-stars-tracker",
+  "name": "Gift & Stars Tracker",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom",
+    "widget": "documents/widget.loom",
+    "bg": "documents/bg.loom"
+  },
+  "permissions": [
+    {
+      "id": "stars.read",
+      "required": true,
+      "reason": "Display your live Telegram Stars balance in the widget and tracker panel."
+    },
+    {
+      "id": "gifts.read",
+      "required": false,
+      "reason": "Show your received gift history and browse the Star Gift catalog."
+    },
+    {
+      "id": "profile.read",
+      "required": false,
+      "reason": "Identify your account peer ID to load your profile gift history."
+    },
+    {
+      "id": "store",
+      "required": false,
+      "reason": "Record local Stars balance snapshots over time to chart your balance trend."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "widget",
+      "id": "widget",
+      "document": "widget",
+      "title": "Stars & Gifts",
+      "size": "medium"
+    },
+    {
+      "point": "floatingPanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Gift & Stars Tracker"
+    },
+    {
+      "point": "timer",
+      "id": "snapshot",
+      "document": "bg",
+      "title": "Stars Balance Snapshot",
+      "interval": 300
+    }
+  ]
+}

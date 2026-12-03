@@ -1,0 +1,87 @@
+import videoRecorder
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "chat.video_message_recorder"
+
+state phase = "idle"
+state closed = false
+state limitPending = false
+state limit = 60
+state status = nil from videoRecorder.status()
+state elapsed = nil from videoRecorder.duration(phase == "recording" && !limitPending && !closed)
+state trim = nil from videoRecorder.previewCommands()
+
+ZStack {
+    Image("videoRecorder:shadow").frame(width: 300, height: 300).accessibilityRole("none")
+    Media("videoRecorder:preview").frame(width: 264, height: 264).id("preview")
+    if phase != "finished" {
+        RadialProgress(elapsed == nil ? "none" : "impossible", progress: min(1, (elapsed ?? 0) / limit), lineWidth: 4, twist: false, animated: false, force: true)
+            .frame(width: 281, height: 281)
+            .color(.accent)
+            .transition(.fade)
+            .id("progress")
+    }
+}.frame(width: 300, height: 300).pixelCenter("round")
+
+on appear() {
+    videoRecorder.start()
+}
+
+on change(name) {
+    if !closed && name == "status" {
+        if status.kind == "recording" {
+            phase = "recording"
+            videoRecorder.showLive()
+        } else if status.kind == "paused" {
+            phase = "paused"
+            videoRecorder.showPaused()
+        } else if status.kind == "finishing" {
+            phase = "finishing"
+        } else if status.kind == "finished" {
+            phase = "finished"
+            videoRecorder.showFinished()
+            videoRecorder.stopCapture()
+        } else if status.kind == "thumbnail" {
+            videoRecorder.saveThumbnail()
+        } else if status.kind == "failed" {
+            closed = true
+            videoRecorder.fail()
+            videoRecorder.stopCapture()
+            ui.done("failed")
+        } else if status.kind == "stopped" {
+            closed = true
+            videoRecorder.stopCapture()
+            ui.done("stopped")
+        }
+    }
+    if !closed && name == "trim" && phase == "paused" && trim != nil {
+        videoRecorder.seekPreview(trim.range, trim.seek, trim.play)
+    }
+    if !closed && name == "elapsed" && phase == "recording" && !limitPending && elapsed >= limit {
+        limitPending = true
+        videoRecorder.submitAtLimit("limitRequested")
+    }
+}
+
+on limitRequested(accepted) {
+    if !closed {
+        if accepted {
+            closed = true
+            videoRecorder.stopCapture()
+            ui.done("submitted")
+        } else {
+            limitPending = false
+        }
+    }
+}
+
+on escape() {
+    if !closed && !limitPending {
+        closed = true
+        videoRecorder.cancel()
+        videoRecorder.stopCapture()
+        ui.done("cancelled")
+    }
+}

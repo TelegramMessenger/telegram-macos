@@ -38,11 +38,14 @@ final class ChatMessageAccessoryViewTests: XCTestCase {
     }
 
     private func visibleTree(_ view: NSView) -> [String] {
-        return view.subviews.filter { !$0.isHidden }.map { "\(type(of: $0)) \(NSStringFromRect($0.frame))" }
+        return view.subviews.filter { !$0.isHidden }.map { child in
+            let name = child is TextView ? "LoomAttributedText" : String(describing: type(of: child))
+            return "\(name) \(NSStringFromRect(child.frame))"
+        }
     }
 
     private func makeView(_ steps: [Step]) -> ChatMessageAccessoryView {
-        let view = ChatMessageAccessoryView(frame: NSMakeRect(0, 0, 0, 0))
+        let view = ChatMessageAccessoryView(frame: .zero, usesLoomCaption: true)
         for step in steps {
             apply(step, to: view)
         }
@@ -51,24 +54,39 @@ final class ChatMessageAccessoryViewTests: XCTestCase {
 
     func testDownloadedVideoHoldsOnlyBackgroundAndText() {
         let view = makeView([Step(status: .Local, isStreamable: true)])
-        XCTAssertEqual(viewClassNames(view.subviews), ["View", "TextView"])
+        XCTAssertEqual(viewClassNames(view.subviews), ["View", "LoomAttributedText"])
         XCTAssertFalse(view.hasStremingControls)
     }
 
     func testNonStreamableVideoHoldsOnlyBackgroundAndText() {
         let view = makeView([Step()])
-        XCTAssertEqual(viewClassNames(view.subviews), ["View", "TextView"])
+        XCTAssertEqual(viewClassNames(view.subviews), ["View", "LoomAttributedText"])
+    }
+
+    func testDefaultCaptionAndCopiesKeepTheSourceRenderer() {
+        let step = Step(status: .Local, isStreamable: true)
+        let legacy = ChatMessageAccessoryView(frame: .zero)
+        apply(step, to: legacy)
+        let loom = makeView([step])
+        for (source, captionClass) in [(legacy, "TextView"), (loom, "LoomAttributedText")] {
+            let copy = source.copy() as! ChatMessageAccessoryView
+            copy.layoutSubtreeIfNeeded()
+            XCTAssertEqual(viewClassNames(source.subviews), ["View", captionClass])
+            XCTAssertEqual(viewClassNames(copy.subviews), ["View", captionClass])
+            XCTAssertEqual(copy.accessibilityDefaultLabel, source.accessibilityDefaultLabel)
+            XCTAssertEqual(copy.frame, source.frame)
+        }
     }
 
     func testRemoteVideoAddsOnlyTheDownloadButton() {
         let view = makeView([Step(text: "1:05, 12.3 MB", status: .Remote(progress: 0), isStreamable: true)])
-        XCTAssertEqual(viewClassNames(view.subviews), ["View", "TextView", "ImageButton"])
+        XCTAssertEqual(viewClassNames(view.subviews), ["View", "LoomAttributedText", "ImageButton"])
         XCTAssertTrue(view.hasStremingControls)
     }
 
     func testFetchingAddsProgressBelowAHiddenDownloadButton() {
         let view = makeView([Step(text: "1:05, 12.3 MB", status: .Fetching(isActive: true, progress: 0.3), isStreamable: true)])
-        XCTAssertEqual(viewClassNames(view.subviews), ["View", "TextView", "RadialProgressView", "ImageButton"])
+        XCTAssertEqual(viewClassNames(view.subviews), ["View", "LoomAttributedText", "RadialProgressView", "ImageButton"])
         XCTAssertFalse(view.subviews[2].isHidden)
         XCTAssertTrue(view.subviews[3].isHidden)
         XCTAssertEqual(view.subviews[2].subviews.count, 1)
@@ -76,26 +94,26 @@ final class ChatMessageAccessoryViewTests: XCTestCase {
 
     func testCompactFetchingAddsOnlyTheDownloadButton() {
         let view = makeView([Step(status: .Fetching(isActive: true, progress: 0.3), isStreamable: true, isCompact: true)])
-        XCTAssertEqual(viewClassNames(view.subviews), ["View", "TextView", "ImageButton"])
+        XCTAssertEqual(viewClassNames(view.subviews), ["View", "LoomAttributedText", "ImageButton"])
         XCTAssertFalse(view.subviews[2].isHidden)
     }
 
     func testBufferingAndUnreadAreCreatedOnDemandAndKept() {
         let view = makeView([Step(isBuffering: true, isUnread: true)])
-        XCTAssertEqual(viewClassNames(view.subviews), ["View", "TextView", "View", "ProgressIndicator"])
+        XCTAssertEqual(viewClassNames(view.subviews), ["View", "LoomAttributedText", "View", "ProgressIndicator"])
         apply(Step(), to: view)
-        XCTAssertEqual(viewClassNames(view.subviews), ["View", "TextView", "View", "ProgressIndicator"])
+        XCTAssertEqual(viewClassNames(view.subviews), ["View", "LoomAttributedText", "View", "ProgressIndicator"])
         XCTAssertTrue(view.subviews[2].isHidden)
         XCTAssertTrue(view.subviews[3].isHidden)
     }
 
     func testOnDemandViewsKeepTheirOrderBelowTheSoundIcon() {
         let view = makeView([Step(sound: true), Step(status: .Remote(progress: 0), isStreamable: true, sound: true, isBuffering: true, isUnread: true), Step(status: .Fetching(isActive: true, progress: 0.5), isStreamable: true, sound: true)])
-        XCTAssertEqual(viewClassNames(view.subviews), ["View", "TextView", "RadialProgressView", "ImageButton", "View", "ProgressIndicator", "ImageView"])
+        XCTAssertEqual(viewClassNames(view.subviews), ["View", "LoomAttributedText", "RadialProgressView", "ImageButton", "View", "ProgressIndicator", "ImageView"])
     }
 
     func testDownloadButtonAndProgressStillRouteFetching() {
-        let view = ChatMessageAccessoryView(frame: .zero)
+        let view = ChatMessageAccessoryView(frame: .zero, usesLoomCaption: true)
         var fetched = 0
         var cancelled = 0
         apply(Step(status: .Remote(progress: 0), isStreamable: true), to: view, fetch: { fetched += 1 }, cancelFetch: { cancelled += 1 })
@@ -121,13 +139,13 @@ final class ChatMessageAccessoryViewTests: XCTestCase {
             Step(text: "0:42", sound: true),
             Step(text: "1:05, 12.3 MB", status: .Remote(progress: 0), isStreamable: true),
         ]
-        let view = ChatMessageAccessoryView(frame: NSMakeRect(0, 0, 0, 0))
+        let view = ChatMessageAccessoryView(frame: .zero, usesLoomCaption: true)
         let legacy = LegacyChatMessageAccessoryView(frame: NSMakeRect(0, 0, 0, 0))
         for (index, step) in steps.enumerated() {
             apply(step, to: view)
             apply(step, to: legacy)
             assertMatches(view, legacy, "step \(index)")
-            let freshView = ChatMessageAccessoryView(frame: NSMakeRect(0, 0, 0, 0))
+            let freshView = ChatMessageAccessoryView(frame: .zero, usesLoomCaption: true)
             let freshLegacy = LegacyChatMessageAccessoryView(frame: NSMakeRect(0, 0, 0, 0))
             apply(step, to: freshView)
             apply(step, to: freshLegacy)

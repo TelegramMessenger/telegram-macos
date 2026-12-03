@@ -8,10 +8,23 @@ private struct CombinedHistoryUpdate {
     let scrollPosition: ChatHistoryViewScrollPosition?
 }
 
-private func combinedHistoryUpdates(_ historyViewUpdate1: Signal<(ChatHistoryViewUpdate, Int?, Int, Int), NoError>, auxiliary: Signal<Int, NoError>, search: Signal<Bool, NoError> = .single(false)) -> Signal<CombinedHistoryUpdate, NoError> {
+private struct PeerView {
+    let peerId: Int
+    let peers: [Int: Int]
+}
+
+private func chatHistoryViewAwaitsMessages(_ view: MessageHistoryView, location: Int, peer: Int?) -> Bool {
+    view.isLoading
+}
+
+private func combinedHistoryUpdates(_ historyViewUpdate1: Signal<(ChatHistoryViewUpdate, Int?, Int, Int), NoError>, auxiliary: Signal<Int, NoError>, search: Signal<Bool, NoError> = .single(false), retainsNewsHistory: Bool = true, customChatContents: Bool? = nil, applyHole: @escaping (Int) -> Void = { _ in }) -> Signal<CombinedHistoryUpdate, NoError> {
 __HISTORY_STREAM__
 __UPDATE_STATE__
-    return combineLatest(historyViewUpdate, auxiliary, search) |> mapToQueue { update, _, searchStateUpdated -> Signal<CombinedHistoryUpdate, NoError> in
+    let previousUpdatingMedia = Atomic<Int?>(value: nil)
+    let historyPeer = Atomic<Int?>(value: nil)
+    let peerView: Any? = nil
+    return combineLatest(historyViewUpdate, auxiliary, search) |> mapToQueue { update, updatingMedia, searchStateUpdated -> Signal<CombinedHistoryUpdate, NoError> in
+        let chatLocation = update.3
 __CLASSIFICATION__
         return .single(CombinedHistoryUpdate(view: view, type: updateType, scrollPosition: scrollPosition))
     }
@@ -99,6 +112,59 @@ final class CombinedHistoryUpdateTests: XCTestCase {
         guard case .keepInPlace(messageId: 50)? = outputs[1].scrollPosition, case nil = outputs[2].scrollPosition else {
             return XCTFail("History anchor preservation must run once")
         }
+    }
+
+    func testNewsHoleDoesNotReplaceDisplayedHistoryWhileNewViewLoads() {
+        checkHistoryHoleWhileNewViewLoads(retainsNewsHistory: true)
+    }
+
+    func testOrdinaryPostLinkDoesNotPublishClippedHistoryDuringRefetch() {
+        checkHistoryHoleWhileNewViewLoads(retainsNewsHistory: false)
+    }
+
+    private func checkHistoryHoleWhileNewViewLoads(retainsNewsHistory: Bool) {
+        let history = ValuePipe<(ChatHistoryViewUpdate, Int?, Int, Int)>()
+        let auxiliary = ValuePipe<Int>()
+        let rendered = view(loading: false)
+        let empty = MessageHistoryView(entries: [], isLoading: true, holeEarlier: true)
+        let data = ChatHistoryCombinedInitialData(initialData: nil, buttonKeyboardMessage: nil, cachedData: 0, cachedDataMessages: 0, readStateData: 0, limitsConfiguration: 0, autoplayMedia: 0, autodownloadSettings: 0)
+        let restarted = expectation(description: "Refreshes the hole once")
+        restarted.assertForOverFulfill = true
+        var visibleIds: [[Int]] = []
+        let disposable = combinedHistoryUpdates(history.signal(), auxiliary: auxiliary.signal(), retainsNewsHistory: retainsNewsHistory, applyHole: { location in
+            XCTAssertEqual(location, 1)
+            restarted.fulfill()
+        }).start(next: { output in
+            visibleIds.append(output.view?.entries.map { $0.message.id } ?? [])
+        })
+        defer { disposable.dispose() }
+
+        auxiliary.putNext(0)
+        history.putNext((.HistoryView(view: rendered, type: .Initial(fadeIn: false), scrollPosition: nil, initialData: data), nil, 1, 0))
+        history.putNext((.HistoryView(view: empty, type: .Generic(type: .FillHole), scrollPosition: nil, initialData: data), nil, 1, 0))
+        auxiliary.putNext(1)
+        XCTAssertEqual(visibleIds, [[50]])
+        history.putNext((.HistoryView(view: rendered, type: .Generic(type: .UpdateVisible), scrollPosition: nil, initialData: data), nil, 2, 0))
+        XCTAssertEqual(visibleIds, [[50], [50]])
+        wait(for: [restarted], timeout: 1)
+    }
+
+    func testCustomHistoryKeepsCompletedPageAvailableDuringReload() {
+        let history = ValuePipe<(ChatHistoryViewUpdate, Int?, Int, Int)>()
+        let auxiliary = ValuePipe<Int>()
+        let page = MessageHistoryView(entries: [Entry(message: Message(id: 50)), Entry(message: Message(id: 51))])
+        let data = ChatHistoryCombinedInitialData(initialData: nil, buttonKeyboardMessage: nil, cachedData: 0, cachedDataMessages: 0, readStateData: 0, limitsConfiguration: 0, autoplayMedia: 0, autodownloadSettings: 0)
+        var visibleIds: [[Int]] = []
+        let disposable = combinedHistoryUpdates(history.signal(), auxiliary: auxiliary.signal(), retainsNewsHistory: false, customChatContents: true).start(next: { output in
+            visibleIds.append(output.view?.entries.map { $0.message.id } ?? [])
+        })
+        defer { disposable.dispose() }
+
+        auxiliary.putNext(0)
+        history.putNext((.HistoryView(view: view(loading: false), type: .Initial(fadeIn: false), scrollPosition: nil, initialData: data), nil, 1, 0))
+        history.putNext((.HistoryView(view: page, type: .Generic(type: .FillHole), scrollPosition: nil, initialData: data), nil, 1, 0))
+        auxiliary.putNext(1)
+        XCTAssertEqual(visibleIds, [[50], [50, 51]])
     }
 
     func testSearchSuppressedFocusIsNotReplayedLater() {

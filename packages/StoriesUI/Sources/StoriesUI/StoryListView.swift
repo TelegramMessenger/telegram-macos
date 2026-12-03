@@ -11,297 +11,35 @@ import ChatHistoryModel
 import ChatUI
 import EntertainmentUI
 import InlineStickers
+import InputDataUI
 import InputTextView
 import LocalAnimations
+import InAppSettings
 import Localization
+import LoomCore
 import SceneEffects
 import TelegramContext
+import Reactions
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaUtils
 import InlineStickerLayer
 
-private final class StoryRepostView : Control {
-    private let borderLayer = DashLayer()
-    private let nameView = TextView()
-    private let textView: TextView = TextView()
-    
-    private var text_inlineStickerItemViews: [InlineStickerItemLayer.Key: InlineStickerItemLayer] = [:]
-    private var header_inlineStickerItemViews: [InlineStickerItemLayer.Key: InlineStickerItemLayer] = [:]
-
-    private let disposable = MetaDisposable()
-    
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(nameView)
-        addSubview(textView)
-        nameView.userInteractionEnabled = false
-        nameView.isSelectable = false
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-
-        self.backgroundColor = NSColor.black.withAlphaComponent(0.6)
-        self.layer?.addSublayer(borderLayer)
-        self.layer?.cornerRadius = .cornerRadius
-        
-        scaleOnClick = true
-        
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    func set(forwardInfo: EngineStoryItem.ForwardInfo, story: EngineStoryItem, context: any AccountContextProtocol, arguments: StoryArguments) {
-        let colors: PeerNameColor?
-        let nameText: String
-        let text = "Story"
-        
-        
-        
-        let forwardPeer: Peer?
-        let storyId: StoryId?
-        switch forwardInfo {
-        case let .known(peer, id, _):
-            colors = peer._asPeer().namePeerColor
-            forwardPeer = peer._asPeer()
-            nameText = peer._asPeer().compactDisplayTitle
-            storyId = .init(peerId: peer.id, id: id)
-        case let .unknown(name, _):
-            colors = nil
-            nameText = name
-            forwardPeer = nil
-            storyId = nil
-        }
-        
-        let nameAttr = NSMutableAttributedString()
-        
-        if let forwardPeer = forwardPeer {
-            if forwardPeer.isChannel {
-                nameAttr.insert(.embedded(name: "Icon_Reply_Channel", color: NSColor(rgb: 0xffffff), resize: false), at: 0)
-            } else if forwardPeer.isUser {
-                nameAttr.insert(.embedded(name: "Icon_Reply_User", color: NSColor(rgb: 0xffffff), resize: false), at: 0)
-            } else {
-                nameAttr.append(.embedded(name: "Icon_Reply_Group", color: NSColor(rgb: 0xffffff), resize: false))
-            }
-        } else {
-            nameAttr.insert(.embedded(name: "Icon_Reply_User", color: NSColor(rgb: 0xffffff), resize: false), at: 0)
-        }
-        
-        nameAttr.append(string: nameText, color: NSColor.white, font: .normal(.text))
-        
-        
-        let nameLayout = TextViewLayout(nameAttr, maximumNumberOfLines: 1)
-        nameLayout.measure(width: .greatestFiniteMagnitude)
-        self.nameView.update(nameLayout)
-        
-        
-        let textLayout = TextViewLayout(.initialize(string: text, color: NSColor.white.withAlphaComponent(0.8), font: .normal(.text)), maximumNumberOfLines: 1)
-        self.textView.update(textLayout)
-        
-        
-        updateInlineStickers(context: context, view: self.nameView, textLayout: nameLayout, itemViews: &header_inlineStickerItemViews)
-        updateAnimatableContent()
-        updateInlineStickers(context: context, view: self.textView, textLayout: textLayout, itemViews: &text_inlineStickerItemViews)
-        updateAnimatableContent()
-
-        
-        if let colors = colors {
-            let value = context.peerNameColors.get(colors)
-            borderLayer.colors = .init(main: NSColor(0xffffff), secondary: value.secondary != nil ? NSColor(0xffffff, 0) : nil, tertiary: value.tertiary != nil ? NSColor(0xffffff, 0) : nil)
-        } else {
-            borderLayer.colors = .init(main: NSColor(0xffffff), secondary: nil, tertiary: nil)
-        }
-        var height: CGFloat
-        if let storyId = storyId, !text.isEmpty {
-            self.borderLayer.isHidden = false
-            self.textView.isHidden = false
-            height = 36
-            layer?.cornerRadius = .cornerRadius
-            let signal = arguments.loadForward(storyId).get() |> deliverOnMainQueue
-            disposable.set(signal.start(next: { [weak self] item in
-                guard let `self` = self else {
-                    return
-                }
-                if let item = item {
-                    let textLayout = TextViewLayout(.initialize(string: item.text, color: NSColor.white.withAlphaComponent(0.8), font: .normal(.text)), maximumNumberOfLines: 1)
-                    textLayout.measure(width: .greatestFiniteMagnitude)
-                    self.textView.update(textLayout)
-                }
-                self.textView.isHidden = item?.text.isEmpty == true || item == nil
-                height = self.textView.isHidden ? 20.0 : 36.0
-                self.setFrameSize(NSMakeSize(self.frame.width, height))
-                self.updateLayout(size: self.frame.size, transition: .immediate)
-
-                borderLayer.isHidden = self.textView.isHidden
-                if height == 20 {
-                    self.layer?.cornerRadius = height / 2
-                } else {
-                    self.layer?.cornerRadius = .cornerRadius
-                }
-            }))
-        } else {
-            height = 20
-            borderLayer.isHidden = true
-            self.textView.isHidden = true
-            layer?.cornerRadius = height / 2
-        }
-        
-        self.removeAllHandlers()
-
-        if let storyId = storyId {
-            self.set(handler: { [weak arguments] _ in
-                if storyId.id != 0 {
-                    arguments?.openStory(storyId)
-                } else {
-                    for media in story.mediaAreas {
-                        switch media {
-                        case let .channelMessage(_, messageId):
-                            arguments?.openChat(messageId.peerId, messageId, nil)
-                        default:
-                            break
-                        }
-                    }
-                }
-            }, for: .Click)
-        }
-        
-        self.setFrameSize(NSMakeSize(self.frame.width, height))
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    override func layout() {
-        super.layout()
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(layer: self.borderLayer, frame: NSMakeRect(0, 0, 3, size.height))
-        transition.updateFrame(view: self.nameView, frame: CGRect(origin: NSMakePoint(6, 2), size: self.nameView.frame.size))
-        transition.updateFrame(view: self.textView, frame: CGRect(origin: NSMakePoint(8, size.height - textView.frame.height - 3), size: self.textView.frame.size))
-
-    }
-    
-    func updateInlineStickers(context: any AccountContextProtocol, view textView: TextView, textLayout: TextViewLayout, itemViews: inout [InlineStickerItemLayer.Key: InlineStickerItemLayer]) {
-        var validIds: [InlineStickerItemLayer.Key] = []
-        var index: Int = textView.hashValue
-        
-        let textColor: NSColor
-        if textLayout.attributedString.length > 0 {
-            var range:NSRange = NSMakeRange(NSNotFound, 0)
-            let attrs = textLayout.attributedString.attributes(at: max(0, textLayout.attributedString.length - 1), effectiveRange: &range)
-            textColor = attrs[.foregroundColor] as? NSColor ?? theme.colors.text
-        } else {
-            textColor = theme.colors.text
-        }
-
-        for item in textLayout.embeddedItems {
-            if let stickerItem = item.value as? InlineStickerItem, case let .attribute(emoji) = stickerItem.source {
-                
-                let id = InlineStickerItemLayer.Key(id: emoji.fileId, index: index, color: textColor)
-                validIds.append(id)
-                
-                let rect = item.rect.insetBy(dx: 0, dy: 0)
-                
-                let view: InlineStickerItemLayer
-                if let current = itemViews[id], current.frame.size == rect.size && current.textColor == id.color {
-                    view = current
-                } else {
-                    itemViews[id]?.removeFromSuperlayer()
-                    view = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: rect.size, textColor: textColor)
-                    itemViews[id] = view
-                    view.superview = textView
-                    textView.addEmbeddedLayer(view)
-                }
-                index += 1
-                
-                view.frame = rect
-            }
-        }
-        
-        var removeKeys: [InlineStickerItemLayer.Key] = []
-        for (key, itemLayer) in itemViews {
-            if !validIds.contains(key) {
-                removeKeys.append(key)
-                itemLayer.removeFromSuperlayer()
-            }
-        }
-        for key in removeKeys {
-            itemViews.removeValue(forKey: key)
-        }
-    }
-    
-    
-    
-    
-    @objc func updateAnimatableContent() -> Void {
-        for (_, value) in text_inlineStickerItemViews {
-            if let superview = value.superview {
-                value.isPlayable = NSIntersectsRect(value.frame, superview.visibleRect) && window != nil && window!.isKeyWindow
-            }
-        }
-        for (_, value) in header_inlineStickerItemViews {
-            if let superview = value.superview {
-                value.isPlayable = NSIntersectsRect(value.frame, superview.visibleRect) && window != nil && window!.isKeyWindow
-            }
-        }
-    }
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        self.updateListeners()
-        self.updateAnimatableContent()
-    }
-    override func viewDidMoveToSuperview() {
-        super.viewDidMoveToSuperview()
-        self.updateListeners()
-        self.updateAnimatableContent()
-    }
-    
-    private let animatableContentObserver = AnimatableContentObserver()
-
-    private func updateListeners() {
-        animatableContentObserver.update(for: self, target: self, selector: #selector(updateAnimatableContent), options: [.contentBounds, .documentFrame, .ownFrame])
-    }
-    private var first: Bool = true
-    func size(max width: CGFloat, transition: ContainedViewLayoutTransition) -> NSSize {
-        nameView.resize(width - 15)
-        textView.resize(width - 15)
-        return NSMakeSize(max(nameView.frame.maxX, textView.frame.maxX) + 5, frame.height)
-    }
-    
-    deinit {
-        disposable.dispose()
-    }
-}
-
-
-
-private extension NSImage {
-    func tint(color: NSColor) -> NSImage {
-        return NSImage(size: size, flipped: false) { (rect) -> Bool in
-            color.set()
-            rect.insetBy(dx: 2, dy: 2).fill()
-            self.draw(in: rect, from: NSRect(origin: .zero, size: self.size), operation: .destinationIn, fraction: 1.0)
-            return true
-        }
-    }
-}
-
 extension MediaArea {
     var title: String {
         switch self {
         case .venue:
-            return strings().storyViewMediaAreaViewLocation
+            return L.storyView.mediaAreaViewLocation
         case .reaction:
             return ""
         case .weather:
             return ""
         case .channelMessage:
-            return strings().storyViewMediaAreaViewMessage
+            return L.storyView.mediaAreaViewMessage
         case .link:
-            return strings().storyViewMediaAreaOpenUrl
+            return L.storyView.mediaAreaOpenUrl
         case .starGift:
-            return strings().storyWidgetOpenGift
+            return L.story.widgetOpenGift
         }
     }
     var menu: MenuAnimation {
@@ -373,563 +111,7 @@ extension MediaArea {
     
 }
 
-private protocol InteractiveMedia {
-    var mediaArea: MediaArea { get }
-    func apply(area: MediaArea, count: Int32?, arguments: StoryArguments, animated: Bool)
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition)
-}
-
-
-private final class Reaction_InteractiveMedia : Control, InteractiveMedia {
-    
-    var _mediaArea: MediaArea
-    
-    var mediaArea: MediaArea {
-        return _mediaArea
-    }
-    
-    private final class Container : NSImageView {
-        override var isFlipped: Bool {
-            return true
-        }
-    }
-    
-    private static let shadowImage: NSImage = {
-        return TelegramThemeHooks.shared.image(.iconStoryInlineReactionShadow)
-    }()
-    
-    private static let coverImage: NSImage = {
-        return TelegramThemeHooks.shared.image(.iconStoryInlineReaction)
-    }()
-
-    
-    private let bg_view: NSImageView = NSImageView()
-    private let shadow_view: NSImageView = NSImageView()
-
-    private var reactionLayer: InlineStickerItemLayer?
-    private var arguments: StoryArguments?
-    
-    private var counterText: DynamicCounterTextView?
-
-    
-    private let control = View()
-    private let counter = Container()
-    
-    
-    private var reaction: MessageReaction.Reaction?
-    
-    required init(frame frameRect: NSRect, mediaArea: MediaArea) {
-        _mediaArea = mediaArea
-        super.init(frame: frameRect)
-        addSubview(shadow_view)
-        addSubview(bg_view)
-        self.layer?.cornerRadius = frameRect.height / 2
-        self.scaleOnClick = true
-        
-        bg_view.imageScaling = .scaleAxesIndependently
-        shadow_view.imageScaling = .scaleAxesIndependently
-
-        self.addSubview(control)
-        self.addSubview(counter)
-        
-        counter.wantsLayer = true
-        
-        bg_view.wantsLayer = true
-        shadow_view.wantsLayer = true
-        
-        control.layer?.masksToBounds = false
-        counter.layer?.masksToBounds = false
-
-        
-        bg_view.image = Reaction_InteractiveMedia.coverImage
-        shadow_view.image = Reaction_InteractiveMedia.shadowImage
-        
-
-        self.set(handler: { [weak self] _ in
-            self?.action()
-        }, for: .Click)
-        
-        self.layer?.masksToBounds = false
-        
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    private func action() {
-        guard let layer = self.reactionLayer, let arguments = self.arguments else {
-            return
-        }
-        layer.isPlayable = true
-        layer.playAgain()
-        
-        
-        let update: UpdateMessageReaction?
-        switch self.mediaArea {
-        case let .reaction(_, reaction, _):
-            switch reaction {
-            case let .builtin(string):
-                update = .builtin(string)
-            case let .custom(fileId):
-                update = .custom(fileId: fileId, file: layer.file)
-            case .stars:
-                update = .stars
-            }
-            arguments.like(reaction, arguments.interaction.presentation)
-        default:
-            update = nil
-        }
-        guard let item = update else {
-            return
-        }
-        
-        let action = StoryReactionAction(item: item, fromRect: nil)
-        
-        self.playReaction(action, context: arguments.context)
-    }
-    
-    
-    func apply(area: MediaArea, count: Int32?, arguments: StoryArguments, animated: Bool) {
-        self.arguments = arguments
-        self._mediaArea = mediaArea
-        
-        let isDark: Bool = area.isDark
-
-        if self.reaction != area.reaction, let reaction = area.reaction {
-            self.reactionLayer?.removeFromSuperlayer()
-            self.reactionLayer = nil
-            
-            self.reactionLayer = makeView(reaction, state: arguments.interaction.presentation, context: arguments.context)
-            
-            self.bg_view.image = Reaction_InteractiveMedia.coverImage.tint(color: isDark ? NSColor(rgb: 0x000000, alpha: 0.5) : NSColor.white)
-            
-        }
-        self.reaction = area.reaction
-
-        
-        if let count = count, count > 0 {
-            let current: DynamicCounterTextView
-            var isNew = false
-            if let view = self.counterText {
-                current = view
-            } else {
-                current = DynamicCounterTextView(frame: .zero)
-                self.counterText = current
-                counter.addSubview(current)
-                isNew = true
-            }
-            
-            let counterScale = max(0.01, min(1.8, frame.width / 140.0))
-
-
-            let text = DynamicCounterTextView.make(for: Int(count).prettyNumber, count: "\(count)", font: .digitalRound(17 * counterScale), textColor: isDark ? .white : .black, width: .greatestFiniteMagnitude)
-            current.update(text, animated: animated && !isNew)
-            current.change(size: text.size, animated: animated && !isNew)
-            
-            if isNew, animated {
-                current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                current.layer?.animateScaleSpring(from: 0.1, to: 1, duration: 0.2)
-            }
-            
-        } else if let view = self.counterText {
-            performSubviewRemoval(view, animated: animated)
-            self.counterText = nil
-        }
-        
-        self.updateLayout(size: frame.size, transition: .immediate)
-    }
-    
-    private func makeView(_ reaction: MessageReaction.Reaction, state: StoryInteraction.State, context: any AccountContextProtocol) -> InlineStickerItemLayer? {
-        let layer: InlineStickerItemLayer?
-        let minSide = floor(min(frame.width, frame.height) * 0.65)
-        let size = CGSize(width: minSide, height: minSide)
-        
-        switch reaction {
-        case let .custom(fileId):
-            layer = .init(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .loop, getColors: { file in
-                var colors: [LottieColor] = []
-                if isDefaultStatusesPackId(file.emojiReference) {
-                    colors.append(.init(keyPath: "", color: NSColor(0x000000)))
-                }
-                if file.paintToText {
-                    colors.append(.init(keyPath: "", color: NSColor(0x000000)))
-                }
-                return colors
-            })
-        case .builtin:
-            if let animation = state.reactions?.reactions.first(where: { $0.value == reaction }) {
-                let file = animation.selectAnimation
-                layer = InlineStickerItemLayer(account: context.account, file: file._parse(), size: size, playPolicy: .loop)
-            } else {
-                layer = nil
-            }
-        case .stars:
-            layer = nil
-        }
-        if let layer = layer {
-            layer.superview = self
-            layer.frame = focus(size)
-            control.layer?.addSublayer(layer)
-            layer.isPlayable = true
-        }
-        return layer
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        
-        let isFlipped: Bool
-        switch self.mediaArea {
-        case let .reaction(_, _, flags):
-            isFlipped = flags.contains(.isFlipped)
-        default:
-            isFlipped = false
-        }
-        
-        let insets = NSEdgeInsets(top: -0.08, left: -0.05, bottom: -0.01, right: -0.02)
-        let bg_rect = CGRect(origin: CGPoint(x: size.width * insets.left, y: size.height * insets.top), size: CGSize(width: size.width - size.width * insets.left - size.width * insets.right, height: size.height - size.height * insets.top - size.height * insets.bottom))
-                
-        
-
-        transition.updateFrame(view: shadow_view, frame: bg_rect)
-        transition.updateFrame(view: bg_view, frame: bg_rect)
-        
-        transition.updateFrame(view: control, frame: size.bounds)
-        transition.updateFrame(view: counter, frame: size.bounds)
-        
-        
-        if let counterText = self.counterText {
-            let point = CGPoint(x: size.width * 0.5 - counterText.frame.width * 0.5, y: floorToScreenPixels(backingScaleFactor, size.height * 0.765 - 5))
-            transition.updateFrame(view: counterText, frame: CGRect(origin: point, size: counterText.frame.size))
-        }
-        
-        counter.layer?.position = CGPoint(x: counter.frame.midX, y: counter.frame.midY)
-        counter.layer?.anchorPoint = NSMakePoint(0.5, 0.5)
-        counter.layer?.transform = CATransform3DMakeRotation(mediaArea.coordinates.rotation * Double.pi / 180.0, 0, 0.0, 1.0)
-        
-        let counterFractionOffset: CGFloat
-        let stickerScale: CGFloat
-        if counterText != nil {
-            counterFractionOffset = -0.05
-            stickerScale = 0.8
-        } else {
-            counterFractionOffset = 0.0
-            stickerScale = 1.0
-        }
-        
-        if let layer = self.reactionLayer {
-            let rect = size.centered(around: CGPoint(x: size.width * 0.49, y: size.height * (0.47 + counterFractionOffset)))
-            transition.updateFrame(layer: layer, frame: rect)
-            layer.transform = CATransform3DMakeRotation(mediaArea.coordinates.rotation * Double.pi / 180.0, 0.0, 0.0, 1.0)
-            layer.transform = CATransform3DScale(layer.transform, stickerScale, stickerScale, 1)
-        }
-        
-        var transform = CATransform3DMakeRotation(mediaArea.coordinates.rotation * Double.pi / 180.0, 0, 0.0, 1.0)
-        
-        if isFlipped {
-            transform = CATransform3DScale(transform, -1, 1, 1)
-        }
-        
-        bg_view.layer?.position = CGPoint(x: bg_view.frame.midX, y: bg_view.frame.midY)
-        bg_view.layer?.anchorPoint = NSMakePoint(0.5, 0.5)
-        bg_view.layer?.transform = transform
-        
-        shadow_view.layer?.position = CGPoint(x: shadow_view.frame.midX, y: shadow_view.frame.midY)
-        shadow_view.layer?.anchorPoint = NSMakePoint(0.5, 0.5)
-        shadow_view.layer?.transform = transform
-        
-
-
-    }
-    
-    override func layout() {
-        super.layout()
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    func playReaction(_ reaction: StoryReactionAction, context: any AccountContextProtocol) -> Void {
-        playStoryReaction(reaction, context: context, in: self)
-    }
-    
-}
-
-private final class Weather_InteractiveMedia: EventLessView, InteractiveMedia {
-    
-    var _mediaArea: MediaArea
-    
-    var mediaArea: MediaArea {
-        return _mediaArea
-    }
-    
-    
-    private var emojiView: InlineStickerItemLayer?
-    private var arguments: StoryArguments?
-    
-    private let textView: TextView = TextView()
-    private let temperature: String
-    let color: NSColor
-    let emoji: String
-    let file: Signal<TelegramMediaFile?, NoError>
-    private let disposable = MetaDisposable()
-    private let context: any AccountContextProtocol
-    
-    private var emojiSize: NSSize = .zero
-    private var emojiFile: TelegramMediaFile? = nil
-    
-    required init(frame frameRect: NSRect, mediaArea: MediaArea, context: any AccountContextProtocol) {
-        _mediaArea = mediaArea
-        self.context = context
-        switch mediaArea {
-        case .weather(_, let emoji, let temperature, let color):
-            self.emoji = emoji
-            self.temperature = stringForTemperature(temperature).uppercased()
-            self.file = context.diceCache.animatedEmojies |> map {
-                return $0[emoji]?.file._parse()
-            } |> deliverOnMainQueue
-            self.color = NSColor(argb: UInt32(bitPattern: color))
-        default:
-            fatalError("no way to be here")
-        }
-        super.init(frame: frameRect)
-        
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        textView.isEventLess = true
-        
-        addSubview(textView)
-                
-        self.wantsLayer = true
-        self.layer?.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        self.layer?.allowsEdgeAntialiasing = true
-        self.layer?.rasterizationScale = backingScaleFactor
-        self.layer?.shouldRasterize = true
-        self.layer?.edgeAntialiasingMask = [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge]
-
-        self.layer?.backgroundColor = color.cgColor
-
-        self.layer?.cornerRadius = 10
-        
-        
-        
-        if #available(macOS 10.15, *) {
-            self.layer?.cornerCurve = .continuous
-        }
-        
-        self.rotateView(to: mediaArea.coordinates.rotation)
-        
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-        
-        disposable.set(file.start(next: { [weak self] file in
-            self?.emojiFile = file
-            if let size = self?.frame.size {
-                self?.updateLayout(size: size, transition: .immediate)
-            }
-        }))
-    }
-    
-    func playReaction(_ reaction: StoryReactionAction, context: any AccountContextProtocol) -> Void {
-        playStoryReaction(reaction, context: context, in: self)
-    }
-    
-    private func drawSticker(_ file: TelegramMediaFile, context: any AccountContextProtocol) {
-        
-        
-        self.emojiView?.removeFromSuperlayer()
-        
-        let layer = InlineStickerItemLayer(account: context.account, file: file, size: emojiSize)
-        layer.superview = self
-        layer.isPlayable = true
-        
-        self.layer?.addSublayer(layer)
-        
-        self.emojiView = layer
-    }
-    
-    deinit {
-        disposable.dispose()
-    }
-    
-    
-    override func viewDidMoveToSuperview() {
-        super.viewDidMoveToSuperview()
-        self.rotateView(to: _mediaArea.coordinates.rotation)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required override init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    override func updateLayer() {
-        super.updateLayer()
-        self.rotateView(to: _mediaArea.coordinates.rotation)
-    }
-    
-    private func action() {
-        // Define your action here
-    }
-    
-    func apply(area: MediaArea, count: Int32?, arguments: StoryArguments, animated: Bool) {
-        self.arguments = arguments
-        self._mediaArea = area
-        
-        self.rotateView(to: area.coordinates.rotation)
-        
-        self.updateLayout(size: frame.size, transition: .immediate)
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        
-        let string = NSMutableAttributedString(
-            string: temperature,
-            font: .medium(size.height * 0.69),
-            textColor: color.lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
-        )
-        string.addAttribute(.kern, value: -(size.height / 38.0) as NSNumber, range: NSMakeRange(0, string.length))
-
-        let layout = TextViewLayout(string)
-        layout.measure(width: .greatestFiniteMagnitude)
-        self.textView.update(layout)
-        
-        transition.updateFrame(view: self.textView, frame: self.textView.centerFrameY(x: size.width - textView.frame.width - size.height * 0.2, addition: -floorToScreenPixels(size.height * 0.1)))
-        
-        
-        let prevEmojiSize = self.emojiSize
-        let emojiSize = CGSize(width: floor(size.height * 0.5), height: floor(size.height * 0.5))
-        if prevEmojiSize != emojiSize, let file = emojiFile {
-            self.emojiSize = emojiSize
-            self.drawSticker(file, context: context)
-        }
-        if let layer = self.emojiView {
-            var rect = layer.frame
-            rect.origin.x = size.height * 0.1
-            rect.origin.y = floorToScreenPixels((size.height - rect.size.height) / 2)
-            transition.updateFrame(layer: layer, frame: rect)
-        }
-    }
-    
-    override func layout() {
-        super.layout()
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    private func rotateView(to angle: Double) {
-        let radians = angle * Double.pi / 180.0
-        self.layer?.transform = CATransform3DMakeRotation(CGFloat(radians), 0, 0, 1.0)
-    }
-}
-
-
-private final class StoryMusicBadgeView: Control {
-    private let iconView = ImageView()
-    private let titleView = TextView()
-    private let artistView = TextView()
-    private let dot = TextView()
-
-    private var file: TelegramMediaFile?
-    private weak var context: (any AccountContextProtocol)?
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(iconView)
-        addSubview(titleView)
-        addSubview(dot)
-        addSubview(artistView)
-        titleView.userInteractionEnabled = false
-        titleView.isSelectable = false
-        artistView.userInteractionEnabled = false
-        artistView.isSelectable = false
-        dot.userInteractionEnabled = false
-        dot.isSelectable = false
-        titleView.isAccessibilityDecorative = true
-        artistView.isAccessibilityDecorative = true
-        dot.isAccessibilityDecorative = true
-        self.layer?.cornerRadius = frame.height / 2
-        self.backgroundColor = NSColor.black.withAlphaComponent(0.5)
-        scaleOnClick = true
-
-        set(handler: { [weak self] control in
-            self?.showMenu(control)
-        }, for: .Click)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func update(file: TelegramMediaFile, context: any AccountContextProtocol) {
-        self.file = file
-        self.context = context
-
-        let music = file.musicText
-        let title = music.0.isEmpty ? (file.fileName ?? "Audio") : music.0
-        let artist = music.1
-
-        iconView.image = TelegramThemeHooks.shared.image(.iconPeerMusicWaveform).precomposed(.white)
-        iconView.sizeToFit()
-        iconView.isAccessibilityDecorative = true
-        setAccessibilityLabel(artist.isEmpty ? title : strings().voiceOverChatMusicTitle(title, artist))
-
-        let titleLayout = TextViewLayout(.initialize(string: title, color: .white, font: .medium(.small)), maximumNumberOfLines: 1, truncationType: .end)
-        titleLayout.measure(width: 150)
-        titleView.update(titleLayout)
-
-        if !artist.isEmpty {
-            let dotLayout = TextViewLayout(.initialize(string: " · ", color: NSColor.white.withAlphaComponent(0.7), font: .normal(.small)), maximumNumberOfLines: 1)
-            dotLayout.measure(width: .greatestFiniteMagnitude)
-            dot.update(dotLayout)
-            dot.isHidden = false
-
-            let artistLayout = TextViewLayout(.initialize(string: artist, color: NSColor.white.withAlphaComponent(0.7), font: .normal(.small)), maximumNumberOfLines: 1, truncationType: .end)
-            artistLayout.measure(width: 100)
-            artistView.update(artistLayout)
-            artistView.isHidden = false
-        } else {
-            dot.isHidden = true
-            artistView.isHidden = true
-        }
-
-        let totalWidth = 8 + iconView.frame.width + 4 + titleView.frame.width + (artist.isEmpty ? 0 : dot.frame.width + artistView.frame.width) + 8
-        let height: CGFloat = 24
-        setFrameSize(NSMakeSize(min(totalWidth, 280), height))
-        self.layer?.cornerRadius = height / 2
-
-        iconView.centerY(x: 8)
-        titleView.centerY(x: iconView.frame.maxX + 4)
-        if !artist.isEmpty {
-            dot.centerY(x: titleView.frame.maxX)
-            artistView.centerY(x: dot.frame.maxX)
-        }
-    }
-
-    private func showMenu(_ control: Control) {
-        guard let file = self.file, let context = self.context else { return }
-        let menu = ContextMenu()
-        menu.addItem(ContextMenuItem(strings().storyListViewAddToSavedMessages, handler: { [weak context] in
-            guard let context else { return }
-            _ = Sender.enqueue(message: .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []), context: context, peerId: context.peerId).start()
-            showModalText(for: context.window, text: strings().audioPlaylistAlertSavedSuccess)
-        }, itemImage: MenuAnimation.menu_bookmark.value))
-
-        menu.addItem(ContextMenuItem(strings().storyListViewAddToProfile, handler: { [weak context] in
-            guard let context else { return }
-            _ = context.engine.peers.addSavedMusic(file: .standalone(media: file)).start()
-            showModalText(for: context.window, text: strings().audioPlaylistAlertAddedToProfile)
-        }, itemImage: MenuAnimation.menu_music_add.value))
-
-        AppMenu.show(menu: menu, event: NSApp.currentEvent!, for: control)
-    }
-}
-
-public final class StoryListView : Control, Notifable {
+public final class StoryListView : Control {
     
 
     enum UpdateIndexResult {
@@ -970,367 +152,6 @@ public final class StoryListView : Control, Notifable {
         return self.entry?.peer.id
     }
     
-    private class Text : Control {
-        
-        enum State : Equatable {
-            case concealed
-            case revealed
-        }
-        
-        var state: State = .concealed
-        
-        private let scrollView = ScrollView()
-        private var textView: TextView?
-        private let documentView = View()
-        private let container = Control()
-        private let shadowView = ShadowView()
-        private var arguments: StoryArguments?
-        private var inlineStickerItemViews: [InlineStickerItemLayer.Key: InlineStickerItemLayer] = [:]
-        
-        private var showMore: TextView?
-        
-        private var repostView: StoryRepostView?
-
-        
-        required init(frame frameRect: NSRect) {
-            scrollView.background = .clear
-            super.init(frame: frameRect)
-            self.addSubview(shadowView)
-            addSubview(container)
-            container.addSubview(self.scrollView)
-            self.scrollView.documentView = documentView
-            
-            shadowView.direction = .vertical(true)
-            shadowView.shadowBackground = NSColor.black.withAlphaComponent(0.6)
-            
-            
-            self.boundsObserver = NotificationCenter.default.addObserver(forName: NSScrollView.boundsDidChangeNotification, object: scrollView.clipView, queue: nil, using: { [weak self] _ in
-                self?.updateScroll()
-            })
-            
-            scrollView.applyExternalScroll = { [weak self] event in
-                if self?.arguments?.interaction.presentation.inTransition == true {
-                    self?.superview?.scrollWheel(with: event)
-                    return true
-                }
-                return false
-            }
-            
-            
-            self.layer?.cornerRadius = 10
-        }
-        
-        
-        private func updateScroll() {
-            switch state {
-            case .concealed:
-                if container.userInteractionEnabled, scrollView.clipView.bounds.minY > 5 {
-                    self.scrollView.clipView.scroll(to: .zero, animated: false)
-                    self.container.send(event: .Click)
-                }
-            case .revealed:
-                if self.userInteractionEnabled, scrollView.clipView.bounds.minY < -5 {
-                    self.scrollView.clipView.scroll(to: .zero, animated: false)
-                    self.send(event: .Click)
-                }
-            }
-        }
-        
-
-        
-        override func layout() {
-            super.layout()
-            self.updateLayout(size: frame.size, transition: .immediate)
-        }
-        
-        func update(text: String, entities: [MessageTextEntity], story: EngineStoryItem, forwardInfo: EngineStoryItem.ForwardInfo?, context: any AccountContextProtocol, state: State, transition: ContainedViewLayoutTransition, toggleState: @escaping(State)->Void, arguments: StoryArguments?) -> NSSize {
-            
-            self.state = state
-            self.arguments = arguments
-            
-            let attributed = ChatMessageItem.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entities)], for: text, message: nil, context: context, fontSize: darkAppearance.fontSize, openInfo: { [weak arguments, weak self] peerId, toChat, messageId, initialAction in
-                if toChat {
-                    arguments?.openChat(peerId, messageId, initialAction)
-                } else if let view = self {
-                    arguments?.openPeerInfo(peerId, view)
-                }
-            }, hashtag: arguments?.hashtag ?? { _ in }, textColor: darkAppearance.colors.text, linkColor: darkAppearance.colors.text, monospacedPre: darkAppearance.colors.text, monospacedCode: darkAppearance.colors.text, underlineLinks: true, isDark: true, bubbled: false).mutableCopy() as! NSMutableAttributedString
-            
-            
-            InlineStickerItem.apply(to: attributed, associatedMedia: [:], entities: entities, isPremium: context.isPremium)
-            
-            
-            let layout: TextViewLayout = .init(attributed, maximumNumberOfLines: state == .revealed ? 0 : 2, selectText: darkAppearance.colors.grayText, spoilerColor: darkAppearance.colors.text)
-            layout.measure(width: frame.width - 20)
-            layout.interactions = LinkHooks.shared.globalLinkExecutor()
-            
-            
-            
-            if !layout.isPerfectSized {
-                container.set(cursor: NSCursor.pointingHand, for: .Hover)
-                container.set(cursor: NSCursor.pointingHand, for: .Highlight)
-            } else {
-                container.set(cursor: NSCursor.arrow, for: .Hover)
-                container.set(cursor: NSCursor.arrow, for: .Highlight)
-            }
-            
-            if !layout.isPerfectSized, state != .revealed {
-                
-                let current: TextView
-                let isNew: Bool
-                if let view = self.showMore {
-                    current = view
-                    isNew = false
-                } else {
-                    current = TextView()
-                    self.showMore = current
-                    self.documentView.addSubview(current)
-
-                    current.set(handler: { control in
-                        toggleState(.revealed)
-                    }, for: .Click)
-                   
-                    isNew = true
-                }
-                let moreLayout = TextViewLayout.init(.initialize(string: strings().storyItemTextShowMore, color: darkAppearance.colors.text, font: .bold(.text)))
-                moreLayout.measure(width: .greatestFiniteMagnitude)
-                current.update(moreLayout)
-                
-                layout.cutout = .init(topLeft: nil, topRight: nil, bottomRight: NSMakeSize(moreLayout.layoutSize.width, 10))
-                layout.measure(width: frame.width - 20)
-                
-                if isNew {
-                    current.setFrameOrigin(NSMakePoint(documentView.frame.width - current.frame.width - 10, documentView.frame.height - current.frame.height - 10))
-                    if transition.isAnimated {
-                        current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                    }
-                }
-                
-            } else if let view = self.showMore {
-                performSubviewRemoval(view, animated: transition.isAnimated)
-                self.showMore = nil
-            }
-            
-            if self.textView?.textLayout?.attributedString != layout.attributedString || self.textView?.textLayout?.lines.count != layout.lines.count {
-                let textView = TextView(frame: CGRect(origin: NSMakePoint(10, 5), size: layout.layoutSize))
-                textView.update(layout)
-                
-                if let current = self.textView {
-                    performSubviewRemoval(current, animated: transition.isAnimated)
-                    self.textView = nil
-                }
-                self.documentView.addSubview(textView, positioned: .below, relativeTo: showMore)
-                if transition.isAnimated {
-                    textView.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                }
-                self.textView = textView
-            }
-            
-            
-            self.removeAllHandlers()
-            self.set(handler: { control in
-                toggleState(.concealed)
-            }, for: .Click)
-            
-            container.removeAllHandlers()
-            container.set(handler: { control in
-                toggleState(.revealed)
-            }, for: .Click)
-            let cantReveal = state == .concealed && layout.isPerfectSized
-            
-            self.container.userInteractionEnabled = state == .concealed && !cantReveal
-            self.container.isAccessibilityDecorative = !self.container.userInteractionEnabled
-            self.container.setAccessibilityLabel(self.container.userInteractionEnabled ? strings().voiceOverCommonExpand : nil)
-            self.userInteractionEnabled = state == .revealed
-            self.textView?.userInteractionEnabled = state == .revealed || cantReveal
-            
-
-//            self.container.isEventLess = !self.container.userInteractionEnabled
-            self.isEventLess = !self.userInteractionEnabled
-//            self.textView.isEventLess = !self.container.userInteractionEnabled
-            
-            if let textView = self.textView {
-                self.updateInlineStickers(context: context, view: textView, textLayout: layout)
-            }
-            
-            if let forwardInfo = forwardInfo, let arguments = arguments {
-                let current: StoryRepostView
-                if let view = self.repostView {
-                    current = view
-                } else {
-                    current = StoryRepostView(frame: NSMakeRect(0, 0, frame.width - 20, 36))
-                    self.repostView = current
-                    self.addSubview(current)
-                }
-                current.set(forwardInfo: forwardInfo, story: story, context: context, arguments: arguments)
-            } else if let view = self.repostView {
-                performSubviewRemoval(view, animated: false)
-            }
-            
-            self.updateLayout(size: frame.size, transition: transition)
-            
-            switch state {
-            case .concealed:
-                self.shadowView.background = NSColor.clear
-                if transition.isAnimated {
-                    self.shadowView.layer?.animateBackground()
-                }
-            case .revealed:
-                self.shadowView.background = NSColor.black.withAlphaComponent(0.9)
-                if transition.isAnimated {
-                    self.shadowView.layer?.animateBackground()
-                }
-            }
-            
-            return frame.size
-        }
-        
-        func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-
-            if let textView = textView {
-                let containerSize = NSMakeSize(frame.width, min(textView.frame.height + 20, 208 + 20))
-                let rect = CGRect(origin: NSMakePoint(0, size.height - containerSize.height), size: containerSize)
-                transition.updateFrame(view: container, frame: rect)
-
-                
-                
-                
-                transition.updateFrame(view: documentView, frame: NSMakeRect(0, 0, container.frame.width, textView.frame.height + 10))
-                transition.updateFrame(view: scrollView.contentView, frame: documentView.bounds)
-                transition.updateFrame(view: scrollView, frame: container.bounds)
-
-                transition.updateFrame(view: shadowView, frame: container.frame)
-
-                if let view = repostView {
-                    let size = view.size(max: size.width - 20, transition: transition)
-                    var y = container.frame.minY - size.height
-                    if state == .revealed {
-                        y -= 10
-                    }
-                    transition.updateFrame(view: view, frame: NSMakeRect(10, y, size.width, size.height))
-                    view.updateLayout(size: size, transition: transition)
-                }
-                
-                
-                textView.resize(size.width - 20)
-                transition.updateFrame(view: textView, frame: CGRect.init(origin: NSMakePoint(10, 10), size: textView.frame.size))
-                
-                if let view = self.showMore {
-                    transition.updateFrame(view: view, frame: CGRect.init(origin: NSMakePoint(documentView.frame.width - view.frame.width - 10, documentView.frame.height - view.frame.height), size: view.frame.size))
-                }
-            }
-        }
-        
-        func updateInlineStickers(context: any AccountContextProtocol, view textView: TextView, textLayout: TextViewLayout) {
-            
-
-            let textColor = darkAppearance.colors.text
-            
-            var validIds: [InlineStickerItemLayer.Key] = []
-            var index: Int = textView.hashValue
-            
-            for item in textLayout.embeddedItems {
-                if let stickerItem = item.value as? InlineStickerItem, case let .attribute(emoji) = stickerItem.source {
-                    
-                    let id = InlineStickerItemLayer.Key(id: emoji.fileId, index: index)
-                    validIds.append(id)
-                    
-                    
-                    let rect: NSRect
-                    if textLayout.isBigEmoji {
-                        rect = item.rect
-                    } else {
-                        rect = item.rect
-                    }
-                    
-                    let view: InlineStickerItemLayer
-                    if let current = self.inlineStickerItemViews[id], current.frame.size == rect.size {
-                        view = current
-                    } else {
-                        self.inlineStickerItemViews[id]?.removeFromSuperlayer()
-                        view = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: rect.size, textColor: textColor)
-                        self.inlineStickerItemViews[id] = view
-                        view.superview = textView
-                        textView.addEmbeddedLayer(view)
-                    }
-                    index += 1
-                    var isKeyWindow: Bool = false
-                    if let window = window {
-                        if !window.canBecomeKey {
-                            isKeyWindow = true
-                        } else {
-                            isKeyWindow = window.isKeyWindow
-                        }
-                    }
-                    view.isPlayable = NSIntersectsRect(rect, textView.visibleRect) && isKeyWindow
-                    view.frame = rect
-                }
-            }
-            
-            var removeKeys: [InlineStickerItemLayer.Key] = []
-            for (key, itemLayer) in self.inlineStickerItemViews {
-                if !validIds.contains(key) {
-                    removeKeys.append(key)
-                    itemLayer.removeFromSuperlayer()
-                }
-            }
-            for key in removeKeys {
-                self.inlineStickerItemViews.removeValue(forKey: key)
-            }
-            
-            updateAnimatableContent()
-        }
-
-        
-        @objc func updateAnimatableContent() -> Void {
-            var isKeyWindow: Bool = false
-            if let window = window {
-                if !window.canBecomeKey {
-                    isKeyWindow = true
-                } else {
-                    isKeyWindow = window.isKeyWindow
-                }
-            }
-            for layer in inlineStickerItemViews.values {
-                layer.isPlayable = isKeyWindow
-            }
-        }
-        
-        
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            self.updateListeners()
-            self.updateAnimatableContent()
-        }
-        
-        override func viewDidMoveToSuperview() {
-            super.viewDidMoveToSuperview()
-            self.updateListeners()
-            self.updateAnimatableContent()
-        }
-        
-        private var boundsObserver: NSObjectProtocol?
-        
-        deinit {
-            NotificationCenter.default.removeObserver(self)
-            if let boundsObserver {
-                NotificationCenter.default.removeObserver(boundsObserver)
-            }
-        }
-        
-        private let animatableContentObserver = AnimatableContentObserver()
-
-        private func updateListeners() {
-            animatableContentObserver.update(for: self, target: self, selector: #selector(updateAnimatableContent), options: [.contentBounds, .documentFrame, .ownFrame])
-        }
-        
-        
-        
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-    }
-    
     private var entry: StoryContentContextState.FocusedSlice? = nil
     private let magnifyDispsosable = MetaDisposable()
     
@@ -1353,20 +174,18 @@ public final class StoryListView : Control, Notifable {
     }
     private var arguments: StoryArguments?
     private var context: (any AccountContextProtocol)?
-    private let controls = StoryControlsView(frame: .zero)
-    private let navigator = StoryListNavigationView(frame: .zero)
-    private var text: Text?
-    private var musicBadge: StoryMusicBadgeView?
+    private let controls = StoryTapSurface(frame: .zero)
+    private var chrome: StoryChromeView?
+    private var captionOn = false
+    private var musicFile: TelegramMediaFile?
+    private var seekPaused = false
+    private var sidePressed: Bool?
 
-    private var prevStoryView: ShadowView?
-    private var nextStoryView: ShadowView?
-    
     private var interactiveMedias:View = View(frame: .zero)
-    private var interactiveMedias_values:[InteractiveMedia & NSView] = []
+    private var areaProxies: [View] = []
+    private var chromeAreas: [StoryChromeArea] = []
 
-    private var pauseOverlay: Control? = nil
-    
-    private var mediaAreaViewer: StoryViewMediaAreaViewer?
+    private var areaMenuShown = false
         
     private(set) var inputView: (NSView & StoryInput)!
     let container = View()
@@ -1381,9 +200,19 @@ public final class StoryListView : Control, Notifable {
     }
     
     
-    func setArguments(_ arguments: StoryArguments?) -> Void {
+    private let presentationDisposable = MetaDisposable()
+
+    func setArguments(_ arguments: StoryArguments?) {
+        presentationDisposable.set(nil)
         self.arguments = arguments
-        arguments?.interaction.add(observer: self)
+        guard let interaction = arguments?.interaction else { return }
+        var previous = interaction.presentation
+        presentationDisposable.set((interaction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] update in
+            let oldValue = previous
+            previous = update.value
+            guard update.value != oldValue else { return }
+            self?.applyStoryState(update.value, previous: oldValue, animated: update.animated)
+        }))
     }
     public required init(frame frameRect: NSRect) {
         
@@ -1392,7 +221,6 @@ public final class StoryListView : Control, Notifable {
         container.layer?.masksToBounds = true
         content.addSubview(self.controls)
         content.addSubview(self.interactiveMedias)
-        content.addSubview(self.navigator)
         container.layer?.masksToBounds = false
         content.layer?.masksToBounds = false
         interactiveMedias.layer?.masksToBounds = false
@@ -1406,78 +234,11 @@ public final class StoryListView : Control, Notifable {
         addSubview(container)
         controls.layer?.cornerRadius = 10
         
-        navigator.seek = { [weak self] value in
-            if let value {
-                self?.current?.seek(toProgress: Double(value))
-            }
-        }
-        
-        var seekPaused: Bool = false
-        
-        navigator.seekStart = { [weak self] in
-            self?.arguments?.interaction.update { current in
-                var current = current
-                current.isSeeking = true
-                return current
-            }
-            if case .playing = self?.current?.state  {
-                seekPaused = true
-                self?.current?.pause()
-            } else {
-                seekPaused = false
-            }
-        }
-        navigator.seekFinish = { [weak self] in
-            self?.arguments?.interaction.update { current in
-                var current = current
-                current.isSeeking = false
-                return current
-            }
-            if case .paused = self?.current?.state, seekPaused {
-                self?.current?.play()
-            }
-            seekPaused = false
-        }
         controls.set(handler: { [weak self] control in
-            guard let arguments = self?.arguments, let story = self?.story, let peer = story.peer, let event = NSApp.currentEvent else {
+            guard let event = control.interactionEvent else {
                 return
             }
-            let peerId = peer.id
-            if peer.isService {
-                if let menu = arguments.storyContextMenu(story) {
-                    AppMenu.show(menu: menu, event: event, for: control)
-                }
-            } else {
-                
-                var selectedItems: [EmojiesSectionRowItem.SelectedItem] = []
-                
-                if let reaction = story.storyItem.myReaction {
-                    switch reaction {
-                    case let .builtin(emoji):
-                        selectedItems.append(.init(source: .builtin(emoji), type: .transparent))
-                    case let .custom(fileId):
-                        selectedItems.append(.init(source: .custom(fileId), type: .transparent))
-                    case .stars:
-                        break
-                    }
-                }
-                let window: Signal<Window?, NoError>
-                if story.peerId == arguments.context.peerId {
-                    window = .single(nil)
-                } else {
-                    window = storyReactionsWindow(context: arguments.context, peerId: peerId, react: arguments.likeAction, onClose: {
-                        
-                    }, selectedItems: selectedItems) |> deliverOnMainQueue
-                }
-                
-                _ = window.start(next: { [weak arguments] panel in
-                    if let menu = arguments?.storyContextMenu(story) {
-                        
-                        menu.topWindow = panel
-                        AppMenu.show(menu: menu, event: event, for: control)
-                    }
-                })
-            }
+            self?.showStoryMenu(event: event, anchor: control)
         }, for: .RightDown)
         
         controls.set(handler: { [weak self] _ in
@@ -1497,7 +258,7 @@ public final class StoryListView : Control, Notifable {
         }, for: .Up)
         
         controls.set(handler: { [weak self] control in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 let point = control.convert(event.locationInWindow, from: nil)
                 if let value = self?.findMediaArea(point) {
                     self?.arguments?.activateMediaArea(value)
@@ -1517,6 +278,48 @@ public final class StoryListView : Control, Notifable {
     }
     
     
+    private func showStoryMenu(event: NSEvent, anchor control: Control) {
+        guard let arguments = self.arguments, let story = self.story, let peer = story.peer else {
+            return
+        }
+        let peerId = peer.id
+        if peer.isService {
+            if let menu = arguments.storyContextMenu(story) {
+                AppMenu.show(menu: menu, event: event, for: control)
+            }
+        } else {
+
+            var selectedItems: [EmojiesSectionRowItem.SelectedItem] = []
+
+            if let reaction = story.storyItem.myReaction {
+                switch reaction {
+                case let .builtin(emoji):
+                    selectedItems.append(.init(source: .builtin(emoji), type: .transparent))
+                case let .custom(fileId):
+                    selectedItems.append(.init(source: .custom(fileId), type: .transparent))
+                case .stars:
+                    break
+                }
+            }
+            let window: Signal<Window?, NoError>
+            if story.peerId == arguments.context.peerId {
+                window = .single(nil)
+            } else {
+                window = storyReactionsWindow(context: arguments.context, peerId: peerId, react: arguments.likeAction, onClose: {
+
+                }, selectedItems: selectedItems) |> deliverOnMainQueue
+            }
+
+            _ = window.start(next: { [weak arguments] panel in
+                if let menu = arguments?.storyContextMenu(story) {
+
+                    menu.topWindow = panel
+                    AppMenu.show(menu: menu, event: event, for: control)
+                }
+            })
+        }
+    }
+
     private func mediaAreaViewerRect(_ mediaArea: MediaArea) -> NSRect {
         let referenceSize = self.controls.frame.size
         let size = CGSize(width: 16.0, height: 16.0)
@@ -1527,64 +330,36 @@ public final class StoryListView : Control, Notifable {
     }
     
     func showMediaAreaViewer(_ mediaArea: MediaArea) {
-        guard let event = NSApp.currentEvent else {
+        guard let event = chrome?.currentEvent, let anchor = chrome?.areaAnchor(self.mediaAreaViewerRect(mediaArea)) else {
             return
         }
-        if let viewer = self.mediaAreaViewer {
-            performSubviewRemoval(viewer, animated: false)
-            self.mediaAreaViewer = nil
-        }
-        
-        let rect = self.mediaAreaViewerRect(mediaArea)
-        
-        let view = StoryViewMediaAreaViewer(frame: rect)
-        self.mediaAreaViewer = view
-        
-        self.content.addSubview(view)
-                
-//        if case let .weather(_, emoji, _, _) = mediaArea {
-//            return
-//        }
-        
-        var items: [ContextMenuItem] = []
-        
-        
-        items.append(ContextMenuItem(mediaArea.title, handler: { [weak self] in
+        areaMenuShown = true
+
+        let menu = StoryViewerLoomMenus.make(presentation: .current(darkAppearance.colors))
+        menu.addItem(ContextMenuItem(mediaArea.title, handler: { [weak self] in
             self?.arguments?.invokeMediaArea(mediaArea)
         }, itemImage: mediaArea.menu.value))
         
         switch mediaArea {
         case .link(_, let url):
-            items.append(ContextSeparatorItem())
+            menu.addItem(ContextSeparatorItem())
             let item = ContextMenuItem(url, itemMode: .normal)
             item.isEnabled = false
-            items.append(item)
+            menu.addItem(item)
         default:
             break
         }
 
-        ContextMenu.show(items: items, view: view, event: event, onClose: { [weak self] in
+        menu.onClose = { [weak self] in
             self?.arguments?.deactivateMediaArea(mediaArea)
-        }, presentation: .current(darkAppearance.colors))
+        }
+        AppMenu.show(menu: menu, event: event, for: anchor)
     }
     
     func hideMediaAreaViewer() {
-        if let viewer = self.mediaAreaViewer {
-            performSubviewRemoval(viewer, animated: false)
-            self.mediaAreaViewer = nil
-        }
+        areaMenuShown = false
     }
     
-    
-    private func mediaRect(_ area: MediaArea) -> NSRect {
-        let referenceSize = self.controls.frame.size
-        let coordinates = area.coordinates
-        
-        let areaSize = CGSize(width: coordinates.width / 100.0 * referenceSize.width, height: coordinates.height / 100.0 * referenceSize.height)
-        let targetFrame = CGRect(x: floorToScreenPixels(coordinates.x / 100.0 * referenceSize.width - areaSize.width * 0.5), y: floorToScreenPixels(coordinates.y / 100.0 * referenceSize.height - areaSize.height * 0.5), width: floorToScreenPixels(areaSize.width), height: floorToScreenPixels(areaSize.height))
-        
-        return targetFrame
-    }
     
     private func findMediaArea(_ point: NSPoint) -> MediaArea? {
         guard let story = self.story else {
@@ -1623,7 +398,7 @@ public final class StoryListView : Control, Notifable {
     private func updateSides(animated: Bool = true) {
         if let args = self.arguments {
             let isPrev: Bool?
-            if !args.interaction.presentation.longDown, let event = NSApp.currentEvent, event.type == .leftMouseDown {
+            if !args.interaction.presentation.longDown, let event = Control.currentInteractionEvent, event.type == .leftMouseDown {
                 let point = controls.convert(event.locationInWindow, from: nil)
                 if point.x < controls.frame.width / 2 {
                     isPrev = true
@@ -1634,17 +409,145 @@ public final class StoryListView : Control, Notifable {
                 isPrev = nil
             }
             
-            if let isPrev = isPrev, mediaAreaViewer == nil {
-                self.prevStoryView?.change(opacity: isPrev ? 1 : 0, animated: animated)
-                self.nextStoryView?.change(opacity: !isPrev ? 1 : 0, animated: animated)
-            } else {
-                self.prevStoryView?.change(opacity: 0, animated: animated)
-                self.nextStoryView?.change(opacity: 0, animated: animated)
+            let pressed: Bool? = !areaMenuShown ? isPrev : nil
+            updateChromeShade(pressedPrev: pressed, animated: animated)
+        }
+    }
+
+    private func updateChromeShade(pressedPrev: Bool?, animated: Bool) {
+        sidePressed = pressedPrev
+        chrome?.setShade(hasPrev: entry?.previousItemId != nil, hasNext: entry?.nextItemId != nil, prev: pressedPrev == true, next: pressedPrev == false, animated: animated)
+    }
+
+    private func installChrome(context: any AccountContextProtocol) {
+        guard chrome == nil, let view = StoryChromeView(context: context) else {
+            return
+        }
+        view.onEvent = { [weak self] name, arguments in
+            self?.handleChromeEvent(name, arguments)
+        }
+        chrome = view
+        content.addSubview(view)
+    }
+
+    private func syncChromeHeader(animated: Bool) {
+        guard let chrome = chrome else {
+            return
+        }
+        guard let context = self.context, let arguments = self.arguments, let entry = self.entry else {
+            chrome.setHeader(nil, animated: animated)
+            return
+        }
+        let content = StoryChromeHeaderContent(context: context, arguments: arguments, groupId: entry.peer.id, peer: entry.peer._asPeer(), story: entry.item, slice: entry, images: chrome.images)
+        chrome.setHeader(content, animated: animated)
+        let presentation = arguments.interaction.presentation
+        syncChromeMute(isMuted: presentation.isMuted, volume: presentation.volume)
+    }
+
+    private func syncChromeMute(isMuted: Bool, volume: Float) {
+        guard let story = self.story, let arguments = self.arguments else {
+            return
+        }
+        let silent = isMuted || volume == 0
+        if arguments.interaction.hasNoSound(story.storyItem) {
+            chrome?.setMute(image: StoryChromeImages.cantUnmute, label: L.story.controlsVideoNoSound)
+        } else {
+            chrome?.setMute(image: silent ? StoryChromeImages.muted : StoryChromeImages.unmuted, label: silent ? L.voiceOver.commonUnmute : L.voiceOver.commonMute)
+        }
+    }
+
+    private func handleChromeEvent(_ name: String, _ arguments: [Value]) {
+        switch name {
+        case "seekStart":
+            self.arguments?.interaction.update { current in
+                var current = current
+                current.isSeeking = true
+                return current
             }
+            if case .playing = current?.state {
+                seekPaused = true
+                current?.pause()
+            } else {
+                seekPaused = false
+            }
+        case "seek":
+            if let value = arguments.first?.asDouble {
+                current?.seek(toProgress: value)
+            }
+        case "seekFinish":
+            self.arguments?.interaction.update { current in
+                var current = current
+                current.isSeeking = false
+                return current
+            }
+            if case .paused = current?.state, seekPaused {
+                current?.play()
+            }
+            seekPaused = false
+        case "pauseOverlay":
+            resetInputView()
+        case "author":
+            if let peerId = story?.peer?.id {
+                self.arguments?.openPeerInfo(peerId, chrome?.anchor(for: .author))
+            }
+        case "date":
+            if let peerId = chrome?.dateTargetPeerId {
+                self.arguments?.openChat(peerId, nil, nil)
+            }
+        case "mute":
+            if let story = story, let arguments = self.arguments {
+                if arguments.interaction.hasNoSound(story.storyItem) {
+                    arguments.showTooltipText(L.story.controlsVideoNoSound, MenuAnimation.menu_speaker_muted)
+                } else {
+                    arguments.interaction.toggleMuted()
+                }
+            }
+        case "volume":
+            if let event = chrome?.currentEvent, let anchor = chrome?.anchor(for: .muted) {
+                let menu = StoryVolumeLoomMenu.make(volume: FastSettings.volumeStoryRate) { [weak self] value in
+                    self?.arguments?.interaction.setVolume(value)
+                }
+                AppMenu.show(menu: menu, event: event, for: anchor)
+            }
+        case "more":
+            if let event = chrome?.currentEvent, let anchor = chrome?.anchor(for: .more), let story = story, let menu = self.arguments?.storyContextMenu(story) {
+                AppMenu.show(menu: menu, event: event, for: anchor)
+            }
+        case "privacy":
+            if let story = story, let arguments = self.arguments, let anchor = chrome?.anchor(for: .privacy) {
+                if story.peerId != arguments.context.peerId {
+                    arguments.showFriendsTooltip(anchor, story)
+                } else {
+                    arguments.setupPrivacy(story)
+                }
+            }
+        case "area":
+            if let index = arguments.first?.asInt {
+                playChromeArea(index)
+            }
+        case "music":
+            showMusicMenu()
+        case "captionToggle":
+            if let revealed = chrome?.captionState.revealed {
+                self.arguments?.interaction.update { current in
+                    var current = current
+                    current.readingText = !revealed
+                    current.isSpacePaused = false
+                    return current
+                }
+            }
+        case "repost":
+            openChromeRepost()
+        case "rightDown":
+            if let event = chrome?.currentEvent {
+                showStoryMenu(event: event, anchor: controls)
+            }
+        default:
+            break
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1663,10 +566,7 @@ public final class StoryListView : Control, Notifable {
         }
     }
     
-    public func notify(with value: Any, oldValue: Any, animated: Bool) {
-        guard let value = value as? StoryInteraction.State, let oldValue = oldValue as? StoryInteraction.State else {
-            return
-        }
+    private func applyStoryState(_ value: StoryInteraction.State, previous oldValue: StoryInteraction.State, animated: Bool) {
         guard let context = self.arguments?.context else {
             return
         }
@@ -1700,7 +600,7 @@ public final class StoryListView : Control, Notifable {
             current?.setVolume(value.volume)
         }
         
-        controls.updateMuted(isMuted: value.isMuted, volume: value.volume)
+        syncChromeMute(isMuted: value.isMuted, volume: value.volume)
         
         if oldValue.readingText != value.readingText {
             if let story = self.current?.story {
@@ -1724,57 +624,32 @@ public final class StoryListView : Control, Notifable {
         }
                 
         
-        if isPaused, let storyView = self.current, self.entry?.peer.id == value.entryId, value.wideInput || value.inputRecording != nil || value.hasReactions {
-            let current: Control
-            if let view = self.pauseOverlay {
-                current = view
-            } else {
-                current = Control(frame: storyView.frame)
-                current.layer?.cornerRadius = 10
-                current.setAccessibilityLabel(strings().voiceOverCommonClose)
-                self.content.addSubview(current, positioned: .below, relativeTo: navigator)
-                self.pauseOverlay = current
-                
-                current.set(handler: { [weak self] _ in
-                    self?.resetInputView()
-                }, for: .Click)
-                
-                if animated {
-                    current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                }
-            }
-            current.backgroundColor = NSColor.black.withAlphaComponent(0.25)
-        } else if let view = self.pauseOverlay {
+        let showsPause = isPaused && self.current != nil && self.entry?.peer.id == value.entryId && (value.wideInput || value.inputRecording != nil || value.hasReactions)
+        if showsPause {
+            chrome?.setPause(shown: true, label: L.voiceOver.commonClose, animated: animated)
+        } else if chrome?.pauseShown == true {
             self.updateLayout(size: frame.size, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
-            performSubviewRemoval(view, animated: animated)
-            self.pauseOverlay = nil
+            chrome?.setPause(shown: false, label: L.voiceOver.commonClose, animated: animated)
         }
-        
+
         self.controls.userInteractionEnabled = !value.magnified
 
-   
+
         let isControlHid = value.longDown || value.magnified //|| value.isSpacePaused
         let prevIsControlHid = oldValue.longDown || oldValue.magnified //|| oldValue.isSpacePaused
 
         if isControlHid != prevIsControlHid {
-            self.controls.change(opacity: isControlHid ? 0 : 1, animated: animated)
-            self.navigator.change(opacity: isControlHid ? 0 : 1, animated: animated)
+            self.chrome?.setHidden(isControlHid, animated: animated)
         }
-        self.text?.change(opacity: isControlHid || value.wideInput ? 0 : 1, animated: animated)
+        self.chrome?.setCaptionHidden(isControlHid || value.wideInput, animated: animated)
 
         self.updateSides(animated: animated)
         
-        if let arguments, let entry, let story {
-            DispatchQueue.main.async {
-                self.controls.update(context: context, arguments: arguments, groupId: entry.peer.id, peer: entry.peer._asPeer(), slice: entry, story: story, animated: false)
-            }
+        DispatchQueue.main.async { [weak self] in
+            self?.syncChromeHeader(animated: false)
         }
         
         
-    }
-    
-    public func isEqual(to other: Notifable) -> Bool {
-        return self === other as? StoryListView
     }
     
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
@@ -1784,8 +659,8 @@ public final class StoryListView : Control, Notifable {
         }
         
         var bottomInset: CGFloat = 110
-        if self.inputView is StoryBotInputView {
-            bottomInset = 50
+        if let inputView = self.inputView {
+            bottomInset = inputView.reservesStageInset
         }
         
         let maxSize = NSMakeSize(frame.width - 100, frame.height - bottomInset)
@@ -1810,44 +685,22 @@ public final class StoryListView : Control, Notifable {
             transition.updateFrame(view: current, frame: rect.size.bounds)
             
             transition.updateFrame(view: controls, frame: rect.size.bounds)
-            controls.updateLayout(size: rect.size, transition: transition)
                         
-            transition.updateFrame(view: navigator, frame: CGRect(origin: CGPoint(x: 0, y: 0 + 2), size: NSMakeSize(rect.width, 10)))
-            navigator.updateLayout(size: rect.size, transition: transition)
-            
-            if let pauseOverlay = pauseOverlay {
-                transition.updateFrame(view: pauseOverlay, frame: rect.size.bounds)
+            if let chrome = chrome {
+                transition.updateFrame(view: chrome, frame: rect.size.bounds)
             }
-            
-            if let view = self.prevStoryView {
-                transition.updateFrame(view: view, frame: NSMakeRect(0, 0, 40, rect.height))
-            }
-            if let view = self.nextStoryView {
-                transition.updateFrame(view: view, frame: NSMakeRect(rect.width - 40, 0, 40, rect.height))
-            }
-            
+
             layoutInteractiveMedia(transition: transition)
         }
         inputView?.updateInputState(animated: transition.isAnimated)
         
-        if let text = self.text {
-            var rect = text.bounds
-            rect.size.width = aspect.width
-            rect.origin.x = 0
-            rect.origin.y = controls.frame.maxY - text.frame.height
-            transition.updateFrame(view: text, frame: rect)
-            text.updateLayout(size: rect.size, transition: transition)
-        }
-        if let musicBadge = self.musicBadge {
-            let textBottom: CGFloat
-            if let text = self.text {
-                textBottom = text.frame.minY - 4
-            } else {
-                textBottom = controls.frame.maxY - 4
+        if captionOn, let chrome = chrome, chrome.captionWidth != controls.frame.width {
+            chrome.captionWidth = controls.frame.width
+            if let metrics = chrome.captionHost.resize(width: controls.frame.width, transition: .immediate) {
+                chrome.setCaption(metrics, revealed: chrome.captionState.revealed, animated: false)
             }
-            let badgeY = textBottom - musicBadge.frame.height
-            transition.updateFrame(view: musicBadge, frame: CGRect(origin: NSMakePoint(12, badgeY), size: musicBadge.frame.size))
         }
+        self.updateMusicBottom()
     }
     
     private var morph: StoryMorphTransition?
@@ -2015,37 +868,21 @@ public final class StoryListView : Control, Notifable {
         self.context = context
         self.entry = entry
         self.controls.isHidden = entry == nil
-        
+        self.installChrome(context: context)
+        self.chrome?.isHidden = entry == nil
+
         guard let arguments = self.arguments else {
             return
         }
 
         if let entry = entry {
-            self.navigator.initialize(count: entry.item.dayCounters?.totalCount ?? entry.totalCount)
-            
+            self.chrome?.progress.initialize(count: entry.item.dayCounters?.totalCount ?? entry.totalCount)
+
             if self.inputView == nil {
                 let maxSize = NSMakeSize(frame.width - 100, frame.height - 110)
                 let aspect = StoryLayoutView.size.aspectFitted(maxSize)
                 
-                if entry.item.storyItem.isLiveStream {
-                    self.inputView = StoryLiveStreamInputView(frame: NSMakeRect(0, 0, aspect.width, 50))
-                } else if entry.peer._asPeer().isBot {
-                    self.inputView = StoryBotInputView(frame: NSMakeRect(0, 0, aspect.width, 50))
-                } else if entry.peer._asPeer() is TelegramChannel {
-                    if entry.peer._asPeer().isSupergroup {
-                        self.inputView = StoryInputView(frame: NSMakeRect(0, 0, aspect.width, 50))
-                    } else {
-                        self.inputView = StoryChannelInputView(frame: NSMakeRect(0, 0, aspect.width, 50))
-                    }
-                } else if entry.peer.isService {
-                    self.inputView = StoryNoReplyInput(frame: NSMakeRect(0, 0, aspect.width, 50))
-                } else if entry.additionalPeerData.premiumRequired && !arguments.context.isPremium {
-                    self.inputView = StoryPremRequiredInput(frame: NSMakeRect(0, 0, aspect.width, 50))
-                } else if entry.peer.id == context.peerId {
-                    self.inputView = StoryMyInputView(frame: NSMakeRect(0, 0, aspect.width, 50))
-                } else {
-                    self.inputView = StoryInputView(frame: NSMakeRect(0, 0, aspect.width, 50))
-                }
+                self.inputView = StoryInputFactory.make(entry: entry, context: arguments.context, width: aspect.width)
                 self.container.addSubview(self.inputView)
                 
                 inputView.installInputStateUpdate({ [weak self] state in
@@ -2066,19 +903,17 @@ public final class StoryListView : Control, Notifable {
             
             if let current = self.current, !current.isEqual(to: entry.item.storyItem.id) {
                 self.redraw()
-                self.initInteractiveMedia(current, arguments: arguments, animated: false)
+                self.syncChromeAreas(animated: false)
             } else if let current = self.current, current.isHighQuality != entry.additionalPeerData.preferHighQualityStories {
                 self.redraw()
             } else if let current = self.current {
                 self.updateStoryState(current.state)
-                self.controls.update(context: context, arguments: arguments, groupId: entry.peer.id, peer: entry.peer._asPeer(), slice: entry, story: entry.item, animated: true)
+                self.syncChromeHeader(animated: true)
                 self.inputView.update(entry.item, animated: true)
-                self.updateInteractiveMedia(current, arguments: arguments, animated: true)
+                self.syncChromeAreas(animated: true)
             } else {
                 self.redraw()
-                if let current = self.current {
-                    self.initInteractiveMedia(current, arguments: arguments, animated: false)
-                }
+                self.syncChromeAreas(animated: false)
             }
         } else {
             let size = NSMakeSize(frame.width - 100, frame.height - 110)
@@ -2112,10 +947,9 @@ public final class StoryListView : Control, Notifable {
         }
         
         if previous?.story?.id != entry.item.storyItem.id {
-            if let text = self.text {
-                performSubviewRemoval(text, animated: false)
-                self.text = nil
-            }
+            self.captionOn = false
+            self.chrome?.setCaption(nil, revealed: false, animated: false)
+            self.chrome?.setRepost(nil, arguments: nil, animated: false)
         }
         
         let story = entry.item
@@ -2124,49 +958,15 @@ public final class StoryListView : Control, Notifable {
 
         
         self.content.addSubview(current, positioned: .below, relativeTo: self.controls)
-        
-        
-        if entry.previousItemId != nil {
-            let current: ShadowView
-            if let view = self.prevStoryView {
-                current = view
-            } else {
-                current = ShadowView()
-                current.isEventLess = true
-                current.shadowBackground = NSColor.black.withAlphaComponent(0.15)
-                current.layer?.opacity = 0
-                self.prevStoryView = current
-            }
-            self.content.addSubview(current, positioned: .below, relativeTo: self.navigator)
-            current.direction = .horizontal(false)
-        } else if let view = self.prevStoryView {
-            performSubviewRemoval(view, animated: false)
-            self.prevStoryView = nil
-        }
-        if entry.nextItemId != nil {
-            let current: ShadowView
-            if let view = self.nextStoryView {
-                current = view
-            } else {
-                current = ShadowView()
-                current.isEventLess = true
-                current.layer?.opacity = 0
-                current.shadowBackground = NSColor.black.withAlphaComponent(0.2)
-                self.nextStoryView = current
-            }
-            self.content.addSubview(current, positioned: .above, relativeTo: self.current)
-            current.direction = .horizontal(true)
-        } else if let view = self.nextStoryView {
-            performSubviewRemoval(view, animated: false)
-            self.nextStoryView = nil
-        }
-        
+
+        self.updateChromeShade(pressedPrev: sidePressed, animated: false)
+
         self.applyMessages(arguments.interaction.presentation.mediaCall?.messages, lastHideMessageId: arguments.interaction.presentation.lastHideMessageId, animated: true)
 
         
         self.updateLayout(size: self.frame.size, transition: .immediate)
 
-        self.controls.update(context: context, arguments: arguments, groupId: groupId, peer: entry.peer._asPeer(), slice: entry, story: story, animated: false)
+        self.syncChromeHeader(animated: false)
 
         
         arguments.interaction.flushPauses()
@@ -2193,7 +993,7 @@ public final class StoryListView : Control, Notifable {
             previous?.removeFromSuperview()
             current?.backgroundColor = NSColor.black
         })
-        self.notify(with: arguments.interaction.presentation, oldValue: arguments.interaction.presentation, animated: false)
+        applyStoryState(arguments.interaction.presentation, previous: arguments.interaction.presentation, animated: false)
         
     }
     
@@ -2206,7 +1006,8 @@ public final class StoryListView : Control, Notifable {
                 let height = floorToScreenPixels(content.bounds.height / 2)
                 current = StoryStreamMessagesView(frame: NSMakeRect(0, height, content.bounds.width, height))
                 self.messagesView = current
-                content.addSubview(current, positioned: .below, relativeTo: navigator)
+                let anchor: NSView = chrome ?? interactiveMedias
+                content.addSubview(current, positioned: .below, relativeTo: anchor)
             }
             current.update(state: state, lastHideMessageId: lastHideMessageId, arguments: arguments, animated: animated)
         } else if let view = self.messagesView {
@@ -2215,67 +1016,125 @@ public final class StoryListView : Control, Notifable {
         }
     }
     
-    private func updateInteractiveMedia(_ storyView: StoryLayoutView, arguments: StoryArguments, animated: Bool) {
-        guard let medias = self.entry?.item.storyItem.mediaAreas.filter({ $0.canDraw }) else {
+    private func syncChromeAreas(animated: Bool) {
+        guard let chrome = chrome, let arguments = self.arguments, let item = self.entry?.item.storyItem else {
             return
         }
-        
-        var index: Int = 0
-      
-        for media in medias {
+        var areas: [StoryChromeArea] = []
+        for media in item.mediaAreas where media.canDraw {
             switch media {
-            case let .reaction(_, reaction, _):
-                let entryViews = self.entry?.item.storyItem.views
-                let count = entryViews?.reactions.first(where: { $0.value == reaction })?.count
-                interactiveMedias_values[index].apply(area: media, count: count, arguments: arguments, animated: animated)
-                index += 1
-            case .weather:
-                interactiveMedias_values[index].apply(area: media, count: nil, arguments: arguments, animated: animated)
-                index += 1
+            case let .reaction(coordinates, reaction, flags):
+                let count = item.views?.reactions.first(where: { $0.value == reaction })?.count
+                areas.append(.reaction(StoryChromeReactionArea(coordinates: coordinates, reaction: reaction, isDark: flags.contains(.isDark), isFlipped: flags.contains(.isFlipped), count: Int(count ?? 0))))
+            case let .weather(coordinates, emoji, temperature, color):
+                areas.append(.weather(StoryChromeWeatherArea(coordinates: coordinates, emoji: emoji, temperature: temperature, color: color)))
             default:
                 break
             }
         }
-        self.layoutInteractiveMedia(transition: .immediate)
-    }
-    private func initInteractiveMedia(_ storyView: StoryLayoutView, arguments: StoryArguments, animated: Bool) {
-        guard let medias = self.entry?.item.storyItem.mediaAreas.filter({ $0.canDraw }) else {
-            return
+        chromeAreas = areas
+        while areaProxies.count > areas.count {
+            areaProxies.removeLast().removeFromSuperview()
         }
-        
-        self.interactiveMedias.removeAllSubviews()
-        self.interactiveMedias_values.removeAll()
-        
-        
-        for media in medias {
-            switch media {
-            case .reaction:
-                let rect = mediaRect(media)
-                let view = Reaction_InteractiveMedia(frame: rect, mediaArea: media)
-                interactiveMedias.addSubview(view)
-                interactiveMedias_values.append(view)
-            case .weather:
-                let rect = mediaRect(media)
-                let view = Weather_InteractiveMedia(frame: rect, mediaArea: media, context: arguments.context)
-                interactiveMedias.addSubview(view)
-                interactiveMedias_values.append(view)
-            default:
-                break
-            }
+        while areaProxies.count < areas.count {
+            let proxy = View(frame: .zero)
+            proxy.isEventLess = true
+            interactiveMedias.addSubview(proxy)
+            areaProxies.append(proxy)
         }
-        self.updateInteractiveMedia(storyView, arguments: arguments, animated: animated)
+        layoutInteractiveMedia(transition: .immediate)
+        chrome.setAreas(areas, key: "\(self.entry?.peer.id.toInt64() ?? 0).\(item.id)", reactions: arguments.interaction.presentation.reactions, animated: animated)
     }
-    
+
     func layoutInteractiveMedia(transition: ContainedViewLayoutTransition) {
-        let views = interactiveMedias.subviews.compactMap({ $0 as? (InteractiveMedia & NSView) })
-        for view in views {
-            let rect = mediaRect(view.mediaArea)
-            transition.updateFrame(view: view, frame: rect)
-            view.updateLayout(size: rect.size, transition: .immediate)
+        for (index, area) in chromeAreas.enumerated() where areaProxies.indices.contains(index) {
+            transition.updateFrame(view: areaProxies[index], frame: StoryChromeAreaGeometry.rect(area.coordinates, in: controls.frame.size))
         }
     }
-    
-    private func updateText(_ story: EngineStoryItem, state: Text.State, animated: Bool, context: any AccountContextProtocol) {
+
+    private func playChromeArea(_ index: Int) {
+        guard chromeAreas.indices.contains(index), areaProxies.indices.contains(index), case let .reaction(area) = chromeAreas[index], let arguments = self.arguments else {
+            return
+        }
+        guard chrome?.replayArea(index) == true else {
+            return
+        }
+        let update: UpdateMessageReaction
+        switch area.reaction {
+        case let .builtin(string):
+            update = .builtin(string)
+        case let .custom(fileId):
+            update = .custom(fileId: fileId, file: nil)
+        case .stars:
+            update = .stars
+        }
+        arguments.like(area.reaction, arguments.interaction.presentation)
+        playStoryReaction(StoryReactionAction(item: update, fromRect: nil), context: arguments.context, in: areaProxies[index])
+    }
+
+    private func syncChromeMusic(_ story: EngineStoryItem) {
+        guard let file = story.music?._asMedia() as? TelegramMediaFile else {
+            musicFile = nil
+            chrome?.setMusic(nil)
+            return
+        }
+        musicFile = file
+        let music = file.musicText
+        let title = music.0.isEmpty ? (file.fileName ?? "Audio") : music.0
+        let artist = music.1
+        let label = artist.isEmpty ? title : L.voiceOver.chatMusicTitle(title, artist)
+        chrome?.setMusic(StoryChromeMusicContent(title: title, artist: artist, label: label))
+        updateMusicBottom()
+    }
+
+    private func updateMusicBottom() {
+        let textBottom: CGFloat
+        if captionOn {
+            textBottom = -4
+        } else {
+            textBottom = controls.frame.maxY - 4
+        }
+        chrome?.setMusicBottom(textBottom)
+    }
+
+    private func openChromeRepost() {
+        guard let story = self.story?.storyItem, let arguments = self.arguments, let forwardInfo = story.forwardInfo else {
+            return
+        }
+        guard case let .known(peer, id, _) = forwardInfo else {
+            return
+        }
+        let storyId = StoryId(peerId: peer.id, id: id)
+        if storyId.id != 0 {
+            arguments.openStory(storyId)
+        } else {
+            for media in story.mediaAreas {
+                if case let .channelMessage(_, messageId) = media {
+                    arguments.openChat(messageId.peerId, messageId, nil)
+                }
+            }
+        }
+    }
+
+    private func showMusicMenu() {
+        guard let file = self.musicFile, let context = self.context, let event = chrome?.currentEvent, let anchor = chrome?.anchorForMusic() else { return }
+        let menu = StoryViewerLoomMenus.make()
+        menu.addItem(ContextMenuItem(L.storyListView.addToSavedMessages, handler: { [weak context] in
+            guard let context else { return }
+            _ = Sender.enqueue(message: .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []), context: context, peerId: context.peerId).start()
+            showModalText(for: context.window, text: L.audio.playlistAlertSavedSuccess)
+        }, itemImage: MenuAnimation.menu_bookmark.value))
+
+        menu.addItem(ContextMenuItem(L.storyListView.addToProfile, handler: { [weak context] in
+            guard let context else { return }
+            _ = context.engine.peers.addSavedMusic(file: .standalone(media: file)).start()
+            showModalText(for: context.window, text: L.audio.playlistAlertAddedToProfile)
+        }, itemImage: MenuAnimation.menu_music_add.value))
+
+        AppMenu.show(menu: menu, event: event, for: anchor)
+    }
+
+    private func updateText(_ story: EngineStoryItem, state: StoryCaptionHostView.State, animated: Bool, context: any AccountContextProtocol) {
         
         let text = story.text
         
@@ -2286,22 +1145,14 @@ public final class StoryListView : Control, Notifable {
             hasText = true
         }
         
-        if hasText {
-            let current: Text
-            if let view = self.text {
-                current = view
-            } else {
-                current = Text(frame: NSMakeRect(0, container.frame.maxY - 100, container.frame.width, controls.frame.height))
-                self.text = current
-                content.addSubview(current, positioned: .above, relativeTo: interactiveMedias)
-            }
+        if hasText, let chrome = self.chrome {
             let transition: ContainedViewLayoutTransition
             if animated {
                 transition = .animated(duration: 0.2, curve: .easeOut)
             } else {
                 transition = .immediate
             }
-            let size = current.update(text: text, entities: entities, story: story, forwardInfo: story.forwardInfo, context: context, state: state, transition: transition, toggleState: { [weak self] state in
+            let metrics = chrome.captionHost.update(text: text, entities: entities, context: context, state: state, width: controls.frame.width, transition: transition, toggleState: { [weak self] state in
                 self?.arguments?.interaction.update { current in
                     var current = current
                     current.readingText = state == .revealed
@@ -2309,40 +1160,21 @@ public final class StoryListView : Control, Notifable {
                     return current
                 }
             }, arguments: arguments)
-            
-            let rect = CGRect(origin: NSMakePoint(0, controls.frame.height - size.height), size: size)
-            transition.updateFrame(view: current, frame: rect)
-            
-            
-        } else if let view = self.text {
-            performSubviewRemoval(view, animated: false)
-            self.text = nil
+            captionOn = true
+            chrome.captionWidth = controls.frame.width
+            chrome.setCaption(metrics, revealed: state == .revealed, animated: animated)
+            if let forwardInfo = story.forwardInfo {
+                chrome.setRepost(StoryChromeRepostContent(forwardInfo: forwardInfo, context: context), arguments: arguments, animated: animated)
+            } else {
+                chrome.setRepost(nil, arguments: nil, animated: animated)
+            }
+        } else {
+            captionOn = false
+            chrome?.setCaption(nil, revealed: false, animated: false)
+            chrome?.setRepost(nil, arguments: nil, animated: false)
         }
 
-        if let musicMedia = story.music, let file = musicMedia._asMedia() as? TelegramMediaFile {
-            let badge: StoryMusicBadgeView
-            if let existing = self.musicBadge {
-                badge = existing
-            } else {
-                badge = StoryMusicBadgeView(frame: NSMakeRect(0, 0, 100, 24))
-                content.addSubview(badge, positioned: .above, relativeTo: controls)
-                self.musicBadge = badge
-            }
-            badge.update(file: file, context: context)
-            let textBottom: CGFloat
-            if let text = self.text {
-                textBottom = text.frame.minY - 4
-            } else {
-                textBottom = controls.frame.maxY - 50
-            }
-            let badgeY = textBottom - badge.frame.height
-            badge.setFrameOrigin(NSMakePoint(12, badgeY))
-        } else {
-            if let view = self.musicBadge {
-                performSubviewRemoval(view, animated: false)
-                self.musicBadge = nil
-            }
-        }
+        self.syncChromeMusic(story)
     }
 
     private var firstPlayingState = true
@@ -2354,7 +1186,7 @@ public final class StoryListView : Control, Notifable {
         
         switch state {
         case .playing:
-            self.navigator.set(entry.item.dayCounters?.position ?? entry.item.position ?? 0, state: view.state, canSeek: view is StoryVideoView, duration: view.duration, animated: true)
+            self.syncChromeProgress(view, entry: entry)
             if firstPlayingState {
                 self.arguments?.markAsRead(entry.peer.id, entry.item.storyItem.id)
             }
@@ -2362,8 +1194,21 @@ public final class StoryListView : Control, Notifable {
         case .finished:
             self.arguments?.nextStory()
         default:
-            self.navigator.set(entry.item.dayCounters?.position ?? entry.item.position ?? 0, state: view.state, canSeek: view is StoryVideoView, duration: view.duration, animated: true)
+            self.syncChromeProgress(view, entry: entry)
         }
+    }
+
+    private func syncChromeProgress(_ view: StoryLayoutView, entry: StoryContentContextState.FocusedSlice) {
+        let playback: StoryChromeProgress.Playback
+        switch view.state {
+        case let .playing(status):
+            playback = .playing(timestamp: status.timestamp, generation: status.generationTimestamp, rate: status.baseRate, seek: status.seekId)
+        case .stream:
+            playback = .stream
+        default:
+            playback = .position(view.state.status?.timestamp)
+        }
+        self.chrome?.progress.apply(index: entry.item.dayCounters?.position ?? entry.item.position ?? 0, seekable: view is StoryVideoView, duration: view.duration, playback: playback)
     }
     
     var contentSize: NSSize {
@@ -2417,26 +1262,28 @@ public final class StoryListView : Control, Notifable {
     }
     
     func showVoiceError() {
-        if let control = (self.inputView as? StoryInputView)?.actionControl, let peer = self.story?.peer?._asPeer() {
-            tooltip(for: control, text: strings().chatSendVoicePrivacyError(peer.compactDisplayTitle))
+        if let control = self.inputView?.actionAnchor, let peer = self.story?.peer?._asPeer() {
+            tooltip(for: control, text: L.chat.sendVoicePrivacyError(peer.compactDisplayTitle), makePlainText: {
+                LoomPlainTooltip.make(text: $0, maxWidth: $1, filtersColorGlyphs: true)
+            })
         }
     }
     
     func showShareError() {
-        if let control = (self.inputView as? StoryInputView)?.actionControl {
-            tooltip(for: control, text: strings().storyListViewCannotBeShared)
+        if let control = self.inputView?.actionAnchor {
+            tooltip(for: control, text: L.story.listViewCannotBeShared, makePlainText: {
+                LoomPlainTooltip.make(text: $0, maxWidth: $1, filtersColorGlyphs: true)
+            })
         }
     }
     
     deinit {
         self.disposable.dispose()
         magnifyDispsosable.dispose()
-        arguments?.interaction.remove(observer: self)
+        presentationDisposable.dispose()
         //self.current?.disappear()
     }
 }
-
-private var timer: DisplayLinkAnimator?
 
 extension StoryListView {
     enum TranslateDirection {

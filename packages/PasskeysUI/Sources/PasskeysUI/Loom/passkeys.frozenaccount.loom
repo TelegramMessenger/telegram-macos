@@ -1,0 +1,48 @@
+meta presentation = "modal"
+meta button = "FreezeAccount.OK"
+meta returnKey = "primary"
+meta analytics = "app.frozen_account"
+
+import frozenAccount
+import ui
+
+state deadline = "" from frozenAccount.deadline()
+
+on primary() {
+    frozenAccount.openAppeal()
+    ui.done()
+}
+
+component FrozenAccountOption(image, title, text, id, links = false) {
+    ZStack(alignment: .topLeading) {
+        Image(image)
+        VStack(spacing: 5, alignment: .leading) {
+            Text(title).font(size: 13, weight: "medium").color(.text)
+            if links {
+                Text(text).font(.body).color(.secondary).selectable().markdown("medium")
+                    .onLink { if url == "appeal" { emit("primary") } }.id("appeal-text")
+            } else {
+                Text(text).font(.body).color(.secondary).selectable()
+            }
+        }.padding(leading: 40)
+    }.fillWidth().id(id)
+}
+
+Screen {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 15, alignment: .center) {
+            Media("lottie:freeze_duck").frame(width: 100, height: 100)
+            Text(l10n("FreezeAccount.Title")).font(size: 14, weight: "medium").color(.text).textAlign(.center)
+        }.padding(h: 20, top: 20).fillWidth().pixelCenter("round")
+        //TODOLOOM(K-004) Match the legacy interactive liquid glass close button.
+        ModalChromeButton(image: "icon.glassClose").margin(top: 10, leading: 10)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { ui.done() }
+    }.frame(height: 165).fillWidth().id("header")
+
+    VStack(spacing: 15, alignment: .leading) {
+        FrozenAccountOption(image: "icon.frozenAccountViolation", title: l10n("FreezeAccount.Option1.Title"), text: l10n("FreezeAccount.Option1.Text"), id: "violation")
+        FrozenAccountOption(image: "icon.frozenAccountReadOnly", title: l10n("FreezeAccount.Option2.Title"), text: l10n("FreezeAccount.Option2.Text"), id: "read-only")
+        let appealText = deadline == "" ? l10n("FreezeAccount.Option3.NoDeadline") : l10n("FreezeAccount.Option3.Text", deadline)
+        FrozenAccountOption(image: "icon.frozenAccountAppeal", title: l10n("FreezeAccount.Option3.Title"), text: appealText, id: "appeal", links: true)
+    }.padding(h: 20, v: 15).fillWidth().id("options")
+}

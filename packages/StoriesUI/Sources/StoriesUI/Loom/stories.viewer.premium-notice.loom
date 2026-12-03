@@ -1,0 +1,7 @@
+meta background = "clear"
+meta structuralAnimation = 0
+
+state content = []
+
+Text(spans: content).padding(h: 2, v: 3).accessibility(role: "none")
+    .onLink { emit("link", url) }

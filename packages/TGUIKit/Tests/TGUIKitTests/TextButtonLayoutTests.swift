@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TextButtonLayoutTests: XCTestCase {
     override func setUp() {
@@ -46,8 +47,16 @@ final class TextButtonLayoutTests: XCTestCase {
         XCTAssertEqual(views(current).count, views(legacy).count, file: file, line: line)
         for (a, b) in zip(views(current), views(legacy)) {
             XCTAssertEqual(a.frame, b.frame, file: file, line: line)
-            XCTAssertEqual(a.textLayout?.layoutSize, b.textLayout?.layoutSize, file: file, line: line)
-            XCTAssertTrue(a.textLayout!.attributedString.isEqual(to: b.textLayout!.attributedString), file: file, line: line)
+            guard let legacyLayout = b.textLayout else {
+                XCTFail("Expected a layout from the legacy button", file: file, line: line)
+                continue
+            }
+            XCTAssertEqual(a.textLayout?.layoutSize ?? .zero, legacyLayout.layoutSize, file: file, line: line)
+            if legacyLayout.attributedString.length == 0 {
+                XCTAssertNil(a.textLayout, file: file, line: line)
+            } else {
+                XCTAssertEqual(a.textLayout?.attributedString, legacyLayout.attributedString, file: file, line: line)
+            }
         }
     }
 

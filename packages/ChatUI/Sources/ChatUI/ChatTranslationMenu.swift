@@ -10,15 +10,15 @@ func chatTranslationMenuItem(chatInteraction: ChatInteraction) -> ContextMenuIte
           let translate = chatInteraction.presentation.translateState, translate.canTranslate else {
         return nil
     }
-    let item = ContextMenuItem(strings().voiceOverCommonTranslate, state: translate.translate ? .on : nil, itemImage: MenuAnimation.menu_translate.value)
+    let item = ContextMenuItem(L.voiceOver.commonTranslate, state: translate.translate ? .on : nil, itemImage: MenuAnimation.menu_translate.value)
     let menu = chatTranslationSettingsMenu(chatInteraction: chatInteraction, translate: translate)
     let title: String
     if translate.translate {
-        title = strings().chatTranslateShowOriginal
+        title = L.chat.translateShowOriginal
     } else if let language = Translate.find(translate.to) {
-        title = strings().chatTranslateTo(_NSLocalizedString(language.localizationKey))
+        title = L.chat.translateTo(_NSLocalizedString(language.localizationKey))
     } else {
-        title = strings().voiceOverCommonTranslate
+        title = L.voiceOver.commonTranslate
     }
     let toggle = ContextMenuItem(title, handler: { [weak chatInteraction] in
         chatInteraction?.toggleTranslate()
@@ -32,16 +32,16 @@ func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: Ch
     let menu = ContextMenu(betterInside: true)
     var items: [ContextMenuItem] = []
 
-    if translate.paywall {
-        items.append(ContextMenuItem(strings().chatTranslateMenuHide, handler: { [weak chatInteraction] in
-            chatInteraction?.hideTranslation()
-        }, itemImage: MenuAnimation.menu_clear_history.value))
+    let hide = ContextMenuItem(L.chat.translateMenuHide, handler: { [weak chatInteraction] in
+        chatInteraction?.hideTranslation()
+    }, itemImage: MenuAnimation.menu_clear_history.value)
 
-        menu.items = items
+    if translate.paywall {
+        menu.items = [hide]
         return menu
     }
 
-    let other = ContextMenuItem(strings().chatTranslateMenuTo, itemImage: MenuAnimation.menu_translate.value)
+    let other = ContextMenuItem(L.chat.translateMenuTo, itemImage: MenuAnimation.menu_translate.value)
 
     var codes = Translate.codes.sorted(by: { lhs, rhs in
         let lhsSelected = lhs.code.contains(translate.to)
@@ -76,12 +76,12 @@ func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: Ch
 
     items.append(other)
 
-    let toneItem = ContextMenuItem(strings().chatHeaderTone, itemImage: MenuAnimation.menu_tune_fork.value)
+    let toneItem = ContextMenuItem(L.chatHeader.tone, itemImage: MenuAnimation.menu_tune_fork.value)
     let toneSubmenu = ContextMenu()
     let toneNames: [(TranslationTone, String)] = [
-        (.formal, strings().chatHeaderToneFormal),
-        (.neutral, strings().chatHeaderToneNeutral),
-        (.casual, strings().chatHeaderToneCasual)
+        (.formal, L.chatHeader.toneFormal),
+        (.neutral, L.chatHeader.toneNeutral),
+        (.casual, L.chatHeader.toneCasual)
     ]
     for (tone, name) in toneNames {
         toneSubmenu.addItem(ContextMenuItem(name, handler: { [weak chatInteraction] in
@@ -92,18 +92,16 @@ func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: Ch
     items.append(toneItem)
 
     if let from = translate.from, let language = Translate.find(from) {
-        items.append(ContextMenuItem(strings().chatTranslateMenuDoNotTranslate(_NSLocalizedString(language.localizationKey)), handler: { [weak chatInteraction] in
+        items.append(ContextMenuItem(L.chat.translateMenuDoNotTranslate(_NSLocalizedString(language.localizationKey)), handler: { [weak chatInteraction] in
             chatInteraction?.doNotTranslate(from)
         }, itemImage: MenuAnimation.menu_restrict.value))
     }
 
-    items.append(ContextMenuItem(strings().chatTranslateMenuHide, handler: { [weak chatInteraction] in
-        chatInteraction?.hideTranslation()
-    }, itemImage: MenuAnimation.menu_clear_history.value))
+    items.append(hide)
 
     items.append(ContextSeparatorItem())
 
-    let item = ContextMenuItem(strings().chatTranslationPoweredByCocoon, handler: { [weak chatInteraction] in
+    let item = ContextMenuItem(L.chat.translationPoweredByCocoon, handler: { [weak chatInteraction] in
         guard let context = chatInteraction?.interactionContext else { return }
         ChatUIHooks.shared.showAboutCocoonModal(context)
     }, itemImage: MenuAnimation.menu_cocoon.value, removeTail: false, overrideWidth: 200)

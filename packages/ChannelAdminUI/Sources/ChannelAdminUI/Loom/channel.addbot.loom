@@ -1,0 +1,190 @@
+title "Channel.AddBot.Title"
+meta presentation = "modal"
+meta button = "Channel.AddBot.Button.Admin"
+meta closeButton = true
+meta returnKey = "primary"
+meta buttonState = "button"
+meta ready = "setup"
+meta analytics = "peer_info.admins.bot"
+
+import botAdmin
+import channelAdmin
+import text
+import ui
+
+state setup = ["ready": false] from botAdmin.setup()
+state isAdmin = true
+state rights = nil
+state expanded = []
+state rank = ""
+state rankTyped = false
+state phase = "idle"
+state button = ["title": "Channel.AddBot.Button.Admin"]
+
+func groups() = ["messages": ["postMessages", "editMessages", "deleteMessages"], "stories": ["postStories", "editStories", "deleteStories"]]
+
+func order() = setup.kind == "channel"
+    ? ["changeInfo", "messages", "stories", "inviteUsers", "manageCalls", "welcome", "addAdmins"]
+    : setup.kind == "forum"
+    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageTopics", "manageCalls", "welcome", "anonymous", "addAdmins"]
+    : setup.kind == "supergroup"
+    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageCalls", "welcome", "anonymous", "addAdmins"]
+    : ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "manageCalls", "welcome", "pinMessages", "anonymous", "addAdmins"]
+
+func titleKeys() = [
+    "changeInfo": setup.isGroup ? "Group.EditAdmin.Permission.ChangeInfo" : "Channel.EditAdmin.Permission.ChangeInfo",
+    "postMessages": "Channel.EditAdmin.Permission.PostMessages",
+    "editMessages": "Channel.EditAdmin.Permission.EditMessages",
+    "deleteMessages": "Channel.EditAdmin.Permission.DeleteMessages",
+    "banUsers": "Channel.EditAdmin.Permission.BanUsers",
+    "inviteUsers": setup.isGroup ? "Channel.EditAdmin.PermissionInviteViaLink" : "Channel.EditAdmin.PermissionInviteSubscribers",
+    "pinMessages": "Channel.EditAdmin.Permission.PinMessages",
+    "addAdmins": "Channel.EditAdmin.Permission.AddNewAdmins",
+    "manageCalls": "Channel.EditAdmin.ManageCalls",
+    "anonymous": "Channel.EditAdmin.PermissionAnonymous",
+    "postStories": "Channel.EditAdmin.PostStories",
+    "editStories": "Channel.EditAdmin.EditStories",
+    "deleteStories": "Channel.EditAdmin.DeleteStories",
+    "manageTopics": "Channel.EditAdmin.ManageTopics",
+    "welcome": "Channel.EditAdmin.Permission.SendWelcomeMessages",
+    "messages": "Channel.EditAdmin.Permission.ManageMessages",
+    "stories": "Channel.EditAdmin.Permission.ManageStories",
+]
+
+func current() = rights ?? setup.rights
+func members(k) = groups()[k] ?? [k]
+func isGroupRow(k) = groups()[k] != nil
+func has(m) = contains(current(), m)
+func canEdit(k) = setup.creator || any(members(k), m => contains(setup.allowed, m))
+func isOn(k) = all(members(k), m => has(m))
+func onCount(k) = count(members(k), m => has(m))
+func without(ms) = filter(current(), r => !contains(ms, r))
+func isExpanded(k) = contains(expanded, k)
+func groupOf(k) = find(keys(groups()), g => contains(groups()[g], k))
+
+on toggle(id) {
+    if phase == "idle" {
+        if id == "admin" {
+            isAdmin = !isAdmin
+            button = ["title": isAdmin ? "Channel.AddBot.Button.Admin" : "Channel.AddBot.Button.Member"]
+        } else if canEdit(id) {
+            rights = isOn(id) ? without(members(id)) : without(members(id)) + members(id)
+        }
+    }
+}
+
+on check(id) {
+    let group = groupOf(id)
+    if phase == "idle" && group != nil && canEdit(group) {
+        rights = has(id) ? without([id]) : current() + [id]
+    }
+}
+
+on expand(id) {
+    if canEdit(id) {
+        expanded = isExpanded(id) ? filter(expanded, e => e != id) : expanded + [id]
+    }
+}
+
+on input(id, raw) {
+    rank = text.withoutEmoji(raw)
+    rankTyped = true
+}
+
+on submit(id) { emit("primary") }
+
+on primary() {
+    if setup.ready && phase == "idle" {
+        ui.confirm("confirmed",
+            l10n(isAdmin ? "Channel.AddBot.Confirm.Title.Admin" : "Channel.AddBot.Confirm.Title.Member"),
+            l10n("Channel.AddBot.Confirm.Info", setup.chatTitle),
+            l10n(isAdmin ? "Channel.AddBot.Confirm.Ok.Admin" : "Channel.AddBot.Confirm.Ok.Member"),
+            false,
+            l10n("Modal.Cancel"))
+    }
+}
+
+on confirmed() {
+    if setup.ready && phase == "idle" {
+        phase = "adding"
+        botAdmin.add("added", isAdmin, current(), rankTyped ? rank : nil)
+    }
+}
+
+on added(result) {
+    if phase == "adding" {
+        if result.ok {
+            phase = "closed"
+            ui.done(result.peerId)
+            ui.toast(isAdmin ? l10n("Channel.AddBot.Success.Admin", setup.adminTitle, setup.chatTitle) : l10n("Channel.AddBot.Success.Member", setup.adminTitle, setup.chatTitle))
+        } else {
+            phase = "idle"
+            if result.inactive { channelAdmin.inactiveChannels() }
+            else if result.error != nil { ui.info(result.error) }
+        }
+    }
+}
+
+component BotRow(avatar, title, status) {
+    HStack(spacing: 0) {
+        Image(avatar).frame(width: 40, height: 40)
+        VStack(spacing: 1, alignment: .leading) {
+            Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+            Text(status).font(size: 14).color(.secondary).lineLimit(1)
+        }.padding(leading: 10)
+        Spacer()
+    }.pixelCenter().padding(leading: 14, top: 2, bottom: 1, trailing: 14).frame(height: 59).fillWidth().id("bot")
+}
+
+component RightGroupRow(title, picked, total, on, id, enabled) {
+    HStack(spacing: 0) {
+        Text {
+            Span(title).font(size: 14).color(enabled ? "text" : "secondary")
+            Span(" \(picked)/\(total)").font(size: 12, weight: .semibold).color(enabled ? "text" : "secondary")
+        }.lineLimit(1).padding(top: 2, bottom: 1)
+        Spacer()
+        HStack(spacing: 0) { RowSwitch(on: on, enabled: enabled) }.onTap { if enabled { emit("toggle", id) } }.id("\(id).switch")
+    }.padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("expand", id) } }.id(id)
+}
+
+component RightCheckRow(title, on, id, enabled) {
+    HStack(spacing: 0) {
+        HStack(spacing: 0) { Checkbox(selected: on).opacity(enabled ? 1 : 0.7); Spacer() }.padding(top: 2).frame(width: 38)
+        RowTitle(text: title, enabled: enabled)
+        Spacer()
+    }.padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("check", id) } }.id(id)
+}
+
+Screen {
+    SectionGap()
+    if setup.ready {
+        Card { BotRow(avatar: setup.bot.avatar, title: setup.bot.title, status: l10n("Presence.bot")) }
+        SectionGap()
+        Card {
+            SwitchRow(title: l10n("Channel.AddBot.AdminRights"), on: isAdmin, id: "admin")
+        }
+        if isAdmin {
+            SectionGap()
+            let rows = order()
+            let titles = titleKeys()
+            Card {
+                for k, i in rows key k {
+                    if i > 0 { RowSeparator(inset: isGroupRow(rows[i - 1]) && isExpanded(rows[i - 1]) ? 38 : 0) }
+                    if isGroupRow(k) {
+                        RightGroupRow(title: l10n(titles[k]), picked: onCount(k), total: count(members(k)), on: isOn(k), id: k, enabled: canEdit(k))
+                        if isExpanded(k) {
+                            for m in members(k) key m {
+                                RowSeparator(inset: m == first(members(k)) ? 0 : 38)
+                                RightCheckRow(title: l10n(titles[m]), on: has(m), id: m, enabled: canEdit(k))
+                            }
+                        }
+                    } else {
+                        SwitchRow(title: l10n(titles[k]), on: has(k), id: k, enabled: canEdit(k))
+                    }
+                }
+            }
+            SectionGap()
+            Card { InputRow(text: $rank, id: "rank", placeholder: l10n("Channel.AddBot.CustomTitle"), limit: 16) }
+        }
+    }
+}

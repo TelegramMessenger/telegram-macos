@@ -1,0 +1,373 @@
+title ""
+meta presentation = "modal"
+meta width = 340
+meta height = 300
+meta analytics = "stars.transaction"
+meta ready = "tx"
+
+import navigate
+import starTransaction
+import ui
+
+state tx = [
+    "ready": false,
+    "isGift": false,
+    "isUniqueGift": false,
+    "backdrop": "",
+    "showScene": false,
+    "artworkKind": "",
+    "artworkImage": "",
+    "showSubscriptionBadge": false,
+    "title": "",
+    "hasAuthor": false,
+    "authorText": "",
+    "hasInfo": false,
+    "infoSpans": [],
+    "infoSize": 15,
+    "infoBottomPad": 2,
+    "hasResale": false,
+    "resaleSpans": [],
+    "isRefund": false,
+    "hasDesc": false,
+    "descSpans": [],
+    "headerBottomPad": 0,
+    "afterHeaderGap": 10,
+    "tableWidth": 300,
+    "tableLeftWidth": 0,
+    "rows": [],
+    "showProfileFooter": false,
+    "savedToProfile": false,
+    "showTosFooter": false,
+    "buttonTitleKey": "Modal.Done",
+    "buttonAction": "done",
+    "prepaidUpgradeHash": "",
+    "hasReference": false,
+    "txId": "",
+    "nftLink": "",
+    "canDeleteGift": false,
+    "canTransferUnique": false,
+    "headerA11yValue": ""
+] from starTransaction.details()
+
+func uniqueActionsMenu() = [
+    ["title": l10n("Context.Copy"), "id": "copyNft", "icon": "menu_copy_link"],
+    ["title": l10n("Story.MyInput.Share"), "id": "shareNft", "icon": "menu_share"]
+] + (tx.canTransferUnique ? [["title": l10n("Gift.Transfer.Confirmation.TransferFree"), "id": "transferUnique", "icon": "menu_replace"]] : [])
+
+on openActions() {
+    if tx.isUniqueGift {
+        ui.menu("actionPicked", uniqueActionsMenu())
+    } else if tx.canDeleteGift {
+        ui.menu("actionPicked", [["title": l10n("Gift.View.Context.Delete"), "id": "deleteGift", "destructive": true, "icon": "menu_delete"]])
+    }
+}
+
+on actionPicked(choice) {
+    if choice == "copyNft" {
+        if tx.nftLink != "" {
+            starTransaction.copy(tx.nftLink)
+            ui.toast(l10n("Context.Alert.Copied"))
+        }
+    } else if choice == "shareNft" {
+        starTransaction.shareNft()
+    } else if choice == "transferUnique" {
+        starTransaction.transferUnique("closedAfterAction")
+    } else if choice == "deleteGift" {
+        if tx.hasReference {
+            ui.confirm("deleteConfirmed", l10n("Gift.Delete.Title"), l10n("Gift.Delete.Text"), l10n("Modal.Delete"))
+        }
+    }
+}
+
+on deleteConfirmed() {
+    starTransaction.deleteGift()
+    ui.done()
+    ui.toast(l10n("Gift.Delete.Success"))
+}
+
+on authorPeerPicked(peerId) {
+    if peerId != "" {
+        navigate.chat(peerId)
+        ui.done()
+    }
+}
+
+on descLink(url) {
+    if url == "apps" {
+        starTransaction.openApps()
+    } else if url == "stars" {
+        starTransaction.openStars()
+    } else if url == "changeFee" {
+        ui.closeModals()
+        starTransaction.changeFee()
+    }
+}
+
+on rowLink(rowId, url) {
+    if substring(url, 0, 5) == "peer:" {
+        navigate.chat(substring(url, 5))
+        ui.done()
+    } else if substring(url, 0, 5) == "copy:" {
+        starTransaction.copy(substring(url, 5))
+        ui.toast(l10n("Star.Transaction.Copied"))
+    } else if url == "affiliate" {
+        ui.done()
+        starTransaction.openAffiliate()
+    } else if url != "" {
+        starTransaction.openLink(url)
+    }
+}
+
+on showRowCodeCopied() {
+    ui.toast(l10n("Share.Link.Copied"))
+}
+
+on badge(action, payload) {
+    if action == "transferUnique" {
+        starTransaction.transferUnique("closedAfterAction")
+    } else if action == "sendGift" {
+        if payload != "" {
+            starTransaction.sendGift(payload)
+            ui.done()
+        }
+    } else if action == "convertStars" {
+        emit("convertStars")
+    } else if action == "displayOnMyPage" {
+        emit("toggleProfile")
+    }
+}
+
+on convertStars() {
+    let q = starTransaction.convertQuote()
+    if q != nil {
+        if q.allowed {
+            ui.confirm(
+                "convertConfirmed",
+                l10n("Star.Transaction.ConvertAlert.Header"),
+                l10n("Star.Transaction.ConvertAlert.Info.Until", q.peerTitle, l10n("Star.List.Item.Count_other", q.stars), q.until),
+                l10n("Star.Transaction.ConvertAlert.OK")
+            )
+        } else {
+            ui.toast(l10n("Star.Transaction.ConvertAlert.TooLate"))
+        }
+    }
+}
+
+on convertConfirmed() {
+    starTransaction.convertToStars()
+    ui.done()
+    ui.toast(l10n("Star.Transaction.StarGift.ConvertToStars.Alert"))
+}
+
+on toggleProfile() {
+    if tx.hasReference {
+        starTransaction.toggleProfileVisibility()
+        ui.toast(l10n(tx.savedToProfile ? "Star.Transaction.StarGift.HideFromMyPage.Alert" : "Star.Transaction.StarGift.DisplayOnPage.Alert"))
+        ui.done()
+    }
+}
+
+on action() {
+    if tx.buttonAction == "upgrade" {
+        starTransaction.upgrade("closedAfterAction")
+    } else if tx.buttonAction == "displayOnMyPage" {
+        emit("toggleProfile")
+    } else if tx.buttonAction == "giftUpgrade" {
+        if tx.prepaidUpgradeHash != "" {
+            starTransaction.giftUpgrade("closedAfterAction", tx.prepaidUpgradeHash)
+        }
+    } else {
+        ui.done()
+    }
+}
+
+on closedAfterAction() {
+    ui.done()
+}
+
+
+component TransactionTableCaption(caption, x, y) {
+    Text(spans: caption.spans)
+        .padding(h: 2, v: 3).frame(width: caption.width + 4, height: caption.height + 6)
+        .margin(leading: x - 2, top: y - 3)
+}
+
+component TransactionRowText(row) {
+    ZStack(alignment: .topLeading) {
+        Text(spans: row.rightSpans).font(.body).color(.text).lineLimit(row.rightLines)
+            .accessibility(row.rightA11y).onLink { emit("rowLink", row.id, url) }.id("rowText." + row.id)
+        for header, index in row.rightCodeHeaders key index {
+            Rect().background(.clear).frame(width: header.width, height: 22).offset(x: header.x, y: header.y)
+                .accessibility(role: "none").onTap { emit("showRowCodeCopied") }.id("rowCode." + row.id + "." + index)
+        }
+    }
+}
+
+component TransactionRowBadge(row, leading) {
+    Button {
+        if row.badgeCaption != nil {
+            ZStack(alignment: .topLeading) {
+                TransactionTableCaption(caption: row.badgeCaption, x: 5, y: 2).accessibility(role: "none")
+            }.frame(width: row.badgeCaption.width + 10, height: row.badgeCaption.height + 4)
+        } else {
+            Text(row.badgeText).font(size: 11).color(row.badgeColor).lineLimit(1).padding(h: 5, top: 2, bottom: 3)
+        }
+    }.spacing(0).justify(.center).background(color(row.badgeColor, 0.2)).cornerRadius(999, curve: "continuous").clip().pressScale(1.03).pressOpacity(1).margin(leading: leading).priority(1).accessibility(row.badgeA11y, role: "button").onTap {
+        if row.badgeAction != "" { emit("badge", row.badgeAction, row.badgePayload) }
+    }.id("badge." + row.id)
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if tx.ready {
+            let hasScene = !tx.isUniqueGift && tx.showScene
+            ZStack(alignment: .topLeading) {
+                if tx.isUniqueGift {
+                    Image(tx.backdrop).fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+                } else if hasScene {
+                    Media("starTx:scene").frame(height: 150).fillWidth().accessibility(role: "none").id("header-scene")
+                }
+                VStack(spacing: 0, alignment: .center) {
+                    if tx.isGift {
+                        Spacer().frame(height: 10)
+                        Media("starTx:giftSticker").frame(width: 130, height: 130).accessibility(role: "none").id("giftSticker")
+                        Spacer().frame(height: 10)
+                    } else {
+                        Spacer().frame(height: 20)
+                        if tx.artworkKind == "paidMedia" {
+                            Button {
+                                Image(tx.artworkImage).contentMode("fill").frame(width: 80, height: 80).cornerRadius(10, curve: "continuous").clip().preventsCapture()
+                            }.spacing(0).pressScale(1.03).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Open"), role: "button").onTap { starTransaction.previewMedia() }.id("mediaPreview")
+                        } else if tx.artworkKind == "webPhoto" {
+                            Image(tx.artworkImage).contentMode("fill").frame(width: 80, height: 80).cornerRadius(40, curve: "continuous").clip().accessibility(role: "none").id("webPhoto")
+                        } else if tx.artworkKind == "avatar" {
+                            ZStack(alignment: .bottomTrailing) {
+                                Image(tx.artworkImage).frame(width: 80, height: 80).accessibility(role: "none")
+                                if tx.showSubscriptionBadge {
+                                    Image("icon.avatarStarBadgeLarge").offset(x: 4).accessibility(role: "none")
+                                }
+                            }.frame(width: 80, height: 80).id("peerAvatar")
+                        } else if tx.artworkImage != "" {
+                            Image(tx.artworkImage).frame(width: 80, height: 80).accessibility(role: "none").id("artworkIcon")
+                        } else {
+                            Spacer().frame(width: 80, height: 80)
+                        }
+                        Spacer().frame(height: 10)
+                    }
+
+                    Text(tx.title).font(size: 18, weight: .medium).color(tx.isUniqueGift ? "white" : "text").textAlign(.center).padding(h: 20, bottom: 2).accessibility(tx.title, role: "staticText", value: tx.headerA11yValue).id("headerTitle")
+
+                    if tx.hasAuthor {
+                        Spacer().frame(height: 5)
+                        Button {
+                            Text(tx.authorText).font(.body).color(.secondary).lineLimit(1).lineBreak(.middle).padding(bottom: 1)
+                        }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress().padding(h: 20).onTap { starTransaction.openAuthorMenu("authorPeerPicked") }.id("author")
+                    }
+
+                    if tx.hasInfo || tx.isRefund {
+                        Spacer().frame(height: 5)
+                        VStack(spacing: 0, alignment: .center) {
+                            HStack(spacing: 4, alignment: .center) {
+                                if tx.hasInfo {
+                                    Text(spans: tx.infoSpans).font(size: tx.infoSize).color(tx.isUniqueGift ? "white@0.6" : "text").textAlign(.center).padding(bottom: tx.infoBottomPad).id("headerInfo")
+                                }
+                                if tx.isRefund {
+                                    Text(l10n("Star.List.Refund")).font(size: 13, weight: .medium).color(.green).padding(h: 3, top: 2, bottom: 3).background(color(.green, 0.2)).cornerRadius(5, curve: "continuous").offsetY(-1).id("refundBadge")
+                                }
+                            }.pixelCenter("round").padding(top: 1, bottom: 1, trailing: tx.isRefund ? 0 : 4)
+                            if tx.hasResale {
+                                Text(spans: tx.resaleSpans).font(size: 15, weight: .medium).color("white@0.8").textAlign(.center).padding(top: 16, bottom: 2).id("resaleInfo")
+                            }
+                        }.padding(h: 20)
+                    }
+
+                    if tx.hasDesc {
+                        Spacer().frame(height: tx.hasInfo || tx.isRefund ? 5 : 12)
+                        Text(spans: tx.descSpans).font(.body).color(.text).textAlign(.center).onLink { emit("descLink", url) }.padding(h: 20, bottom: 1).id("headerDesc")
+                    }
+
+                    if tx.headerBottomPad > 0 {
+                        Spacer().frame(height: tx.headerBottomPad)
+                    }
+                }.fillWidth().aboveNatives(hasScene).id("header-content")
+
+                HStack(spacing: 0) {
+                    ImageButton(image: tx.isUniqueGift ? "icon.pipCloseWhite" : "icon.glassClose", width: 36, height: 36, scale: 1.03)
+                        .glass(radius: 999)
+                        .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                        .onTap { ui.done() }
+                        .id("dismiss")
+                    Spacer()
+                    if tx.isUniqueGift || tx.canDeleteGift {
+                        ImageButton(image: tx.isUniqueGift ? "icon.chatActionsWhite" : "icon.chatActionsText", width: 36, height: 36, scale: 1.03)
+                            .glass(radius: 999)
+                            .tapOnPress()
+                            .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                            .onTap { emit("openActions") }
+                            .id("actions")
+                    }
+                }.padding(h: 10, top: 7).fillWidth().aboveNatives(hasScene).id("header-chrome")
+            }.fillWidth().id("header")
+
+            Spacer().frame(height: tx.afterHeaderGap)
+
+            if count(tx.rows) > 0 {
+                VStack(spacing: 0, alignment: .leading) {
+                    for row, i in tx.rows key row.id {
+                        ZStack(alignment: .leading) {
+                            if row.hasLeft {
+                                Rect().background(.separator, opacity: 0.3).border(.separator, trailing: 1).frame(width: tx.tableLeftWidth, height: row.height)
+                                if row.leftCaption != nil {
+                                    ZStack(alignment: .topLeading) {
+                                        TransactionTableCaption(caption: row.leftCaption, x: 10, y: round((row.height - row.leftCaption.height) / 2))
+                                    }.frame(width: tx.tableLeftWidth, height: row.height)
+                                } else {
+                                    Text(row.left).font(.body).color(.text).padding(leading: 10, trailing: 10, bottom: 1).frame(maxWidth: tx.tableLeftWidth)
+                                }
+                            }
+                            HStack(spacing: 0, alignment: .center) {
+                                if row.badgeText != "" && row.badgeWrapped {
+                                    VStack(spacing: 5, alignment: .leading) {
+                                        HStack(spacing: 0, alignment: .center) {
+                                        if row.icon != "" {
+                                            Image(row.icon).contentMode(row.iconFill ? "fill" : "fit").frame(width: row.iconSize, height: row.iconSize).margin(trailing: 5).priority(2).accessibility(role: "none")
+                                        }
+                                            TransactionRowText(row: row)
+                                        }
+                                        TransactionRowBadge(row: row, leading: 0)
+                                    }
+                                } else {
+                                    if row.icon != "" {
+                                        Image(row.icon).contentMode(row.iconFill ? "fill" : "fit").frame(width: row.iconSize, height: row.iconSize).margin(trailing: 5).priority(2).accessibility(role: "none")
+                                    }
+                                    TransactionRowText(row: row)
+                                    if row.badgeText != "" {
+                                        TransactionRowBadge(row: row, leading: 6)
+                                    }
+                                }
+                            }.justify(.start).pixelCenter("round").frame(height: row.height).padding(leading: row.hasLeft ? tx.tableLeftWidth + 10 : 10, trailing: 10).fillWidth()
+                        }.pixelCenter("round").frame(height: row.height).fillWidth().border(.separator, bottom: i < count(tx.rows) - 1 ? 1 : 0).id("row." + row.id)
+                    }
+                }.frame(width: tx.tableWidth ?? 300).background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().margin(h: 20).id("detailsTable")
+            }
+
+            if tx.showProfileFooter {
+                Spacer().frame(height: 10)
+                Text(l10n(tx.savedToProfile ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile")).font(.body).color(.listGray).markdown().textAlign(.center).onLink { emit("toggleProfile") }.padding(h: 20, top: 4, bottom: 3).fillWidth().id("profileFooter")
+            }
+
+            if tx.showTosFooter {
+                Text(l10n("Star.Transaction.Tos")).font(.body).color(.listGray).markdown().textAlign(.center).onLink { starTransaction.openLink(url) }.padding(h: 34, top: 16, bottom: 15).fillWidth().id("tosFooter")
+            } else {
+                Spacer().frame(height: 10)
+            }
+
+            TextButton(title: l10n(tx.buttonTitleKey), size: 13, weight: "medium", color: "accentText", radius: 20, height: 40, scale: 1.03)
+                .fillWidth()
+                .glass(radius: 20, tint: "accent")
+                .margin(h: 20, top: 10, bottom: 20)
+                .onTap { emit("action") }
+                .id("actionButton")
+        }
+    }
+}.background(.background).fillHeight()

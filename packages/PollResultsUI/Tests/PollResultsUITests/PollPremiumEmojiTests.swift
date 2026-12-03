@@ -40,8 +40,8 @@ final class PollPremiumEmojiTests: XCTestCase {
     private func state(_ input: ChatTextInputState) -> NewPollState {
         return NewPollState(
             options: [
-                NewPollOption(identifier: InputDataIdentifier("first"), textState: input.textInputState(), selected: true),
-                NewPollOption(identifier: InputDataIdentifier("second"), textState: input.textInputState(), selected: false)
+                NewPollOption(identifier: "first", textState: input.textInputState(), selected: true),
+                NewPollOption(identifier: "second", textState: input.textInputState(), selected: false)
             ],
             random: 1,
             mode: .quiz(anonymous: false),

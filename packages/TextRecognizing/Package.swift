@@ -15,12 +15,10 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "Translate", path: "../Translate"),
-        .package(name: "libwebp", path: "../../submodules/libwebp"),
+        .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ],
     targets: [
@@ -28,18 +26,17 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "TextRecognizing",
-            dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+            dependencies: [.product(name: "LoomCore", package: "Loom"),
+                           .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "Translate", package: "Translate", condition: nil),
-                           .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                           .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                           .product(name: "Postbox", package: "Postbox", condition: nil),
-                           .product(name: "libwebp", package: "libwebp", condition: nil)]),
+                           .product(name: "DocumentXPC", package: "DocumentXPC")]),
         .testTarget(
             name: "TextRecognizingTests",
             dependencies: [
                 "TextRecognizing",
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
+                .product(name: "DocumentServer", package: "DocumentXPC"),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "rnoise", package: "rnoise", condition: nil),
             ],
             path: "Tests/TextRecognizingTests"),

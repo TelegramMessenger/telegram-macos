@@ -1,36 +1,30 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
+
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
-    ("TGUIKit", "../TGUIKit"),
-    ("ColorPalette", "../ColorPalette"),
-    ("InAppSettings", "../InAppSettings"),
-    ("Localization", "../Localization"),
-    ("FoundationUtils", "../FoundationUtils"),
-    ("Strings", "../Strings"),
-    ("ObjcUtils", "../ObjcUtils"),
-    ("ComponentsUI", "../ComponentsUI"),
-    ("TGModernGrowingTextView", "../TGModernGrowingTextView"),
+    ("SharedCore", "../SharedCore"),
+    ("EmojiData", "../EmojiData"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
+    ("DiceCache", "../DiceCache"),
+    ("Reactions", "../Reactions"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMedia", "../TelegramMedia"),
-    ("TelegramMediaResources", "../TelegramMediaResources"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("InlineStickers", "../InlineStickers"),
     ("InlineMediaGrid", "../InlineMediaGrid"),
     ("LocalAnimations", "../LocalAnimations"),
-    ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
-    ("AlertsUI", "../AlertsUI"),
-    ("AvatarUI", "../AvatarUI"),
+    ("ShortPeerRow", "../ShortPeerRow"),
     ("FilePanels", "../FilePanels"),
     ("MessageTextUtils", "../MessageTextUtils"),
     ("PremiumStatusUI", "../PremiumStatusUI"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("InputView", "../InputView"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("PerfLab", "../PerfLab"),
 ]
@@ -42,18 +36,29 @@ let package = Package(
         .library(name: "EntertainmentUI", targets: ["EntertainmentUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "EntertainmentUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/EntertainmentUI"),
+            path: "Sources/EntertainmentUI",
+            exclude: ["Loom"],
+            swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "EntertainmentUITests",
+            dependencies: [
+                "EntertainmentUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "AppAnalytics", package: "AppAnalytics"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+            ]),
     ]
 )

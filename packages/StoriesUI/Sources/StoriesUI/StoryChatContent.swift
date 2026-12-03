@@ -6,6 +6,8 @@ import RangeSet
 import InAppSettings
 import TelegramContext
 import TelegramUtils
+import TelegramMediaUtils
+import HiddenChats
 
 private struct StoryKey: Hashable {
     public var peerId: EnginePeer.Id
@@ -218,35 +220,6 @@ public final class StoryContentItem: Equatable {
 
 }
 
-
-public final class StoryContentItemSlice {
-    public let id: AnyHashable
-    public let focusedItemId: AnyHashable?
-    public let items: [StoryContentItem]
-    public let totalCount: Int
-    public let previousItemId: AnyHashable?
-    public let nextItemId: AnyHashable?
-    public let update: (StoryContentItemSlice, AnyHashable) -> Signal<StoryContentItemSlice, NoError>
-
-    public init(
-        id: AnyHashable,
-        focusedItemId: AnyHashable?,
-        items: [StoryContentItem],
-        totalCount: Int,
-        previousItemId: AnyHashable?,
-        nextItemId: AnyHashable?,
-        update: @escaping (StoryContentItemSlice, AnyHashable) -> Signal<StoryContentItemSlice, NoError>
-    ) {
-        self.id = id
-        self.focusedItemId = focusedItemId
-        self.items = items
-        self.totalCount = totalCount
-        self.previousItemId = previousItemId
-        self.nextItemId = nextItemId
-        self.update = update
-    }
-}
-
 public final class StoryContentContextState {
     
     public struct AdditionalPeerData: Equatable {
@@ -369,7 +342,6 @@ public protocol StoryContentContext: AnyObject {
     var state: Signal<StoryContentContextState, NoError> { get }
     var updated: Signal<Void, NoError> { get }
     
-    func resetSideStates()
     func navigate(navigation: StoryContentContextNavigation)
     func markAsSeen(id: StoryId)
 }
@@ -388,7 +360,6 @@ public final class StoryContentContextImpl: StoryContentContext {
         private(set) var isReady: Bool = false
         
         private var disposable: Disposable?
-        private var loadDisposable: Disposable?
         
         private let currentFocusedIdUpdatedPromise = Promise<Void>()
         private var storedFocusedId: Int32?
@@ -852,7 +823,6 @@ public final class StoryContentContextImpl: StoryContentContext {
         
         deinit {
             self.disposable?.dispose()
-            self.loadDisposable?.dispose()
         }
     }
     
@@ -1087,7 +1057,10 @@ public final class StoryContentContextImpl: StoryContentContext {
                 self.updatePeerContexts()
             })
         } else {
-            self.storySubscriptionsDisposable = (context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true)
+            self.storySubscriptionsDisposable = (combineLatest(context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true), HiddenChatsContext.context(for: context.account).visibility)
+            |> map { storySubscriptions, visibility in
+                return visibility.apply(to: storySubscriptions)
+            }
             |> deliverOnMainQueue).startStrict(next: { [weak self] storySubscriptions in
                 guard let `self` = self else {
                     return
@@ -1341,18 +1314,6 @@ public final class StoryContentContextImpl: StoryContentContext {
 
         self.storyMetadataRefresh.update(pollItems) { peerId, ids in
             self.context.engine.messages.refreshStoryViews(peerId: peerId, ids: ids)
-        }
-    }
-    
-    public func resetSideStates() {
-        guard let currentState = self.currentState else {
-            return
-        }
-        if let previousPeerContext = currentState.previousPeerContext {
-            previousPeerContext.currentFocusedId = nil
-        }
-        if let nextPeerContext = currentState.nextPeerContext {
-            nextPeerContext.currentFocusedId = nil
         }
     }
     
@@ -1695,9 +1656,6 @@ public final class SingleStoryContentContextImpl: StoryContentContext {
         self.requestStoryDisposables.dispose()
     }
     
-    public func resetSideStates() {
-    }
-    
     public func navigate(navigation: StoryContentContextNavigation) {
     }
     
@@ -1959,9 +1917,6 @@ public final class PeerStoryListContentContextImpl: StoryContentContext {
         self.storyMetadataRefresh.dispose()
     }
     
-    public func resetSideStates() {
-    }
-    
     public func navigate(navigation: StoryContentContextNavigation) {
         switch navigation {
         case .peer:
@@ -2051,6 +2006,7 @@ private func storyMediaPreload(status: Signal<Never, NoError>, fetch: Signal<Nev
 }
 
 public func preloadStoryMedia(context: any AccountContextProtocol, info: StoryPreloadInfo) -> Signal<Never, NoError> {
+    guard !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) else { return .complete() }
     var signals: [Signal<Never, NoError>] = []
     
     let selectedMedia: EngineMedia = info.media

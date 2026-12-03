@@ -1,13 +1,25 @@
 import Cocoa
 import SwiftSignalKit
 import Postbox
+import ApiCredentials
 import TelegramCore
+import HiddenChats
 import BuildConfig
 import TGUIKit
+import LoomUI
 import ObjcUtils
 import InAppSettings
 import PasscodeCore
 import WalletContext
+import LocalAgent
+import FoundationUtils
+import GalleryUI
+import InstantPageUI
+import MessageTextUtils
+import PasscodeUI
+import TelegramMediaUtils
+import TelegramTheme
+import TelegramUtils
 
 func getNotificationMessageId(userInfo:[AnyHashable: Any], for prefix: String) -> MessageId? {
     if let msgId = userInfo["\(prefix).message.id"] as? Int32, let msgNamespace = userInfo["\(prefix).message.namespace"] as? Int32, let namespace = userInfo["\(prefix).peer.namespace"] as? Int32, let id = userInfo["\(prefix).peer.id"] as? Int64 {
@@ -21,12 +33,31 @@ func getNotificationToneFile(account: Account, sound: PeerMessageSound) -> Signa
     return engine.peers.notificationSoundList() |> take(1) |> mapToSignal { list in
         return fileNameForNotificationSound(postbox: account.postbox, sound: sound, defaultSound: nil, list: list?.sounds) |> map { resource in
             if let resource = resource {
-                return resourcePath(account.postbox, resource)
+                return notificationToneFilePath(resourceStoragePath(account.postbox, resource)) ?? "default"
             } else {
                 return "default"
             }
         }
     }
+}
+
+func notificationToneFilePath(_ path: String) -> String? {
+    if !MediaBoxContent.isProtected(path: path) {
+        return path
+    }
+    guard let container = ApiEnvironment.containerURL else {
+        return nil
+    }
+    let directory = container.appendingPathComponent("notification-sounds", isDirectory: true).path
+    let destination = (directory as NSString).appendingPathComponent((path as NSString).lastPathComponent)
+    if FileManager.default.fileExists(atPath: destination) {
+        return destination
+    }
+    try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: nil)
+    if (try? MediaBoxContent.copyItem(atPath: path, toPath: destination)) != nil {
+        return destination
+    }
+    return nil
 }
 
 struct NotificationPresentation {
@@ -102,10 +133,6 @@ struct LockNotificationsData : Equatable {
         return LockNotificationsData(screenLock: screenLock, passcodeLock: lock)
     }
     
-    static func ==(lhs:LockNotificationsData, rhs: LockNotificationsData) -> Bool {
-        return lhs.screenLock == rhs.screenLock && lhs.passcodeLock == rhs.screenLock
-    }
-    
     var isLocked: Bool {
         return screenLock || passcodeLock
     }
@@ -115,13 +142,11 @@ final class SharedNotificationBindings {
     let navigateToChat:(Account, PeerId) -> Void
     let navigateToThread:(Account, MessageId, MessageId?, MessageHistoryThreadData?) -> Void // threadId, fromId
     let navigateToStory:(Account, PeerId) -> Void
-    let updateCurrectController:()->Void
     let applyMaxReadIndexInteractively:(MessageIndex)->Void
-    init(navigateToChat: @escaping(Account, PeerId) -> Void, navigateToThread: @escaping(Account, MessageId, MessageId?, MessageHistoryThreadData?) -> Void, navigateToStory: @escaping(Account, PeerId) -> Void, updateCurrectController: @escaping()->Void, applyMaxReadIndexInteractively:@escaping(MessageIndex)->Void) {
+    init(navigateToChat: @escaping(Account, PeerId) -> Void, navigateToThread: @escaping(Account, MessageId, MessageId?, MessageHistoryThreadData?) -> Void, navigateToStory: @escaping(Account, PeerId) -> Void, applyMaxReadIndexInteractively:@escaping(MessageIndex)->Void) {
         self.navigateToChat = navigateToChat
         self.navigateToThread = navigateToThread
         self.navigateToStory = navigateToStory
-        self.updateCurrectController = updateCurrectController
         self.applyMaxReadIndexInteractively = applyMaxReadIndexInteractively
     }
 }
@@ -138,19 +163,65 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     
     var didUpdateLocked:((LockNotificationsData)->Void)? = nil
     
-    private let _passlock = Promise<Bool>()
+    private let passlockTrigger = PasscodeLockTrigger()
+    private let passcodeLockDeferral = PasscodeLockDeferral()
+    private var hasPasscodeState = false
+    private var passcodeEnabled: Bool?
+    private var appliedAgentAccess: LocalAgentAccessLock?
+    private let passcodeEnabledDisposable = MetaDisposable()
+    private var agentLockPolicyObserver: NSObjectProtocol?
 
     var passlocked: Signal<Bool, NoError> {
-        return _passlock.get()
+        return passlockTrigger.signal
     }
 
     
     private func updateLocked(_ f:(LockNotificationsData) -> LockNotificationsData) {
-        _lockedValue = f(_lockedValue)
+        let value = f(_lockedValue)
+        if value.isLocked && !_lockedValue.isLocked {
+            MediaBoxPlaintextLeaseStore.shared.purgeAll()
+        }
+        applyAgentAccess(agentAccess(for: value))
+        _lockedValue = value
         if #available(macOS 10.15, *) {
             PasscodeSession.setApplicationAvailable(!_lockedValue.passcodeLock)
         }
         screenLocked.set(.single(_lockedValue))
+        passcodeLockDeferral.updateLocked(_lockedValue.passcodeLock)
+    }
+
+    private func agentAccess(for value: LockNotificationsData) -> LocalAgentAccessLock {
+        return LocalAgentLockPolicy.access(passcodeEnabled: hasPasscodeState ? passcodeEnabled : nil, screenLocked: value.screenLock, passcodeLocked: value.passcodeLock, locksWithScreen: LocalAgentLockPolicy.locksWithScreen)
+    }
+
+    private func applyAgentAccess(_ access: LocalAgentAccessLock) {
+        let previous = appliedAgentAccess
+        appliedAgentAccess = access
+        switch access {
+        case .pending:
+            LocalAgentPasscodeGate.shared.setLocked(true)
+        case .locked:
+            LocalAgentPasscodeGate.shared.setLocked(true)
+            AIAssistantHistory.flushAll()
+            AIAssistantEncryptedStorage.setLocked(true)
+        case .open:
+            if previous != .open || AIAssistantEncryptedStorage.isLocked {
+                AIAssistantEncryptedStorage.setLocked(false)
+                AIAssistantHistory.flushAll()
+            }
+            LocalAgentPasscodeGate.shared.setLocked(false)
+        }
+    }
+
+    private func updateAgentAccess() {
+        let access = agentAccess(for: _lockedValue)
+        if access != appliedAgentAccess {
+            applyAgentAccess(access)
+        }
+    }
+
+    func deferUntilPasscodeUnlock(_ action: @escaping () -> Void) -> Bool {
+        return passcodeLockDeferral.deferWhileLocked(action)
     }
 
     var isPasscodeLocked: Signal<Bool, NoError> {
@@ -166,14 +237,13 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     
     var activeAccounts: (primary: Account?, accounts: [(AccountRecordId, Account)]) = (primary: nil, accounts: [])
     let bindings: SharedNotificationBindings
-    private let appEncryption: AppEncryptionParameters
     
-    private var lockers:[PasscodeLockController] = []
+    private var lockers:[ModalViewController] = []
+    private var localWipeOutcome: Signal<Bool, NoError>?
     
-    init(activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>, appEncryption: AppEncryptionParameters, accountManager: AccountManager<TelegramAccountManagerTypes>, bindings: SharedNotificationBindings) {
+    init(activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>, accountManager: AccountManager<TelegramAccountManagerTypes>, bindings: SharedNotificationBindings) {
         self.accountManager = accountManager
         self.bindings = bindings
-        self.appEncryption = appEncryption
         
         
         super.init()
@@ -199,50 +269,66 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsLocked), name: NSNotification.Name(rawValue: "com.apple.screenIsLocked"), object: nil)
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsUnlocked), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenIsLocked), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(sessionDidBecomeActive), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        if LocalAgentScreenLock.isCurrentSessionLocked {
+            updateLocked { $0.withUpdatedScreenLock(true) }
+            _isLockedValue.set(true)
+        }
+
+        passcodeEnabledDisposable.set((accountManager.accessChallengeData() |> map { $0.data.isLockable } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] enabled in
+            self?.passcodeEnabled = enabled
+            self?.updateAgentAccess()
+        }))
+        agentLockPolicyObserver = NotificationCenter.default.addObserver(forName: LocalAgentLockPolicy.didChange, object: nil, queue: .main, using: { [weak self] _ in
+            self?.updateAgentAccess()
+        })
 
         
-        _ = (_passlock.get() |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0) }} |> deliverOnMainQueue |> mapToSignal { show, settings -> Signal<Bool, NoError> in
+        _ = (passlockTrigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0) }} |> deliverOnMainQueue |> mapToSignal { show, settings -> Signal<Bool, NoError> in
             if show {
+                LocalAgentPasscodeGate.shared.setLocked(true)
                 closeInstantView()
                 closeGalleryViewer(false)
                 closePipVideo()
                 
                 var signals:[Signal<Bool, NoError>] = []
-                
-                
+
                 let lock: (AccountContext)->Void = { context in
                     closeAllModals(window: context.window)
+                    context.sharedContext.closeCallWindowModals()
                     _ = context.sharedContext.getAudioPlayer()?.pause()
-                    let controller = PasscodeLockController(accountManager, useTouchId: settings.useTouchId, logoutImpl: {
+                    let unlocked = ValuePromise<Bool>(false)
+                    guard let controller = PasscodeLockController(accountManager, useTouchId: settings.useTouchId, logoutImpl: {
                         return self.logout()
-                    }, updateCurrectController: bindings.updateCurrectController)
-                    
+                    }, onUnlock: {
+                        unlocked.set(true)
+                    }) else {
+                        Logger.shared.log("PasscodeLock", "the lock screen could not be loaded")
+                        signals.append(.single(false))
+                        return
+                    }
+
                     self.lockers.append(controller)
                     showModal(with: controller, for: context.window, isOverlay: true)
-                    signals.append(controller.doneValue)
+                    signals.append(unlocked.get())
                 }
                 appDelegate?.enumerateExternalChatContexts(lock)
                 appDelegate?.enumerateAccountContexts(lock)
                 let signal: Signal<Bool, NoError> = combineLatest(signals)
                 |> map { values in
-                    if values.contains(true) {
-                        return false
-                    } else {
-                        return true
-                    }
+                    return passcodeLockIsActive(unlockedByWindow: values, loggedOut: false)
                 }
-                return .single(show) |> then(signal)
+                return .single(show && !signals.isEmpty) |> then(signal)
+            }
+            if !self.hasPasscodeState {
+                return .single(false)
             }
             return .never()
         } |> deliverOnMainQueue).start(next: { lock in
                 
                 appDelegate?.enumerateAccountContexts({ context in
-                    for subview in context.window.contentView!.subviews {
-                        if let subview = subview as? SplitView {
-                            subview.isHidden = lock
-                            break
-                        }
-                    }
+                    setRootSplitHidden(lock, in: context.window)
                 })
                 if !lock {
                     while !self.lockers.isEmpty {
@@ -250,6 +336,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                     }
                 }
                 
+                self.hasPasscodeState = true
                 self.updateLocked { previous -> LockNotificationsData in
                     return previous.withUpdatedPasscodeLock(lock)
                 }
@@ -273,7 +360,15 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
             let _ = cachedLockTimeout.swap(.some(challenge.data.isLockable ? settings.timeout : nil))
         }))
         
-        let passlock = Signal<Void, NoError>.single(Void()) |> delay(10, queue: Queue.concurrentDefaultQueue()) |> restart |> mapToSignal { () -> Signal<Int32?, NoError> in
+        let idleTicks = Signal<Void, NoError>.single(Void()) |> delay(10, queue: Queue.concurrentDefaultQueue()) |> restart
+        passlockTrigger.installIdleTrigger(self.passlockCheck(idleTicks, cachedLockTimeout: cachedLockTimeout))
+        passlockTrigger.trigger(self.passlockCheck(.single(Void()), cachedLockTimeout: cachedLockTimeout))
+
+    }
+
+    private func passlockCheck(_ ticks: Signal<Void, NoError>, cachedLockTimeout: Atomic<Int32??>) -> Signal<Bool, NoError> {
+        let accountManager = self.accountManager
+        return ticks |> mapToSignal { () -> Signal<Int32?, NoError> in
             if let timeout = cachedLockTimeout.with({ $0 }) {
                 return .single(timeout)
             }
@@ -297,36 +392,83 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                     return false
                 }
             }
-            |> filter { _ in
-                return !self._lockedValue.passcodeLock
+            |> filter { [weak self] _ in
+                return self?._lockedValue.passcodeLock == false
             }
             |> deliverOnMainQueue
-        
-
-        _passlock.set(passlock)
-        
     }
     
     func updatePasslock(_ signal: Signal<Bool, NoError>) {
         guard !_lockedValue.passcodeLock else {
             return
         }
-        _passlock.set(signal)
+        passlockTrigger.trigger(signal)
     }
     
     func find(_ id: AccountRecordId?) -> AccountContext? {
         return appDelegate?.activeContext(for: id)
     }
     
-    func logout() -> Signal<Never, NoError> {
-        let accountManager = self.accountManager
-        let signal = combineLatest(self.activeAccounts.accounts.map { logoutFromAccount(id: $0.0, accountManager: self.accountManager, alreadyLoggedOutRemotely: false) }) |> deliverOnMainQueue
-        appEncryption.remove()
-        if #available(macOS 10.15, *) {
-            _ = try? resetWalletLocalSecrets()
+    func logout() -> Signal<Bool, NoError> {
+        if let localWipeOutcome = self.localWipeOutcome {
+            return localWipeOutcome
         }
-        let removePasscode = accountManager.transaction { $0.setAccessChallengeData(.none) }  |> deliverOnMainQueue
-        return combineLatest(removePasscode, signal) |> ignoreValues
+        guard let rootPath = appDelegate?.containerUrl else {
+            return .single(false)
+        }
+        let accountManager = self.accountManager
+        let ids = self.activeAccounts.accounts.map { $0.0 }
+        let outcome = Promise<Bool>()
+        let result = outcome.get() |> take(1)
+        self.localWipeOutcome = result
+        let committed: Signal<Bool, NoError> = Signal { subscriber in
+            let lock = acquireLocalWipeLock(rootPath: rootPath)
+            guard writeLocalWipeMarker(rootPath: rootPath) else {
+                releaseLocalWipeLock(lock)
+                Logger.shared.log("LocalWipe", "marker could not be written, logout aborted")
+                subscriber.putNext(false)
+                subscriber.putCompletion()
+                return EmptyDisposable
+            }
+            let shredded = shredLocalDatabaseKey(rootPath: rootPath)
+            if #available(macOS 10.15, *) {
+                _ = try? resetWalletLocalSecrets()
+            }
+            Logger.shared.log("LocalWipe", "marker written, key shredded: \(shredded)")
+            subscriber.putNext(true)
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(Queue.concurrentDefaultQueue())
+        let recordsRemoved = accountManager.accountRecords()
+        |> filter { view in
+            return !view.records.contains(where: { ids.contains($0.id) })
+        }
+        |> take(1)
+        |> ignoreValues
+        let serverLogout = (combineLatest(ids.map { logoutFromAccount(id: $0, accountManager: accountManager, alreadyLoggedOutRemotely: false) }) |> ignoreValues |> then(recordsRemoved))
+        |> timeout(5.0, queue: Queue.mainQueue(), alternate: .complete())
+        _ = (committed |> deliverOnMainQueue).start(next: { [weak self] committed in
+            guard committed else {
+                self?.localWipeOutcome = nil
+                outcome.set(.single(false))
+                return
+            }
+            LocalAgentAccountLifecycle.accountsRemoved(nil)
+            self?.passcodeLockDeferral.discardPendingAction()
+            _ = (serverLogout |> deliverOnMainQueue).start(completed: {
+                SharedNotificationManager.relaunchAfterLocalWipe()
+            })
+        })
+        return result
+    }
+
+    static func relaunchAfterLocalWipe() {
+        do {
+            try appRelaunchProcess().run()
+        } catch {
+            Logger.shared.log("LocalWipe", "relaunch failed: \(error)")
+        }
+        NSApp.terminate(nil)
     }
     
     
@@ -341,7 +483,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     @objc func screenIsLocked() {
         
         if !_lockedValue.passcodeLock {
-            _passlock.set(accountManager.transaction { transaction -> Bool in
+            passlockTrigger.trigger(accountManager.transaction { transaction -> Bool in
                 switch transaction.getAccessChallengeData() {
                 case .none:
                     return false
@@ -357,6 +499,15 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         _isLockedValue.set(true)
     }
     
+    @objc func sessionDidBecomeActive() {
+        LocalAgentScreenLock.whenUnlocked { [weak self] in
+            guard let self, self._lockedValue.screenLock else {
+                return
+            }
+            self.screenIsUnlocked()
+        }
+    }
+
     @objc func screenIsUnlocked() {
         updateLocked { (previous) -> LockNotificationsData in
             return previous.withUpdatedScreenLock(false)
@@ -497,16 +648,20 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         let notificationMessages: Signal<[([Message], PeerGroupId, Bool, MessageHistoryThreadData?)], NoError> = .single([]) |> then(account.stateManager.notificationMessages |> filter { !$0.isEmpty })
         
         disposableDict.set((combineLatest(notificationMessages, reactions) |> mapToSignal { messages, reactions -> Signal<([Source], InAppNotificationSettings), NoError> in
-            return appNotificationSettings(accountManager: self.accountManager) |> take(1) |> mapToSignal { inAppSettings -> Signal<([Source], InAppNotificationSettings), NoError> in
+            return combineLatest(appNotificationSettings(accountManager: self.accountManager) |> take(1), HiddenChatsContext.context(for: account).currentWhenLoaded) |> mapToSignal { inAppSettings, hiddenChats -> Signal<([Source], InAppNotificationSettings), NoError> in
                 if inAppSettings.enabled && inAppSettings.muteUntil < Int32(Date().timeIntervalSince1970) {
                     
                     let msgs:[Source] = messages.filter
                     {
                         $0.2 || ($0.0.isEmpty || $0.0[0].wasScheduled)
+                    }.filter {
+                        $0.0.first.map { hiddenChats.allowsActivity(from: $0) } ?? true
                     }.map {
                         return .messages($0.0, $0.1, $0.3)
                     }
-                    let rctns:[Source] = reactions.map {
+                    let rctns:[Source] = reactions.filter {
+                        hiddenChats.allowsActivity(from: $0.message)
+                    }.map {
                         .reaction($0.message, $0.reactionAuthor, $0.reaction, $0.timestamp, $0.file, $0.threadData)
                     }
 
@@ -645,7 +800,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                                 }
                             }
                             
-                            if message.wasScheduled {
+                            if message.wasScheduled || screenIsLocked {
                                 hasReplyButton = false
                             }
                             
@@ -673,9 +828,9 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                                 let msg = pullText(from: message).string as String
                                 title = message.peers[message.id.peerId]?.displayTitle ?? ""
                                 if message.id.peerId.namespace == Namespaces.Peer.CloudUser {
-                                    text = strings().notificationContactReacted(reactionText.fixed, msg)
+                                    text = L.notification.contactReacted(reactionText.fixed, msg)
                                 } else {
-                                    text = strings().notificationGroupReacted(peer.displayTitle, reactionText.fixed, msg)
+                                    text = L.notification.groupReacted(peer.displayTitle, reactionText.fixed, msg)
                                 }
                             case .messages:
                                 text = chatListText(account: account, for: message, applyUserName: true, notifications: true).string
@@ -689,7 +844,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                             
                             if message.wasScheduled {
                                 if message.id.peerId == account.peerId {
-                                    title = strings().notificationReminder
+                                    title = L.notification.reminder
                                 } else {
                                     title = "📆 \(title)"
                                 }
@@ -709,12 +864,12 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                                     title = appName
                                 }
                                 if presentation.hideSender || !inAppSettings.displayPreviews || screenIsLocked {
-                                    text = strings().notificationReactionHidden
+                                    text = L.notification.reactionHidden
                                     subText = nil
                                 }
                             case .messages:
                                 if !inAppSettings.displayPreviews || !presentation.showPreview || message.peers[message.id.peerId] is TelegramSecretChat || screenIsLocked {
-                                    text = strings().notificationLockedPreview
+                                    text = L.notification.lockedPreview
                                     subText = nil
                                 }
                             }
@@ -761,7 +916,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                             notification.hasReplyButton = hasReplyButton
                             
                             notification.hasActionButton = !message.wasScheduled
-                            notification.otherButtonTitle = strings().notificationMarkAsRead
+                            notification.otherButtonTitle = L.notification.markAsRead
                             
                             var dict: [String : Any] = [:]
                             
@@ -825,6 +980,23 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     }
     
     private func deliver(_ notification: NSUserNotification) {
+        let userInfo = notification.userInfo ?? [:]
+        if let peerId = UNUserNotifications.notificationPeerId(userInfo), let rawAccountId = userInfo["accountId"] as? Int64 {
+            let accountId = AccountRecordId(rawValue: rawAccountId)
+            if let hidden = HiddenChatsContext.all().first(where: { $0.accountId == accountId }) {
+                let visibility = hidden.current
+                if !visibility.allowsActivity(from: peerId) {
+                    return
+                }
+                if visibility.hiddenPeerIds.contains(peerId) {
+                    notification.title = appName
+                    notification.subtitle = nil
+                    notification.informativeText = L.notification.lockedPreview
+                    notification.contentImage = nil
+                    notification.hasReplyButton = false
+                }
+            }
+        }
         _ = UNUserNotifications.authorizationStatus.start(next: { status in
             switch status {
             case .authorized:
@@ -860,8 +1032,9 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                 return []
             }
             let minTimestamp = Int32(Date().timeIntervalSince1970) - 60
+            let visibility = HiddenChatsContext.context(for: account).current
             return subscriptions.items.filter { item in
-                return item.peer.id != account.peerId && item.hasUnseen && item.lastTimestamp >= minTimestamp && item.lastTimestamp > (previous[item.peer.id] ?? 0)
+                return item.peer.id != account.peerId && item.hasUnseen && item.lastTimestamp >= minTimestamp && item.lastTimestamp > (previous[item.peer.id] ?? 0) && visibility.allowsActivity(from: item.peer.id)
             }.map { $0.peer }
         } |> filter { !$0.isEmpty }
         
@@ -973,7 +1146,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                 let notification = NSUserNotification()
                 notification.identifier = "story_\(story.peer.id.toInt64())"
                 notification.title = title
-                notification.informativeText = hidden ? strings().notificationStoryHidden : strings().notificationStoryPosted
+                notification.informativeText = hidden ? L.notification.storyHidden : L.notification.storyPosted
                 notification.contentImage = hidden ? nil : images[story.peer.id]
                 notification.hasReplyButton = false
                 notification.hasActionButton = false
@@ -1011,4 +1184,17 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     }
 
     
+}
+
+func setRootSplitHidden(_ hidden: Bool, in window: NSWindow) {
+    for subview in window.contentView?.subviews ?? [] {
+        if let container = subview as? ApplicationContainerView {
+            container.setSplitHidden(hidden)
+            break
+        }
+        if let subview = subview as? LoomSplitView {
+            subview.isHidden = hidden
+            break
+        }
+    }
 }

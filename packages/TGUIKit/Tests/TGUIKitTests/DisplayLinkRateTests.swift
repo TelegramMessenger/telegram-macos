@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import CoreVideo
 @testable import TGUIKit
+@testable import LoomNative
 
 final class DisplayLinkRateTests: XCTestCase {
     override func setUp() {

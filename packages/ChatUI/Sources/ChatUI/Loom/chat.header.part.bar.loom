@@ -1,0 +1,54 @@
+import chatHeader
+import "./chat.header.part.common.loom"
+
+func clusterSegment(width, p) = width / max(1, count(p.buttons))
+func clusterIconsX(width, p) = max(0, (width - count(p.buttons) * 40) / 2)
+
+component HeaderBack(p, ns) {
+    ZStack {
+        Image(partImage(ns, p.icon)).frame(width: p.w, height: p.h)
+    }.frame(width: 40, height: 40)
+        .id(ns + "back")
+        .accessibility(role: "none")
+}
+
+component HeaderCluster(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        Rectangle()
+            .frame(width: width, height: 40)
+            .background(.accent)
+            .cornerRadius(20)
+            .opacity(p.done ? 1 : 0)
+            .animation(duration: p.duration, curve: "easeOut")
+            .id(ns + "doneFill")
+            .accessibility(role: "none")
+        HStack(spacing: 0) {
+            for b, i in p.buttons key b.id {
+                HStack(spacing: 0) {
+                    ZStack {
+                        for m in [b.morph] key m {
+                            Image(partImage(ns, b.icon)).frame(width: b.w, height: b.h).transition("grow|shrink")
+                        }
+                    }.frame(width: 40, height: 40).offset(x: clusterIconsX(width, p) + i * 40 - floor(i * clusterSegment(width, p))).transition("|shrink/0.2").animation(duration: p.duration, curve: "easeOut")
+                    Spacer()
+                }.frame(width: floor((i + 1) * clusterSegment(width, p)) - floor(i * clusterSegment(width, p)), height: 40)
+                    .pressOpacity(1)
+                    .id(ns + b.id)
+                    .accessibility(b.label, role: "button", value: b.value)
+                    .onTap {
+                        if b.id == "call" {
+                            chatHeader.call(ns)
+                        } else if b.id == "forum" {
+                            chatHeader.toggleForum(ns)
+                        } else if b.id == "search" {
+                            chatHeader.search(ns)
+                        } else if b.id == "panel" {
+                            chatHeader.sidePanel(ns)
+                        } else if b.id == "menu" {
+                            chatHeader.clusterMenu(ns)
+                        }
+                    }
+            }
+        }
+    }.frame(width: width, height: 40)
+}

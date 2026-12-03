@@ -1,27 +1,26 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
+
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("AlertsUI", "../AlertsUI"),
-    ("AvatarEditorUI", "../AvatarEditorUI"),
-    ("AvatarUI", "../AvatarUI"),
-    ("CalendarUtils", "../CalendarUtils"),
+    ("AssistantStudio", "../AssistantStudio"),
+    ("LoomPlugins", "../LoomPlugins"),
+    ("LoomCompilerXPC", "../LoomCompilerXPC"),
+    ("SharedCore", "../SharedCore"),
+    ("HiddenChats", "../HiddenChats"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("ColorPalette", "../ColorPalette"),
-    ("CurrencyFormat", "../CurrencyFormat"),
     ("EDSunriseSet", "../EDSunriseSet"),
     ("FilePanels", "../FilePanels"),
-    ("FoundationUtils", "../FoundationUtils"),
-    ("GeneralRows", "../GeneralRows"),
-    ("InAppSettings", "../InAppSettings"),
     ("InputDataUI", "../InputDataUI"),
-    ("InputView", "../InputView"),
-    ("KeyboardKey", "../KeyboardKey"),
+    ("LockdownMode", "../LockdownMode"),
+    ("LocalAgent", "../LocalAgent"),
     ("LocalAnimations", "../LocalAnimations"),
-    ("Localization", "../Localization"),
     ("PhoneNumberUtils", "../PhoneNumberUtils"),
     ("PremiumStatusUI", "../PremiumStatusUI"),
     ("ProxyUtils", "../ProxyUtils"),
@@ -29,19 +28,15 @@ let deps: [(String, String)] = [
     ("SceneEffects", "../SceneEffects"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("SelectPeersUI", "../SelectPeersUI"),
-    ("TGModernGrowingTextView", "../TGModernGrowingTextView"),
-    ("TGUIKit", "../TGUIKit"),
     ("TelegramContext", "../TelegramContext"),
-    ("TelegramIconsTheme", "../TelegramIconsTheme"),
+    ("InlineStickers", "../InlineStickers"),
     ("TelegramLinks", "../TelegramLinks"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("ThemeSettings", "../ThemeSettings"),
     ("WallpaperUI", "../WallpaperUI"),
     ("SystemPermissions", "../SystemPermissions"),
-    ("ApiCredentials", "../ApiCredentials"),
     ("Translate", "../Translate"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
@@ -54,27 +49,44 @@ let package = Package(
         .library(name: "AccountResetSupport", targets: ["AccountResetSupport"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "SettingsUI",
             dependencies: [
                 "AccountResetSupport",
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomTools", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/SettingsUI"),
+            path: "Sources/SettingsUI",
+            exclude: ["Loom"],
+            swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "AccountResetSupport",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit"),
-                .product(name: "TelegramCore", package: "TelegramCore"),
-                .product(name: "Postbox", package: "Postbox"),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Sources/AccountResetSupport"),
+        .testTarget(
+            name: "SettingsUIAccountResetTests",
+            dependencies: [
+                "SettingsUI",
+                "AccountResetSupport",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "AppAnalytics", package: "AppAnalytics"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+                .product(name: "rnoise", package: "rnoise"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "LoomCore", package: "Loom"),
+            ],
+            path: "Tests/SettingsUIAccountResetTests"),
     ]
 )

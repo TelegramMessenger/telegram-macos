@@ -59,6 +59,26 @@ public final class GroupVideoView: LayerBackedView {
 
     private let occlusionDisposable = MetaDisposable()
     private var isRenderingPaused = false
+    private var isOccluded = false
+    
+    public var isCovered: Bool = false {
+        didSet {
+            if oldValue != self.isCovered {
+                self.updateRenderingPaused()
+            }
+        }
+    }
+
+    static func coversLocalScreencast(isLocalScreencast: Bool, sourceDeviceId: String?) -> Bool {
+        isLocalScreencast && sourceDeviceId?.hasPrefix("desktop_capturer_window") != true
+    }
+
+    func updateScreencastCoverage(isMainVideo: Bool, isLocalScreencast: Bool, sourceDeviceId: String?) {
+        isCovered = isMainVideo && Self.coversLocalScreencast(
+            isLocalScreencast: isLocalScreencast,
+            sourceDeviceId: sourceDeviceId
+        )
+    }
 
     deinit {
         occlusionDisposable.dispose()
@@ -68,15 +88,18 @@ public final class GroupVideoView: LayerBackedView {
         super.viewDidMoveToWindow()
         if let window = window as? Window {
             occlusionDisposable.set((window.takeOcclusionState |> deliverOnMainQueue).start(next: { [weak self] state in
-                self?.setRenderingPaused(!state.contains(.visible))
+                self?.isOccluded = !state.contains(.visible)
+                self?.updateRenderingPaused()
             }))
         } else {
             occlusionDisposable.set(nil)
-            setRenderingPaused(false)
+            isOccluded = false
+            updateRenderingPaused()
         }
     }
 
-    private func setRenderingPaused(_ paused: Bool) {
+    private func updateRenderingPaused() {
+        let paused = self.isOccluded || self.isCovered
         guard paused != isRenderingPaused else {
             return
         }
@@ -92,7 +115,7 @@ public final class GroupVideoView: LayerBackedView {
         return true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -154,12 +177,4 @@ public final class GroupVideoView: LayerBackedView {
         }
 
     }
-    
-    public override func viewDidMoveToSuperview() {
-        if superview == nil {
-            didRemoveFromSuperview?()
-        } 
-    }
-    
-    public var didRemoveFromSuperview: (()->Void)? = nil
 }

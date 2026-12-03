@@ -1,0 +1,79 @@
+title "Business.Hours.Title"
+meta done = "Navigation.Done"
+meta doneEnabled = "changed"
+meta ready = "hours"
+meta analytics = "settings.business.hours"
+meta priority = "medium"
+
+import ui
+import business
+
+state hours = ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil] from business.hours()
+state zones = ["ready": false, "items": [], "local": ""] from business.timezones()
+state changed = false
+
+func dayTitle(i) = [l10n("Weekday.Monday"), l10n("Weekday.Tuesday"), l10n("Weekday.Wednesday"), l10n("Weekday.Thursday"), l10n("Weekday.Friday"), l10n("Weekday.Saturday"), l10n("Weekday.Sunday")][i]
+func opening(d) = !d.open ? l10n("Business.Hours.Closed") : count(d.hours) == 0 || (d.hours[0].from == 0 && d.hours[0].to == 1440) ? l10n("Business.Hours.24Hours") : join(map(d.hours, h => business.time(h.from) + " - " + business.time(h.to)), ", ")
+func zoneId() = hours.timezone != "" ? hours.timezone : zones.local
+func utc(o) = l10n("Business.Hours.UTC") + (o >= 0 ? "+" : "-") + str((abs(o) - abs(o) % 3600) / 3600) + (abs(o) % 3600 == 0 ? "" : ":" + padStart(str(abs(o) % 3600 / 60), 2, "0"))
+func schedule() = business.schedule(hours.enabled, zoneId(), hours.days)
+
+on edited() { changed = schedule() != hours.saved }
+on daySwitch(i) {
+    hours["days"] = map(hours.days, (d, j) => j == i ? ["open": !d.open, "hours": []] : d)
+    emit("edited")
+}
+on dayChanged(i, day) {
+    hours["days"] = map(hours.days, (d, j) => j == i ? day : d)
+    emit("edited")
+}
+on zonePicked(id) {
+    hours["timezone"] = id
+    emit("edited")
+}
+on done() {
+    let s = schedule()
+    if s == "invalid" {
+        ui.info(l10n("Business.Hours.IntersectionError"))
+    } else {
+        business.save(s)
+        ui.toast(l10n("Business.Updated"))
+        ui.done()
+    }
+}
+
+component DayRow(title, desc, on, id, index) {
+    Row(id: id, height: 48) {
+        RowTitleDesc(title: title, desc: desc, descColor: on ? "accent" : "secondary"); Spacer()
+        HStack(spacing: 0) { RowSwitch(on: on) }.onTap { emit("daySwitch", index) }
+    }
+}
+
+SettingsScreen {
+    SectionGap()
+    StickerHeader(source: "lottie:business_hours", text: l10n("Business.Hours.Header"))
+    SectionGap()
+    Card {
+        SwitchRow(title: l10n("Business.Hours.ShowHours"), on: hours.enabled, id: "enabled").onTap {
+            hours["enabled"] = !hours.enabled
+            emit("edited")
+        }
+    }
+    if hours.enabled {
+        SectionGap()
+        Header(text: l10n("Business.Hours.BusinessHours"))
+        Card {
+            for day, i in hours.days key i {
+                if i > 0 { RowSeparator() }
+                DayRow(title: dayTitle(i), desc: opening(day), on: day.open, id: "day.\(i)", index: i).onTap { business.openDay("dayChanged", i, day, dayTitle(i)) }
+            }
+        }
+        let zone = find(zones.items, z => z.id == zoneId())
+        if zone != nil {
+            SectionGap()
+            Card {
+                LinkRow(title: l10n("Business.Hours.Timezone"), id: "timezone", value: zone.title + ", " + utc(zone.offset)).onTap { business.pickTimezone("zonePicked", zoneId()) }
+            }
+        }
+    }
+}

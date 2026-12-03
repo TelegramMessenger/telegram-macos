@@ -31,6 +31,12 @@ class TemporaryTest(unittest.TestCase):
         self.root = Path(directory.name)
 
 
+    def cacheRoot(self):
+        directory = tempfile.TemporaryDirectory(prefix="telegram ci caches ")
+        self.addCleanup(directory.cleanup)
+        return directory.name
+
+
 class FlatSerializationTests(TemporaryTest):
     def setUp(self):
         super().setUp()
@@ -145,8 +151,8 @@ class SyncTests(TemporaryTest):
 
 
 class FrameworkTests(TemporaryTest):
-    libraries = ["OpenH264", "OpenSSL", "libopus", "libvpx", "mozjpeg", "libwebp", "dav1d", "ffmpeg", "webrtc", "tde2e", "wallet-engine", "mtproto-engine"]
-    projects = ["OpenH264", "OpenSSLEncryption", "libopus", "libvpx", "Mozjpeg", "libwebp", "dav1d", "ffmpeg", "webrtc", "tde2e", "WalletEngine", "MTProtoEngine"]
+    libraries = ["OpenH264", "OpenSSL", "libopus", "libvpx", "mozjpeg", "libwebp", "dav1d", "ffmpeg", "webrtc", "tde2e", "wallet-engine", "mtproto-engine", "nova-engine"]
+    projects = ["OpenH264", "OpenSSLEncryption", "libopus", "libvpx", "Mozjpeg", "libwebp", "dav1d", "ffmpeg", "webrtc", "tde2e", "WalletEngine", "MTProtoEngine", "NovaEngine"]
 
     def setUp(self):
         super().setUp()
@@ -154,10 +160,14 @@ class FrameworkTests(TemporaryTest):
             destination = self.root / "scripts" / name
             destination.parent.mkdir(exist_ok=True)
             shutil.copy2(ROOT / "scripts" / name, destination)
-        for name in ["prepare-telegram-api.py", "prepare-flat-serialization.py"]:
+        for name in ["prepare-telegram-api.py", "prepare-flat-serialization.py", "prepare-lean-sync-core.py"]:
             write(self.root / "scripts" / name, "")
         write(self.root / "scripts/rebuild", "no")
+        (self.root / "buildbox").mkdir(exist_ok=True)
+        shutil.copy2(ROOT / "buildbox/cache-paths.sh", self.root / "buildbox/cache-paths.sh")
         write(self.root / "core-xprojects/tlottie/build.sh", "exit 0\n")
+        write(self.root / "core-xprojects/litehtml-parser/build.sh", "exit 0\n")
+        write(self.root / "submodules/telegram-ios/third-party/opus/opus-1.6.1.tar.gz", "opus fixture")
         for lib, project in zip(self.libraries, self.projects):
             write(self.root / f"core-xprojects/{lib}/{project}.xcodeproj/project.pbxproj", "fixture")
         for name in ["submodules/telegram-ios/third-party/rnnoise/PublicHeaders/api.h", "submodules/telegram-ios/submodules/EncryptionProvider/PublicHeaders/api.h", "submodules/telegram-ios/third-party/mozjpeg/mozjpeg/api.h", "submodules/telegram-ios/third-party/td/td/api.h"]:
@@ -184,6 +194,9 @@ if [ "$LIB" = "wallet-engine" ]; then
     mkdir -p "$ROOT/packages/WalletEngine/Sources/WalletEngineFFI"
     cp "$ROOT/core-xprojects/$LIB/build/WalletEngineFFI.swift" "$ROOT/packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift"
 fi
+if [ "$LIB" = "nova-engine" ]; then
+    (cd "$ROOT/third-party/widget-sandbox/packages/nova-engine" && shasum -a 256 BUILD_INFO NovaEngineFFI.xcframework/Info.plist > manifest.sha256)
+fi
 if [ "$LIB" = "${INCOMPLETE_LIB:-}" ]; then
     output=$(framework_required_outputs "$ROOT" "$LIB" | head -1)
     rm "$output"
@@ -192,7 +205,7 @@ fi
         for name, contents in [("xcrun", mock_build), ("xcodebuild", "#!/bin/sh\nprintf 'Xcode fixture\\n'\n")]:
             executable = write(self.root / "bin" / name, contents)
             executable.chmod(0o755)
-        self.environment = dict(os.environ, PATH=str(self.root / "bin") + os.pathsep + os.environ["PATH"])
+        self.environment = dict(os.environ, PATH=str(self.root / "bin") + os.pathsep + os.environ["PATH"], TELEGRAM_CACHE_ROOT=self.cacheRoot())
         self.environment.pop("BUILD_TIMING_LOG", None)
 
     def configure(self, **environment):
@@ -212,21 +225,31 @@ fi
         (self.root / "core-xprojects/libopus/build/libopus/lib/libopus.a").unlink()
         shutil.rmtree(self.root / "packages/WalletEngine/wallet_engineFFI.xcframework")
         self.configure()
-        self.assertEqual(self.runs()[12:], ["libopus", "wallet-engine"])
+        self.assertEqual(self.runs()[13:], ["libopus", "wallet-engine"])
         self.configure()
-        self.assertEqual(len(self.runs()), 14)
+        self.assertEqual(len(self.runs()), 15)
 
     def test_changed_input_rebuilds_dependents_and_force_rebuilds_all(self):
         self.configure()
         write(self.root / "core-xprojects/libopus/libopus.xcodeproj/project.pbxproj", "changed")
         self.configure()
-        self.assertEqual(self.runs()[12:], ["libopus", "ffmpeg", "webrtc"])
+        self.assertEqual(self.runs()[13:], ["libopus", "ffmpeg", "webrtc"])
         write(self.root / "core-xprojects/libopus/libopus.xcodeproj/project.pbxproj", "changed again")
         self.configure()
-        self.assertEqual(self.runs()[15:], ["libopus", "ffmpeg", "webrtc"])
+        self.assertEqual(self.runs()[16:], ["libopus", "ffmpeg", "webrtc"])
         write(self.root / "scripts/rebuild", "yes")
         self.configure()
-        self.assertEqual(self.runs()[-12:], self.libraries)
+        self.assertEqual(self.runs()[-13:], self.libraries)
+
+    def test_libopus_source_and_webrtc_headers_are_inputs_and_outputs(self):
+        self.configure()
+        write(self.root / "submodules/telegram-ios/third-party/opus/opus-1.6.1.tar.gz", "opus 1.6.2 fixture")
+        self.configure()
+        self.assertEqual(self.runs()[13:], ["libopus", "ffmpeg", "webrtc"])
+        self.assertTrue((self.root / "submodules/tgcalls/SharedHeaders/libopus/webrtc/third_party/opus/src/include/opus.h").is_file())
+        (self.root / "core-xprojects/libopus/build/libopus/webrtc/third_party/opus/src/include/opus.h").unlink()
+        self.configure()
+        self.assertEqual(self.runs()[16:], ["libopus"])
 
     def test_failed_or_incomplete_build_is_never_stamped(self):
         for variable in ["FAIL_LIB", "INCOMPLETE_LIB"]:
@@ -240,18 +263,20 @@ fi
         self.configure()
         write(self.root / "packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift", "wrong ABI")
         self.configure()
-        self.assertEqual(self.runs()[12:], ["wallet-engine"])
+        self.assertEqual(self.runs()[13:], ["wallet-engine"])
 
 
 class ArchiveTests(TemporaryTest):
     def setUp(self):
         super().setUp()
         self.source = self.root / "checkout"
-        for name in ["buildbox/build-mac.sh", "buildbox/sync-source.sh", "scripts/time-step.sh"]:
+        for name in ["buildbox/build-mac.sh", "buildbox/sync-source.sh", "buildbox/cache-paths.sh", "buildbox/configure-update-feed.py", "buildbox/archive-release.sh", "scripts/time-step.sh"]:
             destination = self.source / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, destination)
         write(self.source / "scripts/configure_frameworks.sh", 'exit "${PREPARE_RESULT:-0}"\n')
+        for name in ["buildbox/sharedcore-exports.sh", "buildbox/sharedcore-relink.py", "buildbox/sharedcore-check.sh"]:
+            write(self.source / name, "")
         write(self.source / "Telegram-Mac/Release.xcconfig", "STABLE")
         for channel in ["Beta", "Alpha", "Stable", "Appstore", "AppStore"]:
             write(self.source / "configurations" / (channel + ".xcconfig"), channel)
@@ -272,6 +297,9 @@ app.mkdir(parents=True, exist_ok=True)
 symbols = archive / "dSYMs/Telegram.app.dSYM"
 symbols.mkdir(parents=True, exist_ok=True)
 (symbols / "symbols").write_text("symbols")
+shared = archive / "dSYMs/SharedCore.framework.dSYM"
+shared.mkdir(parents=True, exist_ok=True)
+(shared / "symbols").write_text("symbols")
 print("Build Timing Summary\\nCompileSwift: fixture")
 ''')
         mock.chmod(0o755)
@@ -279,7 +307,8 @@ print("Build Timing Summary\\nCompileSwift: fixture")
         self.logs.mkdir(parents=True)
         self.environment = dict(os.environ, PATH=str(mock.parent) + os.pathsep + os.environ["PATH"],
                                 TELEGRAM_BUILD_ROOT=str(self.root / "builds"), ARCHIVE_RECORD=str(self.record),
-                                CI_BUILD_LOG_DIR=str(self.logs), BUILD_TIMING_LOG=str(self.logs / "timings.tsv"))
+                                CI_BUILD_LOG_DIR=str(self.logs), BUILD_TIMING_LOG=str(self.logs / "timings.tsv"),
+                                TELEGRAM_CACHE_ROOT=self.cacheRoot())
         self.environment.pop("TELEGRAM_COMPILATION_CACHE", None)
 
     def build(self, channel="Beta", **environment):
@@ -292,7 +321,7 @@ print("Build Timing Summary\\nCompileSwift: fixture")
             self.assertIn("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) " + condition, arguments)
             self.assertIn("-showBuildTimingSummary", arguments)
             self.assertNotIn("-quiet", arguments)
-            self.assertFalse(any(arg.startswith("COMPILATION_CACHE_ENABLE_CACHING=") for arg in arguments))
+            self.assertIn("COMPILATION_CACHE_ENABLE_CACHING=NO", arguments)
             output = self.root / "builds" / ("build-" + channel)
             self.assertTrue((output / "Telegram.app/Contents/Info.plist").exists())
             self.assertTrue((output / "Telegram.app.DSYM.zip").exists())
@@ -317,7 +346,7 @@ print("Build Timing Summary\\nCompileSwift: fixture")
         with self.assertRaises(subprocess.CalledProcessError):
             self.build(ARCHIVE_RESULT="37")
         self.assertFalse((self.root / "builds/build-Beta/Telegram.app").exists())
-        self.assertIn("deliberate archive failure", (self.logs / "xcodebuild.log").read_text())
+        self.assertIn("deliberate archive failure", (self.logs / "xcodebuild.log.archive").read_text())
 
 
 class TlottieTests(TemporaryTest):

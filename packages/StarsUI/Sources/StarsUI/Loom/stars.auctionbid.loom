@@ -1,0 +1,324 @@
+meta presentation = "modal"
+meta button = "Star.Auction.PlaceBid"
+meta buttonState = "button"
+meta header = true
+meta headerEdge = false
+meta width = 360
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "gifts.auction.bid"
+meta ready = "data"
+meta background = "card"
+meta modalBackground = "card"
+
+import auctionBid
+import format
+import text
+import time
+import ui
+
+state custom = false
+state customText = ""
+state customMaximum = 0
+state customDropSize = 0
+state now = 0 from time.now(1000, !custom)
+state data = ["ready": false] from auctionBid.state(custom)
+state amount = 1
+state slider = 0
+state sliderPointer = nil
+state round = nil
+state bidDate = nil
+state sliderMinimum = 0
+state sliderMaximum = 0
+state estimate = nil
+state submitting = false
+state submittedDropSize = 0
+state error = ""
+state button = ["title": "Star.Auction.PlaceBid"]
+
+func baseBid() = data.myBid > 0 ? data.myBid : data.minimum
+func maximum() = max(data.maximum, baseBid() + 2)
+func progress() = max(0, slider - 1) / (maximum() - 1)
+func available() = data.balance + data.myBid
+func myRow() = estimate ?? data.mine
+func ranked(top, bid, rest, index) = bid == nil || bid.place > 3 || index > count(rest) ? top :
+    map(slice(slice(rest, 0, index) + [bid] + slice(rest, index, count(rest)), 0, 3), (peer, i) =>
+        ["id": peer.id, "name": peer.name, "avatar": peer.avatar, "amount": peer.amount, "place": i + 1, "outbid": peer.outbid, "rankWidth": 24])
+func timestamp() = floor(now + (data.timeDifference ?? 0))
+func early() = data.start != nil && data.start > timestamp()
+func beforeStart() = data.giftStart != nil && data.giftStart > timestamp()
+func remaining() = max(0, (beforeStart() ? data.giftStart : data.nextDrop) - timestamp())
+func heading() = early() ? l10n("Star.Auction.Bid.PlaceEarlyBid") : l10n("Star.Auction.PlaceBid")
+func currency(amount) = auctionBid.starsLabel(amount, true)
+
+on appear() { if custom { ui.focus("customAmount") } }
+
+on change(name) {
+    if name == "data" {
+        if data.finished { ui.done() }
+        if !custom && data.round != nil {
+            if round != data.round {
+                amount = baseBid()
+                estimate = nil
+            } else if bidDate != data.bidDate || amount < baseBid() {
+                amount = max(amount, baseBid())
+                estimate = nil
+            }
+            if round != data.round || bidDate != data.bidDate || sliderMinimum != baseBid() || sliderMaximum != maximum() {
+                sliderMinimum = baseBid()
+                sliderMaximum = maximum()
+                slider = floor(max(0, min(amount, sliderMaximum) - sliderMinimum - 1) * sliderMaximum / (sliderMaximum - sliderMinimum - 1))
+            }
+            round = data.round
+            bidDate = data.bidDate
+            emit("updateButton")
+        }
+    }
+}
+
+on updateButton() {
+    button = ["title": l10n("Star.Auction.Place", currency(amount))]
+}
+
+on sliderChanged(value) {
+    if data.round != nil {
+        sliderPointer = nil
+        if value.custom {
+            auctionBid.openCustom(data.myMinimum, available(), data.dropSize, "customPlaced")
+        } else {
+            let fraction = max(0, min(1, value.progress ?? value))
+            let snap = value.snap && fraction > progress()
+            var position = ceil(fraction * maximum())
+            if snap && amount < data.balance && fraction * maximum() > data.balance {
+                position = floor(max(0, min(data.balance, maximum() - 1) - baseBid()) * maximum() / (maximum() - baseBid() - 1))
+            }
+            slider = position
+            let next = baseBid() + 1 + floor(slider * (maximum() - baseBid() - 1) / maximum())
+            if next == data.balance && amount != next { auctionBid.balanceHaptic() }
+            amount = next
+            estimate = amount == data.myBid ? nil : auctionBid.estimate(amount)
+            emit("updateButton")
+        }
+    }
+}
+
+on sliderWheel(progress) { emit("sliderChanged", ["progress": progress, "snap": false]) }
+
+on input(id, raw) {
+    if id == "customAmount" {
+        customText = text.digits(raw)
+        error = ""
+    }
+}
+
+on submit(id) { if id == "customAmount" { emit("primary") } }
+
+on primary() {
+    if data.round != nil && !submitting {
+        let bid = custom ? text.number(customText) : amount
+        if bid == nil || bid <= 0 {
+            error = l10n("UnknownError")
+            ui.shake("customAmount")
+        } else if bid < data.myMinimum {
+            let message = l10n("Star.Auction.Bid.AddStars", auctionBid.starsLabel(data.myMinimum - bid, false))
+            if custom { error = message; ui.shake("customAmount") } else { ui.toast(message) }
+        } else if bid > available() {
+            if custom { ui.done() }
+            auctionBid.topUp(bid)
+        } else {
+            submitting = true
+            submittedDropSize = data.dropSize
+            auctionBid.submit(bid, custom, "paymentResult")
+        }
+    }
+}
+
+on paymentResult(key, message, cancelled) {
+    submitting = false
+    if !cancelled {
+        if key != nil || message != nil {
+            let detail = message ?? l10n(key)
+            if custom { error = detail; ui.shake("customAmount") } else { ui.toast(detail) }
+        } else if custom {
+            auctionBid.placedNotice(l10n("Star.Auction.Bid.Placed.Title"), l10n("Star.Auction.Bid.CustomDescription", customDropSize))
+            ui.done(true)
+        } else {
+            estimate = nil
+            auctionBid.placedNotice(l10n("Star.Auction.Bid.Placed.Title"), l10n("Star.Auction.Bid.BelowTop", submittedDropSize))
+        }
+    }
+}
+
+on customPlaced() { estimate = nil }
+
+component StatValue(icon, value) {
+    ZStack {
+        if icon == "time" {
+            Text(value).font(size: 15, weight: .bold, design: .rounded).lineLimit(1).textAlign(.center).accessibility(role: "none")
+        } else {
+            Text {
+                Span("🤡").emoji(icon == "gift" ? "auctionBidGift" : "auctionBidStars")
+                Span("  " + value)
+            }.font(size: 15, weight: .bold, design: .rounded).lineLimit(1).textAlign(.center).accessibility(role: "none")
+        }
+    }
+}
+
+component Stat(icon, value, label) {
+    VStack(spacing: 0) {
+        StatValue(icon: icon, value: value).frame(height: 19).fillWidth().margin(top: 8)
+        Spacer()
+        Text(label).font(.footnote).padding(bottom: 8)
+    }.fillWidth().frame(height: 50).background(.background).cornerRadius(10, curve: "continuous").pixelCenter("round")
+        .accessibility(value + " " + label)
+}
+
+component Bidder(peer, rank, bordered = true) {
+    ZStack(alignment: .bottomLeading) {
+        HStack(spacing: 15) {
+            Image("auctionBidRank:" + str(peer.place) + ":" + rank + ":" + (data.palette.key ?? "")).frame(width: max(24, peer.rankWidth), height: 24)
+            Image(peer.avatar).frame(width: 36, height: 36)
+            HStack(spacing: 0) {
+                Text(peer.name).font(size: 14, weight: .medium).lineLimit(1).fillWidth()
+                Text {
+                    Span("🤡").emoji("auctionBidStars").fontSize(13)
+                    Span("  " + format.number(peer.amount))
+                }.font(.footnote).color(.secondary).lineLimit(1).priority(1).offset(y: 1)
+            }.fillWidth().pixelCenter("round")
+        }.frame(height: 46).padding(horizontal: 20).pixelCenter("round")
+        if bordered { Divider().padding(leading: max(24, peer.rankWidth) + 86, trailing: 20) }
+    }.accessibility(peer.name, value: "#\(peer.place), \(currency(peer.amount))")
+}
+
+component CenterNote(title) {
+    Text(title).font(.caption).color(.secondary).textAlign(.center).markdown("links").fillWidth().padding(horizontal: 34, vertical: 15)
+        .onLink { auctionBid.openAcquired() }
+}
+
+component CustomBid() {
+    SectionGap().frame(height: 10)
+    Card(trailing: 0) {
+        HStack(spacing: 0) {
+            Image("auctionBidInputStar").frame(width: 24, height: 24).margin(trailing: 8).offset(y: -1)
+            InputRow(text: $customText, id: "customAmount", placeholder: l10n("Star.Auction.Bid.EnterBid"), limit: 10)
+                .padding(leading: 0, top: 12, bottom: 12, trailing: 0)
+            if customMaximum > 0 {
+                TextButton(title: l10n("Star.Auction.Bid.Max"), size: 13, color: "accent", padH: 0).margin(leading: 2).id("max")
+                    .onTap { customText = str(customMaximum); error = "" }
+            }
+        }.padding(horizontal: 14).pixelCenter()
+        if error != "" { InputError(text: error) }
+    }
+    Footer(text: l10n("Star.Auction.Bid.CustomDescription", customDropSize), bold: false)
+    SectionGap()
+}
+
+component AuctionContent() {
+    Spacer().frame(height: 14)
+    let knobX = max(2, min(2 + floor(292 * progress()), 292))
+    let tail = max(0, min(1, slider / maximum()))
+    let tier = auctionBid.color(amount) ?? "accent"
+    let badge = auctionBid.badgeLayout(amount == maximum() ? l10n("Star.Auction.Bid.Custom") : format.number(amount))
+    let badgeWidth = badge.width ?? 100
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            Media("reactionBadge").frame(width: badgeWidth, height: 58).value(tail).tint(tier)
+            Media("reactionSparkles").frame(width: badgeWidth, height: 48).offset(x: (badge.inset ?? 0) - 20, y: -15)
+            if count(badge.spans ?? []) > 0 {
+                ZStack(alignment: .topLeading) {
+                    Media("lottie:star_currency_new:still:tint").frame(width: 30, height: 30).color(.white)
+                        .margin(leading: badge.inset, top: badge.starTop)
+                    Text(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
+                        .margin(leading: badge.inset + 32, top: badge.textTop)
+                }.frame(width: badgeWidth, height: 58)
+            }
+        }.frame(width: badgeWidth, height: 58).offset(x: 20 + knobX + 13 - badgeWidth * tail, y: 1)
+            .accessibility(role: "none").id("bidBadge")
+        ZStack(alignment: .leading) {
+            Rect().background(.background).cornerRadius(15, curve: "continuous")
+            Rect().frame(width: knobX + 28, height: 30).background(tier).cornerRadius(15)
+            Media("reactionSliderSparkles").frame(width: 320, height: 30).value(knobX + 13)
+            Rect().frame(width: 26, height: 26).background(.card).cornerRadius(13, curve: "continuous")
+                .offset(x: knobX).id("bidKnob")
+            Slider(progress(), min: -13 / 307, max: 1).frame(width: 320, height: 30).opacity(0)
+                .onChange { emit("sliderChanged", sliderPointer != nil ? ["progress": sliderPointer.fraction, "snap": sliderPointer.maySnap] : newValue) }
+                .accessibility(heading(), value: currency(amount)).id("slider")
+            Button { Image("auctionBidPlus:" + (data.palette.plus ?? "")).frame(width: 24, height: 24) }.frame(width: 24, height: 24).pressScale(1.03).pressOpacity(1).offset(x: 293)
+                .accessibility(l10n("VoiceOver.Common.Add"), role: "button")
+                .onTap { emit("sliderChanged", ["custom": true]) }.id("addCustom")
+        }.frame(width: 320, height: 30).offset(x: 20, y: 68)
+        if data.round != nil {
+            HStack(spacing: 10) {
+                Stat(icon: "stars", value: str(data.minimum), label: l10n("Star.Auction.ActiveList.Minimum"))
+                Stat(icon: "time", value: auctionBid.countdown(remaining()),
+                    label: beforeStart() ? l10n("Star.Auction.ActiveList.BeforeStart") : l10n("Star.Auction.ActiveList.UntilNextDrop"))
+                Stat(icon: "gift", value: str(data.giftsLeft), label: l10n("Star.Auction.ActiveList.Left"))
+            }.padding(horizontal: 20).frame(height: 50).offset(y: 113)
+        }
+    }.fillWidth().frame(height: 165).id("bidControls")
+    if data.acquired > 0 {
+        Text {
+            Span("🤡").emoji("auctionBidGift").link("acquired").color(.accent)
+            Span("  " + l10n("Star.Auction.ItemsBought_other", data.acquired) + " >").weight("medium").link("acquired").color(.accent)
+        }.font(.body).color(.accent).textAlign(.center).fillWidth().padding(horizontal: 34, vertical: 15)
+            .id("acquired").onTap { auctionBid.openAcquired() }.onLink { auctionBid.openAcquired() }
+    } else {
+        SectionGap().frame(height: myRow() == nil && count(data.top) == 0 ? 10 : 20)
+    }
+    let mine = myRow()
+    if mine != nil {
+        let winning = estimate == nil && !mine.outbid
+        let status = estimate != nil ? l10n("Star.Auction.Bid.YourBidWillBe") : mine.outbid ?
+            l10n("Star.Auction.Bid.YouHaveBeenOutbid") : l10n("Star.Auction.Bid.YouAreWinning")
+        let color = mine.outbid ? "red" : winning ? "darkenedGreen" : "listGray"
+        HStack(spacing: 3) {
+            Text(status).font(.caption).color(color)
+            if winning {
+                Text(data.giftTitle + " #" + format.number(data.lastGift + mine.place)).font(.footnote).color(color).textAlign(.center)
+                    .padding(horizontal: 3, vertical: 2).background("darkenedGreen@0.2").cornerRadius(5, curve: "continuous")
+            }
+        }.frame(height: 22).margin(leading: 20.5, trailing: 20, bottom: 3).pixelCenter("round")
+        Bidder(peer: mine, rank: winning ? "winning" : mine.outbid ? "outbid" : "neutral", bordered: false).id("myBid")
+        SectionGap().frame(height: 10)
+    }
+    let other = filter(data.top, peer => peer.id != (estimate.id ?? ""))
+    let top = ranked(data.top, estimate, other, (estimate.place ?? 1) - 1)
+    if count(top) > 0 {
+        Text(l10n("Star.Auction.Bid.Top3Winners")).font(.caption).color(.listGray)
+            .padding(leading: 20.5, trailing: 20, top: 4, bottom: 7)
+        for peer in top key peer.id {
+            Bidder(peer: peer, rank: "top").id("bidder.\(peer.id)")
+        }
+        if data.mine.outbid && data.winningMinimum != nil {
+            CenterNote(title: l10n("Star.Auction.Acquired.BidAtLeast", currency(data.winningMinimum)))
+        } else {
+            SectionGap().frame(height: 10)
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            if custom { CustomBid() } else { AuctionContent() }
+        }.fillWidth()
+    }.fillWidth().fillHeight().background(custom ? "background" : "card")
+    if !custom {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                Text(heading()).font(.row).lineLimit(1).padding(top: 9)
+                Spacer()
+                Text(l10n("Star.Auction.Bid.SubTitle.Bidders_other", data.dropSize ?? 0)).font(.footnote).color(.secondary).lineLimit(1).padding(bottom: 5)
+            }.frame(width: 216, height: 46).offset(x: 72).pixelCenter("round")
+            VStack(spacing: 0, alignment: .trailing) {
+                Text {
+                    Span(l10n("Star.Purchase.Balance", ""))
+                    Span("🤡").emoji("auctionBidBalance")
+                    Span("  " + str(data.balance ?? 0))
+                }.font(.body).textAlign(.trailing)
+            }.frame(width: 70, height: 46, alignment: .trailing).offset(x: 280, y: 2).pixelCenter("round")
+            GlassButton(image: "icon.glassClose", size: 36).offset(x: 10, y: 10)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }
+        }.frame(width: 360, height: 46)
+    }
+}

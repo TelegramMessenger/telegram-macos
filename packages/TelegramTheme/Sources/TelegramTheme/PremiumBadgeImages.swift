@@ -65,5 +65,5 @@ public func generateCheckSelected(foregroundColor: NSColor, backgroundColor: NSC
 }
 
 public func generateTextIcon_NewBadge(bgColor: NSColor, textColor: NSColor) -> CGImage {
-    return generateTextIcon_AccentBadge(text: strings().badgeNew, bgColor: bgColor, textColor: textColor)
+    return generateTextIcon_AccentBadge(text: L.badge.new, bgColor: bgColor, textColor: textColor)
 }

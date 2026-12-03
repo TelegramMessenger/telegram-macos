@@ -14,7 +14,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import AvatarUI
@@ -28,9 +27,10 @@ import ObjcUtils
 
 public class MGalleryVideoItem: MGalleryItem {
     public var startTime: TimeInterval = 0
-    private var playAfter:Bool = false
     private let controller: SVideoController
+    private let playbackRetention = GalleryPlaybackRetention()
     public var playerState: Signal<AVPlayerState, NoError> {
+        _ = controller.genericView
         return controller.status |> map { value in
             switch value.status {
             case .playing:
@@ -50,6 +50,9 @@ public class MGalleryVideoItem: MGalleryItem {
     }
     
     public func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
+        guard controller.isLoaded() else {
+            return nil
+        }
         return controller.mediaPlayer.videoQualityState()
     }
     
@@ -58,7 +61,7 @@ public class MGalleryVideoItem: MGalleryItem {
         super.init(context, entry, pagerSize)
         
         rotateDisposable.set((rotate.get() |> deliverOnMainQueue).start(next: { [weak self] orientation in
-            guard let self else {
+            guard let self, orientation != nil || self.controller.isLoaded() else {
                 return
             }
             let view = self.controller.genericView
@@ -74,12 +77,12 @@ public class MGalleryVideoItem: MGalleryItem {
         controller.togglePictureInPictureImpl = { [weak self] enter, control in
             guard let `self` = self else {return}
             if enter, let viewer = viewer {
-                let frame = control.view.window!.convertToScreen(control.view.convert(control.view.bounds, to: nil))
+                let origin = control.view.window?.convertToScreen(control.view.convert(control.view.bounds, to: nil)).origin ?? NSEvent.mouseLocation
                 for item in viewer.pager.items where item !== self {
                     item.releaseResources()
                 }
                 closeGalleryViewer(false)
-                showPipVideo(control: control, viewer: viewer, item: self, origin: frame.origin, delegate: viewer.delegate, contentInteractions: viewer.contentInteractions, type: viewer.type)
+                showPipVideo(control: control, viewer: viewer, item: self, origin: origin, delegate: viewer.delegate, contentInteractions: viewer.contentInteractions, type: viewer.type)
             } else if !enter {
                 exitPictureInPicture()
             }
@@ -89,6 +92,7 @@ public class MGalleryVideoItem: MGalleryItem {
     deinit {
         updateMagnifyDisposable.dispose()
         rotateDisposable.dispose()
+        dimensionsDisposable.dispose()
     }
         
     public override func singleView() -> NSView {
@@ -99,6 +103,22 @@ public class MGalleryVideoItem: MGalleryItem {
     private let updateMagnifyDisposable = MetaDisposable()
     private let rotateDisposable = MetaDisposable()
     
+    private func releasePlayerIfDistant() {
+        let controller = self.controller
+        playbackRetention.requestRelease(isLoaded: controller.isLoaded() && controller.hasPlayed, isPictureInPicture: controller.isPictureInPicture || controller.style == .pictureInPicture, isFullscreen: controller.isFullscreen, position: {
+            return controller.playbackPosition ?? (0, 0)
+        }, release: {
+            controller.releasePlayer(resumeAt: playbackRetention.resumeTimestamp ?? 0)
+        })
+    }
+
+    private func restorePlayerIfNeeded() {
+        playbackRetention.cancelPendingRelease()
+        if let timestamp = playbackRetention.restore() {
+            controller.restorePlayer(resumeAt: timestamp)
+        }
+    }
+
     public override func appear(for view: NSView?) {
         super.appear(for: view)
         
@@ -106,6 +126,8 @@ public class MGalleryVideoItem: MGalleryItem {
         
         isPausedGlobalPlayer = GalleryHooks.shared.pauseGlobalAudio(context)
 
+        playbackRetention.appeared()
+        restorePlayerIfNeeded()
         controller.play(startTime)
         controller.viewDidAppear(false)
         self.startTime = 0
@@ -136,12 +158,16 @@ public class MGalleryVideoItem: MGalleryItem {
         if isPausedGlobalPlayer {
             GalleryHooks.shared.resumeGlobalAudio(context)
         }
-        if controller.style != .pictureInPicture {
-            controller.pause()
+        if controller.isLoaded() {
+            if controller.style != .pictureInPicture {
+                controller.pause()
+            }
+            controller.viewDidDisappear(false)
         }
-        controller.viewDidDisappear(false)
         updateMagnifyDisposable.set(nil)
-        playAfter = false
+        if playbackRetention.disappeared() {
+            releasePlayerIfDistant()
+        }
     }
     
     public override var status:Signal<MediaResourceStatus, NoError> {
@@ -163,6 +189,7 @@ public class MGalleryVideoItem: MGalleryItem {
     public var media:TelegramMediaFile {
         return entry.file!
     }
+    private let dimensionsDisposable = MetaDisposable()
     private var examinatedSize: CGSize?
     public var dimensions: CGSize? {
         
@@ -172,23 +199,29 @@ public class MGalleryVideoItem: MGalleryItem {
         if let dimensions = media.dimensions {
             return dimensions.size
         }
-        let linked = link(path: context.account.postbox.mediaBox.resourcePath(media.resource), ext: "mp4")
-        guard let path = linked else {
-            return media.dimensions?.size
-        }
-        
-        let url = URL(fileURLWithPath: path)
-        guard let track = AVURLAsset(url: url).tracks(withMediaType: .video).first else {
-            return media.dimensions?.size
-        }
-        try? FileManager.default.removeItem(at: url)
-        let size = track.naturalSize.applying(track.preferredTransform)
-        self.examinatedSize = NSMakeSize(abs(size.width), abs(size.height))
-        
-        return examinatedSize
-        
+        return media.previewRepresentations.last?.dimensions.size
     }
     
+    private func requestDimensions() {
+        if media.dimensions == nil, examinatedSize == nil {
+            dimensionsDisposable.set((context.account.postbox.mediaBox.resourceData(media.resource)
+                |> filter { $0.complete }
+                |> take(1)
+                |> mapToSignal { [weak self] resource -> Signal<(CGImage?, CGSize?), NoError> in
+                    guard let self else { return .single((nil, nil)) }
+                    var sourceSize: CGSize?
+                    return isolatedMediaThumbnail(path: resource.storagePath, maximumSize: CGSize(width: 800, height: 800), identity: self.media.resource.id.stringRepresentation, sourceSize: { sourceSize = $0 })
+                        |> map { ($0, sourceSize) }
+                }
+                |> deliverOnMainQueue).start(next: { [weak self] image, sourceSize in
+                    guard let self, self.hasRequested, let image, let sourceSize else { return }
+                    self.examinatedSize = sourceSize
+                    self.size.set(.single(self.sizeValue))
+                    self.image.set(.single(GPreviewValueClass(.image(NSImage(cgImage: image, size: self.sizeValue), nil))))
+                }))
+        }
+    }
+
     public override var notFittedSize: NSSize {
         if let size = dimensions {
             return size.fitted(pagerSize)
@@ -259,33 +292,52 @@ public class MGalleryVideoItem: MGalleryItem {
     private var hasRequested: Bool = false
     
     public override func releaseResources() {
+        releasePlayerIfDistant()
         guard hasRequested, controller.style != .pictureInPicture else {
             return
         }
         hasRequested = false
+        dimensionsDisposable.set(nil)
         releaseDisplayedImage()
     }
     
     public override func request(immediately: Bool) {
+        if let file = entry.file, lockdownFileRule(file, scope: .extended) != .allow { return }
 
         super.request(immediately: immediately)
+        restorePlayerIfNeeded()
         guard !hasRequested else {
             return
         }
         hasRequested = true
-        
+
+        requestDimensions()
+
         let signal:Signal<ImageDataTransformation,NoError> = chatMessageVideo(account: context.account, fileReference: entry.fileReference(media), scale: System.backingScale, synchronousLoad: true, noVideoCover: true)
         
         let size = sizeValue
         
         let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: size, boundingSize: size, intrinsicInsets: NSEdgeInsets(), resizeMode: .none)
         let result = signal |> mapToThrottled { data -> Signal<CGImage?, NoError> in
-            return .single(data.execute(arguments, data.data)?.generateImage())
+            return Signal<ImageDataTransformation, NoError> { subscriber in
+                let prepared = {
+                    subscriber.putNext(data)
+                    subscriber.putCompletion()
+                }
+                if let prepare = data.prepare {
+                    prepare(arguments, data.data, prepared)
+                } else {
+                    prepared()
+                }
+                return EmptyDisposable
+            } |> deliverOn(graphicsThreadPool) |> map { data in
+                return data.execute(arguments, data.data)?.generateImage()
+            }
         }
         
         path.set(context.account.postbox.mediaBox.resourceData(media.resource) |> mapToSignal { (resource) -> Signal<String, NoError> in
             if resource.complete {
-                return .single(link(path:resource.path, ext:kMediaVideoExt)!)
+                return .single(link(path:resource.storagePath, ext:kMediaVideoExt)!)
             }
             return .never()
         })
@@ -306,3 +358,15 @@ public class MGalleryVideoItem: MGalleryItem {
     }
 
 }
+
+#if DEBUG
+extension MGalleryVideoItem {
+    var labVideoController: SVideoController {
+        return controller
+    }
+
+    var labResumeTimestamp: Double? {
+        return playbackRetention.resumeTimestamp
+    }
+}
+#endif

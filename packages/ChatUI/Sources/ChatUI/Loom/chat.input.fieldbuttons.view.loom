@@ -1,0 +1,83 @@
+import chatInputActions
+
+component ChatInputFieldButtonIcon(idp, b, canHover) {
+    ZStack(alignment: .topLeading) {
+        if canHover && b.hover != "" {
+            Image(b.icon)
+                .hoverImage(b.hover)
+                .frame(width: b.iw, height: b.ih)
+                .margin(leading: b.ix, top: b.iy)
+                .crossfade()
+                .id(idp + "icon." + b.id)
+        } else {
+            Image(b.icon)
+                .frame(width: b.iw, height: b.ih)
+                .margin(leading: b.ix, top: b.iy)
+                .crossfade()
+                .id(idp + "icon." + b.id)
+        }
+    }
+        .frame(width: b.w, height: b.h)
+}
+component ChatInputFieldButtonTap(key, idp, b) {
+    ChatInputFieldButtonIcon(idp: idp, b: b, canHover: true)
+        .pressScale(b.press)
+        .pressOpacity(1)
+        .tooltip(b.help)
+        .accessibility(key == "" ? "" : b.label, role: key == "" ? "none" : "button")
+        .onHover { if b.hov == true { chatInputActions.hover(b.id, hovering) } }
+        .onTap { chatInputActions.tap(b.id) }
+        .id(idp + "tap." + b.id)
+}
+component ChatInputFieldButtonsPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack(alignment: .topLeading) {
+        for b in s.buttons key b.id {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .topLeading) {
+                            if b.state == "shown" {
+                                if b.hold == "menu" {
+                                    ChatInputFieldButtonTap(key: key, idp: idp, b: b)
+                                        .onLongPress { chatInputActions.long(b.id) }
+                                        .onMenu { chatInputActions.menu(b.id) }
+                                } else if b.hold == "activateOnRelease" {
+                                    ChatInputFieldButtonTap(key: key, idp: idp, b: b)
+                                } else {
+                                    ChatInputFieldButtonTap(key: key, idp: idp, b: b)
+                                        .onLongPress { chatInputActions.long(b.id) }
+                                }
+                            } else {
+                                ChatInputFieldButtonIcon(idp: idp, b: b, canHover: false)
+                                    .accessibility(key == "" ? "" : b.label, role: "none")
+                                    .id(idp + "tap." + b.id)
+                            }
+                        }
+                            .frame(width: b.w, height: b.h)
+                            .scale(b.state == "gone" ? 0.01 : 1)
+                            .animation(duration: s.anim ? 0.2 : 0, curve: "easeOut")
+                            .id(idp + "gone." + b.id)
+                    }
+                        .frame(width: b.w, height: b.h)
+                        .scale(b.state == "hidden" ? 0.2 : 1)
+                        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: s.anim ? 0.3 : 0)
+                        .id(idp + "spring." + b.id)
+                }
+                    .frame(width: b.w, height: b.h)
+                    .opacity(b.state == "shown" ? 1 : 0)
+                    .animation(duration: s.anim ? 0.2 : 0, curve: "easeOut")
+                    .id(idp + "fade." + b.id)
+            }
+                .frame(width: b.w, height: b.h)
+                .margin(leading: b.x, top: b.y)
+                .anchor(.center)
+                .animation(s.move)
+                .id(idp + "slot." + b.id)
+        }
+    }
+        .frame(width: s.w, height: s.h)
+        .id(idp + "fieldbuttons")
+        .accessibility(role: key == "" ? "none" : "")
+}

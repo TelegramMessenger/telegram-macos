@@ -1,0 +1,862 @@
+title "LoomDeveloper.Title"
+meta priority = "low"
+
+import loomdev
+import ui
+
+state ws = ["templates": [], "projects": [], "project": [:], "diagnostics": [], "issues": [], "log": [], "journal": [], "notice": "", "runError": ""] from loomdev.state()
+state navigatorOpen = true
+state debugOpen = true
+state assistantOpen = false
+state navigator = "project"
+state scope = "all"
+state manifestMode = "form"
+state creating = false
+state newKind = "empty"
+state newName = ""
+state renaming = ""
+state renameText = ""
+state fieldText = ""
+state navFilter = ""
+state logFilter = ""
+state menuKey = ""
+state browsing = false
+state libQuery = ""
+state libFilter = "all"
+state previewOpen = true
+state editingSlot = ""
+state slotText = ""
+state openGroup = ""
+state menuFile = ""
+state renamingFile = ""
+state fileName = ""
+
+func hasProject() = (ws.project.key ?? "") != ""
+func project() = ws.project
+func errorCount() = count(ws.diagnostics)
+func hasPreview() = ws.preview.available ?? false
+func accessTitle(access) = access == "app" ? l10n("LoomDeveloper.AccessApp") : (access == "user" ? l10n("LoomDeveloper.AccessUser") : l10n("LoomDeveloper.AccessFull"))
+func kindOf() = ws.project.kind ?? "addon"
+func isAddon() = kindOf() == "addon"
+func schemeTitle() = isAddon() ? accessTitle(ws.project.access) : (ws.project.kindTitle ?? "")
+func statusText() = !hasProject() ? l10n("LoomDeveloper.Title") : (kindOf() == "screen" ? screenStatus() : (kindOf() == "demo" ? demoStatus() : addonStatus()))
+func demoStatus() = ws.project.phase == "failed" ? failedStatus() : l10n("LoomDeveloper.StateDemo")
+func failedStatus() = errorCount() > 0 ? l10n("LoomDeveloper.StatusFailedErrors", "\(errorCount())") : l10n("LoomDeveloper.StatusFailed")
+func libraryFilters() = [
+    ["id": "all", "title": l10n("LoomDeveloper.LibraryAll")],
+    ["id": "views", "title": l10n("LoomDeveloper.LibraryViews")],
+    ["id": "modifiers", "title": l10n("LoomDeveloper.LibraryModifiers")],
+    ["id": "prelude", "title": l10n("LoomDeveloper.LibraryPrelude")],
+    ["id": "libraries", "title": l10n("LoomDeveloper.LibraryLibraries")],
+    ["id": "stdlib", "title": l10n("LoomDeveloper.LibraryStdlib")]
+]
+func screenStatus() = ws.project.phase == "failed" ? failedStatus()
+    : ((ws.project.draft ?? false) || ws.project.dirty ? l10n("LoomDeveloper.StateNotApplied")
+    : ((ws.project.overridden ?? false) ? l10n("LoomDeveloper.StateApplied") : l10n("LoomDeveloper.StateBundled")))
+func addonStatus() = ws.project.phase == "installing" ? l10n("LoomDeveloper.StateInstalling")
+    : (ws.project.phase == "running" ? l10n("LoomDeveloper.StateRunning")
+    : (ws.project.phase == "failed" ? failedStatus()
+    : (errorCount() > 0 ? l10n("LoomDeveloper.StatusErrors", "\(errorCount())") : l10n("LoomDeveloper.StateReady"))))
+func statusIcon() = !hasProject() ? "hammer" : (ws.project.phase == "running" ? "play.circle.fill" : (ws.project.phase == "installing" ? "arrow.triangle.2.circlepath" : (ws.project.phase == "failed" ? "xmark.octagon.fill" : "checkmark.circle")))
+func statusColor() = !hasProject() ? "secondary" : (ws.project.phase == "running" ? "accent" : (ws.project.phase == "failed" ? "red" : "secondary"))
+func badge(access) = !isAddon() ? (ws.project.kindTitle ?? "") : (access == "app" ? l10n("LoomDeveloper.AppBadge") : (access == "full" ? l10n("LoomDeveloper.FullBadge") : l10n("LoomDeveloper.UserBadge")))
+func matches(text, filter) = filter == "" || contains(lower(text), lower(filter))
+func kindMenu() = kindOf() == "demo" ? [["title": l10n("LoomDeveloper.DuplicateAsProject"), "id": "duplicateDemo"]] : screenMenu()
+func screenMenu() = kindOf() == "screen" ? [
+    ["title": l10n("LoomDeveloper.RevertApplied"), "id": "revertDraft", "enabled": (ws.project.draft ?? false) || ws.project.dirty],
+    ["title": l10n("LoomDeveloper.RevertBundled"), "id": "revert", "enabled": ws.project.canRevert ?? false, "destructive": true]
+] : []
+func projectMenu(item) = (item.kind ?? "addon") != "addon" ? kindMenu() : [
+    ["title": l10n("LoomDeveloper.Open"), "id": "open"],
+    ["title": l10n("LoomDeveloper.Rename"), "id": "rename"],
+    ["title": l10n("LoomDeveloper.Duplicate"), "id": "duplicate"],
+    ["title": l10n("LoomDeveloper.Reveal"), "id": "reveal"],
+    ["title": l10n("LoomDeveloper.Export"), "id": "export", "enabled": (item.access ?? "full") != "app"],
+    item.installed ? ["title": l10n("LoomDeveloper.Uninstall"), "id": "uninstall"] : ["title": l10n("LoomDeveloper.Install"), "id": "install"],
+    ["separator": true],
+    ["title": l10n("LoomDeveloper.Delete"), "id": "delete", "destructive": true]
+]
+func accessItems() = [
+    ["title": l10n("LoomDeveloper.AccessFull"), "id": "access:full", "checked": ws.project.access == "full"],
+    ["title": l10n("LoomDeveloper.AccessUser"), "id": "access:user", "checked": ws.project.access == "user"]
+]
+func appItems() = (ws.project.appAvailable ?? false) ? [["title": l10n("LoomDeveloper.AccessAppMenu"), "id": "access:app", "checked": ws.project.access == "app"]] : []
+func grantItems() = count(ws.project.grants ?? []) > 0 ? [["separator": true]] + map(ws.project.grants ?? [], g => ["title": g.id, "id": "grant:\(g.id)", "checked": g.allowed]) : []
+func schemeMenu() = isAddon() ? accessItems() + appItems() + grantItems() : kindMenu()
+func screenRows() = navFilter == "" ? [] : slice(filter(ws.screens ?? [], s => matches(s.id + " " + s.group, navFilter)), 0, 200)
+
+component IconButton(image, identifier, tip, selected = false, enabled = true) {
+    Button { Image(image).color(selected ? .accent : .secondary).frame(width: 16, height: 16) }
+        .onTap { emit("tool", identifier) }
+        .frame(width: 28, height: 28)
+        .cornerRadius(6)
+        .hoverColor(.card)
+        .opacity(enabled ? 1 : 0.4)
+        .disabled(!enabled)
+        .tooltip(tip)
+        .accessibility(label: tip)
+        .id(identifier)
+}
+
+component ToolbarButton(image, identifier, tip, selected = false, enabled = true) {
+    Button { Image(image).color(selected ? .accent : .secondary).opacity(enabled ? 1 : 0.4).frame(width: 16, height: 16) }
+        .onTap { emit("tool", identifier) }
+        .frame(width: 32, height: 32)
+        .disabled(!enabled)
+        .glass(radius: 999, interactive: enabled)
+        .tooltip(tip)
+        .accessibility(label: tip)
+        .id(identifier)
+}
+
+component NavButton(image, identifier, tip, selected) {
+    Button { Image(image).color(selected ? .accent : .secondary).frame(width: 15, height: 15) }
+        .onTap { emit("navigator", identifier) }
+        .frame(width: 26, height: 24)
+        .cornerRadius(5)
+        .tooltip(tip)
+        .accessibility(label: tip)
+        .id("nav:\(identifier)")
+}
+
+component ScopeButton(title, identifier, selected) {
+    Button(title) { emit("scope", identifier) }
+        .font(size: 11, weight: selected ? .semibold : .regular)
+        .color(selected ? .accentText : .secondary)
+        .padding(h: 8, v: 2)
+        .background(selected ? .accent : "")
+        .cornerRadius(5)
+        .id("scope:\(identifier)")
+}
+
+component ModeButton(title, identifier, selected) {
+    Button(title) { emit("manifestMode", identifier) }
+        .font(size: 11, weight: selected ? .semibold : .regular)
+        .color(selected ? .accentText : .secondary)
+        .padding(h: 8, v: 2)
+        .background(selected ? .accent : "")
+        .cornerRadius(5)
+        .id("manifestMode:\(identifier)")
+}
+
+component ScreenRow(item, current) {
+    HStack(spacing: 6) {
+        Image(item.locked ? "lock.fill" : "macwindow").color(item.key == current ? .accentText : (item.locked ? .secondary : .accent)).frame(width: 13, height: 13)
+        Text(item.id).font(size: 12).color(item.key == current ? .accentText : .text).lineLimit(1).grow(1)
+        if item.overridden { Text("M").font(size: 10, weight: .semibold).color(item.key == current ? .accentText : .secondary).tooltip(l10n("LoomDeveloper.Applied")) }
+    }.padding(h: 8).frame(height: 22).fillWidth().background(item.key == current ? .accent : "").cornerRadius(5)
+        .onTap { emit("openScreen", item.id) }.tooltip(item.note != "" ? item.note : item.group).accessibility(label: item.id).id("screen:\(item.id)")
+}
+
+component FilterChip(title, identifier, selected) {
+    Button(title) { emit("libraryFilter", identifier) }
+        .font(size: 11, weight: selected ? .semibold : .regular)
+        .color(selected ? .accentText : .secondary)
+        .padding(h: 7, v: 2)
+        .background(selected ? .accent : "")
+        .cornerRadius(5)
+        .id("libraryFilter:\(identifier)")
+}
+
+component Section(text) {
+    Text(text).font(size: 11, weight: .semibold).color(.secondary).lineLimit(1).padding(top: 10, bottom: 4)
+}
+
+component FieldRow(label, value, identifier, editable = true) {
+    HStack(spacing: 10) {
+        Text(label).font(size: 12).color(.secondary).frame(width: 90, alignment: .trailing)
+        if editable {
+            Text(value).font(size: 12).color(.text).lineLimit(1).padding(h: 6).frame(height: 22).fillWidth().background(.background).cornerRadius(5)
+                .onTap { emit("editField", identifier, value) }.cursor("iBeam").id("field:\(identifier)")
+        } else {
+            Text(value).font(size: 12, design: "monospaced").color(.secondary).lineLimit(1).fillWidth().id("field:\(identifier)")
+        }
+    }.frame(height: 26).fillWidth()
+}
+
+on tool(id) {
+    if id == "navigatorToggle" { withAnimation(0.2) { navigatorOpen = !navigatorOpen } }
+    if id == "debugToggle" { withAnimation(0.2) { debugOpen = !debugOpen } }
+    if id == "inspectorToggle" || id == "assistantToggle" { withAnimation(0.2) { assistantOpen = !assistantOpen } }
+    if id == "run" { loomdev.run() }
+    if id == "stop" { loomdev.stop() }
+    if id == "new" { creating = true; newName = "" }
+    if id == "library" { creating = true; newName = "" }
+    if id == "open" { loomdev.linkFolder() }
+    if id == "scheme" { ui.menu("scheme", schemeMenu()) }
+    if id == "status" { navigatorOpen = true; navigator = "issues" }
+    if id == "browseScreens" { browsing = true; navigatorOpen = true; navigator = "screens"; if count(ws.screens ?? []) == 0 { loomdev.fetchScreens() } }
+    if id == "create" { creating = false; loomdev.newProject(newKind, newName) }
+    if id == "cancelCreate" { creating = false }
+    if id == "addMenu" { ui.menu("add", [["title": l10n("LoomDeveloper.AddDocument"), "id": "document"], ["title": l10n("LoomDeveloper.NewProjectMenu"), "id": "project"]]) }
+    if id == "clearLog" { if scope == "events" { loomdev.clearEvents() } else { loomdev.clearLog() } }
+    if id == "previewToggle" { withAnimation(0.2) { previewOpen = !previewOpen } }
+    if id == "restartPreview" { loomdev.restartPreview() }
+    if id == "reviewPermissions" { loomdev.reviewPermissions() }
+    if id == "projectMenu" { menuKey = ws.project.key; ui.menu("picked", projectMenu(ws.project)) }
+    if id == "addPermission" { ui.menu("addPermission", map(ws.project.catalog, p => ["title": p.id, "id": p.id])) }
+    if id == "addEntry" { ui.menu("addEntry", map(ws.project.points, p => ["title": p, "id": p])) }
+    if id == "save" { loomdev.save() }
+}
+
+on shortcut(name) {
+    if name == "run" && hasProject() { loomdev.run() }
+    if name == "stop" && hasProject() { loomdev.stop() }
+    if name == "navigator" { withAnimation(0.2) { navigatorOpen = !navigatorOpen } }
+    if name == "debug" { withAnimation(0.2) { debugOpen = !debugOpen } }
+    if name == "inspector" || name == "assistant" { withAnimation(0.2) { assistantOpen = !assistantOpen } }
+    if name == "escape" && assistantOpen { withAnimation(0.2) { assistantOpen = false } }
+    if name == "new" { creating = true; newName = "" }
+    if name == "save" { loomdev.save() }
+    if name == "preview" { withAnimation(0.2) { previewOpen = !previewOpen } }
+    if name == "library" { browsing = true; navigator = "library"; navigatorOpen = true; loomdev.searchLibrary(libQuery, libFilter) }
+}
+
+on navigator(id) {
+    navigator = id
+    navigatorOpen = true
+    if id == "library" { loomdev.searchLibrary(libQuery, libFilter) }
+}
+on openDemo(id) { loomdev.openDemo(id) }
+on selectLibrary(id) { loomdev.selectLibrary(id) }
+on insertLibrary(id) { loomdev.insertLibrary(id) }
+on libraryFilter(id) {
+    libFilter = id
+    loomdev.searchLibrary(libQuery, id)
+}
+on browse(id) { browsing = true; navigator = id; navigatorOpen = true }
+on openScreen(id) { loomdev.openScreen(id) }
+on screenGroup(group) { openGroup = openGroup == group ? "" : group }
+on scope(id) { scope = id }
+on editSlot(name, value) {
+    editingSlot = name
+    slotText = value
+}
+on commitSlot() {
+    if editingSlot != "" { loomdev.setPreviewState(editingSlot, slotText) }
+    editingSlot = ""
+}
+on manifestMode(id) { manifestMode = id }
+on addPermission(id) { loomdev.togglePermission(id) }
+on addEntry(id) { loomdev.addEntry(id) }
+
+on scheme(id) {
+    if id == "access:full" { loomdev.setAccess("full") }
+    if id == "access:user" { loomdev.setAccess("user") }
+    if id == "access:app" { loomdev.setAccess("app") }
+    if id == "revert" { loomdev.revert() }
+    if id == "revertDraft" { loomdev.discardDraft() }
+    if id == "duplicateDemo" { loomdev.duplicateDemo() }
+    for grant in ws.project.grants ?? [] {
+        if id == "grant:\(grant.id)" { loomdev.setGrant(grant.id, !grant.allowed) }
+    }
+}
+
+on add(id) {
+    if id == "document" { loomdev.addDocument(navFilter); navFilter = "" }
+    if id == "project" { creating = true; newName = "" }
+}
+
+on editField(id, value) {
+    renaming = "field:\(id)"
+    fieldText = value
+}
+
+on commitField() {
+    if renaming == "field:name" { loomdev.setManifestField("name", fieldText) }
+    if renaming == "field:version" { loomdev.setManifestField("version", fieldText) }
+    if renaming == "field:author" { loomdev.setManifestField("author", fieldText) }
+    renaming = ""
+}
+
+on picked(action) {
+    if action == "open" { loomdev.openProject(menuKey) }
+    if action == "rename" { renaming = menuKey; renameText = "" }
+    if action == "duplicate" { loomdev.duplicate(menuKey) }
+    if action == "reveal" { loomdev.reveal(menuKey) }
+    if action == "export" { loomdev.export(menuKey) }
+    if action == "install" { loomdev.install(menuKey) }
+    if action == "uninstall" { loomdev.uninstall(menuKey) }
+    if action == "revert" { loomdev.revert() }
+    if action == "revertDraft" { loomdev.discardDraft() }
+    if action == "duplicateDemo" { loomdev.duplicateDemo() }
+    if action == "delete" { loomdev.delete(menuKey) }
+}
+
+on deleteConfirmed() { loomdev.delete(menuKey) }
+
+on rename() {
+    if renameText != "" { loomdev.rename(renaming, renameText) }
+    renaming = ""
+}
+
+on fileMenu(action) {
+    if action == "rename" { renamingFile = menuFile; fileName = "" }
+    if action == "duplicate" { loomdev.duplicateFile(menuFile) }
+    if action == "delete" { loomdev.removeFile(menuFile) }
+}
+
+on renameFile() {
+    if fileName != "" { loomdev.renameFile(renamingFile, fileName) }
+    renamingFile = ""
+}
+
+on undoToast() { loomdev.undo() }
+
+on externalRun(key) {
+    if (ws.project.key ?? "") != key { loomdev.openProject(key) }
+    loomdev.run()
+}
+
+ZStack(alignment: .bottom) {
+VStack(spacing: 0, alignment: .leading) {
+    HStack(spacing: 8) {
+        Spacer().frame(width: 70)
+        HStack(spacing: 0) {
+            ToolbarButton(image: "sidebar.left", identifier: "navigatorToggle", tip: l10n("LoomDeveloper.TipNavigator"), selected: navigatorOpen)
+        }.frame(height: 32).priority(3).id("navigatorGroup")
+        HStack(spacing: 6) {
+            ToolbarButton(image: "play.fill", identifier: "run", tip: l10n("LoomDeveloper.TipRun"), enabled: hasProject() && ws.project.phase != "installing")
+            ToolbarButton(image: "stop.fill", identifier: "stop", tip: l10n("LoomDeveloper.TipStop"), enabled: hasProject() && (ws.project.phase == "running" || ws.project.phase == "installing"))
+        }.frame(height: 32).priority(3).id("runGroup")
+        if hasProject() {
+            Button {
+                HStack(spacing: 5) {
+                    Image("hammer.fill").color(.accent).frame(width: 13, height: 13)
+                    Text(ws.project.name).font(size: 12, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: 120).id("schemeName")
+                    Image("chevron.right").color(.secondary).frame(width: 7, height: 9)
+                    Text(schemeTitle()).font(size: 12).color(ws.project.access == "app" ? .red : .text).lineLimit(1).frame(maxWidth: 90).id("schemeLevel")
+                }.padding(h: 12).frame(height: 32)
+            }.onTap { emit("tool", "scheme") }.glass(radius: 999, interactive: true).priority(2).tooltip("\(ws.project.name) › \(schemeTitle())").accessibility(label: l10n("LoomDeveloper.TipScheme")).id("scheme")
+        }
+        Spacer().frame(minWidth: 8)
+        Button {
+            HStack(spacing: 6) {
+                if (ws.flash.text ?? "") != "" {
+                    Image(ws.flash.kind == "error" ? "xmark.octagon.fill" : "checkmark.circle.fill").color(ws.flash.kind == "error" ? .red : .accent).frame(width: 13, height: 13)
+                    Text(ws.flash.text).font(size: 12, weight: .medium).color(ws.flash.kind == "error" ? .red : .text).lineLimit(1).id("flash")
+                } else {
+                    Image(statusIcon()).color(statusColor()).frame(width: 13, height: 13)
+                    Text(statusText()).font(size: 12).color(.text).lineLimit(1).id("statusText")
+                }
+                Spacer()
+                if errorCount() > 0 {
+                    Image("xmark.octagon.fill").color(.red).frame(width: 12, height: 12)
+                    Text("\(errorCount())").font(size: 11, weight: .semibold).color(.text).id("statusErrors")
+                }
+                if hasProject() && ws.project.access == "app" {
+                    Text(l10n("LoomDeveloper.AppBadge")).font(size: 10, weight: .semibold).color(.red).lineLimit(1).id("appBadge")
+                }
+            }.padding(h: 14).frame(height: 32)
+        }.onTap { emit("tool", "status") }.glass(radius: 999, interactive: true).frame(minWidth: 116, maxWidth: 340).grow(1).tooltip(l10n("LoomDeveloper.TipStatus")).accessibility(label: statusText()).id("status")
+        Spacer().frame(minWidth: 8)
+        HStack(spacing: 6) {
+            ToolbarButton(image: "plus", identifier: "new", tip: l10n("LoomDeveloper.TipNew"))
+            ToolbarButton(image: "square.on.square", identifier: "library", tip: l10n("LoomDeveloper.TipLibrary"))
+        }.frame(height: 32).priority(3).id("addGroup")
+        Button {
+            HStack(spacing: 6) {
+                Image("sparkles").color(assistantOpen ? .accentText : .accent).frame(width: 13, height: 13)
+                Text(l10n("LoomDeveloper.Assistant")).font(size: 12, weight: .medium).color(assistantOpen ? .accentText : .text).lineLimit(1)
+                Text("⌘K").font(size: 11, design: "monospaced").color(assistantOpen ? .accentText : .secondary).lineLimit(1)
+            }.padding(h: 12).frame(height: 32).background(assistantOpen ? .accent : "").cornerRadius(16)
+        }.onTap { emit("tool", "assistantToggle") }.glass(radius: 999, interactive: true).priority(3).tooltip(l10n("LoomDeveloper.TipAssistant")).accessibility(label: l10n("LoomDeveloper.TipAssistant")).id("assistantToggle")
+        HStack(spacing: 0) {
+            ToolbarButton(image: "rectangle.bottomthird.inset.filled", identifier: "debugToggle", tip: l10n("LoomDeveloper.TipDebug"), selected: debugOpen)
+        }.frame(height: 32).priority(3).id("panelGroup")
+    }.padding(h: 8, top: 6, bottom: 2).frame(height: 46).fillWidth().id("toolbar")
+    if hasProject() && ws.project.access == "app" {
+        HStack(spacing: 6) {
+            Image("exclamationmark.triangle.fill").color(.red).frame(width: 12, height: 12)
+            Text(l10n("LoomDeveloper.AppNotice")).font(size: 11, weight: .medium).color(.red).fillWidth().id("appNotice")
+        }.padding(h: 12, v: 5).fillWidth().background(.card)
+        Divider()
+    }
+    if ws.notice != "" {
+        Text(ws.notice).font(size: 11).color(.red).padding(h: 12, v: 5).fillWidth().background(.card).id("notice")
+        Divider()
+    }
+    if creating {
+        VStack(spacing: 10, alignment: .leading) {
+            Text(l10n("LoomDeveloper.ChooseTemplate")).font(size: 13, weight: .semibold).color(.text)
+            Wrap(spacing: 8) {
+                for template in slice(ws.templates, 0, 24) key template.kind {
+                    Button {
+                        HStack(spacing: 8, alignment: .top) {
+                            Image(template.kind == "empty" ? "doc" : "square.dashed").color(newKind == template.kind ? .accentText : .accent).frame(width: 18, height: 18)
+                            VStack(spacing: 2, alignment: .leading) {
+                                Text(template.title).font(size: 12, weight: .semibold).color(newKind == template.kind ? .accentText : .text).lineLimit(1)
+                                Text(template.summary).font(size: 11).color(newKind == template.kind ? .accentText : .secondary).lineLimit(2)
+                            }
+                        }.padding(8).frame(width: 236, height: 56, alignment: .topLeading).background(newKind == template.kind ? .accent : .background).cornerRadius(7)
+                    }.onTap { newKind = template.kind }.accessibility(label: template.title).id("template:\(template.kind)")
+                }
+            }.fillWidth()
+            HStack(spacing: 8) {
+                TextField(l10n("LoomDeveloper.NamePlaceholder"), text: $newName).onTap { emit("tool", "create") }.frame(width: 260, height: 26).id("newName")
+                Spacer()
+                Button(l10n("LoomDeveloper.Cancel")) { emit("tool", "cancelCreate") }.font(size: 12).color(.text).padding(h: 12, v: 4).background(.background).cornerRadius(6).id("cancelCreate")
+                Button(l10n("LoomDeveloper.Create")) { emit("tool", "create") }.font(size: 12, weight: .semibold).color(.accentText).padding(h: 12, v: 4).background(.accent).cornerRadius(6).id("create")
+            }
+        }.padding(14).fillWidth().background(.card).id("newProject")
+        Divider()
+    }
+    if !hasProject() && !browsing {
+        HStack(spacing: 8, alignment: .top) {
+            VStack(spacing: 14, alignment: .center) {
+                Spacer()
+                Image("hammer.circle.fill").color(.accent).frame(width: 64, height: 64)
+                Text(l10n("LoomDeveloper.Title")).font(size: 24, weight: .semibold).color(.text).id("welcomeTitle")
+                Text(l10n("LoomDeveloper.Welcome")).font(size: 13).color(.secondary)
+                Text(l10n("LoomDeveloper.AssistantHint")).font(size: 12).color(.secondary).id("assistantHint")
+                VStack(spacing: 6, alignment: .leading) {
+                    Button {
+                        HStack(spacing: 10) {
+                            Image("plus.square").color(.accent).frame(width: 18, height: 18)
+                            Text(l10n("LoomDeveloper.CreateNew")).font(size: 13, weight: .medium).color(.text)
+                        }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
+                    }.onTap { emit("tool", "new") }.id("welcomeNew")
+                    Button {
+                        HStack(spacing: 10) {
+                            Image("folder").color(.accent).frame(width: 18, height: 18)
+                            Text(l10n("LoomDeveloper.OpenExisting")).font(size: 13, weight: .medium).color(.text)
+                        }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
+                    }.onTap { emit("tool", "open") }.id("welcomeOpen")
+                    if ws.screensAvailable ?? false {
+                        Button {
+                            HStack(spacing: 10) {
+                                Image("macwindow").color(.accent).frame(width: 18, height: 18)
+                                Text(l10n("LoomDeveloper.BrowseScreens")).font(size: 13, weight: .medium).color(.text)
+                            }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
+                        }.onTap { emit("tool", "browseScreens") }.id("welcomeScreens")
+                    }
+                    Button {
+                        HStack(spacing: 10) {
+                            Image("sparkles").color(.accent).frame(width: 18, height: 18)
+                            Text(l10n("LoomDeveloper.BrowseDemos")).font(size: 13, weight: .medium).color(.text)
+                        }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
+                    }.onTap { emit("browse", "demos") }.id("welcomeDemos")
+                }.padding(top: 10)
+                Spacer()
+            }.grow(1).fillHeight().background(.card).cornerRadius(12).clip()
+            VStack(spacing: 2, alignment: .leading) {
+                Section(text: l10n("LoomDeveloper.Recent"))
+                if count(ws.projects) == 0 {
+                    Text(l10n("LoomDeveloper.NoProjects")).font(size: 12).color(.secondary).fillWidth().id("empty")
+                }
+                ScrollView {
+                    VStack(spacing: 2, alignment: .leading) {
+                        for item in slice(ws.projects, 0, 64) key item.key {
+                            HStack(spacing: 10) {
+                                Image(item.linked ? "folder.fill" : "hammer.fill").color(.accent).frame(width: 22, height: 22)
+                                VStack(spacing: 1, alignment: .leading) {
+                                    if renaming == item.key {
+                                        TextField(item.name, text: $renameText).onTap { emit("rename") }.frame(height: 22).fillWidth().id("renameField")
+                                    } else {
+                                        Text(item.name).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                                    }
+                                    Text(item.pluginID).font(size: 11, design: "monospaced").color(.secondary).lineLimit(1)
+                                }.grow(1)
+                                if item.running { Image("play.circle.fill").color(.accent).frame(width: 14, height: 14) }
+                            }.padding(h: 10).frame(height: 44).fillWidth().cornerRadius(7).hoverColor(.background)
+                                .onTap { loomdev.openProject(item.key) }
+                                .onMenu { menuKey = item.key; ui.menu("picked", projectMenu(item)) }
+                                .accessibility(label: item.name).id("project:\(item.pluginID)")
+                        }
+                    }.fillWidth()
+                }.contentInsets(top: 0, bottom: 0).grow(1).fillWidth()
+            }.padding(h: 12, v: 8).frame(width: 340).fillHeight().background(.card).cornerRadius(12).clip().id("recent")
+        }.padding(8).grow(1).fillWidth().id("welcome")
+    } else {
+        HStack(spacing: 8, alignment: .top) {
+            if navigatorOpen {
+                VStack(spacing: 0, alignment: .leading) {
+                    HStack(spacing: 2) {
+                        NavButton(image: "folder", identifier: "project", tip: l10n("LoomDeveloper.NavProject"), selected: navigator == "project")
+                        NavButton(image: "exclamationmark.triangle", identifier: "issues", tip: l10n("LoomDeveloper.NavIssues"), selected: navigator == "issues")
+                        NavButton(image: "square.stack.3d.up", identifier: "projects", tip: l10n("LoomDeveloper.NavProjects"), selected: navigator == "projects")
+                        if ws.screensAvailable ?? false {
+                            NavButton(image: "macwindow", identifier: "screens", tip: l10n("LoomDeveloper.NavScreens"), selected: navigator == "screens")
+                        }
+                        NavButton(image: "sparkles", identifier: "demos", tip: l10n("LoomDeveloper.NavDemos"), selected: navigator == "demos")
+                        NavButton(image: "books.vertical", identifier: "library", tip: l10n("LoomDeveloper.NavLibrary"), selected: navigator == "library")
+                    }.padding(h: 6, top: 6).frame(height: 34).fillWidth().id("navigatorModes")
+                    ScrollView {
+                        VStack(spacing: 0, alignment: .leading) {
+                            if navigator == "project" {
+                                HStack(spacing: 6) {
+                                    Image("hammer.fill").color(.accent).frame(width: 14, height: 14)
+                                    Text(ws.project.name).font(size: 12, weight: .semibold).color(.text).lineLimit(1)
+                                    Spacer()
+                                }.padding(h: 8).frame(height: 24).fillWidth().onMenu { menuKey = ws.project.key; ui.menu("picked", projectMenu(ws.project)) }.id("projectRoot")
+                                for row in slice(filter(ws.project.tree ?? [], r => r.kind == "group" || matches(r.name, navFilter)), 0, 160) key row.id {
+                                    HStack(spacing: 5) {
+                                        Spacer().frame(width: row.depth * 14)
+                                        Image(row.icon).color(row.current ? .accentText : (row.kind == "group" ? .secondary : .accent)).frame(width: 13, height: 13)
+                                        if renamingFile != "" && renamingFile == row.path {
+                                            TextField(row.name, text: $fileName).onTap { emit("renameFile") }.frame(height: 18).grow(1).id("fileNameField")
+                                        } else {
+                                            Text(row.name).font(size: 12).color(row.current ? .accentText : .text).lineLimit(1)
+                                        }
+                                        Spacer()
+                                        if row.dirty ?? false { Text("●").font(size: 9).color(row.current ? .accentText : .secondary).id("dirty:\(row.path)") }
+                                    }.padding(h: 8).frame(height: 22).fillWidth().background(row.current ? .accent : "").cornerRadius(7)
+                                        .onTap { if row.kind == "file" { loomdev.openFile(row.path) } }
+                                        .onMenu {
+                                            if isAddon() && row.kind == "file" && row.path != "plugin.json" {
+                                                menuFile = row.path
+                                                ui.menu("fileMenu", [["title": l10n("LoomDeveloper.RenameFile"), "id": "rename"], ["title": l10n("LoomDeveloper.DuplicateFile"), "id": "duplicate"], ["separator": true], ["title": l10n("LoomDeveloper.Delete"), "id": "delete", "destructive": true]])
+                                            }
+                                        }
+                                        .accessibility(label: row.path).id(row.id)
+                                }
+                            }
+                            if navigator == "issues" {
+                                if count(ws.issues) == 0 {
+                                    Text(l10n("LoomDeveloper.NoProblems")).font(size: 12).color(.secondary).padding(10).id("noIssues")
+                                }
+                                for group in slice(ws.issues, 0, 32) key group.file {
+                                    HStack(spacing: 5) {
+                                        Image(group.icon).color(.accent).frame(width: 13, height: 13)
+                                        Text(group.name).font(size: 12, weight: .semibold).color(.text).lineLimit(1).grow(1)
+                                        Text("\(group.count)").font(size: 10, weight: .semibold).color(.secondary)
+                                    }.padding(h: 8).frame(height: 22).fillWidth().id("issueFile:\(group.file)")
+                                    for item in slice(group.items, 0, 50) key item.index {
+                                        HStack(spacing: 5, alignment: .top) {
+                                            Image("xmark.octagon.fill").color(.red).padding(top: 2).frame(width: 11, height: 13)
+                                            VStack(spacing: 1, alignment: .leading) {
+                                                Text(item.message).font(size: 11).color(.text).fillWidth()
+                                                if item.line > 0 { Text(l10n("LoomDeveloper.LineColumn", "\(item.line)", "\(item.column)")).font(size: 10).color(.secondary) }
+                                            }.grow(1)
+                                        }.padding(leading: 22, trailing: 8, top: 3, bottom: 3).fillWidth().cornerRadius(5).hoverColor(.card)
+                                            .onTap { loomdev.revealDiagnostic(item.index) }.id("issue:\(item.index)")
+                                    }
+                                }
+                            }
+                            if navigator == "screens" {
+                                if navFilter != "" {
+                                    if count(screenRows()) == 0 { Text(l10n("LoomDeveloper.NoMatches")).font(size: 12).color(.secondary).padding(10).id("noScreens") }
+                                    for item in screenRows() key item.id {
+                                        ScreenRow(item: item, current: ws.project.key ?? "")
+                                    }
+                                } else {
+                                    for group in ws.screenGroups ?? [] key group.group {
+                                        HStack(spacing: 5) {
+                                            Image(openGroup == group.group || group.current ? "chevron.down" : "chevron.right").color(.secondary).frame(width: 9, height: 9)
+                                            Image("folder.fill").color(.secondary).frame(width: 13, height: 13)
+                                            Text(group.group).font(size: 12, weight: .medium).color(.text).lineLimit(1).grow(1)
+                                            Text("\(group.count)").font(size: 10).color(.secondary)
+                                        }.padding(h: 8).frame(height: 22).fillWidth().cornerRadius(5).onTap { emit("screenGroup", group.group) }.id("screenGroup:\(group.group)")
+                                        if openGroup == group.group || group.current {
+                                            for item in group.items key item.id {
+                                                ScreenRow(item: item, current: ws.project.key ?? "").padding(leading: 14)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if navigator == "demos" {
+                                if ws.demos.phase != "ready" {
+                                    VStack(spacing: 8, alignment: .leading) {
+                                        Text(l10n("LoomDeveloper.DemosInfo", ws.demos.source)).font(size: 11).color(.secondary).fillWidth()
+                                        if ws.demos.phase == "loading" {
+                                            Text(l10n("LoomDeveloper.DemosLoading", "\(ws.demos.done)", "\(ws.demos.total)")).font(size: 11).color(.secondary).id("demosLoading")
+                                        } else {
+                                            if ws.demos.phase == "failed" { Text(l10n("LoomDeveloper.DemosFailed")).font(size: 11).color(.red).fillWidth().id("demosFailed") }
+                                            Button(l10n("LoomDeveloper.DemosDownload")) { loomdev.downloadDemos() }.font(size: 12, weight: .semibold).color(.accentText).padding(h: 12, v: 4).background(.accent).cornerRadius(6).id("downloadDemos")
+                                        }
+                                    }.padding(10).fillWidth()
+                                }
+                                for section in ws.demos.sections ?? [] key section.section {
+                                    Section(text: section.section).padding(leading: 8)
+                                    for item in filter(section.items, i => matches(i.title + " " + i.summary, navFilter)) key item.id {
+                                        HStack(spacing: 6) {
+                                            Image("sparkles").color(item.key == ws.project.key ? .accentText : .accent).frame(width: 13, height: 13)
+                                            Text(item.title).font(size: 12).color(item.key == ws.project.key ? .accentText : .text).lineLimit(1).grow(1)
+                                        }.padding(h: 8).frame(height: 22).fillWidth().background(item.key == ws.project.key ? .accent : "").cornerRadius(5)
+                                            .onTap { emit("openDemo", item.id) }.tooltip(item.summary).accessibility(label: item.title).id("demo:\(item.id)")
+                                    }
+                                }
+                                if ws.demos.phase == "ready" && (ws.demos.stale ?? false) {
+                                    Button(l10n("LoomDeveloper.DemosUpdate")) { loomdev.downloadDemos() }.font(size: 11).color(.accent).background(.clear).padding(10).id("updateDemos")
+                                }
+                            }
+                            if navigator == "library" {
+                                VStack(spacing: 6, alignment: .leading) {
+                                    TextField(l10n("LoomDeveloper.LibrarySearch"), text: $libQuery).onChange { loomdev.searchLibrary(newValue, libFilter) }.frame(height: 22).fillWidth().id("libraryQuery")
+                                    Wrap(spacing: 2) {
+                                        for f in libraryFilters() key f.id {
+                                            FilterChip(title: f.title, identifier: f.id, selected: libFilter == f.id)
+                                        }
+                                    }.fillWidth()
+                                    if (ws.library.selected.id ?? "") != "" {
+                                        VStack(spacing: 4, alignment: .leading) {
+                                            Text(ws.library.selected.signature).font(size: 11, design: "monospaced").color(.text).fillWidth().id("librarySignature")
+                                            Text(ws.library.selected.summary).font(size: 11).color(.secondary).fillWidth()
+                                            if (ws.library.selected.example ?? "") != "" {
+                                                Text(ws.library.selected.example).font(size: 10, design: "monospaced").color(.text).padding(6).fillWidth().background(.background).cornerRadius(5).id("libraryExample")
+                                            }
+                                            HStack(spacing: 6) {
+                                                Text(l10n("LoomDeveloper.LibraryHint")).font(size: 10).color(.secondary).grow(1)
+                                                Button(l10n("LoomDeveloper.LibraryInsert")) { emit("insertLibrary", ws.library.selected.id) }.font(size: 11, weight: .semibold).color(.accentText).padding(h: 8, v: 2).background(.accent).cornerRadius(5).disabled(!isAddon() && !(kindOf() == "screen" && !(ws.project.readOnly ?? false))).id("libraryInsert")
+                                            }
+                                        }.padding(8).fillWidth().background(.card).cornerRadius(7).id("libraryDetail")
+                                    }
+                                    for item in ws.library.items ?? [] key item.id {
+                                        HStack(spacing: 6) {
+                                            Text(item.kind).font(size: 9, weight: .semibold).color(item.selected ? .accentText : .secondary).lineLimit(1).frame(width: 54, alignment: .leading)
+                                            VStack(spacing: 1, alignment: .leading) {
+                                                Text(item.name).font(size: 12, design: "monospaced").color(item.selected ? .accentText : .text).lineLimit(1)
+                                                Text(item.summary).font(size: 10).color(item.selected ? .accentText : .secondary).lineLimit(1)
+                                            }.grow(1)
+                                        }.padding(h: 8, v: 3).fillWidth().background(item.selected ? .accent : "").cornerRadius(5)
+                                            .onTap { emit("selectLibrary", item.id) }.onDoubleTap { emit("insertLibrary", item.id) }.tooltip(item.category).accessibility(label: item.name).id("library:\(item.id)")
+                                    }
+                                }.padding(h: 4, v: 4).fillWidth()
+                            }
+                            if navigator == "projects" {
+                                for item in slice(filter(ws.projects, p => matches(p.name, navFilter)), 0, 64) key item.key {
+                                    HStack(spacing: 6) {
+                                        Image(item.linked ? "folder.fill" : "hammer.fill").color(item.key == ws.project.key ? .accentText : .accent).frame(width: 13, height: 13)
+                                        Text(item.name).font(size: 12).color(item.key == ws.project.key ? .accentText : .text).lineLimit(1).grow(1)
+                                        if item.running { Image("play.fill").color(item.key == ws.project.key ? .accentText : .accent).frame(width: 9, height: 9) }
+                                    }.padding(h: 8).frame(height: 24).fillWidth().background(item.key == ws.project.key ? .accent : "").cornerRadius(7)
+                                        .onTap { loomdev.openProject(item.key) }
+                                        .onMenu { menuKey = item.key; ui.menu("picked", projectMenu(item)) }
+                                        .accessibility(label: item.name).id("project:\(item.pluginID)")
+                                }
+                            }
+                        }.padding(h: 6, v: 4).fillWidth()
+                    }.contentInsets(top: 0, bottom: 0).grow(1).fillWidth().id("navigatorScroll")
+                    Divider()
+                    HStack(spacing: 4) {
+                        IconButton(image: "plus", identifier: "addMenu", tip: l10n("LoomDeveloper.TipAdd"))
+                        HStack(spacing: 4) {
+                            Image("line.3.horizontal.decrease.circle").color(.secondary).frame(width: 12, height: 12)
+                            TextField(l10n("LoomDeveloper.Filter"), text: $navFilter).frame(height: 16).grow(1).id("navFilter")
+                        }.padding(h: 6).frame(height: 22).grow(1).background(.card).cornerRadius(5)
+                    }.padding(h: 6, bottom: 4).frame(height: 34).fillWidth()
+                }.frame(width: 240).fillHeight().background(.card).cornerRadius(12).clip().id("navigator")
+            }
+            VStack(spacing: 8, alignment: .leading) {
+                VStack(spacing: 0, alignment: .leading) {
+                    HStack(spacing: 4) {
+                        Image("hammer.fill").color(.accent).frame(width: 12, height: 12)
+                        Text(ws.project.name).font(size: 11).color(.secondary).lineLimit(1)
+                        for part, i in slice((split(ws.project.file ?? "", "/") ?? []), 0, 4) key i {
+                            Image("chevron.right").color(.secondary).frame(width: 6, height: 8)
+                            Text(part).font(size: 11, weight: i == count((split(ws.project.file ?? "", "/") ?? [])) - 1 ? .medium : .regular).color(i == count((split(ws.project.file ?? "", "/") ?? [])) - 1 ? .text : .secondary).lineLimit(1)
+                        }
+                        if ws.project.dirty { Text("●").font(size: 9).color(.secondary).tooltip(l10n("LoomDeveloper.Unsaved")).id("dirty") }
+                        Spacer()
+                        if ws.project.file == "plugin.json" {
+                            HStack(spacing: 2) {
+                                ModeButton(title: l10n("LoomDeveloper.ManifestForm"), identifier: "form", selected: manifestMode == "form")
+                                ModeButton(title: l10n("LoomDeveloper.ManifestJSON"), identifier: "json", selected: manifestMode == "json")
+                            }.id("manifestMode")
+                        }
+                        if hasPreview() {
+                            IconButton(image: "eye", identifier: "previewToggle", tip: l10n("LoomDeveloper.TipPreview"), selected: previewOpen)
+                        }
+                        if kindOf() == "demo" {
+                            Button(l10n("LoomDeveloper.DuplicateAsProject")) { loomdev.duplicateDemo() }.font(size: 11, weight: .semibold).color(.accentText).padding(h: 8, v: 2).background(.accent).cornerRadius(5).id("duplicateDemo")
+                        }
+                    }.padding(h: 12).frame(height: 32).fillWidth().id("jumpBar")
+                    Divider()
+                    if ws.project.file == "plugin.json" && manifestMode == "form" {
+                        ScrollView {
+                            VStack(spacing: 0, alignment: .leading) {
+                                Section(text: l10n("LoomDeveloper.General"))
+                                if renaming == "field:name" || renaming == "field:version" || renaming == "field:author" {
+                                    HStack(spacing: 10) {
+                                        Text(renaming == "field:name" ? l10n("LoomDeveloper.FieldName") : (renaming == "field:version" ? l10n("LoomDeveloper.FieldVersion") : l10n("LoomDeveloper.FieldAuthor"))).font(size: 12).color(.secondary).frame(width: 90, alignment: .trailing)
+                                        TextField("", text: $fieldText).onTap { emit("commitField") }.frame(height: 22).grow(1).id("fieldEditor")
+                                    }.frame(height: 26).fillWidth()
+                                }
+                                FieldRow(label: l10n("LoomDeveloper.FieldName"), value: ws.project.manifestName ?? "", identifier: "name")
+                                FieldRow(label: l10n("LoomDeveloper.FieldIdentifier"), value: ws.project.manifestID ?? "", identifier: "id", editable: false)
+                                FieldRow(label: l10n("LoomDeveloper.FieldVersion"), value: ws.project.version ?? "", identifier: "version")
+                                FieldRow(label: l10n("LoomDeveloper.FieldAuthor"), value: ws.project.author ?? "", identifier: "author")
+                                Divider().padding(top: 8)
+                                HStack(spacing: 6) {
+                                    Section(text: l10n("LoomDeveloper.Permissions"))
+                                    Spacer()
+                                    IconButton(image: "plus", identifier: "addPermission", tip: l10n("LoomDeveloper.TipAddPermission"))
+                                }
+                                for grant in slice(ws.project.grants ?? [], 0, 48) key grant.id {
+                                    HStack(spacing: 8) {
+                                        Image("lock.shield").color(.accent).frame(width: 13, height: 13)
+                                        VStack(spacing: 1, alignment: .leading) {
+                                            Text(grant.id).font(size: 12, design: "monospaced").color(.text).lineLimit(1)
+                                            Text(grant.reason).font(size: 11).color(.secondary).lineLimit(1)
+                                        }.grow(1)
+                                        Button(grant.required ? l10n("LoomDeveloper.Required") : l10n("LoomDeveloper.Optional")) { loomdev.toggleRequired(grant.id) }.font(size: 11).color(.secondary).padding(h: 6, v: 2).background(.background).cornerRadius(4).id("required:\(grant.id)")
+                                        IconButton(image: "minus.circle", identifier: "removePermission:\(grant.id)", tip: l10n("LoomDeveloper.TipRemove")).onTap { loomdev.togglePermission(grant.id) }
+                                    }.frame(height: 34).fillWidth()
+                                }
+                                Divider().padding(top: 8)
+                                HStack(spacing: 6) {
+                                    Section(text: l10n("LoomDeveloper.Entries"))
+                                    Spacer()
+                                    IconButton(image: "plus", identifier: "addEntry", tip: l10n("LoomDeveloper.TipAddEntry"))
+                                }
+                                for entry in slice(ws.project.entries ?? [], 0, 32) key entry.id {
+                                    HStack(spacing: 8) {
+                                        Image("puzzlepiece.extension").color(.accent).frame(width: 13, height: 13)
+                                        VStack(spacing: 1, alignment: .leading) {
+                                            Text(entry.title).font(size: 12).color(.text).lineLimit(1)
+                                            Text("\(entry.point) · \(entry.id)").font(size: 11, design: "monospaced").color(.secondary).lineLimit(1)
+                                        }.grow(1)
+                                        IconButton(image: "minus.circle", identifier: "removeEntry:\(entry.id)", tip: l10n("LoomDeveloper.TipRemove")).onTap { loomdev.removeEntry(entry.id) }
+                                    }.frame(height: 34).fillWidth()
+                                }
+                            }.padding(h: 24, v: 8).frame(maxWidth: 720).fillWidth()
+                        }.contentInsets(top: 0, bottom: 0).grow(1).fillWidth().id("manifestEditor")
+                    } else {
+                        Media("loomdev:editor").grow(1).fillWidth().padding(bottom: 8).id("editor")
+                    }
+                }.grow(1).fillWidth().background(.card).cornerRadius(12).clip().id("editorPanel")
+                if debugOpen {
+                    VStack(spacing: 0, alignment: .leading) {
+                        HStack(spacing: 4) {
+                            ScrollView(.horizontal) {
+                            HStack(spacing: 4) {
+                            ScopeButton(title: l10n("LoomDeveloper.ScopeAll"), identifier: "all", selected: scope == "all")
+                            ScopeButton(title: errorCount() > 0 ? "\(l10n("LoomDeveloper.ScopeErrors")) \(errorCount())" : l10n("LoomDeveloper.ScopeErrors"), identifier: "errors", selected: scope == "errors")
+                            ScopeButton(title: l10n("LoomDeveloper.Journal"), identifier: "journal", selected: scope == "journal")
+                            ScopeButton(title: l10n("LoomDeveloper.Access"), identifier: "access", selected: scope == "access")
+                            if hasPreview() {
+                                ScopeButton(title: l10n("LoomDeveloper.ScopeState"), identifier: "state", selected: scope == "state")
+                                ScopeButton(title: l10n("LoomDeveloper.ScopeEvents"), identifier: "events", selected: scope == "events")
+                                ScopeButton(title: l10n("LoomDeveloper.ScopeTree"), identifier: "tree", selected: scope == "tree")
+                            }
+                            }
+                            }.grow(1).frame(height: 24).id("scopeTabs")
+                            HStack(spacing: 4) {
+                                Image("line.3.horizontal.decrease.circle").color(.secondary).frame(width: 12, height: 12)
+                                TextField(l10n("LoomDeveloper.Filter"), text: $logFilter).frame(height: 16).grow(1).id("logFilter")
+                            }.padding(h: 6).frame(width: 130, height: 22).background(.background).cornerRadius(5).id("logFilterBox")
+                            IconButton(image: "trash", identifier: "clearLog", tip: l10n("LoomDeveloper.Clear")).priority(3)
+                        }.padding(h: 8).frame(height: 30).fillWidth()
+                        Divider()
+                        ScrollView {
+                            VStack(spacing: 1, alignment: .leading) {
+                                if scope == "all" || scope == "errors" {
+                                    if (ws.runError ?? "") != "" {
+                                        Text(ws.runError).font(size: 11, design: "monospaced").color(.red).fillWidth().id("runError")
+                                    }
+                                    for item in slice(filter(ws.diagnostics, d => matches(d.location + " " + d.message, logFilter)), 0, 50) key item.index {
+                                        HStack(spacing: 6, alignment: .top) {
+                                            Image("xmark.octagon.fill").color(.red).padding(top: 2).frame(width: 11, height: 13)
+                                            Text(item.location).font(size: 11, design: "monospaced").color(.red).lineLimit(1)
+                                            Text(item.message).font(size: 11, design: "monospaced").color(.text).fillWidth()
+                                        }.cursor("pointingHand").onTap { loomdev.revealDiagnostic(item.index) }.id("diagnostic:\(item.index)")
+                                    }
+                                    if scope == "errors" && errorCount() == 0 && (ws.runError ?? "") == "" {
+                                        Text(l10n("LoomDeveloper.NoProblems")).font(size: 11).color(.secondary)
+                                    }
+                                }
+                                if scope == "all" {
+                                    if count(ws.log) == 0 && errorCount() == 0 { Text(l10n("LoomDeveloper.NoLog")).font(size: 11).color(.secondary).id("noLog") }
+                                    for line, i in slice(filter(ws.log, l => matches(l.text, logFilter)), 0, 80) key i {
+                                        HStack(spacing: 8, alignment: .top) {
+                                            Text(line.time).font(size: 11, design: "monospaced").color(.secondary)
+                                            Text(line.text).font(size: 11, design: "monospaced").color(line.error ? .red : .text).fillWidth()
+                                        }
+                                    }
+                                }
+                                if scope == "journal" {
+                                    if (ws.project.recordNotice ?? "") != "" { Text(ws.project.recordNotice).font(size: 11).color(.red) }
+                                    if count(ws.journal) == 0 { Text(l10n("LoomDeveloper.NoJournal")).font(size: 11).color(.secondary) }
+                                    for item, i in slice(filter(ws.journal, j => matches(j.permission + " " + j.operation, logFilter)), 0, 60) key i {
+                                        HStack(spacing: 8) {
+                                            Text(item.time).font(size: 11, design: "monospaced").color(.secondary)
+                                            Image(item.allowed ? "checkmark.circle" : "nosign").color(item.allowed ? .accent : .red).frame(width: 11, height: 11)
+                                            Text(item.permission).font(size: 11, design: "monospaced").color(.text)
+                                            Text(item.operation).font(size: 11, design: "monospaced").color(.secondary).lineLimit(1)
+                                        }
+                                    }
+                                }
+                                if scope == "state" {
+                                    for slot in ws.preview.state ?? [] key slot.name {
+                                        HStack(spacing: 8) {
+                                            Text(slot.name).font(size: 11, design: "monospaced").color(.secondary).lineLimit(1).frame(width: 160, alignment: .leading)
+                                            if editingSlot == slot.name {
+                                                TextField("", text: $slotText).onTap { emit("commitSlot") }.frame(height: 20).grow(1).id("slotEditor")
+                                            } else {
+                                                Text(slot.value).font(size: 11, design: "monospaced").color(.text).lineLimit(1).grow(1)
+                                                    .onTap { emit("editSlot", slot.name, slot.value) }.cursor("iBeam").id("slot:\(slot.name)")
+                                            }
+                                        }
+                                    }
+                                }
+                                if scope == "events" {
+                                    if count(ws.preview.events ?? []) == 0 { Text(l10n("LoomDeveloper.NoEvents")).font(size: 11).color(.secondary).id("noEvents") }
+                                    for event in ws.preview.events ?? [] key event.index {
+                                        HStack(spacing: 8) {
+                                            Text(event.time).font(size: 11, design: "monospaced").color(.secondary)
+                                            Text("\(event.name)(\(event.args))").font(size: 11, design: "monospaced").color(.text).lineLimit(1).fillWidth()
+                                        }.id("event:\(event.index)")
+                                    }
+                                }
+                                if scope == "tree" {
+                                    for row in ws.preview.tree ?? [] key row.index {
+                                        HStack(spacing: 8) {
+                                            Spacer().frame(width: row.depth * 12)
+                                            Text(row.id != "" ? "\(row.kind) #\(row.id)" : row.kind).font(size: 11, design: "monospaced").color(row.flags != "" ? .secondary : .text).lineLimit(1).grow(1)
+                                            Text(row.frame).font(size: 11, design: "monospaced").color(.secondary).lineLimit(1)
+                                            Text("\(row.layers)").font(size: 11, design: "monospaced").color(.secondary).frame(width: 36, alignment: .trailing)
+                                            Text(row.flags).font(size: 10).color(.secondary).lineLimit(1).frame(width: 80, alignment: .leading)
+                                        }.id("tree:\(row.index)")
+                                    }
+                                }
+                                if scope == "access" {
+                                    Text(l10n("LoomDeveloper.AccessHelp")).font(size: 11).color(.secondary).fillWidth().padding(bottom: 4)
+                                    for grant in slice(ws.project.grants ?? [], 0, 48) key grant.id {
+                                        HStack(spacing: 8) {
+                                            Toggle(value: grant.allowed).onTap { loomdev.setGrant(grant.id, !grant.allowed) }.id("grant:\(grant.id)")
+                                            Text(grant.id).font(size: 11, design: "monospaced").color(.text)
+                                            Text(grant.reason).font(size: 11).color(.secondary).lineLimit(1)
+                                        }
+                                    }
+                                }
+                            }.padding(h: 10, v: 6).fillWidth()
+                        }.contentInsets(top: 0, bottom: 0).grow(1).fillWidth()
+                    }.frame(height: 190).fillWidth().background(.card).cornerRadius(12).clip().id("debugArea")
+                }
+            }.grow(1).fillHeight().frame(minWidth: 280)
+            if hasPreview() && previewOpen {
+                VStack(spacing: 0, alignment: .leading) {
+                    HStack(spacing: 6) {
+                        Text(l10n("LoomDeveloper.Preview")).font(size: 11, weight: .semibold).color(.secondary).grow(1)
+                        if (ws.preview.blocked ?? "") != "" {
+                            Button(ws.preview.blocked) { emit("tool", "reviewPermissions") }.font(size: 11).color(.accent).background(.clear).lineLimit(1).id("reviewPermissions")
+                        }
+                        IconButton(image: "arrow.clockwise", identifier: "restartPreview", tip: l10n("LoomDeveloper.TipRun"))
+                    }.padding(h: 10).frame(height: 32).fillWidth().id("previewBar")
+                    if (ws.preview.error ?? "") != "" {
+                        Text(ws.preview.error).font(size: 11, design: "monospaced").color(.red).padding(h: 10, v: 4).fillWidth().id("previewError")
+                    }
+                    Media("loomdev:preview").grow(1).fillWidth().id("preview")
+                }.frame(minWidth: 240, maxWidth: 420).grow(1).fillHeight().background(.card).cornerRadius(12).clip().id("previewPanel")
+            }
+        }.padding(8).grow(1).fillWidth()
+    }
+}.background(.background).fillWidth().fillHeight()
+    if assistantOpen {
+        HStack(spacing: 0) {
+            Spacer()
+            VStack(spacing: 0, alignment: .leading) {
+                Media("loomdev:assistant").grow(1).fillWidth().id("assistant")
+            }.frame(width: 380).fillHeight().background(.card).cornerRadius(12).border(.separator, 1).clip().shadow(radius: 24, opacity: 0.35).transition(.slide).id("inspector")
+        }.padding(top: 54, bottom: 8, trailing: 8).fillWidth().fillHeight().id("assistantOverlay")
+    }
+    if (ws.toast.text ?? "") != "" {
+        HStack(spacing: 10) {
+            Text(ws.toast.text).font(size: 12, weight: .medium).color(.text).lineLimit(1).id("toastText")
+            if ws.toast.undo ?? false {
+                Button(l10n("LoomDeveloper.Undo")) { emit("undoToast") }.font(size: 12, weight: .semibold).color(.accent).background(.clear).id("toastUndo")
+            }
+        }.padding(h: 16).frame(height: 34).background(.card).cornerRadius(17).shadow(radius: 12, opacity: 0.18).offsetY(-24).transition(.fade).id("toast")
+    }
+}.fillWidth().fillHeight()

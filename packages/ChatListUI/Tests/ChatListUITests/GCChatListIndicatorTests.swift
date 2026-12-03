@@ -31,6 +31,31 @@ final class GCChatListIndicatorTests: XCTestCase {
         XCTAssertNil(indicator.layer?.animation(forKey: "path"))
     }
 
+    func testIndicatorKeepsItsPhaseWhenItReturnsToAWindow() {
+        var now: CFTimeInterval = 10.0
+        let indicator = GCChatListIndicator(color: .white)
+        indicator.mediaTime = { now }
+        let window = NSWindow(contentRect: NSMakeRect(0, 0, 100, 40), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.contentView = NSView(frame: NSMakeRect(0, 0, 100, 40))
+        window.contentView?.addSubview(indicator)
+        let first = indicator.layer?.animation(forKey: "path")
+        indicator.startAnimation()
+        XCTAssertTrue(indicator.layer?.animation(forKey: "path") === first)
+
+        now += 0.5
+        indicator.removeFromSuperview()
+        now += 1.25
+        window.contentView?.addSubview(indicator)
+        let resumed = indicator.layer?.animation(forKey: "path")
+        XCTAssertEqual(resumed?.timeOffset ?? -1, 0.5, accuracy: 1e-6)
+
+        now += 3.0
+        indicator.removeFromSuperview()
+        window.contentView?.addSubview(indicator)
+        let wrapped = indicator.layer?.animation(forKey: "path")
+        XCTAssertEqual(wrapped?.timeOffset ?? -1, 0.3, accuracy: 1e-6)
+    }
+
     private func cpuSeconds() -> Double {
         var usage = rusage()
         getrusage(RUSAGE_SELF, &usage)

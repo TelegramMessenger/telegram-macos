@@ -1045,6 +1045,82 @@ public func richTextPlain(from blocks: [RichTextOutgoingBlock]) -> (text: String
     return buildEntityMessage(from: blocks)
 }
 
+func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock]) -> (text: String, entities: [MessageTextEntity])? {
+    func textRuns(_ runs: [TextRun]) -> [TextRun] {
+        return runs.compactMap { run in
+            guard run.attributes.button == nil else { return nil }
+            if let formula = run.attributes.formula {
+                var run = run
+                run.text = formula
+                run.attributes.formula = nil
+                return run
+            }
+            return run
+        }
+    }
+
+    func paragraph(_ runs: [TextRun]) -> [RichTextOutgoingBlock] {
+        let runs = textRuns(runs)
+        guard !runs.isEmpty else { return [] }
+        return [.paragraph(ParagraphBlock(id: .generate(), runs: runs))]
+    }
+
+    func flatten(_ blocks: [RichTextOutgoingBlock], inQuote: Bool = false) -> [RichTextOutgoingBlock] {
+        return blocks.flatMap { block -> [RichTextOutgoingBlock] in
+            switch block {
+            case let .paragraph(value):
+                return paragraph(value.runs)
+            case let .code(value):
+                let runs = textRuns(value.runs)
+                if inQuote {
+                    return paragraph(runs)
+                }
+                guard !runs.isEmpty else { return [] }
+                return [.code(CodeBlock(id: value.id, language: value.language, runs: runs))]
+            case let .pullQuote(value):
+                let body = paragraph(value.runs)
+                let author = paragraph(value.author)
+                if inQuote || body.isEmpty {
+                    return body + author
+                }
+                return [.blockQuote(children: body, collapsed: false)] + author
+            case let .blockQuote(children, collapsed):
+                let body = flatten(children, inQuote: true)
+                if inQuote || body.isEmpty {
+                    return body
+                }
+                return [.blockQuote(children: body, collapsed: collapsed)]
+            case let .table(value):
+                return value.rows.flatMap { row in
+                    var runs: [TextRun] = []
+                    for (index, cell) in row.cells.enumerated() {
+                        if index > 0 {
+                            runs.append(TextRun(text: "\t"))
+                        }
+                        for (index, block) in flatten(cell.blocks.compactMap(RichTextOutgoingBlock.init(core:)), inQuote: true).enumerated() {
+                            if index > 0 {
+                                runs.append(TextRun(text: " "))
+                            }
+                            if case let .paragraph(value) = block {
+                                runs.append(contentsOf: value.runs)
+                            }
+                        }
+                    }
+                    return paragraph(runs)
+                }
+            case let .media(_, _, caption, _), let .mediaGroup(_, _, caption, _):
+                return paragraph(caption)
+            case .buttonRow:
+                return []
+            }
+        }
+    }
+
+    let result = buildEntityMessage(from: trimmedTrailingEmpty(flatten(blocks)))
+    guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    return result
+}
+
 private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: String, entities: [MessageTextEntity]) {
     let text = NSMutableString()
     var attributes: [ChatTextInputAttribute] = []
@@ -1117,75 +1193,6 @@ private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: 
 
     let state = ChatTextInputState(inputText: text as String, selectionRange: 0 ..< 0, attributes: attributes)
     return (state.inputText, state.messageTextEntities())
-}
-
-// MARK: - Rich-message selection → editor Document (copy/paste)
-
-extension NSAttributedString.Key {
-    /// Marks a run in a copied rich-message selection as a rendered formula (value: the LaTeX string), so a
-    /// paste can reconstruct it as an editor formula run. Formulas have no message-entity, so they can't
-    /// survive the plain clipboard.
-    public static let richFormulaLatex = NSAttributedString.Key("RichFormulaLatex")
-}
-
-/// Private-use sentinel standing in for a formula while the selection is mapped through the chat
-/// text↔entity conversion (which can't carry formulas).
-private let richFormulaPlaceholder = "\u{E000}"
-
-/// Build an editor `Document` from a rich-message selection's attributed string (carrying inline formatting
-/// plus `.richFormulaLatex` marks). Inline formatting (bold/italic/code/links/…) round-trips via the chat
-/// text+entities mapping; each formula mark becomes a formula run.
-public func documentFromRichSelection(_ attributed: NSAttributedString) -> Document {
-    let mutable = NSMutableAttributedString(attributedString: attributed)
-    let full = NSRange(location: 0, length: mutable.length)
-    var formulaRanges: [(NSRange, String)] = []
-    // Standalone formula items mark their run with `.richFormulaLatex`; inline formulas live inside a text
-    // item as an attachment char carrying `.instantPageFormulaAttribute` (an `InstantPageMathAttachment`).
-    mutable.enumerateAttribute(.richFormulaLatex, in: full, options: []) { value, range, _ in
-        if let latex = value as? String, !latex.isEmpty, range.length > 0 { formulaRanges.append((range, latex)) }
-    }
-    mutable.enumerateAttribute(.instantPageFormulaAttribute, in: full, options: []) { value, range, _ in
-        if let attachment = value as? InstantPageMathAttachment, !attachment.latex.isEmpty, range.length > 0,
-           !formulaRanges.contains(where: { NSIntersectionRange($0.0, range).length > 0 }) {
-            formulaRanges.append((range, attachment.latex))
-        }
-    }
-    let orderedLatex = formulaRanges.sorted { $0.0.location < $1.0.location }.map { $0.1 }
-    // Replace each formula range with a single sentinel char, from the end so earlier indices stay valid.
-    for (range, _) in formulaRanges.sorted(by: { $0.0.location > $1.0.location }) {
-        mutable.replaceCharacters(in: range, with: richFormulaPlaceholder)
-    }
-
-    let state = ChatTextInputState(attributedText: mutable, selectionRange: 0 ..< 0)
-    let document = richTextDocument(text: state.inputText, entities: state.messageTextEntities())
-    guard !orderedLatex.isEmpty else { return document }
-
-    // Re-flow paragraph runs, turning each sentinel char into a formula run (in document order).
-    var queue = orderedLatex
-    let blocks: [Block] = document.blocks.map { block in
-        guard case .paragraph(var paragraph) = block else { return block }
-        var newRuns: [TextRun] = []
-        for run in paragraph.runs {
-            guard run.text.contains(richFormulaPlaceholder) else { newRuns.append(run); continue }
-            var buffer = ""
-            for ch in run.text {
-                if String(ch) == richFormulaPlaceholder {
-                    if !buffer.isEmpty { newRuns.append(TextRun(text: buffer, attributes: run.attributes)); buffer = "" }
-                    if !queue.isEmpty {
-                        var attrs = CharacterAttributes.plain
-                        attrs.formula = queue.removeFirst()
-                        newRuns.append(TextRun(text: "\u{FFFC}", attributes: attrs))
-                    }
-                } else {
-                    buffer.append(ch)
-                }
-            }
-            if !buffer.isEmpty { newRuns.append(TextRun(text: buffer, attributes: run.attributes)) }
-        }
-        paragraph.runs = newRuns
-        return .paragraph(paragraph)
-    }
-    return Document(blocks: blocks)
 }
 
 // MARK: - AI formula extraction

@@ -1,0 +1,24 @@
+meta presentation = "modal"
+meta width = 340
+meta button = "Got It"
+meta closeButton = true
+
+import mock
+import ui
+
+state title = "New Feature"
+state text = "Mockups open in the running Debug app and reload when you save the file."
+
+on primary() {
+    mock.toast("Primary button")
+    mock.close()
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .center) {
+        Spacer().frame(height: 24)
+        Text(title).font(size: 18, weight: .semibold).color(.text).textAlign(.center).padding(h: 20).id("title")
+        Spacer().frame(height: 8)
+        Text(text).font(size: 13).color(.secondary).textAlign(.center).padding(h: 20, bottom: 20).fillWidth().id("text")
+    }.fillWidth()
+}

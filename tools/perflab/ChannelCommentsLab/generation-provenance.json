@@ -1,0 +1,6 @@
+{
+  "reference_sha256": "5fb0f211cf668f51abc3b7c48e1ce9da939cb66fe375191ddc2babb3a4419bbc",
+  "production_sha256": "be6c266f9136371fb87b7eb25662466629e4c618f201acb82eecebdf0a509d3f",
+  "helper_sha256": "12c56ad09acaf9cc2c4fda209fb4bc1b878748011d8124e4bf86d361af962055",
+  "changes": "Removed Postbox/SwiftSignalKit/AvatarUI/TelegramContext/TelegramTheme imports (stand-ins in Stubs.swift); legacy public types prefixed with Legacy. No other edits."
+}

@@ -11,7 +11,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import TelegramMedia
@@ -373,16 +372,6 @@ public enum GalleryEntry : Comparable, Identifiable {
         }
     }
     
-    public var photoReference:TelegramMediaImageReference? {
-        switch self {
-        case .message:
-            return nil
-        case let .photo(_, _, _, reference, _, _, _, _, _):
-            return reference
-        default:
-            return nil
-        }
-    }
     public var publicPhoto: TelegramMediaImage? {
         switch self {
         case .message:
@@ -446,7 +435,7 @@ private final class MGalleryItemView : NSView {
         }
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public override var isOpaque: Bool {
@@ -518,20 +507,41 @@ public class MGalleryItem: NSObject, Comparable, Identifiable {
     public let entry:GalleryEntry
     public let context: any AccountContextProtocol
     public var cachedPeerData: CachedPeerData?
+
+    public var accessibilityIsVideo: Bool {
+        return self is MGalleryVideoItem || self is MGalleryExternalVideoItem
+    }
+
+    public var accessibilityText: String {
+        let kind: String
+        if accessibilityIsVideo {
+            kind = L.voiceOver.commonVideo
+        } else if self is MGalleryGIFItem {
+            kind = L.chat.listGIF
+        } else {
+            kind = L.voiceOver.commonPhoto
+        }
+        if let caption = entry.message?.text.trimmingCharacters(in: .whitespacesAndNewlines), !caption.isEmpty {
+            return kind + ", " + caption
+        }
+        return kind
+    }
     private var _pagerSize: NSSize
     private var captionSeized: Bool = false
     public var pagerSize:NSSize {
         var pagerSize = _pagerSize
-        if let caption = caption, !captionSeized  {
-            caption.measure(width: pagerSize.width - 300)
+        if !captionSeized, caption != nil || photoCaption != nil {
+            caption?.measure(width: pagerSize.width - 300)
+            photoCaption?.measure(width: pagerSize.width - 300)
             captionSeized = true
         }
-        if let caption = caption {
-            pagerSize.height -= min(200, (caption.size.height + 120))
+        if let height = caption?.size.height ?? photoCaption?.size.height {
+            pagerSize.height -= min(200, height + 120)
         }
         return pagerSize
     }
-    public let caption: FoldingTextLayout?
+    let caption: GalleryMessageCaption?
+    let photoCaption: GalleryPhotoCaption?
     
     public struct PublicPhoto {
         public let image: TelegramMediaImage
@@ -627,16 +637,13 @@ public class MGalleryItem: NSObject, Comparable, Identifiable {
                 context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: false)
             }
             
-            let attr = GalleryHooks.shared.makeCaption(context, message, entities, text, { [weak viewer] in
+            let attr = (AppActions.perform(.galleryMakeCaption, context, (message, entities, text, { [weak viewer] in
                 viewer?.close()
-            }).mutableCopy() as! NSMutableAttributedString
+            })) ?? NSAttributedString(string: text)).mutableCopy() as! NSMutableAttributedString
             
             InlineStickerItem.apply(to: attr, associatedMedia: message.associatedMedia, entities: entities, isPremium: context.isPremium)
 
 
-            self.caption = FoldingTextLayout.make(attr, context: context, revealed: Set(), takeLayout: { attr in
-                return TextViewLayout(attr, alignment: .left, spoilerColor: NSColor.white, isSpoilerRevealed: false)
-            })
             let interactions = TextViewInteractions(processURL: { link in
                 GalleryHooks.shared.executeLink(link, { value in
                     if value {
@@ -644,25 +651,17 @@ public class MGalleryItem: NSObject, Comparable, Identifiable {
                     }
                 })
             })
-            self.caption?.set(interactions)
-            
+            self.caption = GalleryMessageCaption(attr, context: context, interactions: interactions)
+            self.photoCaption = nil
         } else {
-            switch entry {
-            case let .photo(_, _, _, _, _, _, _, caption, _):
-                if let caption = caption, !caption.isEmpty {
-                    let attr = NSMutableAttributedString()
-                    _ = attr.append(string: caption, color: .white, font: .normal(.text))
-                    self.caption = .make(attr, context: context, revealed: Set(), takeLayout: { attr in
-                        return TextViewLayout(attr, alignment: .left)
-                    })
-                } else {
-                    self.caption = nil
-                }
-            default:
-                self.caption = nil
+            self.caption = nil
+            if case let .photo(_, _, _, _, _, _, _, caption, _) = entry, let caption, !caption.isEmpty {
+                self.photoCaption = GalleryPhotoCaption(caption)
+            } else {
+                self.photoCaption = nil
             }
         }
-       
+
         super.init()
         
         var first:Bool = true

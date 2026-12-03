@@ -1,0 +1,45 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state s = ["w": 0, "h": 0, "x": 0, "y": 0, "sw": 0, "sh": 0]
+state bg = ["x": 0, "y": 0, "w": 0, "h": 0, "colors": ["#FFFFFFFF"], "rotation": 0, "pattern": "", "patternSize": nil, "intensity": 50, "invert": false]
+
+on update(sv, bv) {
+    s = sv
+    bg = bv
+}
+
+on layout(sv) {
+    s = sv
+}
+
+on wallpaper(bv) {
+    bg = bv
+}
+
+component Slot(name) {
+    Media(name)
+        .frame(width: max(0, s.sw), height: max(0, s.sh))
+        .margin(leading: s.x, top: s.y)
+        .id(name)
+}
+
+ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        Rect()
+            .gradient(colors: bg.colors, type: "wallpaper", rotation: bg.rotation, phase: 0, pattern: bg.pattern, patternSize: bg.patternSize, intensity: bg.intensity, invert: bg.invert)
+            .frame(width: max(0, bg.w), height: max(0, bg.h))
+            .margin(leading: bg.x, top: bg.y)
+            .id("screen.wallpaper")
+    }
+        .frame(width: max(0, s.w), height: max(0, s.h))
+        .accessibility(role: "none")
+    Slot(name: "screen:history")
+    Slot(name: "screen:chrome")
+    Slot(name: "screen:monoforum")
+    Slot(name: "screen:input")
+    Slot(name: "screen:header")
+    Slot(name: "screen:overlay")
+}
+    .frame(width: max(0, s.w), height: max(0, s.h))

@@ -1,0 +1,142 @@
+title "ChatExport.Title"
+meta presentation = "modal"
+meta button = "ChatExport.Export"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "export.chat"
+
+import chatExport
+import ui
+
+state folder = nil
+state expanded = false
+state excluded = []
+state size = 100
+state sizes = []
+state from = nil
+state until = nil
+state encrypted = true
+state submitting = false
+
+func media() = [
+    ["id": "_id_export_photos", "title": "ChatExport.Photos"],
+    ["id": "_id_export_video_files", "title": "ChatExport.VideoFiles"],
+    ["id": "_id_export_voice", "title": "ChatExport.VoiceMessages"],
+    ["id": "_id_export_video_messages", "title": "ChatExport.VideoMessages"],
+    ["id": "_id_export_stickers", "title": "ChatExport.Stickers"],
+    ["id": "_id_export_gifs", "title": "ChatExport.Gifs"],
+    ["id": "_id_export_files", "title": "ChatExport.Files"]
+]
+
+func selected() = filter(media(), item => !contains(excluded, item.id))
+func dateMenu(label, day) = [
+    ["title": l10n(label), "id": "clear", "checked": day == nil],
+    ["title": l10n("ChatExport.Controller.ChooseDate"), "id": "choose"]
+]
+
+on select(id) {
+    if id == "size" {
+        ui.menu("sizePicked", map(sizes, mb => ["id": mb, "title": chatExport.size(mb).title, "checked": mb == size]))
+    } else if id == "from" {
+        ui.menu("fromMenu", dateMenu("ChatExport.Controller.RangeOldest", from))
+    } else if id == "until" {
+        ui.menu("untilMenu", dateMenu("ChatExport.Controller.RangePresent", until))
+    }
+}
+
+on menu(id) { emit("select", id) }
+
+on sizePicked(mb) { size = mb }
+on folderPicked(value) { folder = value }
+
+on fromMenu(choice) {
+    if choice == "clear" { from = nil }
+    else { chatExport.pickDay("fromPicked", "from", from.start) }
+}
+on untilMenu(choice) {
+    if choice == "clear" { until = nil }
+    else { chatExport.pickDay("untilPicked", "until", until.start) }
+}
+on fromPicked(day) {
+    from = day
+    if until != nil && until.start < day.start { until = day }
+}
+on untilPicked(day) {
+    until = day
+    if from != nil && from.start > day.start { from = day }
+}
+
+on primary() {
+    if !submitting {
+        if folder == nil || folder.path == "" {
+            ui.shake("folder")
+        } else {
+            submitting = true
+            chatExport.start(map(selected(), "id"), size, folder.path, from.start, until.next, encrypted)
+            ui.done()
+        }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card {
+        let countOn = count(selected())
+        Row(id: "media") {
+            RowTitle(text: l10n("ChatExport.MediaSection"))
+            Spacer().frame(width: 8)
+            HStack(spacing: 6) {
+                Text("\(countOn)/\(count(media()))").font(.body).color(.secondary)
+                Image(expanded ? "Icon_Small_Chevron_Up" : "Icon_Small_Chevron_Down").color(.grayIcon).frame(width: 16, height: 16)
+            }.padding(bottom: 2).pixelCenter()
+            Spacer()
+            HStack(spacing: 0) { RowSwitch(on: countOn > 0) }
+                .id("allMedia").onTap { excluded = countOn == 0 ? [] : map(media(), "id") }
+        }.onTap { expanded = !expanded }
+        if expanded {
+            for item in media() key item.id {
+                RowSeparator()
+                SwitchRow(title: l10n(item.title), on: !contains(excluded, item.id), id: item.id)
+                    .onTap {
+                        if contains(excluded, item.id) { excluded = filter(excluded, id => id != item.id) }
+                        else { excluded.append(item.id) }
+                    }
+            }
+        }
+    }
+
+    SectionGap()
+    let sizeText = chatExport.size(size)
+    Header(text: l10n("ChatExport.SizeLimitHeader"))
+    Card {
+        SelectorRow(title: l10n("ChatExport.SizeLimit"), value: sizeText.title, id: "size")
+    }
+    Footer(text: sizeText.caption)
+
+    SectionGap()
+    Header(text: l10n("ChatExport.Controller.DateRange"))
+    Card {
+        SelectorRow(title: l10n("ChatExport.Controller.RangeFrom"), value: from.title ?? l10n("ChatExport.Controller.RangeOldest"), id: "from")
+        RowSeparator()
+        SelectorRow(title: l10n("ChatExport.Controller.RangeTo"), value: until.title ?? l10n("ChatExport.Controller.RangePresent"), id: "until")
+    }
+
+    SectionGap()
+    Header(text: l10n("ChatExport.PathHeader"))
+    Card {
+        Row(id: "folder") {
+            RowTitle(text: l10n("ChatExport.Folder"))
+            Spacer()
+            Text(folder.title ?? l10n("ChatExport.ChoosePath")).font(.row).color(.secondary).lineLimit(1).padding(top: 1)
+        }.onTap { chatExport.pickFolder("folderPicked") }
+    }
+    if folder != nil {
+        Text(folder.path).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+    }
+
+    SectionGap()
+    Card {
+        SwitchRow(title: l10n("EncryptedExport.EncryptExport"), on: encrypted, id: "encrypted").onTap { encrypted = !encrypted }
+    }
+    Footer(text: l10n(encrypted ? "EncryptedExport.EncryptedDescription" : "EncryptedExport.RegularDescription"))
+}

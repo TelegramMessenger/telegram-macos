@@ -1,0 +1,67 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state width = 0
+state statusSpans = []
+state statusText = ""
+state statusWidth = 0
+state statusHeight = 0
+state bar = ["title": "", "titleSpans": [], "status": "", "statusSpans": [], "statusWidth": 0, "statusHeight": 0, "titleWidth": 0, "enabled": false, "muted": false, "micImage": "", "endImage": "", "micWidth": 0, "micHeight": 0, "endWidth": 0, "endHeight": 0, "endLabel": ""]
+
+on resize(value) { width = value }
+on chrome(value) {
+    bar = value
+    statusText = value.status
+    statusSpans = value.statusSpans
+    statusWidth = value.statusWidth
+    statusHeight = value.statusHeight
+}
+on status(text, textWidth, textHeight, spans) {
+    statusText = text
+    statusSpans = spans
+    statusWidth = textWidth
+    statusHeight = textHeight
+}
+
+component CallBar(bar, width, statusWidth, statusHeight, statusSpans) {
+    let endX = width - 8 - bar.endWidth
+    let statusX = 16 + bar.micWidth
+    let titleLimit = max(0, width + 24 - statusWidth - 90 - bar.endWidth)
+    let effectiveTitleWidth = min(titleLimit, bar.titleWidth)
+    let titleX = max(statusX + statusWidth + 10, min(round((width - effectiveTitleWidth) / 2), endX - 10 - effectiveTitleWidth))
+    ZStack(alignment: .topLeading) {
+        Image(bar.micImage).frame(width: bar.micWidth, height: bar.micHeight).crossfade(0.12)
+            .pressScale(1.03).pressOpacity(1).opacity(bar.enabled ? 1 : 0.8)
+            .accessibility(bar.muted ? l10n("VoiceOver.Common.Unmute") : l10n("VoiceOver.Common.Mute"), role: "button")
+            .disabled(!bar.enabled)
+            .onTap { if bar.enabled { emit("mute") } }
+            .margin(leading: 10, top: round((35 - bar.micHeight) / 2)).id("mute")
+        HStack {
+            Text(spans: statusSpans).fontSize(13).color("#ffffff").lineLimit(1)
+        }.frame(height: 35).pixelCenter("round").opacity(bar.enabled ? 1 : 0.8)
+            .offset(y: min(0, round((35 - statusHeight) / 2)))
+            .margin(leading: statusX).id("status")
+        ZStack(alignment: .topLeading) {
+            HStack {
+                Text(spans: bar.titleSpans).font(size: 13, weight: "medium").color("#ffffff").lineLimit(1).clip()
+            }.frame(width: bar.titleWidth, height: 35).pixelCenter("round")
+        }.frame(width: effectiveTitleWidth, height: 35).clip().opacity(bar.enabled ? 1 : 0.8)
+            .margin(leading: titleX).id("title")
+        ZStack {
+            Image(bar.endImage).frame(width: max(0, bar.endWidth - 10), height: max(0, bar.endHeight - 10))
+        }.frame(width: bar.endWidth, height: bar.endHeight).pixelCenter("round")
+            .pressScale(1.03).pressOpacity(1).opacity(bar.enabled ? 1 : 0.8)
+            .accessibility(bar.endLabel, role: "button")
+            .disabled(!bar.enabled)
+            .onTap { if bar.enabled { emit("leave") } }
+            .margin(leading: endX, top: round((35 - bar.endHeight) / 2)).id("leave")
+    }.frame(width: width, height: 35).cornerRadius(17.5).clip().margin(leading: 12, top: 12)
+}
+
+ZStack(alignment: .topLeading) {
+    Rect().frame(width: width + 24, height: 47).fill("clear")
+        .accessibility(bar.title, role: "button", value: statusText)
+        .onTap { emit("open") }.id("call")
+    CallBar(bar: bar, width: width, statusWidth: statusWidth, statusHeight: statusHeight, statusSpans: statusSpans)
+}.fillWidth().fillHeight()

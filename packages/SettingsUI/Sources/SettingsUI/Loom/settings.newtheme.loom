@@ -1,0 +1,59 @@
+title "NewTheme.Title"
+meta presentation = "modal"
+meta button = "NewTheme.Create"
+meta closeButton = true
+meta headerContentInset = 56
+meta returnKey = "primary"
+meta analytics = "settings.appearance.theme_creation"
+
+import newTheme
+import ui
+
+state name = ""
+state initialized = false
+state invalid = false
+state submittedName = ""
+state attempt = 0
+state suggestedName = "" from newTheme.suggestedName()
+state creation = "idle" from newTheme.create(submittedName, attempt)
+state closeReady = false from ui.after(creation == "created" ? 0.2 : 0)
+
+on input(id, value) { invalid = false }
+on submit(id) { emit("primary") }
+
+on primary() {
+    if submittedName == "" {
+        if isEmpty(trim(name)) {
+            invalid = true
+            ui.shake("name")
+        } else {
+            creation = "creating"
+            submittedName = name
+            attempt += 1
+        }
+    }
+}
+
+on change(slot) {
+    if slot == "suggestedName" && !initialized {
+        name = suggestedName
+        initialized = true
+    }
+    if slot == "creation" {
+        if creation == "created" {
+            newTheme.export(submittedName)
+        }
+        if creation == "failed" || creation == "cancelled" {
+            submittedName = ""
+            if creation == "failed" { ui.info(l10n("UnknownError")) }
+        }
+    }
+    if slot == "closeReady" && closeReady && creation == "created" { ui.done() }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card { InputRow(text: $name, id: "name", placeholder: l10n("NewTheme.Placeholder"), limit: 100, counter: true) }
+    if invalid { InputError(text: l10n("NewTheme.EmptyTextError")).padding(bottom: 1) }
+    Footer(text: l10n("NewTheme.Desc"))
+}

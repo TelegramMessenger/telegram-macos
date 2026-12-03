@@ -6,7 +6,6 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import LocalAnimations
 import ChatModeTypes
 import ChatHistoryModel
 import FolderSharingUI
@@ -49,53 +48,196 @@ public struct ChatListCrashReportCard {
     }
 }
 
+public struct ChatListAIAssistantItem: Equatable {
+    public let peer: EnginePeer
+    public let preview: String
+    public let timestamp: Int32
+    public let isOnline: Bool
+    public let unread: Int
+    public let unreadPeers: Set<PeerId>
+    public let showsRow: Bool
+
+    public init(peer: EnginePeer, preview: String, timestamp: Int32, isOnline: Bool, unread: Int = 0, unreadPeers: Set<PeerId> = [], showsRow: Bool = true) {
+        self.unreadPeers = unreadPeers
+        self.showsRow = showsRow
+        self.peer = peer
+        self.preview = preview
+        self.timestamp = timestamp
+        self.isOnline = isOnline
+        self.unread = unread
+    }
+}
+
+public struct ChatListAIChatItem: Equatable {
+    public let id: Int32
+    public let peer: EnginePeer
+    public let title: String
+    public let preview: String
+    public let timestamp: Int32
+    public let unread: Int
+    public let pinned: Int32?
+
+    public init(id: Int32, peer: EnginePeer, title: String, preview: String, timestamp: Int32, unread: Int, pinned: Int32? = nil) {
+        self.pinned = pinned
+        self.id = id
+        self.peer = peer
+        self.title = title
+        self.preview = preview
+        self.timestamp = timestamp
+        self.unread = unread
+    }
+}
+
 public enum ChatListInAppLink {
     case followResolvedName(link: String, username: String, postId: Int32?, forceProfile: Bool, context: any AccountContextProtocol, action: ChatInitialAction?, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
     case other
 }
 
-public struct ChatListUIHooks {
-    public let makeShareLinkModal: (any AccountContextProtocol, String) -> ModalViewController
-    public let pushPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId) -> Void
-    public let makePremiumStatusController: (any AccountContextProtocol, @escaping (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void, TelegramUser) -> ViewController
-    public let makeChatListFilterController: (any AccountContextProtocol, ChatListFilter) -> ViewController
-    public let makeChatListFiltersListController: (any AccountContextProtocol) -> ViewController
-    public let filterContextMenuItems: (ChatListFilter, Int?, Bool?, any AccountContextProtocol) -> [ContextMenuItem]
-    public let makeAddContactModal: (any AccountContextProtocol) -> ModalViewController
-    public let composeCreateGroup: ((any AccountContextProtocol)?) -> Void
-    public let composeCreateSecretChat: ((any AccountContextProtocol)?) -> Void
-    public let composeCreateChannel: ((any AccountContextProtocol)?) -> Void
-    public let navigateToChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?, Bool, Bool, ViewControllerStyle?) -> Void
-    public let makeChatController: (any AccountContextProtocol, ChatLocation, ChatInitialAction?) -> ViewController
-    public let makeChatControllerWithMode: (any AccountContextProtocol, ChatLocation, ChatMode, Atomic<ChatLocationContextHolder?>?) -> ViewController
-    public let makeChatAdditionController: (any AccountContextProtocol, ChatLocation) -> ViewController
-    public let makeChatAdditionControllerWithFocus: (any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?) -> ViewController
-    public let makeChatAdditionControllerWithMode: (any AccountContextProtocol, ChatLocation, ChatMode) -> ViewController
-    public let makeSharedFolderClosureController: (any AccountContextProtocol, JoinCloudFolderMode) -> ModalViewController
-    public let openPrivacySettings: (any AccountContextProtocol) -> Void
-    public let appPasslock: () -> Signal<Bool, NoError>?
-    public let storyListViewClass: () -> AnyClass
-    public let makeCommunityListController: (any AccountContextProtocol, PeerId) -> ViewController
-    public let externalContext: (PeerId, AccountRecordId) -> (any AccountContextProtocol)?
-    public let updateGlobalPeer: (any AccountContextProtocol) -> Void
-    public let showFastChatSettings: (any AccountContextProtocol) -> Void
-    public let chatListCollapseOrExpandArchive: (any AccountContextProtocol) -> Void
-    public let chatListToggleHideArchive: (any AccountContextProtocol) -> Void
-    public let chatListSetAnimateGroupNextTransition: (any AccountContextProtocol, EngineChatList.Group) -> Void
-    public let chatListHidePromoItem: (any AccountContextProtocol, PeerId) -> Void
-    public let openPeerInNewWindow: (any AccountContextProtocol, PeerId) -> Void
-    public let chatListFilterId: (ChatListFilter) -> Int32
-    public let makeStickerHeaderItem: (NSSize, AnyHashable, any AccountContextProtocol, LocalAnimatedSticker, NSAttributedString, NSColor?, Bool) -> TableRowItem
-    public let inApp: (String, any AccountContextProtocol, PeerId?, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> ChatListInAppLink
-    public let makeForwardMessagesModal: (any AccountContextProtocol, [Message]) -> ModalViewController
-    public let multigift: (any AccountContextProtocol, [PeerId], (() -> NSView?)?) -> Void
-    public let makeTabBadgeNode: (any AccountContextProtocol) -> Node
-    public let makeTabAllBadgeNode: (any AccountContextProtocol) -> Node
-    public let makeSearchAdAboutController: (any AccountContextProtocol) -> ModalViewController
-    public let navigateToChatWithCallback: (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatMode, ChatFocusTarget?, ChatInitialAction?, Atomic<ChatLocationContextHolder?>?, Bool, ViewControllerStyle?, @escaping (ViewController) -> Void) -> Void
-    public var navigateToChatWithContext: ((NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatMode, ChatFocusTarget?, ChatInitialAction?, Atomic<ChatLocationContextHolder?>?, Bool, ViewControllerStyle?, AnalyticsContext, @escaping (ViewController) -> Void) -> Void)?
+public extension AppAction where Input == (NavigationViewController, PeerId), Output == Void {
+    static var chatListPushPeerInfo: Self { .init("chatList.pushPeerInfo") }
+}
 
-    public func navigateToChatObserved(_ navigation: NavigationViewController?, _ context: any AccountContextProtocol, _ chatLocation: ChatLocation, _ mode: ChatMode, _ focusTarget: ChatFocusTarget?, _ initialAction: ChatInitialAction?, _ holder: Atomic<ChatLocationContextHolder?>?, _ additional: Bool, _ style: ViewControllerStyle?, analyticsContext: AnalyticsContext?, callback: @escaping (ViewController) -> Void) {
+public extension AppAction where Input == ChatListFilter, Output == ViewController? {
+    static var chatListMakeFilterController: Self { .init("chatList.makeFilterController") }
+}
+
+public extension AppAction where Input == Void, Output == ViewController {
+    static var chatListMakeFiltersListController: Self { .init("chatList.makeFiltersListController") }
+}
+
+public extension AppAction where Input == (ChatListFilter, Int?, Bool?), Output == [ContextMenuItem] {
+    static var chatListFilterContextMenuItems: Self { .init("chatList.filterContextMenuItems") }
+}
+
+public extension AppAction where Input == Void, Output == Void {
+    static var chatListComposeCreateGroup: Self { .init("chatList.composeCreateGroup") }
+    static var chatListComposeCreateSecretChat: Self { .init("chatList.composeCreateSecretChat") }
+    static var chatListComposeCreateChannel: Self { .init("chatList.composeCreateChannel") }
+    static var chatListOpenPrivacySettings: Self { .init("chatList.openPrivacySettings") }
+    static var chatListUpdateGlobalPeer: Self { .init("chatList.updateGlobalPeer") }
+    static var chatListCollapseOrExpandArchive: Self { .init("chatList.collapseOrExpandArchive") }
+    static var chatListToggleHideArchive: Self { .init("chatList.toggleHideArchive") }
+}
+
+public extension AppAction where Input == (NavigationViewController?, ChatLocation, ChatFocusTarget?, ChatInitialAction?, Bool, Bool, ViewControllerStyle?, Bool), Output == Void {
+    static var chatListNavigateToChat: Self { .init("chatList.navigateToChat") }
+}
+
+public extension AppAction where Input == (ChatLocation, ChatInitialAction?), Output == ViewController {
+    static var chatListMakeChatController: Self { .init("chatList.makeChatController") }
+}
+
+public extension AppAction where Input == (ChatLocation, ChatMode, Atomic<ChatLocationContextHolder?>?), Output == ViewController {
+    static var chatListMakeChatControllerWithMode: Self { .init("chatList.makeChatControllerWithMode") }
+}
+
+public extension AppAction where Input == ChatLocation, Output == ViewController {
+    static var chatListMakeChatAdditionController: Self { .init("chatList.makeChatAdditionController") }
+}
+
+public extension AppAction where Input == (ChatLocation, ChatFocusTarget?, ChatInitialAction?), Output == ViewController {
+    static var chatListMakeChatAdditionControllerWithFocus: Self { .init("chatList.makeChatAdditionControllerWithFocus") }
+}
+
+public extension AppAction where Input == (ChatLocation, ChatMode), Output == ViewController {
+    static var chatListMakeChatAdditionControllerWithMode: Self { .init("chatList.makeChatAdditionControllerWithMode") }
+}
+
+public extension AppAction where Input == JoinCloudFolderMode, Output == ModalViewController? {
+    static var chatListMakeSharedFolderClosureController: Self { .init("chatList.makeSharedFolderClosureController") }
+}
+
+public extension AppAction where Input == EngineChatList.Group, Output == Void {
+    static var chatListSetAnimateGroupNextTransition: Self { .init("chatList.setAnimateGroupNextTransition") }
+}
+
+public extension AppAction where Input == PeerId, Output == Void {
+    static var chatListHidePromoItem: Self { .init("chatList.hidePromoItem") }
+    static var chatListOpenPeerInNewWindow: Self { .init("chatList.openPeerInNewWindow") }
+}
+
+public extension AppAction where Input == (String, PeerId?, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Output == ChatListInAppLink {
+    static var chatListInApp: Self { .init("chatList.inApp") }
+}
+
+public extension AppAction where Input == [Message], Output == ModalViewController? {
+    static var chatListMakeForwardMessagesModal: Self { .init("chatList.makeForwardMessagesModal") }
+}
+
+public extension AppAction where Input == Void, Output == Node {
+    static var chatListMakeTabBadgeNode: Self { .init("chatList.makeTabBadgeNode") }
+    static var chatListMakeTabAllBadgeNode: Self { .init("chatList.makeTabAllBadgeNode") }
+}
+
+public extension AppAction where Input == Void, Output == ModalViewController? {
+    static var chatListMakeSearchAdAboutController: Self { .init("chatList.makeSearchAdAboutController") }
+}
+
+public extension AppAction where Input == (NavigationViewController?, ChatLocation, ChatMode, ChatFocusTarget?, ChatInitialAction?, Atomic<ChatLocationContextHolder?>?, Bool, ViewControllerStyle?, AnalyticsContext?, (ViewController) -> Void), Output == Void {
+    static var chatListNavigateToChatWithCallback: Self { .init("chatList.navigateToChatWithCallback") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<ChatListAIAssistantItem?, NoError> {
+    static var chatListAIAssistant: Self { .init("chatList.aiAssistant") }
+}
+
+public extension AppAction where Input == Bool, Output == Void {
+    static var chatListOpenAIAssistant: Self { .init("chatList.openAIAssistant") }
+}
+
+public extension AppAction where Input == Void, Output == [ContextMenuItem] {
+    static var chatListAIAssistantMenuItems: Self { .init("chatList.aiAssistantMenuItems") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<[ChatListAIChatItem], NoError> {
+    static var chatListAIChats: Self { .init("chatList.aiChats") }
+}
+
+public extension AppAction where Input == (Int32, Bool), Output == Void {
+    static var chatListOpenAIChat: Self { .init("chatList.openAIChat") }
+    static var chatListPinAIChat: Self { .init("chatList.pinAIChat") }
+}
+
+public extension AppAction where Input == Int32, Output == Void {
+    static var chatListHideAIChat: Self { .init("chatList.hideAIChat") }
+    static var chatListMarkAIChatRead: Self { .init("chatList.markAIChatRead") }
+    static var chatListOpenAIChatProfile: Self { .init("chatList.openAIChatProfile") }
+}
+
+public extension AppAction where Input == PeerId, Output == Int32? {
+    static var chatListOpenedAIChat: Self { .init("chatList.openedAIChat") }
+}
+
+public extension AppAction where Input == Void, Output == NavigationViewController {
+    static var chatListMainEffectiveNavigation: Self { .init("chatList.mainEffectiveNavigation") }
+}
+
+public extension AppAction where Input == (Bool, PeerListMode), Output == ViewController {
+    static var chatListMakeChatListController: Self { .init("chatList.makeChatListController") }
+}
+
+public extension AppAction where Input == PeerId, Output == ViewController {
+    static var chatListMakeCreateForumTopicController: Self { .init("chatList.makeCreateForumTopicController") }
+}
+
+public extension AppAction where Input == (PeerId, MessageHistoryThreadData, Int64), Output == ViewController {
+    static var chatListMakeEditForumTopicController: Self { .init("chatList.makeEditForumTopicController") }
+}
+
+public extension AppAction where Input == String, Output == String {
+    static var chatListFormatPhoneNumber: Self { .init("chatList.formatPhoneNumber") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<ChatListCrashReportCard?, NoError> {
+    static var chatListCrashReportCard: Self { .init("chatList.crashReportCard") }
+}
+
+public extension AppAction where Input == AccountRecordId, Output == Void {
+    static var chatListOpenDemoAccount: Self { .init("chatList.openDemoAccount") }
+}
+
+public enum ChatListAppActions {
+    public static func navigateToChatObserved(_ navigation: NavigationViewController?, _ context: any AccountContextProtocol, _ chatLocation: ChatLocation, _ mode: ChatMode, _ focusTarget: ChatFocusTarget?, _ initialAction: ChatInitialAction?, _ holder: Atomic<ChatLocationContextHolder?>?, _ additional: Bool, _ style: ViewControllerStyle?, analyticsContext: AnalyticsContext?, callback: @escaping (ViewController) -> Void) {
         let origin = ForumNavigationOrigin(context: context, peerId: chatLocation.peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
@@ -105,111 +247,21 @@ public struct ChatListUIHooks {
                 callback(controller)
             }
         }
-        if let analyticsContext = origin.context, let navigateToChatWithContext {
-            navigateToChatWithContext(navigation, context, chatLocation, mode, focusTarget, initialAction, holder, additional, style, analyticsContext, completed)
-        } else {
-            navigateToChatWithCallback(navigation, context, chatLocation, mode, focusTarget, initialAction, holder, additional, style, completed)
-        }
+        AppActions.perform(.chatListNavigateToChatWithCallback, context, (navigation, chatLocation, mode, focusTarget, initialAction, holder, additional, style, origin.context, completed))
     }
+}
 
-    public let mainEffectiveNavigation: (any AccountContextProtocol) -> NavigationViewController
-    public let makeChatListController: (any AccountContextProtocol, Bool, PeerListMode) -> ViewController
-    public let makeCreateForumTopicController: (any AccountContextProtocol, PeerId) -> ViewController
-    public let makeEditForumTopicController: (any AccountContextProtocol, PeerId, MessageHistoryThreadData, Int64) -> ViewController
-    public let formatPhoneNumber: (any AccountContextProtocol, String) -> String
-    public let crashReportCard: (any AccountContextProtocol) -> Signal<ChatListCrashReportCard?, NoError>
-    public let openDemoAccount: (any AccountContextProtocol, AccountRecordId) -> Void
+public struct ChatListUIHooks {
+    public let appPasslock: () -> Signal<Bool, NoError>?
+    public let externalContext: (PeerId, AccountRecordId) -> (any AccountContextProtocol)?
+    public let chatListFilterId: (ChatListFilter) -> Int32
 
-    public init(makeShareLinkModal: @escaping (any AccountContextProtocol, String) -> ModalViewController,
-                pushPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId) -> Void,
-                makePremiumStatusController: @escaping (any AccountContextProtocol, @escaping (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void, TelegramUser) -> ViewController,
-                makeChatListFilterController: @escaping (any AccountContextProtocol, ChatListFilter) -> ViewController,
-                makeChatListFiltersListController: @escaping (any AccountContextProtocol) -> ViewController,
-                filterContextMenuItems: @escaping (ChatListFilter, Int?, Bool?, any AccountContextProtocol) -> [ContextMenuItem],
-                makeAddContactModal: @escaping (any AccountContextProtocol) -> ModalViewController,
-                composeCreateGroup: @escaping ((any AccountContextProtocol)?) -> Void,
-                composeCreateSecretChat: @escaping ((any AccountContextProtocol)?) -> Void,
-                composeCreateChannel: @escaping ((any AccountContextProtocol)?) -> Void,
-                navigateToChat: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?, Bool, Bool, ViewControllerStyle?) -> Void,
-                makeChatController: @escaping (any AccountContextProtocol, ChatLocation, ChatInitialAction?) -> ViewController,
-                makeChatControllerWithMode: @escaping (any AccountContextProtocol, ChatLocation, ChatMode, Atomic<ChatLocationContextHolder?>?) -> ViewController,
-                makeChatAdditionController: @escaping (any AccountContextProtocol, ChatLocation) -> ViewController,
-                makeChatAdditionControllerWithFocus: @escaping (any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?) -> ViewController,
-                makeChatAdditionControllerWithMode: @escaping (any AccountContextProtocol, ChatLocation, ChatMode) -> ViewController,
-                makeSharedFolderClosureController: @escaping (any AccountContextProtocol, JoinCloudFolderMode) -> ModalViewController,
-                openPrivacySettings: @escaping (any AccountContextProtocol) -> Void,
-                appPasslock: @escaping () -> Signal<Bool, NoError>?,
-                storyListViewClass: @escaping () -> AnyClass,
-                makeCommunityListController: @escaping (any AccountContextProtocol, PeerId) -> ViewController,
+    public init(appPasslock: @escaping () -> Signal<Bool, NoError>?,
                 externalContext: @escaping (PeerId, AccountRecordId) -> (any AccountContextProtocol)?,
-                updateGlobalPeer: @escaping (any AccountContextProtocol) -> Void,
-                showFastChatSettings: @escaping (any AccountContextProtocol) -> Void,
-                chatListCollapseOrExpandArchive: @escaping (any AccountContextProtocol) -> Void,
-                chatListToggleHideArchive: @escaping (any AccountContextProtocol) -> Void,
-                chatListSetAnimateGroupNextTransition: @escaping (any AccountContextProtocol, EngineChatList.Group) -> Void,
-                chatListHidePromoItem: @escaping (any AccountContextProtocol, PeerId) -> Void,
-                openPeerInNewWindow: @escaping (any AccountContextProtocol, PeerId) -> Void,
-                chatListFilterId: @escaping (ChatListFilter) -> Int32,
-                makeStickerHeaderItem: @escaping (NSSize, AnyHashable, any AccountContextProtocol, LocalAnimatedSticker, NSAttributedString, NSColor?, Bool) -> TableRowItem,
-                inApp: @escaping (String, any AccountContextProtocol, PeerId?, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> ChatListInAppLink,
-                makeForwardMessagesModal: @escaping (any AccountContextProtocol, [Message]) -> ModalViewController,
-                multigift: @escaping (any AccountContextProtocol, [PeerId], (() -> NSView?)?) -> Void,
-                makeTabBadgeNode: @escaping (any AccountContextProtocol) -> Node,
-                makeTabAllBadgeNode: @escaping (any AccountContextProtocol) -> Node,
-                makeSearchAdAboutController: @escaping (any AccountContextProtocol) -> ModalViewController,
-                navigateToChatWithCallback: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatMode, ChatFocusTarget?, ChatInitialAction?, Atomic<ChatLocationContextHolder?>?, Bool, ViewControllerStyle?, @escaping (ViewController) -> Void) -> Void,
-                mainEffectiveNavigation: @escaping (any AccountContextProtocol) -> NavigationViewController,
-                makeChatListController: @escaping (any AccountContextProtocol, Bool, PeerListMode) -> ViewController,
-                makeCreateForumTopicController: @escaping (any AccountContextProtocol, PeerId) -> ViewController,
-                makeEditForumTopicController: @escaping (any AccountContextProtocol, PeerId, MessageHistoryThreadData, Int64) -> ViewController,
-                formatPhoneNumber: @escaping (any AccountContextProtocol, String) -> String,
-                crashReportCard: @escaping (any AccountContextProtocol) -> Signal<ChatListCrashReportCard?, NoError>,
-                openDemoAccount: @escaping (any AccountContextProtocol, AccountRecordId) -> Void = { _, _ in }) {
-        self.openDemoAccount = openDemoAccount
-        self.makeShareLinkModal = makeShareLinkModal
-        self.pushPeerInfo = pushPeerInfo
-        self.makePremiumStatusController = makePremiumStatusController
-        self.makeChatListFilterController = makeChatListFilterController
-        self.makeChatListFiltersListController = makeChatListFiltersListController
-        self.filterContextMenuItems = filterContextMenuItems
-        self.makeAddContactModal = makeAddContactModal
-        self.composeCreateGroup = composeCreateGroup
-        self.composeCreateSecretChat = composeCreateSecretChat
-        self.composeCreateChannel = composeCreateChannel
-        self.navigateToChat = navigateToChat
-        self.makeChatController = makeChatController
-        self.makeChatControllerWithMode = makeChatControllerWithMode
-        self.makeChatAdditionController = makeChatAdditionController
-        self.makeChatAdditionControllerWithFocus = makeChatAdditionControllerWithFocus
-        self.makeChatAdditionControllerWithMode = makeChatAdditionControllerWithMode
-        self.makeSharedFolderClosureController = makeSharedFolderClosureController
-        self.openPrivacySettings = openPrivacySettings
+                chatListFilterId: @escaping (ChatListFilter) -> Int32) {
         self.appPasslock = appPasslock
-        self.storyListViewClass = storyListViewClass
-        self.makeCommunityListController = makeCommunityListController
         self.externalContext = externalContext
-        self.updateGlobalPeer = updateGlobalPeer
-        self.showFastChatSettings = showFastChatSettings
-        self.chatListCollapseOrExpandArchive = chatListCollapseOrExpandArchive
-        self.chatListToggleHideArchive = chatListToggleHideArchive
-        self.chatListSetAnimateGroupNextTransition = chatListSetAnimateGroupNextTransition
-        self.chatListHidePromoItem = chatListHidePromoItem
-        self.openPeerInNewWindow = openPeerInNewWindow
         self.chatListFilterId = chatListFilterId
-        self.makeStickerHeaderItem = makeStickerHeaderItem
-        self.inApp = inApp
-        self.makeForwardMessagesModal = makeForwardMessagesModal
-        self.multigift = multigift
-        self.makeTabBadgeNode = makeTabBadgeNode
-        self.makeTabAllBadgeNode = makeTabAllBadgeNode
-        self.makeSearchAdAboutController = makeSearchAdAboutController
-        self.navigateToChatWithCallback = navigateToChatWithCallback
-        self.mainEffectiveNavigation = mainEffectiveNavigation
-        self.makeChatListController = makeChatListController
-        self.makeCreateForumTopicController = makeCreateForumTopicController
-        self.makeEditForumTopicController = makeEditForumTopicController
-        self.formatPhoneNumber = formatPhoneNumber
-        self.crashReportCard = crashReportCard
     }
 
     private static var _shared: ChatListUIHooks?
@@ -231,78 +283,11 @@ public struct ChatListUIHooks {
         _shared = hooks
     }
 
-    public static let placeholder = ChatListUIHooks(makeShareLinkModal: { _, _ in
-        ModalViewController()
-    }, pushPeerInfo: { _, _, _ in
-    }, makePremiumStatusController: { _, _, _ in
-        ViewController()
-    }, makeChatListFilterController: { _, _ in
-        ViewController()
-    }, makeChatListFiltersListController: { _ in
-        ViewController()
-    }, filterContextMenuItems: { _, _, _, _ in
-        []
-    }, makeAddContactModal: { _ in
-        ModalViewController()
-    }, composeCreateGroup: { _ in
-    }, composeCreateSecretChat: { _ in
-    }, composeCreateChannel: { _ in
-    }, navigateToChat: { _, _, _, _, _, _, _, _ in
-    }, makeChatController: { _, _, _ in
-        ViewController()
-    }, makeChatControllerWithMode: { _, _, _, _ in
-        ViewController()
-    }, makeChatAdditionController: { _, _ in
-        ViewController()
-    }, makeChatAdditionControllerWithFocus: { _, _, _, _ in
-        ViewController()
-    }, makeChatAdditionControllerWithMode: { _, _, _ in
-        ViewController()
-    }, makeSharedFolderClosureController: { _, _ in
-        ModalViewController()
-    }, openPrivacySettings: { _ in
-    }, appPasslock: {
+    public static let placeholder = ChatListUIHooks(appPasslock: {
         nil
-    }, storyListViewClass: {
-        View.self
-    }, makeCommunityListController: { _, _ in
-        ViewController()
     }, externalContext: { _, _ in
         nil
-    }, updateGlobalPeer: { _ in
-    }, showFastChatSettings: { _ in
-    }, chatListCollapseOrExpandArchive: { _ in
-    }, chatListToggleHideArchive: { _ in
-    }, chatListSetAnimateGroupNextTransition: { _, _ in
-    }, chatListHidePromoItem: { _, _ in
-    }, openPeerInNewWindow: { _, _ in
     }, chatListFilterId: { filter in
         filter.id
-    }, makeStickerHeaderItem: { initialSize, stableId, _, _, _, _, _ in
-        TableRowItem(initialSize, stableId: stableId)
-    }, inApp: { _, _, _, _ in
-        .other
-    }, makeForwardMessagesModal: { _, _ in
-        ModalViewController()
-    }, multigift: { _, _, _ in
-    }, makeTabBadgeNode: { _ in
-        Node()
-    }, makeTabAllBadgeNode: { _ in
-        Node()
-    }, makeSearchAdAboutController: { _ in
-        ModalViewController()
-    }, navigateToChatWithCallback: { _, _, _, _, _, _, _, _, _, _ in
-    }, mainEffectiveNavigation: { context in
-        context.bindings.rootNavigation()
-    }, makeChatListController: { _, _, _ in
-        ViewController()
-    }, makeCreateForumTopicController: { _, _ in
-        ViewController()
-    }, makeEditForumTopicController: { _, _, _, _ in
-        ViewController()
-    }, formatPhoneNumber: { _, number in
-        number
-    }, crashReportCard: { _ in
-        .single(nil)
     })
 }

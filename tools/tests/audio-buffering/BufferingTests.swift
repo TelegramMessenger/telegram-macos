@@ -5,26 +5,63 @@ import RangeSet
 
 __HELPER__
 
+__MODEL__
+
+protocol APDelegate: AnyObject {}
+
+enum Value: Equatable {
+    case null
+    case bool(Bool)
+    case int(Int)
+    case double(Double)
+    case string(String)
+    case list([Value])
+    case record([String: Value])
+}
+
+struct Message { let id: Int }
+struct MediaFile {
+    struct FileId { let id: Int64 }
+    let fileId: FileId
+}
+struct FileMediaReference { let media: MediaFile }
+enum LoomMediaImages { static func key(_ id: Int) -> String { String(id) } }
+func profileKey(_ file: MediaFile) -> String { String(file.fileId.id) }
+func coverId(_ song: APSongItem) -> String { "" }
+func savedReference(_ song: APSongItem) -> FileMediaReference? { nil }
+func timerText(_ seconds: Int) -> String { String(seconds) }
+
 final class WeakReference<T: AnyObject> { weak var value: T?; init(value: T) { self.value = value } }
+enum APState: Equatable {
+    case waiting
+    case stoped
+    case playing(current: Double, duration: Double, progress: Double)
+    case paused(current: Double, duration: Double, progress: Double)
+    case fetching(Float)
+}
+enum LocalAnimatedSticker: String { case playlist_play_pause, playlist_pause_play }
+final class AudioTransportLayer {
+    var showsPause = false
+    func setStatus(_ status: APController.State.Status, animated: Bool) {}
+}
 final class APSongItem {
+    enum Entry { case song(Message); case savedMusic(FileMediaReference, Int); case single }
+    struct Status {
+        var generationTimestamp: Double = 0
+        var timestamp: Double = 0
+        var baseRate: Double = 1
+        var seekId: Int = 0
+    }
     let stableId: Int
-    enum State { case playing, stoped }
-    var state: State = .playing
-    init(_ id: Int) { stableId = id }
-}
-final class Progress {
-    var ranges: [Range<CGFloat>] = []
-    func set(fetchingProgress: CGFloat, animated: Bool) { ranges = fetchingProgress > 0 ? [0 ..< fetchingProgress] : [] }
-    func set(fetchingProgressRanges: [Range<CGFloat>], animated: Bool) { ranges = fetchingProgressRanges }
-}
-final class Controls {
-    let progress = Progress()
-    var isHidden = false
-    var rendered: [Int] = []
-    var animations: [Bool] = []
-    func update(_ song: APSongItem, controller: APController, animated: Bool) {
-        rendered.append(song.stableId)
-        animations.append(animated)
+    let entry: Entry
+    var state: APState = .playing(current: 10, duration: 60, progress: 0.2)
+    var duration: Double? = 60
+    var songName: String = "Track"
+    var performerName: String = "Artist"
+    var status = Status()
+    init(_ id: Int) {
+        stableId = id
+        entry = .song(Message(id: id))
     }
 }
 final class StubPlayer {
@@ -33,7 +70,21 @@ final class StubPlayer {
     func pause() {}
 }
 final class APController: NSObject {
+    struct State {
+        enum Status { case playing, paused, waiting, stopped }
+        enum Order { case normal, reversed, random }
+        enum Repeat { case none, one, circle }
+        var status: Status = .playing
+        var orderState: Order = .normal
+        var repeatState: Repeat = .none
+    }
+    var state = State()
+    var volume: Float = 1
+    var prevEnabled = true
+    var nextEnabled = true
     var playbackGeneration: UInt64 = 0
+    var playlistGeneration: UInt64 = 0
+    var completingPlaylistGeneration: UInt64?
     let statusDisposable = MetaDisposable()
     let timebaseDisposable = MetaDisposable()
     let itemDisposable = MetaDisposable()
@@ -50,50 +101,53 @@ final class APController: NSObject {
     __LISTENERS__
     __STOP__
 }
-final class PlayerListView: NSObject {
-    let controls = Controls()
-    let bufferingStatusDisposable = MetaDisposable()
-    private var ranges: (RangeSet<Int64>, Int64)?
-    __LIST_BINDING__
-    __LIST_SET__
-    __LIST_DELEGATES__
-}
-final class InlineAudioPlayerView {
-    let progressView = Progress()
-    private var ranges: (RangeSet<Int64>, Int64)?
-    __INLINE_STATUS__
-}
+__PLAYLIST_OBSERVER__
 
 final class BufferingTests: XCTestCase {
+    private func bufferRanges(from value: Value?) -> [Range<CGFloat>] {
+        guard case let .record(fields)? = value, case let .list(items)? = fields["ranges"] else { return [] }
+        return items.compactMap { item in
+            guard case let .list(pair) = item, pair.count == 2,
+                  case let .double(lower) = pair[0], case let .double(upper) = pair[1] else { return nil }
+            return CGFloat(lower) ..< CGFloat(upper)
+        }
+    }
+
+    private func trackId(from value: Value?) -> String? {
+        guard case let .record(fields)? = value, case let .string(id)? = fields["trackId"] else { return nil }
+        return id
+    }
+
     func testEmptyRangeClearsPreviousBufferInBothViews() {
-        let list = PlayerListView(), inline = InlineAudioPlayerView()
-        list.updateStatus(RangeSet(0 ..< 40), 100)
-        inline.updateStatus(RangeSet(0 ..< 40), 100)
-        list.updateStatus(RangeSet(), 100)
-        inline.updateStatus(RangeSet(), 100)
-        XCTAssertEqual(list.controls.progress.ranges, [])
-        XCTAssertEqual(inline.progressView.ranges, [])
+        let controller = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
+        controller.bufferingStatus = .single((RangeSet(0 ..< 40), 100))
+        controller.bufferingStatus = .single((RangeSet(), 100))
+        XCTAssertEqual(bufferRanges(from: latest), [])
     }
     func testUnknownSizeClearsPreviousBuffer() {
-        let list = PlayerListView(), inline = InlineAudioPlayerView()
+        let controller = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
         for size: Int64 in [0, -1] {
-            list.updateStatus(RangeSet(0 ..< 40), 100)
-            inline.updateStatus(RangeSet(0 ..< 40), 100)
-            list.updateStatus(RangeSet(0 ..< 40), size)
-            inline.updateStatus(RangeSet(0 ..< 40), size)
-            XCTAssertEqual(list.controls.progress.ranges, [])
-            XCTAssertEqual(inline.progressView.ranges, [])
+            controller.bufferingStatus = .single((RangeSet(0 ..< 40), 100))
+            controller.bufferingStatus = .single((RangeSet(0 ..< 40), size))
+            XCTAssertEqual(bufferRanges(from: latest), [])
         }
     }
     func testFragmentedBufferPreservesOffsets() {
         var ranges = RangeSet<Int64>()
         ranges.insert(contentsOf: 0 ..< 20)
         ranges.insert(contentsOf: 60 ..< 80)
-        let list = PlayerListView(), inline = InlineAudioPlayerView()
-        list.updateStatus(ranges, 100)
-        inline.updateStatus(ranges, 100)
-        XCTAssertEqual(list.controls.progress.ranges, [0 ..< 0.2, 0.6 ..< 0.8])
-        XCTAssertEqual(inline.progressView.ranges, [0 ..< 0.2, 0.6 ..< 0.8])
+        let controller = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
+        controller.bufferingStatus = .single((ranges, 100))
+        XCTAssertEqual(bufferRanges(from: latest), [0 ..< 0.2, 0.6 ..< 0.8])
     }
     func testOutOfBoundsRangesAreClippedWithoutOverflow() {
         XCTAssertEqual(audioPlayerBufferingRanges(RangeSet(Int64.min ..< 40), size: 100), [0 ..< 0.4])
@@ -102,143 +156,126 @@ final class BufferingTests: XCTestCase {
         XCTAssertEqual(audioPlayerBufferingRanges(RangeSet(101 ..< Int64.max), size: 100), [])
     }
     func testFullResourceHasNoBufferOverlay() {
-        let list = PlayerListView(), inline = InlineAudioPlayerView()
-        list.updateStatus(RangeSet(0 ..< 100), 100)
-        inline.updateStatus(RangeSet(0 ..< 100), 100)
-        XCTAssertEqual(list.controls.progress.ranges, [])
-        XCTAssertEqual(inline.progressView.ranges, [])
+        let controller = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
+        controller.bufferingStatus = .single((RangeSet(0 ..< 100), 100))
+        XCTAssertEqual(bufferRanges(from: latest), [])
     }
     func testNilEmissionClearsBuffer() {
-        let view = PlayerListView(), controller = APController()
-        view.setController(controller)
+        let controller = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
         controller.bufferingStatus = .single((RangeSet(0 ..< 40), 100))
-        XCTAssertFalse(view.controls.progress.ranges.isEmpty)
+        XCTAssertFalse(bufferRanges(from: latest).isEmpty)
         controller.bufferingStatus = .single(nil)
-        XCTAssertEqual(view.controls.progress.ranges, [])
+        XCTAssertEqual(bufferRanges(from: latest), [])
     }
-    func testReplacementClearsBufferBeforeNewControllerEmits() {
-        let view = PlayerListView(), old = APController(), next = APController()
-        view.setController(old)
-        old.bufferingStatus = .single((RangeSet(0 ..< 40), 100))
-        view.setController(next)
-        XCTAssertEqual(view.controls.progress.ranges, [])
-        XCTAssertEqual(old.listeners.count, 0)
-        XCTAssertEqual(next.listeners.count, 1)
+    func testNilControllerPublishesNull() {
+        var updates: [Value] = []
+        let observer = PlaybackObserver(player: nil, playPause: nil) { updates.append($0) }
+        observer.detach()
+        XCTAssertEqual(updates, [.null])
     }
-    func testNilControllerHidesControlsAndPublishesNilSong() {
-        let view = PlayerListView(), controller = APController()
-        var updates: [Int?] = []
-        view.playerDidUpdate = { updates.append($0?.stableId) }
-        view.setController(controller)
-        controller.bufferingStatus = .single((RangeSet(0 ..< 40), 100))
-        view.setController(nil)
-        XCTAssertEqual(updates.count, 2)
-        XCTAssertNil(updates.last.flatMap { $0 })
-        XCTAssertTrue(view.controls.isHidden)
-        XCTAssertEqual(view.controls.progress.ranges, [])
-        XCTAssertEqual(controller.listeners.count, 0)
-    }
-    func testControllerWithoutSongHidesOldControls() {
-        let view = PlayerListView(), controller = APController()
-        view.setController(controller)
+    func testControllerWithoutSongPublishesNull() {
+        let controller = APController()
         controller.currentSong = nil
-        view.setController(controller)
-        XCTAssertTrue(view.controls.isHidden)
+        var updates: [Value] = []
+        let observer = PlaybackObserver(player: controller, playPause: nil) { updates.append($0) }
+        defer { observer.detach() }
+        XCTAssertEqual(updates, [.null])
     }
-    func testControllerSwitchPublishesCurrentSong() {
-        let view = PlayerListView(), controller = APController()
-        controller.currentSong = APSongItem(2)
-        var updates: [Int?] = []
-        view.playerDidUpdate = { updates.append($0?.stableId) }
-        view.setController(controller)
-        XCTAssertEqual(updates, [2])
-        XCTAssertEqual(view.controls.rendered, [2])
-    }
-    func sendAll(_ song: APSongItem, from controller: APController, to view: PlayerListView) {
-        view.songDidChanged(song: song, for: controller, animated: false)
-        view.songDidChangedState(song: song, for: controller, animated: false)
-        view.songDidStartPlaying(song: song, for: controller, animated: false)
-        view.songDidStopPlaying(song: song, for: controller, animated: false)
-        view.playerDidChangedTimebase(song: song, for: controller, animated: false)
+    func sendAll(_ song: APSongItem, from controller: APController, to observer: PlaybackObserver) {
+        observer.songDidChanged(song: song, for: controller, animated: false)
+        observer.songDidChangedState(song: song, for: controller, animated: false)
+        observer.songDidStartPlaying(song: song, for: controller, animated: false)
+        observer.songDidStopPlaying(song: song, for: controller, animated: false)
+        observer.playerDidChangedTimebase(song: song, for: controller, animated: false)
     }
     func testOldControllerEventsAreIgnored() {
-        let view = PlayerListView(), old = APController(), current = APController()
-        view.setController(old)
-        view.setController(current)
-        view.controls.rendered.removeAll()
+        let old = APController(), current = APController()
         var updates = 0
-        view.playerDidUpdate = { _ in updates += 1 }
-        sendAll(old.currentSong!, from: old, to: view)
-        view.audioDidCompleteQueue(for: old, animated: false)
-        XCTAssertEqual(view.controls.rendered, [])
+        let observer = PlaybackObserver(player: current, playPause: nil) { _ in updates += 1 }
+        defer { observer.detach() }
+        updates = 0
+        sendAll(old.currentSong!, from: old, to: observer)
+        observer.audioDidCompleteQueue(for: old, animated: false)
         XCTAssertEqual(updates, 0)
-        XCTAssertFalse(view.controls.isHidden)
     }
     func testPreviousSongEventsOnCurrentControllerAreIgnored() {
-        let view = PlayerListView(), controller = APController()
-        view.setController(controller)
+        let controller = APController()
+        var updates = 0
+        let observer = PlaybackObserver(player: controller, playPause: nil) { _ in updates += 1 }
+        defer { observer.detach() }
         let old = controller.currentSong!
         controller.currentSong = APSongItem(2)
-        view.controls.rendered.removeAll()
-        var updates = 0
-        view.playerDidUpdate = { _ in updates += 1 }
-        sendAll(old, from: controller, to: view)
-        XCTAssertEqual(view.controls.rendered, [])
+        updates = 0
+        sendAll(old, from: controller, to: observer)
         XCTAssertEqual(updates, 0)
     }
-    func testCurrentEventsRespectAnimationAndPublishSong() {
-        let view = PlayerListView(), controller = APController()
-        view.setController(controller)
-        view.controls.animations.removeAll()
-        var updates: [Int?] = []
-        view.playerDidUpdate = { updates.append($0?.stableId) }
-        sendAll(controller.currentSong!, from: controller, to: view)
-        XCTAssertEqual(updates, [1, 1, 1, 1, 1])
-        XCTAssertEqual(view.controls.animations, [false, false, false, false, false])
+    func testCurrentEventsPublishSong() {
+        let controller = APController()
+        var ids: [String?] = []
+        let observer = PlaybackObserver(player: controller, playPause: nil) { ids.append(self.trackId(from: $0)) }
+        defer { observer.detach() }
+        ids.removeAll()
+        sendAll(controller.currentSong!, from: controller, to: observer)
+        XCTAssertEqual(ids, ["1", "1", "1", "1", "1"])
     }
     func testCompletionClearsVisiblePlaybackState() {
-        let view = PlayerListView(), controller = APController()
-        view.setController(controller)
-        controller.bufferingStatus = .single((RangeSet(0 ..< 40), 100))
-        var completed = false
-        view.playerDidUpdate = { completed = $0 == nil }
-        view.audioDidCompleteQueue(for: controller, animated: false)
-        XCTAssertTrue(completed)
-        XCTAssertTrue(view.controls.isHidden)
-        XCTAssertEqual(view.controls.progress.ranges, [])
-    }
-    func testDeinitDetachesListenerAndSubscription() {
         let controller = APController()
-        var view: PlayerListView? = PlayerListView()
-        weak var weakView = view
-        view?.setController(controller)
-        view = nil
-        XCTAssertNil(weakView)
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
+        controller.bufferingStatus = .single((RangeSet(0 ..< 40), 100))
+        observer.audioDidCompleteQueue(for: controller, animated: false)
+        XCTAssertEqual(latest, .null)
+        controller.bufferingStatus = .single((RangeSet(0 ..< 60), 100))
+        XCTAssertEqual(latest, .null)
+    }
+    func testDetachRemovesListenerAndStopsUpdates() {
+        let controller = APController()
+        var updates = 0
+        var observer: PlaybackObserver? = PlaybackObserver(player: controller, playPause: nil) { _ in updates += 1 }
+        weak var weakObserver = observer
+        XCTAssertEqual(controller.listeners.count, 1)
+        observer?.detach()
+        observer = nil
+        XCTAssertNil(weakObserver)
         XCTAssertEqual(controller.listeners.count, 0)
+        let count = updates
+        controller.bufferingStatus = .single((RangeSet(0 ..< 40), 100))
+        XCTAssertEqual(updates, count)
     }
     func testStopPublishesNilAndDetachesResourceSignal() {
-        let controller = APController(), view = PlayerListView()
+        let controller = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
         let pipe = ValuePipe<(RangeSet<Int64>, Int64)?>()
         var disposed = false
         controller.bufferingStatus = Signal { subscriber in
             let inner = pipe.signal().start(next: subscriber.putNext)
             return ActionDisposable { disposed = true; inner.dispose() }
         }
-        view.setController(controller)
         pipe.putNext((RangeSet(0 ..< 40), 100))
         controller.stop()
         XCTAssertTrue(disposed)
-        XCTAssertEqual(view.controls.progress.ranges, [])
+        XCTAssertEqual(bufferRanges(from: latest), [])
         pipe.putNext((RangeSet(0 ..< 80), 100))
-        XCTAssertEqual(view.controls.progress.ranges, [])
+        XCTAssertEqual(bufferRanges(from: latest), [])
         XCTAssertNil(controller.mediaPlayer)
         XCTAssertEqual(controller.timerStops, 1)
     }
     func testQueuedBufferCannotReappearAfterStop() {
-        let view = PlayerListView(), controller = APController()
+        let controller = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
         let pipe = ValuePipe<(RangeSet<Int64>, Int64)?>()
         controller.bufferingStatus = pipe.signal()
-        view.setController(controller)
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.global().async { pipe.putNext((RangeSet(0 ..< 40), 100)); group.leave() }
@@ -247,13 +284,15 @@ final class BufferingTests: XCTestCase {
         let drained = expectation(description: "drain")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 1)
-        XCTAssertEqual(view.controls.progress.ranges, [])
+        XCTAssertEqual(bufferRanges(from: latest), [])
     }
     func testQueuedPreviousResourceCannotReplaceCurrentBuffer() {
-        let view = PlayerListView(), controller = APController()
+        let controller = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: controller, playPause: nil) { latest = $0 }
+        defer { observer.detach() }
         let pipe = ValuePipe<(RangeSet<Int64>, Int64)?>()
         controller.bufferingStatus = pipe.signal()
-        view.setController(controller)
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.global().async { pipe.putNext((RangeSet(0 ..< 40), 100)); group.leave() }
@@ -264,20 +303,21 @@ final class BufferingTests: XCTestCase {
         let drained = expectation(description: "drain")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 1)
-        XCTAssertEqual(view.controls.progress.ranges, [0.6 ..< 0.8])
+        XCTAssertEqual(bufferRanges(from: latest), [0.6 ..< 0.8])
     }
-    func testQueuedOldBufferCannotOverwriteNewBinding() {
-        let view = PlayerListView(), old = APController(), next = APController()
-        view.setController(old)
+    func testQueuedOldBufferCannotDeliverAfterDetach() {
+        let old = APController()
+        var latest: Value?
+        let observer = PlaybackObserver(player: old, playPause: nil) { latest = $0 }
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.global().async { old.bufferingStatus = .single((RangeSet(0 ..< 40), 100)); group.leave() }
         group.wait()
-        view.setController(next)
-        next.bufferingStatus = .single((RangeSet(60 ..< 80), 100))
+        observer.detach()
+        latest = nil
         let drained = expectation(description: "drain")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 1)
-        XCTAssertEqual(view.controls.progress.ranges, [0.6 ..< 0.8])
+        XCTAssertNil(latest)
     }
 }

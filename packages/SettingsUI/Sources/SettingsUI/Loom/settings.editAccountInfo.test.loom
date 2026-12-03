@@ -1,0 +1,63 @@
+test "name fields match the legacy card at narrow width" {
+    scenario("narrow")
+    set(firstName: "", lastName: "")
+    expect(element("first_name").frame.x == 109)
+    expect(element("first_name").frame.y == 26)
+    expect(element("first_name").frame.width == 160)
+    expect(element("first_name").frame.height == 33)
+    expect(element("last_name").frame.x == 109)
+    expect(element("last_name").frame.y == 64)
+    expect(element("last_name").frame.width == 160)
+    expect(element("last_name").frame.height == 33)
+}
+
+test "name fields match the legacy card at default width" {
+    scenario("default")
+    expect(element("first_name").frame.x == 109)
+    expect(element("first_name").frame.y == 26)
+    expect(element("first_name").frame.width == 260)
+    expect(element("first_name").frame.height == 33)
+    expect(element("last_name").frame.x == 109)
+    expect(element("last_name").frame.y == 64)
+    expect(element("last_name").frame.width == 260)
+    expect(element("last_name").frame.height == 33)
+}
+
+test "name fields match the legacy card at wide width" {
+    scenario("wide")
+    expect(element("first_name").frame.x == 257.5)
+    expect(element("first_name").frame.y == 26)
+    expect(element("first_name").frame.width == 500)
+    expect(element("first_name").frame.height == 33)
+    expect(element("last_name").frame.x == 257.5)
+    expect(element("last_name").frame.y == 64)
+    expect(element("last_name").frame.width == 500)
+    expect(element("last_name").frame.height == 33)
+}
+
+test "an overflowing bio draft can be edited and only prompts on Done" {
+    set(about: "1234567890123456789012345678901🙂")
+    handle("input", args: ["about", "1234567890123456789012345678901🙂"])
+    expect(state("about") == "1234567890123456789012345678901🙂")
+    expectCall("editAccountInfo.bioLimit", count: 0)
+    handle("done")
+    expectCall("ui.shake", args: ["about"])
+    expectCall("editAccountInfo.bioLimit", args: ["about", 33])
+    expectCall("editAccountInfo.save", count: 0)
+}
+
+test "the logout card leaves one legacy section inset" {
+    scenario("logout-only")
+    scroll(4000)
+    expect(!element("add_account").exists)
+    expect(element("logout").visible)
+    expect(element("logout").frame.y + element("logout").frame.height == 279)
+}
+
+test "the logout card leaves one legacy section inset when adding an account is available" {
+    scenario("add-account-and-logout")
+    scroll(4000)
+    expect(element("add_account").visible)
+    expect(element("logout").visible)
+    expect(element("logout").frame.y + element("logout").frame.height == 279)
+}

@@ -3,7 +3,7 @@ import TelegramContext
 import Foundation
 import HotKey
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit
 import InAppSettings
 import KeyboardKey
 
@@ -57,6 +57,7 @@ public final class KeyboardGlobalHandler {
     
 
     private var monitors: [Any?] = []
+    private var observers: [NSObjectProtocol] = []
 
     private var keyDownHandler: Handler?
     private var keyUpHandler: Handler?
@@ -84,7 +85,7 @@ public final class KeyboardGlobalHandler {
     private let disposable = MetaDisposable()
     
     public enum Mode {
-        case local(WeakReference<Window>)
+        case local(WindowAttachment)
         case global
     }
     private let mode: Mode
@@ -153,6 +154,14 @@ public final class KeyboardGlobalHandler {
                 self.process(event)
                 return event
             }))
+            observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: { [weak self] _ in
+                self?.releaseHeldInput()
+            }))
+            if case let .local(window) = mode, let window = window.window {
+                observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: { [weak self] _ in
+                    self?.releaseHeldInput()
+                }))
+            }
         }
     }
     
@@ -161,6 +170,9 @@ public final class KeyboardGlobalHandler {
             if let monitor = monitor {
                 NSEvent.removeMonitor(monitor)
             }
+        }
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
         }
         if let eventTap = eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
@@ -198,13 +210,39 @@ public final class KeyboardGlobalHandler {
         return total
     }
     
-    @discardableResult private func process(_ event: NSEvent) -> Bool {
-        
+    private func releasesHeldInput(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .keyUp:
+            return currentDownStake.contains(where: { $0.keyCode == event.keyCode })
+        case .otherMouseUp:
+            return currentOtherMouseDownStake.contains(where: { $0.buttonNumber == event.buttonNumber })
+        case .flagsChanged:
+            return currentFlagsStake.contains(where: { $0.keyCode == event.keyCode })
+        default:
+            return false
+        }
+    }
+
+    func releaseHeldInput() {
+        guard activeCount > 0 else {
+            return
+        }
+        currentDownStake.removeAll()
+        currentFlagsStake.removeAll()
+        currentOtherMouseDownStake.removeAll()
+        applyStake(false)
+        downStake.removeAll()
+        flagsStake.removeAll()
+        otherMouseDownStake.removeAll()
+    }
+
+    @discardableResult func process(_ event: NSEvent) -> Bool {
+
         switch mode {
         case .global:
             break
         case let .local(window):
-            if window.value?.windowNumber != event.windowNumber {
+            if window.window?.windowNumber != event.windowNumber, !releasesHeldInput(event) {
                 return false
             }
         }
@@ -427,7 +465,7 @@ public final class PushToTalk {
 
     public init(sharedContext: any SharedAccountContextProtocol, window: Window) {
         self.monitor = KeyboardGlobalHandler(mode: .global)
-        self.spaceMonitor = KeyboardGlobalHandler(mode: .local(WeakReference(value: window)))
+        self.spaceMonitor = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
         let settings = voiceCallSettings(sharedContext.accountManager) |> deliverOnMainQueue
         
         disposable.set(settings.start(next: { [weak self] settings in

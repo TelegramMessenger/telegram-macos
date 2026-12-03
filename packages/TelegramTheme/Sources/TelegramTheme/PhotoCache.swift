@@ -72,7 +72,6 @@ public enum PhotoCacheKeyEntry : Hashable {
     case background(Wallpaper, ColorPalette, NSSize)
     case messageId(stableId: Int64, TransformImageArguments, CGFloat, LayoutPositionFlags)
     case theme(ThemeSource, Bool, AppearanceThumbSource)
-    case emoji(String, CGFloat)
     public func hash(into hasher: inout Hasher) {
         
         switch self {
@@ -171,10 +170,6 @@ public enum PhotoCacheKeyEntry : Hashable {
                 hasher.combine(layout.rawValue)
             }
             #endif
-        case let .emoji(emoji, scale):
-            hasher.combine("emoji")
-            hasher.combine(emoji)
-            hasher.combine(scale)
         case let .background(wallpaper, palette, size):
             hasher.combine("wallpaper")
             switch wallpaper {
@@ -315,12 +310,6 @@ public enum PhotoCacheKeyEntry : Hashable {
             } else {
                 return false
             }
-        case let .emoji(emoji, scale):
-            if case .emoji(emoji, scale) = rhs {
-                return true
-            } else {
-                return false
-            }
         case let .background(wallpaper, colors, size):
             if case let .background(otherWallpaper, otherColors, otherSize) = rhs {
                 guard wallpaper == otherWallpaper, colors.isDark == otherColors.isDark, Int(max(size.width, size.height).rounded()) == Int(max(otherSize.width, otherSize.height).rounded()) else {
@@ -433,25 +422,39 @@ private let minute: TimeInterval = 60
 
 private let closedScreenGrace: TimeInterval = 15
 
-private let peerPhotoCache = ScopedImageCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace)
-private let photosCache = ScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace)
-private let photoThumbsCache = ScopedImageCache(countLimit: 200, byteLimit: 6 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace)
-private let themeThums = ScopedImageCache(countLimit: 200, byteLimit: 3 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace)
+private let unusedVolatileAfter: TimeInterval = 30
+
+private let peerPhotoCache = ScopedImageCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
+private let offscreenVolatileAfter: TimeInterval = 3
+
+private let photosCache = ScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
+private let photoThumbsCache = ScopedImageCache(countLimit: 200, byteLimit: 6 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
+private let gridPhotosCache = ScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
+private let themeThums = ScopedImageCache(countLimit: 200, byteLimit: 3 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
 private let wallpaperCache = WallpaperCache(20)
 
-private let stickersCache = ScopedImageCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace)
-private let emojiCache = ScopedImageCache(countLimit: 10000, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace)
+private let smallStickerPromotionLock = NSLock()
+private let stickersCache = ScopedImageCache(countLimit: 400, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
 
+
+private extension TelegramMediaFile {
+    var isSmallStickerCacheable: Bool {
+        return self.isStaticSticker || self.isAnimatedSticker || self.isVideoSticker || self.isStaticEmoji
+    }
+}
 
 public func purgeImageCachesForMemoryPressure() {
     peerPhotoCache.clearAll()
     photosCache.clearAll()
     photoThumbsCache.clearAll()
+    gridPhotosCache.clearAll()
     themeThums.clearAll()
     stickersCache.clearAll()
-    emojiCache.clearAll()
     wallpaperCache.clearAll()
     clearMessageBubbleImageCache()
+    #if !SHARE
+    purgeBuiltinBackgroundCache()
+    #endif
 }
 
 public func cachedPeerPhoto(_ peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal<CGImage?, NoError> {
@@ -478,8 +481,12 @@ public func cachedMedia(media: Media, arguments: TransformImageArguments, scale:
     let value: (CGImage, CMSampleBuffer?)?
     var full: Bool = false
     
-    if arguments.imageSize.width <= 60, let media = media as? TelegramMediaFile, media.isStaticSticker || media.isAnimatedSticker {
+    let smallFile = arguments.imageSize.width <= 60 ? media as? TelegramMediaFile : nil
+    if let smallFile, smallFile.isStaticSticker || smallFile.isAnimatedSticker {
         value = stickersCache.cachedImage(for: entry)
+        full = true
+    } else if let smallFile, smallFile.isSmallStickerCacheable, let image = stickersCache.cachedImage(for: entry) {
+        value = image
         full = true
     } else if let image = photosCache.cachedImage(for: entry) {
         value = image
@@ -491,6 +498,30 @@ public func cachedMedia(media: Media, arguments: TransformImageArguments, scale:
         return .single(TransformImageResult(value.0, full, value.1))
     } else {
         return .single(nil)
+    }
+}
+
+public func cachedGridMedia(media: Media, arguments: TransformImageArguments, scale: CGFloat) -> Signal<TransformImageResult?, NoError> {
+    let entry: PhotoCacheKeyEntry = .media(media, arguments, scale, nil)
+    if let value = gridPhotosCache.cachedImage(for: entry) {
+        return .single(TransformImageResult(value.0, true, value.1))
+    } else if let value = photoThumbsCache.cachedImage(for: entry) {
+        return .single(TransformImageResult(value.0, false, value.1))
+    } else {
+        return .single(nil)
+    }
+}
+
+public func cacheGridMedia(_ result: TransformImageResult, media: Media, arguments: TransformImageArguments, scale: CGFloat) {
+    guard let image = result.image else {
+        return
+    }
+    let entry: PhotoCacheKeyEntry = .media(media, arguments, scale, nil)
+    if result.highQuality {
+        gridPhotosCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+        photoThumbsCache.removeImage(forKey: entry.hashValue)
+    } else {
+        photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
     }
 }
 
@@ -543,12 +574,20 @@ public func cachedMedia(messageId: Int64, arguments: TransformImageArguments, sc
 public func cacheMedia(_ result: TransformImageResult, media: Media, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Void {
     if let image = result.image {
         let entry:PhotoCacheKeyEntry = .media(media, arguments, scale, positionFlags)
-        if arguments.imageSize.width <= 60, result.highQuality, let media = media as? TelegramMediaFile,  media.isStaticSticker || media.isAnimatedSticker {
-            stickersCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+        if arguments.imageSize.width <= 60, let file = media as? TelegramMediaFile, file.isSmallStickerCacheable {
+            smallStickerPromotionLock.lock()
+            defer { smallStickerPromotionLock.unlock() }
+            if result.highQuality {
+                stickersCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+                photoThumbsCache.removeImage(forKey: entry.hashValue)
+            } else if stickersCache.cachedImage(for: entry) == nil {
+                photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+            }
         } else if !result.highQuality {
             photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
         } else {
             photosCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+            photoThumbsCache.removeImage(forKey: entry.hashValue)
         }
     }
 }
@@ -557,13 +596,6 @@ public func cacheSlot(_ result: TransformImageResult, value: SlotMachineValue, a
     if let image = result.image {
         stickersCache.cacheImage(image, sampleBuffer: nil, for: .slot(value, arguments, scale))
     }
-}
-
-public func cacheEmoji(_ image: CGImage, emoji: String, scale: CGFloat) -> Void {
-    emojiCache.cacheImage(image, sampleBuffer: nil, for: .emoji(emoji, scale))
-}
-public func cachedEmoji(emoji: String, scale: CGFloat) -> CGImage? {
-    return emojiCache.cachedImage(for: .emoji(emoji, scale))?.0
 }
 
 public func cacheMedia(_ result: TransformImageResult, media: TelegramThemeSettings, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Void {
@@ -591,6 +623,7 @@ public func cacheMedia(_ result: TransformImageResult, messageId: Int64, argumen
             photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
         } else {
             photosCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+            photoThumbsCache.removeImage(forKey: entry.hashValue)
         }
     }
 }

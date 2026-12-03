@@ -1,0 +1,82 @@
+title "CommunityAdd.Title"
+meta presentation = "modal"
+meta button = "CommunityAdd.Confirm"
+meta closeButton = true
+meta width = 360
+meta height = 400
+meta analytics = "community.add_chat"
+
+import community
+import peers
+import ui
+
+state communityId = ""
+state peerId = ""
+state chats = [] from peers.get([peerId])
+state memberCount = 0 from community.addChatMemberCount(peerId)
+state visible = true
+state phase = "idle"
+
+on open(id) {
+    if phase == "idle" && (id == "visible" || id == "hidden") {
+        visible = id == "visible"
+    }
+}
+
+on primary() {
+    if phase == "idle" && count(chats) > 0 {
+        phase = "saving"
+        community.addChat(communityId, peerId, visible)
+    }
+}
+
+on addChatResult(status, text) {
+    if phase == "saving" {
+        if status == "added" || status == "requestCreated" {
+            phase = "finished"
+            ui.done()
+        } else {
+            phase = "idle"
+            if status == "serverProvided" {
+                ui.info(text)
+            } else {
+                let key = ["peersTooMuch": "CommunityAdd.ErrorLimitReached", "adminRequired": "CommunityAdd.ErrorAdminRequired"][status]
+                ui.info(l10n(key ?? "CommunityAdd.ErrorGeneric"))
+            }
+        }
+    }
+}
+
+component VisibilityRow(id, title, description, selected, separator = false) {
+    let enabled = phase == "idle"
+    ZStack {
+        Row(id: id, height: 48, enabled: enabled) {
+            Radio(selected: selected).frame(width: 22, height: 22).opacity(enabled ? 1 : 0.7)
+            Spacer().frame(width: 16)
+            VStack(spacing: 3, alignment: .leading) {
+                RowTitle(text: title, enabled: enabled).lineLimit(1)
+                Text(description).font(.body).lineLimit(4).padding(bottom: 1)
+            }.justify(.spaceBetween).padding(top: 5, bottom: 4).fillHeight().grow().accessibility(title, help: description)
+            Spacer().frame(width: 2)
+        }.pixelCenter("round")
+        if separator { RowSeparator(inset: 38).fillWidth().alignSelf(.bottom) }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if count(chats) > 0 {
+        let chat = first(chats)
+        let status = memberCount > 0 ? l10n("CommunityAdd.Members_other", memberCount) : ""
+        Card {
+            PeerRow(id: "chat", avatar: chat.avatar, title: chat.title, status: status, height: 62, photo: 50)
+        }
+    }
+    SectionGap()
+    Header(text: l10n("CommunityAdd.ChatVisibility"))
+    Card(trailing: 0) {
+        VisibilityRow(id: "visible", title: l10n("CommunityAdd.Visible"), description: l10n("CommunityAdd.VisibleInfo"), selected: visible, separator: true)
+        VisibilityRow(id: "hidden", title: l10n("CommunityAdd.Hidden"), description: l10n("CommunityAdd.HiddenInfo"), selected: !visible)
+    }
+    Footer(text: l10n("CommunityAdd.VisibilityFooter"))
+}

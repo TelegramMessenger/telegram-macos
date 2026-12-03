@@ -1,0 +1,15 @@
+import "./chat.input.sendas.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state s = ["w": 0, "h": 0, "d": 0.3, "items": [], "label": "", "off": false, "anim": false]
+
+on update(value) {
+    s = value
+}
+
+ChatInputSendAsPart(key: "", st: ["s": s])

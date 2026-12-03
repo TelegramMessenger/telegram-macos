@@ -18,7 +18,7 @@ private final class InstantPageV2ThinkingContentView: View {
         self.layer?.isOpaque = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -54,7 +54,6 @@ public final class InstantPageV2ThinkingView: View {
     private static let gradientWidth: CGFloat = 200.0
     private static let animationKey = "thinkingShimmer"
 
-    public var topLevelItemIndex: Int = 0
     public var emojiContainerView: View {
         return self.contentView
     }
@@ -93,7 +92,7 @@ public final class InstantPageV2ThinkingView: View {
         self.contentView.layer?.mask = self.maskLayer
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

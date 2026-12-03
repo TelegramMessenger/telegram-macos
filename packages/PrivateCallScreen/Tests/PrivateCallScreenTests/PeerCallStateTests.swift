@@ -11,8 +11,8 @@ final class PeerCallStateTests: XCTestCase {
 
     func testEnglishStringsLoaded() {
         XCTAssertTrue(TestStrings.loaded)
-        XCTAssertNotEqual(L10n.callStatusBusy, "Call.StatusBusy")
-        XCTAssertNotEqual(L10n.callStatusBusy, L10n.callStatusEnded)
+        XCTAssertNotEqual(L.call.statusBusy, "Call.StatusBusy")
+        XCTAssertNotEqual(L.call.statusBusy, L.call.statusEnded)
     }
 
     func testDefaultStateHasNoWarnings() {
@@ -27,21 +27,21 @@ final class PeerCallStateTests: XCTestCase {
 
     func testStatusTexts() {
         let cases: [(ExternalPeerCallState.State, String)] = [
-            (.waiting, L10n.callStatusConnecting),
-            (.connecting, L10n.callStatusConnecting),
-            (.requesting(ringing: false), L10n.callStatusRequesting),
-            (.requesting(ringing: true), L10n.callStatusRinging),
-            (.terminating(nil), L10n.callStatusEnded),
-            (.terminated(nil), L10n.callStatusEnded),
-            (.terminated(.ended(.busy)), L10n.callStatusBusy),
-            (.terminating(.ended(.busy)), L10n.callStatusBusy),
-            (.terminated(.ended(.hungUp)), L10n.callStatusEnded),
-            (.terminated(.ended(.missed)), L10n.callStatusEnded),
-            (.terminated(.ended(.switchedToConference)), L10n.callStatusSwitchingToConference),
-            (.terminated(.error(.generic)), L10n.callStatusFailed),
-            (.terminated(.error(.disconnected)), L10n.callStatusFailed),
-            (.terminated(.error(.privacyRestricted)), L10n.callStatusFailed),
-            (.ringing, L10n.callStatusCalling),
+            (.waiting, L.call.statusConnecting),
+            (.connecting, L.call.statusConnecting),
+            (.requesting(ringing: false), L.call.statusRequesting),
+            (.requesting(ringing: true), L.call.statusRinging),
+            (.terminating(nil), L.call.statusEnded),
+            (.terminated(nil), L.call.statusEnded),
+            (.terminated(.ended(.busy)), L.call.statusBusy),
+            (.terminating(.ended(.busy)), L.call.statusBusy),
+            (.terminated(.ended(.hungUp)), L.call.statusEnded),
+            (.terminated(.ended(.missed)), L.call.statusEnded),
+            (.terminated(.ended(.switchedToConference)), L.call.statusSwitchingToConference),
+            (.terminated(.error(.generic)), L.call.statusFailed),
+            (.terminated(.error(.disconnected)), L.call.statusFailed),
+            (.terminated(.error(.privacyRestricted)), L.call.statusFailed),
+            (.ringing, L.call.statusCalling),
         ]
         for (callState, text) in cases {
             XCTAssertEqual(makeState(makeExternal(callState)).status, .text(text, nil), "\(callState)")
@@ -56,21 +56,21 @@ final class PeerCallStateTests: XCTestCase {
 
     func testReconnectingStatusKeepsReception() {
         let state = makeState(makeExternal(.reconnecting(startTime: 100, reception: 1, emoji: "")))
-        XCTAssertEqual(state.status, .text(L10n.callStatusConnecting, 1))
+        XCTAssertEqual(state.status, .text(L.call.statusConnecting, 1))
         XCTAssertFalse(state.status.hasTimer)
     }
 
     func testRemovableAlwaysShowsEnded() {
         let states: [ExternalPeerCallState.State] = [.ringing, .connecting, .active(startTime: 0, reception: 4, emoji: ""), .terminated(.ended(.busy))]
         for callState in states {
-            XCTAssertEqual(makeState(makeExternal(callState, canBeRemoved: true)).status, .text(L10n.callStatusEnded, nil), "\(callState)")
+            XCTAssertEqual(makeState(makeExternal(callState, canBeRemoved: true)).status, .text(L.call.statusEnded, nil), "\(callState)")
         }
     }
 
     func testRingingShowsAccountUsernameFirst() {
         let account = makeUser(id: 2, firstName: "Bob", username: "bobby")
         let status = makeState(makeExternal(.ringing), accountPeer: account).status
-        XCTAssertEqual(status, .text(L10n.callStatusCallingAccount("bobby"), nil))
+        XCTAssertEqual(status, .text(L.call.statusCallingAccount("bobby"), nil))
         guard case let .text(text, _) = status else {
             return XCTFail()
         }
@@ -88,8 +88,8 @@ final class PeerCallStateTests: XCTestCase {
 
     func testRingingConferenceTexts() {
         let account = makeUser(id: 2, firstName: "Bob", username: "bobby")
-        XCTAssertEqual(makeState(makeExternal(.ringing, conferenceReference: conferenceMessageId), accountPeer: account).status, .text(L10n.callStatusGroupCallAccount("bobby"), nil))
-        XCTAssertEqual(makeState(makeExternal(.ringing, conferenceReference: conferenceMessageId)).status, .text(L10n.callStatusGroupCall, nil))
+        XCTAssertEqual(makeState(makeExternal(.ringing, conferenceReference: conferenceMessageId), accountPeer: account).status, .text(L.call.statusGroupCallAccount("bobby"), nil))
+        XCTAssertEqual(makeState(makeExternal(.ringing, conferenceReference: conferenceMessageId)).status, .text(L.call.statusGroupCall, nil))
     }
 
     func testIsActive() {

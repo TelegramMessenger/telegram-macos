@@ -1,0 +1,547 @@
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(TOOLS))
+
+import lint_deps
+from lint_deps_manifest import Call, ManifestError, evaluate
+
+
+def simple(name, deps=(), products=None, extra_targets="", sources_path=None, settings=""):
+    rows = "".join(f'    ("{dep}", "../{dep}"),\n' for dep in deps)
+    path = f', path: "{sources_path}"' if sources_path else ""
+    return f'''// swift-tools-version:5.9
+import PackageDescription
+
+let deps: [(String, String)] = [
+{rows}]
+
+let package = Package(
+    name: "{name}",
+    platforms: [.macOS(.v10_13)],
+    products: [
+        .library(name: "{name}", targets: ["{name}"]),
+    ],
+    dependencies: deps.map {{ .package(name: $0.0, path: $0.1) }},
+    targets: [
+        .target(
+            name: "{name}",
+            dependencies: deps.map {{ .product(name: $0.0, package: $0.0, condition: nil) }}{path}{settings}),{extra_targets}
+    ]
+)
+'''
+
+
+class Repo:
+    def __init__(self, test):
+        temporary = tempfile.TemporaryDirectory()
+        test.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / "packages").mkdir()
+        (self.root / "tools").mkdir()
+
+    def package(self, name, manifest, sources=None, loom=False):
+        directory = self.root / "packages" / name
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "Package.swift").write_text(manifest)
+        for relative, text in (sources or {f"Sources/{name}/{name}.swift": "import Foundation\n"}).items():
+            path = directory / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        if loom:
+            folder = directory / "Sources" / name / "Loom"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{name.lower()}.loom").write_text("screen {}\n")
+        return directory
+
+    def swift(self, name, *imports, extra=""):
+        return {f"Sources/{name}/{name}.swift": "".join(f"import {module}\n" for module in imports) + extra}
+
+    def write(self, relative, data):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data) if not isinstance(data, str) else data)
+
+    def analyze(self):
+        return lint_deps.analyze(str(self.root))
+
+    def run(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = lint_deps.main(["--root", str(self.root), *args])
+        return code, out.getvalue()
+
+
+def found(result, rule):
+    return lint_deps.flatten(result["found"][rule])
+
+
+class ManifestTests(unittest.TestCase):
+    def test_deps_tuples_feed_package_and_target_dependencies(self):
+        text = simple("Feature", ["SharedCore", "TelegramUtils"])
+        env = evaluate(text)
+        package = env["package"]
+        self.assertIsInstance(package, Call)
+        target = package.arg("targets").values()[0]
+        names = [dep.arg("name") for dep in target.arg("dependencies").values()]
+        self.assertEqual(names, ["SharedCore", "TelegramUtils"])
+        origins = [elem.origin for elem in target.arg("dependencies").elems]
+        self.assertEqual([text[a:b] for a, b in origins], ['("SharedCore", "../SharedCore")', '("TelegramUtils", "../TelegramUtils")'])
+        refs = [dep.arg("path") for dep in package.arg("dependencies").values()]
+        self.assertEqual(refs, ["../SharedCore", "../TelegramUtils"])
+
+    def test_environment_switches_take_the_unset_branch(self):
+        env = evaluate('''import PackageDescription
+import Foundation
+let lab = ProcessInfo.processInfo.environment["LAB"]
+let extra: [Target.Dependency] = lab == nil ? [] : [.product(name: "Lab", package: "Lab")]
+let flags: [SwiftSetting] = ProcessInfo.processInfo.environment["BENCH"] == "1" ? [.define("BENCH")] : []
+let more: [Package.Dependency] = lab.map { [.package(name: "Lab", path: $0)] } ?? []
+var list: [Target.Dependency] = ["A"]
+list += ["B"]
+let package = Package(name: "X", targets: [.target(name: "X", dependencies: list + extra, swiftSettings: flags)])
+''')
+        self.assertEqual(env["extra"].values(), [])
+        self.assertEqual(env["flags"].values(), [])
+        self.assertEqual(env["more"].values(), [])
+        target = env["package"].arg("targets").values()[0]
+        self.assertEqual(target.arg("dependencies").values(), ["A", "B"])
+
+    def test_unsupported_statements_are_errors(self):
+        for text in ('for target in package.targets { target.dependencies.append("X") }\n',
+                     '#if os(macOS)\nlet x = 1\n#endif\n',
+                     'func f() {}\n',
+                     'package.targets = []\n',
+                     'var deps: [Target.Dependency] = []\nprint(deps)\n'):
+            with self.subTest(text=text), self.assertRaises(ManifestError):
+                evaluate(text)
+
+    def test_qualified_calls_and_raw_strings(self):
+        env = evaluate('''let flag = #"-I\\(root)"#
+let other = Target.Dependency.product(name: "Other", package: "Other")
+let package = Package(name: "P", dependencies: [Package.Dependency.package(name: "Other", path: "../Other")],
+    targets: [.target(name: "P", dependencies: [other])])
+''')
+        self.assertEqual(env["flag"], "-I\\(root)")
+        target = env["package"].arg("targets").values()[0]
+        self.assertEqual(target.arg("dependencies").values()[0].arg("name"), "Other")
+        self.assertEqual(env["package"].arg("dependencies").values()[0].arg("path"), "../Other")
+
+    def test_common_arrays_and_string_concatenation(self):
+        env = evaluate('''let common: [Target.Dependency] = [
+    .product(name: "SharedCore", package: "SharedCore"),
+]
+let root = "../" + "X"
+let package = Package(name: "P", dependencies: [.package(name: "X", path: root)], targets: [
+    .target(name: "P", dependencies: common + [.product(name: "X", package: "X")]) /* comment */,
+])
+''')
+        target = env["package"].arg("targets").values()[0]
+        self.assertEqual([d.arg("name") for d in target.arg("dependencies").values()], ["SharedCore", "X"])
+        self.assertEqual(env["package"].arg("dependencies").values()[0].arg("path"), "../X")
+
+
+class RuleTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(self)
+
+    def core(self, members=("TGUIKit",)):
+        repo = self.repo
+        for member in members:
+            repo.package(member, simple(member), repo.swift(member, "Foundation"))
+        manifest = simple("SharedCore", list(members)).replace(
+            "deps.map { .package(name: $0.0, path: $0.1) }",
+            'deps.map { .package(name: $0.0, path: $0.1) } + [.package(name: "TelegramCore", path: "../../submodules/TelegramCore")]').replace(
+            "deps.map { .product(name: $0.0, package: $0.0, condition: nil) }",
+            'deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + [.product(name: "TelegramCore", package: "TelegramCore")]')
+        repo.package("SharedCore", manifest, repo.swift("SharedCore", "Foundation"))
+
+    def test_unused_declared_dependency(self):
+        repo = self.repo
+        repo.package("Lib", simple("Lib"), repo.swift("Lib"))
+        repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Foundation"))
+        self.assertIn(("Feature", "Lib"), found(repo.analyze(), "unused"))
+
+    def test_reexported_module_counts_as_use(self):
+        repo = self.repo
+        repo.package("Inner", simple("Inner"), repo.swift("Inner"))
+        repo.package("Outer", simple("Outer", ["Inner"]), {"Sources/Outer/Outer.swift": "@_exported import Inner\n"})
+        repo.package("Feature", simple("Feature", ["Outer", "Inner"]), repo.swift("Feature", "Inner"))
+        result = repo.analyze()
+        self.assertNotIn(("Feature", "Outer"), found(result, "unused"))
+        self.assertNotIn(("Feature", "Inner"), found(result, "unused"))
+
+    def test_shared_core_is_an_umbrella(self):
+        self.core()
+        repo = self.repo
+        repo.package("Feature", simple("Feature", ["SharedCore"]), repo.swift("Feature", "TGUIKit", "TelegramCore"))
+        result = repo.analyze()
+        self.assertNotIn(("Feature", "SharedCore"), found(result, "unused"))
+        self.assertFalse([pair for pair in found(result, "undeclared") if pair[0] == "Feature"])
+        self.assertFalse([pair for pair in found(result, "unused") if pair[0] == "SharedCore"])
+
+    def test_undeclared_import_reachable_through_another_dependency(self):
+        repo = self.repo
+        repo.package("Base", simple("Base"), repo.swift("Base"))
+        repo.package("Mid", simple("Mid", ["Base"]), repo.swift("Mid", "Base"))
+        repo.package("Feature", simple("Feature", ["Mid"]), repo.swift("Feature", "Mid", "Base"))
+        result = repo.analyze()
+        self.assertIn(("Feature", "Base"), found(result, "undeclared"))
+        self.assertTrue(result["details"][("undeclared", "Feature", "Base")]["transitive"])
+
+    def test_undeclared_member_suggests_shared_core(self):
+        self.core()
+        repo = self.repo
+        repo.package("Lib", simple("Lib", ["SharedCore"]), repo.swift("Lib", "TGUIKit"))
+        repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Lib", "TGUIKit"))
+        result = repo.analyze()
+        self.assertEqual(result["details"][("undeclared", "Feature", "TGUIKit")]["suggest"], "SharedCore")
+
+    def test_conditional_imports(self):
+        repo = self.repo
+        repo.package("Lib", simple("Lib"), repo.swift("Lib"))
+        repo.package("LibShare", simple("LibShare", settings=', swiftSettings: [.define("SHARE")]'), repo.swift("LibShare"))
+        source = "#if SHARE\nimport LibShare\n#else\nimport Lib\n#endif\n#if canImport(Optional)\nimport Optional\n#endif\n"
+        repo.package("Feature", simple("Feature", ["Lib"]), {"Sources/Feature/Feature.swift": source})
+        repo.package("Optional", simple("Optional"), repo.swift("Optional"))
+        result = repo.analyze()
+        self.assertFalse([pair for pair in found(result, "undeclared") if pair[0] == "Feature"])
+        self.assertNotIn(("Feature", "Lib"), found(result, "unused"))
+
+    def test_screen_to_screen_is_baselined(self):
+        repo = self.repo
+        repo.package("BarUI", simple("BarUI"), repo.swift("BarUI"), loom=True)
+        repo.package("FooUI", simple("FooUI", ["BarUI"]), repo.swift("FooUI", "BarUI"), loom=True)
+        repo.package("AvatarUI", simple("AvatarUI"), repo.swift("AvatarUI"), loom=True)
+        repo.package("BazUI", simple("BazUI", ["AvatarUI"]), repo.swift("BazUI", "AvatarUI"), loom=True)
+        result = repo.analyze()
+        self.assertEqual({pair for pair in found(result, "screen_to_screen")}, {("FooUI", "BarUI")})
+        code, out = repo.run("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("[screen_to_screen]", out)
+        repo.run("--update-baseline", "--accept-new")
+        code, out = repo.run("--ci")
+        self.assertEqual(code, 0, out)
+
+    def test_hub_taking_a_feature_dependency(self):
+        repo = self.repo
+        repo.package("Feature", simple("Feature"), repo.swift("Feature"))
+        repo.package("Strings", simple("Strings"), repo.swift("Strings"))
+        repo.package("TelegramUtils", simple("TelegramUtils", ["Feature", "Strings"]), repo.swift("TelegramUtils", "Feature", "Strings"))
+        self.assertEqual(found(repo.analyze(), "hub_feature"), {("TelegramUtils", "Feature")})
+
+    def test_foundation_and_xpc_packages_must_not_pull_in_ui(self):
+        self.core()
+        repo = self.repo
+        repo.package("Colors", simple("Colors"), repo.swift("Colors"))
+        repo.package("DateUtils", simple("DateUtils", ["SharedCore", "Colors"]), repo.swift("DateUtils", "TGUIKit", "Colors"))
+        repo.package("ThingXPC", simple("ThingXPC", ["TGUIKit"]), repo.swift("ThingXPC", "TGUIKit"))
+        result = repo.analyze()
+        self.assertEqual(found(result, "foundation_ui"), {("DateUtils", "SharedCore")})
+        self.assertEqual(found(result, "xpc_ui"), {("ThingXPC", "TGUIKit")})
+
+    def test_share_products_are_for_share_targets(self):
+        repo = self.repo
+        repo.package("ThemeShare", simple("ThemeShare"), repo.swift("ThemeShare"))
+        repo.package("Feature", simple("Feature", ["ThemeShare"]), repo.swift("Feature", "ThemeShare"))
+        repo.package("FeatureShare", simple("FeatureShare", ["ThemeShare"]), repo.swift("FeatureShare", "ThemeShare"))
+        self.assertEqual(found(repo.analyze(), "share_product"), {("Feature", "ThemeShare")})
+
+    def test_app_target_must_not_link_share_products(self):
+        repo = self.repo
+        repo.package("Lib", simple("Lib"), repo.swift("Lib"))
+        project = """
+\t\tAAAAAAAAAAAAAAAAAAAAAAA1 /* ThemeShare */ = {
+\t\t\tisa = XCSwiftPackageProductDependency;
+\t\t\tproductName = ThemeShare;
+\t\t};
+\t\tBBBBBBBBBBBBBBBBBBBBBBB1 /* Telegram */ = {
+\t\t\tisa = PBXNativeTarget;
+\t\t\tname = Telegram;
+\t\t\tpackageProductDependencies = (
+\t\t\t\tAAAAAAAAAAAAAAAAAAAAAAA1 /* ThemeShare */,
+\t\t\t);
+\t\t};
+\t\tBBBBBBBBBBBBBBBBBBBBBBB2 /* TelegramShare */ = {
+\t\t\tisa = PBXNativeTarget;
+\t\t\tname = TelegramShare;
+\t\t\tpackageProductDependencies = (
+\t\t\t\tAAAAAAAAAAAAAAAAAAAAAAA1 /* ThemeShare */,
+\t\t\t);
+\t\t};
+"""
+        repo.write("Telegram.xcodeproj/project.pbxproj", project)
+        self.assertEqual(found(repo.analyze(), "share_product"), {("Telegram.xcodeproj:Telegram", "ThemeShare")})
+
+    def test_sources_linked_from_submodules_skip_the_unused_check(self):
+        repo = self.repo
+        repo.package("Lib", simple("Lib"), repo.swift("Lib"))
+        directory = repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Foundation"))
+        (directory / "Sources/Feature/Linked.swift").symlink_to(repo.root / "submodules/missing/Linked.swift")
+        self.assertNotIn(("Feature", "Lib"), found(repo.analyze(), "unused"))
+
+    def test_package_cycles(self):
+        repo = self.repo
+        repo.package("A", simple("A", ["B"]), repo.swift("A", "B"))
+        repo.package("B", simple("B", ["A"]), repo.swift("B", "A"))
+        self.assertEqual(found(repo.analyze(), "cycle"), {("A", "A -> B -> A")})
+
+    def test_shared_core_member_declared_directly(self):
+        self.core()
+        repo = self.repo
+        repo.package("Feature", simple("Feature", ["SharedCore", "TGUIKit"]), repo.swift("Feature", "TGUIKit"))
+        result = repo.analyze()
+        self.assertEqual(found(result, "core_member"), {("Feature", "TGUIKit")})
+        self.assertTrue(result["details"][("core_member", "Feature", "TGUIKit")]["redundant"])
+
+    def test_duplicate_declarations(self):
+        repo = self.repo
+        repo.package("Lib", simple("Lib"), repo.swift("Lib"))
+        repo.package("Feature", simple("Feature", ["Lib", "Lib"]), repo.swift("Feature", "Lib"))
+        self.assertIn(("Feature", "Lib"), found(repo.analyze(), "duplicate"))
+
+
+class NewEdgeTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(self)
+        repo = self.repo
+        repo.package("TelegramTheme", simple("TelegramTheme"), repo.swift("TelegramTheme"))
+        repo.package("Lib", simple("Lib"), repo.swift("Lib"))
+        repo.package("Other", simple("Other"), repo.swift("Other"))
+        repo.package("Wrapper", simple("Wrapper", ["Other"]), repo.swift("Wrapper", "Other"))
+        repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Lib"))
+        repo.run("--update-baseline", "--accept-new")
+
+    def add_dependency(self, dep, imports):
+        self.repo.package("Feature", simple("Feature", ["Lib", dep]), self.repo.swift("Feature", "Lib", *imports))
+
+    def test_new_edge_needs_a_reason(self):
+        self.add_dependency("Other", ["Other"])
+        code, out = self.repo.run("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn('"Feature -> Other": "<one-line reason>"', out)
+        self.repo.write(lint_deps.ALLOW, {"Feature -> Other": "Feature shows Other's badge"})
+        code, out = self.repo.run("--ci")
+        self.assertEqual(code, 0, out)
+
+    def test_allow_entries_need_a_reason(self):
+        self.add_dependency("Other", ["Other"])
+        self.repo.write(lint_deps.ALLOW, {"Feature -> Other": " "})
+        code, out = self.repo.run("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("needs a one-line reason", out)
+
+    def test_hub_edges_are_exempt(self):
+        self.add_dependency("TelegramTheme", ["TelegramTheme"])
+        code, out = self.repo.run("--ci")
+        self.assertEqual(code, 0, out)
+
+    def test_edges_already_reachable_are_exempt(self):
+        self.add_dependency("Wrapper", ["Wrapper"])
+        self.repo.package("Feature", simple("Feature", ["Lib", "Wrapper"]), self.repo.swift("Feature", "Lib", "Wrapper"))
+        self.repo.run("--update-baseline", "--accept-new")
+        self.repo.package("Feature", simple("Feature", ["Lib", "Wrapper", "Other"]), self.repo.swift("Feature", "Lib", "Wrapper", "Other"))
+        code, out = self.repo.run("--ci")
+        self.assertEqual(code, 0, out)
+
+    def test_update_baseline_never_accepts_new_violations_by_itself(self):
+        self.add_dependency("Other", ["Other"])
+        self.repo.run("--update-baseline")
+        code, out = self.repo.run("--ci")
+        self.assertEqual(code, 1)
+        self.repo.package("Feature", simple("Feature", ["Lib"]), self.repo.swift("Feature", "Lib"))
+        self.repo.write(lint_deps.ALLOW, {"Feature -> Gone": "removed since"})
+        self.repo.run("--update-baseline")
+        self.assertEqual(json.loads((self.repo.root / lint_deps.ALLOW).read_text()), {})
+
+    def test_json_report(self):
+        self.add_dependency("Other", [])
+        code, out = self.repo.run("--json")
+        self.assertEqual(code, 1)
+        report = json.loads(out)
+        self.assertEqual(report["rules"]["unused"]["new"][0]["item"], "Other")
+        self.assertEqual(report["rules"]["new_edge"]["new"][0]["source"], "Feature")
+
+
+class FixUnusedTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(self)
+        repo = self.repo
+        for name in ("Lib", "Other", "Third"):
+            repo.package(name, simple(name), repo.swift(name))
+
+    def test_removes_deps_tuple(self):
+        repo = self.repo
+        directory = repo.package("Feature", simple("Feature", ["Lib", "Other"]), repo.swift("Feature", "Lib"))
+        code, out = repo.run("--fix-unused")
+        self.assertIn('-    ("Other", "../Other"),', out)
+        text = (directory / "Package.swift").read_text()
+        self.assertNotIn("Other", text)
+        self.assertFalse(found(repo.analyze(), "unused"))
+
+    def test_removes_literal_product_and_its_package(self):
+        repo = self.repo
+        manifest = '''// swift-tools-version:5.9
+import PackageDescription
+
+let package = Package(
+    name: "Feature",
+    dependencies: [
+        .package(name: "Lib", path: "../Lib"),
+        .package(name: "Other", path: "../Other"),
+        .package(name: "Third", path: "../Third"),
+    ],
+    targets: [
+        .target(name: "Feature", dependencies: [.product(name: "Lib", package: "Lib"), .product(name: "Other", package: "Other"), .product(name: "Third", package: "Third")]),
+        .testTarget(name: "FeatureTests", dependencies: ["Feature", .product(name: "Third", package: "Third")]),
+    ]
+)
+'''
+        directory = repo.package("Feature", manifest, {"Sources/Feature/F.swift": "import Lib\n", "Tests/FeatureTests/T.swift": "import Feature\n"})
+        repo.run("--fix-unused")
+        text = (directory / "Package.swift").read_text()
+        self.assertNotIn('"Other"', text)
+        self.assertIn('.package(name: "Third", path: "../Third")', text)
+        self.assertIn('.target(name: "Feature", dependencies: [.product(name: "Lib", package: "Lib")]),', text)
+        self.assertIn('.testTarget(name: "FeatureTests", dependencies: ["Feature", .product(name: "Third", package: "Third")])', text)
+        self.assertEqual(found(repo.analyze(), "unused"), {("FeatureTests", "Third")})
+
+    def test_keeps_shared_entries_still_used_elsewhere(self):
+        repo = self.repo
+        manifest = simple("Feature", ["Lib"], extra_targets='''
+        .target(name: "FeatureKit", dependencies: deps.map { .product(name: $0.0, package: $0.0) }),''')
+        directory = repo.package("Feature", manifest, {"Sources/Feature/F.swift": "import Foundation\n", "Sources/FeatureKit/K.swift": "import Lib\n"})
+        code, out = repo.run("--fix-unused")
+        self.assertIn("still used by another target", out)
+        self.assertEqual((directory / "Package.swift").read_text(), manifest)
+
+    def test_redundant_shared_core_member(self):
+        repo = self.repo
+        repo.package("SharedCore", simple("SharedCore", ["Lib"]), repo.swift("SharedCore"))
+        directory = repo.package("Feature", simple("Feature", ["SharedCore", "Lib"]), repo.swift("Feature", "Lib"))
+        repo.run("--fix-unused")
+        text = (directory / "Package.swift").read_text()
+        self.assertNotIn('("Lib", "../Lib")', text)
+        self.assertIn('("SharedCore", "../SharedCore")', text)
+
+    def test_appended_entry_is_removed_with_its_statement(self):
+        repo = self.repo
+        manifest = '''import PackageDescription
+var deps: [Target.Dependency] = [.product(name: "Lib", package: "Lib")]
+deps.append(.product(name: "Other", package: "Other"))
+
+let package = Package(
+    name: "Feature",
+    dependencies: [
+        .package(name: "Lib", path: "../Lib"),
+        .package(name: "Other", path: "../Other"),
+    ],
+    targets: [.target(name: "Feature", dependencies: deps)]
+)
+'''
+        directory = repo.package("Feature", manifest, repo.swift("Feature", "Lib"))
+        repo.run("--fix-unused")
+        text = (directory / "Package.swift").read_text()
+        self.assertNotIn("append", text)
+        self.assertNotIn('"Other"', text)
+        evaluate(text)
+
+    def test_link_only_libraries_are_left_alone(self):
+        repo = self.repo
+        repo.package("CLib", simple("CLib"), {"Sources/CLib/c.c": "int f(void) { return 0; }\n", "Sources/CLib/include/c.h": "int f(void);\n"})
+        manifest = simple("Feature", ["Lib", "CLib"]).replace(
+            "deps.map { .package(name: $0.0, path: $0.1) }",
+            'deps.map { .package(name: $0.0, path: $0.1) } + [.package(name: "rnoise", path: "../../submodules/rnoise")]').replace(
+            "deps.map { .product(name: $0.0, package: $0.0, condition: nil) }",
+            'deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + [.product(name: "rnoise", package: "rnoise")]')
+        directory = repo.package("Feature", manifest, repo.swift("Feature", "Lib"))
+        self.assertTrue({("Feature", "CLib"), ("Feature", "rnoise")} <= found(repo.analyze(), "unused"))
+        code, out = repo.run("--fix-unused")
+        self.assertIn("maybe needed only for linking", out)
+        self.assertEqual((directory / "Package.swift").read_text(), manifest)
+        code, out = repo.run("--ci")
+        self.assertEqual(code, 1)
+        repo.write(lint_deps.ALLOW, {"Feature -> CLib": "links f() for the C callbacks", "Feature -> rnoise": "linked for denoising",
+                                     "Feature -> Lib": "needed", "Feature -> Gone": "removed since"})
+        code, out = repo.run("--ci")
+        self.assertEqual(code, 0, out)
+        repo.run("--update-baseline")
+        self.assertEqual(set(json.loads((repo.root / lint_deps.ALLOW).read_text())), {"Feature -> CLib", "Feature -> rnoise", "Feature -> Lib"})
+        code, out = repo.run("--ci")
+        self.assertEqual(code, 0, out)
+
+    def test_refuses_to_edit_while_a_manifest_is_unreadable(self):
+        repo = self.repo
+        directory = repo.package("Feature", simple("Feature", ["Lib", "Other"]), repo.swift("Feature", "Lib"))
+        repo.package("Broken", "for x in [] {}\n", repo.swift("Broken"))
+        code, out = repo.run("--fix-unused")
+        self.assertEqual(code, 1)
+        self.assertIn("refusing", out)
+        self.assertIn('("Other", "../Other")', (directory / "Package.swift").read_text())
+        code, out = repo.run("--update-baseline")
+        self.assertEqual(code, 1)
+        self.assertFalse((repo.root / lint_deps.BASELINE).exists())
+
+
+class SourceScanTests(unittest.TestCase):
+    def test_strings_and_block_comments_hide_imports(self):
+        text = 'import A\nlet s = """\nimport B\n#if X\n"""\n/* import C\n*/\nlet x = "a/*b"\nimport D\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "D"])
+
+    def test_manifest_is_not_a_source(self):
+        repo = Repo(self)
+        repo.package("Lib", simple("Lib"), repo.swift("Lib"))
+        repo.package("Dot", simple("Dot", ["Lib"], sources_path="."), {"Sources/Dot.swift": "import Lib\n"})
+        result = repo.analyze()
+        self.assertNotIn("PackageDescription", result["graph"].targets["Dot"].imports)
+        self.assertNotIn(("Dot", "Lib"), found(result, "unused"))
+
+    def test_import_forms(self):
+        text = '''import Foundation
+@testable import Feature
+@_exported import Kit
+@preconcurrency import Old
+public import Open
+import struct Tools.Thing
+// import Commented
+let important = "import Fake"
+    #if DEBUG
+    import Debug
+    #endif
+'''
+        entries = lint_deps.swift_imports(text)
+        modules = [entry[2] for entry in entries if entry[2]]
+        self.assertEqual(modules, ["Foundation", "Feature", "Kit", "Old", "Open", "Tools", "Debug"])
+        self.assertEqual([entry[0] for entry in entries if entry[0]], ["#if", "#endif"])
+
+    def test_conditions(self):
+        self.assertIs(lint_deps._condition("SHARE", {"SHARE"}, {"SHARE"}), True)
+        self.assertIs(lint_deps._condition("!SHARE", set(), {"SHARE"}), True)
+        self.assertIsNone(lint_deps._condition("DEBUG", set(), {"SHARE"}))
+        self.assertIs(lint_deps._condition("os(macOS) && !SHARE", set(), {"SHARE"}), True)
+        self.assertIs(lint_deps._condition("os(iOS) || os(visionOS)", set(), set()), False)
+        self.assertIs(lint_deps._condition("swift(>=5.8)", set(), set()), True)
+
+    def test_removal_spans(self):
+        text = "[.a, .b, .c]"
+        a, b, c = (text.index(x) for x in (".a", ".b", ".c"))
+        cut = lint_deps.merge_spans([lint_deps.removal_span(text, (b, b + 2)), lint_deps.removal_span(text, (c, c + 2))], text)
+        result = text
+        for start, end in reversed(cut):
+            result = result[:start] + result[end:]
+        self.assertEqual(result, "[.a]")
+        text = "[\n    .a,\n    .b,\n]"
+        start = text.index(".b")
+        cut = lint_deps.removal_span(text, (start, start + 2))
+        self.assertEqual(text[:cut[0]] + text[cut[1]:], "[\n    .a,\n]")
+
+
+if __name__ == "__main__":
+    unittest.main()

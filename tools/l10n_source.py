@@ -1,0 +1,671 @@
+from __future__ import annotations
+
+from bisect import bisect_right
+from dataclasses import dataclass
+from pathlib import Path
+import json
+import re
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class Target:
+    name: str
+    swift_dir: Path
+    sources: tuple[Path, ...]
+    package_dir: Path
+    manifest: Path | None = None
+    explicit_sources: bool = False
+
+
+@dataclass(frozen=True)
+class Reference:
+    file: Path
+    line: int
+    spelling: str
+    kind: Literal["key", "legacy", "typed"]
+    begin: int
+    end: int
+    argument_begins: tuple[int, ...] = ()
+    alias_declaration: tuple[int, int] | None = None
+    required: bool = True
+
+
+class Token:
+    __slots__ = ("text", "start", "end", "kind", "interpolation")
+
+    def __init__(
+        self,
+        text: str,
+        start: int,
+        end: int,
+        kind: Literal["word", "string", "symbol", "interpolated"],
+        interpolation: tuple[list[Token], ...] = (),
+    ):
+        self.text = text
+        self.start = start
+        self.end = end
+        self.kind = kind
+        self.interpolation = interpolation
+
+
+TOKEN = re.compile(
+    r'(?:(?:\s+|//[^\n]*)+)|(/\*)|(\#+/)|(\#*"""|\#*")|(`[^\n`]+`|[^\W\d]\w*)|(==|!=|\?\?|.)',
+    re.DOTALL,
+)
+COMMENT_END = re.compile(r'/\*|\*/')
+UNICODE_ESCAPE = re.compile(r"\{([0-9a-fA-F]{1,8})\}")
+_STRING_PATTERNS: dict[tuple[str, str], re.Pattern[str]] = {}
+ESCAPE = {"n": "\n", "r": "\r", "t": "\t", "0": "\0", '"': '"', "\\": "\\"}
+OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
+CLOSE = set(OPEN_TO_CLOSE.values())
+SWIFT_CANDIDATE = re.compile(r"\b(?:strings|L10n|L|translate)\b")
+SWIFT_INTERESTING_WORDS = frozenset(("let", "var", "translate", "strings", "L10n", "L"))
+POTENTIAL_PARAMETER_SHADOW = re.compile(r"\bL\s*(?::|in\b)")
+LOOM_CALLS = {"l10n", "tr", "l10nPlural"}
+METADATA = {"title", "button", "done"}
+METADATA_KEY = re.compile(r"[\w-]+(?:\.[\w-]+)+")
+PBX_ID = r"[a-zA-Z0-9]{24}"
+
+
+def _string_pattern(closing: str, escape: str) -> re.Pattern[str]:
+    key = (closing, escape)
+    pattern = _STRING_PATTERNS.get(key)
+    if pattern is None:
+        pattern = re.compile(f"{re.escape(closing)}|{re.escape(escape)}")
+        _STRING_PATTERNS[key] = pattern
+    return pattern
+
+
+def _skip_comment(source: str, start: int) -> int:
+    depth = 1
+    for marker in COMMENT_END.finditer(source, start + 2):
+        depth += 1 if marker[0] == "/*" else -1
+        if depth == 0:
+            return marker.end()
+    return len(source)
+
+
+def _string(source: str, start: int, opening: str, loom: bool) -> Token:
+    if loom and opening == '"""':
+        content_start = start + 3
+        if source.startswith("\r\n", content_start):
+            content_start += 2
+        elif source.startswith("\n", content_start):
+            content_start += 1
+        end = source.find('"""', content_start)
+        if end == -1:
+            return Token("", start, len(source), "interpolated")
+        content = source[content_start:end].replace("\x01", " ").replace("\x02", " ")
+        return Token(content, start, end + 3, "string")
+    hashes = opening.rstrip('"')
+    quotes = opening[len(hashes):]
+    closing = quotes + hashes
+    escape = "\\" + hashes
+    if loom:
+        closing, escape = '"', "\\"
+    content = []
+    interpolations = []
+    cursor = start + len(opening)
+    pattern = _string_pattern(closing, escape)
+    source_len = len(source)
+    while marker := pattern.search(source, cursor):
+        content.append(source[cursor:marker.start()])
+        cursor = marker.end()
+        if marker[0] == closing:
+            kind = "interpolated" if interpolations or len(quotes) == 3 else "string"
+            return Token("".join(content), start, cursor, kind, tuple(interpolations))
+        if cursor == source_len:
+            break
+        escaped = source[cursor]
+        cursor += 1
+        if escaped == "(":
+            inner, cursor = _tokenize(source, cursor, loom, interpolation=True)
+            interpolations.append(inner)
+        elif loom and escaped not in ("n", "t"):
+            content.append(escaped)
+        elif escaped == "u" and source[cursor:cursor + 1] == "{":
+            match = UNICODE_ESCAPE.match(source, cursor, cursor + 10)
+            if match and int(match[1], 16) <= 0x10FFFF:
+                content.append(chr(int(match[1], 16)))
+                cursor = match.end()
+            else:
+                content.append(escaped)
+        else:
+            content.append(ESCAPE.get(escaped, escaped))
+    return Token("", start, source_len, "interpolated", tuple(interpolations))
+
+
+def _tokenize(
+    source: str, cursor: int = 0, loom: bool = False, interpolation: bool = False
+) -> tuple[list[Token], int]:
+    tokens = []
+    append = tokens.append
+    token_cls = Token
+    token_match = TOKEN.match
+    source_len = len(source)
+    parentheses = int(interpolation)
+    while cursor < source_len:
+        match = token_match(source, cursor)
+        if match is None:
+            break
+        start = cursor
+        cursor = match.end()
+        group = match.lastindex
+        if group is None:
+            continue
+        if group == 4:
+            append(token_cls(match[4], start, cursor, "word"))
+        elif group == 5:
+            text = match[5]
+            if interpolation and (text == "(" or text == ")"):
+                parentheses += 1 if text == "(" else -1
+                if parentheses == 0:
+                    return tokens, cursor
+            append(token_cls(text, start, cursor, "symbol"))
+        elif group == 3:
+            token = _string(source, start, match[3], loom)
+            append(token)
+            cursor = token.end
+        elif group == 1:
+            if loom:
+                end = source.find("*/", cursor)
+                cursor = source_len if end == -1 else end + 2
+            else:
+                cursor = _skip_comment(source, start)
+        elif group == 2:
+            text = match[2]
+            if not loom:
+                end = source.find("/" + text[:-1], cursor)
+                cursor = source_len if end == -1 else end + len(text)
+                append(token_cls("", start, cursor, "interpolated"))
+            else:
+                append(token_cls(text, start, cursor, "symbol"))
+    return tokens, cursor
+
+
+def _balanced(tokens: list[Token]) -> dict[int, int]:
+    stack = []
+    closing = {}
+    for index, token in enumerate(tokens):
+        if token.kind != "symbol":
+            continue
+        if token.text in OPEN_TO_CLOSE:
+            stack.append(index)
+        elif token.text in CLOSE and stack and OPEN_TO_CLOSE[tokens[stack[-1]].text] == token.text:
+            closing[stack.pop()] = index
+    return closing
+
+
+def _split(
+    tokens: list[Token], begin: int, end: int, balanced: dict[int, int], separator: str = ","
+) -> list[tuple[int, int]]:
+    ranges = []
+    start = begin
+    index = begin
+    while index < end:
+        if index in balanced:
+            index = balanced[index] + 1
+        elif tokens[index].kind == "symbol" and tokens[index].text == separator:
+            ranges.append((start, index))
+            index += 1
+            start = index
+        else:
+            index += 1
+    if start != end:
+        ranges.append((start, end))
+    return ranges
+
+
+def _words(tokens: list[Token], start: int, *expected: str) -> bool:
+    count = len(expected)
+    if start < 0 or start + count > len(tokens):
+        return False
+    for offset in range(count):
+        token = tokens[start + offset]
+        if token.text != expected[offset] or (token.kind != "word" and token.kind != "symbol"):
+            return False
+    return True
+
+
+def _target_sources(
+    swift_dir: Path, swift_paths: list[Path], loom_paths: list[Path], excluded: list[Path]
+) -> tuple[Path, ...]:
+    found = set()
+    for paths, suffix in [(swift_paths, ".swift"), (loom_paths, ".loom")]:
+        for source in paths:
+            candidates = source.rglob(f"*{suffix}") if source.is_dir() else (source,)
+            for candidate in candidates:
+                if (
+                    candidate.suffix != suffix
+                    or not candidate.is_file()
+                    or candidate.name == "Package.swift"
+                    or candidate.name.startswith("Strings+")
+                    or candidate.name.endswith((".mock.loom", ".test.loom"))
+                    or any(part.startswith(".") for part in candidate.relative_to(swift_dir).parts)
+                    or any(candidate == path or path in candidate.parents for path in excluded)
+                ):
+                    continue
+                found.add(candidate)
+    return tuple(sorted(found))
+
+
+def _manifest_targets(manifest: Path) -> list[Target]:
+    tokens, _ = _tokenize(manifest.read_text(encoding="utf-8"))
+    balanced = _balanced(tokens)
+    declared = {"target", "testTarget", "executableTarget"}
+    package_dir = manifest.parent
+    targets = []
+    for index, token in enumerate(tokens):
+        if token.kind != "word" or token.text not in declared or index == 0:
+            continue
+        if not _words(tokens, index - 1, ".", token.text, "(") or index + 1 not in balanced:
+            continue
+        fields = {}
+        for start, end in _split(tokens, index + 2, balanced[index + 1], balanced):
+            if start + 2 < end and _words(tokens, start + 1, ":"):
+                fields[tokens[start].text] = tokens[start + 2:end]
+        name = fields.get("name", [])
+        if len(name) != 1 or name[0].kind != "string":
+            continue
+        name = name[0].text
+        if path := fields.get("path"):
+            if len(path) != 1 or path[0].kind != "string":
+                continue
+            swift_dir = package_dir / path[0].text
+        else:
+            subdirectory = "Tests" if token.text == "testTarget" else "Sources"
+            base_dir = package_dir / subdirectory
+            swift_dir = base_dir / name
+            if not swift_dir.is_dir() and any(base_dir.glob("*.swift")):
+                swift_dir = base_dir
+        if not swift_dir.is_dir():
+            continue
+        explicit_sources = "sources" in fields
+        swift_paths = (
+            [swift_dir / item.text for item in fields["sources"] if item.kind == "string"]
+            if explicit_sources else [swift_dir]
+        )
+        excluded = [swift_dir / item.text for item in fields.get("exclude", []) if item.kind == "string"]
+        resources = fields.get("resources", [])
+        loom_paths = [
+            swift_dir / item.text for position, item in enumerate(resources)
+            if item.kind == "string" and position >= 3 and
+            any(_words(resources, position - 3, ".", action, "(") for action in ("copy", "process"))
+        ]
+        if any(item.kind == "string" and item.text == "LoomScreensPlugin" for item in fields.get("plugins", [])):
+            loom_paths.append(swift_dir / "Loom")
+            excluded = [path for path in excluded if path != swift_dir / "Loom"]
+        sources = _target_sources(swift_dir, swift_paths, loom_paths, excluded)
+        if sources:
+            targets.append(Target(name, swift_dir, sources, package_dir, manifest, explicit_sources))
+    return targets
+
+
+def _pbx_field(body: str, name: str) -> str | None:
+    match = re.search(rf"\b{re.escape(name)} = ([^;\n]+);", body)
+    if match:
+        value = match[1].split(" /*", 1)[0]
+        return json.loads(value) if value.startswith('"') else value
+    return None
+
+
+def _pbx_list(body: str, name: str) -> list[str]:
+    match = re.search(rf"\b{re.escape(name)} = \((.*?)\);", body, re.DOTALL)
+    if match:
+        return re.findall(rf"^\s*({PBX_ID})\b", match[1], re.MULTILINE)
+    return []
+
+
+def _xcode_sources(root: Path) -> dict[str, list[Path]]:
+    project = root / "Telegram.xcodeproj/project.pbxproj"
+    if not project.is_file():
+        return {}
+    text = project.read_text(encoding="utf-8")
+    object_pattern = re.compile(rf"^\t\t({PBX_ID})(?: /\*[^\n]*?\*/)? = \{{", re.MULTILINE)
+    matches = list(object_pattern.finditer(text))
+    object_ends = [match.start() for match in matches[1:]] + [len(text)]
+    objects = {match[1]: text[match.end():end] for match, end in zip(matches, object_ends)}
+    groups = {
+        child: parent
+        for parent, body in objects.items()
+        if _pbx_field(body, "isa") == "PBXGroup"
+        for child in _pbx_list(body, "children")
+    }
+
+    def file_path(identifier):
+        body = objects[identifier]
+        path = Path(_pbx_field(body, "path") or ".")
+        source_tree = _pbx_field(body, "sourceTree")
+        if identifier in groups and source_tree == "<group>":
+            return file_path(groups[identifier]) / path
+        if source_tree in ("<group>", "SOURCE_ROOT"):
+            return root / path
+        return None
+
+    sources = {}
+    for body in objects.values():
+        if _pbx_field(body, "isa") != "PBXNativeTarget":
+            continue
+        name = _pbx_field(body, "name")
+        if name not in ("Telegram", "TelegramShare"):
+            continue
+        sources[name] = []
+        for phase in _pbx_list(body, "buildPhases"):
+            if _pbx_field(objects[phase], "isa") != "PBXSourcesBuildPhase":
+                continue
+            for build_file in _pbx_list(objects[phase], "files"):
+                if file_ref := _pbx_field(objects[build_file], "fileRef"):
+                    path = file_path(file_ref)
+                    if path is not None and path.suffix == ".swift" and path.is_file() and not path.name.startswith("Strings+"):
+                        sources[name].append(path)
+    return sources
+
+
+def find_targets(root: Path) -> list[Target]:
+    root = Path(root).resolve()
+    packages = root / "packages"
+    manifests = sorted(path for path in packages.glob("*/Package.swift") if path.parent != packages / "Loom")
+    for relative in ("tools/screen-lab", "tools/perflab/LockdownConfirmationLab"):
+        manifest = root / relative / "Package.swift"
+        if manifest.is_file():
+            manifests.append(manifest)
+    targets = [target for manifest in manifests for target in _manifest_targets(manifest)]
+    project_sources = _xcode_sources(root)
+    for name, relative in (("Telegram", "Telegram-Mac"), ("TelegramShare", "TelegramShare")):
+        directory = root / relative
+        if name in project_sources:
+            loom_sources = _target_sources(directory, [], [directory], [])
+            sources = tuple(sorted(set(project_sources[name]) | set(loom_sources)))
+        else:
+            sources = _target_sources(directory, [directory], [directory], [])
+        if sources:
+            targets.append(Target(name, directory, sources, directory))
+    return sorted(targets, key=lambda target: (target.package_dir, target.name))
+
+
+def _static_keys(
+    tokens: list[Token], start: int, end: int, balanced: dict[int, int]
+) -> list[tuple[str, Token]]:
+    while start < end and _words(tokens, start, "(") and balanced.get(start) == end - 1:
+        start, end = start + 1, end - 1
+    if start == end:
+        return []
+    if end == start + 1 and tokens[start].kind == "string":
+        token = tokens[start]
+        return [(token.text, token)]
+    question = _split(tokens, start, end, balanced, "?")
+    if len(question) > 1:
+        cursor = question[1][0]
+        debt = 1
+        while cursor < end:
+            if cursor in balanced:
+                cursor = balanced[cursor] + 1
+                continue
+            if _words(tokens, cursor, "?"):
+                debt += 1
+            elif _words(tokens, cursor, ":"):
+                debt -= 1
+                if debt == 0:
+                    return (
+                        _static_keys(tokens, question[1][0], cursor, balanced)
+                        + _static_keys(tokens, cursor + 1, end, balanced)
+                    )
+            cursor += 1
+    coalescing = _split(tokens, start, end, balanced, "??")
+    if len(coalescing) > 1:
+        return [part for first, last in coalescing for part in _static_keys(tokens, first, last, balanced)]
+    addition = _split(tokens, start, end, balanced, "+")
+    if len(addition) > 1:
+        parts = [_static_keys(tokens, first, last, balanced) for first, last in addition]
+        if all(len(part) == 1 for part in parts):
+            return [("".join(part[0][0] for part in parts), parts[0][0][1])]
+    if _words(tokens, start, "[") and (record_end := balanced.get(start)) is not None:
+        if _words(tokens, record_end + 1, "[") and balanced.get(record_end + 1) == end - 1:
+            pairs = _split(tokens, start + 1, record_end, balanced)
+            values = []
+            for first, last in pairs:
+                fields = _split(tokens, first, last, balanced, ":")
+                if len(fields) >= 2:
+                    values.extend(_static_keys(tokens, fields[1][0], last, balanced))
+            return values
+    return []
+
+
+def _declaration_line(
+    source: str, tokens: list[Token], begin: int, end: int
+) -> tuple[int, int] | None:
+    start = source.rfind("\n", 0, tokens[begin].start) + 1
+    stop = source.find("\n", tokens[end - 1].end)
+    stop = len(source) if stop == -1 else stop + 1
+    statement_start, statement_end = tokens[begin].start, tokens[end - 1].end
+    leading = source[start:statement_start]
+    trailing = source[statement_end:stop]
+    if not leading.strip() and not trailing.strip():
+        return start, stop
+    if trailing.lstrip().startswith(";"):
+        return statement_start, statement_end + trailing.index(";") + 1
+    if not leading.strip() and trailing.lstrip().startswith("//"):
+        return statement_start, statement_end + (len(trailing) - len(trailing.lstrip()))
+    return None
+
+
+def _line_starts(source: str) -> list[int]:
+    return [0, *(match.end() for match in re.finditer("\n", source))]
+
+
+def _parameter_shadows(tokens: list[Token], balanced: dict[int, int]) -> set[int]:
+    bodies = set()
+    signature_stops = {"{", "}", "=", "func", "init", "subscript"}
+    for index, token in enumerate(tokens):
+        if token.kind != "word" or token.text not in ("func", "init", "subscript"):
+            continue
+        opening = index + 1
+        while opening < len(tokens) and tokens[opening].text not in signature_stops | {"("}:
+            opening += 1
+        if not _words(tokens, opening, "(") or opening not in balanced:
+            continue
+        closing = balanced[opening]
+        parameters = _split(tokens, opening + 1, closing, balanced)
+        if not any(
+            _words(tokens, start, "L", ":") or _words(tokens, start + 1, "L", ":")
+            for start, _ in parameters
+        ):
+            continue
+        body = closing + 1
+        while body < len(tokens) and tokens[body].text not in signature_stops:
+            body = balanced.get(body, body) + 1
+        if _words(tokens, body, "{"):
+            bodies.add(body)
+    return bodies
+
+
+def scan_source(path: Path, source: str) -> list[Reference]:
+    loom = path.suffix == ".loom"
+    if loom and not any(name in source for name in (*LOOM_CALLS, *METADATA)):
+        return []
+    if not loom and not SWIFT_CANDIDATE.search(source):
+        return []
+    starts = _line_starts(source)
+    tokens, _ = _tokenize(source, loom=loom)
+    references: list[Reference] = []
+    shadowed_l = object()
+
+    def record(key, kind, token, end=None, argument_begins=(), alias_declaration=None, required=True):
+        if key:
+            references.append(Reference(
+                path, bisect_right(starts, token.start), key, kind, token.start,
+                token.end if end is None else end, argument_begins, alias_declaration, required
+            ))
+
+    def visit(tokens, inherited_aliases):
+        balanced = _balanced(tokens)
+        scopes = [inherited_aliases.copy()]
+        brace_depth = 0
+        parameter_shadows = set()
+        if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
+            parameter_shadows = _parameter_shadows(tokens, balanced)
+
+        def loom_keys(start, end):
+            if end == start + 1 and tokens[start].kind == "word":
+                return scopes[-1].get(tokens[start].text, [])
+            return _static_keys(tokens, start, end, balanced)
+
+        interesting = SWIFT_INTERESTING_WORDS
+        tokens_len = len(tokens)
+        for index, token in enumerate(tokens):
+            kind = token.kind
+            if kind == "symbol":
+                text = token.text
+                if text == "{":
+                    scopes.append(scopes[-1].copy())
+                    brace_depth += 1
+                    if index in parameter_shadows or (
+                        index + 2 < tokens_len
+                        and tokens[index + 1].text == "L"
+                        and tokens[index + 2].text == "in"
+                        and tokens[index + 1].kind == "word"
+                        and tokens[index + 2].kind == "word"
+                    ):
+                        scopes[-1]["L"] = shadowed_l
+                elif text == "}" and len(scopes) > 1:
+                    scopes.pop()
+                    brace_depth -= 1
+                continue
+            if kind != "word":
+                if token.interpolation:
+                    for interpolation in token.interpolation:
+                        visit(interpolation, scopes[-1])
+                continue
+            text = token.text
+            if loom:
+                if (text == "let" or text == "var") and index + 2 < tokens_len:
+                    name = tokens[index + 1].text
+                    scopes[-1].pop(name, None)
+                    if text == "let" and _words(tokens, index + 2, "="):
+                        declaration_line = bisect_right(starts, token.start)
+                        end = index + 3
+                        while end < tokens_len and bisect_right(starts, tokens[end].start) == declaration_line:
+                            if tokens[end].kind == "symbol" and tokens[end].text in (";", "}"):
+                                break
+                            end = balanced.get(end, end) + 1
+                        if keys := loom_keys(index + 3, end):
+                            scopes[-1][name] = keys
+                if text in LOOM_CALLS:
+                    qualified = index >= 1 and _words(tokens, index - 1, ".")
+                    if not qualified and _words(tokens, index + 1, "(") and index + 1 in balanced:
+                        arguments = _split(tokens, index + 2, balanced[index + 1], balanced)
+                        if arguments:
+                            for key, location in loom_keys(*arguments[0]):
+                                catalog_key = key + "_other" if text == "l10nPlural" and not key.endswith("_other") else key
+                                record(catalog_key, "key", location)
+                if brace_depth == 0 and (text == "title" or text == "meta"):
+                    value_index = None
+                    if text == "title" and source[starts[bisect_right(starts, token.start) - 1]:token.start].strip() == "":
+                        value_index = index + 1
+                    if text == "meta" and index + 3 < tokens_len and tokens[index + 1].text in METADATA and _words(tokens, index + 2, "="):
+                        value_index = index + 3
+                    if value_index is not None and value_index < tokens_len:
+                        value = tokens[value_index]
+                        if value.kind == "string" and METADATA_KEY.fullmatch(value.text):
+                            record(value.text, "key", value, required=not value.text.startswith("Telegram."))
+                continue
+            scope = scopes[-1]
+            if text not in interesting and text not in scope:
+                continue
+            if (text == "let" or text == "var") and index + 1 < tokens_len:
+                alias = tokens[index + 1].text
+                if alias == "L":
+                    scope[alias] = shadowed_l
+                else:
+                    scope.pop(alias, None)
+                if _words(tokens, index + 2, "="):
+                    value = index + 3
+                    if _words(tokens, value, "Localization", "."):
+                        value += 2
+                    if (
+                        (_words(tokens, value, "strings", "(", ")") or _words(tokens, value, "L10n", ".", "self"))
+                        and not _words(tokens, value + 3, ".")
+                    ):
+                        declaration = _declaration_line(source, tokens, index, value + 3)
+                        if declaration is not None:
+                            if text == "var":
+                                line = bisect_right(starts, token.start)
+                                raise ValueError(f"{path}:{line}: use an immutable localization metatype before migrating")
+                            scope[alias] = declaration
+            alias_declaration = scope.get(text)
+            if alias_declaration is shadowed_l:
+                continue
+            if alias_declaration is not None and alias_declaration[0] <= token.start < alias_declaration[1]:
+                continue
+            qualified = index >= 2 and _words(tokens, index - 2, "Localization", ".")
+            if index >= 1 and _words(tokens, index - 1, ".") and not qualified:
+                continue
+            begins_at = index - 2 if qualified and text in ("strings", "L10n", "translate") else index
+            if text == "translate" and _words(tokens, index + 1, "(", "key", ":") and index + 1 in balanced:
+                arguments = _split(tokens, index + 4, balanced[index + 1], balanced)
+                explicit_language = any(_words(tokens, start, "language", ":") for start, _ in arguments[1:])
+                if arguments and not explicit_language:
+                    for key, location in _static_keys(tokens, *arguments[0], balanced):
+                        record(key, "key", location)
+            if text == "strings" and _words(tokens, index + 1, "(", ")", "."):
+                member = index + 4
+            elif (text == "L10n" or text == "L" or alias_declaration is not None) and _words(tokens, index + 1, "."):
+                member = index + 2
+            elif alias_declaration is not None:
+                line = bisect_right(starts, token.start)
+                raise ValueError(f"{path}:{line}: localization metatype {text!r} escapes; replace it with individual string accesses")
+            else:
+                continue
+            if member >= tokens_len or tokens[member].kind != "word" or tokens[member].text in ("self", "Type", "Protocol"):
+                continue
+            end = member + 1
+            ref_kind = "typed" if text == "L" and alias_declaration is None else "legacy"
+            if ref_kind == "typed":
+                if not _words(tokens, end, ".") or end + 1 >= tokens_len or tokens[end + 1].kind != "word":
+                    continue
+                end += 2
+            spelling = ".".join(item.text for item in tokens[member:end] if item.kind == "word")
+            arguments = ()
+            if _words(tokens, end, "(") and end in balanced:
+                arguments = tuple(tokens[start].start for start, _ in _split(tokens, end + 1, balanced[end], balanced))
+            record(spelling, ref_kind, tokens[begins_at], tokens[end - 1].end, arguments, alias_declaration)
+
+    visit(tokens, {})
+    return sorted(references, key=lambda reference: reference.begin)
+
+
+def scan_file(path: Path) -> tuple[Path, list[Reference]]:
+    return path, scan_source(path, path.read_bytes().decode("utf-8"))
+
+
+def scan(target: Target) -> list[Reference]:
+    return [
+        reference for path in target.sources
+        if not (target.name == "Localization" and path.name == "Localizable.swift")
+        for reference in scan_source(path, path.read_bytes().decode("utf-8"))
+    ]
+
+
+def rewrite(source: str, references: list[Reference], legacy: dict) -> str:
+    replacements = []
+    declarations = set()
+    for reference in references:
+        if reference.kind != "legacy":
+            continue
+        entry = legacy[reference.spelling]
+        span = source[reference.begin:reference.end]
+        if "//" in span or "/*" in span:
+            raise ValueError(f"{reference.file}:{reference.line}: move the comment outside the accessor before migrating")
+        replacements.append((reference.begin, reference.end, "L." + entry.typed))
+        labels = [param.label for param in entry.params]
+        if any(labels) and reference.argument_begins:
+            if len(labels) != len(reference.argument_begins):
+                raise ValueError(f"{reference.file}:{reference.line}: could not determine the argument boundaries")
+            replacements.extend((start, start, f"{label}: ") for start, label in zip(reference.argument_begins, labels) if label)
+        if reference.alias_declaration is not None:
+            declarations.add(reference.alias_declaration)
+    replacements.extend((start, end, "") for start, end in declarations)
+    for start, end, replacement in sorted(replacements, reverse=True):
+        source = source[:start] + replacement + source[end:]
+    return source

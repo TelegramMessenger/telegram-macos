@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import LoomUI
 @testable import TGUIKit
 
 private final class HeaderSidebarChat: ViewController {
@@ -9,10 +10,10 @@ private final class HeaderSidebarChat: ViewController {
 final class SidebarPlayerHeaderTests: XCTestCase {
     override func setUp() { TGUIKitTestBootstrap.install() }
 
-    private func fixture(width: CGFloat) -> (Window, SplitView, NavigationViewController, HeaderSidebarChat, HeaderSidebarChat, NavigationHeader) {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: width, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
+    private func fixture(width: CGFloat) -> (Window, LoomSplitView, NavigationViewController, HeaderSidebarChat, HeaderSidebarChat, NavigationHeader) {
+        let window = HeadlessNavigationWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let split = SplitView(frame: window.contentView!.bounds)
+        let split = LoomSplitView(frame: window.contentView!.bounds)
         split.canChangeState = false
         window.contentView = split
         let chat = HeaderSidebarChat()
@@ -60,20 +61,23 @@ final class SidebarPlayerHeaderTests: XCTestCase {
     func testAnimatedPlayerShowHideDoesNotMoveSidebarAtIntermediateFrames() throws {
         let (window, split, navigation, _, sidebar, header) = fixture(width: 1100)
         defer { window.close() }
-        func presentedRect() throws -> CGRect {
-            let layer = try XCTUnwrap(sidebar.view.layer?.presentation())
-            let root = try XCTUnwrap(split.layer?.presentation())
+        func presentedRect(elapsed: TimeInterval = 0) throws -> CGRect {
+            var frame = SoftwareAnimationFrame(elapsed: elapsed)
+            let root = frame.layer(try XCTUnwrap(split.layer))
+            let layer = frame.layer(try XCTUnwrap(sidebar.view.layer))
             return layer.convert(layer.bounds, to: root)
         }
         let original = try presentedRect()
         for visible in [true, false, true, false] {
-            if visible { header.show(true, contextObject: ()) } else { header.hide(true) }
-            for _ in 0..<12 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-                let rect = try presentedRect()
-                XCTAssertEqual(rect.minY, original.minY, accuracy: 0.75)
-                XCTAssertEqual(rect.height, original.height, accuracy: 0.75)
+            try withUncommittedLayerUpdates {
+                if visible { header.show(true, contextObject: ()) } else { header.hide(true) }
+                for tick in 1...24 {
+                    let rect = try presentedRect(elapsed: Double(tick) / NavigationTestClock.frequency)
+                    XCTAssertEqual(rect.minY, original.minY, accuracy: 0.75)
+                    XCTAssertEqual(rect.height, original.height, accuracy: 0.75)
+                }
             }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.24))
         }
         withExtendedLifetime(navigation) {}
     }

@@ -1,19 +1,20 @@
 import Cocoa
 
 public final class GlassSegmentView: View {
+    public typealias Caption = (view: NSView, update: (NSAttributedString, PresentationTheme) -> Void)
+
     public static let height: CGFloat = 40
     private static let itemInset: CGFloat = 12
     private static let itemOverlap: CGFloat = 8
     private static let selectionInset: CGFloat = 3
 
-    private let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: GlassSegmentView.height / 2, hasShadow: true, hasBorder: true)
+    public let controlHeight: CGFloat
+    private let font: NSFont
+    private let glass: LiquidGlassView
+    private let makeCaption: () -> Caption
     private let selectionView = View()
-    private var menuBlur: NSVisualEffectView?
-    private let menuVeil = View()
-    private let menuShadow = MenuShadowLayer()
-    private let menuRim = CALayer()
-    private let menuHairline = CALayer()
-    private var labels: [TextView] = []
+    private var captions: [Caption] = []
+    private var labels: [NSView] { captions.map(\.view) }
     private var currentTheme: PresentationTheme = presentation
     private var selectionPosition: CGFloat?
     private lazy var lens = GlassSelectionLens(host: self, selectionView: selectionView)
@@ -23,7 +24,11 @@ public final class GlassSegmentView: View {
     public private(set) var selectedIndex: Int?
     public var didSelect: ((Int) -> Void)?
 
-    public required init(frame frameRect: NSRect) {
+    public init(frame frameRect: NSRect, height: CGFloat, font: NSFont, makeCaption: @escaping () -> Caption) {
+        self.controlHeight = height
+        self.font = font
+        self.makeCaption = makeCaption
+        self.glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: height / 2, hasShadow: true, hasBorder: true)
         super.init(frame: frameRect)
         self.layer?.masksToBounds = false
         if #available(macOS 14.0, *) {
@@ -31,77 +36,45 @@ public final class GlassSegmentView: View {
         }
         self.addSubview(self.glass)
         self.selectionView.isHidden = true
-        self.selectionView.layer?.cornerRadius = (GlassSegmentView.height - GlassSegmentView.selectionInset * 2) / 2
+        self.selectionView.layer?.cornerRadius = (height - GlassSegmentView.selectionInset * 2) / 2
         self.addSubview(self.selectionView)
     }
 
-    public required init?(coder: NSCoder) {
+    public convenience init(frame frameRect: NSRect, height: CGFloat, font: NSFont = .medium(.title)) {
+        self.init(frame: frameRect, height: height, font: font, makeCaption: {
+            let label = TextView()
+            label.userInteractionEnabled = false
+            label.isSelectable = false
+            return (label, { text, _ in
+                let layout = TextViewLayout(text)
+                layout.measure(width: .greatestFiniteMagnitude)
+                label.update(layout)
+            })
+        })
+    }
+
+    public required convenience init(frame frameRect: NSRect) {
+        self.init(frame: frameRect, height: GlassSegmentView.height)
+    }
+
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public var usesMenuMaterial: Bool = false {
-        didSet {
-            if oldValue != usesMenuMaterial {
-                refreshMenuMaterial()
-            }
-        }
-    }
-
-    public func refreshMenuMaterial() {
-        let fallback = usesMenuMaterial && !(System.liquidGlass && System.liquidGlassAvailable) && System.blurEnabled
-        if fallback, menuBlur == nil {
-            let blur = NSVisualEffectView(frame: bounds)
-            blur.wantsLayer = true
-            blur.material = .menu
-            blur.blendingMode = .withinWindow
-            blur.state = .active
-            blur.layer?.cornerRadius = GlassSegmentView.height / 2
-            blur.layer?.masksToBounds = true
-            addSubview(blur, positioned: .above, relativeTo: glass)
-            menuVeil.autoresizingMask = [.width, .height]
-            menuVeil.frame = blur.bounds
-            blur.addSubview(menuVeil)
-            menuBlur = blur
-            menuRim.borderWidth = 1
-            menuHairline.borderWidth = 0.5
-            for layer in [menuRim, menuHairline] {
-                layer.cornerRadius = GlassSegmentView.height / 2
-                layer.zPosition = 1
-                self.layer?.addSublayer(layer)
-            }
-        } else if !fallback, let blur = menuBlur {
-            blur.removeFromSuperview()
-            menuBlur = nil
-            for layer in [menuRim, menuHairline] {
-                layer.removeFromSuperlayer()
-            }
-        }
-        glass.isHidden = menuBlur != nil
-        if usesMenuMaterial, menuShadow.superlayer == nil {
-            layer?.insertSublayer(menuShadow, at: 0)
-        } else if !usesMenuMaterial {
-            menuShadow.removeFromSuperlayer()
-        }
-        applyTheme()
-        needsLayout = true
-    }
-
     public var contentSize: NSSize {
-        return NSMakeSize(itemFrames.last?.maxX ?? 0, GlassSegmentView.height)
+        return NSMakeSize(itemFrames.last?.maxX ?? 0, controlHeight)
     }
 
     public func set(titles: [String], selected index: Int?, animated: Bool) {
         if self.titles != titles {
             self.titles = titles
-            while labels.count > titles.count {
-                labels.removeLast().removeFromSuperview()
+            while captions.count > titles.count {
+                captions.removeLast().view.removeFromSuperview()
             }
-            while labels.count < titles.count {
-                let label = TextView()
-                label.userInteractionEnabled = false
-                label.isSelectable = false
-                (lens.contentView ?? self).addSubview(label)
-                labels.append(label)
+            while captions.count < titles.count {
+                let caption = makeCaption()
+                (lens.contentView ?? self).addSubview(caption.view)
+                captions.append(caption)
             }
             applyTheme()
         }
@@ -134,21 +107,15 @@ public final class GlassSegmentView: View {
     private func applyTheme() {
         let colors = currentTheme.colors
         selectionView.backgroundColor = colors.text.withAlphaComponent(colors.isDark ? 0.1 : 0.075)
-        menuBlur?.appearance = NSAppearance.themed(isDark: colors.isDark)
-        menuVeil.backgroundColor = .menuFallbackVeil(isDark: colors.isDark)
-        menuRim.borderColor = NSColor.white.withAlphaComponent(colors.isDark ? 0.1 : 0.5).cgColor
-        menuHairline.borderColor = NSColor.black.withAlphaComponent(colors.isDark ? 0.85 : 0.2).cgColor
-        for (label, title) in zip(labels, titles) {
-            let layout = TextViewLayout(.initialize(string: title, color: colors.text, font: .medium(.title)))
-            layout.measure(width: .greatestFiniteMagnitude)
-            label.update(layout)
+        for (caption, title) in zip(captions, titles) {
+            caption.update(.initialize(string: title, color: colors.text, font: font), currentTheme)
         }
     }
 
     public var itemFrames: [NSRect] {
         var x: CGFloat = 0
         return labels.map { label in
-            let frame = NSMakeRect(x, 0, label.frame.width + GlassSegmentView.itemInset * 2, GlassSegmentView.height)
+            let frame = NSMakeRect(x, 0, label.frame.width + GlassSegmentView.itemInset * 2, controlHeight)
             x = frame.maxX - GlassSegmentView.itemOverlap
             return frame
         }
@@ -162,7 +129,7 @@ public final class GlassSegmentView: View {
         let minX = frames[lower].minX + (frames[upper].minX - frames[lower].minX) * progress
         let width = frames[lower].width + (frames[upper].width - frames[lower].width) * progress
         let inset = GlassSegmentView.selectionInset
-        return NSMakeRect(minX + inset, inset, max(0, width - inset * 2), GlassSegmentView.height - inset * 2)
+        return NSMakeRect(minX + inset, inset, max(0, width - inset * 2), controlHeight - inset * 2)
     }
 
     private func position(forCenterX x: CGFloat, frames: [NSRect]) -> CGFloat {
@@ -223,23 +190,12 @@ public final class GlassSegmentView: View {
     }
 
     private func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        let labels = self.labels
         if lens.updateMode(content: labels) {
             lifted = false
         }
         transition.updateFrame(view: glass, frame: size.bounds)
         glass.updateLayout(size: size, transition: transition)
-        if menuShadow.superlayer != nil {
-            menuShadow.update(shape: CGPath(roundedRect: size.bounds, cornerWidth: size.height / 2, cornerHeight: size.height / 2, transform: nil), in: size.bounds)
-        }
-        if let menuBlur {
-            transition.updateFrame(view: menuBlur, frame: size.bounds)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            menuRim.frame = size.bounds
-            menuHairline.frame = size.bounds.insetBy(dx: -0.5, dy: -0.5)
-            menuHairline.cornerRadius = GlassSegmentView.height / 2 + 0.5
-            CATransaction.commit()
-        }
 
         let frames = itemFrames
         for (label, itemFrame) in zip(labels, frames) {

@@ -8,7 +8,6 @@ public struct LinkHooks {
     public let markdownLink: (String) -> Any
     public let externalLink: (String, Bool) -> Any
     public let linkPayload: (Any) -> String?
-    public let openAnyLink: (Any) -> Void
     public let detectLinks: (NSMutableAttributedString, ParsingType) -> Void
 
     public init(callbackLink: @escaping (String, @escaping (String) -> Void) -> Any,
@@ -17,7 +16,6 @@ public struct LinkHooks {
                 markdownLink: @escaping (String) -> Any,
                 externalLink: @escaping (String, Bool) -> Any,
                 linkPayload: @escaping (Any) -> String?,
-                openAnyLink: @escaping (Any) -> Void,
                 detectLinks: @escaping (NSMutableAttributedString, ParsingType) -> Void) {
         self.callbackLink = callbackLink
         self.globalLinkExecutor = globalLinkExecutor
@@ -25,7 +23,6 @@ public struct LinkHooks {
         self.markdownLink = markdownLink
         self.externalLink = externalLink
         self.linkPayload = linkPayload
-        self.openAnyLink = openAnyLink
         self.detectLinks = detectLinks
     }
 

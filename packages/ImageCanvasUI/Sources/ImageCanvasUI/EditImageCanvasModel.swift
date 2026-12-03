@@ -1,7 +1,8 @@
 import Cocoa
 import TGUIKit
+import TelegramCore
 
-public struct EditImageCanvasColor: Hashable {
+public struct EditImageCanvasColor: Hashable, Codable {
     public var red: CGFloat
     public var green: CGFloat
     public var blue: CGFloat
@@ -204,8 +205,8 @@ enum EditImageCanvasMetrics {
     }
 }
 
-public struct EditImageCanvasEntity: Equatable {
-    public enum TextStyle: Int, CaseIterable {
+public struct EditImageCanvasEntity: Equatable, Codable {
+    public enum TextStyle: Int, CaseIterable, Codable {
         case regular
         case filled
         case semi
@@ -222,7 +223,7 @@ public struct EditImageCanvasEntity: Equatable {
         }
     }
 
-    public enum TextAlignment: Int, CaseIterable {
+    public enum TextAlignment: Int, CaseIterable, Codable {
         case left
         case center
         case right
@@ -250,7 +251,7 @@ public struct EditImageCanvasEntity: Equatable {
         }
     }
 
-    public enum TextFont: Int, CaseIterable {
+    public enum TextFont: Int, CaseIterable, Codable {
         case sanFrancisco
         case typewriter
         case avenirNext
@@ -310,18 +311,18 @@ public struct EditImageCanvasEntity: Equatable {
         }
     }
 
-    public enum DrawType: Int {
+    public enum DrawType: Int, Codable {
         case fill
         case stroke
     }
 
-    public enum ShapeType: Int {
+    public enum ShapeType: Int, Codable {
         case rectangle
         case ellipse
         case star
     }
 
-    public enum VectorType: Int {
+    public enum VectorType: Int, Codable {
         case oneSidedArrow
         case twoSidedArrow
         case line
@@ -338,7 +339,7 @@ public struct EditImageCanvasEntity: Equatable {
         }
     }
 
-    public struct Text: Hashable {
+    public struct Text: Hashable, Codable {
         public var string: String
         public var style: TextStyle
         public var font: TextFont
@@ -348,18 +349,20 @@ public struct EditImageCanvasEntity: Equatable {
         public var width: CGFloat
     }
 
-    public struct Sticker: Equatable {
+    public struct Sticker: Equatable, Codable {
         public var image: CGImage
         public var baseSize: CGSize
         public var fileId: Int64?
         public var animation: EditImageCanvasStickerAnimation? = nil
+        public var isCameraInset = false
 
         public static func == (lhs: Sticker, rhs: Sticker) -> Bool {
-            return lhs.image === rhs.image && lhs.baseSize == rhs.baseSize && lhs.fileId == rhs.fileId && lhs.animation == rhs.animation
+            return lhs.image === rhs.image && lhs.baseSize == rhs.baseSize && lhs.fileId == rhs.fileId
+                && lhs.animation == rhs.animation && lhs.isCameraInset == rhs.isCameraInset
         }
     }
 
-    public struct Shape: Equatable {
+    public struct Shape: Equatable, Codable {
         public var type: ShapeType
         public var drawType: DrawType
         public var color: EditImageCanvasColor
@@ -367,7 +370,7 @@ public struct EditImageCanvasEntity: Equatable {
         public var size: CGSize
     }
 
-    public struct Bubble: Equatable {
+    public struct Bubble: Equatable, Codable {
         public var drawType: DrawType
         public var color: EditImageCanvasColor
         public var lineWidth: CGFloat
@@ -375,7 +378,7 @@ public struct EditImageCanvasEntity: Equatable {
         public var tailPosition: CGPoint
     }
 
-    public struct Vector: Equatable {
+    public struct Vector: Equatable, Codable {
         public var type: VectorType
         public var color: EditImageCanvasColor
         public var lineWidth: CGFloat
@@ -384,9 +387,13 @@ public struct EditImageCanvasEntity: Equatable {
         public var mid: CGPoint
     }
 
-    public enum Content: Equatable {
+    public enum Content: Equatable, Codable {
         case text(Text)
         case sticker(Sticker)
+        case location(EditImageCanvasLocation)
+        case link(EditImageCanvasLink)
+        case reaction(EditImageCanvasReaction)
+        case weather(EditImageCanvasWeather)
         case shape(Shape)
         case bubble(Bubble)
         case vector(Vector)
@@ -408,6 +415,46 @@ public struct EditImageCanvasEntity: Equatable {
         self.rotation = rotation
         self.mirrored = mirrored
         self.referenceSize = referenceSize
+    }
+
+    public static func cameraInset(_ photo: CGImage, frame: CGRect, referenceSize: CGSize) -> EditImageCanvasEntity? {
+        let side = min(1080, photo.width, photo.height)
+        guard side > 0, frame.width > 0, frame.height > 0, referenceSize.width > 0, referenceSize.height > 0 else { return nil }
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        context.clear(bounds)
+        context.addEllipse(in: bounds)
+        context.clip()
+        context.interpolationQuality = .high
+        let scale = CGFloat(side) / CGFloat(min(photo.width, photo.height))
+        let size = CGSize(width: CGFloat(photo.width) * scale, height: CGFloat(photo.height) * scale)
+        context.draw(photo, in: CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
+                                       width: size.width, height: size.height))
+        guard let image = context.makeImage() else { return nil }
+        let sticker = Sticker(image: image, baseSize: frame.size, fileId: nil, isCameraInset: true)
+        return EditImageCanvasEntity(content: .sticker(sticker), position: CGPoint(x: frame.midX, y: frame.midY),
+                                     referenceSize: referenceSize)
+    }
+
+    public func containsStoryPoint(_ point: CGPoint) -> Bool {
+        let location = CGPoint(x: point.x * referenceSize.width, y: point.y * referenceSize.height)
+        return contains(location, tolerance: 0, textSize: { text, size in
+            EditImageCanvasTextLayout(text: text, referenceSize: size).boxSize
+        })
+    }
+
+    public func cameraInsetFitted(to size: CGSize) -> EditImageCanvasEntity {
+        guard size != referenceSize, size.width > 0, size.height > 0, referenceSize.width > 0,
+              case var .sticker(sticker) = content, sticker.isCameraInset else { return self }
+        let ratio = size.width / referenceSize.width
+        var entity = self
+        entity.referenceSize = size
+        entity.position = CGPoint(x: position.x * ratio, y: position.y * ratio)
+        sticker.baseSize = CGSize(width: sticker.baseSize.width * ratio, height: sticker.baseSize.height * ratio)
+        entity.content = .sticker(sticker)
+        return entity
     }
 
     public func duplicate() -> EditImageCanvasEntity {
@@ -485,11 +532,89 @@ public struct EditImageCanvasEntity: Equatable {
         return nil
     }
 
+    var storyLink: EditImageCanvasLink? {
+        if case let .link(link) = content { return link }
+        return nil
+    }
+
+    var storyReaction: EditImageCanvasReaction? {
+        if case let .reaction(reaction) = content { return reaction }
+        return nil
+    }
+
+    public var isStoryReaction: Bool { storyReaction != nil }
+
+    var storyWeather: EditImageCanvasWeather? {
+        if case let .weather(weather) = content { return weather }
+        return nil
+    }
+
+    var canvasStickerArtwork: Sticker? { sticker ?? storyWeather?.artwork }
+    public var drawsInStoryViewer: Bool { isStoryReaction || storyWeather != nil }
+
+    public var storyMediaArea: MediaArea? {
+        switch content {
+        case let .location(location):
+            let layout = location.layout(referenceSize: referenceSize)
+            return .venue(coordinates: badgeCoordinates(size: layout.size, radius: layout.radius), venue: location.venue)
+        case let .link(link):
+            let geometry = link.geometry(referenceSize: referenceSize)
+            return .link(coordinates: badgeCoordinates(size: geometry.size, radius: geometry.radius), url: link.url)
+        case let .reaction(reaction):
+            var flags: MediaArea.ReactionFlags = []
+            if reaction.isDark { flags.insert(.isDark) }
+            if mirrored { flags.insert(.isFlipped) }
+            let size = EditImageCanvasReaction.size(in: referenceSize)
+            let coordinates = MediaArea.Coordinates(x: position.x / referenceSize.width * 100, y: position.y / referenceSize.height * 100,
+                width: size.width * scale / referenceSize.width * 100, height: size.height * scale / referenceSize.height * 100,
+                rotation: rotation / .pi * 180, cornerRadius: nil)
+            return .reaction(coordinates: coordinates, reaction: reaction.reaction, flags: flags)
+        case let .weather(weather):
+            let layout = weather.layout(referenceSize: referenceSize)
+            return .weather(coordinates: badgeCoordinates(size: layout.size, radius: layout.radius),
+                emoji: weather.emoji, temperature: weather.temperature, color: weather.mediaColor)
+        default:
+            return nil
+        }
+    }
+
+    private func badgeCoordinates(size: CGSize, radius: CGFloat) -> MediaArea.Coordinates {
+        return MediaArea.Coordinates(x: position.x / referenceSize.width * 100,
+            y: position.y / referenceSize.height * 100, width: size.width * scale / referenceSize.width * 100,
+            height: size.height * scale / referenceSize.height * 100, rotation: rotation / .pi * 180,
+            cornerRadius: radius / size.width * 100)
+    }
+
+    func nextBadgeStyle() -> Content? {
+        switch content {
+        case var .location(location):
+            location.cycleStyle()
+            return .location(location)
+        case var .link(link):
+            link.cycleStyle()
+            return .link(link)
+        case var .reaction(reaction):
+            reaction.isDark.toggle()
+            return .reaction(reaction)
+        case var .weather(weather):
+            weather.cycleStyle()
+            return .weather(weather)
+        default:
+            return nil
+        }
+    }
+
     var color: EditImageCanvasColor? {
         switch content {
         case let .text(text):
             return text.color
-        case .sticker:
+        case let .location(location):
+            return location.color
+        case let .link(link):
+            return link.visiblePreview == nil ? link.color : nil
+        case let .weather(weather):
+            return weather.color
+        case .sticker, .reaction:
             return nil
         case let .shape(shape):
             return shape.color
@@ -505,7 +630,16 @@ public struct EditImageCanvasEntity: Equatable {
         case var .text(text):
             text.color = color
             content = .text(text)
-        case .sticker:
+        case var .location(location):
+            location.setColor(color)
+            content = .location(location)
+        case var .link(link):
+            link.setColor(color)
+            content = .link(link)
+        case var .weather(weather):
+            weather.setColor(color)
+            content = .weather(weather)
+        case .sticker, .reaction:
             break
         case var .shape(shape):
             shape.color = color
@@ -523,7 +657,7 @@ public struct EditImageCanvasEntity: Equatable {
         switch content {
         case let .text(text):
             return text.fontSize
-        case .sticker:
+        case .sticker, .location, .link, .reaction, .weather:
             return nil
         case let .shape(shape):
             return shape.drawType == .stroke ? shape.lineWidth : nil
@@ -540,7 +674,7 @@ public struct EditImageCanvasEntity: Equatable {
         case var .text(text):
             text.fontSize = value
             content = .text(text)
-        case .sticker:
+        case .sticker, .location, .link, .reaction, .weather:
             break
         case var .shape(shape):
             shape.lineWidth = value
@@ -567,6 +701,14 @@ public struct EditImageCanvasEntity: Equatable {
             return textSize(text, referenceSize)
         case let .sticker(sticker):
             return sticker.baseSize
+        case let .location(location):
+            return location.layout(referenceSize: referenceSize).size
+        case let .link(link):
+            return link.geometry(referenceSize: referenceSize).size
+        case .reaction:
+            return EditImageCanvasReaction.size(in: referenceSize)
+        case let .weather(weather):
+            return weather.layout(referenceSize: referenceSize).size
         case let .shape(shape):
             return shape.size
         case let .bubble(bubble):
@@ -587,13 +729,6 @@ public struct EditImageCanvasEntity: Equatable {
         }
     }
 
-    func vectorMidPoint() -> CGPoint? {
-        guard case let .vector(vector) = content else {
-            return nil
-        }
-        return editImageCanvasVectorMidPoint(start: vector.start, end: vector.end, mid: vector.mid)
-    }
-
     func contains(_ point: CGPoint, tolerance: CGFloat, textSize: (Text, CGSize) -> CGSize) -> Bool {
         switch content {
         case let .vector(vector):
@@ -610,7 +745,11 @@ public struct EditImageCanvasEntity: Equatable {
             if case let .bubble(bubble) = content {
                 rect.size.height += max(0, bubble.tailPosition.y)
             }
-            return rect.insetBy(dx: -localTolerance, dy: -localTolerance).contains(local)
+            let target = rect.insetBy(dx: -localTolerance, dy: -localTolerance)
+            if case let .sticker(sticker) = content, sticker.isCameraInset {
+                return CGPath(ellipseIn: target, transform: nil).contains(local)
+            }
+            return target.contains(local)
         }
     }
 }

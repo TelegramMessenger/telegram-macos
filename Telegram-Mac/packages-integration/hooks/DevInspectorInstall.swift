@@ -1,0 +1,741 @@
+#if DEBUG
+import Cocoa
+import TGUIKit
+import HiddenChats
+import InputDataUI
+import LoomCore
+import LoomTools
+import LoomUI
+import Postbox
+import SettingsUI
+import SwiftSignalKit
+import TelegramCore
+import TelegramUtils
+import TelegramMediaUtils
+
+enum DevInspector {
+    private static let enabledKey = "DevInspectorEnabled"
+    private static let inputKey = "DevInspectorAllowInput"
+    private static var server: DevInspectorServer?
+    private static let peerDisposable = MetaDisposable()
+
+    static var infoURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Telegram Desktop Dev/inspector.json")
+    }
+
+    private static var socketPath: String {
+        (NSTemporaryDirectory() as NSString).appendingPathComponent("tgdev-\(getuid())/inspector.sock")
+    }
+
+    static func install() {
+        DeveloperLoomTools.inspector = {
+            (UserDefaults.standard.bool(forKey: enabledKey), UserDefaults.standard.bool(forKey: inputKey))
+        }
+        DeveloperLoomTools.setInspector = { enabled, input in
+            UserDefaults.standard.set(enabled, forKey: enabledKey)
+            UserDefaults.standard.set(enabled && input, forKey: inputKey)
+            apply()
+        }
+        apply()
+    }
+
+    private static func apply() {
+        guard UserDefaults.standard.bool(forKey: enabledKey) else {
+            server?.stop()
+            server = nil
+            return
+        }
+        guard server == nil else { return }
+        let server = DevInspectorServer(socketPath: socketPath, infoURL: infoURL, handler: { request, reply in
+            do {
+                try perform(request, reply)
+            } catch let error as DevInspectorError {
+                reply(DevInspectorResponse.failure(error))
+            } catch {
+                reply(DevInspectorResponse.failure(DevInspectorError("failed", "\(error)")))
+            }
+        })
+        server.inputAllowed = { UserDefaults.standard.bool(forKey: inputKey) }
+        do {
+            try server.start()
+            self.server = server
+        } catch {
+            NSLog("Dev Inspector failed to start: \(error)")
+        }
+    }
+
+    private static var context: AccountContext? {
+        appDelegate?.currentContext
+    }
+
+    private static func perform(_ request: DevInspectorRequest, _ reply: @escaping (Data) -> Void) throws {
+        switch request.command {
+        case .ping:
+            reply(DevInspectorResponse.ok(["pid": Int(getpid()), "input": UserDefaults.standard.bool(forKey: inputKey)]))
+        case .windows:
+            reply(DevInspectorResponse.ok(["windows": visibleWindows().map(describe)]))
+        case .screens:
+            reply(DevInspectorResponse.ok(screens()))
+        case .tree:
+            reply(DevInspectorResponse.ok(try tree(request)))
+        case .shot:
+            reply(DevInspectorResponse.ok(try shot(request)))
+        case .open:
+            try open(request)
+            reply(DevInspectorResponse.ok())
+        case .back:
+            let window = try target(request)
+            if let modal = topModal(window) {
+                modal.close()
+            } else if let context {
+                context.bindings.rootNavigation().back()
+            }
+            reply(DevInspectorResponse.ok())
+        case .close:
+            guard let modal = topModal(try target(request)) else { throw DevInspectorError.notFound("A modal") }
+            modal.close()
+            reply(DevInspectorResponse.ok())
+        case .wait:
+            try wait(request, reply)
+        case .click:
+            try click(request)
+            reply(DevInspectorResponse.ok())
+        case .key:
+            let window = try target(request)
+            guard let name = request.string("key") else { throw DevInspectorError.badArgument("key") }
+            try postKey(name, window: window)
+            reply(DevInspectorResponse.ok())
+        case .type:
+            let window = try target(request)
+            guard let text = request.string("text") else { throw DevInspectorError.badArgument("text") }
+            for character in text { postCharacter(String(character), window: window) }
+            reply(DevInspectorResponse.ok())
+        case .scroll:
+            try scroll(request)
+            reply(DevInspectorResponse.ok())
+        case .fling:
+            try fling(request, reply)
+        case .mock:
+            reply(DevInspectorResponse.ok(try Mockups.perform(request)))
+        }
+    }
+
+    private static func visibleWindows() -> [NSWindow] {
+        NSApp.orderedWindows.filter { $0.isVisible && $0.contentView != nil }
+    }
+
+    private static func describe(_ window: NSWindow) -> [String: Any] {
+        [
+            "id": window.windowNumber,
+            "title": window.title,
+            "class": NSStringFromClass(type(of: window)),
+            "frame": DevInspectorTree.frameArray(window.frame),
+            "content": DevInspectorTree.frameArray(window.contentView?.bounds ?? .zero),
+            "key": window.isKeyWindow,
+            "main": window.isMainWindow,
+            "scale": window.backingScaleFactor,
+        ]
+    }
+
+    private static func target(_ request: DevInspectorRequest) throws -> NSWindow {
+        let windows = visibleWindows()
+        if let id = request.int("window") {
+            guard let window = windows.first(where: { $0.windowNumber == id }) else { throw DevInspectorError.notFound("Window \(id)") }
+            return window
+        }
+        guard let window = NSApp.keyWindow.flatMap({ $0.isVisible ? $0 : nil }) ?? NSApp.mainWindow ?? windows.first else {
+            throw DevInspectorError.notFound("A visible window")
+        }
+        return window
+    }
+
+    private static func hiddenChatOnScreen() -> Bool {
+        guard let context else { return false }
+        let visibility = HiddenChatsContext.context(for: context.account).current
+        if let peerId = context.globalLocationId?.peerId, !visibility.isVisible(peerId) {
+            return true
+        }
+        return false
+    }
+
+    private static func refuseHidden() throws {
+        if hiddenChatOnScreen() { throw DevInspectorError.hiddenChat }
+    }
+
+    private static func topModal(_ window: NSWindow) -> ModalViewController? {
+        guard let window = window as? Window else { return nil }
+        return activeModalControllers(for: window).compactMap { $0 as? ModalViewController }.last
+    }
+
+    private static func screenIds() -> [ObjectIdentifier: String] {
+        var ids: [ObjectIdentifier: String] = [:]
+        for controller in LoomScreenController.visible {
+            if let view = controller.loomView, let id = controller.screenId { ids[ObjectIdentifier(view)] = id }
+        }
+        return ids
+    }
+
+    private static func screens() -> [String: Any] {
+        var out: [String: Any] = [:]
+        if let context {
+            let navigation = context.bindings.rootNavigation()
+            out["navigation"] = ["depth": navigation.stackCount, "top": NSStringFromClass(type(of: navigation.controller))]
+        }
+        out["loom"] = LoomScreenController.visible.compactMap { controller -> [String: Any]? in
+            guard let view = controller.loomView, let window = view.window else { return nil }
+            return ["screen": controller.screenId ?? "", "window": window.windowNumber, "frame": DevInspectorTree.frameArray(DevInspectorTree.windowRect(view.bounds, in: view))]
+        }
+        out["modals"] = visibleWindows().compactMap { $0 as? Window }.flatMap { window in
+            activeModalControllers(for: window).map { ["class": NSStringFromClass(type(of: $0)), "window": window.windowNumber] }
+        }
+        out["hiddenChatOnScreen"] = hiddenChatOnScreen()
+        if let context, let peerId = context.globalLocationId?.peerId, HiddenChatsContext.context(for: context.account).current.isVisible(peerId) {
+            out["chat"] = peerId.toInt64()
+        }
+        return out
+    }
+
+    private static func tree(_ request: DevInspectorRequest) throws -> [String: Any] {
+        try refuseHidden()
+        let window = try target(request)
+        guard let content = window.contentView else { throw DevInspectorError.notFound("Window content") }
+        let depth = min(max(request.int("depth") ?? 64, 0), 256)
+        let limit = min(max(request.int("limit") ?? 2000, 1), 20000)
+        let ids = screenIds()
+        let screens = DevInspectorTree.loomViews(in: content).map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit) }
+        var out: [String: Any] = ["window": describe(window), "loom": screens]
+        if request.bool("legacy") || screens.isEmpty {
+            out["views"] = DevInspectorTree.legacy(content, depth: depth, limit: limit)
+        }
+        return out
+    }
+
+    private static func elementRect(_ id: String, in window: NSWindow) -> CGRect? {
+        guard let content = window.contentView else { return nil }
+        for view in DevInspectorTree.loomViews(in: content).reversed() {
+            if let rect = DevInspectorTree.element(id, in: view) {
+                return DevInspectorTree.windowRect(rect, in: view)
+            }
+        }
+        return nil
+    }
+
+    private static func rect(_ request: DevInspectorRequest, in window: NSWindow) throws -> CGRect? {
+        if let id = request.string("id") {
+            guard let rect = elementRect(id, in: window) else { throw DevInspectorError.notFound("Element \(id)") }
+            return rect
+        }
+        if let axid = request.string("axid") {
+            guard let content = window.contentView, let view = DevInspectorTree.view(axid: axid, in: content) else { throw DevInspectorError.notFound("View \(axid)") }
+            return DevInspectorTree.windowRect(view.bounds, in: view)
+        }
+        return nil
+    }
+
+    private static func capture(_ window: NSWindow) -> CGImage? {
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let handle = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW), let symbol = dlsym(handle, "CGWindowListCreateImage") else { return nil }
+        return unsafeBitCast(symbol, to: Capture.self)(.null, 1 << 3, UInt32(window.windowNumber), 1)?.takeRetainedValue()
+    }
+
+    private static func shot(_ request: DevInspectorRequest) throws -> [String: Any] {
+        try refuseHidden()
+        let window = try target(request)
+        CATransaction.flush()
+        guard var image = capture(window) else { throw DevInspectorError("capture_failed", "The window could not be captured.") }
+        let scale = CGFloat(image.width) / max(window.frame.width, 1)
+        if let rect = try rect(request, in: window) {
+            let titlebar = window.frame.height - (window.contentView?.bounds.height ?? window.frame.height)
+            let crop = CGRect(x: rect.minX * scale, y: (rect.minY + titlebar) * scale, width: rect.width * scale, height: rect.height * scale).integral
+            guard let cropped = image.cropping(to: crop) else { throw DevInspectorError.notFound("A visible area") }
+            image = cropped
+        }
+        guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            throw DevInspectorError("encode_failed", "PNG encoding failed.")
+        }
+        return ["png": png.base64EncodedString(), "width": image.width, "height": image.height, "scale": scale]
+    }
+
+    private static func parsePeer(_ text: String) -> PeerId? {
+        let parts = text.split(separator: ":").map(String.init)
+        if parts.count == 2, let value = Int64(parts[1]) {
+            let namespace: PeerId.Namespace
+            switch parts[0] {
+            case "user": namespace = Namespaces.Peer.CloudUser
+            case "group": namespace = Namespaces.Peer.CloudGroup
+            case "channel": namespace = Namespaces.Peer.CloudChannel
+            default: return nil
+            }
+            return PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(value))
+        }
+        return Int64(text).map { PeerId($0) }
+    }
+
+    private static func open(_ request: DevInspectorRequest) throws {
+        guard let route = request.string("route") else { throw DevInspectorError.badArgument("route") }
+        guard let context else { throw DevInspectorError.notFound("A logged-in account") }
+        let visibility = HiddenChatsContext.context(for: context.account).current
+        func peer(_ text: String) throws -> PeerId {
+            guard let peerId = parsePeer(text) else { throw DevInspectorError.badArgument("peer") }
+            guard visibility.isVisible(peerId) else { throw DevInspectorError.notFound("Peer \(text)") }
+            return peerId
+        }
+        let lower = route.lowercased()
+        if lower.hasPrefix("tg://") || lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            openLink(route, context: context)
+        } else if route.hasPrefix("@") {
+            openLink("https://t.me/" + route.dropFirst(), context: context)
+        } else if lower == "settings" || lower.hasPrefix("settings/") {
+            openLink("tg://" + route, context: context)
+        } else if lower.hasPrefix("chat:") {
+            navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(try peer(String(route.dropFirst(5)))))
+        } else if lower.hasPrefix("message:") {
+            let rest = String(route.dropFirst(8))
+            guard let split = rest.lastIndex(of: ":"), let id = Int32(rest[rest.index(after: split)...]) else { throw DevInspectorError.badArgument("route") }
+            let peerId = try peer(String(rest[..<split]))
+            let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
+            navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peerId), focusTarget: ChatFocusTarget(messageId: messageId))
+        } else if lower.hasPrefix("profile:") {
+            let peerId = try peer(String(route.dropFirst(8)))
+            peerDisposable.set((context.account.postbox.loadedPeerWithId(peerId) |> take(1) |> deliverOnMainQueue).start(next: { peer in
+                context.bindings.rootNavigation().push(PeerInfoController(context: context, peer: peer))
+            }))
+        } else {
+            throw DevInspectorError("unknown_route", "Use a tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer> or settings[/section].")
+        }
+    }
+
+    private static func openLink(_ link: String, context: AccountContext) {
+        let visibility = HiddenChatsContext.context(for: context.account).current
+        execute(inapp: inApp(for: link as NSString, context: context, openInfo: { peerId, _, _, _ in
+            guard visibility.isVisible(peerId) else { return }
+            confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
+            }
+        }))
+    }
+
+    private static func wait(_ request: DevInspectorRequest, _ reply: @escaping (Data) -> Void) throws {
+        let id = request.string("id")
+        let text = request.string("text")
+        guard id != nil || text != nil else { throw DevInspectorError.badArgument("id or text") }
+        let window = try target(request)
+        let deadline = Date().addingTimeInterval(min(max(request.double("timeout") ?? 5, 0), 30))
+        func found() -> Bool {
+            guard !hiddenChatOnScreen(), let content = window.contentView else { return false }
+            if let id, elementRect(id, in: window) == nil { return false }
+            guard let text else { return true }
+            return DevInspectorTree.loomViews(in: content).contains { view in
+                view.elements(where: { !$0.style.secure && $0.style.text.contains(text) }, limit: 1).isEmpty == false
+            }
+        }
+        func poll() {
+            if found() {
+                reply(DevInspectorResponse.ok(["found": true]))
+            } else if Date() >= deadline {
+                reply(DevInspectorResponse.failure(DevInspectorError("timeout", "Nothing matched before the timeout.")))
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: poll)
+            }
+        }
+        poll()
+    }
+
+    private static func point(_ request: DevInspectorRequest, in window: NSWindow) throws -> NSPoint {
+        let point: CGPoint
+        if let rect = try rect(request, in: window) {
+            point = CGPoint(x: rect.midX, y: rect.midY)
+        } else if let given = request.point("point") {
+            point = given
+        } else {
+            throw DevInspectorError.badArgument("id, axid or point")
+        }
+        let height = window.contentView?.bounds.height ?? window.frame.height
+        return NSPoint(x: point.x, y: height - point.y)
+    }
+
+    private static func click(_ request: DevInspectorRequest) throws {
+        try refuseHidden()
+        let window = try target(request)
+        let location = try point(request, in: window)
+        let right = request.string("button") == "right"
+        let count = min(max(request.int("count") ?? 1, 1), 3)
+        let flags = modifiers(request.string("modifiers") ?? "")
+        for click in 1 ... count {
+            for type in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: click, pressure: 1) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+    }
+
+    private static func scroll(_ request: DevInspectorRequest) throws {
+        try refuseHidden()
+        let window = try target(request)
+        let location = try point(request, in: window)
+        let dy = request.double("dy") ?? 0
+        let dx = request.double("dx") ?? 0
+        guard let move = NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0),
+              let event = move.cgEvent?.copy() else { throw DevInspectorError("event_failed", "Could not create the scroll event.") }
+        event.type = .scrollWheel
+        event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64((dy / 10).rounded()))
+        event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64((dx / 10).rounded()))
+        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(dy.rounded()))
+        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(dx.rounded()))
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: dy)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: dx)
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        guard let scroll = NSEvent(cgEvent: event) else { throw DevInspectorError("event_failed", "Could not create the scroll event.") }
+        window.sendEvent(scroll)
+    }
+
+    private static func fling(_ request: DevInspectorRequest, _ reply: @escaping (Data) -> Void) throws {
+        try refuseHidden()
+        let window = try target(request)
+        let location: NSPoint
+        if request.string("id") != nil || request.string("axid") != nil || request.point("point") != nil {
+            location = try point(request, in: window)
+        } else {
+            let bounds = window.contentView?.bounds ?? .zero
+            location = NSPoint(x: bounds.midX, y: bounds.midY)
+        }
+        let direction = request.string("direction") ?? "up"
+        guard direction == "up" || direction == "down" else { throw DevInspectorError.badArgument("direction") }
+        func clamped(_ key: String, _ fallback: Double, _ range: ClosedRange<Double>) -> Double {
+            min(max(request.double(key) ?? fallback, range.lowerBound), range.upperBound)
+        }
+        let shape = DevInspectorFling.Shape(
+            velocity: clamped("velocity", 8000, 100 ... 60000) * (direction == "up" ? 1 : -1),
+            finger: clamped("finger", 80, 16 ... 1000) / 1000,
+            hz: clamped("hz", 120, 30 ... 240),
+            decayPerMs: clamped("decay", 0.9967, 0.98 ... 0.9999),
+            stopVelocity: clamped("stop", 30, 1 ... 2000)
+        )
+        let sampler = request.bool("sample") ? DevInspectorScrollSampler(window: window, location: location, probe: request.string("probe")) : nil
+        let fling = DevInspectorFling(shape: shape, window: window, location: location, sampler: sampler, settle: clamped("settle", 700, 0 ... 5000) / 1000, refuse: hiddenChatOnScreen, reply: reply)
+        fling.begin(after: clamped("delay", 0, 0 ... 10000) / 1000)
+    }
+
+    fileprivate static func scrollEvent(dy: Int32, phase: Int64, momentum: Int64, timestamp: CFTimeInterval, location: NSPoint, window: NSWindow) -> NSEvent? {
+        guard let event = NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)?.cgEvent?.copy(),
+              let pixel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: 0, wheel3: 0) else { return nil }
+        event.type = .scrollWheel
+        for field in [CGEventField.scrollWheelEventIsContinuous, .scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2] {
+            event.setIntegerValueField(field, value: pixel.getIntegerValueField(field))
+        }
+        for field in [CGEventField.scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis2] {
+            event.setDoubleValueField(field, value: pixel.getDoubleValueField(field))
+        }
+        for field in [CGEventField.scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2] {
+            event.setIntegerValueField(field, value: pixel.getIntegerValueField(field))
+        }
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+        event.timestamp = CGEventTimestamp(max(0, timestamp) * 1_000_000_000)
+        return NSEvent(cgEvent: event)
+    }
+
+    private static let namedKeys: [String: (UInt16, String)] = [
+        "tab": (48, "\t"), "space": (49, " "), "return": (36, "\r"), "enter": (76, "\r"), "escape": (53, "\u{1b}"), "esc": (53, "\u{1b}"),
+        "delete": (51, "\u{7f}"), "backspace": (51, "\u{7f}"), "forwarddelete": (117, "\u{f728}"),
+        "left": (123, "\u{f702}"), "right": (124, "\u{f703}"), "down": (125, "\u{f701}"), "up": (126, "\u{f700}"),
+        "home": (115, "\u{f729}"), "end": (119, "\u{f72b}"), "pageup": (116, "\u{f72c}"), "pagedown": (121, "\u{f72d}"),
+    ]
+
+    private static let characterKeys: [Character: UInt16] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15,
+        "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28, "0": 29,
+        "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44,
+        "n": 45, "m": 46, ".": 47, "`": 50, " ": 49, "\n": 36, "\t": 48,
+    ]
+
+    private static func modifiers(_ text: String) -> NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        for part in text.lowercased().split(whereSeparator: { $0 == "+" || $0 == "," }) {
+            switch part {
+            case "cmd", "command": flags.insert(.command)
+            case "shift": flags.insert(.shift)
+            case "ctrl", "control": flags.insert(.control)
+            case "opt", "option", "alt": flags.insert(.option)
+            default: break
+            }
+        }
+        return flags
+    }
+
+    private static func postKey(_ name: String, window: NSWindow) throws {
+        let parts = name.split(separator: "+").map(String.init)
+        guard let key = parts.last, !key.isEmpty else { throw DevInspectorError.badArgument("key") }
+        let flags = modifiers(parts.dropLast().joined(separator: "+"))
+        if let (code, text) = namedKeys[key.lowercased()] {
+            post(code: code, characters: text, ignoring: text, flags: flags, window: window)
+        } else if key.count == 1, let character = key.first {
+            let lower = String(character).lowercased()
+            post(code: characterKeys[Character(lower)] ?? 0, characters: flags.contains(.shift) ? lower.uppercased() : lower, ignoring: lower, flags: flags, window: window)
+        } else {
+            throw DevInspectorError.badArgument("key")
+        }
+    }
+
+    private static func postCharacter(_ character: String, window: NSWindow) {
+        let lower = character.lowercased()
+        let shifted = lower != character
+        let text = character == "\n" ? "\r" : character
+        post(code: lower.count == 1 ? characterKeys[Character(lower)] ?? 0 : 0, characters: text, ignoring: lower == "\n" ? "\r" : lower, flags: shifted ? .shift : [], window: window)
+    }
+
+    private static func post(code: UInt16, characters: String, ignoring: String, flags: NSEvent.ModifierFlags, window: NSWindow) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: ignoring, isARepeat: false, keyCode: code) else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+}
+
+private final class DevInspectorFling {
+    struct Shape {
+        let velocity: Double
+        let finger: Double
+        let hz: Double
+        let decayPerMs: Double
+        let stopVelocity: Double
+    }
+
+    struct Step {
+        let time: Double
+        let dy: Int32
+        let phase: Int64
+        let momentum: Int64
+    }
+
+    private static var current: DevInspectorFling?
+
+    private let shape: Shape
+    private let steps: [Step]
+    private weak var window: NSWindow?
+    private let location: NSPoint
+    private let sampler: DevInspectorScrollSampler?
+    private let settle: Double
+    private let refuse: () -> Bool
+    private let reply: (Data) -> Void
+    private var timer: DispatchSourceTimer?
+    private var endedAt: CFTimeInterval?
+    private var start: CFTimeInterval = 0
+    private var index = 0
+    private var distance = 0
+    private var maxLate: Double = 0
+    private var events: [[Any]] = []
+    private var delivered: [String: Any] = [:]
+    private weak var latched: NSView?
+
+    init(shape: Shape, window: NSWindow, location: NSPoint, sampler: DevInspectorScrollSampler?, settle: Double, refuse: @escaping () -> Bool, reply: @escaping (Data) -> Void) {
+        self.shape = shape
+        self.steps = DevInspectorFling.steps(shape)
+        self.window = window
+        self.location = location
+        self.sampler = sampler
+        self.settle = settle
+        self.refuse = refuse
+        self.reply = reply
+    }
+
+    static func steps(_ shape: Shape) -> [Step] {
+        let dt = 1 / shape.hz
+        let sign: Double = shape.velocity >= 0 ? 1 : -1
+        let speed = abs(shape.velocity)
+        var steps = [Step(time: 0, dy: 0, phase: 128, momentum: 0)]
+        let count = max(3, Int((shape.finger * shape.hz).rounded()))
+        var travelled = 0.0, emitted = 0.0
+        for i in 1 ... count {
+            travelled += speed * (0.35 + 0.65 * Double(i) / Double(count)) * dt
+            let dy = (travelled - emitted).rounded()
+            emitted += dy
+            steps.append(Step(time: Double(i) * dt, dy: Int32(sign * dy), phase: i == 1 ? 1 : 2, momentum: 0))
+        }
+        let ended = Double(count + 1) * dt
+        steps.append(Step(time: ended, dy: 0, phase: 4, momentum: 0))
+        let k = -log(shape.decayPerMs) * 1000
+        var j = 0
+        var glided = 0.0
+        while j < 20000 {
+            j += 1
+            let s = Double(j) * dt
+            guard speed * exp(-k * s) >= shape.stopVelocity else { break }
+            let dy = (speed / k * (1 - exp(-k * s)) - glided).rounded()
+            glided += dy
+            steps.append(Step(time: ended + s, dy: Int32(sign * dy), phase: 0, momentum: j == 1 ? 1 : 2))
+        }
+        steps.append(Step(time: ended + Double(j + 1) * dt, dy: 0, phase: 0, momentum: 3))
+        return steps
+    }
+
+    func begin(after delay: Double) {
+        start = CACurrentMediaTime() + delay
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
+        timer.schedule(deadline: .now() + delay, repeating: 1 / shape.hz, leeway: .microseconds(200))
+        timer.setEventHandler { [self] in pump() }
+        self.timer = timer
+        timer.resume()
+    }
+
+    private func pump() {
+        if index == 0, DevInspectorFling.current !== self {
+            DevInspectorFling.current?.finish(interrupted: true)
+            DevInspectorFling.current = self
+        }
+        guard let window, window.isVisible, !refuse() else {
+            finish(interrupted: true)
+            return
+        }
+        let now = CACurrentMediaTime()
+        while index < steps.count, start + steps[index].time <= now + 0.0005 {
+            let step = steps[index]
+            let time = start + step.time
+            index += 1
+            guard let event = DevInspector.scrollEvent(dy: step.dy, phase: step.phase, momentum: step.momentum, timestamp: time, location: location, window: window) else { continue }
+            if delivered.isEmpty {
+                delivered = ["window": event.window?.windowNumber ?? 0, "location": [event.locationInWindow.x, event.locationInWindow.y]]
+            }
+            if step.momentum != 0, delivered["momentumView"] == nil {
+                delivered["momentumView"] = latched.map { NSStringFromClass(type(of: $0)) } ?? ""
+            }
+            maxLate = max(maxLate, now - time)
+            distance += Int(step.dy)
+            events.append([round((time - LoomTraceClock.origin) * 10000) / 10000, round((now - LoomTraceClock.origin) * 10000) / 10000, Int(step.dy), step.phase, step.momentum])
+            if step.phase != 0 {
+                latched = window.contentView?.superview?.hitTest(event.locationInWindow) ?? latched
+                window.sendEvent(event)
+            } else {
+                latched?.scrollWheel(with: event)
+            }
+        }
+        sampler?.sample(at: now)
+        guard index >= steps.count else { return }
+        let ended = endedAt ?? now
+        endedAt = ended
+        if sampler == nil || now - ended >= settle { finish(interrupted: false) }
+    }
+
+    private func finish(interrupted: Bool) {
+        guard let timer else { return }
+        timer.cancel()
+        self.timer = nil
+        if DevInspectorFling.current === self { DevInspectorFling.current = nil }
+        var body: [String: Any] = [
+            "interrupted": interrupted,
+            "events": events.count,
+            "distance": distance,
+            "start": round((start - LoomTraceClock.origin) * 10000) / 10000,
+            "end": round((CACurrentMediaTime() - LoomTraceClock.origin) * 10000) / 10000,
+            "maxLateMs": round(maxLate * 10000) / 10,
+            "delivered": delivered,
+            "log": events,
+        ]
+        if let sampler {
+            body["viewport"] = sampler.viewport
+            body["samples"] = sampler.samples
+        }
+        reply(DevInspectorResponse.ok(body))
+    }
+}
+
+private final class DevInspectorScrollSampler {
+    private weak var view: LoomView?
+    private weak var scroll: LoomCore.Element?
+    private weak var content: CALayer?
+    private weak var root: CALayer?
+    private let probe: String?
+    private var ids: [ObjectIdentifier: Int] = [:]
+    private var probes: [CALayer] = []
+    private var probedAt: CFTimeInterval = 0
+    private var presented: CALayer?
+    private(set) var samples: [[Any]] = []
+    private(set) var viewport: [Double] = []
+
+    init?(window: NSWindow, location: NSPoint, probe: String?) {
+        guard let contentView = window.contentView else { return nil }
+        let views = DevInspectorTree.loomViews(in: contentView).filter { $0.firstScroll() != nil && $0.convert($0.bounds, to: nil).contains(location) }
+        guard let view = views.last, let scroll = view.firstScroll(), let content = view.scrollContentLayers(of: scroll).first else { return nil }
+        self.view = view
+        self.scroll = scroll
+        self.content = content
+        self.root = contentView.layer
+        self.probe = probe
+        if let frame = DevInspectorScrollSampler.frame(content.superlayer) {
+            viewport = [frame.minX, frame.minY, frame.width, frame.height].map { Double($0) }
+        }
+    }
+
+    private static func frame(_ layer: CALayer?) -> CGRect? {
+        guard let p = layer?.presentation() else { return nil }
+        return p.convert(p.bounds, to: nil)
+    }
+
+    private static func rounded(_ value: CGFloat) -> Double {
+        (Double(value) * 10).rounded() / 10
+    }
+
+    private func id(_ layer: CALayer) -> Int {
+        let key = ObjectIdentifier(layer)
+        if let known = ids[key] { return known }
+        let next = ids.count + 1
+        ids[key] = next
+        return next
+    }
+
+    private func refreshProbes(_ probe: String) {
+        let names = probe.split(separator: ",").map(String.init).filter { !$0.isEmpty }
+        func matches(_ layer: CALayer) -> Bool {
+            let own = NSStringFromClass(type(of: layer))
+            let owner = layer.delegate.map { String(describing: type(of: $0)) } ?? ""
+            return names.contains { own.contains($0) || owner.contains($0) }
+        }
+        var found: [CALayer] = []
+        var queue: [CALayer] = root.map { [$0] } ?? []
+        var visited = 0
+        while let layer = queue.popLast(), visited < 8000 {
+            visited += 1
+            if matches(layer) { found.append(layer) }
+            queue.append(contentsOf: layer.sublayers ?? [])
+        }
+        probes = found
+    }
+
+    private func scrolls(_ layer: CALayer) -> Bool {
+        var node = layer.superlayer
+        while let current = node {
+            if current === content { return true }
+            node = current.superlayer
+        }
+        return false
+    }
+
+    func sample(at now: CFTimeInterval) {
+        guard let content, let scroll, let view = DevInspectorScrollSampler.frame(content.superlayer) else { return }
+        var rows: [[Any]] = []
+        for layer in content.sublayers ?? [] {
+            guard let p = layer.presentation(), !p.isHidden, p.opacity > 0 else { continue }
+            let r = p.convert(p.bounds, to: nil)
+            guard r.maxY > view.minY, r.minY < view.maxY, r.height < view.height * 3 else { continue }
+            let painted = p.contents != nil || !(p.sublayers?.isEmpty ?? true) || (p.backgroundColor?.alpha ?? 0) > 0
+            rows.append([id(layer), DevInspectorScrollSampler.rounded(r.minY), DevInspectorScrollSampler.rounded(r.maxY), painted ? 1 : 0])
+        }
+        var probed: [[Any]] = []
+        if let probe {
+            if now - probedAt > 0.1 {
+                probedAt = now
+                refreshProbes(probe)
+            }
+            for layer in probes {
+                guard layer.superlayer != nil, let r = DevInspectorScrollSampler.frame(layer), r.maxY > view.minY, r.minY < view.maxY else { continue }
+                probed.append([id(layer), DevInspectorScrollSampler.rounded(r.minX), DevInspectorScrollSampler.rounded(r.minY), DevInspectorScrollSampler.rounded(r.maxY), scrolls(layer) ? 1 : 0])
+            }
+        }
+        let presentation = content.presentation()
+        let stale = presentation != nil && presentation === presented
+        presented = presentation
+        let shown = -(presentation?.position.y ?? content.position.y)
+        samples.append([((now - LoomTraceClock.origin) * 10000).rounded() / 10000, DevInspectorScrollSampler.rounded(scroll.scrollOffset.y), DevInspectorScrollSampler.rounded(shown), DevInspectorScrollSampler.rounded(scroll.contentSize.height), rows, probed, stale ? 1 : 0, self.view?.frameClockDivisor ?? 0])
+    }
+}
+#endif

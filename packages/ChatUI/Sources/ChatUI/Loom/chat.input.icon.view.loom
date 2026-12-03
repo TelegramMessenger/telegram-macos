@@ -1,0 +1,9 @@
+component ChatInputIconPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack(alignment: .topLeading) {
+        Image(s.icon).frame(width: s.iconW, height: s.iconH).margin(leading: s.x, top: s.y).id(idp + "icon")
+    }
+        .frame(width: s.w, height: s.h)
+        .accessibility(role: "none")
+}

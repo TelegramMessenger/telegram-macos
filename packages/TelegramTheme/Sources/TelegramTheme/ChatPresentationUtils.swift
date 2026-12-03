@@ -288,24 +288,6 @@ public final class TelegramChatColors {
             return image
         }
     }
-    public func chat_like_message_bubble(theme: TelegramPresentationTheme) -> CGImage {
-        if let value = cacheDict["chat_like_message_bubble"] {
-            return value
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconLikeMessageButton).precomposed(theme.chatServiceItemTextColor)
-            cacheDict["chat_like_message_bubble"] = image
-            return image
-        }
-    }
-    public func chat_like_message_unlike_bubble(theme: TelegramPresentationTheme) -> CGImage {
-        if let value = cacheDict["chat_like_message_unlike_bubble"] {
-            return value
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconLikeMessageButtonUnlike).precomposed(theme.chatServiceItemTextColor)
-            cacheDict["chat_like_message_unlike_bubble"] = image
-            return image
-        }
-    }
     
     private var _chatActionUrl: CGImage?
     public func chatActionUrl(theme: TelegramPresentationTheme) -> CGImage {
@@ -336,39 +318,6 @@ public final class TelegramChatColors {
         } else {
             let image = TelegramThemeHooks.shared.image(.iconInlineBotProfile).precomposed(theme.chatServiceItemTextColor)
             _chatActionProfile = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestApprove: CGImage?
-    public func chatActionSuggestApprove(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestApprove = _chatActionSuggestApprove {
-            return chatActionSuggestApprove
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostApprove).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestApprove = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestDecline: CGImage?
-    public func chatActionSuggestDecline(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestDecline = _chatActionSuggestDecline {
-            return chatActionSuggestDecline
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostDecline).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestDecline = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestEdit: CGImage?
-    public func chatActionSuggestEdit(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestEdit = _chatActionSuggestEdit {
-            return chatActionSuggestEdit
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostEdit).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestEdit = image
             return image
         }
     }
@@ -444,8 +393,8 @@ public final class TelegramChatColors {
         if let author = message.effectiveAuthor {
             if let nameColor = author.namePeerColor {
                 let color = colors.get(nameColor)
-                if isIncoming {
-                    return colors.get(nameColor)
+                if isIncoming && !palette.parent.isMonochrome {
+                    return color
                 }
                 hasSecondary = color.secondary != nil
                 hasTertiary = color.tertiary != nil
@@ -468,8 +417,8 @@ public final class TelegramChatColors {
         if let author = contactPeer {
             if let nameColor = author.namePeerColor {
                 let color = colors.get(nameColor)
-                if isIncoming {
-                    return colors.get(nameColor)
+                if isIncoming && !palette.parent.isMonochrome {
+                    return color
                 }
                 hasSecondary = color.secondary != nil
                 hasTertiary = color.tertiary != nil
@@ -486,8 +435,11 @@ public final class TelegramChatColors {
     public func pollOptionBorder(_ incoming: Bool, _ bubbled: Bool) -> NSColor {
         return (bubbled ? incoming ?  grayText(incoming, bubbled) : grayText(incoming, bubbled) : palette.grayText).withAlphaComponent(0.2)
     }
-    public func pollOptionUnselectedImage(_ incoming: Bool, _ bubbled: Bool) -> CGImage {
-        return bubbled ? incoming ? theme.icons.chatPollVoteUnselectedBubble_incoming :  theme.icons.chatPollVoteUnselectedBubble_outgoing : theme.icons.chatPollVoteUnselected
+    public func pollOptionUnselectedImage(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme? = nil) -> CGImage {
+        guard bubbled else { return icons?.chatPollVoteUnselected ?? theme.icons.chatPollVoteUnselected }
+        return incoming
+            ? icons?.chatPollVoteUnselectedBubble_incoming ?? theme.icons.chatPollVoteUnselectedBubble_incoming
+            : icons?.chatPollVoteUnselectedBubble_outgoing ?? theme.icons.chatPollVoteUnselectedBubble_outgoing
     }
     public func waveformBackground(_ incoming: Bool, _ bubbled: Bool) -> NSColor {
         return bubbled ? incoming ? palette.waveformBackgroundBubble_incoming : palette.waveformBackgroundBubble_outgoing : palette.waveformBackground
@@ -534,6 +486,10 @@ public final class TelegramChatColors {
         return bubbled ? incoming ? palette.linkBubble_incoming : palette.linkBubble_outgoing : palette.accent
     }
     
+    public func strokeLinks(_ incoming: Bool, _ bubbled: Bool) -> Bool {
+        return bubbled || linkColor(incoming, bubbled) == textColor(incoming, bubbled)
+    }
+    
     public func pollSelected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
         return bubbled ? incoming ? icons.poll_selected_incoming : icons.poll_selected_outgoing : icons.poll_selected
     }
@@ -548,8 +504,11 @@ public final class TelegramChatColors {
         return bubbled ? incoming ? icons.todo_selection_other_incoming : icons.todo_selection_other_outgoing : icons.todo_selected
     }
     
-    public func pollSquareUnselected(_ incoming: Bool, _ bubbled: Bool) -> CGImage {
-        return bubbled ? incoming ? theme.icons.poll_square_unselected_incoming : theme.icons.poll_square_unselected_outgoing : theme.icons.poll_square_unselected
+    public func pollSquareUnselected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme? = nil) -> CGImage {
+        guard bubbled else { return icons?.poll_square_unselected ?? theme.icons.poll_square_unselected }
+        return incoming
+            ? icons?.poll_square_unselected_incoming ?? theme.icons.poll_square_unselected_incoming
+            : icons?.poll_square_unselected_outgoing ?? theme.icons.poll_square_unselected_outgoing
     }
     public func pollSquareSelected(_ incoming: Bool, _ bubbled: Bool, icons: TelegramIconsTheme) -> CGImage {
         return bubbled ? incoming ? icons.poll_square_selected_incoming : icons.poll_square_selected_outgoing : icons.poll_square_selected

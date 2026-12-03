@@ -1,0 +1,105 @@
+import chatInputState
+component ChatInputStateAdditionIcon(a) {
+    ZStack(alignment: .topLeading) {
+        Image(a.icon)
+            .frame(width: a.iconW, height: a.iconH)
+            .margin(leading: a.iconX, top: a.iconY)
+            .accessibility(role: "none")
+    }.frame(width: 40, height: 40)
+}
+
+component ChatInputStateAddition(key, c, a) {
+    let idp = key == "" ? "" : key + "."
+    if c.hidden {
+        Button {
+            ChatInputStateAdditionIcon(a: a)
+        }
+        .spacing(0)
+        .frame(width: 40, height: 40)
+        .margin(leading: a.x, top: a.y)
+        .pressScale(1.03)
+        .transition("fade/0.2|fade/0.2")
+        .animation(c.motion)
+        .accessibility(a.label, role: "button")
+        .onTap { chatInputState.addition(a.side) }
+        .id(idp + "addition." + a.id)
+    } else {
+        Button {
+            ChatInputStateAdditionIcon(a: a)
+        }
+        .spacing(0)
+        .frame(width: 40, height: 40)
+        .glass(radius: 20, tint: c.tint, appearance: c.appearance, shadow: true, border: true, interactive: true)
+        .margin(leading: a.x, top: a.y)
+        .pressOpacity(1)
+        .transition("fade/0.2|fade/0.2")
+        .animation(c.motion)
+        .accessibility(a.label, role: "button")
+        .onTap { chatInputState.addition(a.side) }
+        .id(idp + "addition." + a.id)
+    }
+}
+
+component ChatInputStateChrome(key, c) {
+    let idp = key == "" ? "" : key + "."
+    ZStack(alignment: .topLeading) {
+        for a in c.additions key a.id {
+            ChatInputStateAddition(key: key, c: c, a: a)
+        }
+        if c.interactive {
+            if c.hidden {
+                ZStack(alignment: .topLeading) {
+                    content
+                }
+                    .frame(width: c.w, height: c.h)
+                    .margin(leading: c.x, top: c.y)
+                    .pressScale(c.press ? 1.03 : 1)
+                    .pressOpacity(1)
+                    .animation(c.motion)
+                    .accessibility(c.label, role: c.role)
+                    .tooltip(c.tooltip)
+                    .onTap { if c.menu { chatInputState.menu() } else { chatInputState.action() } }
+                    .onMenu { if c.menu { chatInputState.menu() } }
+                    .onLongPress { if c.menu { chatInputState.menu() } }
+                    .id(idp + "pill")
+            } else {
+                ZStack(alignment: .topLeading) {
+                    content
+                }
+                    .frame(width: c.w, height: c.h)
+                    .glass(radius: 20, tint: c.tint, appearance: c.appearance, shadow: true, border: true, interactive: true)
+                    .margin(leading: c.x, top: c.y)
+                    .pressOpacity(1)
+                    .animation(c.motion)
+                    .accessibility(c.label, role: c.role)
+                    .tooltip(c.tooltip)
+                    .onTap { if c.menu { chatInputState.menu() } else { chatInputState.action() } }
+                    .onMenu { if c.menu { chatInputState.menu() } }
+                    .onLongPress { if c.menu { chatInputState.menu() } }
+                    .id(idp + "pill")
+            }
+        } else {
+            if c.hidden {
+                ZStack(alignment: .topLeading) {
+                    content
+                }
+                    .frame(width: c.w, height: c.h)
+                    .margin(leading: c.x, top: c.y)
+                    .animation(c.motion)
+                    .tooltip(c.tooltip)
+                    .id(idp + "pill")
+            } else {
+                ZStack(alignment: .topLeading) {
+                    content
+                }
+                    .frame(width: c.w, height: c.h)
+                    .glass(radius: 20, tint: c.tint, appearance: c.appearance, shadow: true, border: true)
+                    .margin(leading: c.x, top: c.y)
+                    .animation(c.motion)
+                    .tooltip(c.tooltip)
+                    .id(idp + "pill")
+            }
+        }
+    }
+        .frame(width: c.pw, height: c.ph)
+}

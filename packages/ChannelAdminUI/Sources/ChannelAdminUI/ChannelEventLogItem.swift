@@ -1,5 +1,5 @@
 import Cocoa
-import InviteLinksUI
+import HostedRows
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -85,8 +85,8 @@ func rightsHelp(_ peer: Peer) -> (specific: TelegramChatAdminRightsFlags, order:
 }
 
 private struct ServiceEventLogMessagePanel {
-    let header:TextViewLayout
-    let content:TextViewLayout
+    let header:ChannelEventLogCaption
+    let content:ChannelEventLogCaption
     
     var height: CGFloat {
         return header.layoutSize.height + content.layoutSize.height + 2
@@ -98,23 +98,18 @@ private let defaultContentInset: NSEdgeInsets = NSEdgeInsets(left: 20, right: 20
 private class ServiceEventLogMessageContentItem {
     let peer:Peer
     let chatInteraction:ChatInteraction
-    let name:TextViewLayout
-    let date:TextViewLayout
-    let content:TextViewLayout
+    let name:ChannelEventLogCaption
+    let date:ChannelEventLogCaption
+    let content:ChannelEventLogCaption
     let panel:ServiceEventLogMessagePanel?
     private var _width:CGFloat = 0
-    init(peer:Peer, chatInteraction:ChatInteraction, name: TextViewLayout, date: TextViewLayout, content: TextViewLayout, panel: ServiceEventLogMessagePanel? = nil) {
+    init(peer:Peer, chatInteraction:ChatInteraction, name: ChannelEventLogCaption, date: ChannelEventLogCaption, content: ChannelEventLogCaption, panel: ServiceEventLogMessagePanel? = nil) {
         self.peer = peer
         self.name = name
         self.date = date
         self.content = content
         self.panel = panel
         self.chatInteraction = chatInteraction
-        self.content.interactions = LinkHooks.shared.globalLinkExecutor()
-        self.name.interactions = LinkHooks.shared.globalLinkExecutor()
-        self.date.interactions = LinkHooks.shared.globalLinkExecutor()
-        self.panel?.content.interactions = LinkHooks.shared.globalLinkExecutor()
-        self.panel?.header.interactions = LinkHooks.shared.globalLinkExecutor()
     }
     func measure(_ width: CGFloat) {
         _width = width
@@ -152,67 +147,17 @@ private class ServiceEventLogMessageContentItem {
 }
 
 
-private class ServiceEventLogTextView: TextView {
-    weak var serviceItem: ServiceEventLogItem?
-
-    override func rightMouseDown(with event: NSEvent) {
-        guard let item = serviceItem, let layout = textLayout else {
-            super.rightMouseDown(with: event)
-            return
-        }
-        let moderationItems = item.moderationMenuItems()
-        guard !moderationItems.isEmpty else {
-            super.rightMouseDown(with: event)
-            return
-        }
-        let link = layout.link(at: convert(event.locationInWindow, from: nil))
-        let previousMenuItems = layout.interactions.menuItems
-        defer {
-            layout.interactions.menuItems = previousMenuItems
-        }
-        layout.interactions.menuItems = { [weak item, weak layout] _ in
-            guard let item = item, let layout = layout else { return .single([]) }
-            let text = layout.attributedString
-            let range = layout.selectedRange.range
-            var selectedText = text
-            if range.location != NSNotFound, range.location >= 0, range.location <= text.length, range.length >= 0, range.length <= text.length - range.location {
-                selectedText = text.attributedSubstring(from: range)
-            }
-            let interactions = layout.interactions
-            let resolvedLink = link.flatMap { interactions.resolveLink($0.0) }
-            let copyTitle = resolvedLink.flatMap { _ in link.map { interactions.localizeLinkCopy($0.1) } } ?? localizedString("Text.Copy")
-            let copyItem = ContextMenuItem(copyTitle, handler: {
-                if let resolvedLink = resolvedLink {
-                    copyToClipboard(resolvedLink)
-                } else if interactions.copy?() != true, !interactions.copyAttributedString(selectedText) {
-                    copyToClipboard(selectedText.string)
-                }
-            }, itemImage: TextView.context_copy_animation)
-            var items = [copyItem]
-            if resolvedLink == nil, let translate = interactions.translate?(selectedText.string, item.chatInteraction.interactionContext.window) {
-                items.append(translate)
-            }
-            items.append(ContextSeparatorItem())
-            items += moderationItems
-            return .single(items)
-        }
-        super.rightMouseDown(with: event)
-    }
-}
-
 private class ServiceEventLogMessagePanelView : View {
-    private let headerView = ServiceEventLogTextView()
-    private let textView = ServiceEventLogTextView()
+    private let headerView = ChannelEventLogCaptionView()
+    private let textView = ChannelEventLogCaptionView()
     weak var serviceItem: ServiceEventLogItem? {
         didSet {
-            headerView.serviceItem = serviceItem
-            textView.serviceItem = serviceItem
+            headerView.moderationItems = { [weak self] in self?.serviceItem?.moderationMenuItems() ?? [] }
+            textView.moderationItems = headerView.moderationItems
         }
     }
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        headerView.isSelectable = false
-        textView.isSelectable = false
         addSubview(headerView)
         addSubview(textView)
     }
@@ -227,13 +172,15 @@ private class ServiceEventLogMessagePanelView : View {
     
     override func layout() {
         super.layout()
-        headerView.update(headerView.textLayout, origin: NSMakePoint(8, 0))
-        textView.update(textView.textLayout, origin: NSMakePoint(8, headerView.frame.maxY + 2))
+        headerView.refreshCaption()
+        headerView.setFrameOrigin(NSMakePoint(8, 0))
+        textView.refreshCaption()
+        textView.setFrameOrigin(NSMakePoint(8, headerView.frame.maxY + 2))
     }
     
     func update(with panel: ServiceEventLogMessagePanel) {
-        headerView.update(panel.header)
-        textView.update(panel.content)
+        headerView.setCaption(panel.header)
+        textView.setCaption(panel.content)
         
     }
     
@@ -244,22 +191,22 @@ private class ServiceEventLogMessagePanelView : View {
         needsDisplay = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
 
 private class ServiceEventLogMessageContainerView : View {
     fileprivate let avatar: AvatarControl = AvatarControl(font: .avatar(.short))
-    fileprivate let name = ServiceEventLogTextView()
-    fileprivate let date = ServiceEventLogTextView()
+    fileprivate let name = ChannelEventLogCaptionView()
+    fileprivate let date = ChannelEventLogCaptionView()
     fileprivate let container:View = View()
-    fileprivate let messageContent = ServiceEventLogTextView()
+    fileprivate let messageContent = ChannelEventLogCaptionView(selectable: true)
     weak var serviceItem: ServiceEventLogItem? {
         didSet {
-            name.serviceItem = serviceItem
-            date.serviceItem = serviceItem
-            messageContent.serviceItem = serviceItem
+            name.moderationItems = { [weak self] in self?.serviceItem?.moderationMenuItems() ?? [] }
+            date.moderationItems = name.moderationItems
+            messageContent.moderationItems = name.moderationItems
             panelView?.serviceItem = serviceItem
         }
     }
@@ -268,8 +215,6 @@ private class ServiceEventLogMessageContainerView : View {
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         avatar.setFrameSize(36, 36)
-        name.isSelectable = false
-        date.isSelectable = false
         addSubview(avatar)
         addSubview(name)
         addSubview(date)
@@ -280,8 +225,8 @@ private class ServiceEventLogMessageContainerView : View {
     
     func update(with content: ServiceEventLogMessageContentItem, account:Account) {
         self.contentItem = content
-        name.update(content.name)
-        date.update(content.date)
+        name.setCaption(content.name)
+        date.setCaption(content.date)
         avatar.setPeer(account: account, peer: content.peer)
         
         avatar.set(handler: { _ in
@@ -289,7 +234,7 @@ private class ServiceEventLogMessageContainerView : View {
         }, for: .Click)
         
         container.setFrameSize(content.contentSize)
-        messageContent.update(content.content)
+        messageContent.setCaption(content.content)
         
         if let panel = content.panel {
             panelView = ServiceEventLogMessagePanelView(frame: NSZeroRect)
@@ -317,22 +262,29 @@ private class ServiceEventLogMessageContainerView : View {
     
     override func layout() {
         super.layout()
+        if let contentItem {
+            name.refreshCaption()
+            date.refreshCaption()
+            messageContent.refreshCaption()
+            container.setFrameSize(contentItem.contentSize)
+            panelView?.setFrameSize(contentItem.panelSize)
+        }
         name.setFrameOrigin(NSMakePoint(avatar.frame.maxX + 10, 0))
         date.setFrameOrigin(NSMakePoint(frame.width - date.frame.width, 0))
         container.setFrameOrigin(avatar.frame.maxX + 10, name.frame.maxY + 2)
         panelView?.setFrameOrigin(avatar.frame.maxX + 10, container.frame.maxY + 6)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     
 }
 
-class ServiceEventLogItem: TableRowItem {
+class ServiceEventLogItem: HostedRowItem {
     
-    fileprivate let textLayout:TextViewLayout
+    fileprivate let textLayout:ChannelEventLogCaption
     fileprivate var imageArguments:TransformImageArguments?
     fileprivate var image:TelegramMediaImage?
     
@@ -356,7 +308,7 @@ class ServiceEventLogItem: TableRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.source)
     }
     
     
@@ -409,43 +361,44 @@ class ServiceEventLogItem: TableRowItem {
             }
             
             var changedInfo:ChangedInfo? = nil
+            let markdownValues = MarkdownTemplateValues()
             var serviceInfo: ServiceTextInfo?
             let peerLink = (range: peer.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId:peer.id, action:nil, openChat: false, postId: nil, callback: chatInteraction.openInfo))
             
             switch entry.event.action {
             case let .changeTitle(prev, new):
-                changedInfo = ChangedInfo(prev: prev, new: new, panelText: !prev.isEmpty ? strings().eventLogServicePreviousTitle : nil)
-                serviceInfo = ServiceTextInfo(text: !isGroup ? strings().channelEventLogServiceTitleUpdated(peer.displayTitle) : strings().groupEventLogServiceTitleUpdated(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                changedInfo = ChangedInfo(prev: prev, new: new, panelText: !prev.isEmpty ? L.eventLog.servicePreviousTitle : nil)
+                serviceInfo = ServiceTextInfo(text: !isGroup ? L.channel.eventLogServiceTitleUpdated(markdownValues.insert(peer.displayTitle)) : L.group.eventLogServiceTitleUpdated(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                 
             case let .changeAbout(prev, new):
                 
                 let text:String
                 if !new.isEmpty {
-                    text = !isGroup ? strings().channelEventLogServiceAboutUpdated(peer.displayTitle) : strings().groupEventLogServiceAboutUpdated(peer.displayTitle)
+                    text = !isGroup ? L.channel.eventLogServiceAboutUpdated(markdownValues.insert(peer.displayTitle)) : L.group.eventLogServiceAboutUpdated(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = !isGroup ? strings().channelEventLogServiceAboutRemoved(peer.displayTitle) : strings().groupEventLogServiceAboutRemoved(peer.displayTitle)
+                    text = !isGroup ? L.channel.eventLogServiceAboutRemoved(markdownValues.insert(peer.displayTitle)) : L.group.eventLogServiceAboutRemoved(markdownValues.insert(peer.displayTitle))
                 }
                 
-                changedInfo = ChangedInfo(prev: prev, new: new, panelText: !prev.isEmpty ? strings().eventLogServicePreviousDesc : nil)
+                changedInfo = ChangedInfo(prev: prev, new: new, panelText: !prev.isEmpty ? L.eventLog.servicePreviousDesc : nil)
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
 
             case let .changeUsername(prev, new):
                 
                 let text:String
                 if !new.isEmpty {
-                    text = !isGroup ? strings().channelEventLogServiceLinkUpdated(peer.displayTitle) : strings().groupEventLogServiceLinkUpdated(peer.displayTitle)
+                    text = !isGroup ? L.channel.eventLogServiceLinkUpdated(markdownValues.insert(peer.displayTitle)) : L.group.eventLogServiceLinkUpdated(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = !isGroup ? strings().channelEventLogServiceLinkRemoved(peer.displayTitle) : strings().groupEventLogServiceLinkRemoved(peer.displayTitle)
+                    text = !isGroup ? L.channel.eventLogServiceLinkRemoved(markdownValues.insert(peer.displayTitle)) : L.group.eventLogServiceLinkRemoved(markdownValues.insert(peer.displayTitle))
                 }
                 
-                changedInfo = ChangedInfo(prev: chatInteraction.interactionContext.meUrlPrefix + "\(prev)", new: new.isEmpty ? "" : chatInteraction.interactionContext.meUrlPrefix + "\(new)", panelText: !prev.isEmpty ? strings().eventLogServicePreviousLink : nil)
+                changedInfo = ChangedInfo(prev: chatInteraction.interactionContext.meUrlPrefix + "\(prev)", new: new.isEmpty ? "" : chatInteraction.interactionContext.meUrlPrefix + "\(new)", panelText: !prev.isEmpty ? L.eventLog.servicePreviousLink : nil)
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .changeStickerPack(_, new):
                 let text:String
                 if let _ = new {
-                    text = strings().eventLogServiceChangedStickerSet(peer.displayTitle)
+                    text = L.eventLog.serviceChangedStickerSet(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = strings().eventLogServiceRemovedStickerSet(peer.displayTitle)
+                    text = L.eventLog.serviceRemovedStickerSet(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .linkedPeerUpdated(previous, updated):
@@ -453,19 +406,19 @@ class ServiceEventLogItem: TableRowItem {
                 var secondaryLink:(range: String, link: Any)?
                 if let updated = updated {
                     if isGroup {
-                        text = strings().channelEventLogMessageChangedLinkedChannel(peer.displayTitle, updated.displayTitle)
+                        text = L.channel.eventLogMessageChangedLinkedChannel(markdownValues.insert(peer.displayTitle), markdownValues.insert(updated.displayTitle))
                         secondaryLink = (range: updated.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: updated.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
                     } else {
-                        text = strings().channelEventLogMessageChangedLinkedGroup(peer.displayTitle, updated.displayTitle)
+                        text = L.channel.eventLogMessageChangedLinkedGroup(markdownValues.insert(peer.displayTitle), markdownValues.insert(updated.displayTitle))
                         secondaryLink = (range: updated.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: updated.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
                     }
                 } else if let previous = previous {
                     if isGroup {
-                        text = strings().channelEventLogMessageChangedUnlinkedChannel(peer.displayTitle, previous.displayTitle)
+                        text = L.channel.eventLogMessageChangedUnlinkedChannel(markdownValues.insert(peer.displayTitle), markdownValues.insert(previous.displayTitle))
                         secondaryLink = (range: previous.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: previous.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
 
                     } else {
-                        text = strings().channelEventLogMessageChangedUnlinkedGroup(peer.displayTitle)
+                        text = L.channel.eventLogMessageChangedUnlinkedGroup(markdownValues.insert(peer.displayTitle))
                     }
                 } else {
                     text = ""
@@ -489,14 +442,14 @@ class ServiceEventLogItem: TableRowItem {
                             var justRankUpdated: Bool = false
                             
                             if prevRank != newRank {
-                                let rank = newRank ?? strings().chatAdminBadge
+                                let rank = newRank ?? L.chat.adminBadge
                                 if removedRights.isEmpty && addedRights.isEmpty {
-                                    _ = message.append(string: strings().channelEventLogMessageRankName(memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", rank), color: theme.colors.text)
+                                    _ = message.append(string: L.channel.eventLogMessageRankName(memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", rank), color: theme.colors.text)
                                     justRankUpdated = true
                                 }
                             }
                             if !justRankUpdated {
-                                _ = message.append(string: prevAdminInfo != nil ? strings().eventLogServicePromotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "") : strings().eventLogServicePromoted1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : ""), color: theme.colors.text)
+                                _ = message.append(string: prevAdminInfo != nil ? L.eventLog.servicePromotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "") : L.eventLog.servicePromoted1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : ""), color: theme.colors.text)
                                 
                                 
                                 for right in rightsHelp(peer).order {
@@ -514,9 +467,9 @@ class ServiceEventLogItem: TableRowItem {
                                 
                                 if prevRank != newRank {
                                     if let rank = newRank, !rank.isEmpty {
-                                        _ = message.append(string: "\n" + strings().channelEventLogServicePlusTitle(rank), color: theme.colors.text)
+                                        _ = message.append(string: "\n" + L.channel.eventLogServicePlusTitle(rank), color: theme.colors.text)
                                     } else {
-                                        _ = message.append(string: "\n" + strings().channelEventLogServiceMinusTitle, color: theme.colors.text)
+                                        _ = message.append(string: "\n" + L.channel.eventLogServiceMinusTitle, color: theme.colors.text)
                                     }
                                 }
                             }
@@ -526,7 +479,7 @@ class ServiceEventLogItem: TableRowItem {
                             ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
                             
                             message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: memberId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
-                            self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: TextViewLayout(contentName, maximumNumberOfLines: 1), date: TextViewLayout(date), content: TextViewLayout(message))
+                            self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                             
                         }
                     case let .creator(memberId, _, _):
@@ -534,7 +487,7 @@ class ServiceEventLogItem: TableRowItem {
                             let message = NSMutableAttributedString()
                             
                             
-                            _ = message.append(string: strings().channelEventLogMessageTransferedName1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : ""), color: theme.colors.text)
+                            _ = message.append(string: L.channel.eventLogMessageTransferedName1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : ""), color: theme.colors.text)
                             
                             
                             
@@ -542,7 +495,7 @@ class ServiceEventLogItem: TableRowItem {
                             ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
                             
                             message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: memberId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
-                            self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: TextViewLayout(contentName, maximumNumberOfLines: 1), date: TextViewLayout(date), content: TextViewLayout(message))
+                            self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                             
                         }
                     }
@@ -562,14 +515,14 @@ class ServiceEventLogItem: TableRowItem {
                             var justRankUpdated: Bool = false
                             
                             if prevRank != newRank {
-                                let rank = newRank ?? strings().chatAdminBadge
+                                let rank = newRank ?? L.chat.adminBadge
                                 if removedRights.isEmpty && addedRights.isEmpty {
-                                    _ = message.append(string: strings().channelEventLogMessageRankName(memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", rank), color: theme.colors.text)
+                                    _ = message.append(string: L.channel.eventLogMessageRankName(memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", rank), color: theme.colors.text)
                                     justRankUpdated = true
                                 }
                             }
                             if !justRankUpdated {
-                                _ = message.append(string: prevAdminInfo != nil ? strings().eventLogServicePromotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "") : strings().eventLogServicePromoted1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : ""), color: theme.colors.text)
+                                _ = message.append(string: prevAdminInfo != nil ? L.eventLog.servicePromotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "") : L.eventLog.servicePromoted1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : ""), color: theme.colors.text)
                                 
                                 
                                 for right in rightsHelp(peer).order {
@@ -587,9 +540,9 @@ class ServiceEventLogItem: TableRowItem {
                                 
                                 if prevRank != newRank {
                                     if let rank = newRank, !rank.isEmpty {
-                                        _ = message.append(string: "\n" + strings().channelEventLogServicePlusTitle(rank), color: theme.colors.text)
+                                        _ = message.append(string: "\n" + L.channel.eventLogServicePlusTitle(rank), color: theme.colors.text)
                                     } else {
-                                        _ = message.append(string: "\n" + strings().channelEventLogServiceMinusTitle, color: theme.colors.text)
+                                        _ = message.append(string: "\n" + L.channel.eventLogServiceMinusTitle, color: theme.colors.text)
                                     }
                                 }
                             }
@@ -599,7 +552,7 @@ class ServiceEventLogItem: TableRowItem {
                             ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
                             
                             message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: memberId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
-                            self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: TextViewLayout(contentName, maximumNumberOfLines: 1), date: TextViewLayout(date), content: TextViewLayout(message))
+                            self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                             
                         }
                     default:
@@ -614,31 +567,31 @@ class ServiceEventLogItem: TableRowItem {
                 if groupPeers.count == 1 {
                     names = groupPeers[0].compactDisplayTitle
                 } else if groupPeers.count == 2 {
-                    names = strings().eventLogServiceAnd(groupPeers[0].compactDisplayTitle, groupPeers[1].compactDisplayTitle)
+                    names = L.eventLog.serviceAnd(groupPeers[0].compactDisplayTitle, groupPeers[1].compactDisplayTitle)
                 } else {
                     let sub = groupPeers.prefix(groupPeers.count - 1).map { $0.compactDisplayTitle }.joined(separator: ", ")
-                    names = strings().eventLogServiceAnd(sub, groupPeers[groupPeers.count - 1].compactDisplayTitle)
+                    names = L.eventLog.serviceAnd(sub, groupPeers[groupPeers.count - 1].compactDisplayTitle)
                 }
                 
                 if group.count > 1 {
                     if groupRevealed {
-                        text = strings().eventLogServiceDeletedMessageMultipleHideOther(peer.displayTitle, group.count, names)
+                        text = L.eventLog.serviceDeletedMessageMultipleHide(markdownValues.insert(peer.displayTitle), group.count, markdownValues.insert(names))
                     } else {
-                        text = strings().eventLogServiceDeletedMessageMultipleShowOther(peer.displayTitle, group.count, names)
+                        text = L.eventLog.serviceDeletedMessageMultipleShow(markdownValues.insert(peer.displayTitle), group.count, markdownValues.insert(names))
                     }
                 } else {
-                    text = strings().eventLogServiceDeletedMessage(peer.displayTitle)
+                    text = L.eventLog.serviceDeletedMessage(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .editMessage(prev, new):
                 if new.anyMedia is TelegramMediaImage || new.anyMedia is TelegramMediaFile {
                     if prev.media.isEmpty {
-                        serviceInfo = ServiceTextInfo(text: strings().eventLogServiceAddedMedia(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                        serviceInfo = ServiceTextInfo(text: L.eventLog.serviceAddedMedia(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                     } else {
                         if !new.media[0].isSemanticallyEqual(to: prev.media[0]) {
-                            serviceInfo = ServiceTextInfo(text: strings().eventLogServiceEditedMedia(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                            serviceInfo = ServiceTextInfo(text: L.eventLog.serviceEditedMedia(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                         } else {
-                            serviceInfo = ServiceTextInfo(text: strings().eventLogServiceEditedCaption(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                            serviceInfo = ServiceTextInfo(text: L.eventLog.serviceEditedCaption(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                         }
                     }
                    
@@ -648,17 +601,17 @@ class ServiceEventLogItem: TableRowItem {
                         if let duration = duration {
                             let text: String
                             if new.author?.id == chatInteraction.interactionContext.peerId {
-                                text = strings().chatServiceVoiceChatFinishedYou(autoremoveLocalized(Int(duration)))
+                                text = L.chat.serviceVoiceChatFinishedYou(autoremoveLocalized(Int(duration)))
                             } else {
-                                text = strings().chatServiceVoiceChatFinished(peer.displayTitle, autoremoveLocalized(Int(duration)))
+                                text = L.chat.serviceVoiceChatFinished(markdownValues.insert(peer.displayTitle), autoremoveLocalized(Int(duration)))
                             }
                             serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                         }
                     default:
-                        serviceInfo = ServiceTextInfo(text: strings().eventLogServiceEditedMessage(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                        serviceInfo = ServiceTextInfo(text: L.eventLog.serviceEditedMessage(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                     }
                 } else {
-                    serviceInfo = ServiceTextInfo(text: strings().eventLogServiceEditedMessage(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                    serviceInfo = ServiceTextInfo(text: L.eventLog.serviceEditedMessage(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                 }
             case let .sendMessage(new):
                 if let media = new.extendedMedia as? TelegramMediaAction {
@@ -667,17 +620,17 @@ class ServiceEventLogItem: TableRowItem {
                         if let duration = duration {
                             let text: String
                             if new.author?.id == chatInteraction.interactionContext.peerId {
-                                text = strings().chatServiceVoiceChatFinishedYou(autoremoveLocalized(Int(duration)))
+                                text = L.chat.serviceVoiceChatFinishedYou(autoremoveLocalized(Int(duration)))
                             } else {
-                                text = strings().chatServiceVoiceChatFinished(peer.displayTitle, autoremoveLocalized(Int(duration)))
+                                text = L.chat.serviceVoiceChatFinished(markdownValues.insert(peer.displayTitle), autoremoveLocalized(Int(duration)))
                             }
                             serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                         }
                     default:
-                        serviceInfo = ServiceTextInfo(text: strings().eventLogServicePostMessage(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                        serviceInfo = ServiceTextInfo(text: L.eventLog.servicePostMessage(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                     }
                 } else {
-                    serviceInfo = ServiceTextInfo(text: strings().eventLogServicePostMessage(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                    serviceInfo = ServiceTextInfo(text: L.eventLog.servicePostMessage(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                 }
             case let .participantToggleBan(prev, new):
                 switch prev.participant {
@@ -700,19 +653,19 @@ class ServiceEventLogItem: TableRowItem {
                                 
                                 if let _ = prevBanInfo {
                                     if let newBanInfo = newBanInfo {
-                                        text = newBanInfo.rights.untilDate != .max && newBanInfo.rights.untilDate != 0 ? strings().eventLogServiceDemotedChangedUntil1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", newBanInfo.rights.formattedUntilDate) : strings().eventLogServiceDemotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
+                                        text = newBanInfo.rights.untilDate != .max && newBanInfo.rights.untilDate != 0 ? L.eventLog.serviceDemotedChangedUntil1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", newBanInfo.rights.formattedUntilDate) : L.eventLog.serviceDemotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
                                     } else {
-                                        text = strings().eventLogServiceDemotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
+                                        text = L.eventLog.serviceDemotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
                                     }
                                 } else {
                                     if let newBanInfo = newBanInfo {
-                                        text = newBanInfo.rights.untilDate != .max && newBanInfo.rights.untilDate != 0 ? strings().eventLogServiceDemotedUntil1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", newBanInfo.rights.formattedUntilDate) : strings().eventLogServiceDemoted1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
+                                        text = newBanInfo.rights.untilDate != .max && newBanInfo.rights.untilDate != 0 ? L.eventLog.serviceDemotedUntil1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", newBanInfo.rights.formattedUntilDate) : L.eventLog.serviceDemoted1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
                                     } else {
-                                        text = strings().eventLogServiceDemotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
+                                        text = L.eventLog.serviceDemotedChanged1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
                                     }
                                 }
                             } else {
-                                text = strings().eventLogServiceBanned1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
+                                text = L.eventLog.serviceBanned1(memberPeer.displayTitle, memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "")
                             }
                             
                             _ = message.append(string: text, color: theme.colors.text)
@@ -736,7 +689,7 @@ class ServiceEventLogItem: TableRowItem {
                             ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
                             
                             message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: memberId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
-                            self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: TextViewLayout(contentName, maximumNumberOfLines: 1), date: TextViewLayout(date), content: TextViewLayout(message))
+                            self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                             
                         }
                     default:
@@ -746,29 +699,29 @@ class ServiceEventLogItem: TableRowItem {
                     break
                 }
             case .updatePinned(let message):
-                serviceInfo = ServiceTextInfo(text: message != nil ? strings().eventLogServiceUpdatePinned(peer.displayTitle) : strings().eventLogServiceRemovePinned(peer.displayTitle), firstLink: peerLink, secondLink: nil)
+                serviceInfo = ServiceTextInfo(text: message != nil ? L.eventLog.serviceUpdatePinned(markdownValues.insert(peer.displayTitle)) : L.eventLog.serviceRemovePinned(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
             case let .toggleInvites(value):
                 let text:String
                 if value {
-                    text = strings().groupEventLogServiceEnableInvites(peer.displayTitle)
+                    text = L.group.eventLogServiceEnableInvites(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = strings().groupEventLogServiceDisableInvites(peer.displayTitle)
+                    text = L.group.eventLogServiceDisableInvites(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .toggleSignatures(value):
                 let text:String
                 if value {
-                    text = strings().channelEventLogServiceEnableSignatures(peer.displayTitle)
+                    text = L.channel.eventLogServiceEnableSignatures(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = strings().channelEventLogServiceDisableSignatures(peer.displayTitle)
+                    text = L.channel.eventLogServiceDisableSignatures(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .changePhoto(_, new):
                 let text:String
                 if new.0.isEmpty {
-                    text = isGroup ? strings().groupEventLogServicePhotoRemoved(peer.displayTitle) : strings().channelEventLogServicePhotoRemoved(peer.displayTitle)
+                    text = isGroup ? L.group.eventLogServicePhotoRemoved(markdownValues.insert(peer.displayTitle)) : L.channel.eventLogServicePhotoRemoved(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = isGroup ? strings().groupEventLogServicePhotoUpdated(peer.displayTitle) : strings().channelEventLogServicePhotoUpdated(peer.displayTitle)
+                    text = isGroup ? L.group.eventLogServicePhotoUpdated(markdownValues.insert(peer.displayTitle)) : L.channel.eventLogServicePhotoUpdated(markdownValues.insert(peer.displayTitle))
                     
                     let size = NSMakeSize(70, 70)
                     imageArguments = TransformImageArguments(corners: ImageCorners(radius: size.width / 2), imageSize: size, boundingSize: size, intrinsicInsets: NSEdgeInsets())
@@ -776,17 +729,17 @@ class ServiceEventLogItem: TableRowItem {
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case .participantLeave:
-                let text:String = isGroup ? strings().groupEventLogServiceUpdateLeft(peer.displayTitle) : strings().channelEventLogServiceUpdateLeft(peer.displayTitle)
+                let text:String = isGroup ? L.group.eventLogServiceUpdateLeft(markdownValues.insert(peer.displayTitle)) : L.channel.eventLogServiceUpdateLeft(markdownValues.insert(peer.displayTitle))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case .participantJoin:
-                let text:String = isGroup ? strings().groupEventLogServiceUpdateJoin(peer.displayTitle) : strings().channelEventLogServiceUpdateJoin(peer.displayTitle)
+                let text:String = isGroup ? L.group.eventLogServiceUpdateJoin(markdownValues.insert(peer.displayTitle)) : L.channel.eventLogServiceUpdateJoin(markdownValues.insert(peer.displayTitle))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .updateSlowmode(_, newValue):
-                let text:String = newValue == nil || newValue == 0 ? strings().channelEventLogServiceDisabledSlowMode(peer.displayTitle) : strings().channelEventLogServiceSetSlowMode1(peer.displayTitle, autoremoveLocalized(Int(newValue!)))
+                let text:String = newValue == nil || newValue == 0 ? L.channel.eventLogServiceDisabledSlowMode(markdownValues.insert(peer.displayTitle)) : L.channel.eventLogServiceSetSlowMode1(markdownValues.insert(peer.displayTitle), autoremoveLocalized(Int(newValue!)))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .updateDefaultBannedRights(prev, new):
                 let message = NSMutableAttributedString()
-                _ = message.append(string: strings().eventLogServiceChangedDefaultsRights, color: theme.colors.text)
+                _ = message.append(string: L.eventLog.serviceChangedDefaultsRights, color: theme.colors.text)
                 var addedRights = new.flags
                 var removedRights:TelegramChatBannedRightsFlags = []
                 addedRights = addedRights.subtracting(prev.flags)
@@ -806,146 +759,146 @@ class ServiceEventLogItem: TableRowItem {
                 }
                 
                 message.addAttribute(NSAttributedString.Key.font, value: NSFont.italic(.text), range: message.range)
-                self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: TextViewLayout(contentName, maximumNumberOfLines: 1), date: TextViewLayout(date), content: TextViewLayout(message))
+                self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
             case .startGroupCall:
-                let text = strings().channelAdminLogStartedVoiceChat(peer.displayTitle)
+                let text = L.channel.adminLogStartedVoiceChat(markdownValues.insert(peer.displayTitle))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case .endGroupCall:
-                let text = strings().channelAdminLogEndedVoiceChat(peer.displayTitle)
+                let text = L.channel.adminLogEndedVoiceChat(markdownValues.insert(peer.displayTitle))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .groupCallUpdateParticipantMuteStatus(peerId, isMuted):
                 if let secondary = entry.peers[peerId] {
                     let secondaryLink = (range: secondary.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: secondary.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
                     let text: String
                     if isMuted {
-                        text = strings().channelAdminLogMutedParticipant(peer.displayTitle, secondary.displayTitle)
+                        text = L.channel.adminLogMutedParticipant(markdownValues.insert(peer.displayTitle), markdownValues.insert(secondary.displayTitle))
                     } else {
-                        text = strings().channelAdminLogUnmutedMutedParticipant(peer.displayTitle, secondary.displayTitle)
+                        text = L.channel.adminLogUnmutedMutedParticipant(markdownValues.insert(peer.displayTitle), markdownValues.insert(secondary.displayTitle))
                     }
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: secondaryLink)
                 }
             case let .updateGroupCallSettings(joinMuted):
                 let text: String
                 if joinMuted {
-                    text = strings().channelAdminLogMutedNewMembers(peer.displayTitle)
+                    text = L.channel.adminLogMutedNewMembers(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = strings().channelAdminLogAllowedNewMembersToSpeak(peer.displayTitle)
+                    text = L.channel.adminLogAllowedNewMembersToSpeak(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .deleteExportedInvitation(invite):
-                if let invite = invite._invitation {
-                    let text = strings().channelAdminLogDeletedInviteLink(peer.displayTitle, invite.link.replacingOccurrences(of: "https://", with: ""))
+                if let inviteLink = exportedInvitationLink(invite) {
+                    let text = L.channel.adminLogDeletedInviteLink(markdownValues.insert(peer.displayTitle), markdownValues.insert(inviteLink.replacingOccurrences(of: "https://", with: "")))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                 }
             case let .editExportedInvitation(_, invite):
-                if let invite = invite._invitation {
-                    let text = strings().channelAdminLogEditedInviteLink(peer.displayTitle, invite.link.replacingOccurrences(of: "https://", with: ""))
+                if let inviteLink = exportedInvitationLink(invite) {
+                    let text = L.channel.adminLogEditedInviteLink(markdownValues.insert(peer.displayTitle), markdownValues.insert(inviteLink.replacingOccurrences(of: "https://", with: "")))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                 }
             case let .revokeExportedInvitation(invite):
-                if let invite = invite._invitation {
-                    let text = strings().channelAdminLogRevokedInviteLink(peer.displayTitle, invite.link.replacingOccurrences(of: "https://", with: ""))
+                if let inviteLink = exportedInvitationLink(invite) {
+                    let text = L.channel.adminLogRevokedInviteLink(markdownValues.insert(peer.displayTitle), markdownValues.insert(inviteLink.replacingOccurrences(of: "https://", with: "")))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                 }
             case let .participantJoinedViaInvite(invite, joinedViaFolderLink):
-                if let invite = invite._invitation {
+                if let inviteLink = exportedInvitationLink(invite) {
                     let text: String
                     if joinedViaFolderLink {
-                       text = strings().channelAdminLogJoinedViaInviteLinkViaFolder(peer.displayTitle, invite.link.replacingOccurrences(of: "https://", with: ""))
+                       text = L.channel.adminLogJoinedViaInviteLinkViaFolder(markdownValues.insert(peer.displayTitle), markdownValues.insert(inviteLink.replacingOccurrences(of: "https://", with: "")))
                     } else {
-                       text = strings().channelAdminLogJoinedViaInviteLink(peer.displayTitle, invite.link.replacingOccurrences(of: "https://", with: ""))
+                       text = L.channel.adminLogJoinedViaInviteLink(markdownValues.insert(peer.displayTitle), markdownValues.insert(inviteLink.replacingOccurrences(of: "https://", with: "")))
                     }
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                 }
             case let  .participantJoinByRequest(invite, peerId):
                 
-                if let secondary = entry.peers[peerId], let invite = invite._invitation {
+                if let secondary = entry.peers[peerId], let inviteLink = exportedInvitationLink(invite) {
                     let secondaryLink = (range: secondary.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: secondary.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
-                    let text = strings().channelAdminLogJoinedViaRequest(peer.displayTitle, invite.link.replacingOccurrences(of: "https://", with: ""), secondary.displayTitle)
+                    let text = L.channel.adminLogJoinedViaRequest(markdownValues.insert(peer.displayTitle), markdownValues.insert(inviteLink.replacingOccurrences(of: "https://", with: "")), markdownValues.insert(secondary.displayTitle))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: secondaryLink)
                 }
             case let .changeHistoryTTL(_, updatedValue):
                 let text: String
                 if let updatedValue = updatedValue, updatedValue > 0 {
-                    text = strings().channelAdminLogMessageChangedAutoremoveTimeoutSet(peer.displayTitle, timeIntervalString(Int(updatedValue)))
+                    text = L.channel.adminLogMessageChangedAutoremoveTimeoutSet(markdownValues.insert(peer.displayTitle), timeIntervalString(Int(updatedValue)))
                 } else {
-                    text = strings().channelAdminLogMessageChangedAutoremoveTimeoutRemove(peer.displayTitle)
+                    text = L.channel.adminLogMessageChangedAutoremoveTimeoutRemove(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .changeAvailableReactions(_, updatedValue):
                 var text: String = ""
                 switch updatedValue {
                 case .all:
-                    text = strings().channelAdminLogReactionsEnabled(peer.displayTitle)
+                    text = L.channel.adminLogReactionsEnabled(markdownValues.insert(peer.displayTitle))
                 case .limited(let array):
                     let emojiString = array.map { $0.string.fixed }.joined(separator: ", ")
-                    text = strings().channelAdminLogAllowedReactionsUpdated(peer.displayTitle, emojiString)
+                    text = L.channel.adminLogAllowedReactionsUpdated(markdownValues.insert(peer.displayTitle), markdownValues.insert(emojiString))
                 case .empty:
-                    text = strings().channelAdminLogReactionsDisabled(peer.displayTitle)
+                    text = L.channel.adminLogReactionsDisabled(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .createTopic(info):
-                let text = strings().channelEventLogServiceTopicCreated(peer.displayTitle, info.title)
+                let text = L.channel.eventLogServiceTopicCreated(markdownValues.insert(peer.displayTitle), markdownValues.insert(info.title))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .editTopic(prevInfo, newInfo):
                 if prevInfo.info.title != newInfo.info.title {
-                    let text = strings().channelEventLogServiceTopicEdited(peer.displayTitle, newInfo.info.title)
+                    let text = L.channel.eventLogServiceTopicEdited(markdownValues.insert(peer.displayTitle), markdownValues.insert(newInfo.info.title))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                 }
             case let .toggleAntiSpam(isEnabled):
                 let text: String
                 if isEnabled {
-                    text = strings().channelEventLogServiceAntispamEnabled(peer.displayTitle)
+                    text = L.channel.eventLogServiceAntispamEnabled(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = strings().channelEventLogServiceAntispamDisabled(peer.displayTitle)
+                    text = L.channel.eventLogServiceAntispamDisabled(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .toggleCopyProtection(isEnabled):
                 let text: String
                 if isEnabled {
-                    text = strings().channelEventLogMessageToggleNoForwardsOn(peer.displayTitle)
+                    text = L.channel.eventLogMessageToggleNoForwardsOn(markdownValues.insert(peer.displayTitle))
                 } else {
-                    text = strings().channelEventLogMessageToggleNoForwardsOff(peer.displayTitle)
+                    text = L.channel.eventLogMessageToggleNoForwardsOff(markdownValues.insert(peer.displayTitle))
                 }
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .changeNameColor(prevColor, prevIcon, newColor, newIcon):
                 let text: String
                 
                 if prevColor != newColor, prevIcon == newIcon {
-                    text = strings().channelEventLogMessageChangedNameColorSetNew(peer.displayTitle)
+                    text = L.channel.eventLogMessageChangedNameColorSetNew(markdownValues.insert(peer.displayTitle))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                 } else if prevIcon != newIcon, prevColor == newColor {
-                    text = strings().channelEventLogMessageChangedBackgroundEmojiSetNew(peer.displayTitle)
+                    text = L.channel.eventLogMessageChangedBackgroundEmojiSetNew(markdownValues.insert(peer.displayTitle))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                 } else {
-                    text = strings().channelEventLogMessageChangedNameAndBackground(peer.displayTitle)
+                    text = L.channel.eventLogMessageChangedNameAndBackground(markdownValues.insert(peer.displayTitle))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
                 }
             case .changeWallpaper(_, _):
-                let text = strings().channelEventLogMessageChangedWallpaper(peer.displayTitle)
+                let text = L.channel.eventLogMessageChangedWallpaper(markdownValues.insert(peer.displayTitle))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .toggleForum(isForum):
-                let text = isForum ? strings().channelEventLogServiceEnabledTopics(peer.displayTitle) : strings().channelEventLogServiceDisabledTopics(peer.displayTitle)
+                let text = isForum ? L.channel.eventLogServiceEnabledTopics(markdownValues.insert(peer.displayTitle)) : L.channel.eventLogServiceDisabledTopics(markdownValues.insert(peer.displayTitle))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .togglePreHistoryHidden(hidden):
-                let text = hidden ? strings().channelEventLogServiceMessageGroupPreHistoryHidden(peer.displayTitle) : strings().channelEventLogServiceMessageGroupPreHistoryVisible(peer.displayTitle)
+                let text = hidden ? L.channel.eventLogServiceMessageGroupPreHistoryHidden(markdownValues.insert(peer.displayTitle)) : L.channel.eventLogServiceMessageGroupPreHistoryVisible(markdownValues.insert(peer.displayTitle))
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .editRank(peerId, _, newRank):
                 if let memberPeer = entry.peers[peerId] {
                     let message = NSMutableAttributedString()
-                    let rank = newRank.isEmpty ? strings().chatAdminBadge : newRank
-                    _ = message.append(string: strings().channelEventLogMessageRankName(memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", rank), color: theme.colors.text)
+                    let rank = newRank.isEmpty ? L.chat.adminBadge : newRank
+                    _ = message.append(string: L.channel.eventLogMessageRankName(memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", rank), color: theme.colors.text)
                     message.addAttribute(NSAttributedString.Key.font, value: NSFont.italic(.text), range: message.range)
                     ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
                     message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
-                    self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: TextViewLayout(contentName, maximumNumberOfLines: 1), date: TextViewLayout(date), content: TextViewLayout(message))
+                    self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                 }
             default:
                 break
             }
             if let serviceInfo = serviceInfo {
                 
-                let attr = parseMarkdownIntoAttributedString(serviceInfo.text, attributes: .init(body: .init(font: .normal(.text), textColor: theme.colors.grayText), bold: .init(font: .medium(.text), textColor: theme.colors.text), link: .init(font: .medium(.text), textColor: theme.colors.link), linkAttribute: { contents in
+                let attr = markdownValues.render(serviceInfo.text, attributes: .init(body: .init(font: .normal(.text), textColor: theme.colors.grayText), bold: .init(font: .medium(.text), textColor: theme.colors.text), link: .init(font: .medium(.text), textColor: theme.colors.link), linkAttribute: { contents in
                     return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
                         toggleGroup()
                     }))
@@ -977,16 +930,15 @@ class ServiceEventLogItem: TableRowItem {
                 
                 let panel:ServiceEventLogMessagePanel?
                 if let _ = changedInfo.panelText {
-                    panel = ServiceEventLogMessagePanel(header: TextViewLayout(.initialize(string: changedInfo.panelText, color: theme.colors.accent, font: .medium(.text)), maximumNumberOfLines: 1), content: TextViewLayout(prevContentAttributed))
+                    panel = ServiceEventLogMessagePanel(header: ChannelEventLogCaption(.initialize(string: changedInfo.panelText, color: theme.colors.accent, font: .medium(.text)), lineLimit: 1), content: ChannelEventLogCaption(prevContentAttributed))
                 } else {
                     panel = nil
                 }
-                self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: TextViewLayout(contentName, maximumNumberOfLines: 1), date: TextViewLayout(date), content: TextViewLayout(newContentAttributed), panel: panel)
+                self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(newContentAttributed), panel: panel)
             }
         }
         
-        textLayout = TextViewLayout(attributedString, alignment: .center)
-        textLayout.interactions = LinkHooks.shared.globalLinkExecutor()
+        textLayout = ChannelEventLogCaption(attributedString, alignment: .center)
         super.init(initialSize)
     }
     
@@ -1042,7 +994,7 @@ class ServiceEventLogItem: TableRowItem {
         let visiblePeers = Array(targetPeers.prefix(10))
         var items: [ContextMenuItem] = []
         for target in visiblePeers {
-            let actions = ChannelAdminUIHooks.shared.participantModerationMenuItems(context, channel, target, participant)
+            let actions = AppActions.perform(.channelAdminParticipantModerationMenuItems, context, (channel, target, participant)) ?? []
             guard !actions.isEmpty else { continue }
             if targetPeers.count == 1 {
                 items += actions
@@ -1055,20 +1007,30 @@ class ServiceEventLogItem: TableRowItem {
             }
         }
         if targetPeers.count > visiblePeers.count && !groupRevealed {
-            items.append(ContextMenuItem(strings().eventLogServiceShowMoreOther(group.count - 1), handler: toggleGroup))
+            items.append(ContextMenuItem(L.eventLog.serviceShowMore(group.count - 1), handler: toggleGroup))
         }
         return items
     }
 }
 
-private class ServiceEventLogRowView : TableRowView {
-    private let textView = ServiceEventLogTextView()
+extension ServiceEventLogItem {
+    func compactItem(_ size: NSSize) -> ChatCompactEventLogServiceItem {
+        let block = contentMessageItem.map {
+            ChatCompactEventLogServiceItem.Block(peer: $0.peer, name: $0.name.compactLayout(), date: $0.date.compactLayout(), content: $0.content.compactLayout(),
+                                                  panel: $0.panel.map { ($0.header.compactLayout(), $0.content.compactLayout()) })
+        }
+        return ChatCompactEventLogServiceItem(size, stableId: stableId, interaction: chatInteraction, text: textLayout.compactLayout(), block: block, image: image,
+                                              imageArguments: imageArguments, accessibilityLabel: accessibilityLabel, menu: { self.moderationMenuItems() })
+    }
+}
+
+private class ServiceEventLogRowView : HostedRowView {
+    private let textView = ChannelEventLogCaptionView()
     private var imageView:TransformImageView?
     private var messageContent:ServiceEventLogMessageContainerView?
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(textView)
-        textView.isSelectable = false
     }
     
     override var backdorColor: NSColor {
@@ -1083,7 +1045,7 @@ private class ServiceEventLogRowView : TableRowView {
     
     override func layout() {
         super.layout()
-        textView.update(textView.textLayout)
+        textView.refreshCaption()
         textView.centerX(y: defaultContentInset.top)
         
         let contentInset: CGFloat = (textView.frame.height != 0 ? textView.frame.maxY : 0) + defaultContentInset.top
@@ -1093,17 +1055,17 @@ private class ServiceEventLogRowView : TableRowView {
         }
         
         imageView?.centerX(y: contentInset)
-        if let messageContent = messageContent {
-            messageContent.frame = NSMakeRect(defaultContentInset.left, contentInset, frame.width - (defaultContentInset.left + defaultContentInset.right), messageContent.frame.height)
+        if let messageContent, let item = item as? ServiceEventLogItem, let content = item.contentMessageItem {
+            messageContent.frame = NSMakeRect(defaultContentInset.left, contentInset, frame.width - (defaultContentInset.left + defaultContentInset.right), content.height)
             messageContent.setFrameOrigin(defaultContentInset.left, contentInset)
         }
     }
     
     
-    override func set(item: TableRowItem, animated: Bool) {
+    override func set(item: HostedRowItem, animated: Bool) {
         if let item = item as? ServiceEventLogItem {
-            textView.serviceItem = item
-            textView.update(item.textLayout)
+            textView.moderationItems = { [weak item] in item?.moderationMenuItems() ?? [] }
+            textView.setCaption(item.textLayout)
             
             if let content = item.contentMessageItem {
                 if messageContent == nil {
@@ -1137,89 +1099,19 @@ private class ServiceEventLogRowView : TableRowView {
     }
 
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     
 }
 
-
-class ChannelEventLogEditedPanelItem : TableRowItem {
-    private let previous:Message
-    fileprivate let panel:ServiceEventLogMessagePanel
-    fileprivate weak var associatedItem:ChatRowItem?
-    init(_ initialSize: NSSize, previous:Message, item:ChatRowItem) {
-        self.previous = previous
-        self.associatedItem = item
-        let header = TextViewLayout(.initialize(string: strings().channelEventLogOriginalMessage, color: theme.colors.accent, font: .medium(.text)), maximumNumberOfLines: 1)
-        
-        let text = TextViewLayout(.initialize(string: previous.text.isEmpty ? strings().channelEventLogEmpty : previous.text, color: theme.colors.text, font: .italic(.text)))
-       
-        panel = ServiceEventLogMessagePanel(header: header, content: text)
-        super.init(initialSize)
-    }
-    
-    override var stableId: AnyHashable {
-        return previous.id
-    }
-    
-    override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
-        let success = super.makeSize(width, oldWidth: oldWidth)
-        _ = associatedItem?.makeSize(width, oldWidth: oldWidth)
-        if let item = associatedItem {
-            
-            panel.content.measure(width: item.blockWidth - 8)
-            panel.header.measure(width: item.blockWidth - 8)
-        }
-       
-        return success
-    }
-    
-    override var height: CGFloat {
-        return panel.height + 6
-    }
-    
-    override func viewClass() -> AnyClass {
-        return ChannelEventLogEditedPanelView.self
-    }
-
-    override var accessibilityLabel: String? {
-        return panel.header.attributedString.string
-    }
-
-    override var accessibilityValue: String? {
-        return panel.content.attributedString.string
+private func exportedInvitationLink(_ invite: ExportedInvitation) -> String? {
+    switch invite {
+    case let .link(link, _, _, _, _, _, _, _, _, _, _, _, _):
+        return link
+    case .publicJoinRequest:
+        return nil
     }
 }
 
-class ChannelEventLogEditedPanelView : TableRowView {
-    private let panel:ServiceEventLogMessagePanelView = ServiceEventLogMessagePanelView(frame: NSZeroRect)
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(panel)
-    }
-    
-    override var backdorColor: NSColor {
-        return .clear
-    }
-    
-    override func updateColors() {
-        super.updateColors()
-        panel.backgroundColor = backdorColor
-        panel.updateColors(backdorColor)
-    }
-    
-    override func set(item: TableRowItem, animated: Bool) {
-        super.set(item: item)
-        if let item = item as? ChannelEventLogEditedPanelItem, let associatedItem = item.associatedItem {
-            panel.update(with: item.panel)
-            panel.setFrameSize(associatedItem.blockWidth, item.panel.height)
-            panel.setFrameOrigin(associatedItem.contentOffset.x, 0)
-        }
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-}

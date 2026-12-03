@@ -1,0 +1,200 @@
+title "AIAssistant.SettingsController.AIAssistant"
+meta done = "Navigation.Done"
+meta priority = "medium"
+
+import ui
+import ai
+import navigate
+
+state assistant = ["connection": "notRunning", "paired": false, "online": false, "detail": "", "statusText": "", "providerTitle": "", "model": "", "voice": false, "appUpdate": "", "hasUpdate": false, "enabled": false, "hasDeepMemory": false, "deepMemory": false, "learnUsage": false, "finishSound": true, "lockWithMac": false, "provider": "", "hasKey": false, "providers": []] from ai.settings()
+state provider = ""
+state providerEdited = false
+state keyEdited = false
+state busy = false
+state checking = false
+state error = ""
+state closing = false
+
+on open(id) {
+    if id == "openChat" { navigate.aiChat() }
+    if id == "harness" { ai.openHarness(!assistant.paired && assistant.connection != "notRunning") }
+    if id == "appUpdate" && assistant.hasUpdate { ai.openHarness(false) }
+    if id == "access" { navigate.aiAgentAccess() }
+    if id == "save" { emit("saveCredentials", false) }
+    if id == "clear" { ui.confirm("clearConfirmed", l10n("AIAssistant.SettingsController.ClearChatHistory"), l10n("AIAssistant.SettingsController.ClearHistoryConfirmation"), l10n("AIAssistant.SettingsController.Clear")) }
+    if id == "disconnect" { ui.confirm("disconnectConfirmed", l10n("AIAssistant.SettingsController.DisconnectAIAssistant"), l10n("AIAssistant.SettingsController.DisconnectConfirmation"), l10n("AIAssistant.SettingsController.Disconnect")) }
+}
+
+on toggle(id) {
+    if id == "lockWithMac" { ai.set(id, !assistant.lockWithMac) }
+    if id == "finishSound" { ai.set(id, !assistant.finishSound) }
+    if id == "deepMemory" { ai.set(id, !assistant.deepMemory, "memoryFailed") }
+    if id == "learnUsage" { ai.set(id, !assistant.learnUsage, "memoryFailed") }
+}
+
+on input(id, length) { if id == "key" && checking { keyEdited = true } }
+on link(url) { navigate.link(url) }
+on memoryFailed(text) { ui.toast(text) }
+on clearConfirmed() { ai.clearHistory() }
+on disconnectConfirmed() { ai.disconnect() }
+
+on done() {
+    if !busy && !checking {
+        provider = providerEdited ? provider : assistant.provider != "" ? assistant.provider : count(assistant.providers) > 0 ? assistant.providers[0].id : provider
+        if !assistant.paired {
+            navigate.back()
+        } else {
+            checking = true
+            keyEdited = false
+            ai.checkKey("keyChecked")
+        }
+    }
+}
+
+on keyChecked(empty) {
+    checking = false
+    if !keyEdited {
+        if empty && !providerEdited && assistant.provider == provider && (assistant.hasKey || count(filterEq(filterEq(assistant.providers, "id", provider), "local", true)) > 0 || count(filterEq(filterEq(assistant.providers, "id", provider), "signIn", true)) > 0) {
+            navigate.back()
+        } else {
+            emit("saveCredentials", true)
+        }
+    }
+}
+
+on saveCredentials(close) {
+    if !busy {
+        provider = providerEdited ? provider : assistant.provider != "" ? assistant.provider : count(assistant.providers) > 0 ? assistant.providers[0].id : provider
+        busy = true
+        error = ""
+        closing = close
+        ai.saveCredentials("credentialsSaved", provider)
+    }
+}
+
+on credentialsSaved(failure) {
+    busy = false
+    if failure != "" {
+        error = failure
+    } else {
+        providerEdited = false
+        if closing {
+            navigate.back()
+        } else {
+            ui.toast(count(filterEq(filterEq(assistant.providers, "id", provider), "signIn", true)) > 0 ? l10n("AIAssistant.SettingsController.RestartingWithChatGPT") : l10n("AIAssistant.SettingsController.RestartingWithKey"))
+        }
+    }
+    closing = false
+}
+
+component AIHeader(title, text) {
+    VStack(spacing: 0, alignment: .center) {
+        Image("ai.logo").frame(width: 84, height: 84)
+        Text(title).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 16).fillWidth()
+        Text(text).font(.body).color(.secondary).textAlign(.center).padding(bottom: 33).fillWidth()
+    }.padding(h: 20).fillWidth().accessibility(title + "\n" + text)
+}
+
+component ContextRow(title, value, id) {
+    Row(id: id) { RowTitle(text: title); Spacer(); Text(value).font(.row).color(.secondary).padding(top: 1) }
+}
+
+component ErrorFooter(text) {
+    Text(text).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+}
+
+component Credentials(picked, selected) {
+    Header(text: l10n("AIAssistant.ConnectController.ModelProvider"))
+    Card {
+        for item, i in assistant.providers key item.id {
+            if i > 0 { RowSeparator() }
+            Row(id: "provider." + item.id, enabled: !busy) { RowTitle(text: item.title, enabled: !busy); Spacer(); RowCheck(on: item.id == picked) }.onTap { if !busy && !checking { provider = item.id; providerEdited = true; error = "" } }
+        }
+    }
+    SectionGap()
+    if selected.local {
+        Footer(text: l10n("AIAssistant.ConnectController.LocalProviderInfo", selected.title, selected.keyPage == "" ? "" : l10n("AIAssistant.ConnectController.DownloadIt", selected.keyPage)))
+        if error != "" { ErrorFooter(text: error) }
+    } else if selected.signIn {
+        Footer(text: l10n("AIAssistant.ConnectController.ChatGPTPlanInfo", selected.keyPage))
+        if error != "" { ErrorFooter(text: error) }
+    } else {
+        Header(text: l10n("AIAssistant.ConnectController.APIKey"))
+        Card { SecretInputRow(secret: "ai.settings.key", id: "key", placeholder: assistant.provider == picked ? l10n("AIAssistant.SettingsController.LeaveEmptyToKeepTheCurrentKey") : l10n("AIAssistant.SettingsController.PasteAPIKey"), limit: 400) }
+        if error != "" { InputError(text: error) }
+        if selected.id != "" {
+            Footer(text: l10n("AIAssistant.ConnectController.KeyStorageInfo", selected.title, selected.keyPage == "" ? "" : l10n("AIAssistant.ConnectController.GetAKey", selected.title, selected.keyPage)))
+        }
+    }
+}
+
+component CredentialsSection(picked) {
+    Credentials(picked: picked, selected: first(filterEq(assistant.providers, "id", picked)) ?? ["id": "", "title": "", "keyPage": "", "local": false, "signIn": false])
+}
+
+Screen {
+    SectionGap()
+    AIHeader(title: l10n("AIAssistant.SettingsController.AIAssistant"), text: assistant.connection == "notRunning" ? l10n("AIAssistant.SettingsController.OpenDictatorInfo") : assistant.connection == "unreachable" ? l10n("AIAssistant.SettingsController.DictatorUnavailable") : !assistant.paired ? l10n("AIAssistant.SettingsController.ConnectDictatorInfo") : assistant.online ? l10n("AIAssistant.SettingsController.AssistantRunning") : assistant.detail == "" ? l10n("AIAssistant.SettingsController.AssistantStarting") : assistant.detail)
+    SectionGap()
+    Card {
+        ContextRow(title: l10n("AIAssistant.SettingsController.Status"), value: assistant.statusText, id: "status")
+        if assistant.paired {
+            RowSeparator()
+            ContextRow(title: l10n("AIAssistant.SettingsController.Model"), value: assistant.model == "" ? assistant.providerTitle : assistant.providerTitle + " · " + assistant.model, id: "model")
+            RowSeparator()
+            ContextRow(title: l10n("AIAssistant.SettingsController.VoiceMessages"), value: assistant.voice ? l10n("AIAssistant.SettingsController.On") : l10n("AIAssistant.SettingsController.NeedsWhisper"), id: "voice")
+            if assistant.appUpdate != "" {
+                RowSeparator()
+                ContextRow(title: l10n("AIAssistant.SettingsController.Dictator"), value: assistant.appUpdate, id: "appUpdate")
+            }
+        }
+    }
+    if assistant.paired && !assistant.voice { Footer(text: l10n("AIAssistant.SettingsController.InstallWhisperInfo")) }
+    SectionGap()
+    Card {
+        if assistant.enabled || assistant.paired {
+            ActionRow(title: l10n("AIAssistant.SettingsController.OpenChat"), id: "openChat")
+            RowSeparator()
+        }
+        ActionRow(title: !assistant.paired && assistant.connection != "notRunning" ? l10n("AIAssistant.SettingsController.ConnectDictator") : l10n("AIAssistant.SettingsController.OpenDictator"), id: "harness")
+    }
+    if assistant.enabled || assistant.paired {
+        SectionGap()
+        Header(text: l10n("AIAssistant.SettingsController.Safety"))
+        Card { LinkRow(title: l10n("AIAssistant.SettingsController.AgentAccess"), id: "access") }
+        Footer(text: l10n("AIAssistant.SettingsController.AgentAccessInfo"))
+        SectionGap()
+        Card { SwitchRow(title: l10n("AIAssistant.SettingsController.LockWithMac"), on: assistant.lockWithMac, id: "lockWithMac") }
+        Footer(text: l10n("AIAssistant.SettingsController.LockWithMacInfo"))
+    }
+    if assistant.paired {
+        SectionGap()
+        Header(text: l10n("AIAssistant.SettingsController.Memory"))
+        Card {
+            if assistant.hasDeepMemory {
+                SwitchRow(title: l10n("AIAssistant.SettingsController.DeepMemory"), on: assistant.deepMemory, id: "deepMemory")
+                RowSeparator()
+            }
+            SwitchRow(title: l10n("AIAssistant.SettingsController.LearnFromHowIUseTelegram"), on: assistant.learnUsage, id: "learnUsage")
+        }
+        Footer(text: l10n("AIAssistant.SettingsController.UsageMemoryInfo"))
+        SectionGap()
+        Card { SwitchRow(title: l10n("AIAssistant.SettingsController.SoundWhenATaskFinishes"), on: assistant.finishSound, id: "finishSound") }
+        Footer(text: l10n("AIAssistant.SettingsController.FinishSoundInfo"))
+        SectionGap()
+        CredentialsSection(picked: providerEdited ? provider : assistant.provider != "" ? assistant.provider : count(assistant.providers) > 0 ? assistant.providers[0].id : provider)
+        SectionGap()
+        Card {
+            Row(id: "save", enabled: !busy) { RowTitle(text: l10n("AIAssistant.SettingsController.SaveAndRestartAssistant"), color: "accent", enabled: !busy); Spacer(); if busy { RowLoading() } }
+        }
+    }
+    if assistant.enabled || assistant.paired {
+        SectionGap()
+        Card {
+            ActionRow(title: l10n("AIAssistant.SettingsController.ClearChatHistory"), id: "clear", color: "text")
+            RowSeparator()
+            ActionRow(title: l10n("AIAssistant.SettingsController.Disconnect"), id: "disconnect", color: "red")
+        }
+        Footer(text: l10n("AIAssistant.SettingsController.DisconnectInfo"))
+    }
+}

@@ -1,0 +1,104 @@
+title "PeerInfo.RemovedUsers"
+meta analytics = "peer_info.removed_users"
+meta ready = "data"
+meta search = "searching"
+meta barButtons = "bar"
+
+import blocklist
+import ui
+
+state searching = false
+state query = ""
+state editing = false
+state menuPeer = ""
+state data = ["ready": false, "channel": false, "loading": true, "canBan": false, "isGroup": false, "isChannel": false, "isCommunity": false, "peers": []] from blocklist.state(searching ? query : "")
+state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true], ["id": "edit", "title": "Navigation.Edit", "hidden": true]]
+
+func barHidden() = !data.channel || !data.canBan
+func barState() = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": barHidden() || (count(data.peers) == 0 && !searching)], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": barHidden()]]
+func peer(id) = find(data.peers, p => p.id == id)
+func menuItems(p) = (data.isChannel ? [] : [["title": l10n("Channel.Blacklist.Context.AddToGroup"), "id": "returnToGroup", "icon": "menu_plus"], ["separator": true]])
+    + [["title": l10n("Channel.Blacklist.Context.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]]
+
+on change(name) {
+    if name == "data" { bar = barState() }
+}
+
+on barButton(id) {
+    if id == "search" {
+        searching = !searching
+        query = ""
+    } else if id == "edit" {
+        editing = !editing
+    }
+    bar = barState()
+}
+
+on search(text) { query = text }
+
+on key(name) {
+    if name == "search" {
+        searching = !searching
+        query = ""
+        bar = barState()
+    } else {
+        ui.pass()
+    }
+}
+
+on loadMore(id) { blocklist.loadMore() }
+
+on remove(id) {
+    let p = peer(id)
+    if p != nil && !p.removing { blocklist.unban(id) }
+}
+
+on open(id) {
+    if id == "add" {
+        blocklist.add()
+    } else if !editing {
+        let p = peer(id)
+        if p != nil && !p.removing { blocklist.openInfo(id) }
+    }
+}
+
+on menu(id) {
+    let p = peer(id)
+    if p != nil && !p.removing {
+        menuPeer = id
+        ui.menu("picked", menuItems(p))
+    }
+}
+
+on picked(action) {
+    if action == "returnToGroup" {
+        blocklist.returnToGroup(menuPeer)
+    } else if action == "remove" {
+        blocklist.unban(menuPeer)
+    }
+}
+
+Screen {
+    if data.channel {
+        SectionGap().frame(height: 20)
+        if data.canBan && !searching {
+            Card { ActionRow(title: l10n("Channel.Blacklist.RemoveUser"), id: "add", color: "accent") }
+            Footer(text: l10n(data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"))
+        }
+        if count(data.peers) > 0 {
+            if data.canBan || searching { SectionGap() }
+            Header(text: l10n("ChannelBlacklist.Blocked"))
+            Card {
+                List(spacing: 0) {
+                    for p, i in data.peers key p.id {
+                        if i > 0 { RowSeparator(inset: editing ? 104 : 66) }
+                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: p.status, height: 50, photo: 36, enabled: !p.removing, deleting: editing, deletable: p.editable)
+                    }
+                }.loadMore(loading: data.loading, token: count(data.peers))
+            }
+        }
+        SectionGap()
+    } else {
+        EmptyState(text: l10n(data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : "ChannelBlacklist.EmptyDescrpition"), loading: data.loading).id("empty")
+    }
+}

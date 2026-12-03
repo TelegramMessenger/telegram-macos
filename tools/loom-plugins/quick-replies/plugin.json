@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.quick-replies",
+  "name": "Quick Replies",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom",
+    "accessory": "documents/accessory.loom"
+  },
+  "permissions": [
+    {
+      "id": "profile.read",
+      "required": false,
+      "reason": "Auto-fill {{chat}}, {{name}}, and {{me}} template variables from your profile and active chat."
+    },
+    {
+      "id": "drafts.write",
+      "required": false,
+      "reason": "Propose confirmed chat drafts without sending messages automatically."
+    },
+    {
+      "id": "store",
+      "required": true,
+      "reason": "Store your custom quick-reply templates and confirmed draft queue on this device."
+    },
+    {
+      "id": "notifications",
+      "required": false,
+      "reason": "Confirm when a rendered quick-reply draft is saved."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "sidePanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Quick Replies"
+    },
+    {
+      "point": "chatInputAccessory",
+      "id": "accessory",
+      "document": "accessory",
+      "title": "Quick Replies Bar"
+    },
+    {
+      "point": "chatHeader",
+      "id": "header",
+      "document": "main",
+      "title": "Replies"
+    },
+    {
+      "point": "command",
+      "id": "cmd",
+      "document": "main",
+      "title": "Insert Quick Reply",
+      "trigger": "qr"
+    }
+  ]
+}

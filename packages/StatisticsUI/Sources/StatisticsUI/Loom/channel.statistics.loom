@@ -1,0 +1,92 @@
+import "./statistics.overview.loom"
+title "ChannelStats.Title"
+meta analytics = "peer_info.stats"
+meta ready = "data"
+
+import channelStatistics
+
+state data = ["ready": false, "loading": true, "overview": nil, "graphs": [], "posts": []] from channelStatistics.state()
+
+state chartDetails = [:]
+
+on statsChartZoom(source, x) { channelStatistics.loadChartDetail(source, x) }
+on statsChartDetail(id, source, detail) { chartDetails[id] = ["source": source, "data": detail] }
+on statsChartZoomOut(id) { chartDetails[id] = nil }
+
+component ChartSection(graph) {
+    SectionGap()
+    Header(text: l10n(graph.titleKey))
+    StatsChart(chart: graph.chart, detail: chartDetails[graph.id]).id(graph.id)
+}
+
+component PostThumbnail(post) {
+    if post.story {
+        ZStack {
+            Rect().gradient(colors: post.live ? ["#ff2d55", "#ff3777"] : ["#3da1fd", "#34c76f"]).cornerRadius(18).frame(width: 36, height: 36)
+            Rect().fill(.card).cornerRadius(16).frame(width: 32, height: 32)
+            Image(post.image).frame(width: 30, height: 30).contentMode("fill").cornerRadius(15)
+        }.frame(width: 30, height: 34).margin(trailing: 14)
+    } else {
+        Image(post.image).frame(width: 34, height: 34).contentMode("fill").cornerRadius(4).margin(trailing: 10)
+    }
+}
+
+component PostCounter(icon, value) {
+    HStack(spacing: 4) {
+        Image(icon)
+        Text(value).font(size: 12).color(.secondary).lineLimit(1)
+    }.pixelCenter("round")
+}
+
+component RecentPost(post, separated) {
+    ZStack(alignment: .bottom) {
+        Row(id: post.id, height: 46) {
+            if post.image != "" { PostThumbnail(post: post) }
+            VStack(spacing: 0, alignment: .leading) {
+                Text(post.title).font(size: 13, weight: "medium").lineLimit(1)
+                Spacer()
+                Text(post.date).font(.body).color(.secondary).lineLimit(1)
+            }.frame(height: 36).grow().padding(trailing: 10)
+            VStack(spacing: 0, alignment: .trailing) {
+                Text(post.views).font(size: 12).lineLimit(1)
+                Spacer()
+                HStack(spacing: 4) {
+                    if post.likes != "" { PostCounter(icon: "icon.channelStatsLikes", value: post.likes) }
+                    if post.shares != "" { PostCounter(icon: "icon.channelStatsShares", value: post.shares) }
+                }
+            }.frame(height: 36)
+        }.pixelCenter("round").accessibility(post.title, role: "button", value: join(filter([post.date, post.views, post.shares, post.likes], value => value != ""), ", "))
+        if separated { RowSeparator() }
+    }
+}
+
+FillScreen(bottom: 0) {
+    if data.ready {
+        VStack(spacing: 0) {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionGap()
+                Header(text: l10n("ChannelStats.Overview"))
+                StatisticsOverview(overview: data.overview).id("overview")
+                for graph in data.graphs key graph.id {
+                    ChartSection(graph: graph)
+                }
+                if !data.loading {
+                    SectionGap()
+                    if count(data.posts) > 0 {
+                        Header(text: l10n("ChannelStats.Recent.Header"))
+                        Card(trailing: 0) {
+                            for post, index in data.posts key post.id {
+                                RecentPost(post: post, separated: index < count(data.posts) - 1)
+                            }
+                        }
+                        SectionGap()
+                    }
+                }
+            }.frame(width: "infinity", maxWidth: 640)
+        }.fillWidth().pixelCenter()
+    }
+}
+
+on open(id) {
+    channelStatistics.openPost(id)
+}

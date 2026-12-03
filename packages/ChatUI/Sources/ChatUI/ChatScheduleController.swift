@@ -29,23 +29,23 @@ open class ChatScheduleController<Context: AccountContextProtocol>: ChatControll
         super.viewDidAppear(animated)
 
     }
-    override func applyTransition(_ transition: TableUpdateTransition, initialData: ChatHistoryCombinedInitialData, isLoading: Bool, processedView: ChatHistoryView) {
+    override func applyTransition(_ transition: ChatHistoryTransition, initialData: ChatHistoryCombinedInitialData, isLoading: Bool, processedView: ChatHistoryView, openingPosition: ChatHistoryOpeningPosition?) {
         
-        let removedItems = self.genericView.tableView.allItems.filter({ transition.deleted.contains($0.index) })
+        let removedItems = self.genericView.historyItems.filter({ transition.deleted.contains($0.index) })
                 
-        super.applyTransition(transition, initialData: initialData, isLoading: isLoading, processedView: processedView)
+        super.applyTransition(transition, initialData: initialData, isLoading: isLoading, processedView: processedView, openingPosition: openingPosition)
         
-        let currentItems = self.genericView.tableView.allItems.filter({ $0 is ChatRowItem })
+        let currentItems = self.genericView.historyItems.filter({ $0 is ChatHistoryMessageRow })
 
         
         if !transition.inserted.isEmpty {
-            let messages = transition.inserted.compactMap { ($1 as? ChatRowItem)?.messages }.reduce([], { $0 + $1 })
+            let messages = transition.inserted.compactMap { ($1 as? ChatHistoryMessageRow)?.messages }.reduce([], { $0 + $1 })
             let message = messages.first(where: { $0.id == self.focusTarget?.messageId })
             if let message, message.pendingProcessingAttribute != nil {
                 self.genericView.showVideoProccessingTooltip(context: context, source: .proccessing(message), animated: true)
             }
         } else if !removedItems.isEmpty {
-            let messages = removedItems.compactMap { ($0 as? ChatRowItem)?.messages }.reduce([], { $0 + $1 })
+            let messages = removedItems.compactMap { ($0 as? ChatHistoryMessageRow)?.messages }.reduce([], { $0 + $1 })
             
             let message = messages.first(where: { $0.id == self.focusTarget?.messageId })
             
@@ -68,15 +68,14 @@ open class ChatScheduleController<Context: AccountContextProtocol>: ChatControll
         chatInteraction.sendPlainText = { _ in
             
         }
-        chatInteraction.sendPlainTextWithAnalytics = nil
         let context = self.context
         
         chatInteraction.requestMessageActionCallback = { _, _, _ in
-            alert(for: context.window, info: strings().chatScheduledInlineButtonError)
+            alert(for: context.window, info: L.chat.scheduledInlineButtonError)
         }
         
         chatInteraction.vote = { _, _, _ in
-            alert(for: context.window, info: strings().chatScheduledInlineButtonError)
+            alert(for: context.window, info: L.chat.scheduledInlineButtonError)
         }
     }
     
@@ -86,7 +85,7 @@ open class ChatScheduleController<Context: AccountContextProtocol>: ChatControll
         let controller = self.navigationController?.controller as? ChatController<Context>
         let current = self.chatInteraction.presentation.interfaceState
         
-        let count = self.genericView.tableView.count
+        let count = self.genericView.history.count
         
         controller?.chatInteraction.update(animated: false, { $0.withUpdatedHasScheduled(count > 1).updatedInterfaceState { _ in return current } })
         

@@ -1,14 +1,13 @@
+import ImageDecodeXPC
 import Cocoa
 import TelegramCore
 import ApiCredentials
 import Postbox
 import SwiftSignalKit
 import TGUIKit
-import libwebp
-import GZIP
-import Svg
 import TelegramMedia
 import TelegramMediaPlayer
+import DocumentXPC
 
 import AppKit
 import FoundationUtils
@@ -27,9 +26,7 @@ public func makeLottieImage(from zippedData: Data,
                      scale: CGFloat = 2.0,
                      maxUnzip: UInt32 = 8 * 1024 * 1024) -> NSImage? {
     return autoreleasepool {
-        guard let data = TGGUnzipData(zippedData, maxUnzip) else { return nil }
-        guard let json = String(data: data, encoding: .utf8), !json.isEmpty else { return nil }
-        guard let renderer = LottieRenderHooks.shared.makeRenderer(json) else { return nil }
+        guard let renderer = LottieRenderHooks.shared.makeRendererFromData(zippedData, nil, Int(maxUnzip)) else { return nil }
 
         let pixelW = max(1, Int(size.width  * scale))
         let pixelH = max(1, Int(size.height * scale))
@@ -42,11 +39,13 @@ public func makeLottieImage(from zippedData: Data,
 
         let frameData = memory.assumingMemoryBound(to: UInt8.self)
 
-        renderer.renderFrame(with: 0,
+        guard renderer.renderFrameIfPossible(with: 0,
                             into: frameData,
                             width: Int32(pixelW),
                             height: Int32(pixelH),
-                            bytesPerRow: Int32(bytesPerRow))
+                            bytesPerRow: Int32(bytesPerRow)) else {
+            return nil
+        }
 
         // Build NSImage from raw BGRA bytes using your helper
         let image = generateImagePixel(size, scale: scale) { (_, pixelDst, dstBPR) in
@@ -114,50 +113,42 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
     } else if let representation = representation as? CachedScaledVideoFirstFrameRepresentation {
         return fetchCachedScaledVideoFirstFrameRepresentation(account: account, resource: resource, representation: representation)
     } else if let representation = representation as? CachedDiceRepresentation {
-        if let diceCache = MediaRenderHooks.shared.diceCache() {
-            return diceCache.interactiveSymbolData(baseSymbol: representation.emoji, synchronous: false) |> map { values -> (String, Data?, TelegramMediaFile)? in
-                for value in values {
-                    if value.0.withoutColorizer == representation.value {
-                        return value
-                    }
+        return MediaRenderHooks.shared.interactiveSymbolData(representation.emoji, false) |> map { values -> (String, Data?, TelegramMediaFile)? in
+            for value in values {
+                if value.0.withoutColorizer == representation.value {
+                    return value
                 }
-                return nil
-            } |> filter { $0?.1 != nil } |> mapToSignal { data in
-                return fetchCachedDiceRepresentation(account: account, data: data!.1!, representation: representation)
             }
-        } else {
-            return .complete()
+            return nil
+        } |> filter { $0?.1 != nil } |> mapToSignal { data in
+            return fetchCachedDiceRepresentation(account: account, data: data!.1!, representation: representation)
         }
     } else if let representation = representation as? CachedSlotMachineRepresentation {
-        if let diceCache = MediaRenderHooks.shared.diceCache() {
-            return diceCache.interactiveSymbolData(baseSymbol: slotsEmoji, synchronous: false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
-                var required: [(Data?, Int32)] = []
-                required.append((values[1].1, 1))
-                switch representation.value.left {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[0]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[0]].1, .max))
-                }
-                switch representation.value.center {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[1]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[1]].1, .max))
-                }
-                switch representation.value.right {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[2]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[2]].1, .max))
-                }
-                required.append((values[2].1, 1))
-                return required
-                } |> filter { !$0.contains(where: { $0.0 == nil} ) } |> map { $0.map { ($0.0!, $0.1) }} |> mapToSignal { data in
-                return fetchCachedSlotRepresentation(account: account, data: data, representation: representation)
+        return MediaRenderHooks.shared.interactiveSymbolData(slotsEmoji, false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
+            var required: [(Data?, Int32)] = []
+            required.append((values[1].1, 1))
+            switch representation.value.left {
+            case .rolling:
+                required.append((values[representation.value.packIndex[0]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[0]].1, .max))
             }
-        } else {
-            return .complete()
+            switch representation.value.center {
+            case .rolling:
+                required.append((values[representation.value.packIndex[1]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[1]].1, .max))
+            }
+            switch representation.value.right {
+            case .rolling:
+                required.append((values[representation.value.packIndex[2]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[2]].1, .max))
+            }
+            required.append((values[2].1, 1))
+            return required
+        } |> filter { !$0.contains(where: { $0.0 == nil} ) } |> map { $0.map { ($0.0!, $0.1) }} |> mapToSignal { data in
+            return fetchCachedSlotRepresentation(account: account, data: data, representation: representation)
         }
     } else if let representation = representation as? CachedBlurredWallpaperRepresentation {
         return account.postbox.mediaBox.resourceData(resource, option: .complete(waitUntilFetchStatus: false))
@@ -209,94 +200,32 @@ public func fetchCachedSharedResourceRepresentation(accountManager: AccountManag
 
 
 private func fetchCachedPatternWallpaperMaskRepresentation(account: Account, resource: MediaResource, resourceData: MediaResourceData, representation: CachedPatternWallpaperMaskRepresentation, modelData: MediaResourceData?, patternData: MediaResourceData?) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    return Signal({ subscriber in
-        if let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
-            
-            var svgPath: String?
-            
-            let path = NSTemporaryDirectory() + "\(arc4random64())"
-            let url = URL(fileURLWithPath: path)
-            
-            var fillSlot: Array<[String:Any]> = Array()
-            
-            if let data = TGGUnzipData(data, 8 * 1024 * 1024), data.count > 5, let string = String(data: data.subdata(in: 0 ..< 5), encoding: .utf8), string == "<?xml" {
-                
-                let size = NSMakeSize(400, 800)
-                
-                if let patternData = patternData, let pattern = representation.pattern {
-                    let data = try? Data(contentsOf: URL(fileURLWithPath: patternData.path), options: [.mappedIfSafe])
-                    let size = pattern.dimensions?.size ?? NSMakeSize(512, 512)
-
-                    if let data, let patternImage = makeLottieImage(from: data, key: patternData.path, size: size) {
-                        fillSlot.append(["image": patternImage,
-                                         "pattern": NSNumber(value: true)])
-                    }
-                }
-
-                if let nsImage = drawSvgImageNano(data, size, fillSlot), let drawn = nsImage._cgImage {
-                    let image = imageWithEightBitChannels(drawn) ?? drawn
-                    
-                    
-                    if let alphaDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
-                        CGImageDestinationSetProperties(alphaDestination, [:] as CFDictionary)
-                        
-                        let colorQuality: Float = 0.6
-                        
-                        let options = NSMutableDictionary()
-                        options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                        
-                        CGImageDestinationAddImage(alphaDestination, image, options as CFDictionary)
-                        if CGImageDestinationFinalize(alphaDestination) {
-                           svgPath = path
-                        }
-                    }
-                }
-            } else if let decoded = NSImage(data: data)?._cgImage {
-                let image = imageWithEightBitChannels(decoded) ?? decoded
-                
-              
-                if let alphaDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
-                    CGImageDestinationSetProperties(alphaDestination, [:] as CFDictionary)
-                    
-                    let colorQuality: Float = 0.6
-                    
-                    let options = NSMutableDictionary()
-                    options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                    
-                    CGImageDestinationAddImage(alphaDestination, image, options as CFDictionary)
-                    if CGImageDestinationFinalize(alphaDestination) {
-                        svgPath = path
-                    }
-                }
-            }
-            
-            if let path = svgPath {
-                if let image = NSImage(contentsOfFile: path)?._cgImage {
-
-                    let finalPath = NSTemporaryDirectory() + "\(arc4random64())"
-                    let url = URL(fileURLWithPath: finalPath)
-                    
-                    if let dest = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
-                        CGImageDestinationSetProperties(dest, [:] as CFDictionary)
-                        
-                        let colorQuality: Float = 0.6
-                        
-                        let options = NSMutableDictionary()
-                        options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                        
-                        CGImageDestinationAddImage(dest, image, options as CFDictionary)
-                        if CGImageDestinationFinalize(dest) {
-                            try? FileManager.default.removeItem(atPath: path)
-                            subscriber.putNext(.temporaryPath(finalPath))
-                            subscriber.putCompletion()
-                        }
-                    }
-                }
-            }
-            
+    return Signal { subscriber in
+        guard let data = resourceData.read(), data.count <= 8 * 1024 * 1024 else {
+            subscriber.putCompletion()
+            return EmptyDisposable
         }
-        return EmptyDisposable
-    }) |> runOn(Queue.concurrentDefaultQueue())
+        var patternPreview: DocumentImagePreview?
+        if let patternData, let pattern = representation.pattern, let bytes = patternData.read(),
+           let image = makeLottieImage(from: bytes, key: patternData.storagePath, size: pattern.dimensions?.size ?? NSMakeSize(512, 512)),
+           let pixels = image._cgImage {
+            patternPreview = DocumentImagePreview(image: pixels, size: image.size)
+        }
+        let request = DocumentClient.fast.wallpaperSVG(data: data, size: NSMakeSize(400, 800), pattern: patternPreview, scale: System.backingScale) { value in
+            if let pixels = value?.image?.makeImage() {
+                let path = NSTemporaryDirectory() + UUID().uuidString
+                let url = URL(fileURLWithPath: path)
+                if let destination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
+                    CGImageDestinationAddImage(destination, imageWithEightBitChannels(pixels) ?? pixels, nil)
+                    if CGImageDestinationFinalize(destination) {
+                        subscriber.putNext(.temporaryPath(path))
+                    }
+                }
+            }
+            subscriber.putCompletion()
+        }
+        return ActionDisposable { request.cancel() }
+    } |> runOn(Queue.concurrentDefaultQueue())
 }
 
 
@@ -333,14 +262,40 @@ private func videoFirstFrameData(account: Account, resource: MediaResource, chun
 
 
 
+private func requiresIsolatedVideoThumbnail(_ resource: MediaResource) -> Bool {
+    !(resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource || resource is LocalFileVideoMediaResource || resource is LocalFileGifMediaResource || resource is LocalBundleResource)
+}
+
+private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: CFString, quality: Float, webm: Bool = false, identity: String? = nil) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+    isolatedMediaThumbnail(path: path, maximumSize: size, webm: webm, identity: identity) |> castError(FetchVideoFirstFrameError.self) |> mapToSignal { image in
+        Signal { subscriber in
+            guard let image else { subscriber.putError(.generic); return EmptyDisposable }
+            let path = NSTemporaryDirectory() + UUID().uuidString
+            let url = URL(fileURLWithPath: path)
+            guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type, 1, nil) else {
+                subscriber.putError(.generic)
+                return EmptyDisposable
+            }
+            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+            if CGImageDestinationFinalize(destination) {
+                subscriber.putNext(.temporaryPath(path))
+                subscriber.putCompletion()
+            } else {
+                try? FileManager.default.removeItem(at: url)
+                subscriber.putError(.generic)
+            }
+            return EmptyDisposable
+        } |> runOn(cacheThreadPool)
+    }
+}
+
 private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource: MediaResource, resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+    if requiresIsolatedVideoThumbnail(resource) {
+        return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: kUTTypeJPEG, quality: 0.6, identity: resource.id.stringRepresentation)
+    }
     return Signal { subscriber in
-        let tempFilePath = NSTemporaryDirectory() + "\(arc4random()).mov"
         do {
-            let _ = try? FileManager.default.removeItem(atPath: tempFilePath)
-            try FileManager.default.createSymbolicLink(atPath: tempFilePath, withDestinationPath: resourceData.path)
-            
-            let asset = AVAsset(url: URL(fileURLWithPath: tempFilePath))
+            let asset = mediaBoxAsset(path: resourceData.storagePath, pathExtension: "mov")
             let imageGenerator = AVAssetImageGenerator(asset: asset)
             imageGenerator.maximumSize = CGSize(width: 800.0, height: 800.0)
             imageGenerator.appliesPreferredTrackTransform = true
@@ -363,7 +318,7 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
                 
                 CGImageDestinationAddImage(colorDestination, fullSizeImage, options as CFDictionary)
                 if CGImageDestinationFinalize(colorDestination) {
-                    subscriber.putNext(.tempFile(TempBox.shared.tempFile(fileName: path.nsstring.lastPathComponent)))
+                    subscriber.putNext(.temporaryPath(path))
                     subscriber.putCompletion()
                 }
             }
@@ -371,7 +326,6 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
             subscriber.putError(.generic)
             subscriber.putCompletion()
         }
-        let _ = try? FileManager.default.removeItem(atPath: tempFilePath)
         return EmptyDisposable
     } |> runOn(cacheThreadPool)
 }
@@ -381,25 +335,26 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
    
     let data: Signal<MediaResourceData, NoError>
     if let resource = resource as? LocalBundleResource {
-        data = Signal { subscriber in
-            if let path = Bundle.main.path(forResource: resource.name, ofType: resource.ext), let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: [.mappedRead]) {
-                subscriber.putNext(MediaResourceData(path: path, offset: 0, size: Int64(data.count), complete: true))
-                subscriber.putCompletion()
-            }
-            return EmptyDisposable
-        }
+        data = LocalBundleResources.data(name: resource.name, ext: resource.ext)
     } else {
         data = account.postbox.mediaBox.resourceData(resource, option: .complete(waitUntilFetchStatus: false))
     }
 
+    if representation.isVideo {
+        return data |> filter { $0.complete } |> take(1) |> mapToSignal { resourceData in
+            isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), type: kUTTypePNG, quality: 0.4, webm: true)
+            |> `catch` { _ in .complete() }
+        }
+    }
+
     return data |> deliverOn(lottieThreadPool) |> map { resourceData -> (CGImage?, Data?, MediaResourceData) in
         if resourceData.complete {
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
+            if let data = resourceData.read() {
                 return (nil, data, resourceData)
             }
         }
         return (nil, nil, resourceData)
-    } |> runOn(cacheThreadPool) |> mapToSignal { frame, data, resourceData in
+    } |> deliverOn(Queue(queue: ImageDecodeClient.stickerRepresentationQueue)) |> mapToSignal { frame, data, resourceData in
         if resourceData.complete {
             if let data = data {
                 
@@ -409,15 +364,14 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
                 let colorData = NSMutableData()
                 
                 var image: CGImage?
-                if representation.isVideo {
-                    let decoder = SoftwareVideoSource(path: resourceData.path, hintVP9: true, unpremultiplyAlpha: true)
-                    image = decoder.preview(size: representation.size, backingScale: 2)
-                } else {
-                    image = convertFromWebP(data)?._cgImage ?? NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                do {
+                    let compressed = data.starts(with: [0x1f, 0x8b])
+                    if !compressed {
+                        image = isolatedWebPImage(data)?._cgImage ?? NSImage(isolatedData: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                    }
                     
-                    if image == nil, let data = TGGUnzipData(data, 8 * 1024 * 1024) {
-                        if let json = String(data: transformedWithFitzModifier(data: data, fitzModifier: representation.fitzModifier), encoding: .utf8), json.length > 0 {
-                            let renderer = LottieRenderHooks.shared.makeRenderer(json)
+                    if image == nil, compressed {
+                        if let renderer = LottieRenderHooks.shared.makeRendererFromData(data, representation.fitzModifier?.rawValue, 8 * 1024 * 1024) {
                             
                             let s:(w: Int, h: Int) = (w: Int(representation.size.width) * 2, h: Int(representation.size.height) * 2)
 
@@ -426,15 +380,15 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
                             let memoryData = malloc(bufferSize)!
                             let frameData = memoryData.assumingMemoryBound(to: UInt8.self)
                             
-                            renderer?.renderFrame(with: 0, into: frameData, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
-                            
-                            image = generateImagePixel(representation.size, scale: 2, pixelGenerator: { (_, pixelData, bytesPerRow) in
-                                memcpy(pixelData, frameData, bufferSize)
-                            })
+                            if renderer.renderFrameIfPossible(with: 0, into: frameData, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow)) {
+                                image = generateImagePixel(representation.size, scale: 2, pixelGenerator: { (_, pixelData, bytesPerRow) in
+                                    memcpy(pixelData, frameData, bufferSize)
+                                })
+                            }
                             free(memoryData)
                         }
                     } else if image != nil {
-                        let webp = WebPImageDecoder(data: data, scale: 2.0)
+                        let webp = RemoteWebPImageDecoder(data: data, scale: 2.0)
                         let fullSizeWebp = webp?.frame(at: 0, decodeForDisplay: true)?.image?._cgImage
                         image = fullSizeWebp ?? image
                     }
@@ -479,7 +433,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
             let complete: Bool
             let resourcePath: String?
             if let resourceData = resourceData {
-                resourcePath = resourceData.path
+                resourcePath = resourceData.storagePath
                 complete = resourceData.complete
             } else if let resource = resource as? LocalFileReferenceMediaResource {
                 resourcePath = resource.localFilePath
@@ -489,8 +443,8 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
                 complete = false
             }
             
-            if let resourcePath = resourcePath, let data = try? Data(contentsOf: URL(fileURLWithPath: resourcePath), options: [.mappedIfSafe]), complete {
-                let image = convertFromWebP(data)?._cgImage ?? NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            if let resourcePath = resourcePath, complete, let data = MediaBoxContent.read(path: resourcePath) {
+                let image = isolatedWebPImage(data)?._cgImage ?? NSImage(isolatedData: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
                 if let image = image, let containerUrl = ApiEnvironment.containerURL {
                     var randomId: Int64 = 0
                     arc4random_buf(&randomId, 8)
@@ -549,11 +503,25 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
     }
 }
 
+private func cachedScaledPhotoImage(_ data: Data, isLocal: Bool = false, deliverOn threadPool: ThreadPool) -> Signal<NSImage?, NoError> {
+    guard DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal) else {
+        return .single(NSImage(isolatedData: data))
+    }
+    return Signal { subscriber in
+        let request = DocumentClient.shared.renderReceivedPDFPreview(data: data) { page in
+            subscriber.putNext(page.map { NSImage(cgImage: $0.image, size: $0.imageSize) })
+            subscriber.putCompletion()
+        }
+        return ActionDisposable { request.cancel() }
+    } |> deliverOn(threadPool)
+}
+
 private func fetchCachedScaledImageRepresentation(account: Account, resource: MediaResource, representation: CachedScaledImageRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return account.postbox.mediaBox.resourceData(resource) |> mapToSignal { resourceData in
         return Signal { subscriber in
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
-                if let image = NSImage(data: data) {
+            if let data = resourceData.read() {
+                return cachedScaledPhotoImage(data, isLocal: resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource, deliverOn: cacheThreadPool).start(next: { image in
+                    guard let image else { return }
                     var randomId: Int64 = 0
                     arc4random_buf(&randomId, 8)
                     let path = NSTemporaryDirectory() + "\(randomId)"
@@ -579,25 +547,29 @@ private func fetchCachedScaledImageRepresentation(account: Account, resource: Me
                         CGImageDestinationAddImage(colorDestination, colorImage, options as CFDictionary)
                         if CGImageDestinationFinalize(colorDestination) {
                             subscriber.putNext(.temporaryPath(path))
-                            subscriber.putCompletion()
                         }
                     }
-                }
+                }, completed: subscriber.putCompletion)
             }
+            subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(cacheThreadPool)
     }
 }
 
 private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource: MediaResource, representation: CachedVideoFirstFrameRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+    if requiresIsolatedVideoThumbnail(resource) {
+        return account.postbox.mediaBox.resourceRangesStatus(resource) |> mapToSignal { _ in
+            account.postbox.mediaBox.resourceData(resource) |> take(1)
+        } |> mapToSignal { resourceData in
+            isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: kUTTypeJPEG, quality: 0.6, identity: resource.id.stringRepresentation)
+                |> `catch` { _ in .complete() }
+        }
+    }
     return account.postbox.mediaBox.resourceRangesStatus(resource) |> mapToSignal { _ in
         return account.postbox.mediaBox.resourceData(resource) |> take(1)
     } |> runOn(cacheThreadPool) |> mapToSignal { resourceData in
-        let tempFilePath = NSTemporaryDirectory() + "\(resourceData.path.nsstring.lastPathComponent).mp4"
-        let _ = try? FileManager.default.removeItem(atPath: tempFilePath)
-        try? FileManager.default.createSymbolicLink(atPath: resourceData.path, withDestinationPath: tempFilePath)
-        
-        let asset = AVAsset(url: URL(fileURLWithPath: tempFilePath))
+        let asset = mediaBoxAsset(path: resourceData.storagePath, pathExtension: "mp4")
         let imageGenerator = AVAssetImageGenerator(asset: asset)
         imageGenerator.maximumSize = CGSize(width: 800.0, height: 800.0)
         imageGenerator.appliesPreferredTrackTransform = true
@@ -629,8 +601,8 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
 private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, resource: MediaResource, representation: CachedScaledVideoFirstFrameRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return account.postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedVideoFirstFrameRepresentation(), complete: true) |> mapToSignal { firstFrame -> Signal<CachedMediaResourceRepresentationResult, NoError> in
         return Signal({ subscriber in
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: firstFrame.path), options: [.mappedIfSafe]) {
-                if let image = NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            if let data = firstFrame.read() {
+                if let image = NSImage(isolatedData: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     var randomId: Int64 = 0
                     arc4random_buf(&randomId, 8)
                     let path = NSTemporaryDirectory() + "\(randomId)"
@@ -668,8 +640,8 @@ private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, re
 
 private func fetchCachedBlurredWallpaperRepresentation(account: Account, resource: MediaResource, resourceData: MediaResourceData, representation: CachedBlurredWallpaperRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal({ subscriber in
-        if let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
-            if let image = NSImage(data: data)?.jpegCGImage {
+        if let data = resourceData.read() {
+            if let image = NSImage(isolatedData: data, displayColorSpace: .displayP3)?.jpegCGImage {
                 var randomId: Int64 = 0
                 arc4random_buf(&randomId, 8)
                 let path = NSTemporaryDirectory() + "\(randomId)"
@@ -700,32 +672,28 @@ private func fetchCachedSlotRepresentation(account: Account, data: [(Data, Int32
         
         var images: [CGImage] = []
         for (data, frame) in data {
-            var dataValue: Data! = TGGUnzipData(data, 8 * 1024 * 1024)
-            if dataValue == nil {
-                dataValue = data
+            guard let renderer = LottieRenderHooks.shared.makeRendererFromData(data, nil, 8 * 1024 * 1024) else {
+                subscriber.putCompletion()
+                return EmptyDisposable
             }
-            if let json = String(data: dataValue, encoding: .utf8) {
-                let renderer = LottieRenderHooks.shared.makeRenderer(json)
-                if let renderer = renderer {
-                    
-                    let s:(w: Int, h: Int) = (w: Int(representation.size.width) * 2, h: Int(representation.size.height) * 2)
+            let s:(w: Int, h: Int) = (w: Int(representation.size.width) * 2, h: Int(representation.size.height) * 2)
 
-                    let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
-                    let bufferSize = s.h * bytesPerRow
-                    let memoryData = malloc(bufferSize)!
-                    let frameData = memoryData.assumingMemoryBound(to: UInt8.self)
-                    
-                    renderer.renderFrame(with: Int32.max == frame ? renderer.endFrame() - 1 : frame, into: frameData, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
-                    
-                    let image = generateImagePixel(representation.size, scale: 2, pixelGenerator: { (_, pixelData, bytesPerRow) in
-                        memcpy(pixelData, frameData, bufferSize)
-                    })
-                    free(memoryData)
-                    if let image = image {
-                        images.append(image)
-                    }
-                }
+            let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
+            let bufferSize = s.h * bytesPerRow
+            let memoryData = malloc(bufferSize)!
+            let frameData = memoryData.assumingMemoryBound(to: UInt8.self)
+
+            let rendered = renderer.renderFrameIfPossible(with: Int32.max == frame ? max(0, renderer.endFrame() - 1) : frame, into: frameData, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
+
+            let image = rendered ? generateImagePixel(representation.size, scale: 2, pixelGenerator: { (_, pixelData, bytesPerRow) in
+                memcpy(pixelData, frameData, bufferSize)
+            }) : nil
+            free(memoryData)
+            guard let image = image else {
+                subscriber.putCompletion()
+                return EmptyDisposable
             }
+            images.append(image)
         }
         
         let colorImage = generateImage(NSMakeSize(representation.size.width * 2, representation.size.height * 2), contextGenerator: { size, ctx in
@@ -766,23 +734,23 @@ private func fetchCachedSlotRepresentation(account: Account, data: [(Data, Int32
 private func fetchCachedDiceRepresentation(account: Account, data: Data, representation: CachedDiceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal { subscriber in
         
-        var dataValue: Data! = TGGUnzipData(data, 8 * 1024 * 1024)
-        if dataValue == nil {
-            dataValue = data
-        }
-        if let json = String(data: dataValue, encoding: .utf8) {
-            let renderer = LottieRenderHooks.shared.makeRenderer(json)
+        if !data.isEmpty {
+            let renderer = LottieRenderHooks.shared.makeRendererFromData(data, nil, 8 * 1024 * 1024)
             if let renderer = renderer {
-                
+
                 let s:(w: Int, h: Int) = (w: Int(representation.size.width) * 2, h: Int(representation.size.height) * 2)
 
                 let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
                 let bufferSize = s.h * bytesPerRow
                 let memoryData = malloc(bufferSize)!
                 let frameData = memoryData.assumingMemoryBound(to: UInt8.self)
-                
-                renderer.renderFrame(with: representation.value == diceIdle ? 0 : renderer.endFrame() - 1, into: frameData, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
-                
+
+                guard renderer.renderFrameIfPossible(with: representation.value == diceIdle ? 0 : renderer.endFrame() - 1, into: frameData, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow)) else {
+                    free(memoryData)
+                    subscriber.putCompletion()
+                    return ActionDisposable {}
+                }
+
                 let colorImage = generateImagePixel(representation.size, scale: 2, pixelGenerator: { (_, pixelData, bytesPerRow) in
                     memcpy(pixelData, frameData, bufferSize)
                 })!
@@ -822,13 +790,8 @@ private func fetchCachedDiceRepresentation(account: Account, data: Data, represe
 
 public func getAnimatedStickerThumb(data: Data, size: NSSize = NSMakeSize(512, 512)) -> Signal<String?, NoError> {
     
-    return .single(data) |> deliverOn(lottieThreadPool) |> map { data -> String? in
-        var dataValue: Data! = TGGUnzipData(data, 8 * 1024 * 1024)
-        if dataValue == nil {
-            dataValue = data
-        }
-        if let json = String(data: transformedWithFitzModifier(data: dataValue, fitzModifier: nil), encoding: .utf8), json.length > 0 {
-            let renderer = LottieRenderHooks.shared.makeRenderer(json)
+    return .single(data) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data -> String? in
+        if let renderer = LottieRenderHooks.shared.makeRendererFromData(data, nil, 8 * 1024 * 1024) {
             
             let s:(w: Int, h: Int) = (w: Int(size.width) * 2, h: Int(size.height) * 2)
 
@@ -837,11 +800,11 @@ public func getAnimatedStickerThumb(data: Data, size: NSSize = NSMakeSize(512, 5
             let memoryData = malloc(bufferSize)!
             let frameData = memoryData.assumingMemoryBound(to: UInt8.self)
             
-            renderer?.renderFrame(with: 0, into: frameData, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
-            
-            let image = generateImagePixel(size, scale: 2, pixelGenerator: { (_, pixelData, bytesPerRow) in
+            let rendered = renderer.renderFrameIfPossible(with: 0, into: frameData, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow)) == true
+
+            let image = rendered ? generateImagePixel(size, scale: 2, pixelGenerator: { (_, pixelData, bytesPerRow) in
                 memcpy(pixelData, frameData, bufferSize)
-            })
+            }) : nil
             free(memoryData)
             
             if let image = image {
@@ -852,7 +815,7 @@ public func getAnimatedStickerThumb(data: Data, size: NSSize = NSMakeSize(512, 5
                 return path
             }
         } else {
-            if let image = convertFromWebP(dataValue)?._cgImage {
+            if let image = isolatedWebPImage(data)?._cgImage {
                 let rep = NSBitmapImageRep(cgImage: image)
                 let data = rep.representation(using: .png, properties: [:])
                 let path = NSTemporaryDirectory() + "temp_as_\(arc4random64()).png"

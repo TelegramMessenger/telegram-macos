@@ -19,7 +19,7 @@ public final class StackedBarView: BarView {
         addSubview(glassWrapper)
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -27,10 +27,10 @@ public final class StackedBarView: BarView {
         fatalError("init(frame:) has not been implemented")
     }
 
-    private func createButton(image: CGImage? = nil, text: String? = nil, glassForceAppearance: LiquidGlassAppearance? = nil, handler: (() -> Void)? = nil) -> ImageButton {
+    private func createButton(image: CGImage? = nil, text: String? = nil, glassForceAppearance: LiquidGlassAppearance? = nil, titleButton: TextButton? = nil, handler: (() -> Void)? = nil) -> ImageButton {
         let btn: ImageButton
         if let text = text {
-            let textBtn = TextButton()
+            let textBtn = titleButton ?? TextButton()
             textBtn.autoSizeToFit = false
             textBtn.set(font: .normal(.title), for: .Normal)
             textBtn.set(color: presentation.colors.text, for: .Normal)
@@ -63,8 +63,8 @@ public final class StackedBarView: BarView {
     }
 
     @discardableResult
-    public func addButton(image: CGImage? = nil, text: String? = nil, glassForceAppearance: LiquidGlassAppearance? = nil, handler: (() -> Void)? = nil) -> ImageButton {
-        let btn = createButton(image: image, text: text, glassForceAppearance: glassForceAppearance, handler: handler)
+    public func addButton(image: CGImage? = nil, text: String? = nil, glassForceAppearance: LiquidGlassAppearance? = nil, titleButton: TextButton? = nil, handler: (() -> Void)? = nil) -> ImageButton {
+        let btn = createButton(image: image, text: text, glassForceAppearance: glassForceAppearance, titleButton: titleButton, handler: handler)
         buttons.append(btn)
         validLayout = nil
         return btn
@@ -107,12 +107,15 @@ public final class StackedBarView: BarView {
         ghosts[ObjectIdentifier(button)]?.isHidden = opacity <= 0
     }
 
-    private var visibleButtons: [ImageButton] {
-        return buttons.filter { !$0.isHidden }
+    public override func accessibilityChildren() -> [Any]? {
+        let children = super.accessibilityChildren() ?? []
+        let ordered = NSAccessibility.unignoredChildren(from: buttons)
+        let rest = children.filter { child in !ordered.contains(where: { ($0 as AnyObject) === (child as AnyObject) }) }
+        return ordered + rest
     }
 
-    override var isFitted: Bool {
-        return true
+    private var visibleButtons: [ImageButton] {
+        return buttons.filter { !$0.isHidden }
     }
 
     public override func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {

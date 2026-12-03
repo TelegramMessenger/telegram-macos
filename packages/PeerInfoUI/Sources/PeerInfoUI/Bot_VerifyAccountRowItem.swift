@@ -1,31 +1,30 @@
 import TelegramCore
 import SwiftSignalKit
+import HostedRows
 import TGUIKit
 import Cocoa
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
-import AvatarUI
-import InlineStickerLayer
+import InputDataUI
 
 
-public final class Bot_VerifyAccountRowItem : GeneralRowItem {
+final class Bot_VerifyAccountRowItem : PeerInfoRowItem {
     fileprivate let context: any AccountContextProtocol
     fileprivate let peer: EnginePeer
     fileprivate let fileId: Int64
+    fileprivate let loomEnvironment: LoomUIEnvironment?
     public init(_ initialSize: NSSize, stableId: AnyHashable, peer: EnginePeer, context: any AccountContextProtocol, fileId: Int64) {
         self.context = context
         self.peer = peer
         self.fileId = fileId
+        self.loomEnvironment = (context as? LoomUIContextProviding)?.loomUI
         
         super.init(initialSize, height: 50, stableId: stableId)
     }
     
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         _ = super.makeSize(width, oldWidth: oldWidth)
-        
-        
         return true
     }
     
@@ -50,97 +49,63 @@ public final class Bot_VerifyAccountRowItem : GeneralRowItem {
     }
 }
 
-private final class Bot_VerifyAccountRowView : GeneralRowView {
-    private final class PeerView: Control {
-        private let avatarView = AvatarControl(font: .avatar(10))
-        private let nameView: TextView = TextView()
-        private var stickerView: InlineStickerView?
-        required init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            addSubview(avatarView)
-            addSubview(nameView)
-            
-            nameView.userInteractionEnabled = false
-            
-            self.avatarView.setFrameSize(NSMakeSize(26, 26))
-            
-            layer?.cornerRadius = 13
-        }
-        
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-        
-        func set(_ peer: EnginePeer, _ context: any AccountContextProtocol, file: TelegramMediaFile, maxWidth: CGFloat) {
-            self.avatarView.setPeer(account: context.account, peer: peer._asPeer())
-            
-            let nameLayout = TextViewLayout(.initialize(string: peer._asPeer().displayTitle, color: theme.colors.text, font: .normal(.title)), maximumNumberOfLines: 1)
-            nameLayout.measure(width: maxWidth)
-            
-            nameView.update(nameLayout)
-            
-            if let stickerView {
-                performSubviewRemoval(stickerView, animated: true)
-            }
-            
-            let current: InlineStickerView = .init(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: ""), size: NSMakeSize(20, 20))
-            addSubview(current)
-            self.stickerView = current
-            
-            setFrameSize(NSMakeSize(avatarView.frame.width + 10 + nameLayout.layoutSize.width + (stickerView != nil ? 20 : 0) + 10, 26))
-            
-            self.background = theme.colors.grayForeground
-            needsLayout = true
-        }
-        
-        override func layout() {
-            super.layout()
-            if let stickerView {
-                stickerView.centerY(x: self.avatarView.frame.maxX + 6)
-                nameView.centerY(x: stickerView.frame.maxX + 2, addition: -1)
-            } else {
-                nameView.centerY(x: self.avatarView.frame.maxX + 10, addition: -1)
-            }
-        }
-    }
-    
-    private let peerView: PeerView = .init(frame: .zero)
+private final class Bot_VerifyAccountRowView : PeerInfoRowView {
+    private var loomView: PeerInfoVerifyLoomView?
+    private weak var boundItem: Bot_VerifyAccountRowItem?
+    private var loomFailed = false
+    private var loggedMissingLoom = false
         
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        addSubview(peerView)
     }
     
-     required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
-    override func set(item: TableRowItem, animated: Bool) {
+    override func set(item: HostedRowItem, animated: Bool) {
         super.set(item: item, animated: animated)
         
         guard let item = item as? Bot_VerifyAccountRowItem else {
             return
         }
-        
-        let signal = item.context.inlinePacksContext.load(fileId: item.fileId) |> deliverOnMainQueue
-        
-        _ = signal.start(next: { [weak self, weak item] file in
-            if let self, let item, let file {
-                self.peerView.set(item.peer, item.context, file: file, maxWidth: self.frame.width - 40)
-                self.needsLayout = true
-            }
-        })
+
+        setLoom(item)
     }
-    
-    
     
     override var backdorColor: NSColor {
         return theme.colors.listBackground
     }
     
+    private func setLoom(_ item: Bot_VerifyAccountRowItem) {
+        guard !loomFailed else { return }
+        guard let environment = item.loomEnvironment else {
+            if !loggedMissingLoom {
+                loggedMissingLoom = true
+                NSLog("Bot_VerifyAccountRowView: missing Loom environment for peer.info.verify")
+            }
+            loomView?.removeFromSuperview()
+            loomView = nil
+            boundItem = nil
+            return
+        }
+        if loomView == nil {
+            guard let created = PeerInfoVerifyLoomView.make(environment: environment) else {
+                loomFailed = true
+                NSLog("Bot_VerifyAccountRowView: failed to mount peer.info.verify")
+                return
+            }
+            created.frame = bounds
+            addSubview(created)
+            loomView = created
+        }
+        guard boundItem !== item else { return }
+        boundItem = item
+        loomView?.bind(context: item.context, peer: item.peer, fileId: item.fileId)
+    }
+
     override func layout() {
         super.layout()
-        
-        peerView.centerX(y: 0)
+        loomView?.frame = bounds
     }
 }

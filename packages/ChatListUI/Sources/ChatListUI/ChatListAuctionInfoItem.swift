@@ -4,17 +4,23 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import Cocoa
+import CoreText
 import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
+import InputDataUI
 import StarsUI
 import InlineStickerLayer
+import LoomUI
 
-public final class ChatListAuctionInfoItem : GeneralRowItem {
-    fileprivate let title: TextViewLayout
-    fileprivate let text: TextViewLayout
+public final class ChatListAuctionInfoItem : ChatListRow {
+    let title: NSAttributedString
+    private(set) var titleLayout: LoomHostTextLayout?
+    let status: NSAttributedString
+    let buttonTitle: NSAttributedString
+    let buttonTitleLayout: LoomHostTextLayout?
+    private(set) var statusLayout: LoomHostTextLayout?
     fileprivate let info: UIChatListEntry.ChatListAuctionInfo
     fileprivate let context: any AccountContextProtocol
     public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, info: UIChatListEntry.ChatListAuctionInfo) {
@@ -26,12 +32,12 @@ public final class ChatListAuctionInfoItem : GeneralRowItem {
         
         if info.active.count == 1 {
             if let startDate = info.active[0].gift.generic?.auctionStartDate, startDate > context.timestamp {
-                title = strings().chatListUpcomingAuction
+                title = L.chatList.upcomingAuction
             } else {
-                title = strings().chatListActiveAuctionTitleZeroValueHolder
+                title = L.chatList.activeAuctionTitleZeroValueHolder
             }
         } else {
-            title = strings().chatListActiveAuctionTitleOther(info.active.count)
+            title = L.chatList.activeAuctionTitle(info.active.count)
         }
         
         
@@ -42,7 +48,7 @@ public final class ChatListAuctionInfoItem : GeneralRowItem {
             }
         }
         
-        self.title = .init(attr)
+        self.title = NSAttributedString(attributedString: attr)
         
         
         let infoText: String
@@ -52,11 +58,11 @@ public final class ChatListAuctionInfoItem : GeneralRowItem {
 
             if let place = info.active[0].place {
                 infoText = place <= giftsPerRound
-                    ? strings().starAuctionOptionInfoYouAreWinningOther(Int(place))
-                    : strings().starAuctionOptionInfoOutbid
+                    ? L.star.auctionOptionInfoYouAreWinning(Int(place))
+                    : L.star.auctionOptionInfoOutbid
                 infoColor = place <= giftsPerRound ? theme.colors.grayText : theme.colors.redUI
             } else {
-                infoText = strings().starAuctionOptionInfoOutbid
+                infoText = L.star.auctionOptionInfoOutbid
                 infoColor = theme.colors.redUI
             }
 
@@ -74,46 +80,73 @@ public final class ChatListAuctionInfoItem : GeneralRowItem {
             }.count
             
             if allWinning {
-                infoText = strings().starAuctionOptionInfoYouAreWinningInAll
+                infoText = L.star.auctionOptionInfoYouAreWinningInAll
                 infoColor = theme.colors.grayText
             } else if outbidCount == info.active.count {
-                infoText = strings().starAuctionOptionInfoYouHaveBeenOutbidInAll
+                infoText = L.star.auctionOptionInfoYouHaveBeenOutbidInAll
                 infoColor = theme.colors.redUI
             } else {
-                infoText = strings().starAuctionOptionInfoOutbidCountableOther(outbidCount)
+                infoText = L.star.auctionOptionInfoOutbidCountable(outbidCount)
                 infoColor = theme.colors.redUI
             }
 
         }
         
-        self.text = .init(.initialize(string: infoText, color: infoColor, font: .normal(.text)))
-
+        self.status = .initialize(string: infoText, color: infoColor, font: .normal(.text))
+        let buttonTitle = NSAttributedString.initialize(string: L.chatList.auctionInfoView, color: theme.colors.underSelectedColor, font: .medium(.text))
+        self.buttonTitle = buttonTitle
+        self.buttonTitleLayout = TextSystem.shapeAttributedText(buttonTitle, maxWidth: .greatestFiniteMagnitude, alignment: .center, lineLimit: 1)
         super.init(initialSize, stableId: stableId)
+
+        _ = self.makeSize(initialSize.width)
     }
     
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         _ = super.makeSize(width, oldWidth: oldWidth)
         
-        title.measure(width: width - 40)
-        text.measure(width: width - 40)
+        titleLayout = makeTitleLayout(width: width - 40)
+        statusLayout = TextSystem.shapeAttributedText(status, maxWidth: width - 40, alignment: .natural)
 
         return true
     }
     
-    public override var height: CGFloat {
-        return 6 + title.layoutSize.height + 2 + text.layoutSize.height + 6
+    private func makeTitleLayout(width: CGFloat) -> LoomHostTextLayout? {
+        let text = NSMutableAttributedString(attributedString: title)
+        var markers: [(range: NSRange, id: String)] = []
+        title.enumerateAttribute(TextInputAttributes.embedded, in: NSRange(location: 0, length: title.length)) { value, range, _ in
+            guard let sticker = value as? InlineStickerItem, case let .attribute(emoji) = sticker.source, let file = emoji.file else { return }
+            markers.append((range, ChatListLoomRows.AuctionGiftFiles.id(for: file)))
+            text.addAttribute(.foregroundColor, value: NSColor.clear, range: range)
+            text.removeAttribute(TextInputAttributes.embedded, range: range)
+        }
+        let shape = TextSystem.shapeAttributedParagraph(text, width: width, defaultFont: .normal(.text))
+        guard !shape.lines.isEmpty else { return nil }
+        let lines = shape.lines.map(\.line)
+        let origins = shape.lines.map { line in
+            let penOffset = CTLineGetPenOffsetForFlush(line.line, line.flush, shape.size.width)
+            return CGPoint(x: line.frame.minX + penOffset, y: line.frame.minY)
+        }
+        let layout = LoomHostTextLayout(lines: lines, origins: origins, size: shape.size, lineHeight: shape.lineHeight,
+                                        string: text, paletteIdentity: 0, supported: true)
+        guard let layout, !markers.isEmpty else { return layout }
+        let emojis = markers.compactMap { marker -> (range: NSRange, id: String, rect: CGRect)? in
+            guard let rect = layout.embeddedRect(for: marker.range), rect.width > 10 else { return nil }
+            return (marker.range, marker.id, rect)
+        }
+        return LoomHostTextLayout(lines: lines, origins: origins, size: shape.size, lineHeight: shape.lineHeight,
+                                  string: text, paletteIdentity: 0, supported: true, emojis: emojis)
     }
-    
-    public override func viewClass() -> AnyClass {
-        return ChatListAuctionInfoItemView.self
+
+    public override var height: CGFloat {
+        return 6 + (titleLayout?.size.height ?? 0) + 2 + (statusLayout?.size.height ?? 0) + 6
     }
     
     public override var accessibilityLabel: String? {
-        return title.attributedString.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return TGUIKitAccessibility.spokenText(title).trimmingCharacters(in: .whitespacesAndNewlines)
     }
     
     public override var accessibilityValue: String? {
-        return text.attributedString.string
+        return TGUIKitAccessibility.spokenText(status)
     }
     
     public func invoke() {
@@ -128,88 +161,19 @@ public final class ChatListAuctionInfoItem : GeneralRowItem {
             
             _ = showModalProgress(signal: context.giftAuctionsManager.auctionContext(for: .giftId(value.gift.id)), for: context.window).startStandalone(next: { auctionContext in
                 if let auctionContext {
-                    showModal(with: Star_AuctionBidController(context: context, peerId: peerId, gift: value.gift.generic!, auctionContext: auctionContext, hideName: true, text: "", entities: []), for: context.window)
+                    if let modal = Star_AuctionBidController(context: context, peerId: peerId, gift: value.gift.generic!, auctionContext: auctionContext, hideName: true, text: "", entities: []) {
+                        showModal(with: modal, for: context.window)
+                    }
                 } else {
-                    showModalText(for: context.window, text: strings().auctionErrorNotExists)
+                    showModalText(for: context.window, text: L.auction.errorNotExists)
                 }
             })
             
         } else {
-            showModal(with: Star_AuctionListController(context: context, activeState: self.info.active), for: context.window)
-        }
-    }
-}
-
-private final class ChatListAuctionInfoItemView : TableRowView {
-    private let title = InteractiveTextView()
-    private let text = TextView()
-    private let control = TextButton()
-    private let borderView = View()
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(control)
-        addSubview(title)
-        addSubview(text)
-        addSubview(borderView)
-        
-        title.userInteractionEnabled = false
-        title.isEventLess = true
-        
-        text.isSelectable = false
-        text.userInteractionEnabled = false
-        text.isEventLess = true
-        text.isAccessibilityDecorative = true
-        
-        control.scaleOnClick = true
-        control.autohighlight = false
-
-        control.set(handler: { [weak self] _ in
-            guard let item = self?.item as? ChatListAuctionInfoItem else {
-                return
+            if let modal = LoomScreens.modal("stars.auction.list", context: context, native: ["activeState": self.info.active]) as? LoomModalController {
+                modal.screen.titleText = L.star.auctionListActiveAuctions(self.info.active.count)
+                showModal(with: modal, for: context.window)
             }
-            item.invoke()
-        }, for: .Click)
-    }
-    
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        super.updateLayout(size: size, transition: transition)
-        
-        transition.updateFrame(view: title, frame: CGRect(origin: NSMakePoint(10, 6), size: title.frame.size))
-        transition.updateFrame(view: text, frame: CGRect(origin: NSMakePoint(10, title.frame.maxY + 2), size: text.frame.size))
-        
-        transition.updateFrame(view: control, frame: control.centerFrameY(x: size.width - 10 - control.frame.width))
-
-        transition.updateFrame(view: borderView, frame: NSMakeRect(0, size.height - .borderSize, size.width, .borderSize))
-        
-    }
-    
-    override func set(item: TableRowItem, animated: Bool = false) {
-        super.set(item: item, animated: animated)
-        
-        guard let item = item as? ChatListAuctionInfoItem else {
-            return
         }
-        
-        borderView.backgroundColor = theme.colors.border
-        
-        title.set(text: item.title, context: item.context)
-        text.update(item.text)
-        
-        control.set(background: theme.colors.accent, for: .Normal)
-        control.set(background: theme.colors.accent.lighter(), for: .Highlight)
-        control.set(font: .medium(.text), for: .Normal)
-        control.set(color: theme.colors.underSelectedColor, for: .Normal)
-        
-        control.set(text: "View", for: .Normal)
-        control.sizeToFit(NSMakeSize(10, 10))
-
-        control.layer?.cornerRadius = control.frame.height / 2
-        
-        needsLayout = true
     }
 }

@@ -179,10 +179,6 @@ struct WalletCardTint: Equatable {
         }
         return WalletOklch(l: s - 0.22, c: Self.stockAddress.c * chroma * 1.1, h: hue).color
     }
-
-    var darkCard: Bool {
-        return WalletOklch(hex: outerColor).l < 0.2
-    }
 }
 
 enum WalletGiftPattern {

@@ -1,0 +1,12 @@
+import chatHeader
+import "./chat.header.part.search.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state width = 356
+state panel = ["chips": [], "premium": ["shown": false]] from chatHeader.panel()
+
+HeaderSearchTags(p: panel, width: width, ns: "")

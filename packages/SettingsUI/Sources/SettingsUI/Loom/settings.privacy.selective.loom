@@ -1,0 +1,254 @@
+meta ready = "data"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import selectivePrivacy
+import navigate
+import ui
+
+state data = nil from selectivePrivacy.state()
+state setting = nil
+state p2p = nil
+state discovery = nil
+state hideReadTime = nil
+state gifts = nil
+state showGiftButton = false
+state saved = false
+
+func allGiftsDisallowed(g) = g.unlimited && g.limited && g.unique && g.premium && !g.channel
+func modesEnabled() = !(data.kind == "gifts" && allGiftsDisallowed(gifts))
+func modesLocked() = data.kind == "voiceMessages" && !data.premium
+func photoSection() = data.kind == "profilePhoto" && (setting == "contacts" || setting == "nobody" || !data.disableEmpty)
+
+on change(name) {
+    if name == "data" && data != nil && setting == nil {
+        setting = data.initial.setting
+        p2p = data.initial.p2p
+        discovery = data.initial.discovery
+        hideReadTime = data.initial.hideReadTime
+        gifts = data.initial.gifts
+        showGiftButton = data.initial.showGiftButton
+    }
+}
+
+on open(id) {
+    if id == "everybody" || id == "contacts" || id == "nobody" {
+        if modesLocked() {
+            ui.alert(l10n("PrivacySettings.Voice.PremiumError"), l10n("Alert.LearnMore"), "learnPremium")
+        } else if modesEnabled() {
+            selectivePrivacy.select(id)
+            setting = id
+        }
+    } else if id == "p2p.everybody" {
+        p2p = "everybody"
+    } else if id == "p2p.contacts" {
+        p2p = "contacts"
+    } else if id == "p2p.nobody" {
+        p2p = "nobody"
+    } else if id == "discovery.everybody" {
+        discovery = true
+    } else if id == "discovery.contacts" {
+        discovery = false
+    } else if id == "disable" || id == "enable" {
+        if modesEnabled() { selectivePrivacy.exceptions(id) }
+    } else if id == "p2p.disable" || id == "p2p.enable" {
+        selectivePrivacy.exceptions(id)
+    } else if id == "publicPhoto" {
+        if !data.uploading {
+            ui.menu("photo", [["title": l10n("EditAvatar.PhotoOrVideo"), "id": "file", "icon": "menu_shared_media"], ["title": l10n("EditAvatar.Customize"), "id": "customize", "icon": "menu_view_sticker_set"]])
+        }
+    } else if id == "removePhoto" {
+        ui.confirm("removePhoto", nil, l10n("Privacy.ResetPhoto.Confirm"), l10n("Modal.Remove"))
+    } else if id == "hideReadTime" {
+        if hideReadTime != nil { hideReadTime = !hideReadTime }
+    } else if id == "premium" {
+        navigate.premium("lastSeen", true)
+    }
+}
+
+on gift(key) {
+    if data.premium { gifts[key] = !gifts[key] } else { navigate.premium("settings", false) }
+}
+
+on photo(id) { selectivePrivacy.photo(id) }
+on removePhoto() { selectivePrivacy.removePhoto() }
+on learnPremium() { navigate.premium("settings", false) }
+on link(url) {
+    if data.kind == "birthday" && !data.hasBirthday { selectivePrivacy.birthday() } else { navigate.premium("lastSeen", true) }
+}
+
+on removed() {
+    if !saved && setting != nil {
+        saved = true
+        selectivePrivacy.save(["setting": setting, "p2p": p2p, "discovery": discovery, "hideReadTime": hideReadTime, "gifts": gifts, "showGiftButton": showGiftButton])
+    }
+}
+
+component Choice(title, id, selected, locked = false, enabled = true) {
+    Row(id: id, enabled: enabled) {
+        RowTitle(text: title, enabled: enabled).lineLimit(1)
+        Spacer()
+        if locked { Image("icon.premiumLockGray").padding(trailing: 10) }
+        RowCheck(on: selected)
+    }
+}
+
+component Exceptions(title, id, value, enabled = true) {
+    Row(id: id, enabled: enabled) {
+        RowTitle(text: title, enabled: enabled)
+        Spacer()
+        RowValue(text: value).lineLimit(1).padding(leading: 16).offset(y: 1)
+    }
+}
+
+component GiftSwitch(title, key, on, premium) {
+    Row(id: "gift." + key, enabled: premium) {
+        RowTitle(text: title, enabled: premium)
+        Spacer()
+        if premium {
+            RowSwitch(on: on)
+        } else {
+            ZStack(alignment: .trailing) {
+                Toggle(value: on).disabled(true).accessibility(role: "none")
+                Image("icon.premiumLockGray").offset(x: 4, y: 1).aboveNatives().accessibility(role: "none")
+            }.frame(width: 44, height: 24)
+        }
+    }.onTap { emit("gift", key) }
+}
+
+SettingsScreen {
+    if data != nil && setting != nil {
+        SectionGap()
+        if data.kind == "birthday" && !data.hasBirthday {
+            Text(l10n("PrivacySettingsController.Birthday.AddHeader")).font(size: 12).color(.listGray).markdown()
+                .onLink { emit("link", url) }.padding(leading: 34, top: 4, bottom: 22, trailing: 34).id("birthday")
+        }
+        if data.kind == "gifts" {
+            Card {
+                Row(id: "showGiftButton", enabled: data.premium) {
+                    RowTitle(text: l10n("PrivacySettingsController.Gift.ShowGiftIcon"), enabled: data.premium)
+                    Spacer()
+                    RowSwitch(on: showGiftButton, enabled: data.premium)
+                }.onTap { if data.premium { showGiftButton = !showGiftButton } else { navigate.premium("settings", false) } }
+            }
+            Text(l10n("PrivacySettingsController.Gift.ShowGiftIcon.Info")).font(size: 12).color(.listGray)
+                .padding(leading: 34, top: 9, bottom: 2, trailing: 34)
+            SectionGap()
+        }
+        Header(text: data.texts.header, tight: true).markdown(false)
+        Card {
+            Choice(title: l10n("PrivacySettingsController.Everbody"), id: "everybody", selected: setting == "everybody", enabled: modesEnabled())
+            RowSeparator()
+            Choice(title: l10n("PrivacySettingsController.MyContacts"), id: "contacts", selected: setting == "contacts", locked: modesLocked(), enabled: modesEnabled())
+            RowSeparator()
+            Choice(title: l10n("PrivacySettingsController.Nobody"), id: "nobody", selected: setting == "nobody", locked: modesLocked(), enabled: modesEnabled())
+        }
+        if data.kind != "phoneNumber" || setting != "nobody" {
+            Footer(text: data.texts.info).id("info")
+        }
+        SectionGap()
+        if data.kind == "phoneNumber" && setting == "nobody" {
+            Header(text: l10n("PrivacyPhoneNumberSettings.DiscoveryHeader"), tight: true).markdown(false)
+            Card {
+                Choice(title: l10n("PrivacySettingsController.Everbody"), id: "discovery.everybody", selected: discovery != false)
+                RowSeparator()
+                Choice(title: l10n("PrivacySettingsController.MyContacts"), id: "discovery.contacts", selected: discovery == false)
+            }
+            Footer(text: l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp"), tight: true).markdown(false)
+            SectionGap()
+        }
+        if !modesLocked() {
+            Card {
+                if setting != "nobody" {
+                    Exceptions(title: data.texts.disable, id: "disable", value: data.counts.disable, enabled: modesEnabled())
+                }
+                if setting == "contacts" { RowSeparator() }
+                if setting != "everybody" {
+                    Exceptions(title: data.texts.enable, id: "enable", value: data.counts.enable, enabled: modesEnabled())
+                }
+            }
+            Footer(text: l10n("PrivacySettingsController.PeerInfo"), tight: true).markdown(false)
+        }
+        if data.kind == "voiceCalls" && p2p != nil {
+            SectionGap()
+            Header(text: l10n("PrivacySettingsController.P2p.Header"), tight: true).markdown(false)
+            Card {
+                Choice(title: l10n("PrivacySettingsController.P2p.Always"), id: "p2p.everybody", selected: p2p == "everybody")
+                RowSeparator()
+                Choice(title: l10n("PrivacySettingsController.P2p.Contacts"), id: "p2p.contacts", selected: p2p == "contacts")
+                RowSeparator()
+                Choice(title: l10n("PrivacySettingsController.P2p.Never"), id: "p2p.nobody", selected: p2p == "nobody")
+            }
+            Footer(text: l10n("PrivacySettingsController.P2p.Desc"), tight: true).markdown(false)
+            SectionGap()
+            Card {
+                if p2p != "nobody" {
+                    Exceptions(title: data.texts.disable, id: "p2p.disable", value: data.counts.p2pDisable)
+                }
+                if p2p == "contacts" { RowSeparator() }
+                if p2p != "everybody" {
+                    Exceptions(title: data.texts.enable, id: "p2p.enable", value: data.counts.p2pEnable)
+                }
+            }
+            Footer(text: l10n("PrivacySettingsController.PeerInfo"), tight: true).markdown(false)
+        }
+        if photoSection() {
+            SectionGap()
+            Card {
+                Row(id: "publicPhoto") {
+                    RowIcon(name: "icon.contactSetPhoto")
+                    RowTitle(text: l10n(data.hasFallbackPhoto ? "PrivacySettingsController.UpdatePublicPhoto" : "PrivacySettingsController.SetPublicPhoto"), color: "accent")
+                    Spacer()
+                    if data.uploading { RowLoading() }
+                }
+                if data.fallbackAvatar != nil {
+                    RowSeparator()
+                    Row(id: "removePhoto", height: 42) {
+                        Image(data.fallbackAvatar).frame(width: 30, height: 30)
+                        RowTitle(text: l10n("PrivacySettingsController.RemovePublicPhoto"), color: "red").padding(leading: 8)
+                        Spacer()
+                    }
+                }
+            }
+            Footer(text: l10n("PrivacySettingsController.SetPublicPhoto.Info"), tight: true).markdown(false)
+        }
+        if hideReadTime != nil {
+            SectionGap()
+            Card {
+                Row(id: "hideReadTime") {
+                    RowTitle(text: l10n("PrivacySettings.HideReadTime"))
+                    Spacer()
+                    RowSwitch(on: hideReadTime)
+                }
+            }
+            Footer(text: l10n("PrivacySettings.HideReadTime.Info"), tight: true).markdown(false)
+            if !data.premium {
+                SectionGap()
+                Card {
+                    Row(id: "premium") {
+                        RowTitle(text: l10n("PrivacySettings.Premium"), color: "accent")
+                        Spacer()
+                    }
+                }
+                Footer(text: l10n("PrivacySettings.Premium.Info"), tight: true).markdown(false)
+            }
+        }
+        if data.kind == "gifts" {
+            SectionGap()
+            Header(text: l10n("Privacy.Gifts.AcceptedGiftTypes")).markdown(false)
+            Card {
+                GiftSwitch(title: l10n("Privacy.Gifts.Unlimited"), key: "unlimited", on: !gifts.unlimited, premium: data.premium)
+                RowSeparator()
+                GiftSwitch(title: l10n("Privacy.Gifts.LimitedEdition"), key: "limited", on: !gifts.limited, premium: data.premium)
+                RowSeparator()
+                GiftSwitch(title: l10n("Privacy.Gifts.Unique"), key: "unique", on: !gifts.unique, premium: data.premium)
+                RowSeparator()
+                GiftSwitch(title: l10n("SelectivePrivacy.GiftChannels.FromChannels"), key: "channel", on: !gifts.channel, premium: data.premium)
+                RowSeparator()
+                GiftSwitch(title: l10n("Privacy.Gifts.Premium"), key: "premium", on: !gifts.premium, premium: data.premium)
+            }
+            Footer(text: l10n("Privacy.Gifts.Info")).markdown(false)
+        }
+        if modesLocked() { SectionGap() }
+    }
+}

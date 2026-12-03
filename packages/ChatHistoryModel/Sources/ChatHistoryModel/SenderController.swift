@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TelegramCore
 import ObjcUtils
 import Postbox
@@ -6,8 +7,7 @@ import SwiftSignalKit
 import AVFoundation
 import QuickLook
 import TGUIKit
-import libwebp
-import TGGifConverter
+import ImageDecodeXPC
 import InAppSettings
 import TelegramMedia
 import TelegramMediaResources
@@ -57,8 +57,8 @@ public class Sender: NSObject {
             options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
             
             let fullSizeImage: CGImage?
-            if let frame = PendingVideoRenders.shared.info(for: path)?.frame, let source = CGImageSourceCreateWithData(frame as CFData, nil) {
-                fullSizeImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary)
+            if let frame = PendingVideoRenders.shared.info(for: path)?.frame, let source = remoteImageSourceCreateWithData(frame as CFData, nil) {
+                fullSizeImage = remoteImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary)
             } else {
                 let asset = AVAsset(url: URL(fileURLWithPath: path))
                 let imageGenerator = AVAssetImageGenerator(asset: asset)
@@ -110,8 +110,8 @@ public class Sender: NSObject {
                 sourceOptions.setObject(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as NSString)
                 sourceOptions.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
 
-                if let imageSource = CGImageSourceCreateWithData(thumbData as CFData, sourceOptions) {
-                    if let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, sourceOptions) {
+                if let imageSource = remoteImageSourceCreateWithData(thumbData as CFData, sourceOptions) {
+                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, sourceOptions) {
                         let mutableData: CFMutableData = NSMutableData() as CFMutableData
                         if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
                             CGImageDestinationSetProperties(colorDestination, nil)
@@ -139,8 +139,8 @@ public class Sender: NSObject {
             sourceOptions.setObject(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as NSString)
             sourceOptions.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
             
-            if let imageSource = CGImageSourceCreateWithData(thumbData as CFData, sourceOptions) {
-                let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, sourceOptions)
+            if let imageSource = remoteImageSourceCreateWithData(thumbData as CFData, sourceOptions) {
+                let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, sourceOptions)
                 if let image = image {
                     
                    let mutableData: CFMutableData = NSMutableData() as CFMutableData
@@ -384,9 +384,9 @@ public class Sender: NSObject {
                     options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
 
                     
-                    if let imageSource = CGImageSourceCreateWithData(imageData as CFData, nil) {
+                    if let imageSource = remoteImageSourceCreateWithData(imageData as CFData, nil) {
                         
-                        let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options)
+                        let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options)
                         
                         if let image = image {
                            
@@ -509,17 +509,19 @@ public class Sender: NSObject {
         }
         
         if mime.hasSuffix("gif"), isMedia {
-            attrs.append(TelegramMediaFileAttribute.Video(duration: 0, size:TGGifConverter.gifDimensionSize(path).pixel, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil))
+            let size = isolatedImageData(contentsOf: URL(fileURLWithPath: path)).flatMap {
+                ImageDecodeClient.shared.decodeSynchronously($0, options: ImageDecodeOptions(probeOnly: true))?.originalSize
+            } ?? .zero
+            attrs.append(TelegramMediaFileAttribute.Video(duration: 0, size: size.pixel, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil))
             if !inCollage {
                 attrs.append(TelegramMediaFileAttribute.Animated)
             }
             attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4")))
 
-        } else if mime.hasPrefix("image"), let image = NSImage(contentsOf: URL(fileURLWithPath: path)), !mime.hasPrefix("image/webp") {
-            var size = image.size
-            if size.width == .infinity || size.height == .infinity {
-                size = image.cgImage(forProposedRect: nil, context: nil, hints: nil)!.size
-            }
+        } else if mime.hasPrefix("image"), !mime.hasPrefix("image/webp"),
+                  let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)),
+                  let decoded = ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(probeOnly: true)) {
+            let size = decoded.orientation >= 5 ? NSSize(width: decoded.originalSize.height, height: decoded.originalSize.width) : decoded.originalSize
             attrs.append(TelegramMediaFileAttribute.ImageSize(size: size.pixel))
             attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent))
             
@@ -528,8 +530,8 @@ public class Sender: NSObject {
             }
         } else if mime.hasPrefix("image/webp") {
             var size: NSSize = NSMakeSize(512, 512)
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                size = convertFromWebP(data)?.size ?? size
+            if let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)) {
+                size = ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(probeOnly: true, format: .webP))?.originalSize ?? size
             }
             
             attrs.append(TelegramMediaFileAttribute.ImageSize(size: size.pixel))
@@ -595,7 +597,10 @@ public class Sender: NSObject {
             attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
         }
         
-        return enqueueMessages(account: context.account, peerId: peerId, messages: [EnqueueMessage.message(text: "", attributes: attributes, inlineStickers: [:], mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+        if let sendPaidMessageStars {
+            attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
+        }
+        return enqueueMessages(account: context.account, peerId: peerId, messages: [EnqueueMessage.message(text: "", attributes: attributes, inlineStickers: [:], mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
     
     public static func enqueue(media:[MediaSenderContainer], context: any AccountContextProtocol, peerId:PeerId, replyId: EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId:PeerId? = nil, query: String? = nil, isSpoiler: Bool = false, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, leadingText: Bool = false, sendPaidMessageStars: StarsAmount? = nil) ->Signal<[MessageId?], NoError> {

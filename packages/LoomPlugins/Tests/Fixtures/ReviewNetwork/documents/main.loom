@@ -1,0 +1,11 @@
+import telegram
+import network
+
+state preview = nil from telegram.messages.get(id: "message:2:42:0:7")
+
+VStack {
+    Text(preview.text)
+    Button("Check status") {
+        let status = await network.get("https://status.example.com/check")
+    }
+}

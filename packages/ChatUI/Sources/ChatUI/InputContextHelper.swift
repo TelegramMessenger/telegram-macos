@@ -3,7 +3,6 @@ import SwiftSignalKit
 import TGUIKit
 import Postbox
 import TelegramCore
-import TGModernGrowingTextView
 import InputView
 import TelegramContext
 import TelegramTheme
@@ -17,14 +16,13 @@ import ColorPalette
 import MessageUtils
 import FoundationUtils
 import ChatHistoryModel
-import GeneralRows
 import InlineMediaGrid
-import MessageTextUtils
 import ShortPeerRow
-import InlineStickerLayer
 
-
-
+public enum InputContextClue: Equatable {
+    case emoji(String)
+    case animated(TelegramMediaFile)
+}
 
 public enum InputContextEntry : Comparable, Identifiable {
     case switchPeer(PeerId, ChatContextResultSwitchPeer)
@@ -35,12 +33,10 @@ public enum InputContextEntry : Comparable, Identifiable {
     case contextMediaResult(Int64, ChatContextResultCollection?, InputMediaContextRow, Int64)
     case command(ChatInputCommand, Int64, Int64)
     case sticker(InputMediaStickersRow, Int64)
-    case showPeers(Int, Int64)
-    case emoji([String], [TelegramMediaFile], ContextClueRowItem.Source?, Bool, Int32)
+    case emoji([String], [TelegramMediaFile], InputContextClue?, Bool, Int32)
     case hashtag(String, Int64)
     case shortcut(ShortcutMessageList.Item, String, Int64)
     case inlineRestricted(String)
-    case separator(String, Int64, Int64, CGFloat?)
     case setupQuickReplies
     case quickSearchHashtag(String, Int64, EnginePeer?)
     public var stableId: Int64 {
@@ -63,18 +59,14 @@ public enum InputContextEntry : Comparable, Identifiable {
             return stableId
         case let .sticker(_, stableId):
             return stableId
-        case let .showPeers(_, stableId):
-            return stableId
         case let .hashtag(hashtag, _):
             return Int64(hashtag.hashValue)
         case let .shortcut(shortcut, _, _):
-            return Int64(shortcut.id ?? Int32(arc4random64()))
+            return shortcut.id.map(Int64.init) ?? Int64(shortcut.shortcut.hashValue)
         case let .emoji(clue, _, _, _, _):
             return Int64(clue.joined().hashValue)
         case .inlineRestricted:
             return -1000
-        case let .separator(_, _, stableId, _):
-            return stableId
         case let .quickSearchHashtag(_, _, peer):
             if let peer {
                 return peer.id.toInt64()
@@ -102,8 +94,6 @@ public enum InputContextEntry : Comparable, Identifiable {
             return index //result.maybeId | ((Int64(index) << 40))
         case let .sticker(_, index):
             return index //result.maybeId | ((Int64(index) << 40))
-        case let .showPeers(index, _):
-            return Int64(index) //result.maybeId | ((Int64(index) << 40))
         case let .hashtag(_, index):
             return index
         case let .shortcut(_, _, index):
@@ -113,8 +103,6 @@ public enum InputContextEntry : Comparable, Identifiable {
         case .inlineRestricted:
             return 0
         case let .message(index, _, _):
-            return index
-        case let .separator(_, index, _, _):
             return index
         case let .quickSearchHashtag(_, index, _):
             return index
@@ -171,11 +159,6 @@ public func ==(lhs:InputContextEntry, rhs:InputContextEntry) -> Bool {
             return  lhsSticker == rhsSticker && lhsIndex == rhsIndex
         }
         return false
-    case let .showPeers(index, stableId):
-        if case .showPeers(index, stableId) = rhs {
-            return true
-        }
-        return false
     case let .hashtag(lhsHashtag, lhsIndex):
         if case let .hashtag(rhsHashtag, rhsIndex) = rhs {
             return  lhsHashtag == rhsHashtag && lhsIndex == rhsIndex
@@ -203,12 +186,6 @@ public func ==(lhs:InputContextEntry, rhs:InputContextEntry) -> Bool {
         } else {
             return false
         }
-    case let .separator(value1, value2, value3, value4):
-        if case .separator(value1, value2, value3, value4) = rhs {
-            return true
-        } else {
-            return false
-        }
     case let .quickSearchHashtag(hashtag, index, peer):
         if case .quickSearchHashtag(hashtag, index, peer) = rhs {
             return true
@@ -218,599 +195,211 @@ public func ==(lhs:InputContextEntry, rhs:InputContextEntry) -> Bool {
     }
 }
 
-fileprivate func prepareEntries(left:[AppearanceWrapperEntry<InputContextEntry>]?, right:[AppearanceWrapperEntry<InputContextEntry>], context: any AccountContextProtocol, initialSize:NSSize, chatInteraction:ChatInteraction, getPresentation:(()->TelegramPresentationTheme)?) -> TableUpdateTransition {
-    
-    let (removed,inserted, updated) = proccessEntriesWithoutReverse(left, right: right, { entry -> TableRowItem in
-    
-        switch entry.entry {
-        case let .switchPeer(peerId, switchPeer):
-            return ContextSwitchPeerRowItem(initialSize, peerId:peerId, switchPeer:switchPeer, account: context.account, callback: {
-                chatInteraction.switchInlinePeer(peerId, .start(parameter: switchPeer.startParam, behavior: .automatic))
-            })
-        case let .webView(botId, text, url):
-            return ChatNavigationHooks.shared.makeInlineWebViewRowItem(initialSize, text, url, context.account, {
-                chatInteraction.loadAndOpenInlineWebview(botId: botId, url: url)
-            })
-        case .setupQuickReplies:
-            return ContextInlineSetupQuickReplyRowItem(initialSize, account: context.account, callback: {
-                chatInteraction.openEditReplies()
-            })
-        case let .peer(peer, _, _):
-            var status:String?
-            if let user = peer as? TelegramUser, let address = user.addressName {
-                status = "@\(address)"
-            }
-            let titleStyle:ControlStyle = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.text, backgroundColor: theme.colors.background, highlightColor:.white)
-            let statusStyle:ControlStyle = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.grayText, backgroundColor: theme.colors.background, highlightColor:.white)
-            
-
-            return ShortPeerRowItem(initialSize, peer: peer, account: context.account, context: context, height: 42, photoSize: NSMakeSize(30, 30), titleStyle: titleStyle, statusStyle: statusStyle, status: status, borderType: [], drawCustomSeparator: true, inset: NSEdgeInsets(left: 7))
-        case let .contextResult(results,result,index):
-            if case .widget = result.message {
-                return ContextWidgetRowItem(initialSize, results, result, index, context, chatInteraction)
-            }
-            return ContextListRowItem(initialSize, results, result, index, context, chatInteraction)
-        case let .contextMediaResult(_, results, result, stableId):
-            return ContextMediaRowItem(initialSize, result, stableId, context, ContextMediaArguments(sendResult: { _, result, view in
-                if let results = results {
-                    if let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked {
-                        showSlowModeTimeoutTooltip(slowMode, for: view)
-                    } else {
-                        chatInteraction.sendInlineResult(results, result)
-                    }
-                }
-            }))
-        case let .command(command,_, stableId):
-            return ContextCommandRowItem(initialSize, context.account, command, stableId)
-        case let .emoji(clues, animated, selected, firstWord, _):
-            return ContextClueRowItem(initialSize, stableId: entry.stableId, context: context, clues: clues, animated: animated, selected: selected, canDisablePrediction: firstWord, presentation: getPresentation?())
-        case let .hashtag(hashtag, _):
-            return ContextHashtagRowItem(initialSize, hashtag: "#\(hashtag)", context: context, peer: nil)
-        case let .shortcut(shortcut, query, _):
-            return ChatNavigationHooks.shared.makeQuickReplyRowItem(initialSize, entry.stableId, shortcut, context, query)
-        case let .sticker(result, stableId):
-            return ContextStickerRowItem(initialSize, context, result, stableId, chatInteraction, presentation: getPresentation?())
-        case .showPeers:
-            return ContextShowPeersHolderItem(initialSize, stableId: entry.stableId, action: {
-                
-            })
-        case let .inlineRestricted(text):
-            return GeneralTextRowItem(initialSize, stableId: entry.stableId, height: 40, text: text, alignment: .center, centerViewAlignment: true)
-        case let .message(_, message, searchText):
-            return ContextSearchMessageItem(initialSize, context: context, message: message, searchText: searchText, action: {
-                
-            })
-        case let .separator(string, _, _, height):
-            if let height = height {
-                return GeneralRowItem(initialSize, height: height, stableId: entry.stableId)
-            } else {
-                return SeparatorRowItem(initialSize, entry.stableId, string: string)
-            }
-        case let .quickSearchHashtag(hashtag, _, peer):
-            return ContextSearchQuickHashtagItem(initialSize, stableId: entry.stableId, hashtag: hashtag, peer: peer, context: context)
-        }
-        
-    })
-    
-    return TableUpdateTransition(deleted: removed, inserted: inserted, updated:updated, animated: false, animateVisibleOnly: true)
-    
-}
-
-
 public class InputContextView : LiquidGlassView {
-    public let tableView: TableView
+    public var loomContent: NSView? {
+        didSet {
+            guard loomContent !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let loomContent {
+                addSubview(loomContent)
+                loomContent.layer?.cornerRadius = InputContextHelper.containerCornerRadius
+                if #available(macOS 10.15, *) { loomContent.layer?.cornerCurve = .circular }
+                loomContent.layer?.masksToBounds = true
+                loomContent.frame = bounds
+            }
+        }
+    }
+    private let surface = View()
     public weak var relativeView: NSView?
     public var position: InputContextPosition = .above {
         didSet {
-         //   tableView.setIsFlipped(position == .above)
             needsLayout = true
         }
     }
 
     public required init(frame frameRect: NSRect) {
-        self.tableView = TableView(frame: frameRect.size.bounds)
         super.init(frame: frameRect, cornerRadius: InputContextHelper.containerCornerRadius, hasShadow: true, hasBorder: true, tintAlpha: 1.0)
-        tableView.layer?.cornerRadius = InputContextHelper.containerCornerRadius
-        addSubview(tableView)
+        surface.isEventLess = true
+        addSubview(surface)
         updateLocalizationAndTheme(theme: theme)
     }
 
-
     open override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
-       // backgroundColor = theme.colors.background
+        surface.backgroundColor = theme.colors.isDark ? theme.colors.elevatedBackground : .clear
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
+
     public override func layout() {
         super.layout()
-        tableView.frame = bounds
-    }
-
-    public override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
+        loomContent?.frame = bounds
+        surface.frame = bounds
+        surface.layer?.cornerRadius = min(InputContextHelper.containerCornerRadius, bounds.height / 2)
     }
 }
 
-public class InputContextViewController : GenericViewController<InputContextView>, TableViewDelegate {
-    
-    public func findGroupStableId(for stableId: AnyHashable) -> AnyHashable? {
-        return nil
-    }
-    
+public class InputContextViewController : GenericViewController<InputContextView> {
+
     fileprivate var markAsNeedShown: Bool = false
-    
+
     private let context:any AccountContextProtocol
     private let chatInteraction:ChatInteraction
     private let highlightInsteadOfSelect: Bool
-    private let hasSeparator: Bool
-    
-    private var escapeTextMarked: String?
-    
+
+    var escapeTextMarked: String?
+    private var loomHost: InputContextLoomHost?
+    private var attemptedLoom = false
+    private(set) var showsLoom = false
+    private var loomResultKind: String?
+
+    fileprivate func loomKind(for result: ChatPresentationInputQueryResult?, widgetHeights: InputContextLoomWidgetHeights,
+                              onScroll: @escaping () -> Void) -> String? {
+        assertOnMainThread()
+        guard let kind = InputContextLoomLibrary.kind(of: result) else { return nil }
+        if !attemptedLoom {
+            attemptedLoom = true
+            loomHost = InputContextLoomHost(context: context, chatInteraction: chatInteraction, highlightOnly: highlightInsteadOfSelect,
+                                            widgetHeights: widgetHeights) { [weak self] message in
+                self?.onSearchMessageSelected?(message)
+            }
+            loomHost?.connect(to: self)
+            loomHost?.onScroll = onScroll
+        }
+        return loomHost == nil ? nil : kind
+    }
+
+    fileprivate func clearLoom() {
+        loomHost?.clear()
+    }
+
+    public var suggestionCount: Int {
+        showsLoom ? (loomHost?.rowCount ?? 0) : 0
+    }
+
     public var updatedSize:((NSSize, Bool)->Void)?
     public var getHeight: (()->CGFloat)?
     public var onDisappear:(()->Void)?
     public var onSearchMessageSelected:((Message)->Void)?
-    public var getBackground:(()->NSColor)?
-    
-    fileprivate var result:ChatPresentationInputQueryResult?
-    
+
     fileprivate weak var superview: NSView?
+    var isHostedByChatComposer: Bool { superview is ChatInputControllerView }
+    private weak var handlerWindow: Window?
     public override func loadView() {
         super.loadView()
-        self.genericView.tableView.delegate = self
-        self.genericView.tableView.getBackgroundColor = { [weak self] in
-            return self?.getBackground?() ?? .clear
-        }
         self.genericView.layer?.opacity = 1
     }
-    
-    
-    public init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, highlightInsteadOfSelect: Bool, hasSeparator: Bool) {
+
+    public init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, highlightInsteadOfSelect: Bool) {
         self.chatInteraction = chatInteraction
         self.context = context
-        self.hasSeparator = hasSeparator
         self.highlightInsteadOfSelect = highlightInsteadOfSelect
         super.init()
         bar = .init(height: 0)
     }
-    
-    public override func viewDidLoad() {
-        super.viewDidLoad()
+
+    private func navKey(_ name: String) -> Bool {
+        loomHost?.navKey(name) ?? false
     }
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        
-        
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            guard let `self` = self else {return .rejected}
-            let prev = self.deselectSelectedHorizontalItem()
-            self.highlightInsteadOfSelect ? self.genericView.tableView.highlightNext(true,true) : self.genericView.tableView.selectNext(true,true)
-            self.selectFirstInRowIfCan(prev, false)
+        cleanup()
+        let window = (superview?.window as? Window) ?? context.window
+        handlerWindow = window
+
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, self.showsLoom else { return .rejected }
+            _ = self.navKey("down")
             return .invoked
         }, with: self, for: .DownArrow, priority: .modal)
-        
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            guard let `self` = self else {return .rejected}
-            let prev = self.deselectSelectedHorizontalItem()
-            self.highlightInsteadOfSelect ? self.genericView.tableView.highlightPrev(true,true) : self.genericView.tableView.selectPrev(true,true)
-            self.selectFirstInRowIfCan(prev, true)
+
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, self.showsLoom else { return .rejected }
+            _ = self.navKey("up")
             return .invoked
         }, with: self, for: .UpArrow, priority: .modal)
-        
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let strongSelf = self {
-                if case .stickers = strongSelf.chatInteraction.presentation.effectiveInputContext {
-                    strongSelf.selectPreviousSticker()
-                    return strongSelf.genericView.tableView.selectedItem() != nil ? .invoked : .invokeNext
-                } else if case .emoji = strongSelf.chatInteraction.presentation.effectiveInputContext {
-                     return strongSelf.selectPrevEmojiClue()
-                }
-            }
-            return .invokeNext
+
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, self.showsLoom else { return .invokeNext }
+            if self.navKey("left") { return .invoked }
+            return self.loomResultKind == "emoji" ? .rejected : .invokeNext
         }, with: self, for: .LeftArrow, priority: .modal)
-        
-        context.window.set(handler: { _ -> KeyHandlerResult in
+
+        window.set(handler: { _ -> KeyHandlerResult in
             return .invokeNext
         }, with: self, for: .RightArrow, priority: .modal, modifierFlags: [.command])
-        
-        context.window.set(handler: { _ -> KeyHandlerResult in
+
+        window.set(handler: { _ -> KeyHandlerResult in
             return .invokeNext
         }, with: self, for: .UpArrow, priority: .modal, modifierFlags: [.command])
-        
-        context.window.set(handler: { _ -> KeyHandlerResult in
+
+        window.set(handler: { _ -> KeyHandlerResult in
             return .invokeNext
         }, with: self, for: .DownArrow, priority: .modal, modifierFlags: [.command])
-        
-        context.window.set(handler: { _ -> KeyHandlerResult in
+
+        window.set(handler: { _ -> KeyHandlerResult in
             return .invokeNext
         }, with: self, for: .LeftArrow, priority: .modal, modifierFlags: [.command])
-        
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let strongSelf = self {
-                if case .stickers = strongSelf.chatInteraction.presentation.effectiveInputContext {
-                    strongSelf.selectNextSticker()
-                    return strongSelf.genericView.tableView.selectedItem() != nil ? .invoked : .invokeNext
-                } else if case .emoji = strongSelf.chatInteraction.presentation.effectiveInputContext {
-                    return strongSelf.selectNextEmojiClue()
-                }
-            }
-            return .invokeNext
+
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, self.showsLoom else { return .invokeNext }
+            if self.navKey("right") { return .invoked }
+            return self.loomResultKind == "emoji" ? .rejected : .invokeNext
         }, with: self, for: .RightArrow, priority: .modal)
-        
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let strongSelf = self {
-                if strongSelf.context.isInGlobalSearch {
-                    return .rejected
-                }
-                return strongSelf.invoke()
+
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            guard let self else { return .invokeNext }
+            if self.context.isInGlobalSearch || !self.showsLoom {
+                return .rejected
             }
-            return .invokeNext
+            return self.navKey("return") ? .invoked : .rejected
         }, with: self, for: .Return, priority: .modal)
-        
-        
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let strongSelf = self {
-                return strongSelf.invokeTab()
-            }
-            return .invokeNext
+
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, self.showsLoom else { return .invokeNext }
+            return self.navKey("tab") ? .invoked : .invokeNext
         }, with: self, for: .Tab, priority: .modal)
-        
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if self?.genericView.tableView.selectedItem() != nil {
-                _ = self?.deselectSelectedHorizontalItem()
-                self?.genericView.tableView.cancelSelection()
-                self?.escapeTextMarked = self?.chatInteraction.presentation.effectiveInput.inputText
-                return .invoked
-            }
-            return .rejected
+
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, self.showsLoom else { return .rejected }
+            return self.navKey("escape") ? .invoked : .rejected
         }, with: self, for: .Escape, priority: .modal)
-        
-        
     }
-    
-    public func invoke() -> KeyHandlerResult {
-        if let selectedItem = genericView.tableView.selectedItem()  {
-            if let selectedItem = selectedItem as? ShortPeerRowItem {
-                chatInteraction.movePeerToInput(selectedItem.peer)
-            } else if let selectedItem = selectedItem as? ContextListRowItem {
-                
-                if let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked {
-                    if let view = selectedItem.view {
-                        showSlowModeTimeoutTooltip(slowMode, for: view)
-                        self.genericView.tableView.cancelSelection()
-                    }
-                } else {
-                    chatInteraction.sendInlineResult(selectedItem.results,selectedItem.result)
-                }
-            } else if let selectedItem = selectedItem as? ContextCommandRowItem {
-                if let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked {
-                    if let view = selectedItem.view {
-                        showSlowModeTimeoutTooltip(slowMode, for: view)
-                        self.genericView.tableView.cancelSelection()
-                    }
-                } else {
-                    chatInteraction.sendCommand(selectedItem.command)
-                }
-            } else if let selectedItem = selectedItem as? ContextClueRowItem, selectedItem.selectedIndex != -1 {
-                let sources:[ContextClueRowItem.Source] = selectedItem.sources
-                let clue = selectedItem.selectedIndex != nil ? sources[selectedItem.selectedIndex!] : nil
-                
-                if let clue = clue {
-                    let textInputState = chatInteraction.presentation.effectiveInput
-                    if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-                        let inputText = textInputState.inputText
-                        
-                        let distance = inputText.distance(from: range.lowerBound, to: range.upperBound)
-                        
-                        let atLength = range.lowerBound > inputText.startIndex && inputText[inputText.index(before: range.lowerBound)] == ":" ? 1 : 0
-                        
-                        switch clue {
-                        case let .emoji(emoji):
-                            _ = chatInteraction.appendText(emoji, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                        case let .animated(file):
-                            let attr = NSMutableAttributedString()
-                            let text = (file.customEmojiText ?? file.stickerText ?? clown).fixed
-                            _ = attr.append(string: text)
-                            attr.addAttribute(TextInputAttributes.customEmoji, value: TextInputTextCustomEmojiAttribute(fileId: file.fileId.id, file: file, emoji: text), range: attr.range)
-                            _ = chatInteraction.appendText(attr, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                        }
-                        
-                    }
-                } else {
-                    return .rejected
-                }
-            } else if let selectedItem = selectedItem as? ContextHashtagRowItem {
-                let textInputState = chatInteraction.presentation.effectiveInput
-                if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-                    let inputText = textInputState.inputText
-                    
-                    let distance = inputText.distance(from: range.lowerBound, to: range.upperBound)
-                    let replacementText = selectedItem.hashtag + " "
-                    
-                    let atLength = 1
-                    _ = chatInteraction.appendText(replacementText, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                }
-            } else if let selectedItem = selectedItem as? ContextStickerRowItem, let index = selectedItem.selectedIndex {
-                chatInteraction.sendAppFile(selectedItem.result.results[index].file, false, chatInteraction.presentation.effectiveInput.inputText, false, nil, nil, nil)
-                chatInteraction.clearInput()
-            } else if let selectedItem = selectedItem as? ContextSearchMessageItem {
-                onSearchMessageSelected?(selectedItem.message)
-                chatInteraction.focusMessageId(nil, .init(messageId: selectedItem.message.id, string: nil), .CenterEmpty)
-            } else if let selectedItem = selectedItem as? (any ChatQuickReplyRow) {
-                chatInteraction.sendMessageShortcut(selectedItem.reply)
-                chatInteraction.clearInput()
-            } else if let selectedItem = selectedItem as? ContextSearchQuickHashtagItem {
-                let textInputState = chatInteraction.presentation.effectiveInput
-                if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-                    let inputText = textInputState.inputText
-                    
-                    let distance = inputText.distance(from: range.lowerBound, to: range.upperBound)
-                    let replacementText = selectedItem.hashtag + " "
-                    
-                    let atLength = 1
-                    _ = chatInteraction.appendText(replacementText, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                }
-                if selectedItem.peer != nil {
-                    FastSettings.hasHashtagChannelBadge = true
-                }
-            }
-            return .invoked
-        }
-        return .rejected
-    }
-    
-    public func invokeTab() -> KeyHandlerResult {
-        if let selectedItem = genericView.tableView.selectedItem() {
-            if let selectedItem = selectedItem as? ShortPeerRowItem {
-                chatInteraction.movePeerToInput(selectedItem.peer)
-            } else if let selectedItem = selectedItem as? ContextCommandRowItem {
-                let commandText = "/" + selectedItem.command.command.text + " "
-                chatInteraction.updateInput(with: commandText)
 
-            } else if let selectedItem = selectedItem as? ContextClueRowItem {
-                let clue: ContextClueRowItem.Source?
-                let items = selectedItem.sources
-                if let index = selectedItem.selectedIndex {
-                    clue = items[index]
-                } else {
-                    clue = items.first
-                }
-                if let clue = clue {
-                    let textInputState = chatInteraction.presentation.effectiveInput
-                    if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-                        let inputText = textInputState.inputText
-                        
-                        let distance = inputText.distance(from: range.lowerBound, to: range.upperBound)
-                        let atLength = range.lowerBound > inputText.startIndex && inputText[inputText.index(before: range.lowerBound)] == ":" ? 1 : 0
-                        
-                        switch clue {
-                        case let .emoji(emoji):
-                            _ = chatInteraction.appendText(emoji, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                        case let .animated(file):
-                            let text = (file.customEmojiText ?? file.stickerText ?? clown).fixed
-                            _ = chatInteraction.appendText(.makeAnimated(file, text: text), selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                        }
-                        
-                    }
-                }
-                return .invoked
-            } else if let selectedItem = selectedItem as? ContextHashtagRowItem {
-                let textInputState = chatInteraction.presentation.effectiveInput
-                if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-                    let inputText = textInputState.inputText
-                    
-                    let distance = inputText.distance(from: range.lowerBound, to: range.upperBound)
-                    let replacementText = selectedItem.hashtag + " "
-                    
-                    let atLength = 1
-                    _ = chatInteraction.appendText(replacementText, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                }
-            }
-            return .invoked
-        }
-        return .invokeNext
-    }
-    
-    public func deselectSelectedHorizontalItem() -> Int? {
-        var prev:Int? = nil
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextStickerRowItem {
-            prev = selectedItem.selectedIndex
-            selectedItem.selectedIndex = nil
-            selectedItem.redraw(animated: true)
-        }
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextClueRowItem {
-            prev = selectedItem.selectedIndex
-            selectedItem.selectedIndex = nil
-            selectedItem.redraw(animated: true)
-        }
-        return prev
-    }
-    
-    public func selectNextEmojiClue() -> KeyHandlerResult {
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextClueRowItem {
-            if let selectedIndex = selectedItem.selectedIndex {
-                var index = selectedIndex
-                index += 1
-                
-                let count = selectedItem.clues.count + selectedItem.animated.count
-                selectedItem.selectedIndex = max(min(index, count - 1), 0)
-                selectedItem.redraw(animated: true)
-            }
-            
-            return selectedItem.selectedIndex != nil ? .invoked : .rejected
-        }
-        return .rejected
-
-    }
-    public func selectPrevEmojiClue() -> KeyHandlerResult {
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextClueRowItem {
-            if let selectedIndex = selectedItem.selectedIndex {
-                var index = selectedIndex
-                index -= 1
-                if index == -1 {
-                    selectedItem.selectedIndex = nil
-                } else {
-                    let count = selectedItem.clues.count + selectedItem.animated.count
-                    selectedItem.selectedIndex = max(min(index, count - 1), 0)
-                }
-                selectedItem.redraw(animated: true)
-            }
-            return selectedItem.selectedIndex != nil ? .invoked : .rejected
-        }
-        return .rejected
-    }
-    
-    public func selectPreviousSticker() {
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextStickerRowItem {
-            if selectedItem.selectedIndex != nil {
-                selectedItem.selectedIndex! -= 1
-            } else {
-                selectedItem.selectedIndex = selectedItem.result.entries.count - 1
-                selectedItem.redraw()
-            }
-            
-            if selectedItem.selectedIndex! < 0 {
-                _ = deselectSelectedHorizontalItem()
-                genericView.tableView.selectPrev(true,true)
-                selectLastInRowIfCan()
-            } else {
-                selectedItem.redraw()
-            }
-        }
-    }
-    
-    public func selectNextSticker() {
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextStickerRowItem {
-            if selectedItem.selectedIndex != nil {
-                selectedItem.selectedIndex! += 1
-            } else {
-                selectFirstInRowIfCan()
-                return
-            }
-            
-            if selectedItem.selectedIndex! > selectedItem.result.entries.count - 1 {
-                _ = deselectSelectedHorizontalItem()
-                genericView.tableView.selectNext(true,true)
-                selectFirstInRowIfCan()
-            } else {
-                selectedItem.redraw()
-            }
-        }
-    }
-    
-    public func selectFirstInRowIfCan(_ start:Int? = nil, _ bottom: Bool = false) {
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextStickerRowItem {
-            var index = start ?? 0
-            index = max(index, 0)
-            selectedItem.selectedIndex = index
-            selectedItem.redraw()
-        }
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextClueRowItem {
-            var index: Int
-            let count = selectedItem.clues.count + selectedItem.animated.count
-            if let start = start {
-                index = start + (bottom ? -1 : 1)
-            } else {
-                index = bottom ? count - 1 : 0
-            }
-            index = min(max(index, 0), count - 1)
-            selectedItem.selectedIndex = index
-            selectedItem.redraw(animated: true)
-        }
-    }
-    
-    public func selectLastInRowIfCan(_ start:Int? = nil) {
-        if let selectedItem = genericView.tableView.selectedItem() as? ContextStickerRowItem {
-            var index = start ?? selectedItem.result.entries.count - 1
-            index = min(index, selectedItem.result.entries.count - 1)
-            selectedItem.selectedIndex = index
-            selectedItem.redraw(animated: true)
-        }
-    }
-    
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         self.onDisappear?()
         cleanup()
     }
-    
+
     public func cleanup() {
-        context.window.removeAllHandlers(for: self)
+        (handlerWindow ?? context.window).removeAllHandlers(for: self)
+        handlerWindow = nil
     }
-    
+
     deinit {
         cleanup()
     }
-    
-    public override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        
-    }
-    
-    public func selectionDidChange(row:Int, item:TableRowItem, byClick:Bool, isNew:Bool) -> Void {
-        if byClick {
-            _ = invoke()
-        }
-    }
-    public func selectionWillChange(row:Int, item:TableRowItem, byClick: Bool) -> Bool {
-        return !(item is ContextInlineSetupQuickReplyRowItem)
-    }
-    public func isSelectable(row:Int, item:TableRowItem) -> Bool {
-        return !(item is ContextMediaRowItem)
-    }
-    
-    public func make(with transition:TableUpdateTransition, animated:Bool, selectIndex: Int?, result: ChatPresentationInputQueryResult? = nil) {
-        assertOnMainThread()
-        genericView.tableView.cancelSelection()
-        genericView.tableView.cancelHighlight()
-        genericView.tableView.merge(with: transition)
-        layout(animated)
-        if !genericView.tableView.isEmpty, let result = result {
-            
-            if let escapeTextMarked = escapeTextMarked, escapeTextMarked == self.chatInteraction.presentation.effectiveInput.inputText {
-                return
-            } else {
-                escapeTextMarked = nil
-            }
-            switch result {
-            case .mentions, .searchMessages, .commands:
-                if !highlightInsteadOfSelect {
-                    _ = genericView.tableView.select(item: genericView.tableView.item(at: selectIndex ?? 0))
-                } else {
-                    _ = genericView.tableView.highlight(item: genericView.tableView.item(at: selectIndex ?? 0))
-                }
-            case .hashtags:
-                _ = genericView.tableView.highlight(item: genericView.tableView.item(at: selectIndex ?? 0))
-            case .shortcut:
-                if let item = genericView.tableView.optionalItem(at: selectIndex ?? 1) {
-                    _ = genericView.tableView.select(item: item)
-                }
-            case let .emoji(_, _, firstWord):
-                if !highlightInsteadOfSelect {
-                    _ = genericView.tableView.select(item: genericView.tableView.item(at: selectIndex ?? 0))
-                } else {
-                    _ = genericView.tableView.highlight(item: genericView.tableView.item(at: selectIndex ?? 0))
-                }
-                if !firstWord {
-                    selectFirstInRowIfCan()
-                }
-            default:
-                break
-            }
-            if let selectIndex = selectIndex {
-                let item = genericView.tableView.item(at: selectIndex)
-                _ = genericView.tableView.select(item: item)
-                genericView.tableView.scroll(to: .center(id: item.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
-            }
-        }
-    }
-    
 
-    
+    fileprivate func makeLoom(rows: InputContextLoomRows, selectIndex: Int?, animated: Bool, result: ChatPresentationInputQueryResult?,
+                              loadInlinePage: (() -> Void)?, inlinePage: Bool) {
+        assertOnMainThread()
+        guard let loomHost else { return }
+        if !showsLoom {
+            showsLoom = true
+            genericView.loomContent = loomHost.view
+            genericView.loomContent?.isHidden = false
+        }
+        loomResultKind = rows.kind
+        loomHost.update(rows, selectIndex: selectIndex, result: result, loadInlinePage: loadInlinePage, inlinePage: inlinePage)
+        layout(animated)
+        genericView.loomContent?.frame = genericView.bounds
+        loomHost.placed()
+    }
+
     var fullWidthInset: CGFloat?
 
     func anchorFrame(for relativeView: NSView, in view: NSView) -> NSRect {
@@ -833,18 +422,15 @@ public class InputContextViewController : GenericViewController<InputContextView
                 let availableHeight = max(0, (genericView.position == .above ? relativeRect.minY : superview.bounds.maxY - relativeRect.maxY) - 10)
                 height = min(height, availableHeight)
             }
-            if genericView.tableView.firstItem is ContextClueRowItem {
+            if loomResultKind == "emoji" {
                 height = min(height, 120)
             }
-            let future = NSMakeSize(relativeRect.width, min(genericView.tableView.listHeight, height))
+            let future = NSMakeSize(relativeRect.width, min(showsLoom ? (loomHost?.listHeight ?? 0) : 0, height))
             genericView.change(size: future, animated: animated, duration: future.height > frame.height || genericView.position == .below ? 0 : 0.5)
-            
+
             self.updatedSize?(future, animated)
         }
-        
     }
-
-    
 }
 
 public enum InputContextPosition {
@@ -861,16 +447,15 @@ public class InputContextHelper: NSObject {
         if let controller = _controller {
             return controller
         }
-        let controller = InputContextViewController(context: chatInteraction.interactionContext, chatInteraction: chatInteraction, highlightInsteadOfSelect: highlightInsteadOfSelect, hasSeparator: hasSeparator)
+        let controller = InputContextViewController(context: chatInteraction.interactionContext, chatInteraction: chatInteraction, highlightInsteadOfSelect: highlightInsteadOfSelect)
         _controller = controller
         controller.loadViewIfNeeded()
         return controller
     }
     private let highlightInsteadOfSelect: Bool
-    private let hasSeparator: Bool
     private let context:any AccountContextProtocol
     private let chatInteraction:ChatInteraction
-    private let entries:Atomic<[AppearanceWrapperEntry<InputContextEntry>]?> = Atomic(value:nil)
+    private let loomRecords = InputContextLoomRecordCache()
     private let loadMoreDisposable = MetaDisposable()
 
     public static let containerCornerRadius: CGFloat = 20
@@ -884,22 +469,14 @@ public class InputContextHelper: NSObject {
     }
     public var didScroll:(()->Void)?
     public var onDisappear:(()->Void)?
-    public var getPresentation:(()->TelegramPresentationTheme)?
-    public var getBackground:(()->NSColor)?
-    private var listener: TableScrollListener!
 
-    public init(chatInteraction:ChatInteraction, highlightInsteadOfSelect: Bool = false, hasSeparator: Bool = true) {
+    public init(chatInteraction:ChatInteraction, highlightInsteadOfSelect: Bool = false) {
         self.chatInteraction = chatInteraction
         self.context = chatInteraction.interactionContext
         self.highlightInsteadOfSelect = highlightInsteadOfSelect
-        self.hasSeparator = hasSeparator
         super.init()
 
         accessoryContainerView.layer?.masksToBounds = false
-
-        self.listener = .init(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-            self?.didScroll?()
-        })
     }
 
     public var accessoryView:NSView? {
@@ -923,16 +500,15 @@ public class InputContextHelper: NSObject {
         accessoryContainerView._change(pos: NSMakePoint(relativeRect.minX, y), animated: animated, duration: 0.4, timingFunction: .spring, forceAnimateIfHasAnimation: true)
         layoutAccessoryContainer()
     }
-    
+
     public func viewWillRemove() {
         _controller?.viewWillDisappear(false)
     }
-    
+
     public func reset() {
         self.disposable.set(nil)
-        _ = self.entries.swap([])
     }
-    
+
     public func context(with result:ChatPresentationInputQueryResult?, for view: NSView, relativeView: NSView, position: InputContextPosition = .above, selectIndex:Int? = nil, animated:Bool, inset: CGFloat = 0) {
         if result == nil, _controller == nil {
             return
@@ -952,75 +528,60 @@ public class InputContextHelper: NSObject {
         }
         controller.getHeight = self.getHeight
         controller.onDisappear = self.onDisappear
-        controller.getBackground = self.getBackground
         _ = controller.atomicSize.swap(controller._frameRect.size)
-        
+
         controller.loadViewIfNeeded()
         controller.superview = view
         controller.genericView.relativeView = relativeView
         controller.genericView.position = position
+        let loomKind = controller.loomKind(for: result, widgetHeights: self.loomRecords.widgetHeights) { [weak self] in
+            self?.didScroll?()
+        }
         var currentResult = result
-        
-        controller.genericView.tableView.addScroll(listener: listener)
-        
+
         let initialSize = controller.atomicSize
-        let previosEntries = self.entries
         let context = self.chatInteraction.interactionContext
         let chatInteraction = self.chatInteraction
-        let getPresentation = self.getPresentation
-        
-        //controller.updateLocalizationAndTheme(theme: getPresentation?() ?? theme)
+        let loomRecords = self.loomRecords
 
-        
         let entriesValue: Promise<[InputContextEntry]> = Promise()
-        
+
         self.loadMoreDisposable.set(nil)
-        
-        controller.genericView.tableView.setScrollHandler { [weak self] position in
-            guard let `self` = self, let result = currentResult else {return}
-            switch position.direction {
-            case .bottom:
-                switch result {
-                case let .searchMessages(messages, _, _):
-                    messages.2(messages.1)
-                case let .contextRequestResult(peer, oldCollection):
-                    if let oldCollection = oldCollection, let nextOffset = oldCollection.nextOffset {
-                        self.loadMoreDisposable.set((context.engine.messages.requestChatContextResults(botId: oldCollection.botId, peerId: self.chatInteraction.peerId, query: oldCollection.query, offset: nextOffset) |> delay(0.5, queue: Queue.mainQueue())).start(next: { [weak self] collection in
-                            guard let `self` = self else {return}
-                            
-                            if let collection = collection {
-                                let newResult = ChatPresentationInputQueryResult.contextRequestResult(peer, oldCollection.withAdditionalCollection(collection.results))
-                                currentResult = newResult
-                                entriesValue.set(self.entries(for: newResult, initialSize: initialSize.modify {$0}, chatInteraction: chatInteraction))
-                            }
-                        }))
-                    }
-                default:
-                    break
+
+        let inlinePaging = Atomic<Bool>(value: false)
+        let loadInlinePage: () -> Void = { [weak self] in
+            guard let self, case let .contextRequestResult(peer, previous)? = currentResult,
+                  let oldCollection = previous, let nextOffset = oldCollection.nextOffset else { return }
+            self.loadMoreDisposable.set((context.engine.messages.requestChatContextResults(botId: oldCollection.botId, peerId: self.chatInteraction.peerId, query: oldCollection.query, offset: nextOffset) |> delay(0.5, queue: Queue.mainQueue())).start(next: { [weak self] collection in
+                guard let `self` = self else {return}
+
+                if let collection = collection {
+                    let newResult = ChatPresentationInputQueryResult.contextRequestResult(peer, oldCollection.withAdditionalCollection(collection.results))
+                    currentResult = newResult
+                    _ = inlinePaging.swap(true)
+                    entriesValue.set(self.entries(for: newResult, initialSize: initialSize.modify {$0}, chatInteraction: chatInteraction))
                 }
-            default:
-                break
-            }
+            }))
         }
+
         entriesValue.set(entries(for: result, initialSize: initialSize.modify {$0}, chatInteraction: chatInteraction))
-        
-        let makeSignal = combineLatest(queue: prepareQueue, entriesValue.get(), appearanceSignal) |> map { entries, appearance -> (TableUpdateTransition,Bool, Bool) in
-                            
-            let entries = entries.map{AppearanceWrapperEntry(entry: $0, appearance: appearance)}
-            let previous = previosEntries.swap(entries)
-            let previousIsEmpty:Bool = previous?.isEmpty ?? true
-            return (prepareEntries(left: previous, right: entries, context: context, initialSize: initialSize.modify({$0}), chatInteraction:chatInteraction, getPresentation: getPresentation),!entries.isEmpty, previousIsEmpty)
+
+        let makeSignal = combineLatest(queue: prepareQueue, entriesValue.get(), appearanceSignal) |> map { entries, appearance -> InputContextLoomRows? in
+            guard let loomKind else {
+                loomRecords.clear()
+                return nil
+            }
+            return loomRecords.rows(entries, kind: loomKind, context: context,
+                                    appearance: appearance, width: initialSize.modify { $0 }.width)
         } |> deliverOnMainQueue
-        
-        disposable.set(makeSignal.start(next: { [weak self, weak view, weak relativeView] transition, show, previousIsEmpty in
+
+        disposable.set(makeSignal.start(next: { [weak self, weak view, weak relativeView] rows in
 
             guard let self = self else { return }
             let container = self.accessoryContainerView
-            if show, let relativeView = relativeView, let view = view {
-                if previousIsEmpty {
-                    self.controller.genericView.tableView.removeAll()
-                }
-                self.controller.make(with: transition, animated: animated, selectIndex: selectIndex, result: result)
+            if let rows, !rows.entries.isEmpty, let relativeView = relativeView, let view = view {
+                self.controller.makeLoom(rows: rows, selectIndex: selectIndex, animated: animated, result: result,
+                                         loadInlinePage: loomKind == "inline" ? loadInlinePage : nil, inlinePage: inlinePaging.swap(false))
 
                 let relativeRect = self.controller.anchorFrame(for: relativeView, in: view)
                 container.setFrameSize(NSMakeSize(relativeRect.width, self.controller.view.frame.height))
@@ -1054,14 +615,12 @@ public class InputContextHelper: NSObject {
                 let controllerRef: InputContextViewController? = self.controller
                 controllerRef?.viewWillDisappear(animated)
                 controllerRef?.markAsNeedShown = false
-                _ = previosEntries.swap([])
                 if animated {
                     container._change(pos: NSMakePoint(relativeRect.minX, relativeRect.minY), animated: animated, removeOnCompletion: false, duration: 0.4, timingFunction: CAMediaTimingFunctionName.spring, forceAnimateIfHasAnimation: true, completion: { [weak controllerRef, weak container] completed in
                         if controllerRef?.markAsNeedShown == false {
-                            controllerRef?.genericView.tableView.removeAll()
                             container?.removeFromSuperview()
                             controllerRef?.viewDidDisappear(animated)
-                            controllerRef?.genericView.tableView.cancelSelection()
+                            controllerRef?.clearLoom()
                         }
                         controllerRef = nil
                     })
@@ -1069,14 +628,14 @@ public class InputContextHelper: NSObject {
                 } else {
                     container.removeFromSuperview()
                     controllerRef?.viewDidDisappear(animated)
-                    controllerRef?.genericView.tableView.cancelSelection()
+                    controllerRef?.clearLoom()
                 }
             }
 
         }))
-    
+
     }
-    
+
     public func entries(for result:ChatPresentationInputQueryResult?, initialSize:NSSize, chatInteraction: ChatInteraction) -> Signal<[InputContextEntry], NoError> {
         
         if let result = result {

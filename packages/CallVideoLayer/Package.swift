@@ -15,9 +15,9 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
         .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
         .package(name: "YuvConversion", path: "../../submodules/telegram-ios/submodules/YuvConversion"),
@@ -27,9 +27,10 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "CallVideoLayer",
-            dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+            dependencies: [.product(name: "LoomCore", package: "Loom"),
+                           .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
-                           .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
                            .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),
                            .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                            .product(name: "YuvConversion", package: "YuvConversion", condition: nil)],

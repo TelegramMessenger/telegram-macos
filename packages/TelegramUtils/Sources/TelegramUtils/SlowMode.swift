@@ -30,7 +30,7 @@ public struct SlowMode : Equatable {
         if let timeout = timeout {
             return slowModeTooltipText(timeout)
         } else if !sendingIds.isEmpty {
-            return strings().slowModeMultipleError
+            return L.slowMode.multipleError
         } else {
             return nil
         }

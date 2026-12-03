@@ -1,0 +1,34 @@
+import scroll
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state caption = ["blocks": [], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""]
+state box = ["top": 0, "bottom": 0]
+state offset = 0
+
+on scrollTo(y) { scroll.toOffset("captionScroll", y, false) }
+
+ZStack(alignment: .topLeading) {
+    Rect().color("#000000").opacity(0.9).fillWidth().fillHeight()
+        .cornerRadius(5).margin(top: box.top, bottom: box.bottom).id("captionBox")
+    ScrollView(offset: $offset) {
+        VStack(spacing: 0, alignment: .leading) {
+            for block in slice(caption.blocks, 0, 512) key block.name {
+                Media(block.name).frame(width: block.width, height: block.height).id("captionBlock.\(block.name)")
+            }
+            if count(caption.photo) > 0 {
+                Text(spans: caption.photo).frame(width: caption.photoWidth, height: caption.photoHeight)
+                    .accessibility("", role: "staticText", value: caption.spoken)
+                    .onLink {}
+                    .id("captionPhoto")
+            }
+        }
+        .padding(leading: 5, top: 5 + box.top, trailing: 5, bottom: 5)
+    }
+    .elastic("none").scrollIndicators(false).fillWidth().fillHeight()
+    .id("captionScroll")
+}
+.fillWidth().fillHeight()
+.id("caption")

@@ -6,12 +6,9 @@ import SwiftSignalKit
 import TelegramContext
 
 public struct PaymentsHooks {
-    public let formatPhoneNumber: (any AccountContextProtocol, String) -> String
     public let meUrlHost: () -> String?
 
-    public init(formatPhoneNumber: @escaping (any AccountContextProtocol, String) -> String,
-                meUrlHost: @escaping () -> String?) {
-        self.formatPhoneNumber = formatPhoneNumber
+    public init(meUrlHost: @escaping () -> String?) {
         self.meUrlHost = meUrlHost
     }
 

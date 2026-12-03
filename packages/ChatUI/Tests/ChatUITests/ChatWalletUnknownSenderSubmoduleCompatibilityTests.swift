@@ -1,5 +1,9 @@
 import XCTest
 import Foundation
+import Postbox
+import TelegramCore
+import TelegramUtils
+@testable import ChatUI
 
 final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
     private func repositoryRoot() -> URL {
@@ -38,29 +42,29 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
     }
 
     private var chatServiceItem: String {
-        get throws { try source("packages/ChatUI/Sources/ChatUI/ChatServiceItem.swift") }
+        get throws { try ["ChatServicePayloads.swift", "ChatServiceContent.swift", "ChatServiceContent+Members.swift", "ChatServiceContent+Chat.swift", "ChatServiceContent+Bots.swift", "ChatServiceContent+Calls.swift", "ChatServiceContent+Topics.swift", "ChatServiceContent+Payments.swift", "ChatServiceContent+Gifts.swift", "ChatServiceContent+Wallet.swift", "ChatWalletTransferView.swift"].map { try source("packages/ChatUI/Sources/ChatUI/" + $0) }.joined(separator: "\n") }
     }
 
     func testUnknownSenderTextsMatchSubmoduleStrings() throws {
         let strings = try submoduleStrings()
         let mac = try macStrings()
-        let item = try block(chatServiceItem, from: "case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted):", to: "case let .suggestedPostSuccess(amount):")
+        let item = try block(chatServiceItem, from: "case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted, onrampProviderName):", to: "        default:")
 
-        XCTAssertEqual(item.components(separatedBy: "text = strings().chatServiceItemGramTransferUnknown(amountText)").count - 1, 1)
+        XCTAssertEqual(item.components(separatedBy: "text = L.chat.serviceItemGramTransferUnknown(amountText)").count - 1, 1)
         let chatText = try XCTUnwrap(mac["Chat.ServiceItem.GramTransferUnknown"])
         XCTAssertEqual(chatText.replacingOccurrences(of: "%1$@", with: "%@"), strings["Notification.GramTransferUnknown"])
 
-        XCTAssertEqual(item.components(separatedBy: "attributedString.append(string: strings().chatServiceItemGramTransferFiat(fiatText)").count - 1, 1)
+        XCTAssertEqual(item.components(separatedBy: "attributedString.append(string: L.chat.serviceItemGramTransferFiat(fiatText)").count - 1, 1)
         let fiatSuffix = try XCTUnwrap(mac["Chat.ServiceItem.GramTransferFiat"])
         let withFiat = chatText + fiatSuffix.replacingOccurrences(of: "%1$@", with: "%2$@")
         XCTAssertEqual(withFiat, strings["Notification.GramTransferUnknown.WithFiat"])
 
-        XCTAssertEqual(item.components(separatedBy: "name: isUnknownSender ? strings().chatServiceItemUnknownUser : peerName,").count - 1, 1)
+        XCTAssertEqual(item.components(separatedBy: "name: isUnknownSender ? L.chat.serviceItemUnknownUser : peerName,").count - 1, 1)
         XCTAssertEqual(mac["Chat.ServiceItem.UnknownUser"]?.uppercased(), strings["Notification.GramTransfer.UnknownUser"])
 
-        let textUtils = try source("packages/MessageTextUtils/Sources/MessageTextUtils/TextUtils.swift")
-        let listItem = try block(textUtils, from: "case let .gramTransfer(amount, _, _, _, _):", to: "case let .walletTonConnectRequest(")
-        XCTAssertEqual(listItem.components(separatedBy: "text = strings().chatServiceGramTransferUnknown(amountText)").count - 1, 1)
+        let textUtils = try source("packages/MessageTextUtils/Sources/MessageTextUtils/ServiceText/PaymentServiceText.swift")
+        let listItem = try block(textUtils, from: "case let .gramTransfer(amount, _, _, _, _, _):", to: "case let .walletTonConnectRequest(")
+        XCTAssertEqual(listItem.components(separatedBy: "text = L.chat.serviceGramTransferUnknown(amountText)").count - 1, 1)
         XCTAssertEqual(mac["Chat.Service.GramTransferUnknown"]?.replacingOccurrences(of: "%1$@", with: "%@"), strings["Notification.GramTransferUnknown"])
     }
 
@@ -69,7 +73,11 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(serviceStrings.contains(collapsed("""
             if message.effectivelyIncoming(accountPeerId) {
                 if message.id.peerId.isTelegramNotifications {
-                    text = strings.Notification_GramTransferUnknown(amountText).string
+                    if let onrampProviderName, !onrampProviderName.isEmpty {
+                        text = strings.Notification_GramTransferReceived(amountText).string
+                    } else {
+                        text = strings.Notification_GramTransferUnknown(amountText).string
+                    }
                 } else {
                     text = strings.Notification_GramTransfer(compactAuthorName, amountText).string
                 }
@@ -78,10 +86,10 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
 
         let bubble = collapsed(try source("submodules/telegram-ios/submodules/TelegramUI/Components/Chat/ChatMessageTransferBubbleContentNode/Sources/ChatMessageTransferBubbleContentNode.swift"))
         for line in [
-            "let peerName = item.message.id.peerId.isTelegramNotifications ? item.presentationData.strings.Notification_GramTransfer_UnknownUser :",
-            "? (message.id.peerId.isTelegramNotifications ? strings.Notification_GramTransferUnknown_WithFiat(amountText, fiatValue) : strings.Notification_GramTransfer_WithFiat(peerName, amountText, fiatValue))",
+            "let peerName = item.message.id.peerId.isTelegramNotifications ? (topUpProviderName?.uppercased() ?? item.presentationData.strings.Notification_GramTransfer_UnknownUser) :",
+            "? (message.id.peerId.isTelegramNotifications ? (topUpProviderName != nil ? strings.Notification_GramTransferReceived_WithFiat(amountText, fiatValue) : strings.Notification_GramTransferUnknown_WithFiat(amountText, fiatValue)) : strings.Notification_GramTransfer_WithFiat(peerName, amountText, fiatValue))",
             ": strings.Notification_GramTransfer_WithFiatYou(peerName, amountText, fiatValue)",
-            "? (message.id.peerId.isTelegramNotifications ? strings.Notification_GramTransferUnknown(amountText) : strings.Notification_GramTransfer(peerName, amountText))",
+            "? (message.id.peerId.isTelegramNotifications ? (topUpProviderName != nil ? strings.Notification_GramTransferReceived(amountText) : strings.Notification_GramTransferUnknown(amountText)) : strings.Notification_GramTransfer(peerName, amountText))",
             ": strings.Notification_GramTransferYou(peerName, amountText)"
         ] {
             XCTAssertTrue(bubble.contains(collapsed(line)), line)
@@ -116,35 +124,44 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
         let wellKnown = try source("packages/TelegramUtils/Sources/TelegramUtils/WellKnownPeerIds.swift")
         XCTAssertTrue(wellKnown.contains("public let servicePeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000))"))
 
-        let item = collapsed(try block(chatServiceItem, from: "case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted):", to: "case let .suggestedPostSuccess(amount):"))
+        let item = collapsed(try block(chatServiceItem, from: "case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted, onrampProviderName):", to: "        default:"))
         for line in [
             "let isUnknownSender = message.id.peerId == servicePeerId",
-            "if isIncoming && isUnknownSender { text = strings().chatServiceItemGramTransferUnknown(amountText) } else if isIncoming { text = strings().chatServiceItemGramTransfer(peerName, amountText) } else { text = strings().chatServiceItemGramTransferYou(peerName, amountText) }"
+            "if isIncoming, let provider { text = L.chat.serviceItemBoughtViaProvider(amountText, provider) } else if isIncoming && isUnknownSender { text = L.chat.serviceItemGramTransferUnknown(amountText) } else if isIncoming { text = L.chat.serviceItemGramTransfer(peerName, amountText) } else { text = L.chat.serviceItemGramTransferYou(peerName, amountText) }"
         ] {
             XCTAssertTrue(item.contains(collapsed(line)), line)
         }
 
-        let textUtils = collapsed(try source("packages/MessageTextUtils/Sources/MessageTextUtils/TextUtils.swift"))
+        let textUtils = collapsed(try source("packages/MessageTextUtils/Sources/MessageTextUtils/ServiceText/PaymentServiceText.swift"))
         XCTAssertTrue(textUtils.contains(collapsed("""
-            if authorId == account.peerId {
-                text = strings().chatServiceGramTransferYou(peer.compactDisplayTitle, amountText)
+            if authorId == accountPeerId {
+                text = L.chat.serviceGramTransferYou(peer.compactDisplayTitle, amountText)
             } else if message.id.peerId == servicePeerId {
-                text = strings().chatServiceGramTransferUnknown(amountText)
+                text = L.chat.serviceGramTransferUnknown(amountText)
             } else {
-                text = strings().chatServiceGramTransfer(authorName, amountText)
+                text = L.chat.serviceGramTransfer(authorName, amountText)
             }
             """)))
 
-        let hooks = collapsed(try source("Telegram-Mac/packages-integration/hooks/ChatHistoryUIHooksInstall.swift"))
-        XCTAssertTrue(hooks.contains(collapsed("""
-            if let enginePeer = data.peer, enginePeer.id.namespace == Namespaces.Peer.CloudUser, !enginePeer.id.isTelegramNotifications {
-                peer = .user(enginePeer, address: data.peerAddress, domain: nil)
-            } else if !data.peerAddress.isEmpty {
-                peer = .address(data.peerAddress, domain: nil)
-            } else {
-                peer = .unsupported
-            }
-            """)))
+        func user(_ id: Int64) -> TelegramUser {
+            TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        }
+        func recipient(_ chatPeer: TelegramUser, address: String) -> ChatWalletSendRecipient? {
+            chatWalletTransferRecipient(chatPeer: chatPeer, accountPeerId: user(1).id, peerAddress: address, normalizeAddress: { $0.isEmpty ? nil : $0 })
+        }
+        let address = "UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG"
+        XCTAssertEqual(user(777000).id, servicePeerId)
+        if case let .address(sent)? = recipient(user(777000), address: address) {
+            XCTAssertEqual(sent, address)
+        } else {
+            XCTFail("the service chat is an address-only sender, as .address in the submodule's ChatController")
+        }
+        XCTAssertNil(recipient(user(777000), address: ""), "the service chat without an address has no recipient, as .unsupported in the submodule")
+        if case let .peer(peer)? = recipient(user(2), address: address) {
+            XCTAssertEqual(peer.id, user(2).id)
+        } else {
+            XCTFail("another user is sent to as the user, as .user in the submodule's ChatController")
+        }
     }
 
     func testCardAddressColorMatchesSubmodule() throws {

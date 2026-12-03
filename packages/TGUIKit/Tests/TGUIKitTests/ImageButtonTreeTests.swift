@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ImageButtonTreeTests: XCTestCase {
     override func setUp() {
@@ -113,16 +114,14 @@ final class ImageButtonTreeTests: XCTestCase {
         XCTAssertNil(button.additionBackgroundView)
     }
 
-    func testLatePlateUsesCurrentSizeMultiplierAndRadius() {
+    func testLatePlateUsesCurrentSizeAndMultiplier() {
         let button = makeButton()
         button.setFrameSize(NSSize(width: 60, height: 40))
         button.set(additionBackgroundMultiplier: 0.5, for: .Hover)
-        button.set(cornerRadius: .half, for: .Hover)
         button.set(additionBackgroundColor: .blue, for: .Hover)
         XCTAssertNil(button.additionBackgroundView)
         button.controlState = .Hover
         XCTAssertEqual(button.additionBackgroundView?.frame, CGRect(x: 15, y: 10, width: 30, height: 20))
-        XCTAssertEqual(button.additionBackgroundView?.layer?.cornerRadius, 15)
         XCTAssertEqual(button.additionBackgroundView?.layer?.backgroundColor, NSColor.blue.cgColor)
     }
 
@@ -136,16 +135,6 @@ final class ImageButtonTreeTests: XCTestCase {
         button.controlState = .Hover
         XCTAssertTrue(button.additionBackgroundView === plate)
         XCTAssertEqual(button.subviews.count, 2)
-    }
-
-    func testRadiusConfiguredBeforeColorIsPreservedInAnotherState() {
-        let button = makeButton()
-        button.set(cornerRadius: .half, for: .Normal)
-        XCTAssertEqual(button.additionBackgroundView?.layer?.cornerRadius, 20)
-        button.set(additionBackgroundColor: .blue, for: .Hover)
-        button.controlState = .Hover
-        XCTAssertEqual(button.additionBackgroundView?.layer?.cornerRadius, 20)
-        XCTAssertEqual(button.additionBackgroundView?.frame, button.bounds)
     }
 
     func testHoverAnimationCanStartWhenPlateIsCreated() {

@@ -2,22 +2,9 @@ import Cocoa
 
 open class BarView: Control {
     
-    
-    
-    public var clickHandler:()->Void = {}
-    
     public var minWidth:CGFloat = 20
     public private(set) weak var controller: ViewController?
     
-    
-    override open func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-    }
-    
-    
-    var isFitted: Bool {
-        return true
-    }
     
     @discardableResult
     open func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {
@@ -38,19 +25,10 @@ open class BarView: Control {
         super.init(frame: NSMakeRect(0, 0, minWidth, 50))
         self.layer?.masksToBounds = false
         animates = false
-        overlayInitEvent()
-    }
-    
-    open override var isHidden: Bool {
-        didSet {
-            if !isHidden {
-             //   layer?.opacity = 1
-            }
-        }
+        updateLocalizationAndTheme(theme: presentation)
     }
     
     override open func updateLocalizationAndTheme(theme: PresentationTheme) {
-       // super.updateLocalizationAndTheme(theme: theme)
         guard let _ = self.controller else {
             return
         }
@@ -64,20 +42,20 @@ open class BarView: Control {
     }
     
 
-    func overlayInitEvent() -> Void {
-        set(handler: { [weak self] control in
-            self?.clickHandler()
-        }, for: .Click)
-        updateLocalizationAndTheme(theme: presentation)
+    open override func isAccessibilityElement() -> Bool {
+        guard super.isAccessibilityElement(), let label = accessibilityLabel() else {
+            return false
+        }
+        return !label.isEmpty
     }
-    
+
     required public init(frame frameRect: NSRect) {
         super.init(frame:frameRect)
         self.layer?.masksToBounds = false
-        overlayInitEvent()
+        updateLocalizationAndTheme(theme: presentation)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

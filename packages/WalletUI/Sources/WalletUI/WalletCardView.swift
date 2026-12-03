@@ -4,12 +4,10 @@ import InlineStickerLayer
 import TelegramCore
 import Postbox
 import CoreText
-import CoreImage
 import SwiftSignalKit
 import TelegramMedia
 import TelegramTheme
 import TelegramContext
-import GeneralRows
 import SceneEffects
 import Metal
 import MetalEngine
@@ -112,8 +110,8 @@ func walletGramIcon(_ side: CGFloat) -> CGImage? {
     return image.precomposed(zoom: side / image.size.width)
 }
 
-private func walletCardTextBaseline(_ view: TextView) -> CGFloat {
-    return view.textLayout?.lines.first?.frame.minY ?? 0
+private func walletCardTextBaseline(_ view: WalletCardBalanceLabel) -> CGFloat {
+    return view.text?.firstBaseline ?? 0
 }
 
 private func walletCardScaledFrame(_ view: NSView, _ scale: CGFloat) -> NSRect {
@@ -314,7 +312,7 @@ private func walletCardBevelImage(size: NSSize, cornerRadius: CGFloat, surface: 
 
 @available(macOS 10.15, *)
 func walletCardRoundedFont(_ size: CGFloat, monospacedDigits: Bool = true) -> NSFont {
-    let base = NSFont.systemFont(ofSize: size, weight: .semibold)
+    let base = NSFont.semibold(size)
     var descriptor = base.fontDescriptor
     if let rounded = descriptor.withDesign(.rounded) {
         descriptor = rounded
@@ -454,15 +452,15 @@ public final class WalletCardView: View {
     #if arch(arm64)
     private let gramDiamondView = InteractiveDiamondView(frame: NSZeroRect)
     #endif
-    private let integralView = TextView()
-    private let fractionalView = TextView()
-    private let currencyView = TextView()
-    private let fiatView = TextView()
-    private let nameView = TextView()
+    private let integralView = WalletCardBalanceLabel(frame: .zero, fallbackDocument: WalletPassiveTextView.fallbackDocument, appliesContentFilter: true)
+    private let fractionalView = WalletCardBalanceLabel(frame: .zero, fallbackDocument: WalletPassiveTextView.fallbackDocument, appliesContentFilter: true)
+    private let currencyView = WalletCardBalanceLabel(frame: .zero, fallbackDocument: WalletPassiveTextView.fallbackDocument, appliesContentFilter: true)
+    private let fiatView = WalletCardBalanceLabel(frame: .zero, fallbackDocument: WalletPassiveTextView.fallbackDocument, appliesContentFilter: true)
+    private let nameView = WalletPassiveTextView(frame: .zero, fallbackDocument: WalletPassiveTextView.fallbackDocument)
     private let addressView = ImageView()
     private let qrButton = Control()
     private let qrIconView = ImageView()
-    private let recipientView = TextView()
+    private let recipientView = WalletPassiveTextView(frame: .zero, fallbackDocument: WalletPassiveTextView.fallbackDocument)
     private let infoButton = Control()
     private let infoIconView = ImageView()
 
@@ -480,13 +478,12 @@ public final class WalletCardView: View {
     private var fractionalText: String = ""
     private var fiatText: String?
     private var nameText: String = ""
-    private var nameLayout: TextViewLayout?
     private var appliedTextScale: CGFloat?
     private var balanceScale: CGFloat = 1.0
     private var fiatScale: CGFloat = 1.0
-    private var integralFont: NSFont = .systemFont(ofSize: 22)
-    private var fractionalFont: NSFont = .systemFont(ofSize: 18)
-    private var currencyFont: NSFont = .systemFont(ofSize: 22)
+    private var integralFont: NSFont = .normal(22)
+    private var fractionalFont: NSFont = .normal(18)
+    private var currencyFont: NSFont = .normal(22)
     private var gramIconNativeSize: NSSize = .zero
     private var address: String = ""
     private var addressImageKey: String?
@@ -578,10 +575,8 @@ public final class WalletCardView: View {
 
 
 
-        for textView in [integralView, fractionalView, currencyView, fiatView, nameView, recipientView] {
+        for textView in [integralView, fractionalView, currencyView, fiatView] {
             textView.userInteractionEnabled = false
-            textView.isSelectable = false
-            textView.disableBackgroundDrawing = true
             textView.isEventLess = true
         }
         stickerView.isEventLess = true
@@ -590,6 +585,7 @@ public final class WalletCardView: View {
         stickerView.layer?.addSublayer(stickerHintLayer)
 
         for textView in [nameView, recipientView] {
+            textView.isEventLess = true
             faceView.addSubview(textView)
         }
 
@@ -600,7 +596,7 @@ public final class WalletCardView: View {
         qrButton.isAccessibilityDecorative = true
         qrIconView.isAccessibilityDecorative = true
         infoIconView.isAccessibilityDecorative = true
-        infoButton.setAccessibilityLabel(strings().voiceOverCommonInfo)
+        infoButton.setAccessibilityLabel(L.voiceOver.commonInfo)
 
         qrButton.userInteractionEnabled = false
         qrButton.isEventLess = true
@@ -675,7 +671,7 @@ public final class WalletCardView: View {
         updateSurfaceClock()
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -831,7 +827,7 @@ public final class WalletCardView: View {
         let scale = backingScaleFactor
         let sourceRect = textViews.reduce(NSRect.null) { $0.union(walletCardScaledFrame($1, balanceScale)) }.insetBy(dx: -2, dy: -2).integral
         let nodes = textViews.compactMap { view -> (TextNodeLayout, TextNode, NSRect)? in
-            guard let attributedString = view.textLayout?.attributedString else {
+            guard let attributedString = view.text?.attributedString else {
                 return nil
             }
             let node = TextNode.layoutText(attributedString, nil, 1, .end, NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude), nil, false, .left)
@@ -1062,23 +1058,13 @@ public final class WalletCardView: View {
         fractionalFont = walletCardRoundedFont(18.0 * scale)
         currencyFont = walletCardRoundedFont(22.0 * scale, monospacedDigits: false)
 
-        let integralLayout = TextViewLayout(.initialize(string: integralText, color: .white, font: integralFont), maximumNumberOfLines: 1)
-        integralLayout.measure(width: .greatestFiniteMagnitude)
-        integralView.update(integralLayout)
-
-        let fractionalLayout = TextViewLayout(.initialize(string: fractionalText, color: .white, font: fractionalFont), maximumNumberOfLines: 1)
-        fractionalLayout.measure(width: .greatestFiniteMagnitude)
-        fractionalView.update(fractionalLayout)
-
-        let currencyLayout = TextViewLayout(.initialize(string: currencyText, color: accentColor, font: currencyFont), maximumNumberOfLines: 1)
-        currencyLayout.measure(width: .greatestFiniteMagnitude)
-        currencyView.update(currencyLayout)
+        integralView.update(text: integralText, color: .white, font: integralFont)
+        fractionalView.update(text: fractionalText, color: .white, font: fractionalFont)
+        currencyView.update(text: currencyText, color: accentColor, font: currencyFont)
     }
 
     private func applyFiatTextLayout(scale: CGFloat) {
-        let fiatLayout = TextViewLayout(.initialize(string: fiatText ?? "—", color: accentColor, font: walletCardRoundedFont(14.0 * scale)), maximumNumberOfLines: 1)
-        fiatLayout.measure(width: .greatestFiniteMagnitude)
-        fiatView.update(fiatLayout)
+        fiatView.update(text: fiatText ?? "—", color: accentColor, font: walletCardRoundedFont(14.0 * scale))
     }
 
     private func qrIconSize(scale: CGFloat) -> NSSize {
@@ -1166,12 +1152,11 @@ public final class WalletCardView: View {
             fiatScale = fit.fiatScale
         }
 
-        let nameLayout = TextViewLayout(.initialize(string: nameText, color: .white, font: .semiboldMonospace(14.0 * scale)), maximumNumberOfLines: 1)
+        var nameLayout = WalletPassiveText(.initialize(string: nameText, color: .white, font: .semiboldMonospace(14.0 * scale)), maximumNumberOfLines: 1)
         nameLayout.measure(width: max(1.0, width - 96.0 * scale))
         nameView.update(nameLayout)
-        self.nameLayout = nameLayout
 
-        let recipientLayout = TextViewLayout(.initialize(string: recipientText, color: .white, font: .semiboldMonospace(13.0 * scale)), maximumNumberOfLines: 2)
+        var recipientLayout = WalletPassiveText(.initialize(string: recipientText, color: .white, font: .semiboldMonospace(13.0 * scale)), maximumNumberOfLines: 2)
         recipientLayout.measure(width: max(1.0, width - 48.0 * scale))
         recipientView.update(recipientLayout)
     }
@@ -1233,7 +1218,7 @@ public final class WalletCardView: View {
             }
             let key = digitRollKey
             let hasFraction = !fractionalText.isEmpty && !fractionalView.isHidden
-            let rolls: [(TextView, CFTimeInterval, Double, Int)] = [
+            let rolls: [(WalletCardBalanceLabel, CFTimeInterval, Double, Int)] = [
                 (integralView, start, balanceDuration, hasFraction ? 1 : 2),
                 (fractionalView, start, balanceDuration, 2),
                 (fiatView, start + fiatDelay, balanceDuration - fiatDelay, 2)
@@ -1443,9 +1428,6 @@ public final class WalletCardView: View {
     }
 }
 
-private let walletCardStickerMaskContext = CIContext(options: nil)
-private var walletCardStickerMaskPrepared = false
-
 private func walletCardEmphasize(_ view: NSView, on: Bool, color: NSColor, opacity: Float, radius: CGFloat, offset: CGFloat) {
     guard let layer = view.layer else {
         return
@@ -1466,27 +1448,18 @@ private func walletCardEmphasize(_ view: NSView, on: Bool, color: NSColor, opaci
     }
 }
 
-private func walletCardStickerKnockout(_ source: CIImage, pixels: CGFloat) -> CIImage {
-    return source
-        .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 2.6 * pixels])
-        .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 2.2 * pixels])
-        .cropped(to: source.extent)
-        .applyingFilter("CIColorMatrix", parameters: [
-            "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 0),
-            "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 0),
-            "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0),
-            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: -1),
-            "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)
-        ])
-}
-
-func walletCardPrepareStickerMask() {
-    guard !walletCardStickerMaskPrepared else {
-        return
+func walletCardStickerKnockout(_ source: CGImage, pixels: CGFloat) -> CGImage? {
+    let width = source.width
+    let height = source.height
+    guard var plane = WalletImageFilters.alphaPlane(source),
+          WalletImageFilters.dilate(&plane, width: width, height: height, radius: 2.6 * pixels),
+          WalletImageFilters.blur(&plane, width: width, height: height, sigma: 2.2 * pixels, extendEdges: false) else {
+        return nil
     }
-    walletCardStickerMaskPrepared = true
-    let source = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
-    _ = walletCardStickerMaskContext.createCGImage(walletCardStickerKnockout(source, pixels: 1), from: source.extent)
+    guard WalletImageFilters.invert(&plane, width: width, height: height) else {
+        return nil
+    }
+    return WalletImageFilters.image(alpha: plane, width: width, height: height, white: false)
 }
 
 @available(macOS 10.15, *)
@@ -2076,12 +2049,12 @@ extension WalletCardView {
             stickerMaskKey = nil
             return
         }
-        let textViews: [(TextView, CGFloat)] = [(integralView, balanceScale), (fractionalView, balanceScale), (currencyView, balanceScale), (fiatView, fiatScale)].filter { !$0.0.isHidden && !$0.0.frame.isEmpty }
+        let textViews: [(WalletCardBalanceLabel, CGFloat)] = [(integralView, balanceScale), (fractionalView, balanceScale), (currencyView, balanceScale), (fiatView, fiatScale)].filter { !$0.0.isHidden && !$0.0.frame.isEmpty }
         let size = stickerView.bounds.size
         let margin: CGFloat = 8
         let canvas = NSMakeSize(size.width + margin * 2, size.height + margin * 2)
         let key = "\(size.width)x\(size.height)@\(backingScaleFactor)|" + textViews.map { view, scale in
-            return "\(view.textLayout?.attributedString.string ?? "")@\(view.frame)x\(scale)"
+            return "\(view.text?.attributedString.string ?? "")@\(view.frame)x\(scale)"
         }.joined(separator: "|")
         guard key != stickerMaskKey else {
             return
@@ -2089,7 +2062,7 @@ extension WalletCardView {
         stickerMaskKey = key
         let backingScale = backingScaleFactor
         let nodes = textViews.compactMap { view, scale -> (TextNodeLayout, TextNode, NSRect, CGFloat)? in
-            guard let attributedString = view.textLayout?.attributedString else {
+            guard let attributedString = view.text?.attributedString else {
                 return nil
             }
             let node = TextNode.layoutText(attributedString, nil, 1, .end, NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude), nil, false, .left)
@@ -2108,9 +2081,7 @@ extension WalletCardView {
             stickerView.layer?.mask = nil
             return
         }
-        let source = CIImage(cgImage: text)
-        let knockout = walletCardStickerKnockout(source, pixels: unit * backingScale)
-        guard let mask = walletCardStickerMaskContext.createCGImage(knockout, from: source.extent) else {
+        guard let mask = walletCardStickerKnockout(text, pixels: unit * backingScale) else {
             stickerView.layer?.mask = nil
             return
         }
@@ -2171,7 +2142,7 @@ final class WalletCardStickerSelectionLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -2334,7 +2305,7 @@ private final class WalletChatCardShimmerView: View {
         self.init(frame: frameRect, repeatAnimation: true)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -2529,7 +2500,7 @@ public final class WalletChatCardView: View {
         #endif
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -2549,7 +2520,7 @@ public final class WalletChatCardView: View {
             fractionalFont: walletCardRoundedFont(14, monospacedDigits: false),
             color: .white
         ))
-        let unit = value == "1" ? strings().walletCardViewGramUnit : strings().walletCardViewGramsUnit
+        let unit = value == "1" ? L.wallet.cardViewGramUnit : L.wallet.cardViewGramsUnit
         amountText.append(.initialize(string: unit, color: NSColor(rgb: 0x0fddff), font: walletCardRoundedFont(18, monospacedDigits: false)))
         let amountLayout = TextViewLayout(amountText, maximumNumberOfLines: 1)
         amountLayout.measure(width: frame.width - 24)

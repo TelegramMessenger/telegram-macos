@@ -15,7 +15,6 @@ public class EditMessageModel: ChatAccessoryModel {
     
     private(set) var state:ChatEditState
     private let fetchDisposable = MetaDisposable()
-    private var previousMedia: Media?
     public init(state:ChatEditState, context: any AccountContextProtocol) {
         self.state = state
         super.init(context: context)
@@ -68,7 +67,7 @@ public class EditMessageModel: ChatAccessoryModel {
     
     func make(with message:Message) -> Void {
         let attr = NSMutableAttributedString()
-        _ = attr.append(string: strings().chatInputAccessoryEditMessage, color: theme.colors.accent, font: .medium(.text))
+        _ = attr.append(string: L.chat.inputAccessoryEditMessage, color: theme.colors.accent, font: .medium(.text))
 
         self.header = .init(attr, maximumNumberOfLines: 1)
         
@@ -159,8 +158,6 @@ public class EditMessageModel: ChatAccessoryModel {
                 view.imageView?.removeFromSuperview()
                 view.imageView = nil
             }
-            
-            self.previousMedia = updatedMedia
         } else {
             self.view?.imageView?.removeFromSuperview()
             self.view?.imageView = nil

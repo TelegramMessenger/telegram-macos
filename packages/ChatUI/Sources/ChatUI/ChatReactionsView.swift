@@ -16,10 +16,11 @@ import SceneEffects
 import StarsUI
 import Strings
 import TelegramContext
+import InlineStickers
 import TelegramTheme
 import TelegramUtils
 
-private enum ReactionCountTooltip {
+enum ReactionCountTooltip {
     private static var cache: [Int32: String] = [:]
 
     static func string(_ count: Int32) -> String {
@@ -37,7 +38,8 @@ import InlineStickerLayer
 
 private func tagImage(_ color: NSColor)->NSImage? {
     let image = TelegramThemeHooks.shared.image(.iconReactionTagBackground)
-    return NSImage(cgImage: generateTintedImage(image: image._cgImage, color: color)!, size: image.size)
+    guard let tinted = generateTintedImage(image: image._cgImage, color: color) else { return nil }
+    return NSImage(cgImage: tinted, size: image.size)
 }
 
 
@@ -103,6 +105,7 @@ public final class ChatReactionsLayout {
             let selectedColor: NSColor
             
             let gold_alpha = GOLD.withAlphaComponent(0.2)
+            let inactiveTextColor = isStars ? GOLD : (theme.colors.isDark ? theme.colors.text : theme.colors.accent)
             
             switch mode {
             case .full, .tag:
@@ -111,7 +114,7 @@ public final class ChatReactionsLayout {
                     if isOutOfBounds {
                         if !hasWallpaper {
                             bgColor = isStars ? gold_alpha : theme.colors.grayIcon.withAlphaComponent(0.3)
-                            textColor = isStars ? GOLD : theme.colors.accent
+                            textColor = inactiveTextColor
                             borderColor = .clear
                             selectedColor = isStars ? GOLD : theme.colors.accent
                             textSelectedColor = isStars ? NSColor(0xffffff) : theme.colors.underSelectedColor
@@ -125,7 +128,7 @@ public final class ChatReactionsLayout {
                     } else {
                         if isIncoming {
                             bgColor = isStars ? gold_alpha : theme.colors.accent.withAlphaComponent(0.15)
-                            textColor = isStars ? GOLD : theme.colors.accent
+                            textColor = inactiveTextColor
                             borderColor = .clear
                             selectedColor = isStars ? GOLD : theme.colors.accent
                             textSelectedColor = selectedColor.underTextColor
@@ -139,7 +142,7 @@ public final class ChatReactionsLayout {
                     }
                 case .list:
                     bgColor = isStars ? gold_alpha : theme.colors.accent.withAlphaComponent(0.15)
-                    textColor = isStars ? GOLD : theme.colors.accent
+                    textColor = inactiveTextColor
                     borderColor = .clear
                     selectedColor = isStars ? GOLD : theme.colors.accent
                     textSelectedColor = selectedColor.underTextColor
@@ -173,6 +176,25 @@ public final class ChatReactionsLayout {
                     return file
                 }
             }
+        }
+
+        public var accessibilityEmoji: String? {
+            switch source {
+            case .builtin:
+                return value.value.string
+            case let .custom(_, file, _):
+                return (file?.customEmojiText ?? file?.stickerText)?.fixed
+            case .stars:
+                return L.voiceOver.commonStars
+            }
+        }
+
+        public func accessibilityLabel(details: String?) -> String {
+            return [accessibilityEmoji, details].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+
+        public var accessibilityValue: String? {
+            return value.isSelected ? L.voiceOver.commonSelected : nil
         }
 
         private var _cachedBuiltinAnimationFile: TelegramMediaFile?
@@ -382,21 +404,21 @@ public final class ChatReactionsLayout {
                     
                     if context.isPremium {
                         if self.value.value != self.currentTag {
-                            menu.addItem(ContextMenuItem(strings().chatReactionContextFilterByTag, handler: { [weak self] in
+                            menu.addItem(ContextMenuItem(L.chat.reactionContextFilterByTag, handler: { [weak self] in
                                 if let `self` = self {
                                     _ = self.action(self.value.value, false)
                                 }
                             }, itemImage: MenuAnimation.menu_tag_filter.value))
                         }
                         
-                        menu.addItem(ContextMenuItem(label != nil ? strings().chatReactionContextEditTag : strings().chatReactionContextAddLabel, handler: {
+                        menu.addItem(ContextMenuItem(label != nil ? L.chat.reactionContextEditTag : L.chat.reactionContextAddLabel, handler: {
                             ChatNavigationHooks.shared.showEditTagLabelObserved(context, tag, label, context.window, analyticsContext: origin, entry: .reactionMenu)
                         }, itemImage: MenuAnimation.menu_tag_rename.value))
                         
                         menu.addItem(ContextSeparatorItem())
                     }
                     
-                    menu.addItem(ContextMenuItem(strings().chatReactionContextRemoveTag, handler: { [weak self] in
+                    menu.addItem(ContextMenuItem(L.chat.reactionContextRemoveTag, handler: { [weak self] in
                         if let `self` = self {
                             self.action(self.value.value, true)
                         }
@@ -495,12 +517,14 @@ public final class ChatReactionsLayout {
                     items.append(ContextSeparatorItem())
                     
                     let sources:[ChatMediaStickerPackPreviewSource] = [.emoji(reference)]
-                    let text = strings().chatContextMessageContainsEmojiOther(1)
+                    let text = L.chat.contextMessageContainsEmoji(1)
                     
                     let item = MessageContainsPacksMenuItem(title: text, handler: {
                         let presentation = origin.beginPresentation()
                         defer { presentation.end() }
-                        showModal(with: ChatMediaUIHooks.shared.makeStickerPackPreviewObserved(context, message.id.peerId, sources, analyticsContext: origin), for: context.window)
+                        if let preview = ChatMediaUIHooks.shared.makeStickerPackPreviewObserved(context, message.id.peerId, sources, analyticsContext: origin) {
+                            showModal(with: preview, for: context.window)
+                        }
                     }, packs: [reference], context: context)
                     
                     items.append(item)
@@ -527,7 +551,7 @@ public final class ChatReactionsLayout {
     public let presentation: Theme
     
     public private(set) var size: NSSize = .zero
-    fileprivate let reactions: [Reaction]
+    let reactions: [Reaction]
     private var lines:[[Reaction]] = []
     
     public enum Mode {
@@ -538,7 +562,7 @@ public final class ChatReactionsLayout {
     public let mode: Mode
     
     
-    public init(context: any AccountContextProtocol, message: Message, available: AvailableReactions?, peerAllowed: PeerAllowedReactions?, savedMessageTags: SavedMessageTags?, engine:Reactions, theme: TelegramPresentationTheme, renderType: ChatItemRenderType, currentTag: MessageReaction.Reaction?, isIncoming: Bool, isOutOfBounds: Bool, hasWallpaper: Bool, stateOverlayTextColor: NSColor, canSendReactions: @escaping () -> Bool, sendStars: @escaping () -> Void, openInfo:@escaping(PeerId)->Void, runEffect: @escaping(MessageReaction.Reaction, Bool)->Void, tagAction:@escaping(MessageReaction.Reaction)->Void, starReact:@escaping()->Void, reactionsDisabled:@escaping()->Void = {}, analyticsContext: AnalyticsContext? = nil) {
+    public init(context: any AccountContextProtocol, message: Message, available: AvailableReactions?, peerAllowed: PeerAllowedReactions?, savedMessageTags: SavedMessageTags?, engine:Reactions, theme: TelegramPresentationTheme, renderType: ChatItemRenderType, currentTag: MessageReaction.Reaction?, isIncoming: Bool, isOutOfBounds: Bool, hasWallpaper: Bool, stateOverlayTextColor: NSColor, canSendReactions: @escaping () -> Bool, sendStars: @escaping () -> Void, openInfo:@escaping(PeerId)->Void, runEffect: @escaping(MessageReaction.Reaction, Bool)->Void, tagAction:@escaping(MessageReaction.Reaction)->Void, starReact:@escaping()->Void, reactionsDisabled:@escaping()->Void = {}, analyticsContext: AnalyticsContext? = nil, isReadOnly: Bool = false) {
         
         let inherited = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : (analyticsContext ?? Analytics.shared.unresolvedContext())
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: inherited)
@@ -635,6 +659,7 @@ public final class ChatReactionsLayout {
                 let presentation: Theme = .Current(theme: theme, renderType: renderType, isIncoming: isIncoming, isOutOfBounds: isOutOfBounds, hasWallpaper: hasWallpaper, stateOverlayTextColor: stateOverlayTextColor, mode: mode, isStars: reaction.value == .stars)
                 
                 return .init(value: reaction, recentPeers: recentPeers, canViewList: reactions.canViewList, message: message, savedMessageTags: savedMessageTags, currentTag: currentTag, context: context, mode: mode, index: getIndex(), source: source, presentation: presentation, action: { value, isFilterTag in
+                    guard !isReadOnly else { return }
                     if message.id.peerId == context.peerId, !isFilterTag, mode == .tag {
                        tagAction(value)
                     } else {
@@ -691,7 +716,7 @@ public final class ChatReactionsLayout {
             } else {
                 force = false
             }
-            if (current - presentation.insetInner > width && !line.isEmpty) || force {
+            if (current > width && !line.isEmpty) || force {
                 lines.append(line)
                 line.removeAll()
                 line.append(reaction)
@@ -780,7 +805,7 @@ public class AnimationLayerContainer : View {
         super.init(frame: frameRect)
         isEventLess = true
     }
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -861,31 +886,12 @@ public class AnimationLayerContainer : View {
     }
 }
 
-protocol ChatReactionEmojiHost: AnyObject {
-    var frame: CGRect { get }
-    var isHidden: Bool { get set }
-    var isContentPlayable: Bool { get }
-    var contentPlayableUpdated: ((Bool) -> Void)? { get set }
-    func install(in chip: NSView)
-    func setFrame(_ frame: CGRect, transition: ContainedViewLayoutTransition)
-    func setOpacityImmediately(_ value: Float)
-    func setCornerRadius(_ value: CGFloat)
-    func animateAppear()
-    func updateLayer(_ layer: InlineStickerItemLayer, isLite: Bool, animated: Bool, host: NSView)
-    func updateAnimatableContent()
-    var observesOwnVisibility: Bool { get }
-}
-
-extension ChatReactionEmojiLayer: ChatReactionEmojiHost {
+extension ChatReactionEmojiLayer {
     func install(in chip: NSView) {
         chip.layer?.addSublayer(self)
     }
     func setFrame(_ frame: CGRect, transition: ContainedViewLayoutTransition) {
-        #if DEBUG
-        transition.updateFrame(layer: self, frame: frame.offsetBy(dx: ChatRowView.parityEmojiMutation, dy: 0))
-        #else
         transition.updateFrame(layer: self, frame: frame)
-        #endif
         layoutImage()
         updateAnimatableContent()
     }
@@ -910,13 +916,6 @@ protocol ChatReactionAvatarHost: AnyObject {
     func removeFromContainer()
 }
 
-extension AvatarContentView: ChatReactionAvatarHost {
-    var hostLayer: CALayer? { layer }
-    var origin: NSPoint { frame.origin }
-    func setOrigin(_ origin: NSPoint) { setFrameOrigin(origin) }
-    func removeFromContainer() { removeFromSuperview() }
-}
-
 extension AvatarContentLayer: ChatReactionAvatarHost {
     var hostLayer: CALayer? { self }
     var origin: NSPoint { frame.origin }
@@ -925,23 +924,7 @@ extension AvatarContentLayer: ChatReactionAvatarHost {
 }
 
 enum ChatReactionAvatarsContainer {
-    case view(View)
     case layer(SimpleLayer)
-
-    static func make(in chip: NSView) -> ChatReactionAvatarsContainer {
-        let frame = NSMakeRect(0, 0, 24 * 3, 24)
-        if ChatRowView.usesLegacyRowChrome {
-            let container = View(frame: frame)
-            container.isEventLess = true
-            chip.addSubview(container)
-            return .view(container)
-        }
-        let container = SimpleLayer()
-        ChatReactionAvatarsContainer.mirrorViewLayer(container)
-        container.frame = frame
-        chip.layer?.addSublayer(container)
-        return .layer(container)
-    }
 
     static func make(inLayer parent: CALayer) -> ChatReactionAvatarsContainer {
         let container = SimpleLayer()
@@ -963,32 +946,19 @@ enum ChatReactionAvatarsContainer {
 
     var frame: CGRect {
         switch self {
-        case let .view(view): return view.frame
         case let .layer(layer): return layer.frame
         }
     }
 
     func makeAvatar(context: any AccountContextProtocol, peer: Peer, message: Message?, size: NSSize) -> ChatReactionAvatarHost {
-        switch self {
-        case .view:
-            let control = AvatarContentView(context: context, peer: peer, message: message, synchronousLoad: false, size: size, inset: 6)
-            control.userInteractionEnabled = false
-            return control
-        case .layer:
-            let control = AvatarContentLayer(context: context, peer: peer, message: message, synchronousLoad: false, size: size, inset: 6)
-            control.animatesClipChanges = true
-            ChatReactionAvatarsContainer.mirrorViewLayer(control)
-            return control
-        }
+        let control = AvatarContentLayer(context: context, peer: peer, message: message, synchronousLoad: false, size: size, inset: 6)
+        control.animatesClipChanges = true
+        ChatReactionAvatarsContainer.mirrorViewLayer(control)
+        return control
     }
 
     func insert(_ avatar: ChatReactionAvatarHost, at index: Int, size: NSSize, origin: NSPoint) {
         switch self {
-        case let .view(view):
-            guard let control = avatar as? AvatarContentView else { return }
-            control.setFrameSize(size)
-            control.setFrameOrigin(origin)
-            view.subviews.insert(control, at: index)
         case let .layer(layer):
             guard let control = avatar as? AvatarContentLayer else { return }
             control.frame = CGRect(origin: origin, size: size)
@@ -998,58 +968,16 @@ enum ChatReactionAvatarsContainer {
 
     var ordered: [ChatReactionAvatarHost] {
         switch self {
-        case let .view(view): return view.subviews.compactMap { $0 as? AvatarContentView }
         case let .layer(layer): return layer.sublayers?.compactMap { $0 as? AvatarContentLayer } ?? []
         }
     }
 
     func updateFrame(_ frame: CGRect, transition: ContainedViewLayoutTransition) {
         switch self {
-        case let .view(view): transition.updateFrame(view: view, frame: frame)
         case let .layer(layer):
-            #if DEBUG
-            transition.updateFrame(layer: layer, frame: frame.offsetBy(dx: ChatRowView.parityAvatarMutation, dy: 0))
-            #else
             transition.updateFrame(layer: layer, frame: frame)
-            #endif
         }
     }
-}
-
-final class ChatReactionEmojiViewHost: ChatReactionEmojiHost {
-    let view = AnimationLayerContainer(frame: NSMakeRect(0, 0, 16, 16))
-    var frame: CGRect { view.frame }
-    var isHidden: Bool {
-        get { view.isHidden }
-        set { view.isHidden = newValue }
-    }
-    var isContentPlayable: Bool { view.isContentPlayable }
-    var contentPlayableUpdated: ((Bool) -> Void)? {
-        get { view.contentPlayableUpdated }
-        set { view.contentPlayableUpdated = newValue }
-    }
-    func install(in chip: NSView) {
-        chip.addSubview(view)
-    }
-    func setFrame(_ frame: CGRect, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: view, frame: frame)
-    }
-    func setOpacityImmediately(_ value: Float) {
-        view._change(opacity: CGFloat(value), animated: false)
-    }
-    func setCornerRadius(_ value: CGFloat) {
-        view.layer?.cornerRadius = value
-    }
-    func animateAppear() {
-        view.layer?.animateScaleCenter(from: 0.1, to: 1, duration: 0.2)
-    }
-    func updateLayer(_ layer: InlineStickerItemLayer, isLite: Bool, animated: Bool, host: NSView) {
-        view.updateLayer(layer, isLite: isLite, animated: animated)
-    }
-    func updateAnimatableContent() {
-        view.updateAnimatableContent()
-    }
-    var observesOwnVisibility: Bool { true }
 }
 
 fileprivate protocol ReactionChipElement: ReactionViewImpl {
@@ -1066,475 +994,6 @@ fileprivate protocol ReactionChipElement: ReactionViewImpl {
 
 final class ChatReactionsView : ChatLayerSceneView {
     
-    
-    public final class ReactionView: Control, ReactionViewImpl {
-        fileprivate private(set) var reaction: ChatReactionsLayout.Reaction?
-        fileprivate var isReusable: Bool {
-            return self.effetView == nil && !self.imageView.isHidden
-        }
-        fileprivate func cancelPendingEffect() {
-            self.effectDisposable.set(nil)
-        }
-        fileprivate let imageView: ChatReactionEmojiHost = {
-            if ChatRowView.usesLegacyRowChrome {
-                return ChatReactionEmojiViewHost()
-            }
-            let layer = ChatReactionEmojiLayer()
-            layer.frame = NSMakeRect(0, 0, 16, 16)
-            return layer
-        }()
-        private var emojiAnchor: View?
-        private let emojiObserver = AnimatableContentObserver()
-        private var textLayer: ChatReactionTextLayer?
-        private var avatarsContainer: ChatReactionAvatarsContainer?
-        private var avatars:[ChatReactionAvatarHost] = []
-        private var peers:[Avatar] = []
-        private var first: Bool = true
-        private var backgroundLayer: SimpleLayer?
-        
-        private var effetView: LottiePlayerView?
-        private let effectDisposable = MetaDisposable()
-        
-        private var starButtonEffect: StarsButtonEffectLayer?
-        
-        
-        private var starKeyHandler: UInt32?
-        
-        public required init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            
-            imageView.install(in: self)
-            scaleOnClick = true
-            imageView.contentPlayableUpdated = { [weak self] isPlayable in
-                self?.starButtonEffect?.isPlaying = isPlayable
-            }
-            
-            self.layer?.masksToBounds = false
-            
-            self.set(handler: { [weak self] _ in
-                if let reaction = self?.reaction {
-                    reaction.action(reaction.value.value, false)
-                }
-            }, for: .Click)
-            
-            
-            self.contextMenu = { [weak self] in
-                if let reaction = self?.reaction {
-                    return reaction.loadMenu()
-                }
-                return nil
-            }
-            
-            self.set(handler: { [weak self] _ in
-                if let reaction = self?.reaction, reaction.value.value == .stars {
-                    reaction.starReact()
-                }
-            }, for: .LongMouseDown)
-            
-            
-            self.set(handler: { [weak self] _ in
-                self?.reaction?.cancelMenu()
-            }, for: .Normal)
-                        
-        }
-        
-        public override var sendRightMouseAnyway: Bool {
-            if let _ = reaction, reaction?.value.value == .stars {
-                return false
-            } else {
-                return true
-            }
-        }
-        
-        public override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            textLayer?.updateScale(backingScaleFactor)
-            updateEmojiListeners()
-            imageView.updateAnimatableContent()
-        }
-
-        @objc fileprivate func updateEmojiVisibility() {
-            imageView.updateAnimatableContent()
-        }
-
-        private func updateEmojiListeners() {
-            guard !imageView.observesOwnVisibility else { return }
-            emojiObserver.update(for: self, target: self, selector: #selector(updateEmojiVisibility), options: [.contentBounds, .documentFrame, .ownFrame])
-        }
-
-        public override func viewDidChangeBackingProperties() {
-            super.viewDidChangeBackingProperties()
-            textLayer?.updateScale(backingScaleFactor)
-        }
-
-        public override func accessibilityChildren() -> [Any]? {
-            let children = super.accessibilityChildren() ?? []
-            guard let child = textLayer?.accessibleChild() else { return children }
-            return children + [child]
-        }
-
-        public override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-            return textLayer?.accessibilityHit(at: point) ?? super.accessibilityHitTest(point)
-        }
-        public override func viewDidMoveToSuperview() {
-            super.viewDidMoveToSuperview()
-            updateEmojiListeners()
-            imageView.updateAnimatableContent()
-        }
-        
-        public func playEffect() {
-            let size: NSSize
-            
-            guard let reaction = reaction, let file = reaction.effectFile, self.effetView == nil else {
-                return
-            }
-            
-            switch reaction.value.value {
-            case .stars:
-                size = NSMakeSize(imageView.frame.width + 4, imageView.frame.height + 4)
-            default:
-                size = NSMakeSize(imageView.frame.width * 2, imageView.frame.height * 2)
-            }
-            
-            if TelegramUtilsHooks.shared.isLite(.emoji_effects) {
-                return
-            }
-
-            let fileSignal: Signal<MediaResourceData, NoError>
-            if let resource = file.resource as? LocalBundleResource, let path = resource.path {
-                fileSignal = .single(MediaResourceData(path: path, offset: 0, size: 0, complete: true))
-            } else {
-                fileSignal = reaction.context.account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: true)
-            }
-            let signal: Signal<LottieAnimation?, NoError> = fileSignal
-            |> filter { $0.complete }
-            |> map { value -> Data? in
-                return try? Data(contentsOf: URL(fileURLWithPath: value.path))
-            }
-            |> filter {
-                $0 != nil
-            }
-            |> map {
-                $0!
-            }
-            |> take(1)
-            |> map { data in
-                return LottieAnimation(compressed: data, key: .init(key: .bundle("_effect_\(reaction.value.value)"), size: size), cachePurpose: .none, playPolicy: .once, metalSupport: false)
-            } |> deliverOnMainQueue
-
-            self.effectDisposable.set(signal.start(next: { [weak self] animation in
-                if let animation = animation {
-                    self?.runAnimationEffect(animation)
-                }
-            }))
-            
-        }
-        
-        private func runAnimationEffect(_ animation: LottieAnimation) {
-            
-            guard let reaction = self.reaction else {
-                return
-            }
-            
-            let point: NSPoint
-            switch reaction.value.value {
-            case .stars:
-                point = self.imageView.frame.origin.offsetBy(dx: -2, dy: -2)
-            default:
-                point = NSMakePoint(2, -3)
-            }
-            
-            let player = LottiePlayerView(frame: CGRect(origin: point, size: animation.size))
-
-            
-            
-            player.set(animation, reset: true)
-            
-            self.effetView = player
-            
-            addSubview(player)
-            
-            
-            self.imageView.setOpacityImmediately(0)
-            
-            animation.triggerOn = (LottiePlayerTriggerFrame.last, { [weak self, weak player] in
-                self?.imageView.setOpacityImmediately(1)
-                if let player = player {
-                    performSubviewRemoval(player, animated: false)
-                    if self?.effetView == player {
-                        self?.effetView = nil
-                    }
-                }
-            }, {})
-        }
-        
-        public func update(with reaction: ChatReactionsLayout.Reaction, account: Account, animated: Bool) {
-            let layerUpdated = reaction.source != self.reaction?.source
-            let selectedUpdated = self.reaction?.value.isSelected != reaction.value.isSelected
-            let reactionUpdated = self.reaction?.value.value != reaction.value.value
-            self.reaction = reaction
-            self.layer?.cornerRadius = reaction.rect.height / 2
-            
-            let tooltip = reaction.avatars.map { $0.peer.displayTitle }.joined(separator: ", ")
-            
-            if tooltip.isEmpty {
-                self.toolTip = ReactionCountTooltip.string(reaction.value.count)
-            } else {
-                self.toolTip = tooltip
-            }
-            
-            self.imageView.setCornerRadius(reaction.value.value.string == "" ? 4 : 0)
-            
-            let presentation = reaction.presentation
-            
-            if let text = reaction.text {
-                let current: ChatReactionTextLayer
-                if let layer = self.textLayer {
-                    current = layer
-                } else {
-                    current = ChatReactionTextLayer()
-                    current.frame = CGRect(origin: NSMakePoint(presentation.insetOuter + presentation.reactionSize.width + presentation.insetInner, (frame.height - text.layoutSize.height) / 2), size: text.layoutSize)
-                    self.textLayer = current
-                }
-                current.update(text, in: self)
-            } else if let layer = self.textLayer {
-                layer.remove(animated: animated)
-                self.textLayer = nil
-            }
-            
-            
-            let (removed, inserted, updated) = mergeListsStableWithUpdates(leftList: self.peers, rightList: reaction.avatars)
-            
-            let size = reaction.presentation.reactionSize
-            
-            for removed in removed.reversed() {
-                let control = avatars.remove(at: removed)
-                let peer = self.peers[removed]
-                let haveNext = reaction.avatars.contains(where: { $0.stableId == peer.stableId })
-                control.updateLayout(size: size, isClipped: false, animated: animated)
-                if animated && !haveNext {
-                    control.hostLayer?.animateAlpha(from: 1, to: 0, duration: 0.2, timingFunction: .easeOut, removeOnCompletion: false, completion: { [weak control] _ in
-                        control?.removeFromContainer()
-                    })
-                    control.hostLayer?.animateScaleSpring(from: 1.0, to: 0.2, duration: 0.2)
-                } else {
-                    control.removeFromContainer()
-                }
-            }
-            let avatarSize = reaction.presentation.avatarSize
-            if !inserted.isEmpty, avatarsContainer == nil {
-                avatarsContainer = ChatReactionAvatarsContainer.make(in: self)
-            }
-            if let avatarsContainer {
-                for inserted in inserted {
-                    let control = avatarsContainer.makeAvatar(context: reaction.context, peer: inserted.1.peer, message: reaction.message, size: avatarSize)
-                    control.updateLayout(size: avatarSize, isClipped: inserted.0 != 0, animated: animated)
-                    let origin = NSMakePoint(CGFloat(inserted.0) * 12, 0)
-                    avatars.insert(control, at: inserted.0)
-                    avatarsContainer.insert(control, at: inserted.0, size: avatarSize, origin: origin)
-                    if animated {
-                        if let index = inserted.2 {
-                            control.hostLayer?.animatePosition(from: NSMakePoint(CGFloat(index) * 12, 0), to: origin, duration: 0.2, timingFunction: .easeOut)
-                        } else {
-                            control.hostLayer?.animateAlpha(from: 0, to: 1, duration: 0.2, timingFunction: .easeOut)
-                            control.hostLayer?.animateScaleSpring(from: 0.2, to: 1.0, duration: 0.2)
-                        }
-                    }
-                }
-            }
-            for updated in updated {
-                let control = avatars[updated.0]
-                control.updateLayout(size: avatarSize, isClipped: updated.0 != 0, animated: animated)
-                let updatedPoint = NSMakePoint(CGFloat(updated.0) * 12, 0)
-                if animated {
-                    control.hostLayer?.animatePosition(from: control.origin - updatedPoint, to: .zero, duration: 0.2, timingFunction: .easeOut, additive: true)
-                }
-                control.setOrigin(updatedPoint)
-            }
-            var index: CGFloat = 10
-            for control in avatarsContainer?.ordered ?? [] {
-                control.hostLayer?.zPosition = index
-                index -= 1
-            }
-            
-            self.peers = reaction.avatars
-            
-            self.backgroundColor = reaction.presentation.bgColor
-            
- 
-
-            
-            if selectedUpdated {
-                if reaction.value.isSelected {
-                    let background = SimpleLayer()
-                    background.anchorPoint = layer?.anchorPoint ?? .zero
-                    background.isGeometryFlipped = layer?.isGeometryFlipped ?? false
-                    background.frame = bounds
-                    background.cornerRadius = background.frame.height / 2
-                    background.isOpaque = true
-                    background.edgeAntialiasingMask = []
-                    if #available(macOS 10.15, *) { background.cornerCurve = .continuous }
-                    self.backgroundLayer = background
-                    layer?.insertSublayer(background, at: 0)
-                    
-                    if animated {
-                        background.animateScaleSpring(from: 0.1, to: 1, duration: 0.3)
-                        background.animateAlpha(from: 0, to: 1, duration: 0.2)
-                    }
-                } else {
-                    if let layer = backgroundLayer {
-                        if animated {
-                            let opacity = layer.presentation()?.opacity ?? layer.opacity
-                            layer.animateAlpha(from: CGFloat(opacity), to: 0, duration: 0.2, timingFunction: .easeOut, removeOnCompletion: false, completion: { [weak layer] _ in
-                                layer?.removeFromSuperlayer()
-                            })
-                            layer.animateScaleCenter(from: 1, to: 0.01, duration: 0.2, removeOnCompletion: false, timingFunction: .easeOut)
-                        } else {
-                            layer.removeFromSuperlayer()
-                        }
-                        self.backgroundLayer = nil
-                    }
-                }
-            }
-
-            self.backgroundLayer?.backgroundColor = reaction.presentation.selectedColor.cgColor
-
-            
-            if case .stars = reaction.value.value {
-                let current: StarsButtonEffectLayer
-                if let layer = self.starButtonEffect {
-                    current = layer
-                } else {
-                    current = StarsButtonEffectLayer()
-                    current.isPlaying = self.imageView.isContentPlayable
-                    self.starButtonEffect = current
-                }
-                let rect = reaction.rect.size.bounds.insetBy(dx: -5, dy: -5)
-                current.frame = rect
-                current.update(size: rect.size)
-                
-                if let backgroundLayer {
-                    backgroundLayer.addSublayer(current)
-                } else {
-                    self.layer?.addSublayer(current)
-                }
-            } else if let starButtonEffect {
-                performSublayerRemoval(starButtonEffect, animated: animated)
-                self.starButtonEffect = nil
-            }
-            
-            
-            if case .stars = reaction.value.value {
-                if self.starKeyHandler == nil {
-                    self.starKeyHandler = self.set(handler: { [weak self] _ in
-                        self?.reaction?.starReact()
-                    }, for: .RightDown)
-                }
-            } else if let starKeyHandler {
-                self.starKeyHandler = nil
-                self.removeHandler(starKeyHandler)
-            }
-            
-            if animated {
-                self.layer?.animateBorder()
-                self.layer?.animateBackground()
-            }
-            
-            if !first, reactionUpdated, animated {
-                self.imageView.animateAppear()
-            }
-
-            if first {
-                updateLayout(size: reaction.rect.size, transition: .immediate)
-                first = false
-            }
-
-            if layerUpdated {
-                self.imageView.updateLayer(reaction.getInlineLayer(reaction.mode), isLite: TelegramUtilsHooks.shared.isLite(.emoji), animated: animated, host: self)
-            }
-        }
-        
-        deinit {
-            effectDisposable.dispose()
-        }
-        
-        public func isOwner(of reaction: ChatReactionsLayout.Reaction) -> Bool {
-            return self.reaction?.value.value == reaction.value.value
-        }
-        
-        public func getView() -> NSView {
-            if let legacy = imageView as? ChatReactionEmojiViewHost {
-                return legacy.view
-            }
-            let anchor: View
-            if let emojiAnchor {
-                anchor = emojiAnchor
-            } else {
-                anchor = View(frame: imageView.frame)
-                anchor.isEventLess = true
-                anchor.backgroundColor = .clear
-                emojiAnchor = anchor
-                addSubview(anchor)
-            }
-            if anchor.frame != imageView.frame {
-                anchor.frame = imageView.frame
-            }
-            return anchor
-        }
-        
-        public func lockVisibility() {
-            self.imageView.isHidden = true
-        }
-        public func unlockVisibility() {
-            self.imageView.isHidden = false
-        }
-        
-        public required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-        
-        public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-            guard let reaction = reaction else {
-                return
-            }
-            
-            if let backgroundLayer {
-                transition.updateFrame(layer: backgroundLayer, frame: size.bounds)
-            }
-            
-            
-            let presentation = reaction.presentation
-            
-            var reactionSize = presentation.reactionSize
-            
-            if case .custom = reaction.value.value {
-                reactionSize.width += 3
-                reactionSize.height += 3
-            }
-            
-            let emojiFrame = CGRect(origin: NSMakePoint(presentation.insetOuter, (size.height - reactionSize.height) / 2), size: reactionSize)
-            self.imageView.setFrame(emojiFrame, transition: transition)
-            if let emojiAnchor, emojiAnchor.frame != emojiFrame {
-                emojiAnchor.frame = emojiFrame
-            }
-            
-            
-            if let textLayer = textLayer, let text = reaction.text {
-                let center = focus(text.layoutSize)
-                textLayer.updateFrame(CGRect(origin: NSMakePoint(self.imageView.frame.maxX + presentation.insetInner, center.minY), size: text.layoutSize), transition: transition)
-            }
-            
-            if let avatarsContainer {
-                let center = focus(presentation.avatarSize)
-                avatarsContainer.updateFrame(CGRect(origin: NSMakePoint(self.imageView.frame.maxX + presentation.insetInner, center.minY), size: avatarsContainer.frame.size), transition: transition)
-            }
-            
-        }
-        public override func layout() {
-            super.layout()
-            updateLayout(size: frame.size, transition: .immediate)
-        }
-    }
     
     final class ReactionChip: NSObject, ReactionViewImpl {
         let node: ChatLayerControlNode
@@ -1666,7 +1125,7 @@ final class ChatReactionsView : ChatLayerSceneView {
             let signal: Signal<LottieAnimation?, NoError> = fileSignal
             |> filter { $0.complete }
             |> map { value -> Data? in
-                return try? Data(contentsOf: URL(fileURLWithPath: value.path))
+                return value.read()
             }
             |> filter {
                 $0 != nil
@@ -1738,7 +1197,8 @@ final class ChatReactionsView : ChatLayerSceneView {
             } else {
                 node.toolTip = tooltip
             }
-            node.accessibilityLabel = node.toolTip
+            node.accessibilityLabel = reaction.accessibilityLabel(details: node.toolTip)
+            node.accessibilityValue = reaction.accessibilityValue
 
             self.emoji.setCornerRadius(reaction.value.value.string == "" ? 4 : 0)
 
@@ -1994,10 +1454,7 @@ final class ChatReactionsView : ChatLayerSceneView {
         fileprivate func cancelPendingEffect() {
             self.effectDisposable.set(nil)
         }
-        fileprivate let imageView: ChatReactionEmojiHost = {
-            if ChatRowView.usesLegacyRowChrome {
-                return ChatReactionEmojiViewHost()
-            }
+        fileprivate let imageView: ChatReactionEmojiLayer = {
             let layer = ChatReactionEmojiLayer()
             layer.frame = NSMakeRect(0, 0, 16, 16)
             return layer
@@ -2086,7 +1543,7 @@ final class ChatReactionsView : ChatLayerSceneView {
             let signal: Signal<LottieAnimation?, NoError> = reaction.context.account.postbox.mediaBox.resourceData(file.resource)
             |> filter { $0.complete }
             |> map { value -> Data? in
-                return try? Data(contentsOf: URL(fileURLWithPath: value.path))
+                return value.read()
             }
             |> filter {
                 $0 != nil
@@ -2134,6 +1591,8 @@ final class ChatReactionsView : ChatLayerSceneView {
             let selectedUpdated = self.reaction?.value.isSelected != reaction.value.isSelected
             let reactionUpdated = self.reaction?.value.value != reaction.value.value
             self.reaction = reaction
+            self.setAccessibilityLabel([L.voiceOver.messageSelectionButtonTag, reaction.accessibilityEmoji, reaction.text.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
+            self.setAccessibilityValue(reaction.accessibilityValue)
             
             self.imageView.setCornerRadius(reaction.value.value.string == "" ? 4 : 0)
                         
@@ -2215,14 +1674,7 @@ final class ChatReactionsView : ChatLayerSceneView {
             effectDisposable.dispose()
         }
         
-        public func isOwner(of reaction: ChatReactionsLayout.Reaction) -> Bool {
-            return self.reaction?.value.value == reaction.value.value
-        }
-        
         public func getView() -> NSView {
-            if let legacy = imageView as? ChatReactionEmojiViewHost {
-                return legacy.view
-            }
             let anchor: View
             if let emojiAnchor {
                 anchor = emojiAnchor
@@ -2246,7 +1698,7 @@ final class ChatReactionsView : ChatLayerSceneView {
             self.imageView.isHidden = false
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -2288,7 +1740,6 @@ final class ChatReactionsView : ChatLayerSceneView {
     private var currentLayout: ChatReactionsLayout?
     private var reactions:[ChatReactionsLayout.Reaction] = []
     private var views:[ReactionChipElement] = []
-    private let usesNodes: Bool = !ChatRowView.usesLegacyRowChrome
     #if DEBUG
     var debugChipNodeCount: Int { views.filter { $0 is ReactionChip }.count }
     var debugPlayableChipCount: Int {
@@ -2297,19 +1748,6 @@ final class ChatReactionsView : ChatLayerSceneView {
             count += 1
         }
         return count
-    }
-    func debugChipHitChecks() -> (ok: Int, total: Int) {
-        var ok = 0, total = 0
-        for case let chip as ReactionChip in views {
-            total += 1
-            let center = NSPoint(x: chip.node.frame.midX, y: chip.node.frame.midY)
-            guard let window else { continue }
-            let windowPoint = convert(center, to: nil)
-            if window.contentView?.hitTest(windowPoint) === self, hitNode(at: center) === chip.node {
-                ok += 1
-            }
-        }
-        return (ok, total)
     }
     #endif
     required init(frame frameRect: NSRect) {
@@ -2359,16 +1797,12 @@ final class ChatReactionsView : ChatLayerSceneView {
             releaseEmptyLayerContent()
         }
     }
-    
+
     public func getView(_ value: MessageReaction.Reaction) -> ReactionViewImpl? {
         guard let currentLayout = currentLayout else {
             return nil
         }
         return self.views.first(where: { $0.chipReaction(in: currentLayout.mode)?.value.value == value })
-    }
-    
-    public func getReactionView(_ value: MessageReaction.Reaction) -> NSView? {
-        return getView(value)?.getView()
     }
     
     public func update(with layout: ChatReactionsLayout, animated: Bool) {
@@ -2423,21 +1857,13 @@ final class ChatReactionsView : ChatLayerSceneView {
                     view.chipCancelPendingEffect()
                 }
             }
-            let usesNodes = self.usesNodes
             let getView: (ReactionChipElement?)->ReactionChipElement = { prev in
                 switch layout.mode {
                 case .full:
-                    if usesNodes {
-                        if let prev = prev as? ReactionChip {
-                            return prev
-                        } else {
-                            return ReactionChip(id: AnyHashable(UUID()), frame: item.rect)
-                        }
-                    }
-                    if let prev = prev as? ReactionView {
+                    if let prev = prev as? ReactionChip {
                         return prev
                     } else {
-                        return ReactionView(frame: item.rect)
+                        return ReactionChip(id: AnyHashable(UUID()), frame: item.rect)
                     }
                 case .tag:
                     if let prev = prev as? TagReactionView {
@@ -2575,20 +2001,6 @@ final class ChatReactionsView : ChatLayerSceneView {
         }
     }
 
-    public func playSeenReactionEffect(_ checkUnseen: Bool) {
-        guard let currentLayout = currentLayout else {
-            return
-        }
-        let layout = currentLayout.message.effectiveReactions(currentLayout.context.peerId, isTags: currentLayout.context.peerId == currentLayout.message.id.peerId)
-        let peer = layout?.recentPeers.first(where: { $0.isUnseen || !checkUnseen })
-        if let peer = peer, let reaction = reactions.first(where: { $0.value.value == peer.value }) {
-            reaction.runEffect(reaction.value.value, peer.isLarge)
-            if !peer.isLarge {
-                getView(reaction.value.value)?.playEffect()
-            }
-        }
-    }
-    
     public override func layout() {
         super.layout()
         self.updateLayout(size: self.frame.size, transition: .immediate)
@@ -2602,35 +2014,8 @@ final class ChatReactionsView : ChatLayerSceneView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-}
-
-extension ChatReactionsView.ReactionView: ReactionChipElement {
-    var chipFrame: NSRect {
-        get { frame }
-        set { frame = newValue }
-    }
-    var chipLayer: CALayer? { layer }
-    func chipReaction(in mode: ChatReactionsLayout.Mode) -> ChatReactionsLayout.Reaction? {
-        if case .full = mode { return reaction }
-        return nil
-    }
-    func chipIsReusable(in mode: ChatReactionsLayout.Mode) -> Bool {
-        if case .full = mode { return isReusable }
-        return false
-    }
-    func chipCancelPendingEffect() { cancelPendingEffect() }
-    func chipVisibilityChanged() { updateEmojiVisibility() }
-    func install(in container: ChatReactionsView) {
-        if superview !== container { container.addSubview(self) }
-    }
-    func removeFromContainer(_ container: ChatReactionsView, animated: Bool) {
-        performSubviewRemoval(self, animated: animated, checkCompletion: true, scale: true)
-    }
-    func updateChipFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: self, frame: frame)
     }
 }
 
@@ -2684,10 +2069,6 @@ extension ChatReactionsView.ReactionChip: ReactionChipElement {
         container.detach(self, animated: animated)
     }
     func updateChipFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
-        #if DEBUG
-        node.updateFrame(frame.offsetBy(dx: ChatRowView.parityChipMutation, dy: 0), transition: transition)
-        #else
         node.updateFrame(frame, transition: transition)
-        #endif
     }
 }

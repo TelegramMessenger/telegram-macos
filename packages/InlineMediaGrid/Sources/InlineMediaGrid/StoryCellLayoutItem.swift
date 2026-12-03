@@ -70,17 +70,4 @@ public struct StoryCellLayoutItem : Equatable, MediaCellLayoutable {
     public func makeImageReference(_ image: TelegramMediaImage) -> ImageMediaReference {
         return .story(peer: self.peerReference, id: self.item.storyItem.id, media: image)
     }
-    
-    public func makeFileReference(_ file: TelegramMediaFile) -> FileMediaReference {
-        return .story(peer: self.peerReference, id: self.item.storyItem.id, media: file)
-    }
-    
-    public var hasImmediateData: Bool {
-        if let image = item.storyItem.media._asMedia() as? TelegramMediaImage {
-            return image.immediateThumbnailData != nil
-        } else if let file = item.storyItem.media._asMedia() as? TelegramMediaFile {
-            return file.immediateThumbnailData != nil
-        }
-        return false
-    }
 }

@@ -1,0 +1,138 @@
+import telegram
+import store
+
+title "Power Analytics, Search & Threads"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selectedPeer = "peer:2:42"
+state anchorId = "message:2:42:0:6"
+state rootId = "message:2:42:0:7"
+state searchQuery = "loom"
+
+state stats = "__loading__" from telegram.analytics.messageStats(peerId: selectedPeer, from: nil, to: nil, maxMessages: 2000, topWordsLimit: 12)
+state ranked = "__loading__" from telegram.search.ranked(query: searchQuery, peerIds: nil, filter: "all", minDate: nil, maxDate: nil, count: 15, cursor: nil)
+state ctx = "__loading__" from telegram.messages.context(peerId: selectedPeer, messageId: anchorId, before: 5, after: 5)
+state tree = "__loading__" from telegram.messages.threadTree(peerId: selectedPeer, rootMessageId: rootId, maxDepth: 4, maxNodes: 60)
+state windowPage = "__loading__" from telegram.messages.window(peerId: selectedPeer, anchorId: rootId, count: 25, cursor: nil, direction: "around")
+state previews = "__loading__" from telegram.messages.linkPreviews(peerId: selectedPeer, messageId: nil, count: 10, cursor: nil)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selectedPeer = savedPeer
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 14, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Power Analytics, Ranked Search & Threads").font(.title)
+            Text("Off-main message stats, BM25 ranked search, context windows, reply trees, and link previews").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Message Statistics (Off-Main)", note: selectedPeer) {
+            if stats == "__loading__" {
+                StateBanner(kind: "loading", message: "Computing off-main analytics…")
+            } else if stats == nil {
+                StateBanner(kind: "empty", message: "No analytics available.")
+            } else {
+                HStack(spacing: 10) {
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Messages").font(.caption).color(.secondary)
+                        Text("\(stats.scannedCount)").font(.headline)
+                    }.padding(8).background(.surface).cornerRadius(8).grow(1)
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Senders").font(.caption).color(.secondary)
+                        Text("\(count(stats.countsBySender ?? []))").font(.headline)
+                    }.padding(8).background(.surface).cornerRadius(8).grow(1)
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Compute").font(.caption).color(.secondary)
+                        Text("\(stats.computeMs) ms").font(.headline)
+                    }.padding(8).background(.surface).cornerRadius(8).grow(1)
+                }.fillWidth()
+                Wrap(spacing: 6) {
+                    for w in slice(stats.topWords ?? [], 0, 50) key w.word {
+                        Text("\(w.word) (\(w.count))").font(size: 11).padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.text)
+                    }
+                }
+            }
+        }
+
+        PanelBox(heading: "BM25 Ranked Search", note: "query: \(searchQuery)") {
+            if ranked == "__loading__" {
+                StateBanner(kind: "loading", message: "Ranking matches…")
+            } else if ranked == nil || count(ranked.items ?? []) == 0 {
+                StateBanner(kind: "empty", message: "No ranked search matches.")
+            } else {
+                for hit in slice(ranked.items ?? [], 0, 50) key hit.message.id {
+                    VStack(spacing: 2, alignment: .leading) {
+                        HStack(spacing: 8) {
+                            Text(hit.chatTitle ?? hit.peerId).font(.caption).bold()
+                            Spacer()
+                            Text("score \(hit.score)").font(size: 11).monospaced().color(.secondary)
+                        }
+                        Text(hit.snippet ?? "").font(.caption).color(.secondary).fillWidth()
+                    }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                }
+            }
+        }
+
+        PanelBox(heading: "Context, Thread Tree & Pagination Window", note: anchorId) {
+            if ctx != "__loading__" && ctx != nil {
+                Text("Context: \(count(ctx.before ?? [])) before · anchor · \(count(ctx.after ?? [])) after").font(.caption).color(.text)
+            }
+            if tree != "__loading__" && tree != nil {
+                Text("Thread tree: \(tree.totalNodes) nodes · max depth \(tree.maxDepthReached)").font(.caption).color(.secondary)
+            }
+            if windowPage != "__loading__" && windowPage != nil {
+                Text("Sliding window: [\(windowPage.windowStart)..\(windowPage.windowEnd)] of \(windowPage.totalKnown) known").font(.caption).color(.secondary)
+            }
+            if previews != "__loading__" && previews != nil {
+                for lp in slice(previews.items ?? [], 0, 50) key lp.messageId {
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text(lp.title ?? lp.url).font(.caption).bold()
+                        Text(lp.displayUrl ?? lp.url).font(size: 11).color(.secondary)
+                    }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.analytics.messageStats (once)",
+            "telegram.search.ranked (once)",
+            "telegram.messages.context (live)",
+            "telegram.messages.threadTree (live)",
+            "telegram.messages.window (live)",
+            "telegram.messages.linkPreviews (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

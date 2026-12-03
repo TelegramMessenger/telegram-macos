@@ -1,0 +1,109 @@
+title "ForumTopic.Title.Create"
+meta done = "ForumTopic.Done.New"
+meta doneState = "bar"
+meta doneEnabled = "canSave"
+meta ready = "editor"
+meta analytics = "chat.forum_topic_editor"
+meta priority = "medium"
+
+import ui
+import navigate
+import forum
+
+state purpose = "create"
+state peer = ""
+state threadId = ""
+state general = false
+state name = ""
+state originalName = ""
+state originalIcon = ""
+state originalHidden = false
+state hidden = false
+state icon = ["kind": "letter", "fileId": "", "color": 0, "title": "A"]
+state editor = ["ready": false, "canManage": false] from forum.editor(peer, general)
+state bar = ["title": "ForumTopic.Done.New", "enabled": false]
+state canSave = false
+
+func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
+func infoEdited() = purpose == "create" || name != originalName || (!general && emojiId() != originalIcon)
+func hiddenEdited() = purpose != "create" && hidden != originalHidden
+func edited() = infoEdited() || hiddenEdited()
+func savable() = name != "" && edited()
+func doneBar() = ["title": purpose == "create" ? "ForumTopic.Done.New" : "ForumTopic.Done.Edit", "enabled": savable()]
+func iconSpec() = icon.kind == "emoji" ? "emoji:" + icon.fileId : icon.kind == "general" ? "general" : "letter:" + str(icon.color) + ":" + icon.title
+func pickerSpec() = icon.kind == "letter" ? "letter:" + str(icon.color) + ":" + name : "emoji:" + icon.fileId
+
+on appear() { bar = doneBar(); canSave = savable() }
+
+on input(id, text) {
+    name = text
+    if icon.kind == "letter" { icon = ["kind": "letter", "fileId": "", "color": icon.color, "title": text] }
+    bar = doneBar()
+    canSave = savable()
+}
+
+on pick(p) {
+    if p.premium && p.fileId != originalIcon {
+        forum.premiumAlert()
+    } else {
+        if p.kind == "letter" {
+            icon = ["kind": "letter", "fileId": "", "color": p.color, "title": p.title]
+        } else {
+            icon = ["kind": "emoji", "fileId": p.fileId, "color": 0, "title": ""]
+        }
+        bar = doneBar()
+        canSave = savable()
+    }
+}
+
+on toggle(id) {
+    hidden = !hidden
+    bar = doneBar()
+    canSave = savable()
+}
+
+on done() {
+    if name != "" && edited() {
+        if purpose == "create" {
+            forum.create("created", peer, name, emojiId())
+        } else {
+            forum.save("saved", peer, threadId, infoEdited() ? name : nil, general ? "" : emojiId(), hiddenEdited() ? hidden : nil)
+        }
+    } else {
+        if edited() { ui.shake("name") }
+    }
+}
+
+on created(thread, error) {
+    if error == "" { forum.open(peer, thread) } else { ui.info(l10n("ForumTopic.Error.Create", error)) }
+}
+
+on saved(error) {
+    if error == "" { navigate.back() } else { ui.info(l10n("ForumTopic.Error.Edit", error)) }
+}
+
+FillScreen(bottom: 0) {
+    SectionGap()
+    Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicName" : "ForumTopic.Edit.TopicName"))
+    Card {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: 128, counter: true)
+            }.padding(leading: 32).fillWidth()
+            HStack(spacing: 0) { Media("forumTopic:icon:" + iconSpec()).frame(width: 30, height: 30) }.padding(leading: 12, top: 4)
+        }.fillWidth()
+    }
+    SectionGap()
+    Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon"))
+    if general {
+        Card { SwitchRow(title: l10n("ForumTopic.Edit.General.Show"), on: !hidden, id: "hidden", enabled: editor.canManage) }
+        Footer(text: l10n("ForumTopic.Edit.General.Info"))
+        SectionGap()
+    } else {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                Media("forumTopic:picker:" + pickerSpec()).fillWidth().fillHeight().onChange { emit("pick", newValue) }
+            }.cornerRadius(20).fillWidth().fillHeight()
+        }.padding(leading: 20, bottom: 20, trailing: 20).fillWidth().fillHeight()
+    }
+}

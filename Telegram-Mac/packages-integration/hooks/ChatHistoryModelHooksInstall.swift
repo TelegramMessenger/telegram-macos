@@ -6,13 +6,18 @@ import SwiftSignalKit
 import InAppSettings
 import ChatHistoryModel
 import AppAnalytics
+import ChatUI
+import AboutFeatureUI
+import EntertainmentUI
+import TelegramTheme
+import AlertsUI
 
 func installChatHistoryModelHooks() {
     ChatHistoryModelHooks.install(ChatHistoryModelHooks(applyMessageEntities: { attributes, text, message, context, fontSize, openInfo, textColor, linkColor, monospacedPre, monospacedCode, isDark, bubbled in
         guard let context = context as? AccountContext else {
             return NSAttributedString(string: text)
         }
-        return ChatMessageItem.applyMessageEntities(with: attributes, for: text, message: message, context: context, fontSize: fontSize, openInfo: openInfo, textColor: textColor, linkColor: linkColor, monospacedPre: monospacedPre, monospacedCode: monospacedCode, isDark: isDark, bubbled: bubbled)
+        return ChatMessageEntities.applyMessageEntities(with: attributes, for: text, message: message, context: context, fontSize: fontSize, openInfo: openInfo, textColor: textColor, linkColor: linkColor, monospacedPre: monospacedPre, monospacedCode: monospacedCode, isDark: isDark, bubbled: bubbled)
     }, showAboutCocoonModal: { context in
         guard let context = context as? AccountContext else {
             return
@@ -32,16 +37,15 @@ func installChatHistoryModelHooks() {
         return nil
     }, makeEmojiPicker: { context, sendAnimatedEmoji, sendEmoji in
         guard let context = context as? AccountContext else {
-            return ViewController()
+            return nil
         }
-        let emojis = EmojiesController(context, ignorePremium: true)
-        emojis.analyticsScreen = .appEmojiPicker
-        emojis._frameRect = NSMakeRect(0, 0, 350, 300)
+        let panel = EmojiesPanel()
+        let emojis = EmojiesController(context, panel: panel, ignorePremium: true)
+        emojis?.analyticsScreen = .appEmojiPicker
         let interactions = EntertainmentInteractions(.emoji, peerId: context.peerId)
-        emojis.update(with: interactions, chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
-
         interactions.sendAnimatedEmoji = sendAnimatedEmoji
         interactions.sendEmoji = sendEmoji
+        panel.update(with: interactions, chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
         return emojis
     }, peerNameColor: { index in
         return theme.chat.peerName(index)

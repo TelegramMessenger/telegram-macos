@@ -21,6 +21,35 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(actualAction, action, file: file, line: line)
     }
 
+
+    func testBotInvitationLinks() {
+        for value in ["https://t.me/botinvite/Some_Bot", "t.me/botinvite/Some_Bot", "tg://botinvite?username=Some_Bot"] {
+            guard case let .botInvite(_, username) = parse(value) else {
+                XCTFail("Expected a bot invitation: \(value)")
+                continue
+            }
+            XCTAssertEqual(username, "Some_Bot")
+        }
+    }
+
+    func testBotInvitationLinksRejectInvalidTargets() {
+        for value in ["https://t.me/botinvite/", "https://t.me/botinvite/a/b", "https://t.me/botinvite/a%2Fb", "https://t.me/botinvite/@Some_Bot", "tg://botinvite", "tg://botinvite?username=a&username=b", "tg://botinvite/path?username=Some_Bot"] {
+            guard case .nothing = parse(value) else {
+                XCTFail("Accepted an invalid bot invitation: \(value)")
+                continue
+            }
+        }
+        guard case .external = parse("https://t.me.example.com/botinvite/Some_Bot") else {
+            return XCTFail("Accepted a different host")
+        }
+        guard case .nothing = parse("tg://botinvite?username=Some_Bot", options: .init()) else {
+            return XCTFail("Accepted an in-app invitation without navigation")
+        }
+        guard case .external = parse("https://t.me/botinvite/Some_Bot", options: .init()) else {
+            return XCTFail("Expected an external fallback without navigation")
+        }
+    }
+
     func testTelegramDomainsAndSubdomains() {
         for domain in ["t.me", "telegram.me", "telegram.dog"] {
             assertPeer("https://\(domain)/alice/42", username: "alice", post: 42)
@@ -248,6 +277,18 @@ final class LinkParsingTests: XCTestCase {
         guard case .nothing = parse("tg://settings/unknown") else { return XCTFail("Expected nothing") }
     }
 
+    func testCompanionAndAgentLinksOpenTheDictatorPromo() {
+        for url in ["tg://companion", "tg://agent", "tg://agent?ref=chat", "tg://companion/"] {
+            guard case let .dictator(link) = parse(url) else { return XCTFail("Expected the Dictator promo: \(url)") }
+            XCTAssertEqual(link, url)
+        }
+        for url in ["tg://agents", "tg://companionship"] {
+            if case .dictator = parse(url) {
+                XCTFail("Only the exact command opens the promo: \(url)")
+            }
+        }
+    }
+
     func testStickerPackKindsAndPeerIdentifiers() {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(9))
         var options = enabled
@@ -405,6 +446,16 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
+    func testASecureIDRequestWithABotIdTelegramCannotReadIsNotARequest() {
+        for bot in ["99999999999999999", "9223372036854775807", "4503599627370496", "0", "-5", "abc"] {
+            for url in ["tg://passport?bot_id=\(bot)&scope=identity&public_key=key&payload=abc", "tg://resolve?domain=telegrampassport&bot_id=\(bot)&scope=%7B%7D&public_key=key&nonce=abc"] {
+                if case .requestSecureId = parse(url) {
+                    XCTFail("A bot id Telegram can't read must not open a passport request: \(url)")
+                }
+            }
+        }
+    }
+
     func testSharingAndLoginWithoutNavigation() {
         guard case let .shareUrl(_, url, text) = parse("tg://msg_url?url=https%3A%2F%2Fexample.com&text=hello+world") else {
             return XCTFail("Expected share data")
@@ -495,6 +546,76 @@ final class LinkParsingTests: XCTestCase {
         if case .createBot = parse("https://t.me/newbot/OpenClawBot", options: InAppLinkParsingOptions()) {
             XCTFail("A bot creation link needs a context")
         }
+    }
+
+    private func assertPeerById(_ value: String, namespace: PeerId.Namespace, id: Int64, message: Int32? = nil, openChat: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        guard case let .peer(link, peerId, messageId, opensChat) = parse(value) else {
+            return XCTFail("Expected a peer by id: \(value)", file: file, line: line)
+        }
+        XCTAssertEqual(link, value, file: file, line: line)
+        XCTAssertEqual(peerId, PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(id)), file: file, line: line)
+        XCTAssertEqual(messageId, message, file: file, line: line)
+        XCTAssertEqual(opensChat, openChat, file: file, line: line)
+    }
+
+    func testPeerByIdLinks() {
+        assertPeerById("tg://user?id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: false)
+        assertPeerById("tg://user?id=7000000001", namespace: Namespaces.Peer.CloudUser, id: 7000000001, openChat: false)
+        assertPeerById("tg://user/?id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: false)
+        assertPeerById("tg://openmessage?user_id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: true)
+        assertPeerById("tg://openmessage?user_id=7000000001&message_id=15", namespace: Namespaces.Peer.CloudUser, id: 7000000001, message: 15, openChat: true)
+        assertPeerById("tg://openmessage?chat_id=4001", namespace: Namespaces.Peer.CloudGroup, id: 4001, openChat: true)
+        assertPeerById("tg://openmessage?message_id=9&chat_id=4001", namespace: Namespaces.Peer.CloudGroup, id: 4001, message: 9, openChat: true)
+        guard case let .peer(_, peerId, _, _) = parse("TG://user?id=42") else {
+            return XCTFail("The scheme is not case sensitive")
+        }
+        XCTAssertEqual(peerId.namespace, Namespaces.Peer.CloudUser)
+    }
+
+    func testPeerByIdLinksNeedNavigation() {
+        for link in ["tg://user?id=42", "tg://openmessage?user_id=42", "tg://openmessage?chat_id=4001&message_id=3"] {
+            guard case .nothing = parse(link, options: InAppLinkParsingOptions(hasContext: true)) else {
+                return XCTFail("A peer link without navigation must do nothing: \(link)")
+            }
+            guard case .nothing = parse(link, options: InAppLinkParsingOptions()) else {
+                return XCTFail("A peer link without context must do nothing: \(link)")
+            }
+        }
+    }
+
+    func testMalformedPeerByIdLinksDoNothing() {
+        let malformed = [
+            "tg://user", "tg://user?id=", "tg://user?id=0", "tg://user?id=-5", "tg://user?id=+5", "tg://user?id=abc", "tg://user?id=4x", "tg://user?id=4.2",
+            "tg://user?id=4503599627370496", "tg://user?id=99999999999999999999999999", "tg://user?id=٤٢", "tg://user?user_id=42", "tg://user?id=42#top",
+            "tg://openmessage", "tg://openmessage?user_id=0", "tg://openmessage?user_id=-1", "tg://openmessage?chat_id=abc", "tg://openmessage?id=42",
+            "tg://openmessage?user_id=42&chat_id=4001", "tg://openmessage?user_id=42&message_id=0", "tg://openmessage?user_id=42&message_id=-3",
+            "tg://openmessage?user_id=42&message_id=abc", "tg://openmessage?user_id=42&message_id=2147483648", "tg://openmessage?chat_id=4503599627370496",
+            "tg://openmessage?channel_id=42", "tg://openmessage?user_id=&message_id=4"
+        ]
+        for link in malformed {
+            guard case .nothing = parse(link) else {
+                return XCTFail("A malformed peer link must do nothing: \(link)")
+            }
+        }
+        assertPeerById("tg://user?id=4503599627370495", namespace: Namespaces.Peer.CloudUser, id: 4503599627370495, openChat: false)
+        assertPeerById("tg://openmessage?user_id=42&message_id=2147483647", namespace: Namespaces.Peer.CloudUser, id: 42, message: 2147483647, openChat: true)
+    }
+
+    func testPeerByIdCommandsDoNotCaptureOtherCommands() {
+        for (link, expected) in [("tg://username?id=42", "username"), ("tg://users?id=42", "users"), ("tg://openmessages?user_id=42", "openmessages"), ("tg://user_id?id=42", "user_id")] {
+            guard case let .unsupportedScheme(_, path) = parse(link) else {
+                return XCTFail("Expected an unsupported scheme: \(link)")
+            }
+            XCTAssertEqual(path, expected)
+        }
+        guard case let .settings(_, section) = parse("tg://settings") else {
+            return XCTFail("Settings links keep their place in the command table")
+        }
+        XCTAssertEqual(section, .general)
+        guard case .sendGrams = parse("tg://sendgrams?to=EQD&amount=1") else {
+            return XCTFail("The last earlier command keeps its place in the command table")
+        }
+        assertPeer("tg://privatepost?channel=1234&post=7", username: "\(privateTelegramPeerPrefix)1234", post: 7)
     }
 
     func testMalformedAndRepeatedValuesKeepExistingBehavior() {

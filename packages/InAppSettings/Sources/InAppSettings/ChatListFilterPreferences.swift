@@ -197,18 +197,131 @@ private func makeChatListFilterItems(engine: TelegramEngine, accountManager: Acc
     let settings = appNotificationSettings(accountManager: accountManager) |> distinctUntilChanged(isEqual: { lhs, rhs in
         return lhs.badgeEnabled == rhs.badgeEnabled
     })
-    let badges = combineLatest(engine.peers.updatedChatListFilters(), settings)
-        |> mapToSignal { filters, inAppSettings -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> in
+    let excluded = excludedPeerIds(account: engine.account) |> distinctUntilChanged
+    let badges = combineLatest(engine.peers.updatedChatListFilters(), settings, excluded)
+        |> mapToSignal { filters, inAppSettings, excluded -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> in
             
             if !inAppSettings.badgeEnabled {
                 return .single((0, []))
             }
             
-            return chatListFilterBadgeCounts(engine: engine, filters: filters)
+            return chatListFilterBadgeCounts(engine: engine, filters: excluded.isEmpty ? filters : filters.map { excludingPeers($0, excluded) })
         } |> map { value -> ChatListFilterBadges in
             return ChatListFilterBadges(total: value.0, filters: value.1.map { ChatListFilterBadge(filter: $0.0, count: max(0, $0.1), hasUnmutedUnread: $0.2) })
         }
-    return combineLatest(queue: Queue(), badges, renderedTotalUnreadCount(accountManager: accountManager, postbox: engine.account.postbox)) |> map { badges, total in
-        return ChatListFilterBadges(total: Int(max(total.0, 0)), filters: badges.filters)
+    let excludedTotal = combineLatest(excluded |> mapToSignal { excludedUnreadCounts(account: engine.account, peerIds: $0) }, appNotificationSettings(accountManager: accountManager)) |> map { counts, inAppSettings in
+        return excludedUnreadValue(counts, inAppSettings: inAppSettings)
     }
+    return combineLatest(queue: Queue(), badges, renderedTotalUnreadCount(accountManager: accountManager, postbox: engine.account.postbox), excludedTotal) |> map { badges, total, excludedTotal in
+        return ChatListFilterBadges(total: Int(max(total.0 - excludedTotal, 0)), filters: badges.filters)
+    }
+}
+
+public enum ExcludedPeersHooks {
+    public static var excludedPeerIds: ((Account) -> Signal<Set<PeerId>, NoError>)?
+}
+
+public func excludedPeerIds(account: Account) -> Signal<Set<PeerId>, NoError> {
+    return ExcludedPeersHooks.excludedPeerIds?(account) ?? .single(Set())
+}
+
+public struct ExcludedUnreadCount: Equatable {
+    public let count: Int32
+    public let isRemovedFromTotal: Bool
+    public let tags: PeerSummaryCounterTags
+}
+
+private func excludedSummaryTags(_ peer: Peer, isContact: Bool) -> PeerSummaryCounterTags {
+    if let user = peer as? TelegramUser {
+        if user.botInfo != nil {
+            return .bot
+        }
+        return isContact ? .contact : .nonContact
+    } else if peer is TelegramGroup {
+        return .group
+    } else if peer is TelegramSecretChat {
+        return isContact ? .contact : .nonContact
+    } else if let channel = peer as? TelegramChannel {
+        switch channel.info {
+        case .broadcast:
+            return .channel
+        case .group:
+            return .group
+        }
+    }
+    return .nonContact
+}
+
+public func excludedUnreadCounts(account: Account, peerIds: Set<PeerId>) -> Signal<[ExcludedUnreadCount], NoError> {
+    if peerIds.isEmpty {
+        return .single([])
+    }
+    let unreadItems = peerIds.map { UnreadMessageCountsItem.peer(id: $0, handleThreads: true) } + [UnreadMessageCountsItem.total(nil)]
+    let notificationKey: PostboxViewKey = .peerNotificationSettings(peerIds: peerIds)
+    return combineLatest(account.postbox.unreadMessageCountsView(items: unreadItems), account.postbox.combinedView(keys: [notificationKey]))
+    |> mapToSignal { unread, _ -> Signal<[ExcludedUnreadCount], NoError> in
+        return account.postbox.transaction { transaction -> [ExcludedUnreadCount] in
+            let globalSettings = transaction.getGlobalNotificationSettings()
+            return peerIds.compactMap { peerId -> ExcludedUnreadCount? in
+                let messageCount = unread.count(for: .peer(id: peerId, handleThreads: true)) ?? 0
+                let markedUnread = transaction.getCombinedPeerReadState(peerId)?.markedUnread ?? false
+                let count = max(messageCount, markedUnread ? 1 : 0)
+                guard count > 0 else {
+                    return nil
+                }
+                guard let (groupId, _) = transaction.getPeerChatListIndex(peerId), groupId == .root else {
+                    return nil
+                }
+                guard let peer = transaction.getPeer(peerId) else {
+                    return nil
+                }
+                let contactPeerId = (peer as? TelegramSecretChat)?.regularPeerId ?? peerId
+                let tags = excludedSummaryTags(peer, isContact: transaction.isPeerContact(peerId: contactPeerId))
+                let isRemoved = resolvedIsRemovedFromTotalUnreadCount(globalSettings: globalSettings, peer: peer, peerSettings: transaction.getPeerNotificationSettings(id: peerId))
+                return ExcludedUnreadCount(count: count, isRemovedFromTotal: isRemoved, tags: tags)
+            }
+        }
+    }
+    |> distinctUntilChanged
+}
+
+public func excludedUnreadValue(_ counts: [ExcludedUnreadCount], inAppSettings: InAppNotificationSettings) -> Int32 {
+    var value: Int32 = 0
+    for item in counts {
+        if !item.tags.isEmpty && inAppSettings.totalUnreadCountIncludeTags.intersection(item.tags).isEmpty {
+            continue
+        }
+        let removable: Bool
+        switch inAppSettings.totalUnreadCountDisplayStyle {
+        case .raw:
+            removable = true
+        case .filtered:
+            removable = !item.isRemovedFromTotal
+        }
+        if removable {
+            switch inAppSettings.totalUnreadCountDisplayCategory {
+            case .chats:
+                value += 1
+            case .messages:
+                value += item.count
+            }
+        }
+    }
+    return value
+}
+
+public func excludingPeers(_ filter: ChatListFilter, _ peerIds: Set<PeerId>) -> ChatListFilter {
+    guard !peerIds.isEmpty, case let .filter(id, title, emoticon, data) = filter else {
+        return filter
+    }
+    var updated = data
+    var includePeers = updated.includePeers
+    for peerId in includePeers.pinnedPeers where peerIds.contains(peerId) {
+        includePeers.removePinnedPeer(peerId)
+    }
+    includePeers.setPeers(includePeers.peers.filter { !peerIds.contains($0) })
+    updated.includePeers = includePeers
+    let alreadyExcluded = Set(updated.excludePeers)
+    updated.excludePeers.append(contentsOf: peerIds.filter { !alreadyExcluded.contains($0) }.sorted())
+    return .filter(id: id, title: title, emoticon: emoticon, data: updated)
 }

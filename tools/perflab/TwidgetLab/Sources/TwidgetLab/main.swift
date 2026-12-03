@@ -6,6 +6,8 @@ import WidgetSandbox
 import TwidgetRenderer
 import LiteHTML
 import WidgetSandboxProtocol
+import WidgetEngineXPC
+import WidgetSandboxQuickJS
 
 extension LiteHTMLWidgetRenderer: Renderer {
     public func evaluate(_ script: String, completion: @escaping (String?) -> Void) {
@@ -20,7 +22,7 @@ extension LiteHTMLWidgetRenderer: Renderer {
 extension LiteHTMLWidgetRenderer: SurfaceHostingRenderer {}
 extension LiteHTMLWidgetRenderer: ScheduledRenderer {}
 
-final class RecordingRenderer: Renderer, SurfaceHostingRenderer {
+class RecordingRenderer: Renderer, SurfaceHostingRenderer {
     var surfaceLayer: ((String) -> CALayer?)? {
         get { (inner as? SurfaceHostingRenderer)?.surfaceLayer }
         set { (inner as? SurfaceHostingRenderer)?.surfaceLayer = newValue }
@@ -38,6 +40,7 @@ final class RecordingRenderer: Renderer, SurfaceHostingRenderer {
             inner.onMessage = { [weak self] json in
                 self?.messageCount += 1
                 if self?.recordsTraffic == true { self?.log.append("< " + json) }
+                self?.observe(json)
                 self?.onMessage?(json)
             }
         }
@@ -52,6 +55,8 @@ final class RecordingRenderer: Renderer, SurfaceHostingRenderer {
         self.recordsTraffic = recordsTraffic
     }
 
+    func observe(_ json: String) {}
+
     func load() { inner.load() }
     func send(_ json: String) {
         messageCount += 1
@@ -61,13 +66,88 @@ final class RecordingRenderer: Renderer, SurfaceHostingRenderer {
     var acceptsTypedOps: Bool { inner.acceptsTypedOps }
     func send(ops: [WidgetOp]) {
         messageCount += 1
-        if recordsTraffic { log.append("> {\"type\":\"ops\"} typed \(ops.count)") }
+        if recordsTraffic { log.append(CommandLine.arguments.contains("--record-full") ? "> {\"type\":\"ops\",\"ops\":\(WidgetOp.json(ops))}" : "> {\"type\":\"ops\"} typed \(ops.count)") }
         inner.send(ops: ops)
     }
     func setTheme(_ theme: String) { inner.setTheme(theme) }
     func evaluate(_ script: String, completion: @escaping (String?) -> Void) { inner.evaluate(script, completion: completion) }
     func snapshot(completion: @escaping (NSImage?) -> Void) { inner.snapshot(completion: completion) }
     func destroy() { inner.destroy() }
+}
+
+final class QueryProbeRenderer: RecordingRenderer, TaskRenderer {
+    struct Counters {
+        var tasks = 0, queries = 0, untaskedQueries = 0, maxPerTask = 0, answered = 0
+        var mainMs = 0.0, maxMainMs = 0.0
+        var opsMessages = 0, opsBytes = 0, typedOps = 0
+        var kinds: [String: Int] = [:]
+        var perTask: [String: Int] = [:]
+    }
+    static var counters = Counters()
+    private var taskQueries = 0
+    private var inTask = false
+    private var sentAt: [Int: CFTimeInterval] = [:]
+
+    static func bucket(_ n: Int) -> String {
+        switch n {
+        case 0: return "0"
+        case 1: return "1"
+        case 2...4: return "2-4"
+        case 5...16: return "5-16"
+        case 17...64: return "17-64"
+        case 65...256: return "65-256"
+        default: return "257+"
+        }
+    }
+
+    func beginTask() {
+        (inner as? TaskRenderer)?.beginTask()
+        inTask = true
+        taskQueries = 0
+    }
+
+    func endTask() {
+        (inner as? TaskRenderer)?.endTask()
+        inTask = false
+        Self.counters.tasks += 1
+        Self.counters.maxPerTask = max(Self.counters.maxPerTask, taskQueries)
+        Self.counters.perTask[Self.bucket(taskQueries), default: 0] += 1
+    }
+
+    override func send(_ json: String) {
+        if json.hasPrefix("{\"type\":\"query\"") {
+            Self.counters.queries += 1
+            if inTask { taskQueries += 1 } else { Self.counters.untaskedQueries += 1 }
+            if let qid = Self.intField("qid", in: json) { sentAt[qid] = CACurrentMediaTime() }
+            if let range = json.range(of: "\"q\":\"") {
+                let kind = json[range.upperBound...].prefix { $0 != "\"" }
+                Self.counters.kinds[String(kind), default: 0] += 1
+            }
+        } else if json.hasPrefix("{\"type\":\"ops\"") {
+            Self.counters.opsMessages += 1
+            Self.counters.opsBytes += json.utf8.count
+        }
+        super.send(json)
+    }
+
+    override func send(ops: [WidgetOp]) {
+        Self.counters.opsMessages += 1
+        Self.counters.typedOps += ops.count
+        super.send(ops: ops)
+    }
+
+    override func observe(_ json: String) {
+        guard json.contains("\"type\":\"result\""), let qid = Self.intField("qid", in: json), let t0 = sentAt.removeValue(forKey: qid) else { return }
+        let ms = (CACurrentMediaTime() - t0) * 1000
+        Self.counters.answered += 1
+        Self.counters.mainMs += ms
+        Self.counters.maxMainMs = max(Self.counters.maxMainMs, ms)
+    }
+
+    static func intField(_ name: String, in json: String) -> Int? {
+        guard let range = json.range(of: "\"\(name)\":") else { return nil }
+        return Int(json[range.upperBound...].prefix { $0.isNumber })
+    }
 }
 
 final class TimingRenderer: Renderer {
@@ -144,10 +224,28 @@ func webKitHelpers(_ web: WKWebView, _ pool: WKProcessPool) -> Set<pid_t> {
     return result
 }
 
+func responsibleChildren() -> Set<pid_t> {
+    guard let responsibleFor = responsibleFor else { return [] }
+    let me = getpid()
+    var pids = [pid_t](repeating: 0, count: 8192)
+    let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
+    let embedded = Bundle.main.bundlePath + "/Contents/XPCServices/"
+    return Set(pids.prefix(max(0, count)).filter { pid in
+        guard pid > 0, pid != me else { return false }
+        if responsibleFor(pid) == me { return true }
+        var path = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
+        return String(cString: path).hasPrefix(embedded)
+    })
+}
+
 func helperProcesses() -> [pid_t] {
     let me = getpid()
     if let known = knownHelpers {
-        return Array(known())
+        return Array(known().union(responsibleChildren()))
+    }
+    if args.contains("--xpc") {
+        return Array(responsibleChildren())
     }
     let own = webKitProcesses().subtracting(preexistingWebKit)
     guard let responsibleFor = responsibleFor else {
@@ -348,11 +446,21 @@ func savePNG(_ image: NSImage, _ path: String) {
     try? data.write(to: URL(fileURLWithPath: path))
 }
 
+registerQuickJSEngines()
+
 let args = CommandLine.arguments.count == 1 && Bundle.main.url(forResource: "widget", withExtension: "html") != nil
     ? [CommandLine.arguments[0], "interactive", Bundle.main.url(forResource: "widget", withExtension: "html")!.path]
     : CommandLine.arguments
 setvbuf(stdout, nil, _IOLBF, 0)
 setvbuf(stderr, nil, _IONBF, 0)
+if args.contains("--xpc") {
+    guard WidgetEngineXPC.install() else {
+        print("--xpc: no WidgetService.xpc in \(Bundle.main.bundlePath)")
+        exit(2)
+    }
+} else if args.contains("--loopback") {
+    SandboxEngine.remoteChannelFactory = { SandboxLoopbackChannel(features: $0, backend: $1) }
+}
 for sig in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE] {
     signal(sig) { code in
         let header = "\nLAB CRASH signal \(code)\n"
@@ -407,6 +515,11 @@ case "capture":
     window.level = .floating
     window.orderFrontRegardless()
     RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    if let warm = option("--warm-engines").flatMap(Int.init) {
+        EnginePool.shared.features = labOptions().features
+        EnginePool.shared.prewarm(warm)
+        RunLoop.main.run(until: Date().addingTimeInterval(Double(option("--warm-wait") ?? "0.8") ?? 0.8))
+    }
     let footprintBeforeHost = groupFootprint()
     let host = try! WidgetHost(html: html, theme: option("--theme") ?? "light", width: width, options: maxHost ? maxHostOptions() : labOptions(), rendererFactory: maxHost && option("--renderer") != "lite" ? nil : { resources, theme, _ in
         let inner: Renderer
@@ -436,7 +549,7 @@ case "capture":
             }
             inner = web
         }
-        let r = RecordingRenderer(inner, recordsTraffic: args.contains("--record-ops") || option("--click") != nil)
+        let r = args.contains("--query-stats") ? QueryProbeRenderer(inner, recordsTraffic: args.contains("--record-ops") || option("--click") != nil) : RecordingRenderer(inner, recordsTraffic: args.contains("--record-ops") || option("--click") != nil)
         recorder = r
         return r
     })
@@ -458,7 +571,12 @@ case "capture":
     var tileStart = WidgetTileStats.snapshot
     var layoutStart = (count: 0, milliseconds: 0.0, pureMilliseconds: 0.0, draws: 0, drawMilliseconds: 0.0)
     let warmup = Double(option("--warmup") ?? "1") ?? 1
+    var queryStart: (probe: QueryProbeRenderer.Counters, queries: Int, queryMs: Double, cacheHits: Int, tasks: Int, at: Date)?
     while Date().timeIntervalSince(start) < seconds {
+        if queryStart == nil && Date().timeIntervalSince(start) >= warmup && args.contains("--query-stats") {
+            let stats = host.diagnostics.stats
+            queryStart = (QueryProbeRenderer.counters, stats.queries, stats.queryMs, stats.queryCacheHits, stats.tasks, Date())
+        }
         if cpuStart == nil && Date().timeIntervalSince(start) >= warmup && args.contains("--cpu") {
             gpuStart = groupGPU()
             cpuStart = groupCPU()
@@ -475,6 +593,26 @@ case "capture":
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         host.view.frame.size.height = fixedHeight ?? max(24, host.diagnostics.height)
+    }
+    if args.contains("--query-stats") {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let stats = host.diagnostics.stats
+        let probe = QueryProbeRenderer.counters
+        let begin = queryStart ?? (QueryProbeRenderer.Counters(), 0, 0, 0, 0, start)
+        let steadySeconds = max(0.001, Date().timeIntervalSince(begin.at) - 0.3)
+        let steadyQueries = stats.queries - begin.queries
+        let histogram = ["0", "1", "2-4", "5-16", "17-64", "65-256", "257+"].compactMap { key -> String? in
+            let n = (probe.perTask[key] ?? 0) - (begin.probe.perTask[key] ?? 0)
+            return n > 0 ? "\(key):\(n)" : nil
+        }.joined(separator: ",")
+        let widget = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
+        print(String(format: "QSTATS %@ boot_queries=%d boot_engine_ms=%.2f steady_queries_per_s=%.1f steady_tasks_per_s=%.1f steady_engine_us_per_query=%.1f all_queries=%d all_engine_us_per_query=%.1f main_us_per_query=%.1f main_max_ms=%.2f max_queries_per_task=%d untasked=%d cache_hits=%d ops_msgs=%d ops_kb=%.1f typed_ops=%d hist=%@ kinds=%@",
+            widget, begin.queries, begin.queryMs, Double(steadyQueries) / steadySeconds, Double(stats.tasks - begin.tasks) / steadySeconds,
+            steadyQueries > 0 ? (stats.queryMs - begin.queryMs) * 1000 / Double(steadyQueries) : 0,
+            stats.queries, stats.queries > 0 ? stats.queryMs * 1000 / Double(stats.queries) : 0,
+            probe.answered > 0 ? probe.mainMs * 1000 / Double(probe.answered) : 0, probe.maxMainMs,
+            probe.maxPerTask, probe.untaskedQueries, stats.queryCacheHits, probe.opsMessages, Double(probe.opsBytes) / 1024, probe.typedOps,
+            histogram.isEmpty ? "-" : histogram, probe.kinds.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ",")))
     }
     if let begin = cpuStart {
         let end = groupCPU()
@@ -674,7 +812,7 @@ case "capture":
     }
 case "qbc":
     let source = try! String(contentsOfFile: args[2], encoding: .utf8)
-    let js = QuickJSContext(memoryLimitBytes: 256 << 20, maxStackBytes: JSThread.jsStackLimit)
+    let js = QuickJSContext(memoryLimitBytes: 256 << 20, maxStackBytes: JSThread.jsStackLimit, backend: .native)
     let blob = try! JSThread(name: "qbc").sync { Result { try js.compileBytecode(source, filename: URL(fileURLWithPath: args[2]).lastPathComponent) } }.get()
     try! blob.write(to: URL(fileURLWithPath: args[3]))
     print("qbc: \(blob.count) bytes")

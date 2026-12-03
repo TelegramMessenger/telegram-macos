@@ -8,7 +8,6 @@ public enum LiteModeKey : String {
     case emoji_effects
     case emoji
     case blur
-    case dynamic_background
     case gif
     case video
     case stickers
@@ -101,9 +100,6 @@ public class BaseApplicationSettings: Codable, Equatable {
         public func increase() -> TranslatePaywall {
             return .init(timestamp: self.timestamp, count: self.count + 1)
         }
-        public func flush() -> TranslatePaywall {
-            return .init(timestamp: Int32(Date().timeIntervalSince1970) + 7 * 24 * 60 * 60, count: 1)
-        }
     }
     
     public let handleInAppKeys: Bool
@@ -192,10 +188,6 @@ public class BaseApplicationSettings: Codable, Equatable {
     }
     public func withUpdatedTranslateChannels(_ translateChannels: Bool) -> BaseApplicationSettings {
         return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: translateChannels, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    
-    public func withUpdatedInAppKeyHandle(_ handleInAppKeys: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
     }
     
     public func withUpdatedPredictEmoji(_ predictEmoji: Bool) -> BaseApplicationSettings {

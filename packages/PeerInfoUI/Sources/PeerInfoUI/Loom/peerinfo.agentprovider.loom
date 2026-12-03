@@ -1,0 +1,74 @@
+title "Agent.ProviderController.ConnectAPIKey"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 380
+meta height = 400
+
+import agentProvider
+import ui
+
+state botName = ""
+state reload = 0
+state catalog = ["status": "loading", "items": []] from agentProvider.providers(reload)
+state finished = false
+
+func providerFor(id) = find(catalog.items, provider => id == "provider.\(provider.id)")
+
+on open(id) {
+    if !finished {
+        if id == "retry" && catalog.status == "failed" {
+            catalog = ["status": "loading", "items": []]
+            reload += 1
+        } else if catalog.status == "ready" && providerFor(id) != nil {
+            ui.push("peerinfo.agentprovider.key", ["provider": providerFor(id)], "connected")
+        }
+    }
+}
+
+on connected(name) {
+    if !finished {
+        finished = true
+        agentProvider.connected(l10n("Agent.ProviderController.Connected", name), l10n("Agent.ProviderController.Ready", botName), l10n("Agent.ProviderController.Start"))
+        ui.done()
+    }
+}
+
+on close() {
+    if !finished {
+        finished = true
+        ui.done()
+    }
+}
+
+component ProviderLabel(provider) {
+    Image(provider.icon).frame(width: 30, height: 30).padding(trailing: 10).accessibility(role: "none")
+    RowTitleDesc(title: provider.name, desc: provider.vendor, descColor: "secondary")
+    Spacer()
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Header(text: l10n("Agent.ProviderController.ProviderHeader"))
+    if catalog.status == "loading" {
+        Card {
+            Row(id: "loading", enabled: false) {
+                RowTitle(text: l10n("Agent.ProviderController.LoadingProviders"), enabled: false)
+                Spacer()
+                RowLoading()
+            }
+        }
+    } else if catalog.status == "failed" {
+        Card { ActionRow(title: l10n("Agent.ProviderController.LoadFailed"), id: "retry") }
+    } else if count(catalog.items) > 0 {
+        Card {
+            for provider, index in catalog.items key provider.id {
+                if index > 0 { RowSeparator(inset: 40) }
+                Row(id: "provider.\(provider.id)", height: 48) {
+                    ProviderLabel(provider: provider)
+                    RowNext()
+                }
+            }
+        }
+    }
+    Footer(text: l10n("Agent.ProviderController.SelectProvider"))
+}

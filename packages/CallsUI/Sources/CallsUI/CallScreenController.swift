@@ -14,11 +14,12 @@ import Localization
 import TelegramTheme
 import AlertsUI
 import SystemPermissions
-import AvatarUI
 import TelegramContext
 import TelegramUtils
 import CallVideoLayer
 import AppAnalytics
+import InputDataUI
+import LoomCore
 
 private func insertSpacesBetweenEmojis(in text: String) -> String {
     var newString = ""
@@ -182,17 +183,7 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
         
         var getScreen:(()->Window?)? = nil
         
-        let arguments: PeerCallArguments = PeerCallArguments(engine: session.engine, peerId: session.peerId, makeAvatar: { view, peer in
-            let control = view as? AvatarControl ?? AvatarControl(font: .avatar(17))
-            control.setFrameSize(NSMakeSize(120, 120))
-            control.userInteractionEnabled = false
-            control.setPeer(account: account, peer: peer)
-            return control
-        }, makeParticipants: { previous, participants in
-            let view = (previous as? CallParticipantsView) ?? CallParticipantsView(frame: .zero)
-            view.update(participants: participants, account: account, animated: false)
-            return view
-        }, toggleMute: { [weak session] in
+        let arguments: PeerCallArguments = PeerCallArguments(engine: session.engine, peerId: session.peerId, toggleMute: { [weak session] in
             session?.toggleMute()
         }, toggleCamera: { [weak session] callState in
             
@@ -209,7 +200,7 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
                         session?.disableVideo()
                     }
                 } else {
-                    verifyAlert_button(for: screen, information: strings().callCameraError, ok: strings().modalOK, cancel: "", option: strings().requestAccesErrorConirmSettings, successHandler: { result in
+                    verifyAlert_button(for: screen, information: L.call.cameraError, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
                         switch result {
                         case .thrid:
                             openSystemSettings(.camera)
@@ -232,7 +223,7 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
             if let result = result {
                 switch result {
                 case .permission:
-                    verifyAlert_button(for: screen, information: strings().callScreenError, ok: strings().modalOK, cancel: "", option: strings().requestAccesErrorConirmSettings, successHandler: { result in
+                    verifyAlert_button(for: screen, information: L.call.screenError, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
                         switch result {
                         case .thrid:
                             openSystemSettings(.sharing)
@@ -291,13 +282,18 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
             }
         }, audioLevel: { [weak session] in
             return session?.audioLevel ?? .single(0)
-        }, openSettings: { window in
-            showModal(with: CallSettingsModalController(sharedContext, presentation: TelegramThemeHooks.shared.darkAppearance()), for: window)
+        }, openSettings: { [weak session] window in
+            if let modal = CallSettingsModalController(sharedContext, presentation: TelegramThemeHooks.shared.darkAppearance(), captionSession: session) {
+                showModal(with: modal, for: window)
+            }
         }, upgradeToConference: { [weak session] window in
+            guard !callActionBlockedByPasscodeLock(window) else {
+                return
+            }
             if let session, let context = ownContext() {
                 let peerIds = [session.peerId]
-                _ = PhoneCallUIHooks.shared.selectModalPeers(window, context, strings().voiceChatInviteChannelsTitle, Set(peerIds)).start(next: { [weak session, weak window] peerIds in
-                    if let session, let window {
+                _ = (AppActions.perform(.phoneCallSelectModalPeers, context, (window, L.voiceChat.inviteChannelsTitle, Set(peerIds))) ?? .single([])).start(next: { [weak session, weak window] peerIds in
+                    if let session, let window, !PhoneCallUIHooks.shared.isPasscodeLocked() {
                         _ = session.upgradeToConference(invitePeerIds: peerIds, completion: { groupCall in
                             window.minSize = PhoneCallUIHooks.shared.groupCallMinFullScreenSize()
                         })
@@ -306,6 +302,9 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
             }
         })
         
+        arguments.loomEnvironment = (ownContext() as? LoomUIContextProviding)?.loomUI ?? CallSettingsHooks.shared.loomEnvironment(theme)
+        arguments.loomParticipantAvatars = CallParticipantAvatars(account: account)
+
         let screen: PeerCallScreen
         if let shared = sharedContext.peerCall, shared.onCompletion != nil {
             screen = shared
@@ -321,6 +320,12 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
         session.window = screen.window
         
         screen.contextObject = session
+        screen.setCaptionText(session.captions.state |> map { [weak session] state in
+            state.lines.map { line in
+                let name = line.speaker == 0 ? L.unscoped.you : session?.peer?.displayTitle ?? ""
+                return name.isEmpty ? line.text : "\(name): \(line.text)"
+            }.joined(separator: "\n")
+        } |> distinctUntilChanged)
         
         screen.setState(combineLatest(session.state, session.canBeRemoved) |> deliverOnMainQueue |> map { state, canBeRemoved in
             return mapCallState(state, canBeRemoved: canBeRemoved, supportsConference: ownContext() != nil)
@@ -389,7 +394,11 @@ private func observeCallTermination(_ session: PCallSession) {
             })
         }
         if let callId = outcome.ratingCallId {
-            showModal(with: CallRatingModalViewController(accountContext, callId: callId, userInitiated: false, isVideo: isVideo), for: accountContext.window)
+            LoomScreens.open("calls.rating", context: accountContext, state: [
+                "call": .record(["id": .int(Int(callId.id)), "accessHash": .int(Int(callId.accessHash))]),
+                "userInitiated": .bool(false),
+                "video": .bool(isVideo),
+            ], presentation: .modal)
         }
     }))
 }
@@ -423,13 +432,13 @@ private func analyticsCallEndReason(_ state: CallSessionState) -> AnalyticsEvent
 func callErrorText(_ error: CallSessionError, peer: Peer) -> String? {
     switch error {
     case .privacyRestricted:
-        return strings().callPrivacyErrorMessage(peer.compactDisplayTitle)
+        return L.call.privacyErrorMessage(peer.compactDisplayTitle)
     case .notSupportedByPeer:
-        return strings().callParticipantVersionOutdatedError(peer.compactDisplayTitle)
+        return L.call.participantVersionOutdatedError(peer.compactDisplayTitle)
     case let .serverProvided(text):
         return text
     case .generic:
-        return strings().callUndefinedError
+        return L.call.undefinedError
     case .disconnected:
         return nil
     }

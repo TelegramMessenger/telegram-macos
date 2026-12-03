@@ -1,0 +1,74 @@
+{
+  "height": 430,
+  "libraries": {
+    "developer.settings": {
+      "value": {
+        "ready": true,
+        "logs": false,
+        "animateInputEmoji": false,
+        "nativeGraphicContext": false,
+        "remoteVideo": true,
+        "remoteAudio": true,
+        "compactMemory": true,
+        "debugWebApp": false,
+        "network": false,
+        "engine": "mtProtoKit",
+        "activeEngine": "mtProtoKit",
+        "downloads": false,
+        "showPeerId": false,
+        "newsSkipReadHistory": false,
+        "accessibilityTree": true,
+        "newsFeed": false,
+        "debug": false,
+        "loomTools": true,
+        "loomMockups": true,
+        "loomOverrides": true,
+        "loomPermissions": true
+      }
+    }
+  },
+  "update": {
+    "settings": {
+      "ready": true,
+      "logs": true,
+      "animateInputEmoji": false,
+      "nativeGraphicContext": false,
+      "remoteVideo": true,
+      "remoteAudio": true,
+      "compactMemory": true,
+      "debugWebApp": false,
+      "network": false,
+      "engine": "mtProtoKit",
+      "activeEngine": "mtProtoKit",
+      "downloads": false,
+      "showPeerId": false,
+      "newsSkipReadHistory": false,
+      "accessibilityTree": true,
+      "newsFeed": false,
+      "debug": false,
+      "loomTools": true,
+      "loomMockups": true,
+      "loomOverrides": true,
+      "loomPermissions": true
+    }
+  },
+  "scenarios": {
+    "dark": {
+      "theme": "dark",
+      "actions": [
+        {
+          "tap": "logs"
+        }
+      ]
+    },
+    "loading": {
+      "libraries": {
+        "developer.settings": {
+          "value": {
+            "ready": false
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,70 @@
+meta presentation = "modal"
+meta width = 280
+meta height = 198
+meta size = "fixed"
+meta border = true
+meta header = false
+meta closable = false
+meta returnKeyPassthrough = true
+meta button = "Modal.OK"
+meta background = "clear"
+meta modalBackground = "card"
+meta ready = "data"
+meta analytics = "app.language_suggestion"
+
+import ui
+import suggestLanguage
+
+state data = ["ready": false] from suggestLanguage.state()
+state picked = ""
+state layout = ["titleTop": 0, "rowTitleHeight": 0, "separatorHeight": 0]
+
+func current() = picked != "" ? picked : data.initial
+
+component Separator() {
+    Rect().background("suggestionBorder").frame(height: layout.separatorHeight).fillWidth()
+}
+
+component LanguageRow(row, selected, other = false) {
+    ZStack(alignment: .topLeading) {
+        Text(row.title).font("suggestionTitle").fontSize(14).color(.text).lineLimit(1).frame(maxWidth: 180).offset(x: 25, y: 5)
+        Text(row.subtitle).font("suggestionSubtitle").fontSize(13).color(.secondary).lineLimit(1).background(.card).frame(maxWidth: 180).offset(x: 25, y: 43 - (row.title == "" ? 0 : layout.rowTitleHeight))
+        HStack(spacing: 0) {
+            Spacer()
+            if selected { Image("icon.generalSelect") }
+        }.pixelCenter("round").padding(trailing: 25).frame(height: 48).fillWidth()
+        VStack(spacing: 0) { Spacer(); Separator() }.padding(h: 25).frame(height: 48).fillWidth()
+    }.frame(height: 48).fillWidth().pressColor("suggestionPressed").id(row.id).onTap { if other { emit("other") } else { emit("pick", row.code) } }
+        .accessibility(row.title, role: "radioButton", value: selected)
+}
+
+VStack(spacing: 0) {
+    ZStack(alignment: .top) {
+        Text(data.title).font("suggestionTitle").fontSize(14).color(.text).frame(maxWidth: 240).offset(y: layout.titleTop)
+        Text(data.subtitle).font("suggestionSubtitle").fontSize(13).color(.secondary).background(.card).frame(maxWidth: 240).offset(y: 26)
+        VStack(spacing: 0) { Spacer(); Separator() }.frame(height: 50).fillWidth()
+    }.pixelCenter("round").frame(height: 50).fillWidth()
+    ScrollView {
+        VStack(spacing: 0) {
+            if data.ready {
+                for row in data.rows key row.id {
+                    LanguageRow(row: row, selected: row.code == current())
+                }
+                Spacer().frame(height: 5)
+                LanguageRow(row: data.other, selected: false, other: true)
+            }
+        }.fillWidth()
+    }.frame(height: 148).fillWidth()
+}.frame(width: 280, height: 198)
+
+on pick(code) { picked = code }
+
+on other() {
+    ui.done()
+    suggestLanguage.other()
+}
+
+on primary() {
+    ui.done()
+    suggestLanguage.apply(current())
+}

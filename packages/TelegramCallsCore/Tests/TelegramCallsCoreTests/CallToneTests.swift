@@ -3,8 +3,14 @@ import TelegramCore
 @testable import TelegramCallsCore
 
 final class CallToneTests: XCTestCase {
-    private func tone(_ state: CallState.State, previous: CallSessionState?, reconnecting: Bool = false, hasCallContext: Bool = true, isOutgoing: Bool = false) -> CallTone? {
-        return callTone(for: state, isReconnecting: reconnecting, previous: previous, hasCallContext: hasCallContext, isOutgoing: isOutgoing)
+    private func tone(_ state: CallState.State, previous: CallSessionState?, reconnecting: Bool = false, hasCallContext: Bool = true, isOutgoing: Bool = false, acceptingConference: Bool = false) -> CallTone? {
+        return callTone(for: state, isReconnecting: reconnecting, previous: previous, hasCallContext: hasCallContext, isOutgoing: isOutgoing, isAcceptingIncomingConference: acceptingConference)
+    }
+
+    func testAcceptingConferenceInviteStopsRingtone() {
+        XCTAssertNil(tone(.ringing, previous: .ringing, hasCallContext: false, acceptingConference: true))
+        XCTAssertNil(tone(.ringing, previous: nil, hasCallContext: false, acceptingConference: true))
+        XCTAssertNil(tone(.terminated(nil, .ended(.switchedToConference(slug: "")), false), previous: .ringing, hasCallContext: false, acceptingConference: true))
     }
 
     func testIncomingRingingStartsRingtone() {

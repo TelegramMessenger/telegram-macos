@@ -1,0 +1,61 @@
+meta presentation = "modal"
+meta width = 380
+meta height = 316
+meta size = "fixed"
+meta border = true
+meta background = "clear"
+meta single = true
+meta modalBackground = "card"
+meta acceptsFocus = false
+
+state phase = "loading"
+state step = "index"
+state build = ""
+state failure = ""
+
+func headline() = phase == "failed" ? "Can't load the Loom sources" : "Loading the Loom sources" //TODOLANG
+func stepText() = step == "download" ? "Downloading the sources of \(build)…" : (step == "verify" ? "Checking the signature…" : "Reading the loom_macos channel…") //TODOLANG
+
+component SourcesBadge() {
+    ZStack(alignment: .center) {
+        if phase == "failed" {
+            Media("lottie:duck_empty").frame(width: 96, height: 96).transition("fade|fade").animation(duration: 0.2).id("badge.failed")
+        } else {
+            Media("lottie:folder").frame(width: 96, height: 96).transition("fade|fade").animation(duration: 0.2).id("badge.folder")
+        }
+    }.frame(width: 96, height: 96).id("badge")
+}
+
+VStack(spacing: 0, alignment: .center) {
+    SourcesBadge().margin(top: 14)
+    Text(headline()).font(size: 17, weight: .semibold).color(.text).textAlign(.center).margin(top: 8).contentTransition("textMorph").id("title")
+    Text("This build ships its screens compiled. The editor reads their signed sources from the loom_macos channel and keeps them on this Mac.") //TODOLANG
+        .font(size: 13).color(.secondary).textAlign(.center).lineLimit(3).frame(maxWidth: 320).padding(top: 6).id("subtitle")
+    VStack(spacing: 0) {
+        if phase == "failed" {
+            Text(failure).font(size: 12).color(.red).textAlign(.center).lineLimit(3).frame(maxWidth: 320).transition("fade|fade").animation(duration: 0.2).id("failure")
+        } else {
+            HStack(spacing: 6) {
+                Spinner().color(.secondary).frame(width: 12, height: 12)
+                Text(stepText()).font(size: 12).color(.secondary).lineLimit(1)
+            }.transition("fade|fade").animation(duration: 0.2).id("progress")
+        }
+    }.frame(width: 340, height: 48).margin(top: 14)
+    Spacer()
+    HStack(spacing: 10) {
+        ModalWideButton(title: phase == "failed" ? "Close" : "Cancel", color: "text") //TODOLANG
+            .frame(maxWidth: "infinity")
+            .glass(radius: 999)
+            .onTap { emit("secondary") }
+            .accessibility(phase == "failed" ? "Close" : "Cancel", role: "button") //TODOLANG
+            .id("secondary")
+        if phase == "failed" {
+            ModalWideButton(title: "Try Again", color: "accentText") //TODOLANG
+                .frame(maxWidth: "infinity")
+                .glass(radius: 999, tint: .accent, interactive: true)
+                .onTap { emit("primary") }
+                .accessibility("Try Again", role: "button") //TODOLANG
+                .id("primary")
+        }
+    }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+}.frame(width: 380, height: 316).background(.card)

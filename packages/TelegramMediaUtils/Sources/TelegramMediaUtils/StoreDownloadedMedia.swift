@@ -2,7 +2,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import FetchManager
 import InAppSettings
 
 private final class DownloadedMediaStoreContext {
@@ -44,7 +43,7 @@ private final class DownloadedMediaStoreContext {
                 let storeAsset: () -> Void = {
                     if let file = media.media as? TelegramMediaFile {
                         if !file.isMusic && !file.isAnimated && !file.isVideo && !file.isVoice && !file.isInstantVideo && !file.isSticker {
-                            _ = copyToDownloads(file, postbox: postbox).start()
+                            _ = copyToDownloads(file, postbox: postbox, automatic: true).start()
                         }
                     }
                 }
@@ -99,7 +98,7 @@ private final class DownloadedMediaStoreManagerPrivateImpl {
     }
 }
 
-public final class DownloadedMediaStoreManagerImpl: DownloadedMediaStoreManager {
+public final class DownloadedMediaStoreManagerImpl {
     private let queue = Queue()
     private let impl: QueueLocalObject<DownloadedMediaStoreManagerPrivateImpl>
     

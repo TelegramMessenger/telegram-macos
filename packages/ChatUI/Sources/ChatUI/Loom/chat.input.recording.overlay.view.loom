@@ -1,0 +1,126 @@
+import chatInputRecording
+import "./chat.input.recording.chrome.loom"
+
+component ChatInputRecordingOverlayFade(c, id) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            content
+        }
+            .keyframes(opacity: c.k, duration: c.kd, curve: "easeOut", restart: c.kr)
+            .id(id + ".appear")
+    }
+        .opacity(c.o)
+        .animation(duration: c.od, curve: "easeOut")
+        .id(id + ".fade")
+}
+
+component ChatInputRecordingOverlayRoundBody(s, name) {
+    ZStack(alignment: .topLeading) {
+        if s.glass {
+            ZStack {}
+                .frame(width: s.gw, height: s.gh)
+                .glass(radius: 999, shadow: true, border: true, interactive: true)
+                .margin(leading: s.gx, top: s.gy)
+                .id(name + ".glass")
+        }
+        Image(s.icon)
+            .frame(width: s.iconW, height: s.iconH)
+            .margin(leading: s.x, top: s.y)
+            .id(name + ".icon")
+    }
+        .frame(width: s.w, height: s.h)
+}
+
+component ChatInputRecordingOverlayRound(o, c, name) {
+    ChatInputRecordingOverlayFade(c: c, id: name) {
+        ZStack(alignment: .topLeading) {
+            ChatInputRecordingOverlayRoundBody(s: c.s, name: name)
+        }
+            .frame(width: c.s.w, height: c.s.h)
+            .disabled(!c.enabled)
+            .pressScale(1.03)
+            .accessibility(c.label, role: c.role, value: c.value)
+            .onTap { if c.enabled { chatInputRecording.round(name) } }
+            .onMenu { chatInputRecording.menu(name) }
+            .id(name)
+    }
+        .frame(width: c.s.w, height: c.s.h)
+        .margin(leading: c.x, top: c.y)
+        .animation(o.m)
+        .id(name + ".box")
+}
+
+component ChatInputRecordingOverlayBlob(o, b) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                Media("recording:blob")
+                    .frame(width: b.side, height: b.side)
+                    .margin(leading: b.bx, top: b.by)
+                    .animation(b.bm)
+                    .id("overlay.blob")
+                Image(b.state)
+                    .frame(width: b.sw, height: b.sh)
+                    .margin(leading: b.sx, top: b.sy)
+                    .opacity(b.send)
+                    .animation(b.gm)
+                    .id("overlay.state")
+                Image(b.lines)
+                    .frame(width: b.lw, height: b.lh)
+                    .margin(leading: b.lx, top: b.ly)
+                    .opacity(b.lo)
+                    .scale(b.ls)
+                    .animation(b.gm)
+                    .id("overlay.lines")
+            }
+                .frame(width: b.w, height: b.h)
+                .keyframes(scale: b.scale, times: b.times, duration: b.sd, curve: "linear", restart: b.sr)
+                .id("overlay.scale")
+        }
+            .frame(width: b.w, height: b.h)
+            .keyframes(opacity: b.alpha, duration: b.ad, curve: b.ac, restart: b.sr)
+            .id("overlay.alpha")
+    }
+        .frame(width: b.w, height: b.h)
+        .opacity(b.o)
+        .animation(b.od)
+        .tooltip(b.tip)
+        .onMenu { chatInputRecording.menu("blob") }
+        .accessibility(role: "none")
+        .id("overlay.fade")
+}
+
+component ChatInputRecordingOverlayDocument(o) {
+    ZStack(alignment: .topLeading) {
+        if o.lock.on {
+            ChatInputRecordingOverlayFade(c: o.lock, id: "lock") {
+                RecordingLock(s: o.lock.s)
+            }
+                .frame(width: o.lock.s.w, height: o.lock.s.h)
+                .margin(leading: o.lock.x, top: o.lock.y)
+                .animation(o.m)
+                .accessibility(role: "none")
+                .id("lock.box")
+        }
+        if o.pause.on {
+            ChatInputRecordingOverlayRound(o: o, c: o.pause, name: "pause")
+        }
+        if o.once.on {
+            ChatInputRecordingOverlayRound(o: o, c: o.once, name: "once")
+        }
+        if o.tr.on {
+            ChatInputRecordingOverlayRound(o: o, c: o.tr, name: "transcribe")
+        }
+        if o.blob.on {
+            ZStack(alignment: .topLeading) {
+                ChatInputRecordingOverlayBlob(o: o, b: o.blob)
+            }
+                .frame(width: o.blob.w, height: o.blob.h)
+                .margin(leading: o.blob.x, top: o.blob.y)
+                .animation(o.m)
+                .id("overlay.box")
+        }
+    }
+        .frame(width: o.w, height: o.h)
+        .accessibility(role: "none")
+}

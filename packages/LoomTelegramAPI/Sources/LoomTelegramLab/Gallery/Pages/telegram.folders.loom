@@ -1,0 +1,218 @@
+import telegram
+import store
+
+title "Folders & Filtered Chats"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selected = nil
+state chatFilter = "all"
+state selectedFolderId = 2
+state listCursor = nil
+state folderCursor = nil
+state mode = 0
+
+state folders = "__loading__" from telegram.chats.folders()
+state watchedFolders = "__loading__" from telegram.chats.watchFolders()
+state folderStatus = "__loading__" from telegram.chats.folderStatus()
+state foldersSynced = "__loading__" from telegram.chats.foldersSynced()
+state folderChats = "__loading__" from telegram.chats.folderChats(folderId: selectedFolderId, count: 20, cursor: folderCursor)
+state folderUpdates = "__loading__" from telegram.chats.folderUpdates(folderId: selectedFolderId)
+state leaveSuggestions = "__loading__" from telegram.chats.leaveFolderSuggestions(folderId: selectedFolderId)
+state filteredChats = "__loading__" from telegram.chats.filtered(filter: chatFilter, folderId: nil, count: 20, cursor: listCursor)
+state chatPeers = "__loading__" from telegram.chats.peers(folder: "root", count: 20)
+state communities = "__loading__" from telegram.chats.communities()
+state communitiesState = "__loading__" from telegram.chats.communitiesState()
+state collapsedCommunity = "__loading__" from telegram.chats.isInCollapsedCommunity(peerId: selected)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selected = savedPeer
+    }
+    if name == "folders" && folders != "__loading__" && folders != nil {
+        let nonAll = filter(folders, f => (f.id ?? 0) > 0)
+        if count(nonAll) > 0 {
+            selectedFolderId = nonAll[0].id
+        }
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Folders & Filtered Chat Lists").font(.title)
+            Text("Live folder tabs, predicate filters, cursor pagination, and communities").font(.caption).color(.secondary)
+        }
+
+        Segments(titles: ["Filtered Chats", "Folders", "Communities"], selected: mode, compact: true)
+            .frame(width: 340, height: 30)
+            .onChange { mode = newValue }
+            .id("folders-mode")
+
+        if mode == 0 {
+            PanelBox(heading: "Predicate Filter", note: "Peers view: \(chatPeers != "__loading__" && chatPeers != nil ? count(chatPeers.peers ?? []) : 0)") {
+                Wrap(spacing: 6) {
+                    for f in ["all", "unread", "muted", "unmuted", "bots", "users", "contacts", "groups", "channels", "archived"] key f {
+                        let active = chatFilter == f
+                        Text(f).font(.caption).padding(h: 9, v: 4).background(active ? .accent : .surface).color(active ? .accentText : .text).cornerRadius(10).onTap {
+                            chatFilter = f
+                            listCursor = nil
+                            filteredChats = "__loading__"
+                        }.id("chat-filter-" + f)
+                    }
+                }
+                if filteredChats == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading \(chatFilter) chats…").id("filtered-loading")
+                } else if filteredChats == nil {
+                    StateBanner(kind: "error", message: "Filtered chat list unavailable.").id("filtered-error")
+                } else if count(filteredChats.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No chats match filter \"\(chatFilter)\".").id("filtered-empty")
+                } else {
+                    ScrollView {
+                        List(spacing: 6) {
+                            for chat in filteredChats.items ?? [] key chat.id {
+                                HStack {
+                                    Text(chat.title ?? chat.peer.title ?? chat.peerId).font(.body)
+                                    Spacer()
+                                    if chat.isMuted == true { Text("MUTED").font(size: 10).color(.secondary) }
+                                    if (chat.unreadCount ?? 0) > 0 {
+                                        Text("\(chat.unreadCount)").font(.caption).bold().padding(h: 7, v: 2).background(.accent).color(.accentText).cornerRadius(8)
+                                    }
+                                }.padding(8).background(.surface).cornerRadius(8).fillWidth().onTap {
+                                    selected = chat.peerId
+                                    store.set("telegram.demo.peerId", chat.peerId)
+                                }
+                            }
+                        }
+                    }.frame(height: 190)
+                    if filteredChats.hasEarlier == true && filteredChats.nextCursor != nil {
+                        Button("Load more chats") {
+                            listCursor = filteredChats.nextCursor
+                            filteredChats = "__loading__"
+                        }.id("filtered-load-more")
+                    }
+                }
+            }
+        }
+
+        if mode == 1 {
+            PanelBox(heading: "Chat Folders", note: foldersSynced == true ? "Synced" : "Syncing…") {
+                if folders == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading folders…")
+                } else if folders == nil {
+                    StateBanner(kind: "error", message: "Folders unavailable.")
+                } else if count(folders) == 0 {
+                    StateBanner(kind: "empty", message: "No custom chat folders configured.")
+                } else {
+                    Text("Watched: \(watchedFolders != "__loading__" && watchedFolders != nil ? count(watchedFolders) : 0) · Status synced: \(folderStatus.synced == true ? "yes" : "no")")
+                        .font(.caption).color(.secondary)
+                    Wrap(spacing: 6) {
+                        for f in slice(folders, 0, 50) key f.id {
+                            let active = selectedFolderId == f.id
+                            Text(f.title ?? "All Chats")
+                                .font(.caption)
+                                .padding(h: 10, v: 5)
+                                .background(active ? .accent : .surface)
+                                .color(active ? .accentText : .text)
+                                .cornerRadius(10)
+                                .onTap {
+                                    selectedFolderId = f.id
+                                    folderCursor = nil
+                                    folderChats = "__loading__"
+                                }
+                                .id("folder-\(f.id)")
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        Text("Updates to join: \(folderUpdates != "__loading__" && folderUpdates != nil ? count(folderUpdates.availableChatsToJoin ?? []) : 0)").font(.caption).color(.secondary)
+                        Spacer()
+                        Text("Leave suggestions: \(leaveSuggestions != "__loading__" && leaveSuggestions != nil ? count(leaveSuggestions) : 0)").font(.caption).color(.secondary)
+                    }
+                    if folderChats == "__loading__" {
+                        StateBanner(kind: "loading", message: "Loading chats in folder #\(selectedFolderId)…")
+                    } else if folderChats == nil {
+                        StateBanner(kind: "error", message: "Folder chats unavailable.")
+                    } else if count(folderChats.items ?? []) == 0 {
+                        StateBanner(kind: "empty", message: "No chats in folder #\(selectedFolderId).")
+                    } else {
+                        ScrollView {
+                            List(spacing: 6) {
+                                for chat in folderChats.items ?? [] key chat.id {
+                                    Text(chat.title ?? chat.peer.title ?? chat.peerId).font(.body).padding(8).background(.surface).cornerRadius(8).fillWidth()
+                                }
+                            }
+                        }.frame(height: 150)
+                        if folderChats.hasEarlier == true && folderChats.nextCursor != nil {
+                            Button("Load more in folder") {
+                                folderCursor = folderChats.nextCursor
+                                folderChats = "__loading__"
+                            }.id("folder-load-more")
+                        }
+                    }
+                }
+            }
+        }
+
+        if mode == 2 {
+            PanelBox(heading: "Communities", note: selected ?? "No peer") {
+                Text("State IDs: \(communitiesState != "__loading__" && communitiesState != nil ? count(communitiesState.communityIds ?? []) : 0) · Hidden in collapsed: \(collapsedCommunity == true ? "yes" : "no")")
+                    .font(.caption).color(.secondary)
+                if communities == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading joined communities…")
+                } else if communities == nil {
+                    StateBanner(kind: "error", message: "Communities unavailable.")
+                } else if count(communities) == 0 {
+                    StateBanner(kind: "empty", message: "Not in any communities.")
+                } else {
+                    for c in slice(communities, 0, 50) key c.id {
+                        Text(c.title ?? c.id).font(.body).padding(8).background(.surface).cornerRadius(8).fillWidth()
+                    }
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.chats.folders (live)",
+            "telegram.chats.watchFolders (live)",
+            "telegram.chats.folderStatus (live)",
+            "telegram.chats.foldersSynced (live)",
+            "telegram.chats.folderChats (live)",
+            "telegram.chats.folderUpdates (live)",
+            "telegram.chats.leaveFolderSuggestions (once)",
+            "telegram.chats.filtered (live)",
+            "telegram.chats.peers (live)",
+            "telegram.chats.communities (live)",
+            "telegram.chats.communitiesState (live)",
+            "telegram.chats.isInCollapsedCommunity (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

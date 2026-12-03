@@ -1,0 +1,250 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta modalBackground = "clear"
+meta background = "clear"
+meta backdrop = "blur"
+meta analytics = "media_editor.video.tools"
+meta returnKey = "done"
+meta structuralAnimation = 0
+meta widthState = "width"
+
+import ui
+import videoTools
+
+state width = 720
+state tools = [:]
+state tint = ["shadowsColor": "none", "shadowsIntensity": 50, "highlightsColor": "none", "highlightsIntensity": 50]
+state initialTools = [:]
+state initialTint = nil
+state tab = "tools"
+state original = false
+state hud = ""
+state dragging = ""
+state closing = false
+
+func rowWidth() = min(width - 32, 440)
+func panelWidth() = min(width - 32, 560)
+func changed() = tools != initialTools || tint != initialTint
+func sliderValue(v, lo, hi) = lo < 0 && abs(v) < (hi - lo) * 0.02 ? 0 : round(v)
+
+on preview(value) {
+    original = value
+    hud = value ? l10n("EditVideo.ToolsController.Original") : ""
+    videoTools.render(tools, tint, original)
+}
+
+on slide(id, title, value) {
+    if tools[id] != value {
+        tools[id] = value
+        videoTools.render(tools, tint, original)
+    }
+    hud = dragging == id ? title + "  " + "\(value)" : ""
+}
+
+on scrub(id, phase) {
+    if phase == "start" {
+        dragging = id
+    }
+    if phase == "end" {
+        dragging = ""
+        hud = ""
+    }
+}
+
+on tintColor(section, id) {
+    tint[section + "Color"] = id
+    videoTools.render(tools, tint, original)
+}
+
+on tintSlide(section, value) {
+    if tint[section + "Intensity"] != value {
+        tint[section + "Intensity"] = value
+        videoTools.render(tools, tint, original)
+    }
+}
+
+on done() {
+    if !closing {
+        closing = true
+        ui.done(["tools": tools, "tint": tint])
+    }
+}
+
+on cancel() {
+    if !closing {
+        if changed() {
+            ui.confirm("discard", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+        } else {
+            emit("discard")
+        }
+    }
+}
+
+on discard() {
+    closing = true
+    ui.done(nil)
+}
+
+on close() {
+    emit("cancel")
+}
+
+component ToolsGlassIcon(id, image, label) {
+    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
+        .glass(radius: 999, appearance: "dark", interactive: true)
+        .id(id)
+        .accessibility(label, role: "button")
+}
+
+component ToolsRoundIcon(id, image, label, fill, opacity = 1) {
+    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
+        .background(fill, opacity: opacity)
+        .cornerRadius(20)
+        .id(id)
+        .accessibility(label, role: "button")
+}
+
+component ToolRow(tool, value) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            Text(tool.title).font(size: 13, weight: .bold).color(value == 0 ? "#ffffff80" : "#ffffff").lineLimit(1)
+            Spacer()
+            Text(videoTools.valueText(value, tool.max)).font(size: 13, weight: .bold).color(.accent).lineLimit(1)
+        }
+            .fillWidth()
+            .margin(leading: 21, top: 4, trailing: 21)
+        Slider(value, min: tool.min, max: tool.max, knob: 17, origin: tool.min < 0 ? 0 : nil)
+            .tint("#ffffffcc")
+            .background("#ffffff40")
+            .fillWidth()
+            .frame(height: 26)
+            .margin(leading: 14, top: 19, trailing: 14)
+            .id("slider." + tool.id)
+            .accessibility(tool.title)
+            .onChange { emit("slide", tool.id, tool.title, sliderValue(newValue, tool.min, tool.max)) }
+            .onScrub { emit("scrub", tool.id, phase) }
+    }
+        .fillWidth()
+        .frame(height: 46)
+        .id("tool." + tool.id)
+}
+
+component TintSection(section, title) {
+    ZStack(alignment: .topLeading) {
+        Text(title).font(size: 13, weight: .bold).color("#ffffff").lineLimit(1).margin(leading: 21, top: 4)
+        HStack(spacing: 0) {
+            for swatch, i in videoTools.swatches(section) key swatch.id {
+                if i > 0 {
+                    Spacer()
+                }
+                Rect()
+                    .frame(width: 26, height: 26)
+                    .color(swatch.color)
+                    .cornerRadius(13)
+                    .borderWidth(2)
+                    .borderColor(tint[section + "Color"] == swatch.id ? "#ffffff" : (swatch.id == "none" ? "#ffffff99" : "#ffffff00"))
+                    .pressScale(1.03)
+                    .id(section + "." + swatch.id)
+                    .accessibility(swatch.label, role: "button")
+                    .onTap { emit("tintColor", section, swatch.id) }
+            }
+        }
+            .fillWidth()
+            .margin(leading: 21, top: 26, trailing: 21)
+        Slider(tint[section + "Intensity"], min: 0, max: 100, knob: 17)
+            .tint("#ffffffcc")
+            .background("#ffffff40")
+            .opacity(tint[section + "Color"] == "none" ? 0.3 : 1)
+            .disabled(tint[section + "Color"] == "none")
+            .fillWidth()
+            .frame(height: 26)
+            .margin(leading: 14, top: 60, trailing: 14)
+            .id("slider." + section)
+            .accessibility(title)
+            .onChange { emit("tintSlide", section, round(newValue)) }
+    }
+        .fillWidth()
+        .frame(height: 92)
+}
+
+ZStack(alignment: .top) {
+    VStack(spacing: 0, alignment: .center) {
+        Media(original ? "videoTools:preview:original" : "videoTools:preview")
+            .fillWidth()
+            .grow()
+            .margin(leading: 24, top: 24, trailing: 24, bottom: 24)
+            .id("preview")
+            .onChange { emit("preview", newValue) }
+
+        ZStack(alignment: .top) {
+            if tab == "tools" {
+                //TODOLOOM(S-293) legacy fades each row by the square of its visible fraction while the list scrolls
+                ScrollView(.vertical) {
+                    VStack(spacing: 6) {
+                        for tool in videoTools.tools() key tool.id {
+                            ToolRow(tool: tool, value: tools[tool.id] ?? 0)
+                        }
+                    }
+                        .fillWidth()
+                        .padding(v: 8)
+                }
+                    .fillWidth()
+                    .fillHeight()
+                    .id("tools")
+            } else {
+                VStack(spacing: 8) {
+                    TintSection(section: "shadows", title: l10n("EditVideo.ToolsController.Shadows"))
+                    TintSection(section: "highlights", title: l10n("EditVideo.ToolsController.Highlights"))
+                }
+                    .fillWidth()
+                    .margin(top: 13)
+                    .id("tint")
+            }
+        }
+            .frame(width: panelWidth(), height: 218)
+            .background("#00000099")
+            .cornerRadius(12)
+            .clip()
+
+        ZStack {
+            HStack(spacing: 0) {
+                ToolsRoundIcon(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"), fill: "#ffffff", opacity: 0.15)
+                    .onTap { emit("cancel") }
+                Spacer()
+                ToolsRoundIcon(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), fill: "accent")
+                    .onTap { emit("done") }
+            }
+                .frame(width: rowWidth(), height: 40)
+
+            HStack(spacing: 10) {
+                ToolsGlassIcon(id: "tab.tools", image: tab == "tools" ? "canvas:videoTools:on" : "canvas:videoTools", label: l10n("EditVideo.ToolsController.Tools"))
+                    .onTap { tab = "tools" }
+                ToolsGlassIcon(id: "tab.tint", image: tab == "tint" ? "canvas:videoTint:on" : "canvas:videoTint", label: l10n("EditVideo.ToolsController.Tint"))
+                    .onTap { tab = "tint" }
+            }
+                .frame(height: 40)
+        }
+            .frame(width: rowWidth(), height: 40)
+            .margin(top: 16, bottom: 16)
+    }
+        .fillWidth()
+        .fillHeight()
+
+    if hud != "" {
+        Text(hud)
+            .font(size: 14, weight: .medium)
+            .color("#ffffff")
+            .lineLimit(1)
+            .textAlign(.center)
+            .padding(h: 12)
+            .frame(height: 30)
+            .background("#000000e6")
+            .cornerRadius(6)
+            .margin(top: 15)
+            .id("hud")
+            .zIndex(1)
+    }
+}
+    .fillWidth()
+    .fillHeight()

@@ -1,0 +1,155 @@
+meta done = "Navigation.Next"
+meta doneState = "bar"
+meta analytics = "settings.privacy.two_step.setup"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import ui
+import text
+import twoStep
+
+state mode = "setup"
+state stage = "entry"
+state hint = ""
+state change = false
+state codeLength = 0
+state pattern = ""
+state hasSecureValues = false
+state value = ""
+state valueLength = 0
+state last = ""
+state error = ""
+state updating = false
+state bar = ["title": "Navigation.Next", "enabled": false, "loading": false, "hidden": false]
+
+func secretStage() = stage == "entry" || stage == "reentry"
+func skippable() = stage == "hint" || (stage == "email" && mode != "setupEmail")
+func complete() = stage == "code" && codeLength > 0 ? utf16(value) >= codeLength : secretStage() ? valueLength > 0 : value != ""
+func doneBar() = ["title": skippable() && value == "" ? "TwoStep.AuthEmailSkip" : "Navigation.Next", "enabled": skippable() || complete(), "loading": updating, "hidden": false]
+func titleOf(s) = s == "hint" ? l10n("TwoStepAuth.SetupHintTitle") : s == "email" || s == "code" ? l10n("TwoStepAuth.SetupEmailTitle") : mode == "change" ? l10n("TwoStepAuth.ChangePassword") : l10n("TwoStepAuth.SetupPasswordTitle")
+func next(s) = ["mode": mode, "stage": s, "hint": stage == "hint" ? value : hint, "change": change, "codeLength": codeLength, "pattern": pattern, "hasSecureValues": hasSecureValues]
+func manage(email, isPending, pendingPattern, length) = ["mode": "manage", "emailSet": email, "pending": isPending, "pendingPattern": pendingPattern, "pendingCodeLength": length, "hasSecureValues": hasSecureValues]
+func placeholder() = stage == "hint" ? l10n("TwoStepAuth.SetupHintPlaceholder") : stage == "email" ? l10n("TwoStepAuth.Email") : stage == "code" ? l10n("TwoStepAuth.RecoveryCode") : l10n("TwoStepAuth.EnterPasswordPassword")
+func footer() = stage == "entry" ? (mode == "setup" ? l10n("TwoStepAuth.SetupPasswordDesc") : mode == "change" ? l10n("TwoStepAuth.ChangePasswordDesc") : "")
+    : stage == "reentry" ? l10n("TwoStepAuth.SetupPasswordConfirmPassword")
+    : stage == "hint" ? l10n("TwoStepAuth.SetupHintDesc")
+    : stage == "email" ? (change ? l10n("TwoStepAuth.EmailHelpChange") : l10n("TwoStepAuth.EmailHelp"))
+    : ""
+
+on appear() {
+    if stage == "entry" { twoStep.forgetNew() }
+    bar = doneBar()
+}
+
+on input(id, raw) {
+    if secretStage() {
+        valueLength = raw
+    }
+    if stage == "code" {
+        value = text.digits(raw)
+        if value != last {
+            last = value
+            if codeLength > 0 && utf16(value) == codeLength { emit("save") }
+        }
+    }
+    error = ""
+    bar = doneBar()
+}
+
+on done() {
+    if updating {
+        ui.beep()
+    } else {
+        if stage == "entry" && valueLength > 0 {
+            twoStep.holdPassword()
+            twoStep.show("settings.twostep.entry", next("reentry"), false, true, titleOf("reentry"))
+        }
+        if stage == "reentry" && valueLength > 0 { twoStep.matchPassword("matched") }
+        if stage == "hint" {
+            if mode == "setup" { twoStep.show("settings.twostep.entry", next("email"), false, true, titleOf("email")) } else { emit("save") }
+        }
+        if stage == "email" {
+            if value != "" { emit("save") } else { if mode == "setupEmail" { ui.shake("value") } else { ui.confirm("save", nil, l10n("TwoStepAuth.EmailSkipAlert"), l10n("TwoStep.AuthEmailSkip")) } }
+        }
+        if stage == "code" {
+            if complete() { emit("save") }
+        }
+    }
+    bar = doneBar()
+}
+
+on matched(same) {
+    if same {
+        twoStep.show("settings.twostep.entry", next("hint"), false, true, titleOf("hint"))
+    } else {
+        error = l10n("TwoStepAuth.SetupPasswordConfirmFailed")
+        ui.shake("value")
+    }
+    bar = doneBar()
+}
+
+on save() {
+    if !updating {
+        updating = true
+        error = ""
+        if stage == "code" { twoStep.confirmEmail("codeConfirmed", value) }
+        if stage == "email" && mode == "setupEmail" { twoStep.setEmail("saved", value) }
+        if stage == "email" && mode != "setupEmail" { twoStep.setPassword("saved", mode != "setup", hint, value) }
+        if stage == "hint" { twoStep.setPassword("saved", mode != "setup", value, "") }
+        bar = doneBar()
+    }
+}
+
+on saved(r) {
+    updating = false
+    if r.error == "" {
+        if r.updated {
+            if r.pending {
+                twoStep.show("settings.twostep", manage(false, true, stage == "email" ? value : "", r.codeLength), true, false)
+                twoStep.show("settings.twostep.entry", ["mode": "enterCode", "stage": "code", "codeLength": r.codeLength, "pattern": stage == "email" ? value : "", "hasSecureValues": hasSecureValues], false, true, titleOf("code"))
+            } else {
+                twoStep.show("settings.twostep", manage(mode == "setupEmail", false, "", 0), true, true)
+                ui.success()
+            }
+        }
+    } else {
+        if r.error == "invalidEmail" || mode == "setupEmail" {
+            error = r.error == "invalidEmail" ? l10n("TwoStepAuth.Error.InvalidEmail") : l10n("TwoStepAuth.Error.Generic")
+            ui.shake("value")
+        } else {
+            ui.info(l10n("TwoStepAuth.Error.Generic"))
+        }
+    }
+    bar = doneBar()
+}
+
+on codeConfirmed(e) {
+    updating = false
+    if e == "" {
+        twoStep.show("settings.twostep", manage(true, false, "", 0), true, true)
+        ui.success()
+    } else {
+        error = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "flood" ? l10n("TwoStepAuth.FloodError") : e == "invalidEmail" ? l10n("TwoStepAuth.Error.InvalidEmail") : l10n("TwoStepAuth.GenericError")
+        ui.shake("value")
+    }
+    bar = doneBar()
+}
+
+SettingsScreen {
+    SectionGap()
+    let limit = stage == "code" && codeLength > 0 ? codeLength : 255
+    Card {
+        if secretStage() {
+            SecretInputRow(secret: "twoStep.value", id: "value", length: valueLength, placeholder: placeholder(), limit: limit, counter: limit > 30)
+        } else {
+            InputRow(text: $value, id: "value", placeholder: placeholder(), limit: limit, counter: limit > 30)
+        }
+    }
+    if error != "" { InputError(text: error) }
+    if stage == "code" {
+        Footer(text: l10n("TwoStepAuth.ConfirmEmailCodeDesc", pattern), bold: false)
+    } else if footer() != "" {
+        Footer(text: footer())
+    }
+}

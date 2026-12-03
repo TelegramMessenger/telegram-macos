@@ -11,71 +11,77 @@ import TelegramUtils
 import TelegramMediaUtils
 import AlertsUI
 import SelectPeersUI
+import InputDataUI
 
 
 public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<PeerId> = Set()) {
-    
-    let select = { SelectPeersController(titles: ComposeTitles(strings().composeSelectUsers, strings().composeNext), context: context, settings: [.contacts, .remote], isNewGroup: true, selectedPeers: selectedPeers) }
-    var analyticsOwner: WeakReference<CreateGroupViewController<Context>>?
-    let chooseName = { () -> CreateGroupViewController<Context> in
-        let controller = CreateGroupViewController(titles: ComposeTitles(strings().groupNewGroup, strings().composeCreate), context: context)
-        analyticsOwner = WeakReference(value: controller)
-        return controller
+    let selectedPromise: Promise<[PeerId]> = Promise()
+    guard let selectController = SelectPeersController(titles: ComposeTitles(L.compose.selectUsers, L.compose.next), context: context, settings: [.contacts, .remote], isNewGroup: true, selectedPeers: selectedPeers, onComplete: { peerIds in
+        selectedPromise.set(.single(peerIds))
+    }) else {
+        return
     }
-    let signal = execute(context: context, select, chooseName) |> castError(CreateGroupError.self) |> mapToSignal { (_, result) -> Signal<(CreateGroupResult?, String?), CreateGroupError> in
-        let signal = showModalProgress(signal: context.engine.peers.createGroup(title: result.title, peerIds: result.peerIds, ttlPeriod: result.autoremoveTimeout) |> map { return ($0, result.picture) }, for: context.window, disposeAfterComplete: false)
-        return signal
-    } |> mapToSignal{ result, picture -> Signal<(CreateGroupResult?, Bool), CreateGroupError> in
-            if let result = result, let picture = picture {
-                let resource = LocalFileReferenceMediaResource(localFilePath: picture, randomId: arc4random64())
-                let signal:Signal<(CreateGroupResult?, Bool), NoError> = context.engine.peers.updatePeerPhoto(peerId: result.peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
-                    return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
-                }) |> `catch` {_ in .complete()} |> map { value in
-                    switch value {
-                    case .complete:
-                        return (result, false)
-                    default:
-                        return (nil, false)
+    context.bindings.rootNavigation().push(selectController)
+    _ = completion(of: selectedPromise, until: selectController).start(next: { peerIds in
+        guard let chooseName = CreateGroupController(context: context, peerIds: peerIds, create: { result, reply in
+            let signal = showModalProgress(signal: context.engine.peers.createGroup(title: result.title, peerIds: result.peerIds, ttlPeriod: result.autoremoveTimeout) |> map { return ($0, result.picture) }, for: context.window, disposeAfterComplete: false)
+                |> mapToSignal { result, picture -> Signal<(CreateGroupResult?, Bool), CreateGroupError> in
+                    if let result = result, let picture = picture {
+                        let resource = LocalFileReferenceMediaResource(localFilePath: picture, randomId: arc4random64())
+                        let signal:Signal<(CreateGroupResult?, Bool), NoError> = context.engine.peers.updatePeerPhoto(peerId: result.peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
+                            return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
+                        }) |> `catch` {_ in .complete()} |> map { value in
+                            switch value {
+                            case .complete:
+                                return (result, false)
+                            default:
+                                return (nil, false)
+                            }
+                        }
+                        return .single((result, true)) |> then(signal |> castError(CreateGroupError.self))
                     }
+                    return .single((result, true))
+                } |> deliverOnMainQueue |> filter {$0.1}
+            var replied = false
+            _ = signal.start(next: { result, complete in
+                if let result = result, complete {
+                    if !replied {
+                        replied = true
+                        reply(true)
+                    }
+                    AppActions.perform(.composeNavigateToChat, context, (context.bindings.rootNavigation(), .peer(result.peerId)))
+                } else if !replied {
+                    replied = true
+                    reply(false)
                 }
-                
-                return .single((result, true)) |> then(signal |> castError(CreateGroupError.self))
-            }
-        return .single((result, true))
-        } |> deliverOnMainQueue |> filter {$0.1}
-    
-    
-    _ = signal.start(next: { result, complete in
-        if let result = result, complete {
-            analyticsOwner?.value?.analyticsDidCreate()
-            ComposeUIHooks.shared.navigateToChat(context.bindings.rootNavigation(), context, .peer(result.peerId))
-        }
-    }, error: { error in
-        let text: String
-        switch error {
-        case .privacy:
-            text = strings().privacyGroupsAndChannelsInviteToChannelMultipleError
-        case .generic:
-            text = strings().unknownError
-        case .restricted:
-            text = strings().unknownError
-        case .tooMuchLocationBasedGroups:
-            text = strings().unknownError
-        case let .serverProvided(error):
-            text = error
-        case .tooMuchJoined:
-            text = strings().channelErrorAddTooMuch
-        }
-        alert(for: context.window, info: text)
+            }, error: { error in
+                let text: String
+                switch error {
+                case .privacy:
+                    text = L.privacy.groupsAndChannelsInviteToChannelMultipleError
+                case .generic:
+                    text = L.unscoped.unknownError
+                case .restricted:
+                    text = L.unscoped.unknownError
+                case let .serverProvided(error):
+                    text = error
+                case .tooMuchJoined:
+                    text = L.channel.errorAddTooMuch
+                }
+                alert(for: context.window, info: text)
+                if !replied {
+                    replied = true
+                    reply(false)
+                }
+            })
+        }) else { return }
+        context.bindings.rootNavigation().push(chooseName)
     })
 }
 
 
 public func createGroupDirectly<Context: AccountContextProtocol>(with context: Context, selectedPeers: [PeerId] = [], requires: CreateGroupRequires = [], onCreate:@escaping(PeerId)->Void = { _ in })  {
-    let chooseName = CreateGroupViewController(titles: ComposeTitles(strings().groupNewGroup, strings().composeCreate), context: context, requires: requires)
-    let analyticsOwner = WeakReference(value: chooseName)
-    let signal = completion(of: chooseName.onComplete, until: chooseName) |> mapToSignal { result -> Signal<(CreateGroupResult?, Bool), NoError> in
-        
+    guard let chooseName = CreateGroupController(context: context, peerIds: selectedPeers, requires: requires, create: { result, reply in
         let signal: Signal<CreateGroupResult?, CreateGroupError>
         if requires.isEmpty {
             signal = context.engine.peers.createGroup(title: result.title, peerIds: result.peerIds, ttlPeriod: result.autoremoveTimeout)
@@ -90,26 +96,21 @@ public func createGroupDirectly<Context: AccountContextProtocol>(with context: C
                     return .restricted
                 case .tooMuchJoined:
                     return .tooMuchJoined
-                case .tooMuchLocationBasedGroups:
-                    return .tooMuchLocationBasedGroups
                 case let .serverProvided(value):
                     return .serverProvided(value)
                 }
             }
         }
-        
-        
+
         let createSignal = showModalProgress(signal: signal |> map { return ($0, result.picture ) }, for: context.window, disposeAfterComplete: false)
 
-        return createSignal
+        let combinedSignal = createSignal
          |> `catch` { _ in
             return .single((nil, nil))
          }
          |> mapToSignal { groupResult, picture -> Signal<(CreateGroupResult?, Bool), NoError> in
             if let groupResult = groupResult {
-                
                 var additionalSignals:[Signal<Void, NoError>] = []
-                
                 if let picture = picture {
                     let resource = LocalFileReferenceMediaResource(localFilePath: picture, randomId: arc4random64())
                     let signal:Signal<Void, NoError> = context.engine.peers.updatePeerPhoto(peerId: groupResult.peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
@@ -117,53 +118,44 @@ public func createGroupDirectly<Context: AccountContextProtocol>(with context: C
                     }) |> `catch` { _ in .complete() } |> map { _ in }
                     additionalSignals.append(signal)
                 }
-                
                 if !requires.isEmpty {
                     if let username = result.username {
                         additionalSignals.append(context.engine.peers.updateAddressName(domain: .peer(groupResult.peerId), name: username) |> `catch` { _ in .complete() })
                     }
                     additionalSignals.append(context.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: groupResult.peerId, memberIds: result.peerIds) |> map { _ in })
                 }
-                
                 let combined:Signal<(CreateGroupResult?, Bool), NoError> = combineLatest(additionalSignals) |> map { _ in (nil, false) }
-                
                 return .single((groupResult, true)) |> then(combined)
             }
              return .single((groupResult, true))
         } |> deliverOnMainQueue
-        
-    }
-    
+
+        var replied = false
+        _ = combinedSignal.start(next: { groupResult, complete in
+            guard complete, !replied else { return }
+            replied = true
+            reply(groupResult != nil)
+            if let groupResult = groupResult {
+                AppActions.perform(.composeNavigateToChat, context, (context.bindings.rootNavigation(), .peer(groupResult.peerId)))
+                onCreate(groupResult.peerId)
+            }
+        })
+    }) else { return }
     context.bindings.rootNavigation().push(chooseName)
-    chooseName.restart(with: ComposeState(selectedPeers))
-    _ = signal.start(next: { result, complete in
-        if let result = result, complete {
-            analyticsOwner.value?.analyticsDidCreate()
-            ComposeUIHooks.shared.navigateToChat(context.bindings.rootNavigation(), context, .peer(result.peerId))
-            onCreate(result.peerId)
-            
-        }
-    })
 }
 
 public func createSupergroup<Context: AccountContextProtocol>(with context: Context, defaultText: String = "") -> Signal<PeerId?, NoError> {
-    let chooseName = CreateGroupViewController(titles: ComposeTitles(strings().groupNewGroup, strings().composeCreate), context: context, defaultText: defaultText)
-    let analyticsOwner = WeakReference(value: chooseName)
-    context.bindings.rootNavigation().push(chooseName)
-    chooseName.restart(with: ComposeState([]))
-    let signal = chooseName.onComplete.get() |> mapToSignal { result -> Signal<(PeerId?, Bool), NoError> in
-        
+    let created = ValuePipe<PeerId?>()
+    guard let chooseName = CreateGroupController(context: context, peerIds: [], defaultText: defaultText, create: { result, reply in
         let createSignal: Signal<(PeerId?, String?), CreateChannelError> = showModalProgress(signal: context.engine.peers.createSupergroup(title: result.title, description: nil) |> map { return ($0, result.picture) }, for: context.window, disposeAfterComplete: false)
-        
-        return createSignal
+
+        let signal = createSignal
          |> `catch` { _ in
             return .single((nil, nil))
          }
          |> mapToSignal { peerId, picture -> Signal<(PeerId?, Bool), NoError> in
             if let peerId = peerId {
-                analyticsOwner.value?.analyticsDidCreate()
                 var additionalSignals:[Signal<Void, NoError>] = []
-                
                 if let picture = picture {
                     let resource = LocalFileReferenceMediaResource(localFilePath: picture, randomId: arc4random64())
                     let signal:Signal<Void, NoError> = context.engine.peers.updatePeerPhoto(peerId: peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
@@ -171,41 +163,53 @@ public func createSupergroup<Context: AccountContextProtocol>(with context: Cont
                     }) |> `catch` { _ in .complete() } |> map { _ in }
                     additionalSignals.append(signal)
                 }
-                
                 let combined:Signal<(PeerId?, Bool), NoError> = combineLatest(additionalSignals) |> map { _ in (nil, false) }
-                
-                
-                
                 return .single((peerId, true)) |> then(combined)
             }
             return .single((peerId, true))
         } |> deliverOnMainQueue
-    }
-    
-    return signal |> filter { $0.1 } |> map { $0.0 }
+
+        var replied = false
+        _ = signal.start(next: { peerId, complete in
+            guard complete, !replied else { return }
+            replied = true
+            reply(peerId != nil)
+            created.putNext(peerId)
+        })
+    }) else { return .single(nil) }
+    context.bindings.rootNavigation().push(chooseName)
+    return created.signal()
 }
 
 public func createChannel<Context: AccountContextProtocol>(with context: Context) {
     
-    let intro = ChannelIntroViewController(context)
-    if FastSettings.needShowChannelIntro {
+    let introNext: Promise<Void> = Promise()
+    let onNext: () -> Void = {
+        introNext.set(.single(Void()))
+    }
+    let intro: ViewController? = FastSettings.needShowChannelIntro ? LoomScreens.controller("compose.channel_intro", context: context, native: ["onNext": onNext]) : nil
+    if let intro {
         context.bindings.rootNavigation().push(intro)
     }
     
-    let introCompletion: Signal<Void, NoError> = FastSettings.needShowChannelIntro ? completion(of: intro.onComplete, until: intro) : Signal<Void, NoError>.single(Void())
+    let introCompletion: Signal<Void, NoError> = intro.map { completion(of: introNext, until: $0) } ?? Signal<Void, NoError>.single(Void())
     
     let promise: Promise<PeerId?> = Promise()
     let closedBeforeCreate = DisposableSet()
     var channelCreated = false
     
     let create = introCompletion |> mapToSignal { () -> Signal<PeerId?, NoError> in
-        let create = CreateChannelController(context: context, onComplete: { peerId, completed in
+        guard let create = CreateChannelController(context: context, onComplete: { peerId in
             channelCreated = true
             FastSettings.markChannelIntroHasSeen()
             context.bindings.rootNavigation().removeAll()
             
-            var chat: ViewController? = ComposeUIHooks.shared.makeChatController(context, peerId)
-            var visibility: ComposeChannelVisibilityController? = ComposeUIHooks.shared.makeChannelVisibilityController(context, peerId, true, true)
+            var chat = AppActions.perform(.composeMakeChatController, context, peerId)
+            guard chat != nil, let channelVisibility = AppActions.perform(.composeMakeChannelVisibilityController, context, (peerId, true, true)) ?? nil else {
+                closedBeforeCreate.dispose()
+                return
+            }
+            var visibility: ViewController? = channelVisibility.controller
 
             chat!.navigationController = context.bindings.rootNavigation()
             visibility!.navigationController = context.bindings.rootNavigation()
@@ -226,13 +230,15 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
                 visibility = nil
             })
            
-            promise.set(visibility!.onComplete.get() |> map { _ in return peerId })
-        })
+            promise.set(channelVisibility.completion |> map { _ in return peerId })
+        }) else { return .complete() }
         let createDeinit = create.onDeinit
         create.onDeinit = {
             createDeinit?()
-            if !channelCreated {
-                closedBeforeCreate.dispose()
+            DispatchQueue.main.async {
+                if !channelCreated {
+                    closedBeforeCreate.dispose()
+                }
             }
         }
         context.bindings.rootNavigation().push(create)
@@ -253,7 +259,7 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
     
     _ = create.start(next: { peerId in
         if let peerId = peerId {
-            ComposeUIHooks.shared.navigateToChat(context.bindings.rootNavigation(), context, .peer(peerId))
+            AppActions.perform(.composeNavigateToChat, context, (context.bindings.rootNavigation(), .peer(peerId)))
         } else {
             context.bindings.rootNavigation().close()
         }
@@ -275,11 +281,9 @@ private func completion<T>(of promise: Promise<T>, until controller: ViewControl
     }
 }
 
-private func execute<T1, I1, T2, V1, V2, Context: AccountContextProtocol>(context: Context, _ c1: @escaping() -> SelectPeersMainController<T1,I1,V1>, _ c2: @escaping() -> EmptyComposeController<T1, T2, V2, Context>) -> Signal<(T1,T2), NoError> {
-    
-    let c1Controller = c1()
+private func execute<T1, T2, V2, Context: AccountContextProtocol>(context: Context, _ c1Controller: ViewController, _ c1Complete: Promise<T1>, _ c2: @escaping() -> EmptyComposeController<T1, T2, V2, Context>) -> Signal<(T1,T2), NoError> {
     context.bindings.rootNavigation().push(c1Controller)
-    return completion(of: c1Controller.onComplete, until: c1Controller) |> mapToSignal {  (c1Next) -> Signal<(T1,T2), NoError> in
+    return completion(of: c1Complete, until: c1Controller) |> mapToSignal { (c1Next) -> Signal<(T1,T2), NoError> in
         let c2Controller = c2()
         context.bindings.rootNavigation().push(c2Controller)
         c2Controller.restart(with: ComposeState(c1Next))

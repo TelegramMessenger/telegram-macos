@@ -1,0 +1,75 @@
+meta presentation = "modal"
+meta closeButton = true
+meta button = "JoinLink.Join"
+meta width = 300
+meta analytics = "link.invite_preview"
+
+import format
+import inviteJoin
+import ui
+
+state preview = nil from inviteJoin.preview()
+state phase = "preview"
+
+on primary() {
+    if phase == "preview" && preview != nil {
+        phase = "joining"
+        inviteJoin.join("joinFinished")
+    }
+}
+
+on close() {
+    if phase == "preview" || phase == "joining" {
+        phase = "closed"
+        inviteJoin.cancelJoin()
+        ui.done()
+    }
+}
+
+on joinFinished(status, peer) {
+    if phase == "joining" {
+        if status == "joined" || status == "webView" {
+            phase = "finished"
+            ui.done(peer)
+            if status == "webView" { inviteJoin.openDestination() }
+        } else {
+            phase = "preview"
+            if status == "tooMuchJoined" { inviteJoin.openChannelLimit() }
+            if status == "tooMuchUsers" { ui.info(l10n("Group.UsersTooMuchError")) }
+            if status == "flood" { ui.info(l10n("JoinLink.FloodError")) }
+            if status == "requestSent" || status == "generic" { ui.info(l10n("UnknownError")) }
+        }
+    }
+}
+
+Screen {
+    if preview != nil {
+        let status = l10n("Peer.Status.Member_other", preview.count, format.number(preview.count))
+        VStack(spacing: 0) {
+            Image("joinLinkPreview:group").frame(width: 70, height: 70)
+            Text {
+                Span(preview.title + "\n")
+                Span(status).font(size: 13).color(.secondary)
+            }.font(.row).textAlign(.center).padding(h: 20, top: 10)
+        }.padding(top: 20, bottom: 10).fillWidth().pixelCenter().id("group")
+            .accessibility(preview.title + "\n" + status, role: "staticText")
+        let participants = slice(preview.participants, 0, 3)
+        if count(participants) > 0 {
+            let remaining = max(0, preview.count - count(participants))
+            let names = map(participants, "name")
+            SectionGap()
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    for p in participants key p.avatar {
+                        Image(p.avatar).frame(width: 50, height: 50).id(p.avatar)
+                    }
+                    if remaining > 0 {
+                        Image("joinLinkPreview:remaining:\(remaining)").frame(width: 50, height: 50).id("remaining")
+                    }
+                }
+            }.padding(bottom: 20).fillWidth().pixelCenter().id("participants")
+                .accessibility(l10n("VoiceOver.Common.Members"), role: "staticText",
+                    value: join(names, ", ") + (remaining > 0 ? ", +\(remaining)" : ""))
+        }
+    }
+}

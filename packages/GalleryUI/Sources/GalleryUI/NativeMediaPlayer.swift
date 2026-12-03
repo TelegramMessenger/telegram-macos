@@ -12,7 +12,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import AvatarUI
@@ -37,16 +36,11 @@ public final class NativeMediaPlayer : View, UniversalVideoContentView {
     private let postbox: Postbox
     private let reference: FileMediaReference
     private let playbackCompletedListeners = Bag<() -> Void>()
-    private let fetchDisposable = MetaDisposable()
-    
-    public var fileRef: FileMediaReference {
-        return self.reference
-    }
 
     public init(postbox: Postbox, reference: FileMediaReference, fetchAutomatically: Bool = false) {
         self.postbox = postbox
         self.reference = reference
-        mediaPlayer = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically)
+        mediaPlayer = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
         super.init()
         
         mediaPlayer.attachPlayerView(mediaPlayerView)
@@ -69,7 +63,7 @@ public final class NativeMediaPlayer : View, UniversalVideoContentView {
         fatalError("init(frame:) has not been implemented")
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -159,16 +153,6 @@ public final class NativeMediaPlayer : View, UniversalVideoContentView {
         self.playbackCompletedListeners.remove(index)
     }
 
-    
-    public func fetchControl(_ control: UniversalVideoNodeFetchControl) {
-        switch control {
-        case .fetch:
-            self.fetchDisposable.set(fetchedMediaResource(mediaBox: self.postbox.mediaBox, userLocation: self.reference.userLocation, userContentType: .video, reference: self.reference.resourceReference(self.reference.media.resource), statsCategory: statsCategoryForFileWithAttributes(self.reference.media.attributes)).start())
-        case .cancel:
-            self.postbox.mediaBox.cancelInteractiveResourceFetch(self.reference.media.resource)
-        }
-    }
-    
     public func setVolume(_ value: Float) {
         self.mediaPlayer.setVolume(value)
     }
@@ -176,10 +160,4 @@ public final class NativeMediaPlayer : View, UniversalVideoContentView {
     public func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
         self.mediaPlayerView.setVideoLayerGravity(gravity)
     }
-
-    
-    deinit {
-        fetchDisposable.dispose()
-    }
-    
 }

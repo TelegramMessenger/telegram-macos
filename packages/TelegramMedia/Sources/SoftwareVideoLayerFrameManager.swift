@@ -1,12 +1,13 @@
 import Cocoa
 import Foundation
-import TGUIKit
+import LoomNative
 import Postbox
 import TelegramCore
 
 import SwiftSignalKit
 import CoreMedia
 import TelegramMediaPlayer
+import MediaDecodeXPC
 
 private let applyQueue = Queue()
 private let workers = ThreadPool(threadCount: 3, threadPriority: 0.2)
@@ -16,7 +17,15 @@ public final class SoftwareVideoLayerFrameManager {
     public static var usesHardwareDecoding: Bool = true
     
     private var dataDisposable = MetaDisposable()
-    private let source = Atomic<SoftwareVideoSource?>(value: nil)
+    private let source = Atomic<IsolatedVideoSource?>(value: nil)
+    private let openCancelled = Atomic<Bool>(value: false)
+    private var sourceFailed = false
+    private var path: String?
+    private var openGeneration = 0
+    private var reopenScheduled = false
+    private var hasRendered = false
+    private var failureBackoff = MediaDecodeBackoff(initial: 0.25, maximum: 30)
+    private var waitBackoff = MediaDecodeBackoff(initial: 1.0 / 60.0, maximum: 1.0 / 15.0)
     
     private var baseTimestamp: Double?
     private var frames: [MediaTrackFrame] = []
@@ -35,6 +44,7 @@ public final class SoftwareVideoLayerFrameManager {
     private let hintVP9: Bool
     
     public var onRender:(()->Void)?
+    public var onFailure:(()->Void)?
     
     public init(account: Account, fileReference: FileMediaReference, layerHolder: SampleBufferLayer) {
         var resource = fileReference.media.resource
@@ -59,6 +69,7 @@ public final class SoftwareVideoLayerFrameManager {
     
     deinit {
         self.dataDisposable.dispose()
+        _ = self.openCancelled.swap(true)
     }
     
     public func start() {
@@ -67,7 +78,7 @@ public final class SoftwareVideoLayerFrameManager {
             secondarySignal = self.account.postbox.mediaBox.resourceData(secondaryResource, option: .complete(waitUntilFetchStatus: false))
                 |> map { data -> String? in
                     if data.complete {
-                        return data.path
+                        return data.storagePath
                     } else {
                         return nil
                     }
@@ -84,17 +95,74 @@ public final class SoftwareVideoLayerFrameManager {
                 if let second = second {
                     return .single(second)
                 } else if first.complete {
-                    return .single(first.path)
+                    return .single(first.storagePath)
                 } else {
                     return .complete()
                 }
             }
         
         self.dataDisposable.set((firstReady |> deliverOn(applyQueue)).start(next: { [weak self] path in
-            if let strongSelf = self {
-                let _ = strongSelf.source.swap(SoftwareVideoSource(path: path, hintVP9: strongSelf.hintVP9, unpremultiplyAlpha: true, useHardwareAcceleration: SoftwareVideoLayerFrameManager.usesHardwareDecoding && !strongSelf.hintVP9))
-            }
+            self?.open(path: path)
         }))
+    }
+    
+    private func open(path: String) {
+        self.path = path
+        self.openGeneration += 1
+        let generation = self.openGeneration
+        let openCancelled = self.openCancelled
+        IsolatedVideoSource.open(path: path, hardware: SoftwareVideoLayerFrameManager.usesHardwareDecoding && !self.hintVP9, capacity: 3, isCancelled: { openCancelled.with { $0 } }) { [weak self] source in
+            applyQueue.async {
+                guard let strongSelf = self, generation == strongSelf.openGeneration else {
+                    return
+                }
+                if let source {
+                    strongSelf.sourceFailed = false
+                    strongSelf.resetTimeline()
+                    let _ = strongSelf.source.swap(source)
+                } else if strongSelf.source.with({ $0 == nil }) {
+                    strongSelf.sourceDidFail()
+                }
+            }
+        }
+    }
+    
+    private func resetTimeline() {
+        self.frames.removeAll()
+        self.baseTimestamp = nil
+        self.minPts = nil
+        self.maxPts = nil
+        self.waitBackoff.reset()
+    }
+    
+    private func sourceDidFail() {
+        self.sourceFailed = true
+        let _ = self.source.swap(nil)
+        self.resetTimeline()
+        if self.hasRendered {
+            self.hasRendered = false
+            self.layerHolder.layer.flushAndRemoveImage()
+            DispatchQueue.main.async { [weak self] in
+                self?.onFailure?()
+            }
+        }
+        self.scheduleReopen()
+    }
+    
+    private func scheduleReopen() {
+        guard !self.reopenScheduled, self.path != nil, !self.openCancelled.with({ $0 }) else {
+            return
+        }
+        self.reopenScheduled = true
+        delay(self.failureBackoff.next(), onQueue: applyQueue.queue, closure: { [weak self] in
+            guard let strongSelf = self else {
+                return
+            }
+            strongSelf.reopenScheduled = false
+            if strongSelf.sourceFailed, let path = strongSelf.path {
+                strongSelf.open(path: path)
+            }
+        })
     }
     
     public func tick(timestamp: Double) {
@@ -122,6 +190,7 @@ public final class SoftwareVideoLayerFrameManager {
                         self.layerHolder.layer.flush()
                     }
                     self.layerHolder.layer.enqueue(frame.sampleBuffer)
+                    self.hasRendered = true
                     DispatchQueue.main.async {
                         self.onRender?()
                     }
@@ -135,40 +204,30 @@ public final class SoftwareVideoLayerFrameManager {
     private var polling = false
     
     private func poll() {
-        if self.frames.count < 2 && !self.polling, self.source.with ({ $0 != nil }) {
+        if self.frames.count < 2 && !self.polling, !self.sourceFailed, let source = self.source.with({ $0 }) {
             self.polling = true
             let minPts = self.minPts
             let maxPts = self.maxPts
             self.queue.addTask(ThreadPoolTask { [weak self] state in
                 if state.cancelled.with({ $0 }) {
+                    applyQueue.async {
+                        self?.polling = false
+                    }
                     return
                 }
-                if let strongSelf = self {
-                    var frameAndLoop: (MediaTrackFrame?, CGFloat, CGFloat, Bool)?
-                    
-                    var hadLoop = false
-                    for _ in 0 ..< 1 {
-                        frameAndLoop = (strongSelf.source.with { $0 })?.readFrame(maxPts: maxPts)
-                        if let frameAndLoop = frameAndLoop {
-                            if frameAndLoop.0 != nil || minPts != nil {
-                                break
-                            } else {
-                                if frameAndLoop.3 {
-                                    hadLoop = true
-                                }
-                                //print("skip nil frame loop: \(frameAndLoop.3)")
-                            }
-                        } else {
-                            break
-                        }
-                    }
-                    if let loop = frameAndLoop?.3, loop {
-                        hadLoop = true
-                    }
+                if self != nil {
+                    let result = source.readFrame(maxPts: maxPts)
+                    let frameAndLoop: (MediaTrackFrame?, CGFloat, CGFloat, Bool)? = (result.0, result.1, result.2, result.3)
+                    let failed = result.4
+                    let hadLoop = result.3
                     
                     applyQueue.async {
                         if let strongSelf = self {
                             strongSelf.polling = false
+                            guard strongSelf.source.with({ $0 === source }) else {
+                                strongSelf.poll()
+                                return
+                            }
                             if let (_, rotationAngle, aspect, _) = frameAndLoop {
                                 strongSelf.rotationAngle = rotationAngle
                                 strongSelf.aspect = aspect
@@ -200,13 +259,17 @@ public final class SoftwareVideoLayerFrameManager {
                             if hadLoop {
                                 strongSelf.maxPts = strongSelf.minPts
                                 strongSelf.minPts = nil
+                                strongSelf.failureBackoff.reset()
                                 //print("loop at \(strongSelf.minPts)")
                             }
-                            if strongSelf.source.with ({ $0 == nil }) || noFrame {
-                                delay(0.2, onQueue: applyQueue.queue, closure: { [weak strongSelf] in
+                            if failed {
+                                strongSelf.sourceDidFail()
+                            } else if noFrame && !hadLoop {
+                                delay(strongSelf.waitBackoff.next(), onQueue: applyQueue.queue, closure: { [weak strongSelf] in
                                     strongSelf?.poll()
                                 })
                             } else {
+                                strongSelf.waitBackoff.reset()
                                 strongSelf.poll()
                             }
                         }

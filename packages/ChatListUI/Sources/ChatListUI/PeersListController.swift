@@ -8,9 +8,10 @@ import InAppSettings
 import FetchManager
 import Localization
 import TelegramContext
+import InlineStickers
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
+import HiddenChats
 import LocalAnimations
 import InputDataUI
 import AlertsUI
@@ -26,6 +27,8 @@ import ChatModeTypes
 import InlineStickerLayer
 import HTMLBubbles
 import AppAnalytics
+import LoomCore
+import LoomUI
 
 public struct PeerListHiddenItems : Equatable {
     public var archive: ItemHideStatus
@@ -40,40 +43,28 @@ public struct PeerListHiddenItems : Equatable {
 
 private final class Arguments {
     let context: any AccountContextProtocol
-    let joinGroupCall:(ChatActiveGroupCallInfo)->Void
-    let joinGroup:(PeerId)->Void
-    let openPendingRequests:()->Void
-    let dismissPendingRequests:([PeerId])->Void
     let openStory:(StoryInitialIndex?, Bool, Bool)->Void
     let getStoryInterfaceState:()->StoryListChatListRowItem.InterfaceState
     let revealStoriesState:()->Void
     let setupFilter: (ChatListFilter)->Void
-    let openFilterSettings: (ChatListFilter)->Void
     let tabsMenuItems: (ChatListFilter, Int?, Bool?)->[ContextMenuItem]
     let getController:()->ViewController?
     let navigationBarLeftPosition:()->CGFloat
     let contextMenu:()->ContextMenu
     let selectSearchTag:(PeerListState.SelectedSearchTag)->Void
     let setPeerAsTag:(Peer?)->Void
-    let toggleContactsSort:(PeerListState.ContactsSort)->Void
-    init(context: any AccountContextProtocol, joinGroupCall:@escaping(ChatActiveGroupCallInfo)->Void, joinGroup:@escaping(PeerId)->Void, openPendingRequests:@escaping()->Void, dismissPendingRequests: @escaping([PeerId])->Void, openStory:@escaping(StoryInitialIndex?, Bool, Bool)->Void, getStoryInterfaceState:@escaping()->StoryListChatListRowItem.InterfaceState, revealStoriesState:@escaping()->Void, setupFilter: @escaping(ChatListFilter)->Void, openFilterSettings: @escaping(ChatListFilter)->Void, tabsMenuItems: @escaping(ChatListFilter, Int?, Bool?)->[ContextMenuItem], getController:@escaping()->ViewController?, navigationBarLeftPosition:@escaping()->CGFloat, contextMenu: @escaping()->ContextMenu, selectSearchTag:@escaping(PeerListState.SelectedSearchTag)->Void, setPeerAsTag:@escaping(Peer?)->Void, toggleContactsSort:@escaping(PeerListState.ContactsSort)->Void) {
+    init(context: any AccountContextProtocol, openStory:@escaping(StoryInitialIndex?, Bool, Bool)->Void, getStoryInterfaceState:@escaping()->StoryListChatListRowItem.InterfaceState, revealStoriesState:@escaping()->Void, setupFilter: @escaping(ChatListFilter)->Void, tabsMenuItems: @escaping(ChatListFilter, Int?, Bool?)->[ContextMenuItem], getController:@escaping()->ViewController?, navigationBarLeftPosition:@escaping()->CGFloat, contextMenu: @escaping()->ContextMenu, selectSearchTag:@escaping(PeerListState.SelectedSearchTag)->Void, setPeerAsTag:@escaping(Peer?)->Void) {
         self.context = context
-        self.joinGroupCall = joinGroupCall
-        self.joinGroup = joinGroup
-        self.openPendingRequests = openPendingRequests
-        self.dismissPendingRequests = dismissPendingRequests
         self.openStory = openStory
         self.getStoryInterfaceState = getStoryInterfaceState
         self.revealStoriesState = revealStoriesState
         self.setupFilter = setupFilter
-        self.openFilterSettings = openFilterSettings
         self.tabsMenuItems = tabsMenuItems
         self.getController = getController
         self.navigationBarLeftPosition = navigationBarLeftPosition
         self.contextMenu = contextMenu
         self.selectSearchTag = selectSearchTag
         self.setPeerAsTag = setPeerAsTag
-        self.toggleContactsSort = toggleContactsSort
     }
 }
 
@@ -140,36 +131,36 @@ public struct PeerListState : Equatable {
         public var title: String {
             switch self {
             case .chats:
-                return strings().chatListChatsTag
+                return L.chatList.chatsTag
             case .downloads:
-                return strings().chatListDownloadsTag
+                return L.chatList.downloadsTag
             case .channels:
-                return strings().chatListChannelsTag
+                return L.chatList.channelsTag
             case .apps:
-                return strings().chatListAppsTag
+                return L.chatList.appsTag
             case .globalPosts:
                 //TODO
                 return "Posts"
             case .photos:
-                return strings().searchFilterPhotos
+                return L.search.filterPhotos
             case .videos:
-                return strings().searchFilterVideos
+                return L.search.filterVideos
             case .links:
-                return strings().searchFilterLinks
+                return L.search.filterLinks
             case .music:
-                return strings().searchFilterMusic
+                return L.search.filterMusic
             case .voice:
-                return strings().searchFilterVoice
+                return L.search.filterVoice
             case .gif:
-                return strings().searchFilterGIFs
+                return L.search.filterGIFs
             case .files:
-                return strings().searchFilterFiles
+                return L.search.filterFiles
             case .hashtagThisChat:
-                return strings().chatHashtagThisChat
+                return L.chat.hashtagThisChat
             case .hashtagMyMessages:
-                return strings().chatHashtagMyMessages
+                return L.chat.hashtagMyMessages
             case .hashtagPublicPosts:
-                return strings().chatHashtagPublicPosts
+                return L.chat.hashtagPublicPosts
             }
         }
         
@@ -301,7 +292,6 @@ public struct PeerListState : Equatable {
     public var filterData: FilterData
     public var presentation: TelegramPresentationTheme
     public var privacy: GlobalPrivacySettings?
-    public var displaySavedAsTopics: Bool
     public var webapps: BrowserStateContext.FullState? = nil
     
     public var contactsSort: ContactsSort = FastSettings.contactsSort
@@ -335,96 +325,19 @@ public struct PeerListState : Equatable {
     }
     
     public static func initialize(_ isContacts: Bool) -> PeerListState {
-        return .init(proxySettings: .defaultSettings, connectionStatus: .waitingForNetwork, splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .default, selectedForum: nil, stories: nil, isContacts: isContacts, filterData: FilterData(), presentation: theme, privacy: nil, displaySavedAsTopics: false)
+        return .init(proxySettings: .defaultSettings, connectionStatus: .waitingForNetwork, splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .default, selectedForum: nil, stories: nil, isContacts: isContacts, filterData: FilterData(), presentation: theme, privacy: nil)
 
     }
 }
 
-
-private final class ProxyView : Control {
-    fileprivate let button:ImageButton = ImageButton()
-    private var connecting: ProgressIndicator?
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(button)
-        button.userInteractionEnabled = false
-        button.isEventLess = true
-        button.isAccessibilityDecorative = true
-        self.setAccessibilityLabel(strings().voiceOverNavigationProxySettings)
-        self.scaleOnClick = true
-    }
-
-    private func proxyImage(_ image: CGImage) -> CGImage {
-        return image
-    }
-
-    func update(_ pref: ProxySettings, connection: ConnectionStatus, animated: Bool) {
-        switch connection {
-        case .connecting, .waitingForNetwork:
-            if pref.enabled {
-                let current: ProgressIndicator
-                if let view = self.connecting {
-                    current = view
-                } else {
-                    current = ProgressIndicator(frame: focus(NSMakeSize(11, 11)))
-                    self.connecting = current
-                    addSubview(current)
-                }
-                current.userInteractionEnabled = false
-                current.isEventLess = true
-                current.progressColor = theme.colors.accentIcon
-            } else if let view = connecting {
-                performSubviewRemoval(view, animated: animated)
-                self.connecting = nil
-            }
-
-            button.set(image: proxyImage(pref.enabled ? theme.icons.proxyState : theme.icons.proxyEnable), for: .Normal)
-        case .online, .updating:
-            if let view = connecting {
-                performSubviewRemoval(view, animated: animated)
-                self.connecting = nil
-            }
-            if pref.enabled  {
-                button.set(image: proxyImage(theme.icons.proxyEnabled), for: .Normal)
-            } else {
-                button.set(image: proxyImage(theme.icons.proxyEnable), for: .Normal)
-            }
-        }
-        button.sizeToFit()
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        button.center()
-        if let connecting = connecting {
-            var rect = connecting.centerFrame()
-            if backingScaleFactor == 2.0 {
-                rect.origin.x -= 0.5
-                rect.origin.y -= 0.5
-            }
-            connecting.frame = rect
-        }
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        connecting?.progressColor = theme.colors.accentIcon
-    }
-}
 
 private final class StatusView : Control {
-    fileprivate var button:PremiumStatusControl?
+    private var badge: PremiumStatusLayer?
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         layer?.masksToBounds = false
     }
     
-    private var peer: Peer?
     private weak var effectPanel: Window?
     
     func update(_ peer: Peer, context: any AccountContextProtocol, animated: Bool) {
@@ -434,22 +347,22 @@ private final class StatusView : Control {
         if visibleRect != .zero, window != nil, let interactive = context.reactions.interactiveStatus, !context.isLite(.emoji_effects) {
             interactiveStatus = interactive
         }
-        if let view = self.button, interactiveStatus != nil, interactiveStatus?.fileId != nil {
-            performSubviewRemoval(view, animated: animated, duration: 0.3)
-            self.button = nil
+        if let badge, interactiveStatus?.fileId != nil {
+            performSublayerRemoval(badge, animated: animated, duration: 0.3)
+            self.badge = nil
         }
-        
-        let control = PremiumStatusControl.control(peer, account: context.account, inlinePacksContext: context.inlinePacksContext, left: false, isSelected: false, isBig: true, playTwice: true, cached: self.button, animated: animated)
-        if let control = control {
-            self.button = control
-            addSubview(control)
-            control.center()
-            
+
+        if let current = PremiumStatusLayer.layer(peer, account: context.account, inlinePacksContext: context.inlinePacksContext, left: false, isSelected: false, isBig: true, playTwice: true, cached: badge, animated: animated) {
+            if current !== badge {
+                badge = current
+                layer?.addSublayer(current)
+                current.visibilityView = self
+            }
+            layoutBadge()
         } else {
-            self.button?.removeFromSuperview()
-            self.button = nil
+            badge?.removeFromSuperlayer()
+            badge = nil
         }
-        self.peer = peer
         
         if let interactive = interactiveStatus {
             self.playAnimation(interactive, context: context)
@@ -457,7 +370,7 @@ private final class StatusView : Control {
     }
     
     private func playAnimation(_  status: Reactions.InteractiveStatus, context: any AccountContextProtocol) {
-        guard let control = self.button, let window = self.window else {
+        guard let badge, let window else {
             return
         }
         
@@ -465,14 +378,17 @@ private final class StatusView : Control {
             return
         }
         
-        control.isHidden = true
+        badge.playsExternally = true
+        badge.setPlayable(false)
+        badge.isHidden = true
         
-        let play:(StatusView)->Void = { [weak control] superview in
+        let play:(StatusView)->Void = { [weak badge] superview in
             
-            guard let control = control else {
+            guard let badge else {
                 return
             }
-            control.isHidden = false
+            badge.isHidden = false
+            badge.playsExternally = false
             
             let panel = Window(contentRect: NSMakeRect(0, 0, 160, 120), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
             panel._canBecomeMain = false
@@ -495,7 +411,7 @@ private final class StatusView : Control {
             }
             superview.effectPanel = panel
                     
-            let controlRect = superview.convert(control.frame, to: nil)
+            let controlRect = superview.convert(badge.frame, to: nil)
             
             var rect = CGRect(origin: CGPoint(x: controlRect.midX - player.frame.width / 2, y: controlRect.midY - player.frame.height / 2), size: player.frame.size)
             
@@ -509,9 +425,9 @@ private final class StatusView : Control {
             window.addChildWindow(panel, ordered: .above)
         }
         if let fromRect = status.rect {
-            let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: control.frame.size)
+            let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: badge.frame.size)
             
-            let toRect = control.convert(control.frame.size.bounds, to: nil)
+            let toRect = convert(badge.frame, to: nil)
             
             let from = fromRect.origin.offsetBy(dx: fromRect.width / 2, dy: fromRect.height / 2)
             let to = toRect.origin.offsetBy(dx: toRect.width / 2, dy: toRect.height / 2)
@@ -533,7 +449,33 @@ private final class StatusView : Control {
   
     override func layout() {
         super.layout()
-        button?.center()
+        layoutBadge()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        badge?.hostDidMoveToWindow()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        badge?.updatePlayback()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        badge?.updatePlayback()
+    }
+
+    private func layoutBadge() {
+        guard let badge else { return }
+        let size = badge.bounds.size
+        let origin = CGPoint(x: round((bounds.width - size.width) / 2), y: round((bounds.height - size.height) / 2))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        badge.frame = CGRect(origin: origin, size: size)
+        CATransaction.commit()
+        badge.updatePlayback()
     }
     
     deinit {
@@ -543,7 +485,7 @@ private final class StatusView : Control {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -577,7 +519,7 @@ fileprivate final class WebappsControl : Control {
             self.layer?.borderColor = theme.colors.background.cgColor
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -655,14 +597,13 @@ fileprivate final class WebappsControl : Control {
     private var items: [WebAppItem] = []
     
     private var imageView: ImageView?
-    private var _glassView: NSView?
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         self.layer?.masksToBounds = false
         scaleOnClick = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -783,8 +724,6 @@ fileprivate final class WebappsControl : Control {
     override func layout() {
         super.layout()
         self.imageView?.center()
-        _glassView?.frame = bounds.insetBy(dx: -4, dy: -4).offsetBy(dx: 0, dy: 0)
-        _glassView?.layer?.cornerRadius = min(bounds.width, bounds.height) / 2 + 4
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
 
@@ -793,11 +732,6 @@ fileprivate final class WebappsControl : Control {
         for (i, view) in views.enumerated() {
             transition.updateFrame(view: view, frame: rects[i])
             view.updateLayout(size: view.frame.size, transition: transition)
-        }
-        if let glassView = _glassView {
-            let glassFrame = size.bounds.insetBy(dx: -4, dy: -4)
-            transition.updateFrame(view: glassView, frame: glassFrame)
-            (glassView as? LiquidGlassView)?.updateLayout(size: glassFrame.size, transition: transition)
         }
     }
 }
@@ -813,29 +747,29 @@ fileprivate final class TitleView : Control {
         var text: String {
             switch self {
             case .contacts:
-                return strings().peerListTitleContacts
+                return L.peerList.titleContacts
             case .chats:
-                return strings().peerListTitleChats
+                return L.peerList.titleChats
             case .archivedChats:
-                return strings().peerListTitleArchive
+                return L.peerList.titleArchive
             case .forum:
-                return strings().peerListTitleForum
+                return L.peerList.titleForum
             case .savedMessages:
-                return strings().peerListTitleSavedMessages
+                return L.peerList.titleSavedMessages
             }
         }
     }
     
     var openStatus:((Control)->Void)? = nil
     
-    private let textView = TextView()
+    private var textScreen: LoomEmbeddedScreen?
+    private let titleText = LoomHostText(limit: 1)
+    private var titleSpans: Value = .list([])
+    private var contactsTitle: ContactsHeaderTitle?
+    private var textSize: CGSize = .zero
     private var premiumStatus: StatusView?
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        addSubview(textView)
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        textView.isAccessibilityDecorative = true
         self.layer?.masksToBounds = false
     }
     
@@ -848,6 +782,7 @@ fileprivate final class TitleView : Control {
         var text: String
         var maxWidth: CGFloat
         var theme: ObjectIdentifier
+        var isContacts: Bool
     }
 
     private var titleKey: TitleKey?
@@ -874,13 +809,51 @@ fileprivate final class TitleView : Control {
         } else {
             text = source.text
         }
-        let titleKey = TitleKey(text: text, maxWidth: maxWidth, theme: ObjectIdentifier(theme))
+        let isContacts = source == .contacts
+        let titleKey = TitleKey(text: text, maxWidth: maxWidth, theme: ObjectIdentifier(theme), isContacts: isContacts)
+        if isContacts {
+            if contactsTitle == nil {
+                let view = ContactsHeaderTitle(frame: .zero)
+                contactsTitle = view
+                addSubview(view, positioned: .below, relativeTo: nil)
+                textScreen?.view.isHidden = true
+            }
+        } else if let contactsTitle {
+            contactsTitle.removeFromSuperview()
+            self.contactsTitle = nil
+            textScreen?.view.isHidden = false
+        }
+        if !isContacts, textScreen == nil, let environment = (arguments.context as? LoomUIContextProviding)?.loomUI,
+           let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.header-title", bundle: .module), environment: environment,
+                                           account: arguments.context, frame: .zero, rendersInitially: false, hostTextRegistry: titleText) {
+            textScreen = screen
+            screen.view.passesThroughUnpainted = true
+            screen.view.layer?.masksToBounds = false
+            if #available(macOS 14.0, *) {
+                screen.view.clipsToBounds = false
+            }
+            addSubview(screen.view, positioned: .below, relativeTo: nil)
+        }
         if titleKey != self.titleKey {
             self.titleKey = titleKey
-            let layout = TextViewLayout(.initialize(string: text, color: theme.colors.text, font: .medium(.title)), maximumNumberOfLines: 1)
-            layout.measure(width: maxWidth)
-            textView.update(layout)
+            if let contactsTitle {
+                contactsTitle.update(text: text, color: theme.colors.text, maxWidth: maxWidth)
+                textSize = contactsTitle.frame.size
+            } else {
+                updateTitleText(text, color: theme.colors.text, maxWidth: maxWidth)
+            }
             setAccessibilityLabel(text)
+        }
+        if !isContacts, let view = textScreen?.view {
+            view.runtime.set("smoothText", .bool(backingScaleFactor == 1))
+            if view.runtime.value(of: "title") != .string(text) || view.runtime.value(of: "content") != titleSpans || view.frame.size != textSize {
+                view.performPresentationUpdate {
+                    view.runtime.set("title", .string(text))
+                    view.runtime.set("content", titleSpans)
+                    view.setFrameSize(textSize)
+                    view.updateNow()
+                }
+            }
         }
         
         let hasStatus = state.peer?.peer.isPremium ?? false && state.mode == .plain && source != .contacts
@@ -891,7 +864,7 @@ fileprivate final class TitleView : Control {
             if let view = self.premiumStatus {
                 current = view
             } else {
-                current = StatusView(frame: CGRect(origin: NSMakePoint(textView.frame.width + 4, (frame.height - 20) / 2), size: NSMakeSize(20, 20)))
+                current = StatusView(frame: CGRect(origin: NSMakePoint(textSize.width + 4, (frame.height - 20) / 2), size: NSMakeSize(20, 20)))
                 self.premiumStatus = current
                 self.addSubview(current)
                 if animated {
@@ -901,6 +874,7 @@ fileprivate final class TitleView : Control {
                     self?.openStatus?(control)
                 }, for: .Click)
                 current.scaleOnClick = true
+                current.setAccessibilityLabel(L.accountSettings.changeStatus)
             }
             current.update(peer, context: arguments.context, animated: animated)
             
@@ -910,10 +884,44 @@ fileprivate final class TitleView : Control {
         }
     }
     
-    var hasPremium: Bool {
-        return premiumStatus != nil
+    private func updateTitleText(_ text: String, color: NSColor, maxWidth: CGFloat) {
+        let attributed = NSAttributedString.initialize(string: text, color: color, font: .medium(.title))
+        guard let layout = TextSystem.shapeAttributedText(attributed, maxWidth: max(1, maxWidth), alignment: .natural, lineLimit: 1) else {
+            titleText.unregister("title")
+            titleSpans = .list([])
+            textSize = .zero
+            return
+        }
+        textSize = layout.size
+        let generation = titleText.register("title", layout.withFixedColors())
+        titleSpans = LoomHostText.spans(id: "title", generation: generation, text: text)
     }
-    
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if let screen = textScreen, hit === screen.view {
+            return self
+        }
+        return hit
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), let caption = textScreen?.view, !caption.isHidden,
+           caption.bounds.contains(caption.convert(event.locationInWindow, from: nil)) {
+            rightMouseDown(with: event)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if let view = textScreen?.view {
+            view.runtime.set("smoothText", .bool(backingScaleFactor == 1))
+            view.updateNow()
+        }
+    }
+
     var displaysStatus: Bool = true
     
     var size: NSSize {
@@ -921,7 +929,7 @@ fileprivate final class TitleView : Control {
     }
     
     func size(displayingStatus: Bool) -> NSSize {
-        var width: CGFloat = textView.frame.width
+        var width = textSize.width
         if displayingStatus, let premiumStatus = self.premiumStatus {
             width += premiumStatus.frame.width + 4
         }
@@ -934,104 +942,20 @@ fileprivate final class TitleView : Control {
     }
     
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: textView, frame: textView.centerFrameY(x: 0))
+        if let contactsTitle {
+            transition.updateFrame(view: contactsTitle, frame: contactsTitle.centerFrameY(x: 0))
+        } else if let view = textScreen?.view {
+            view.runtime.set("smoothText", .bool(backingScaleFactor == 1))
+            transition.updateFrame(view: view, frame: view.centerFrameY(x: 0))
+        }
         if let premiumStatus = self.premiumStatus {
             premiumStatus.isHidden = !displaysStatus
-            transition.updateFrame(view: premiumStatus, frame: premiumStatus.centerFrameY(x: textView.frame.width + 4, addition: 1))
+            transition.updateFrame(view: premiumStatus, frame: premiumStatus.centerFrameY(x: textSize.width + 4, addition: 1))
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-}
-
-private final class TitleForumView : Control {
-    private let title = TextView()
-    private let status = TextView()
-    private let settings = ImageButton()
-    private var state: PeerListState?
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(title)
-        addSubview(status)
-        addSubview(settings)
-        
-        title.userInteractionEnabled = false
-        status.userInteractionEnabled = false
-        title.isSelectable = false
-        status.isSelectable = false
-        title.isAccessibilityDecorative = true
-        
-        settings.setAccessibilityLabel(strings().voiceOverCommonMore)
-        settings.autohighlight = false
-        settings.scaleOnClick = true
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    func update(_ state: PeerListState, forumData: PeerListState.ForumData, arguments: Arguments) {
-        self.state = state
-        let size = self.frame.size
-        _ = state.filterData.sidebar && !state.filterData.isEmpty
-        let text_w = size.width - 80 - 10 - 30
-
-        
-        let t_layout = TextViewLayout(.initialize(string: forumData.peer.displayTitle, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
-        t_layout.measure(width: text_w)
-        
-        let s_layout = TextViewLayout(.initialize(string: stringStatus(for: forumData.peerView, context: arguments.context).status.string, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
-        s_layout.measure(width: text_w)
-
-        
-        self.title.update(t_layout)
-        self.status.update(s_layout)
-        setAccessibilityLabel(forumData.peer.displayTitle)
-        
-        settings.set(image: theme.icons.chatActions.highlight(color: theme.colors.accent), for: .Normal)
-        settings.sizeToFit(.zero, NSMakeSize(30, 30), thatFit: true)
-        settings.scaleOnClick = true
-        
-        settings.contextMenu = { [weak arguments] in
-            return arguments?.contextMenu()
-        }
-        needsLayout = true
-    }
-    
-    override func layout() {
-        super.layout()
-        guard self.state != nil else {
-            return
-        }
-        let text_w = frame.size.width - 80 - 10 - 40
-
-        title.resize(text_w)
-        status.resize(text_w)
-
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        
-        guard let state = self.state else {
-            return
-        }
-        let hasSidebar = state.filterData.sidebar && !state.filterData.isEmpty
-
-        let minX = !hasSidebar ? Window.controlsInset + 15 : 0
-        
-        var title_r = title.centerFrameX(y: 10)
-        title_r.origin.x = max(title_r.minX, minX)
-        
-        var status_r = status.centerFrameX(y: title_r.maxY + 1)
-        status_r.origin.x = max(status_r.minX, minX)
-
-        transition.updateFrame(view: title, frame: title_r)
-        transition.updateFrame(view: status, frame: status_r)
-        
-        transition.updateFrame(view: settings, frame: settings.centerFrameY(x: size.width - 10 - settings.frame.width))
     }
 }
 
@@ -1049,6 +973,22 @@ extension StoryRevealModel {
 }
 
 public class PeerListContainerView : Control {
+
+    fileprivate var folderSidebarWindowControlsInset: CGFloat? {
+        didSet {
+            if oldValue != folderSidebarWindowControlsInset {
+                needsLayout = true
+            }
+        }
+    }
+    
+    fileprivate var windowButtonsInset: CGFloat = 0 {
+        didSet {
+            if oldValue != windowButtonsInset {
+                needsLayout = true
+            }
+        }
+    }
     
     public override func removeFromSuperview() {
         super.removeFromSuperview()
@@ -1062,7 +1002,6 @@ public class PeerListContainerView : Control {
             guard contentBottomInset != oldValue else {
                 return
             }
-            tableView.contentInsets.bottom = contentBottomInset
             updateScrollerInset(animated: false)
             updateBottomControls(size: frame.size, transition: .immediate)
         }
@@ -1070,32 +1009,67 @@ public class PeerListContainerView : Control {
 
     private var downloads: DownloadsControl?
     private var removalUndo: ChatRemovalUndoView?
-    private var proxy: ProxyView?
-    private var compose:ImageButton?
-    private var backButton: ImageButton?
+    private var proxy: ChatListLoomHeaderControl?
+    private var compose: ChatListLoomHeaderControl?
+    private var backButton: ChatListLoomHeaderControl?
     private var glassContainer: NSView?
 
     private var contactsSort: TextButton?
 
     
-    private var forumTitle: TitleForumView?
+    private var forumTitle: ChatListLoomForumHeader?
     
     private var scrollerView: ChatNavigationScroller?
+    var scrolledAway: Bool = false {
+        didSet {
+            if oldValue != scrolledAway {
+                updateScroller(animated: true)
+            }
+        }
+    }
     
     public let backgroundView = View(frame: NSZeroRect)
     
-    public let tableView = TableView(frame:NSZeroRect, drawBorder: true)
+    private var listFrame: NSRect = .zero
+    var forwardLoomListScroll: ((NSEvent) -> Bool)?
+    public var listOverlay: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let listOverlay {
+                listOverlay.frame = listFrame
+                addList(listOverlay)
+                listOverlay.wantsLayer = true
+                listOverlayMask.backgroundColor = NSColor.black.cgColor
+                listOverlay.layer?.mask = listOverlayMask
+            }
+        }
+    }
+
+    public func addList(_ view: NSView) {
+        addSubview(view, positioned: .above, relativeTo: backgroundView)
+    }
+
+    private func forwardListScroll(_ event: NSEvent) {
+        _ = forwardLoomListScroll?(event)
+    }
     
     
     private let containerView = Control()
     private let statusContainer = Control()
+
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        return NSAccessibility.unignoredChildren(from: [containerView] + subviews.filter { $0 !== containerView })
+    }
     
-    public let searchView:SearchView = SearchView(frame:NSMakeRect(10, 0, 0, 0))
+    public let searchView = ChatListSearchField(frame: NSMakeRect(10, 0, 0, 0))
     
     
     fileprivate let titleView = TitleView(frame: .zero)
     
-    private var webapps: WebappsControl?
+    private var openAppsButton: ChatListLoomHeaderControl?
         
     
     public var searchViewRect: NSRect {
@@ -1119,11 +1093,17 @@ public class PeerListContainerView : Control {
     }
     private let borderView = View()
     private let forumSeparatorView = View()
-    private let tableMaskLayer = CALayer()
+    private let listOverlayMask = CALayer()
     private var layoutSize: NSSize?
 
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+    }
+
+    public override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        proxy?.updateBackingScale(backingScaleFactor)
+        titleView.needsLayout = true
     }
 
 
@@ -1135,14 +1115,7 @@ public class PeerListContainerView : Control {
 
         containerView.layer?.masksToBounds = false
 
-        tableView.wantsLayer = true
-        tableView.layer?.masksToBounds = true
-        tableMaskLayer.backgroundColor = NSColor.black.cgColor
-        tableMaskLayer.disableActions()
-        tableView.layer?.mask = tableMaskLayer
-
         addSubview(backgroundView)
-        addSubview(tableView)
         addSubview(containerView)
         addSubview(borderView)
         addSubview(forumSeparatorView)
@@ -1156,7 +1129,7 @@ public class PeerListContainerView : Control {
         containerView.isAccessibilityDecorative = true
         
         searchView.externalScroll = { [weak self] event in
-            self?.tableView.scrollWheel(with: event)
+            self?.forwardListScroll(event)
         }
         
         statusContainer.addSubview(titleView)
@@ -1165,10 +1138,6 @@ public class PeerListContainerView : Control {
         
         containerView.addSubview(searchView)
         
-        
-        tableView.getBackgroundColor = {
-            .clear
-        }
         
         titleView.scaleOnClick = true
         
@@ -1183,14 +1152,14 @@ public class PeerListContainerView : Control {
     private var arguments: Arguments?
     
     private var storiesItem: StoryListChatListRowItem?
-    private var storiesView: StoryListChatListRowView?
+    private var storiesStrip: ChatListStoriesStrip?
     
     private var foldersItem: ChatListRevealItem?
-    private var foldersView: ChatListRevealView?
+    private var loomFoldersView: ChatListLoomFoldersView?
     
 
     
-    public var openProxy:((Control)->Void)? = nil
+    public var openProxy: (() -> Void)?
     public var openCurrentProfile:((PeerId)->Void)? = nil
     public var openStatus:((Control)->Void)? = nil {
         didSet {
@@ -1224,22 +1193,15 @@ public class PeerListContainerView : Control {
         let hideHeader = state.splitState == .minimisize && state.filterData.sidebar
 
         if !hideHeader, let stories = state.stories, state.hasStories {
-            self.storiesItem = .init(frame.size, stableId: 0, context: arguments.context, isArchive: state.mode.groupId == .archive, state: stories, open: arguments.openStory, getInterfaceState: arguments.getStoryInterfaceState, reveal: arguments.revealStoriesState)
-            storiesItem?.table = self.tableView
+            self.storiesItem = .init(stableId: 0, context: arguments.context, isArchive: state.mode.groupId == .archive, state: stories, showsAddStory: state.mode == .plain, open: arguments.openStory, getInterfaceState: arguments.getStoryInterfaceState, reveal: arguments.revealStoriesState)
         } else {
             self.storiesItem = nil
         }
         
         if !state.filterData.isEmpty && !state.filterData.sidebar, state.splitState != .minimisize, state.mode == .plain, state.searchState == .None {
-            self.foldersItem = .init(frame.size, context: arguments.context, tabs: state.filterData.tabs, selected: state.filterData.filter, counters: state.filterData.badges, action: arguments.setupFilter, openSettings: {
-                arguments.openFilterSettings(.allChats)
-            }, menuItems: arguments.tabsMenuItems, getCurrentStoriesState: { [weak self] in
-                if let state = self?.arguments?.getStoryInterfaceState(), let tableView = self?.tableView {
-                    return (state, tableView)
-                }
-                return nil
+            self.foldersItem = ChatListRevealItem(context: arguments.context, tabs: state.filterData.tabs, selected: state.filterData.filter, counters: state.filterData.badges, action: arguments.setupFilter, menuItems: arguments.tabsMenuItems, getCurrentStoriesState: { [weak self] in
+                return self?.arguments?.getStoryInterfaceState()
             })
-            foldersItem?.table = self.tableView
         } else {
             self.foldersItem = nil
         }
@@ -1248,56 +1210,50 @@ public class PeerListContainerView : Control {
         let hasCompose = state.splitState != .minimisize && (state.isContacts || state.mode.isSavedMessages || state.mode == .plain || state.mode.groupId == .archive || state.mode.isCommunity)
         
         if hasCompose {
-            let current: ImageButton
-            if let view = self.compose {
-                current = view
-            } else {
-                current = ImageButton(frame: NSMakeRect(frame.width - 10 - 30, (statusHeight - 30)/2.0, 30, 30))
-                current.layer?.cornerRadius = .cornerRadius
-                self.compose = current
-                current.autohighlight = false
-                current.animates = false
-                current.scaleOnClick = true
-                statusContainer.addSubview(current)
+            if compose == nil {
+                let controlFrame = NSMakeRect(frame.width - 40, (statusHeight - 30) / 2, 30, 30)
+                if let control = ChatListLoomHeaderControl(context: arguments.context, frame: controlFrame, presentsMenu: true) {
+                    compose = control
+                    statusContainer.addSubview(control.view)
+                }
             }
+            let image: String
+            let label: String
             if state.isContacts {
-                current.set(image: theme.icons.contactsNewContact, for: .Normal)
-                current.set(image: theme.icons.contactsNewContact, for: .Hover)
-                current.setAccessibilityLabel(strings().voiceOverContactsAddContact)
+                image = "icon.chatListContactsAdd"
+                label = L.voiceOver.contactsAddContact
             } else if state.mode.groupId == .archive || state.mode.isSavedMessages || state.mode.isCommunity {
-                current.set(image: theme.icons.chatActions.highlight(color: theme.colors.accent), for: .Normal)
-                current.set(image: theme.icons.chatActions.highlight(color: theme.colors.accent), for: .Hover)
-                current.setAccessibilityLabel(strings().voiceOverCommonMore)
+                image = "icon.chatListComposeOptions"
+                if state.mode.groupId == .archive {
+                    label = L.voiceOver.chatListArchiveOptions
+                } else if state.mode.isSavedMessages {
+                    label = L.voiceOver.chatListSavedMessagesOptions
+                } else {
+                    label = L.voiceOver.chatListCommunityOptions
+                }
             } else {
-                current.set(image: theme.icons.composeNewChat, for: .Normal)
-                current.set(image: theme.icons.composeNewChat, for: .Hover)
-                current.setAccessibilityLabel(strings().voiceOverNavigationCompose)
+                image = "icon.composeNewChat"
+                label = L.voiceOver.navigationCompose
             }
-            current.contextMenu = { [weak arguments] in
-                return arguments?.contextMenu()
-            }
-        } else if let view = self.compose {
-            performSubviewRemoval(view, animated: animated)
+            compose?.update(image: image, label: label)
+            compose?.menu = { [weak arguments] in arguments?.contextMenu() }
+        } else if let compose {
+            performSubviewRemoval(compose.view, animated: animated)
             self.compose = nil
         }
-        
+
         let hasForumTitle = state.splitState != .minimisize && (delta != nil || state.appear == .short || displaysFullForumHeader)
         
         if hasForumTitle, let forumData = state.forumPeer {
-            let current: TitleForumView
-            if let view = self.forumTitle {
-                 current = view
-            } else {
-                current = TitleForumView(frame: NSMakeRect(0, 0, frame.width, 50))
-                self.forumTitle = current
-                statusContainer.addSubview(current)
-                
-                current.set(handler: { [weak self] _ in
-                    self?.openCurrentProfile?(forumData.peer.id)
-                }, for: .Click)
+            if forumTitle == nil, let header = ChatListLoomForumHeader(context: arguments.context, frame: NSMakeRect(0, 0, frame.width, 50)) {
+                forumTitle = header
+                statusContainer.addSubview(header)
             }
-            current.update(state, forumData: forumData, arguments: arguments)
-            
+            forumTitle?.openProfile = { [weak self] in self?.openCurrentProfile?(forumData.peer.id) }
+            forumTitle?.contextMenu = { [weak arguments] in arguments?.contextMenu() }
+            forumTitle?.update(title: forumData.peer.displayTitle,
+                               status: stringStatus(for: forumData.peerView, context: arguments.context).status.string,
+                               sidebar: state.filterData.sidebar && !state.filterData.isEmpty)
         } else if let view = self.forumTitle {
             performSubviewRemoval(view, animated: animated)
             self.forumTitle = nil
@@ -1310,7 +1266,7 @@ public class PeerListContainerView : Control {
         var controlPoint = NSMakePoint(frame.width - 10, floorToScreenPixels(backingScaleFactor, (containerView.frame.height - componentSize.height)/2.0))
         
         if let compose = self.compose {
-            controlPoint.x -= compose.frame.width
+            controlPoint.x -= compose.view.frame.width
         }
         
         let hasControls = state.splitState != .minimisize && mode.isPlain && mode == .plain
@@ -1320,25 +1276,29 @@ public class PeerListContainerView : Control {
         
         if hasProxy {
             controlPoint.x -= componentSize.width
-            
-            let current: ProxyView
-            if let view = self.proxy {
-                current = view
-            } else {
-                current = ProxyView(frame: CGRect(origin: controlPoint, size: componentSize))
-                self.proxy = current
-                self.statusContainer.addSubview(current, positioned: .below, relativeTo: nil)
-                if animated {
-                    current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+            if proxy == nil {
+                let controlFrame = CGRect(origin: controlPoint, size: componentSize)
+                if let control = ChatListLoomHeaderControl(context: arguments.context, frame: controlFrame, presentsMenu: false) {
+                    proxy = control
+                    statusContainer.addSubview(control.view, positioned: .below, relativeTo: nil)
+                    if animated {
+                        control.view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+                    }
+                    control.activate = { [weak self] in self?.openProxy?() }
                 }
-                current.set(handler: { [weak self] control in
-                    self?.openProxy?(control)
-                }, for: .Click)
             }
-            current.update(state.proxySettings, connection: state.connectionStatus, animated: animated)
-            
-        } else if let view = self.proxy {
-            performSubviewRemoval(view, animated: animated)
+            let spinning: Bool
+            switch state.connectionStatus {
+            case .connecting, .waitingForNetwork:
+                spinning = state.proxySettings.enabled
+            case .online, .updating:
+                spinning = false
+            }
+            let image = spinning ? "icon.chatListProxyConnecting" : (state.proxySettings.enabled ? "icon.chatListProxyOnline" : "icon.chatListProxyOff")
+            proxy?.updateBackingScale(backingScaleFactor)
+            proxy?.update(image: image, label: L.voiceOver.navigationProxySettings, spinning: spinning)
+        } else if let proxy {
+            performSubviewRemoval(proxy.view, animated: animated)
             self.proxy = nil
         }
 
@@ -1346,87 +1306,75 @@ public class PeerListContainerView : Control {
         glassContainer = nil
 
         if let item = self.storiesItem {
-            let current: StoryListChatListRowView
-            if let view = self.storiesView {
-                current = view
-            } else {
-                current = StoryListChatListRowView(frame: NSMakeRect(0, 50, frame.width, item.height))
-                containerView.addSubview(current, positioned: .below, relativeTo: statusContainer)
-                self.storiesView = current
+            if self.storiesStrip == nil, let current = ChatListStoriesStrip(frame: NSMakeRect(0, 50, frame.width, item.height), context: arguments.context) {
+                containerView.addSubview(current.view, positioned: .below, relativeTo: statusContainer)
+                self.storiesStrip = current
                 current.forwardVerticalScroll = { [weak self] event in
-                    self?.tableView.scrollWheel(with: event)
+                    self?.forwardListScroll(event)
                 }
                 if animated {
-                    current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+                    current.view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
                 }
             }
-            current.set(item: item, animated: animated)
-        } else if let view = self.storiesView {
-            performSubviewRemoval(view, animated: animated)
-            self.storiesView = nil
+            self.storiesStrip?.set(item: item, animated: animated)
+        } else if let strip = self.storiesStrip {
+            performSubviewRemoval(strip.view, animated: animated)
+            self.storiesStrip = nil
         }
         
         if let item = self.foldersItem {
-            let current: ChatListRevealView
-            if let view = self.foldersView {
+            let current: ChatListLoomFoldersView
+            if let view = self.loomFoldersView {
                 current = view
             } else {
-                current = ChatListRevealView(frame: NSMakeRect(0, navigationHeight - item.height, frame.width, item.height))
+                current = ChatListLoomFoldersView(frame: NSMakeRect(0, navigationHeight - item.height, frame.width, item.height))
+                current.forwardListScroll = { [weak self] event in
+                    self?.forwardListScroll(event)
+                }
                 containerView.addSubview(current, positioned: .below, relativeTo: statusContainer)
-                self.foldersView = current
+                self.loomFoldersView = current
                 if animated {
                     current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
                 }
             }
             current.set(item: item, animated: animated)
-        } else if let view = self.foldersView {
+        } else if let view = self.loomFoldersView {
             performSubviewRemoval(view, animated: animated)
-            self.foldersView = nil
+            self.loomFoldersView = nil
         }
-        
-       
-        var _: [SearchView.TagInfo] = []
-//        if let peerTag = state.peerTag {
-//            tags.append(.init(text: peerTag._asPeer().compactDisplayTitle.prefixWithDots(10)))
-//        }
-//        if let hashtag = state.hashtag {
-//            tags.append(.init(text: hashtag.text, isVisible: false))
-//        }
-//        self.searchView.updateTags(tags, theme.search.searchImage)
-        
+
         let hasSidebar = state.filterData.sidebar && !state.filterData.isEmpty
         if !hideHeader, hasSidebar || state.mode.groupId == .archive || state.mode.isCommunity || displaysFullForumHeader || state.appear == .short, (state.searchState != .Focus || hasSidebar) {
-            let current: ImageButton
-            var isNew = false
-            if let view = self.backButton {
-                current = view
-            } else {
-                current = ImageButton(frame: .zero)
-                current.setAccessibilityLabel(strings().voiceOverCommonBack)
-                self.backButton = current
-                current.animates = false
-                current.scaleOnClick = true
-                current.set(handler: { [weak arguments, weak self] _ in
+            if backButton == nil, let control = ChatListLoomHeaderControl(context: arguments.context, frame: backRect(size: frame.size), presentsMenu: false) {
+                backButton = control
+                control.activate = { [weak arguments, weak self] in
                     arguments?.getController()?.navigationController?.back()
                     self?.searchView.cancel(true)
-                }, for: .Click)
-                containerView.addSubview(current, positioned: .below, relativeTo: searchView)
-                isNew = true
+                }
+                containerView.addSubview(control.view, positioned: .below, relativeTo: searchView)
             }
-
-            if state.splitState == .minimisize {
-                current.set(image: theme.icons.instantViewBack, for: .Normal)
-            } else {
-                current.set(image: theme.icons.chatNavigationBack, for: .Normal)
-            }
-            current.sizeToFit(.zero, NSMakeSize(30, 30), thatFit: true)
-            if isNew {
-                current.frame = backRect(size: frame.size)
-            }
-            
-        } else if let view = self.backButton {
-            performSubviewRemoval(view, animated: animated)
+            backButton?.update(image: state.splitState == .minimisize ? "icon.instantViewBack" : "icon.chatListBack",
+                               label: L.voiceOver.commonBackTo(L.peerList.titleChats))
+        } else if let backButton {
+            performSubviewRemoval(backButton.view, animated: animated)
             self.backButton = nil
+        }
+
+        let hasOpenMiniApps = state.webapps?.opened.contains { $0.data.peer != nil } == true
+        if !hideHeader, state.mode == .plain, !state.isContacts, state.splitState != .minimisize, state.searchState != .Focus, state.appear != .short, hasOpenMiniApps {
+            if openAppsButton == nil,
+               let control = ChatListLoomHeaderControl(context: arguments.context, frame: NSMakeRect(0, 0, 30, 30), presentsMenu: false) {
+                control.activate = { [weak context = arguments.context] in
+                    guard let context else { return }
+                    BrowserStateContext.get(context).browser?.makeKeyAndOrderFront()
+                }
+                containerView.addSubview(control.view, positioned: .below, relativeTo: searchView)
+                openAppsButton = control
+            }
+            openAppsButton?.update(image: "icon.chatListOpenApps", label: L.chatList.appsTag)
+        } else if let openAppsButton {
+            openAppsButton.view.removeFromSuperview()
+            self.openAppsButton = nil
         }
         
         
@@ -1466,7 +1414,7 @@ public class PeerListContainerView : Control {
             return
         }
         
-        let isShown: Bool = !state.filterData.isTop || tableView.documentOffset.y > tableView.frame.height
+        let isShown: Bool = !state.filterData.isTop || scrolledAway
         
         if !state.isContacts, isShown {
             let current: ChatNavigationScroller
@@ -1474,6 +1422,9 @@ public class PeerListContainerView : Control {
                 current = view
             } else {
                 current = ChatNavigationScroller(.scrollerUp)
+                if let environment = InputDataUIHooks.shared.loomEnvironment(theme) {
+                    current.attachLoom(environment: environment)
+                }
                 addSubview(current)
                 self.scrollerView = current
                 updateBottomControls(size: frame.size, transition: .immediate)
@@ -1494,18 +1445,7 @@ public class PeerListContainerView : Control {
     
     
     
-    private func updateTags(_ state: PeerListState,updateSearchTags: @escaping(PeerListState.SelectedSearchTag)->Void) {
-        if searchView.customSearchControl == nil {
-            searchView.customSearchControl = CustomSearchController(clickHandler: { _, _ in
-                
-            }, deleteTag: { index in
-                updateSearchTags(.chats)
-            }, icon: theme.search.searchImage)
-        }
-    }
-    
     fileprivate func searchStateChanged(_ state: PeerListState, arguments: Arguments, animated: Bool, updateSearchTags: @escaping(PeerListState.SelectedSearchTag)->Void) {
-        self.updateTags(state, updateSearchTags: updateSearchTags)
         self.updateState(state, arguments: arguments, animated: animated)
     }
     
@@ -1519,11 +1459,11 @@ public class PeerListContainerView : Control {
         self.backgroundColor = .clear
         self.backgroundView.backgroundColor = .clear
 
+        searchView.searchImageScale = theme.scaleFactor
         searchView.searchTheme = .init(theme.colors.background, theme.search.searchImage, theme.search.clearImage, {
-            return strings().chatListSearchPlaceholder
+            return L.chatList.searchPlaceholder
         }, theme.search.textColor, theme.search.placeholderColor)
-        searchView.layer?.borderWidth = 1
-        searchView.layer?.borderColor = theme.colors.border.withAlphaComponent(0.75).cgColor
+        searchView.setBorder(color: theme.colors.border.withAlphaComponent(0.75), width: 1)
 
         self.containerView.backgroundColor = .clear
 
@@ -1534,7 +1474,7 @@ public class PeerListContainerView : Control {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1584,36 +1524,34 @@ public class PeerListContainerView : Control {
         self.updateLayout(frame.size, transition: transition)
     }
     
+    private func usesInlineBackButton(_ state: PeerListState) -> Bool {
+        guard state.splitState != .minimisize, !state.mode.isFullForum else {
+            return false
+        }
+        let hasLeftSidebar = state.filterData.sidebar && !state.filterData.isEmpty
+        return state.mode.isCommunity || (!hasLeftSidebar && state.splitState != .single)
+    }
+
+    private var searchRowY: CGFloat {
+        var y = self.statusHeight
+        if let storiesItem = self.storiesItem {
+            y += (StoryListChatListRowItem.InterfaceState.revealed.height * storiesItem.progress) + 9 * storiesItem.progress
+        }
+        return y
+    }
+
     private func backRect(size: NSSize) -> NSRect {
         guard let state = self.state else {
             return NSMakeRect(10, 10, 30, 30)
         }
-        let hasLeftSidebar = state.filterData.sidebar && !state.filterData.isEmpty
-        let inlineBackButton = !hasLeftSidebar && state.splitState != .minimisize && state.splitState != .single
         let edge: CGFloat = 10
-        let componentHeight: CGFloat = 30
+        let buttonSize: CGFloat = 30
 
         if state.splitState == .minimisize {
-            // Single-column: button is horizontally centered, 30pt from the top.
-            return NSMakeRect(floorToScreenPixels(backingScaleFactor, (size.width - componentHeight) / 2), 30, componentHeight, componentHeight)
+            return NSMakeRect(floorToScreenPixels(backingScaleFactor, (size.width - buttonSize) / 2), 30, buttonSize, buttonSize)
         }
 
-        if state.mode.isCommunity || state.mode.isFullForum {
-            return NSMakeRect(edge, 10, 30, componentHeight)
-        }
-
-        var searchY: CGFloat = self.statusHeight
-        if let storiesItem = self.storiesItem {
-            searchY += (StoryListChatListRowItem.InterfaceState.revealed.height * storiesItem.progress) + 9 * storiesItem.progress
-        }
-
-        if inlineBackButton {
-            let buttonSize: CGFloat = 30
-            let buttonY = searchY + floorToScreenPixels(backingScaleFactor, (componentHeight - buttonSize) / 2)
-            return NSMakeRect(edge, buttonY, buttonSize, buttonSize)
-        } else {
-            return NSMakeRect(edge, 10, 30, componentHeight)
-        }
+        return NSMakeRect(edge, usesInlineBackButton(state) ? searchRowY : 10, buttonSize, buttonSize)
     }
 
     public func updateLayout(_ size: NSSize, transition: ContainedViewLayoutTransition) {
@@ -1626,12 +1564,15 @@ public class PeerListContainerView : Control {
         layoutSize = size
         let displaysFullForumHeader = state.splitState != .minimisize && state.mode.isFullForum
         
-        var maxTitleWidth: CGFloat = max(size.width, 300) - 60
+        let openAppsPlacement: ChatListOpenAppsPlacement? = openAppsButton == nil ? nil : ChatListOpenAppsPlacement(containerWidth: size.width, windowButtonsInset: windowButtonsInset, titleRowHeight: self.statusHeight, searchRowY: self.searchRowY, searchHeight: 30)
+        let openAppsTitleReserve = openAppsPlacement?.titleLeadingReserve ?? 0
+        let controlsInset = max(folderSidebarWindowControlsInset ?? 0, openAppsTitleReserve)
+        var maxTitleWidth: CGFloat = max(size.width, 300) - 60 - controlsInset
         if let compose = self.compose {
-            maxTitleWidth -= compose.frame.width
+            maxTitleWidth -= compose.view.frame.width
         }
         if let proxy = self.proxy {
-            maxTitleWidth -= proxy.frame.width
+            maxTitleWidth -= proxy.view.frame.width
         }
         
         self.titleView.updateState(state, arguments: arguments, communityTitle: self.communityTitle, maxWidth: maxTitleWidth, animated: transition.isAnimated)
@@ -1668,19 +1609,22 @@ public class PeerListContainerView : Control {
         let componentSize = NSMakeSize(30, 30)
                         
         
-        var searchY: CGFloat = statusHeight
-        
-        if let storiesItem = storiesItem {
-            searchY += (StoryListChatListRowItem.InterfaceState.revealed.height * storiesItem.progress) + 9 * storiesItem.progress
-        }
-
-
         let edge: CGFloat = 10
-        let hasLeftSidebar = state.filterData.sidebar && !state.filterData.isEmpty
-        let inlineBackButton = self.backButton != nil && !hasLeftSidebar && state.splitState != .minimisize && state.splitState != .single && !state.mode.isCommunity && !displaysFullForumHeader
-        let inlineBackButtonGap: CGFloat = 10
-        let searchLeading: CGFloat = inlineBackButton ? backRect(size: size).maxX + inlineBackButtonGap : edge
-        let searchRect = NSMakeRect(searchLeading, searchY, size.width - searchLeading - edge, componentSize.height)
+        let inlineBackButton = self.backButton != nil && usesInlineBackButton(state)
+        let inlineCommunityOptions = state.mode.isCommunity && state.splitState == .single && compose != nil
+        let backFrame = backRect(size: size)
+        let inlineControlGap: CGFloat = 10
+        let searchLeading: CGFloat = inlineBackButton ? backFrame.maxX + inlineControlGap : edge
+        var searchTrailing: CGFloat = inlineCommunityOptions ? 14 + componentSize.width + inlineControlGap : edge
+        if let view = openAppsButton?.view, let placement = openAppsPlacement {
+            transition.updateFrame(view: view, frame: placement.frame)
+            transition.updateAlpha(view: view, alpha: placement.inTitleRow ? progress : 1)
+            view.isHidden = placement.inTitleRow && progress < 1
+            if let reserve = placement.searchTrailingReserve {
+                searchTrailing = reserve
+            }
+        }
+        let searchRect = NSMakeRect(searchLeading, searchRowY, size.width - searchLeading - searchTrailing, componentSize.height)
 
 
         transition.updateFrame(view: searchView, frame: searchRect)
@@ -1696,13 +1640,15 @@ public class PeerListContainerView : Control {
 
         controlPoint.x -= componentSize.width
         
-        if let compose = compose {
-            transition.updateFrame(view: compose, frame: CGRect(origin: controlPoint, size: componentSize))
-            if state.splitState == .minimisize {
-                transition.updateAlpha(view: compose, alpha: 1)
-            } else {
-                transition.updateAlpha(view: compose, alpha: progress)
+        if let compose = compose?.view {
+            let composeContainer = inlineCommunityOptions ? containerView : statusContainer
+            if compose.superview !== composeContainer {
+                compose.removeFromSuperview()
+                composeContainer.addSubview(compose)
             }
+            let anchor = inlineCommunityOptions ? NSMakePoint(controlPoint.x, searchRowY) : controlPoint
+            transition.updateFrame(view: compose, frame: CGRect(origin: anchor, size: componentSize))
+            transition.updateAlpha(view: compose, alpha: inlineCommunityOptions || state.splitState == .minimisize ? 1 : progress)
         }
         
         if let view = forumTitle {
@@ -1710,26 +1656,23 @@ public class PeerListContainerView : Control {
             transition.updateAlpha(view: view, alpha: 1 - progress)
         }
         
-        if let view = proxy {
+        if let view = proxy?.view {
             controlPoint.x -= componentSize.width
             transition.updateFrame(view: view, frame: CGRect(origin: controlPoint, size: componentSize))
             transition.updateAlpha(view: view, alpha: progress)
         }
 
         if let glassContainer = glassContainer {
-            var glassFrame: NSRect = .zero
-            if let compose = compose, let proxy = proxy {
-                glassFrame = compose.frame.union(proxy.frame)
-            } else if let compose = compose {
-                glassFrame = compose.frame
-            }
-            transition.updateFrame(view: glassContainer, frame: glassFrame)
-            (glassContainer as? LiquidGlassView)?.updateLayout(size: glassFrame.size, transition: transition)
+            let controls: [NSView?] = [compose?.view, proxy?.view]
+            let glassFrame = controls.compactMap { $0?.frame }.reduce(NSRect.null) { $0.union($1) }
+            let frame = glassFrame.isNull ? .zero : glassFrame
+            transition.updateFrame(view: glassContainer, frame: frame)
+            (glassContainer as? LiquidGlassView)?.updateLayout(size: frame.size, transition: transition)
             transition.updateAlpha(view: glassContainer, alpha: progress)
         }
 
-        if let view = self.backButton {
-            transition.updateFrame(view: view, frame: backRect(size: size))
+        if let view = backButton?.view {
+            transition.updateFrame(view: view, frame: backFrame)
             if state.splitState == .minimisize || inlineBackButton || state.mode.groupId == .archive || state.mode.isSavedMessages || state.mode.isCommunity || displaysFullForumHeader {
                 transition.updateAlpha(view: view, alpha: 1)
             } else {
@@ -1737,17 +1680,13 @@ public class PeerListContainerView : Control {
             }
         }
 
-        if let view = self.webapps {
-            transition.updateFrame(view: view, frame: CGRect(origin: NSMakePoint(10, floorToScreenPixels((50 - view.frame.height) / 2)), size: view.frame.size))
-        }
-
         let storiesShift: CGFloat
-        if let storiesItem = storiesItem, storiesItem.itemsCount < 3 {
-            storiesShift = StoryListChatListRowItem.smallSize.width / 2 * CGFloat(3 - storiesItem.itemsCount)
+        if let storiesItem = storiesItem, storiesItem.compactItemsCount < 3 {
+            storiesShift = StoryListChatListRowItem.smallSize.width / 2 * CGFloat(3 - storiesItem.compactItemsCount)
         } else {
             storiesShift = 0
         }
-        let titlePlusStoryMinX = arguments.navigationBarLeftPosition() + 8 - storiesShift
+        let titlePlusStoryMinX = max(folderSidebarWindowControlsInset ?? arguments.navigationBarLeftPosition(), openAppsTitleReserve) + 8 - storiesShift
         let titlePlusStoryMaxX = controlPoint.x - 4
         titleView.displaysStatus = storiesItem == nil || titlePlusStoryMinX + 59 + titleView.size(displayingStatus: true).width <= titlePlusStoryMaxX
 
@@ -1760,7 +1699,7 @@ public class PeerListContainerView : Control {
         let titleXStart = titlePlusStoryStartX + (59)
 
         let storyXEnd: CGFloat = 0
-        let titleXEnd = (size.width - titleView.size.width) / 2
+        let titleXEnd = max(controlsInset, (size.width - titleView.size.width) / 2)
 
 
 
@@ -1777,27 +1716,21 @@ public class PeerListContainerView : Control {
         titleView.updateLayout(size: titleView.size, transition: transition)
         transition.updateAlpha(view: titleView, alpha: progress)
 
-        if let storiesItem = storiesItem, let view = storiesView {
+        if let storiesItem = storiesItem, let strip = storiesStrip {
             let size = NSMakeSize(size.width, storiesItem.height)
                         
             var rect = CGRect(origin: NSMakePoint(storyX, 10 + storiesItem.getInterfaceState().progress * 40), size: size)
                         
             rect.origin.x += (1 - storiesItem.getInterfaceState().progress) * storiesShift
-            transition.updateFrame(view: view, frame: rect)
-            view.set(item: storiesItem, animated: transition.isAnimated)
-            view.updateLayout(size: size, transition: transition)
-            transition.updateAlpha(view: view, alpha: progress)
+            transition.updateFrame(view: strip.view, frame: rect)
+            strip.set(item: storiesItem, size: size, animated: transition.isAnimated)
+            transition.updateAlpha(view: strip.view, alpha: progress)
         }
         
-        if let foldersItem = foldersItem, let view = foldersView {
-            let controlSize = NSMakeSize(size.width, foldersItem.height)
-            
-            let rect = CGRect(origin: NSMakePoint(0, navigationHeight - controlSize.height), size: controlSize)
-                        
+        if let foldersItem = foldersItem, let view = loomFoldersView {
+            let rect = CGRect(origin: NSMakePoint(0, navigationHeight - foldersItem.height), size: NSMakeSize(size.width, foldersItem.height))
             transition.updateFrame(view: view, frame: rect)
             view.set(item: foldersItem, animated: transition.isAnimated)
-            
-            view.updateLayout(size: size, transition: transition)
         }
         transition.updateAlpha(view: self.backgroundView, alpha: 1 - progress)
 
@@ -1828,7 +1761,7 @@ public class PeerListContainerView : Control {
             return 0
         }
         if state.splitState == .minimisize, state.filterData.sidebar {
-            return 0
+            return (folderSidebarWindowControlsInset ?? 0) > 0 ? 36 : 0
         }
         var offset: CGFloat = 50
 
@@ -1845,7 +1778,7 @@ public class PeerListContainerView : Control {
                 offset += foldersItem.height
             }
         } else if state.splitState == .minimisize {
-            if state.mode.groupId == .archive {
+            if state.mode.groupId == .archive || state.mode.isCommunity {
                 offset += 16
             } else if state.mode.groupId == .root {
                 offset = 36
@@ -1872,32 +1805,33 @@ public class PeerListContainerView : Control {
     
     public func updateScrollerInset(animated: Bool) {
         var top: CGFloat = 0
-        self.tableView.enumerateItems(with: { item in
-            if let item = item as? ChatListSpaceItem {
-                top += item.height
-                item.redraw(animated: animated)
-            }
-            return true
-        })
-        tableView.scrollerInsets = .init(left: 0, right: 0, top: top, bottom: 0)
+        if listOverlay != nil {
+            top = navigationHeight
+            onListInsets?(top, contentBottomInset, animated)
+        }
         updateTableMask(spaceHeight: top)
     }
 
+    var onListInsets: ((_ top: CGFloat, _ bottom: CGFloat, _ animated: Bool) -> Void)?
+
     public func updateTableMask(spaceHeight: CGFloat) {
-        let tableHeight = tableView.frame.height
-        guard tableHeight > 0 else { return }
+        guard listFrame.height > 0 else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        tableMaskLayer.frame = NSMakeRect(0, spaceHeight, tableView.bounds.width, max(0, tableHeight - spaceHeight))
+        if let listOverlay {
+            let top = listOverlay.isFlipped ? spaceHeight : 0
+            listOverlayMask.frame = NSMakeRect(0, top, listOverlay.bounds.width, max(0, listOverlay.bounds.height - spaceHeight))
+        }
         CATransaction.commit()
     }
     
     public func updateBottomControls(size: NSSize, transition: ContainedViewLayoutTransition) {
         var bottomControlsY = size.height - contentBottomInset
-        for view in [downloads as NSView?, removalUndo as NSView?].compactMap({ $0 }) {
+        let downloadsView = downloads?.view
+        for view in [downloadsView, removalUndo?.view].compactMap({ $0 }) {
             let edge: CGFloat = 12
             let y = bottomControlsY - view.frame.height - edge
-            let rect = view is DownloadsControl ? downloadsFrame(in: size, y: y) : NSMakeRect(edge, y, size.width - edge * 2, view.frame.height)
+            let rect = view === downloadsView ? downloadsFrame(in: size, y: y) : NSMakeRect(edge, y, size.width - edge * 2, view.frame.height)
             transition.updateFrame(view: view, frame: rect)
             bottomControlsY = rect.minY
         }
@@ -1907,9 +1841,12 @@ public class PeerListContainerView : Control {
             tableHeight = min(tableHeight, max(0, overlay.minY - 12))
         }
         let tableFrame = NSMakeRect(0, 0, size.width, tableHeight)
-        if tableView.frame != tableFrame {
-            ContainedViewLayoutTransition.immediate.updateFrame(view: tableView, frame: tableFrame)
+        if listFrame != tableFrame {
+            listFrame = tableFrame
             updateTableMask(spaceHeight: navigationHeight)
+        }
+        if let listOverlay, listOverlay.frame != tableFrame {
+            listOverlay.frame = tableFrame
         }
 
         if let view = self.scrollerView {
@@ -1936,11 +1873,11 @@ public class PeerListContainerView : Control {
         return NSMakeRect(floorToScreenPixels((size.width - width) / 2), y, width, 30)
     }
 
-    private var pendingRemovalUndo: (toast: PendingChatRemovalToast, undo: () -> Void)?
+    private var pendingRemovalUndo: (toast: PendingChatRemovalToast, context: any AccountContextProtocol, undo: () -> Void)?
 
-    public func updateRemovalUndo(_ toast: PendingChatRemovalToast?, undo: @escaping () -> Void, animated: Bool) {
+    public func updateRemovalUndo(_ toast: PendingChatRemovalToast?, context: any AccountContextProtocol, undo: @escaping () -> Void, animated: Bool) {
         if let toast = toast {
-            self.pendingRemovalUndo = (toast: toast, undo: undo)
+            self.pendingRemovalUndo = (toast: toast, context: context, undo: undo)
         } else {
             self.pendingRemovalUndo = nil
         }
@@ -1961,18 +1898,21 @@ public class PeerListContainerView : Control {
             if let view = self.removalUndo {
                 current = view
             } else {
-                current = ChatRemovalUndoView(frame: NSMakeRect(edge, frame.height, frame.width - edge * 2, ChatRemovalUndoView.height))
+                guard let overlay = ChatRemovalUndoView(frame: NSMakeRect(edge, frame.height, frame.width - edge * 2, ChatRemovalUndoView.height), context: pending.context) else { return }
+                current = overlay
                 self.removalUndo = current
-                addSubview(current, positioned: .above, relativeTo: self.tableView)
+                addSubview(current.view, positioned: .above, relativeTo: listOverlay ?? backgroundView)
                 if animated {
-                    current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2, timingFunction: .easeInEaseOut)
+                    current.view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2, timingFunction: .easeInEaseOut)
                 }
             }
             current.update(toast: pending.toast, undo: pending.undo)
-        } else if let view = self.removalUndo {
+        } else if let undo = self.removalUndo {
             self.removalUndo = nil
+            undo.stopHandlingUndo()
+            let view = undo.view
             transition.updateFrame(view: view, frame: NSRect(origin: NSMakePoint(edge, frame.height), size: view.frame.size), completion: { _ in
-                view.removeFromSuperview()
+                undo.view.removeFromSuperview()
             })
         }
         updateBottomControls(size: frame.size, transition: transition)
@@ -1999,21 +1939,19 @@ public class PeerListContainerView : Control {
             if let view = self.downloads {
                 current = view
             } else {
-                current = DownloadsControl(frame: downloadsFrame(in: frame.size, y: frame.height))
+                guard let overlay = DownloadsControl(frame: downloadsFrame(in: frame.size, y: frame.height), context: pending.context) else { return }
+                current = overlay
                 self.downloads = current
-                addSubview(current, positioned: .above, relativeTo: self.tableView)
+                addSubview(current.view, positioned: .above, relativeTo: listOverlay ?? backgroundView)
                 if animated {
-                    current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2, timingFunction: .easeInEaseOut)
+                    current.view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2, timingFunction: .easeInEaseOut)
                 }
             }
             current.update(pending.state, context: pending.context, arguments: pending.arguments, animated: animated)
-            current.setSingle(handler: { _ in
-                pending.arguments.open()
-            }, for: .Click)
-        } else if let view = self.downloads {
+        } else if let downloads = self.downloads {
             self.downloads = nil
-            transition.updateFrame(view: view, frame: downloadsFrame(in: frame.size, y: frame.height), completion: { _ in
-                view.removeFromSuperview()
+            transition.updateFrame(view: downloads.view, frame: downloadsFrame(in: frame.size, y: frame.height), completion: { _ in
+                downloads.view.removeFromSuperview()
             })
         }
         updateBottomControls(size: frame.size, transition: transition)
@@ -2130,128 +2068,121 @@ public enum PeerListMode : Equatable {
     }
 }
 
-private class SearchContainer : Control {
-    let tagsView: ScrollableSegmentView
-    let searchView: NSView
-    
-    init(frame frameRect: NSRect, searchView: NSView) {
+private final class SearchContainer: Control {
+    private let searchView: NSView
+    private let tabs: LoomEmbeddedScreen?
+    private var selectedTab: PeerListState.SelectedSearchTag?
+    private var topicIconIds: [Int64] = []
+    private var selectedTopicIcon: Int64?
+    private var selectTopicIcon: ((Int64?) -> Void)?
+    private weak var arguments: Arguments?
+    private let topicIconsDisposable = MetaDisposable()
+
+    init(frame frameRect: NSRect, searchView: NSView, context: any AccountContextProtocol) {
         self.searchView = searchView
-        self.tagsView = .init(frame:NSMakeRect(0, -10, frameRect.width, 40))
+        tabs = (context as? LoomUIContextProviding).flatMap { provider in
+            LoomEmbeddedScreen(.bundled(id: "chatlist.search-tabs", bundle: .module), environment: provider.loomUI, account: context, frame: NSMakeRect(0, 0, frameRect.width, 30), layers: { element in
+                guard element.style.image.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) else { return nil }
+                return ChatListLoomBody.TopicIconLayer(context: context)
+            })
+        }
         super.init(frame: frameRect)
-        addSubview(tagsView)
+        if let tabs {
+            addSubview(tabs.view)
+            tabs.onEvent = { [weak self] action, args in
+                guard let self, let id = args.first?.asString else { return }
+                if action == "selectTab", let rawValue = Int32(id), let tag = PeerListState.SelectedSearchTag(rawValue: rawValue) {
+                    self.arguments?.selectSearchTag(tag)
+                } else if action == "selectIcon", let value = Int64(id), self.topicIconIds.contains(value) {
+                    self.selectedTopicIcon = self.selectedTopicIcon == value ? nil : value
+                    self.tabs?.view.publish("selectedIcon", .string(self.selectedTopicIcon.map(String.init) ?? ""))
+                    self.selectTopicIcon?(self.selectedTopicIcon)
+                }
+            }
+        }
         addSubview(searchView)
     }
-    
-    override var sendRightMouseAnyway: Bool {
-        return false
-    }
-    
+
+    override var sendRightMouseAnyway: Bool { false }
+
     required init(frame frameRect: NSRect) {
         fatalError("init(frame:) has not been implemented")
     }
-    
-    required init?(coder: NSCoder) {
+
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-    private var state: PeerListState?
-    
-    fileprivate func update(_ state: PeerListState, animated: Bool, arguments: Arguments?) {
 
-        self.backgroundColor = .clear
-        
-        let previous = self.state
-        if state.searchState == .Focus {
-            let current: ScrollableSegmentView = self.tagsView
-            
-            let presentation = ScrollableSegmentTheme(background: .clear, border: theme.colors.border, selector: theme.colors.accent, inactiveText: theme.colors.grayText, activeText: theme.colors.text, textFont: .normal(.text))
-            
-            var items: [ScrollableSegmentItem] = []
-            let insets = NSEdgeInsets(left: 10, right: 10)
-            var index: Int = 0
-            
-            if let peer = state.hashtag?.peer {
-                let tags: [PeerListState.SelectedSearchTag] = [.hashtagThisChat, .hashtagMyMessages, .hashtagPublicPosts]
-                for tag in tags {
-                    let title: String
-                    if tag == .hashtagThisChat {
-                        title = peer._asPeer().compactDisplayTitle
-                    } else {
-                        title = tag.title
-                    }
-                    items.append(.init(title: title, index: index, uniqueId: Int64(tag.rawValue), selected: state.selectedTag == tag, insets: insets, icon: nil, theme: presentation, equatable: UIEquatable(state)))
-                    index += 1
-                }
-            } else {
-                
-                let isForum = state.forumPeer != nil
-                
-                items.append(.init(title: isForum ? strings().chatListTopicsTag : state.peerTag == nil ? strings().chatListChatsTag : strings().chatListMessagesTag, index: index, uniqueId: -4, selected: state.selectedTag == .chats, insets: insets, icon: nil, theme: presentation, equatable: UIEquatable(state)))
-                index += 1
-                
-                if state.hashtag != nil {
-                    let tag = PeerListState.SelectedSearchTag.hashtagPublicPosts
-                    items.append(.init(title: tag.title, index: index, uniqueId: Int64(tag.rawValue), selected: state.selectedTag == tag, insets: insets, icon: nil, theme: presentation, equatable: UIEquatable(state)))
-                    index += 1
-                }
-                
-                if state.peerTag == nil, state.forumPeer == nil, !state.mode.isForumLike, !state.mode.isCommunity {
-                    if state.hasDownloads {
-                        items.append(.init(title: strings().chatListDownloadsTag, index: index, uniqueId: -3, selected: state.selectedTag == .downloads, insets: insets, icon: nil, theme: presentation, equatable: UIEquatable(state)))
-                        index += 1
-                    }
-                    items.append(.init(title: strings().chatListChannelsTag, index: index, uniqueId: -2, selected: state.selectedTag == .channels, insets: insets, icon: nil, theme: presentation, equatable: UIEquatable(state)))
-                    index += 1
-                    items.append(.init(title: strings().chatListAppsTag, index: index, uniqueId: -1, selected: state.selectedTag == .apps, insets: insets, icon: nil, theme: presentation, equatable: UIEquatable(state)))
-                    index += 1
-                    items.append(.init(title: strings().chatListPostsTag, index: index, uniqueId: 0, selected: state.selectedTag == .globalPosts, insets: insets, icon: nil, theme: presentation, equatable: UIEquatable(state)))
-                    index += 1
-
-                }
-                
-                
-                let tags:[(MessageTags, String)] = [(.photo, strings().searchFilterPhotos),
-                                                    (.video, strings().searchFilterVideos),
-                                                    (.webPage, strings().searchFilterLinks),
-                                                    (.music, strings().searchFilterMusic),
-                                                    (.voiceOrInstantVideo, strings().searchFilterVoice),
-                                                    (.gif, strings().searchFilterGIFs),
-                                                    (.file, strings().searchFilterFiles)]
-                
-                for tag in tags {
-                    items.append(.init(title: tag.1, index: index, uniqueId: Int64(tag.0.rawValue), selected: state.selectedTag.rawValue == tag.0.rawValue, insets: insets, icon: nil, theme: presentation, equatable: UIEquatable(state)))
-                    index += 1
-                }
-            }
-                        
-            current.updateItems(items, animated: animated, autoscroll: previous?.selectedTag != state.selectedTag)
-            current.theme = presentation
-            
-            current.didChangeSelectedItem = { [weak arguments] item in
-                if let tag = PeerListState.SelectedSearchTag(rawValue: Int32(item.uniqueId)) {
-                    arguments?.selectSearchTag(tag)
-                }
-            }
-                        
-        }
-        self.state = state
-        needsLayout = true
+    deinit {
+        topicIconsDisposable.dispose()
     }
-    
+
+    func loadForumTopicIcons(context: any AccountContextProtocol, peerId: PeerId, selectionChanged: @escaping (Int64?) -> Void) {
+        guard tabs != nil else { return }
+        selectTopicIcon = selectionChanged
+        topicIconsDisposable.set(ForumTopicIconTagsView.loadIcons(context: context, peerId: peerId).startStrict(next: { [weak self] fileIds in
+            guard let self else { return }
+            self.topicIconIds = fileIds
+            let title = L.chatList.topicsTag
+            self.tabs?.view.publish("icons", .list(fileIds.enumerated().map { index, id in
+                .record(["id": .string(String(id)), "media": .string("chatlist-topic:0:\(id):0:0:"), "label": .string("\(title) \(index + 1)")])
+            }))
+            self.needsLayout = true
+        }))
+    }
+
+    func cancelForumTopicIcons() {
+        topicIconsDisposable.set(nil)
+    }
+
+    fileprivate func update(_ state: PeerListState, arguments: Arguments?) {
+        self.arguments = arguments
+        selectedTab = state.selectedTag
+        needsLayout = true
+        guard state.searchState == .Focus, let tabs else { return }
+
+        var items: [(tag: PeerListState.SelectedSearchTag, title: String)] = []
+        if let peer = state.hashtag?.peer {
+            items = [
+                (.hashtagThisChat, peer._asPeer().compactDisplayTitle),
+                (.hashtagMyMessages, PeerListState.SelectedSearchTag.hashtagMyMessages.title),
+                (.hashtagPublicPosts, PeerListState.SelectedSearchTag.hashtagPublicPosts.title)
+            ]
+        } else {
+            let chatsTitle = state.forumPeer != nil ? L.chatList.topicsTag : state.peerTag == nil ? L.chatList.chatsTag : L.chatList.messagesTag
+            items.append((.chats, chatsTitle))
+            if state.hashtag != nil {
+                items.append((.hashtagPublicPosts, PeerListState.SelectedSearchTag.hashtagPublicPosts.title))
+            }
+            if state.peerTag == nil, state.forumPeer == nil, !state.mode.isForumLike, !state.mode.isCommunity {
+                if state.hasDownloads { items.append((.downloads, L.chatList.downloadsTag)) }
+                items.append(contentsOf: [
+                    (.channels, L.chatList.channelsTag),
+                    (.apps, L.chatList.appsTag),
+                    (.globalPosts, L.chatList.postsTag)
+                ])
+            }
+            let media: [PeerListState.SelectedSearchTag] = [.photos, .videos, .links, .music, .voice, .gif, .files]
+            items.append(contentsOf: media.map { ($0, $0.title) })
+        }
+        let values: [Value] = items.map { .record(["title": .string($0.title), "id": .string(String($0.tag.rawValue))]) }
+        tabs.view.publish("tabs", .list(values))
+        tabs.view.publish("selected", .string(items.contains { $0.tag == state.selectedTag } ? String(state.selectedTag.rawValue) : ""))
+    }
+
     override func layout() {
         super.layout()
-        tagsView.frame = NSMakeRect(0, -10, frame.width, 40)
-        self.searchView.frame = NSMakeRect(0, tagsView.frame.maxY, frame.width, frame.height - tagsView.frame.maxY)
+        var resultsTop: CGFloat = 0
+        if let tabs {
+            resultsTop = selectedTab == .chats && !topicIconIds.isEmpty ? 70 : 30
+            tabs.view.frame = NSMakeRect(0, 0, frame.width, resultsTop)
+        }
+        searchView.frame = NSMakeRect(0, resultsTop, frame.width, max(0, frame.height - resultsTop))
     }
 }
 
-open class PeersListController<Context: AccountContextProtocol>: TelegramGenericViewController<PeerListContainerView, Context>, TableViewDelegate {
+open class PeersListController<Context: AccountContextProtocol>: TelegramGenericViewController<PeerListContainerView, Context> {
     private let htmlDemoContents = HTMLDemoChatCache()
-    
-    
-    open func findGroupStableId(for stableId: AnyHashable) -> AnyHashable? {
-        return nil
-    }
     
     public let stateValue: Atomic<PeerListState>
     private let stateSignal: ValuePromise<PeerListState>
@@ -2272,14 +2203,9 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
 
     
     private let progressDisposable = MetaDisposable()
-    private let createSecretChatDisposable = MetaDisposable()
     private let actionsDisposable = DisposableSet()
     private let followGlobal:Bool
     private let searchOptions: AppSearchOptions
-    
-    
-    
-    private var tempImportersContext: PeerInvitationImportersContext? = nil
     
     public private(set) var searchSection: SectionViewController? = nil
     private var searchContainer: SearchContainer?
@@ -2292,7 +2218,15 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     open func updateState(_ f:(PeerListState)->PeerListState) -> Void {
         self.stateSignal.set(self.stateValue.modify(f))
     }
-        
+
+    open func selectFilter(_ filter: ChatListFilter) {
+        self.updateState { current in
+            var current = current
+            current.filterData = current.filterData.withUpdatedFilter(filter)
+            return current
+        }
+    }
+
     open func updateHiddenItemsState(_ f:(PeerListHiddenItems)->PeerListHiddenItems) {
         
     
@@ -2309,7 +2243,8 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     
     public let topics: ForumChannelTopics?
     public let isContacts: Bool
-    open var revealListener: TableScrollListener!
+    weak var loomListView: NSView?
+    var moveListSelection: ((Int, Bool) -> Bool)?
 
     
     public init(_ context: Context, isContacts: Bool = false, followGlobal:Bool = true, mode: PeerListMode = .plain, searchOptions: AppSearchOptions = [.chats, .messages]) {
@@ -2327,7 +2262,9 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             self.topics = nil
         }
         if mode.isPlain && !isContacts {
-            self.storyList = context.engine.messages.storySubscriptions(isHidden: mode.groupId == .archive)
+            self.storyList = combineLatest(context.engine.messages.storySubscriptions(isHidden: mode.groupId == .archive), HiddenChatsContext.context(for: context.account).visibility) |> map { stories, visibility in
+                return visibility.apply(to: stories)
+            }
         } else {
             self.storyList = nil
         }
@@ -2366,13 +2303,30 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     
     deinit {
         progressDisposable.dispose()
-        createSecretChatDisposable.dispose()
         actionsDisposable.dispose()
     }
     
     open override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)
     }
+
+    public func setFolderSidebarWindowControlsInset(_ inset: CGFloat?) {
+        folderSidebarWindowControlsInset = inset
+        if isLoaded() {
+            genericView.folderSidebarWindowControlsInset = inset
+        }
+    }
+
+    private var folderSidebarWindowControlsInset: CGFloat?
+
+    public func setWindowButtonsInset(_ inset: CGFloat) {
+        windowButtonsInset = inset
+        if isLoaded() {
+            genericView.windowButtonsInset = inset
+        }
+    }
+
+    private var windowButtonsInset: CGFloat = 0
     
     open func makeDownloadSearch() {
         showDownloads(animated: true)
@@ -2428,7 +2382,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                     $0.title() == "\(PeerListState.SelectedSearchTag.hashtagPublicPosts.rawValue)"
                 })?.controller as? SearchController<Context>
                 
-                section?.setCachedMessages(cached)
+                section?.setCachedMessages(cached, query: hashtag.text)
             }
             
             self.takeArguments()?.selectSearchTag(.hashtagPublicPosts)
@@ -2474,6 +2428,8 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     
     open override func viewDidLoad() {
         super.viewDidLoad()
+        genericView.folderSidebarWindowControlsInset = folderSidebarWindowControlsInset
+        genericView.windowButtonsInset = windowButtonsInset
         updateContainerContentInsets(containerContentInsets, transition: .immediate)
         let context = self.context
         let mode = self.mode
@@ -2490,41 +2446,8 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             self?.searchContainer?.frame = frame
         }
         
-        
-        switch mode {
-        case .savedMessagesChats:
-            let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.DisplaySavedChatsAsTopics()) |> deliverOnMainQueue
-            actionsDisposable.add(signal.startStrict(next: { [weak self] value in
-                self?.updateState { current in
-                    var current = current
-                    current.displaySavedAsTopics = value
-                    return current
-                }
-            }))
-        default:
-            break
-        }
-        
         actionsDisposable.add(context.engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStrict())
                 
-        genericView.tableView._scrollDidEndLiveScrolling = { [weak self] in
-            self?.storyRevealDriver.finishIfPartial()
-        }
-        
-        revealListener = .init(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-            self?.processScroll()
-        })
-        
-        genericView.tableView.applyExternalScroll = { [weak self] event in
-            return self?.processScroll(event) ?? false
-        }
-
-        genericView.tableView.addScroll(listener: revealListener)
-        
-        genericView.tableView.addScroll(listener: .init(dispatchWhenVisibleRangeUpdated: false, { [weak self] position in
-            self?.genericView.updateScroller(animated: true)
-        }))
-        
 
         genericView.titleView.set(handler: { [weak self] _ in
             self?.toggleStoriesState()
@@ -2554,14 +2477,12 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         }
         
         if self.navigationController?.modalAction is ChatListForwardAction {
-            self.setCenterTitle(strings().chatForwardActionHeader)
+            self.setCenterTitle(L.chat.forwardActionHeader)
         }
         
         if self.navigationController?.modalAction is ChatInterfaceInlineResultAction {
-            self.setCenterTitle(strings().chatShareInlineResultActionHeader)
+            self.setCenterTitle(L.chat.shareInlineResultActionHeader)
         }
-        
-        genericView.tableView.delegate = self
         
         let state = self.stateSignal
         let stateValue = self.stateValue
@@ -2691,8 +2612,18 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         let privacy: Promise<GlobalPrivacySettings?> = Promise(nil)
        
         
-        let hasRecentDownload = recentDownloadItems(postbox: context.account.postbox) |> map { $0.count > 0 }
-        let hasDownloading = (context.fetchManager as! FetchManagerImpl).entriesSummary |> map { $0.count > 0 }
+        let downloadsVisibility = HiddenChatsContext.context(for: context.account).visibility
+        let hasRecentDownload = combineLatest(recentDownloadItems(postbox: context.account.postbox), downloadsVisibility) |> map { items, visibility in
+            return items.contains { visibility.isVisible($0.message) }
+        }
+        let hasDownloading = combineLatest((accountFetchManager(for: context) as! FetchManagerImpl).entriesSummary, downloadsVisibility) |> map { entries, visibility in
+            return entries.contains { entry in
+                if case let .messageId(id) = entry.id.locationKey {
+                    return visibility.isVisible(id.peerId)
+                }
+                return true
+            }
+        }
         
         let hasDownloads = combineLatest(hasRecentDownload, hasDownloading) |> map { $0 || $1 }
         
@@ -2731,33 +2662,22 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         }
                 
         let openProxySettings:()->Void = { [weak self] in
-            if let controller = self?.context.bindings.rootNavigation().controller as? InputDataController {
-                if controller.identifier == "proxy" {
-                    return
-                }
+            if (self?.context.bindings.rootNavigation().controller as? LoomScreenController)?.screenId == "proxy.list" {
+                return
             }
-            if let controller = FeatureNavigationHooks.shared.makeProxyListController(context, { servers in
-                var message: String = ""
-                for server in servers {
-                    message += server.link + "\n\n"
-                }
-                message = message.trimmed
-
-                showModal(with: ChatListUIHooks.shared.makeShareLinkModal(context, message), for: context.window)
-            }, { controller in
-                 pushController(controller)
-            }) {
+            let push: (ViewController) -> Void = { controller in
+                pushController(controller)
+            }
+            if let controller = LoomScreens.controller("proxy.list", context: context, native: ["pushController": push]) {
                 pushController(controller)
             }
         }
         
         
-        genericView.openProxy = { _ in
-            openProxySettings()
-        }
+        genericView.openProxy = openProxySettings
         
         genericView.openCurrentProfile = { peerId in
-            ChatListUIHooks.shared.pushPeerInfo(context.bindings.rootNavigation(), context, peerId)
+            AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peerId))
 
         }
         
@@ -2767,8 +2687,15 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                 let callback:(TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?)->Void = { file, starGift, timeout, fromRect in
                     context.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift)
                 }
-                if control.popover == nil {
-                    showPopover(for: control, with: ChatListUIHooks.shared.makePremiumStatusController(context, callback, peer), edge: .maxY, inset: NSMakePoint(-80, -35), static: true, animationMode: .reveal)
+                if control.popover == nil, let controller = LoomScreens.controller(
+                    "premium.status",
+                    context: context,
+                    state: ["mode": .string("status")],
+                    native: ["peer": peer, "callback": callback]
+                ) {
+                    controller.bar = .init(height: 0)
+                    controller._frameRect = NSMakeRect(0, 0, 350, 300)
+                    showPopover(for: control, with: controller, edge: .maxY, inset: NSMakePoint(-80, -35), static: true, animationMode: .reveal)
                 }
             }
         }
@@ -2784,6 +2711,13 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                     current.selectedTag = .chats
                 }
                 return current
+            }
+            if let strongSelf = self {
+                if state.state == .None {
+                    HiddenChatsEntry.shared.cancel()
+                } else {
+                    HiddenChatsEntry.shared.evaluate(query: state.request, account: strongSelf.context.account, origin: strongSelf.genericView.searchView)
+                }
             }
             let selected = self?.state?.selectedTag ?? .chats
             let sectionIndex = self?.searchSection?.sections.firstIndex(where: { $0.title() == "\(selected.rawValue)" })
@@ -2815,42 +2749,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         let previousState: Atomic<PeerListState?> = Atomic(value: nil)
         
         
-        let arguments = Arguments(context: context, joinGroupCall: { info in
-            if case let .forum(peerId, _, _) = mode {
-                let join:(PeerId, Date?, Bool)->Void = { joinAs, _, _ in
-                    _ = ChatUIHooks.shared.requestOrJoinGroupCall(context, peerId, joinAs, info.activeCall, info.data?.info, nil, nil).start(next: { result in
-                        switch result {
-                        case let .samePeer(callContext), let .success(callContext):
-                            FeatureNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext as AnyObject)
-                        default:
-                            alert(for: context.window, info: strings().errorAnError)
-                        }
-                    })
-                }
-                if let callJoinPeerId = info.callJoinPeerId {
-                    join(callJoinPeerId, nil, false)
-                } else {
-                    FeatureNavigationHooks.shared.selectGroupCallJoiner(context, peerId, join)
-                }
-            }
-        }, joinGroup: { peerId in
-            ChatUIHooks.shared.joinChannel(context, peerId)
-        }, openPendingRequests: { [weak self] in
-            if let importersContext = self?.tempImportersContext, case let .forum(peerId, _, _) = mode {
-                let navigation = context.bindings.rootNavigation()
-                if let controller = FeatureNavigationHooks.shared.makeRequestJoinMembersController(context, peerId, importersContext, { [weak navigation] in
-                    if let links = FeatureNavigationHooks.shared.makeInviteLinksController(context, peerId, false) {
-                        navigation?.push(links)
-                    }
-                }) {
-                    navigation.push(controller)
-                }
-            }
-        }, dismissPendingRequests: { peerIds in
-            if case let .forum(peerId, _, _) = mode {
-                FastSettings.dismissPendingRequests(peerIds, for: peerId)
-            }
-        }, openStory: { initialId, singlePeer, isHidden in
+        let arguments = Arguments(context: context, openStory: { initialId, singlePeer, isHidden in
             ChatUIHooks.shared.showStories(context, isHidden, initialId, singlePeer)
         }, getStoryInterfaceState: { [weak self] in
             guard let `self` = self else {
@@ -2870,20 +2769,13 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                 Analytics.shared.send(AnalyticsEvents.chatListFolderSelect(folderKind: filter == .allChats ? .allChats : .custom, via: .click))
             }
             self?.navigationController?.back()
-            self?.updateState { current in
-                var current = current
-                current.filterData = current.filterData.withUpdatedFilter(filter)
-                return current
-            }
+            self?.selectFilter(filter)
             self?.scrollup(force: true)
-        }, openFilterSettings: { filter in
-            if case .filter = filter {
-                context.bindings.rootNavigation().push(ChatListUIHooks.shared.makeChatListFilterController(context, filter))
-            } else {
-                context.bindings.rootNavigation().push(ChatListUIHooks.shared.makeChatListFiltersListController(context))
-            }
         }, tabsMenuItems: { filter, unreadCount, allMuted in
-            return ChatListUIHooks.shared.filterContextMenuItems(filter, unreadCount, allMuted, context)
+            if ChatListAgentsFolder.isAgents(filter) {
+                return []
+            }
+            return AppActions.perform(.chatListFilterContextMenuItems, context, (filter, unreadCount, allMuted)) ?? []
         }, getController: { [weak self] in
             return self
         }, navigationBarLeftPosition: { [weak self] in
@@ -2916,16 +2808,16 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
 
                 let chatController = context.bindings.rootNavigation().controller as? ChatController<Context>
                 let infoController = context.bindings.rootNavigation().controller as? ChatListPeerInfoController
-                let topicController = context.bindings.rootNavigation().controller as? InputDataController
+                let topicController = context.bindings.rootNavigation().controller as? LoomScreenController
 
                 if infoController == nil || (infoController?.peerId != peer.peer.id || infoController?.threadInfo != nil) {
-                    items.append(ContextMenuItem(strings().forumTopicContextInfo, handler: {
+                    items.append(ContextMenuItem(L.forumTopic.contextInfo, handler: {
                         ForumUI.openInfo(peer.peer.id, context: context)
                     }, itemImage: MenuAnimation.menu_show_info.value))
                 }
 
                 if !peer.peer.flags.contains(.displayForumAsSidebar), chatController == nil || (chatController?.chatInteraction.chatLocation != .peer(peer.peer.id)) {
-                    items.append(ContextMenuItem(strings().forumTopicContextShowAsMessages, handler: { [weak self] in
+                    items.append(ContextMenuItem(L.forumTopic.contextShowAsMessages, handler: { [weak self] in
                         self?.open(with: .chatId(.chatList(peer.peer.id), peer.peer.id, -1), forceAnimated: true)
                         _ = context.engine.peers.updateForumViewAsMessages(peerId: peer.peer.id, value: true).start()
                     }, itemImage: MenuAnimation.menu_read.value))
@@ -2933,11 +2825,11 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                
 
                 if peer.peer.hasPermission(.manageTopics) || peer.peer.hasPermission(.createTopics) {
-                    if topicController?.identifier != "ForumTopic" {
+                    if topicController?.screenId != "forum.topic" {
                         if !items.isEmpty {
                             items.append(ContextSeparatorItem())
                         }
-                        items.append(ContextMenuItem(strings().forumTopicContextNew, handler: {
+                        items.append(ContextMenuItem(L.forumTopic.contextNew, handler: {
                             ForumUI.createTopic(peer.peer.id, context: context)
                         }, itemImage: MenuAnimation.menu_edit.value))
                     }
@@ -2947,30 +2839,50 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                     menu.addItem(item)
                 }
             } else if isContacts {
-                menu.addItem(ContextMenuItem(strings().newContactTitle, handler: {
-                    showModal(with: ChatListUIHooks.shared.makeAddContactModal(context), for: context.window)
+                menu.addItem(ContextMenuItem(L.newContact.title, handler: {
+                    LoomScreens.open("contacts.add", context: context, presentation: .modal)
                 }, itemImage: MenuAnimation.menu_add_member.value))
             } else if self?.state?.mode.groupId == .archive {
-                menu.addItem(ContextMenuItem(strings().peerListArchiveSettings, handler: {
-                    if let controller = FeatureNavigationHooks.shared.makeArchiveSettingsController(context, self?.state?.privacy, { updated in
+                menu.addItem(ContextMenuItem(L.peerList.archiveSettings, handler: {
+                    let update: (GlobalPrivacySettings) -> Void = { updated in
                         updateState { current in
                             var current = current
                             current.privacy = updated
                             return current
                         }
-                    }) {
+                    }
+                    var native: [String: Any] = ["update": update]
+                    if let privacy = self?.state?.privacy {
+                        native["privacy"] = privacy
+                    }
+                    if let controller = LoomScreens.controller("settings.archive", context: context, native: native) {
                         pushController(controller)
                     }
                 }, itemImage: MenuAnimation.menu_gear.value))
             } else {
-                let items = [ContextMenuItem(strings().composePopoverNewGroup, handler: { [weak self] in
-                    ChatListUIHooks.shared.composeCreateGroup(self?.context)
+                if HiddenChatsContext.context(for: context.account).isPrivate {
+                    menu.addItem(ContextMenuItem(L.hiddenChats.widgetAddChats, handler: {
+                        HiddenChatsEntry.shared.addChats?(context.account)
+                    }, itemImage: MenuAnimation.menu_hide.value))
+                    menu.addItem(ContextSeparatorItem())
+                }
+                menu.addItem(ContextMenuItem(L.peersList.controllerNewStory, handler: {
+                    showStoryCreator(context: context, window: context.window)
+                }, itemImage: MenuAnimation.menu_stories.value))
+                let items = [ContextMenuItem(L.compose.popoverNewGroup, handler: { [weak self] in
+                    if let context = self?.context {
+                        AppActions.perform(.chatListComposeCreateGroup, context, ())
+                    }
                 }, itemImage: MenuAnimation.menu_create_group.value),
-                ContextMenuItem(strings().composePopoverNewSecretChat, handler: { [weak self] in
-                    ChatListUIHooks.shared.composeCreateSecretChat(self?.context)
+                ContextMenuItem(L.compose.popoverNewSecretChat, handler: { [weak self] in
+                    if let context = self?.context {
+                        AppActions.perform(.chatListComposeCreateSecretChat, context, ())
+                    }
                 }, itemImage: MenuAnimation.menu_lock.value),
-                ContextMenuItem(strings().composePopoverNewChannel, handler: { [weak self] in
-                    ChatListUIHooks.shared.composeCreateChannel(self?.context)
+                ContextMenuItem(L.compose.popoverNewChannel, handler: { [weak self] in
+                    if let context = self?.context {
+                        AppActions.perform(.chatListComposeCreateChannel, context, ())
+                    }
                 }, itemImage: MenuAnimation.menu_channel.value)];
 
                 for item in items {
@@ -3001,20 +2913,13 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                 current.peerTag = peer.flatMap { .init($0) }
                 return current
             }
-        }, toggleContactsSort: { [weak self] sort in
-            self?.updateState { current in
-                var current = current
-                current.contactsSort = sort
-                return current
-            }
-            FastSettings.contactsSort = sort
         })
         
         self.takeArguments = { [weak arguments] in
             return arguments
         }
         
-        actionsDisposable.add(stateSignal.start(next: { [weak self] state in
+        actionsDisposable.add((stateSignal |> deliverOnMainQueue).start(next: { [weak self] state in
             CATransaction.begin()
             self?.updateState(state, previous: previousState.swap(state), arguments: arguments)
             CATransaction.commit()
@@ -3062,7 +2967,6 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                     self.genericView.searchView.change(state: .None,  false)
                 }
             }
-            self.genericView.tableView.alwaysOpenRowsOnMouseUp = state.splitState == .single
                         
 
             genericView.updateLayout(frame.size, transition: .immediate)
@@ -3080,12 +2984,6 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             }
         }
         
-        if previous?.splitState != state.splitState {
-            DispatchQueue.main.async {
-                self.genericView.tableView.reloadData()
-            }
-        }
-        
         if let searchSection {
             for section in searchSection.sections {
                 if let controller = section.controller as? SearchController<Context> {
@@ -3099,7 +2997,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             }
         }
         
-        self.searchContainer?.update(state, animated: animated, arguments: arguments)
+        self.searchContainer?.update(state, arguments: arguments)
         
     }
     
@@ -3113,8 +3011,18 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     
     
     private var previousLocation: (ChatLocation?, PeerId?) = (nil, nil)
+    private var previousAIChat: Int32?
+
+    open func listContains(_ id: UIChatListEntryId) -> Bool {
+        return false
+    }
+
+    open func listChangeSelection(_ id: UIChatListEntryId?) {
+    }
+
     open func changeSelection(_ location: ChatLocation?, globalForumId: PeerId?) {
-        if previousLocation.0 != location {
+        let aiChat = location.flatMap { AppActions.perform(.chatListOpenedAIChat, context, $0.peerId) ?? nil }
+        if previousLocation.0 != location || previousAIChat != aiChat {
             if let location = location {
                 var id: UIChatListEntryId
                 switch location {
@@ -3143,18 +3051,27 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                         id = .chatId(.chatList(location.peerId), location.peerId, -1)
                     }
                 }
-                if self.genericView.tableView.item(stableId: id) == nil {
+                if !self.listContains(id) {
                     let fId = UIChatListEntryId.forum(location.peerId)
-                    if self.genericView.tableView.item(stableId: fId) != nil {
+                    if self.listContains(fId) {
                         id = fId
                     }
                 }
-                self.genericView.tableView.changeSelection(stableId: id)
+                if let aiChat {
+                    let row = UIChatListEntryId.aiChat(aiChat)
+                    if !self.listContains(row), self.listContains(UIChatListEntryId.aiAssistant) {
+                        id = .aiAssistant
+                    } else {
+                        id = row
+                    }
+                }
+                self.listChangeSelection(id)
             } else {
-                self.genericView.tableView.changeSelection(stableId: nil)
+                self.listChangeSelection(nil)
             }
         }
         self.previousLocation = (location, globalForumId)
+        self.previousAIChat = aiChat
         if globalForumId != nil || location?.threadId != nil {
             self.updateHighlight(globalForumId ?? location?.peerId)
         } else {
@@ -3225,13 +3142,13 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                         self?.genericView.searchView.cancel(true)
                     }
                 }, options: self.searchOptions, frame: rect, target: target, communityId: searchCommunityId, tags: initialTags)
-//                searchController.defaultQuery = self.genericView.searchView.query
                     
                 searchController.setPeerAsTag = { [weak self] peer in
                     self?.genericView.searchView.setString("")
                     self?.takeArguments()?.setPeerAsTag(peer)
                 }
     
+                searchController.owningSearchField = self.genericView.searchView
                 searchController.navigationController = self.navigationController
                 
                 items.append(.init(title: { "\(PeerListState.SelectedSearchTag.chats.rawValue)" }, controller: searchController))
@@ -3251,8 +3168,8 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                             self?.genericView.searchView.cancel(true)
                         }
                     }, options: tag.searchOptions, frame: rect, target: target, communityId: searchCommunityId, tags: tag.searchTags(state.peerTag?.id, hashtag: state.hashtag))
-//                    searchController.defaultQuery = self.genericView.searchView.query
 
+                    searchController.owningSearchField = self.genericView.searchView
                     searchController.navigationController = self.navigationController
                     
                     
@@ -3292,15 +3209,21 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                 
                 self.searchSection = searchSection
                 
-                let signal = searchSection.ready.get() |> take(1)
+                let signal = searchSection.ready.get() |> take(1) |> deliverOnMainQueue
                 _ = signal.start(next: { [weak searchSection, weak self] _ in
-                    if let searchSection = searchSection, let self {
-                        let container = SearchContainer(frame: rect, searchView: searchSection.view)
-                        container.update(state, animated: false, arguments: self.takeArguments())
+                    if let searchSection, let self, self.searchSection === searchSection {
+                        let container = SearchContainer(frame: self.genericView.searchViewRect, searchView: searchSection.view, context: self.context)
+                        container.update(self.state ?? state, arguments: self.takeArguments())
+                        if case let .forum(peerId) = target {
+                            container.loadForumTopicIcons(context: self.context, peerId: peerId) { [weak searchSection] fileId in
+                                let topics = searchSection?.sections.first?.controller as? SearchController<Context>
+                                topics?.updateForumTopicIcon(fileId)
+                            }
+                        }
                         if animated {
-                            container.layer?.animateAlpha(from: 0.0, to: 1.0, duration: 0.25, completion:{ [weak self] complete in
-                                if complete {
-                                    self?.searchSection?.viewDidAppear(animated)
+                            container.layer?.animateAlpha(from: 0.0, to: 1.0, duration: 0.25, completion:{ [weak self, weak searchSection] complete in
+                                if complete, let searchSection, self?.searchSection === searchSection {
+                                    searchSection.viewDidAppear(animated)
                                 }
                             })
                             container.layer?.animateScaleSpring(from: 1.05, to: 1.0, duration: 0.4, bounce: false)
@@ -3311,7 +3234,11 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                         }
                         self.navigationController?.addSubview(container)
                         self.searchContainer = container
-                        self.genericView.tableView.change(opacity: 0, animated: animated)
+                        if let overlay = self.genericView.listOverlay {
+                            overlay._change(opacity: 0, animated: animated)
+                        } else if let list = self.loomListView {
+                            list._change(opacity: 0, animated: animated)
+                        }
                         if let sibling = self.searchSiblingController() {
                             sibling.view._change(opacity: 0, animated: animated)
                         }
@@ -3327,6 +3254,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         
                 
         if let searchSection = self.searchSection, let container = searchContainer {
+            container.cancelForumTopicIcons()
             
             let animated = animated && searchSection.didSetReady && !searchSection.view.isHidden
             
@@ -3336,8 +3264,11 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             searchSection.viewDidDisappear(true)
             self.searchSection = nil
             self.searchContainer = nil
-            self.genericView.tableView.isHidden = false
-            self.genericView.tableView.change(opacity: 1, animated: animated)
+            if let overlay = self.genericView.listOverlay {
+                overlay._change(opacity: 1, animated: animated)
+            } else if let list = self.loomListView {
+                list._change(opacity: 1, animated: animated)
+            }
             if let sibling = self.searchSiblingController() {
                 sibling.view._change(opacity: 1, animated: animated)
             }
@@ -3351,6 +3282,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
 
         }
         
+        self.searchSection = nil
         self.takeArguments()?.selectSearchTag(.chats)
         
         self.progressDisposable.set(nil)
@@ -3372,10 +3304,6 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         guard context.layout != .minimisize else {
             return .invoked
         }
-        if genericView.tableView.highlightedItem() != nil {
-            genericView.tableView.cancelHighlight()
-            return .invoked
-        }
         if genericView.searchView.state == .None {
             return genericView.searchView.changeResponder() ? .invoked : .rejected
         } else if genericView.searchView.state == .Focus && genericView.searchView.query.length > 0 {
@@ -3386,14 +3314,6 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                 self.takeArguments()?.selectSearchTag(.chats)
                 return .invoked
             }
-        }
-        return .rejected
-    }
-    
-    open override func returnKeyAction() -> KeyHandlerResult {
-        if let highlighted = genericView.tableView.highlightedItem() {
-            _ = genericView.tableView.select(item: highlighted)
-            return .invoked
         }
         return .rejected
     }
@@ -3410,9 +3330,10 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         }
     }
     
-    open func open(with entryId: UIChatListEntryId, messageId:MessageId? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false) ->Void {
+    open func open(with entryId: UIChatListEntryId, messageId:MessageId? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false) ->Void {
         
         let navigation = context.bindings.rootNavigation()
+        let selectionStyle: ViewControllerStyle? = instantSelection ? ViewControllerStyle.none : nil
 
         var addition = addition
         var close = close
@@ -3431,7 +3352,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             case let .chatList(peerId):
                 
                 if openAsTopics {
-                    ForumUI.open(peerId, addition: false, context: context, threadId: threadId, fullWidth: fullWidthTopics)
+                    ForumUI.open(peerId, addition: false, context: context, threadId: threadId, fullWidth: fullWidthTopics, navigationStyle: selectionStyle)
                 } else {
                     if let modalAction = navigation.modalAction as? ChatListForwardAction, peerId == context.peerId {
                         _ = Sender.forwardMessages(messageIds: modalAction.messages.map{$0.id}, context: context, peerId: context.peerId, replyId: nil, threadId: nil).start()
@@ -3440,16 +3361,16 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                         navigation.removeModalAction()
                     } else {
                         if mode.isSavedMessages {
-                            _ = (ForumUI.openSavedMessages(peerId.toInt64(), context: context, messageId: messageId, initialAction: initialAction) |> take(1)).start()
+                            _ = (ForumUI.openSavedMessages(peerId.toInt64(), context: context, messageId: messageId, initialAction: initialAction, navigationStyle: selectionStyle) |> take(1)).start()
                         } else {
                             if let current = navigation.controller as? ChatController<Context>, peerId == current.chatInteraction.peerId, let messageId = messageId, current.mode == .history {
                                 current.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
                             } else {
                                 let chatLocation: ChatLocation = .peer(peerId)
                                 
-                                let animated = context.layout == .single || forceAnimated
+                                let animated = context.layout == .single || (forceAnimated && !instantSelection)
 
-                                ChatListUIHooks.shared.navigateToChat(navigation, self.context, chatLocation, .init(messageId: messageId), initialAction, addition, animated, animated ? .push : ViewControllerStyle.none)
+                                AppActions.perform(.chatListNavigateToChat, self.context, (navigation, chatLocation, .init(messageId: messageId), initialAction, addition, animated, animated ? .push : ViewControllerStyle.none, instantSelection))
                                 
                             }
                         }
@@ -3459,24 +3380,24 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                 if self.navigationController?.controller !== self {
                     switch entryId {
                     case .chatId(_, _, _):
-                        self.navigationController?.back()
+                        self.navigationController?.back(animated: !instantSelection)
                     default:
                         break
                     }
                 }
                 
             case let .forum(threadId):
-                _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context, messageId: messageId) |> take(1)).start()
+                _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context, messageId: messageId, navigationStyle: selectionStyle) |> take(1)).start()
             }
         case let .groupId(groupId):
-            self.navigationController?.push(ChatListController(context, modal: false, mode: .folder(groupId)))
+            self.navigationController?.push(ChatListController(context, modal: false, mode: .folder(groupId)), !instantSelection)
         case let .forum(peerId):
             let current = navigationController?.controller as? ChatListController<Context>
             if case .forum(peerId, _, _) = current?.mode {
-                navigationController?.back()
+                navigationController?.back(animated: !instantSelection)
             } else {
                 if current?.mode.isForum == true {
-                    navigationController?.back()
+                    navigationController?.back(animated: !instantSelection)
                 }
                 self.updateState { current in
                     var current = current
@@ -3486,46 +3407,42 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                     return current
                 }
                 self.genericView.searchView.cancelSearch()
-                self.genericView.searchView.change(state: .None, true)
-                ForumUI.open(peerId, addition: false, context: context, threadId: threadId)
+                self.genericView.searchView.change(state: .None, !instantSelection)
+                ForumUI.open(peerId, addition: false, context: context, threadId: threadId, navigationStyle: selectionStyle)
             }
+        case .aiAssistant:
+            AppActions.perform(.chatListOpenAIAssistant, context, !instantSelection)
+        case let .aiChat(id):
+            AppActions.perform(.chatListOpenAIChat, context, (id, !instantSelection))
         case let .htmlDemo(id):
             if let chat = HTMLDemoCatalog.chat(id) {
                 let contents = htmlDemoContents.contents(chat: chat, accountPeerId: context.peerId, accountName: (context.myPeer as? TelegramUser)?.firstName ?? "You")
                 contents.openDemoRival = { [context] in
                     _ = (context.sharedContext.activeAccountsWithInfo |> take(1) |> deliverOnMainQueue).start(next: { accounts in
                         if let account = accounts.accounts.first(where: { $0.account.id != context.account.id }) {
-                            ChatListUIHooks.shared.openDemoAccount(context, account.account.id)
+                            AppActions.perform(.chatListOpenDemoAccount, context, account.account.id)
                         }
                     })
                 }
                 contents.openExternalLink = { url in
                     ChatHistoryLink.execute(inapp: ChatHistoryLink.external(link: url, true))
                 }
-                navigation.push(ChatAdditionController(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: contents)), true, clearStack: true)
+                navigation.push(ChatAdditionController(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: contents)), !instantSelection, clearStack: true)
             }
-        case .systemDeprecated, .sharedFolderUpdated, .reveal, .empty, .loading, .space, .suspicious, .savedMessageIndex, .custom, .auction, .birthdays, .grace:
+        case .systemDeprecated, .sharedFolderUpdated, .empty, .loading, .space, .suspicious, .custom, .auction, .birthdays, .grace:
             break
         }
         if close {
-            self.genericView.searchView.cancel(true)
+            self.genericView.searchView.cancel(!instantSelection)
         }
     }
     
-    open func longSelect(row: Int, item: TableRowItem) {
-        
-    }
-    
-    open func selectionWillChange(row:Int, item:TableRowItem, byClick: Bool) -> Bool {
+    open func selectionWillChange(row:Int, item:ChatListRow, byClick: Bool) -> Bool {
         return true
     }
     
-    open func selectionDidChange(row:Int, item:TableRowItem, byClick:Bool, isNew:Bool) -> Void {
+    open func selectionDidChange(row:Int, item:ChatListRow, byClick:Bool, isNew:Bool) -> Void {
        
-    }
-    
-    open func isSelectable(row:Int, item:TableRowItem) -> Bool {
-        return true
     }
     
     open override func updateLocalizationAndTheme(theme: PresentationTheme) {
@@ -3535,35 +3452,18 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     open func updateScrollerInset(animated: Bool) {
         self.genericView.updateScrollerInset(animated: animated)
     }
-    
-    
-    open func afterTransaction(_ transition: TableUpdateTransition) {
-        self.updateScrollerInset(animated: transition.animated)
-    }
 
     open func customContextMenu() -> ContextMenu? {
         return nil
     }
     
 
-    private var effectiveTableView: TableView {
-        switch genericView.searchView.state {
-        case .Focus:
-            if let searchSection {
-                let controller = searchSection.sections[searchSection.selectedIndex].controller
-                if let controller = controller as? SearchController<Context> {
-                    return controller.genericView
-                } else if let controller = controller as? InputDataController {
-                    return controller.tableView
-                } else {
-                    return genericView.tableView
-                }
-            } else {
-                return genericView.tableView
-            }
-        case .None:
-            return genericView.tableView
-        }
+    private var activeLoomSearch: SearchController<Context>? {
+        guard genericView.searchView.state == .Focus, let section = searchSection,
+              section.sections.indices.contains(section.selectedIndex),
+              let search = section.sections[section.selectedIndex].controller as? SearchController<Context>,
+              search.hasInteractiveLoomResults else { return nil }
+        return search
     }
 
     open override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
@@ -3586,7 +3486,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         context.window.set(handler: { [weak self] event in
             if let strongSelf = self, let window = strongSelf.window {
                 let navigation = strongSelf.context.bindings.rootNavigation()
-                if FeatureNavigationHooks.shared.emptyChatControllerType().map({ navigation.controller.isKind(of: $0) }) == true, strongSelf.searchSection == nil, !event.modifierFlags.contains(.command), !event.modifierFlags.contains(.shift), !event.modifierFlags.contains(.control) {
+                if FeatureNavigationHooks.shared.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !event.modifierFlags.contains(.command), !event.modifierFlags.contains(.shift), !event.modifierFlags.contains(.control) {
                     switch strongSelf.mode {
                     case .plain:
                         let isAlphanumeric = event.charactersIgnoringModifiers?.unicodeScalars.first.map {
@@ -3619,24 +3519,46 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         }, with: self, for: .Return, priority:.low)
         
         context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let item = self?.effectiveTableView.selectedItem(), item.index > 0 {
-                self?.effectiveTableView.selectPrev()
+            if let search = self?.activeLoomSearch {
+                search.moveLoomSearchSelection(-1, wraps: true)
+                return .invoked
+            }
+            if self?.genericView.searchView.state == .None, self?.moveListSelection?(-1, true) == true {
+                return .invoked
             }
             return .invoked
         }, with: self, for: .UpArrow, priority: .medium, modifierFlags: [.option])
         
         context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.effectiveTableView.selectNext()
+            if let search = self?.activeLoomSearch {
+                search.moveLoomSearchSelection(1, wraps: true)
+                return .invoked
+            }
+            if self?.genericView.searchView.state == .None, self?.moveListSelection?(1, true) == true {
+                return .invoked
+            }
             return .invoked
         }, with: self, for: .DownArrow, priority:.medium, modifierFlags: [.option])
         
         context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.effectiveTableView.selectNext(turnDirection: false)
+            if let search = self?.activeLoomSearch {
+                search.moveLoomSearchSelection(1, wraps: false)
+                return .invoked
+            }
+            if self?.genericView.searchView.state == .None, self?.moveListSelection?(1, false) == true {
+                return .invoked
+            }
             return .invoked
         }, with: self, for: .Tab, priority: .modal, modifierFlags: [.control])
         
         context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.effectiveTableView.selectPrev(turnDirection: false)
+            if let search = self?.activeLoomSearch {
+                search.moveLoomSearchSelection(-1, wraps: false)
+                return .invoked
+            }
+            if self?.genericView.searchView.state == .None, self?.moveListSelection?(-1, false) == true {
+                return .invoked
+            }
             return .invoked
         }, with: self, for: .Tab, priority: .modal, modifierFlags: [.control, .shift])
         
@@ -3674,11 +3596,15 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     
     open override func setToPreviousController(_ controller: ViewController, style: ViewControllerStyle) {
         switch style {
-        case .pop:
+        case .pop, .none:
             self.swipeState = nil
             self.appearMode.set(.normal)
             self.updateHighlight(context.globalLocationId?.peerId)
-            genericView.backgroundView.change(opacity: 0, animated: true)
+            if style == .pop {
+                genericView.backgroundView.change(opacity: 0, animated: true)
+            } else if isLoaded() {
+                genericView.backgroundView.change(opacity: 0, animated: false)
+            }
         default:
             break
         }
@@ -3725,7 +3651,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         default:
             break
         }
-        self.searchSection?.view._change(opacity: 0, animated: true, completion: { [weak self] completed in
+        self.searchSection?.view._change(opacity: 0, animated: animated, completion: { [weak self] completed in
             if completed {
                 self?.searchSection?.view.isHidden = true
             }
@@ -3742,7 +3668,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             break
         }
         self.searchSection?.view.isHidden = false
-        self.searchSection?.view._change(opacity: 1, animated: true)
+        self.searchSection?.view._change(opacity: 1, animated: animated)
     }
     
     open override var stake: StakeSettings {
@@ -3792,18 +3718,6 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             self.genericView.updateSwipingState(state, controller: controller)
             self.swipeState = state
             
-            genericView.tableView.enumerateExistingItemViews(with: { _, view in
-                if let view = view as? ChatListRowView {
-                    let animated: Bool
-                    switch swipeState {
-                    case .swiping, .success, .start:
-                        animated = false
-                    default:
-                        animated = true
-                    }
-                    view.updateHideProgress(animated: animated)
-                }
-            })
 
             if let progress = getSwipeProgress() {
                 genericView.backgroundView.layer?.opacity = Float(1 - progress)
@@ -3819,8 +3733,25 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     }
 
     private let storyReveal = StoryRevealModel()
+
+    var storyRevealBody: StoryRevealBody? {
+        didSet { self.storyRevealDriver.table = storyRevealBody }
+    }
+
+    private var hasStorySpace: Bool {
+        return storyRevealBody?.hasStorySpace ?? false
+    }
+
+    private func scrollStoryRevealToTop() {
+        storyRevealBody?.revealScroll(to: 0)
+    }
+
+    func storyRevealDidEndLiveScroll() {
+        self.storyRevealDriver.finishIfPartial()
+    }
+
     private lazy var storyRevealDriver: StoryRevealDriver = {
-        let driver = StoryRevealDriver(table: self.genericView.tableView, model: self.storyReveal)
+        let driver = StoryRevealDriver(table: self.storyRevealBody, model: self.storyReveal)
         driver.didChange = { [weak self] previous, tracking in
             self?.storyRevealDidChange(from: previous, tracking: tracking)
         }
@@ -3847,12 +3778,9 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     }
 
     private func relayoutStoryReveal() {
-        guard let item = self.genericView.tableView.item(stableId: UIChatListEntryId.space) as? ChatListSpaceItem else {
-            return
-        }
+        guard let storyRevealBody, storyRevealBody.hasStorySpace else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        self.genericView.tableView.noteHeightOfRow(item.index, false)
         self.genericView.updateLayout(frame.size, transition: .immediate)
         CATransaction.commit()
     }
@@ -3874,15 +3802,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
         return true
     }
     
-    open func getStoryInterfaceState() -> StoryListChatListRowItem.InterfaceState {
-        return self.takeArguments()?.getStoryInterfaceState() ?? .empty
-    }
-    
-    open func getDeltaProgress() -> CGFloat? {
-        genericView.getDeltaProgress()
-    }
-
-    private func processScroll() {
+    func processScroll() {
         guard self.storyRevealAllowed else {
             return
         }
@@ -3914,7 +3834,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     open func toggleStoriesState() {
         
         if case let .forum(peerId, _, _) = self.mode {
-            ChatListUIHooks.shared.pushPeerInfo(context.bindings.rootNavigation(), context, peerId)
+            AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peerId))
             return
         }
         
@@ -3922,22 +3842,22 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
             return
         }
         
-        guard self.genericView.tableView.item(stableId: UIChatListEntryId.space) is ChatListSpaceItem, storyInterfaceState != .empty else {
+        guard self.hasStorySpace, storyInterfaceState != .empty else {
             return
         }
         let target = self.storyReveal.spring?.target ?? (self.storyReveal.glide != nil ? 0 : nil)
         let opening = target.map { $0 < 1 } ?? (self.storyReveal.fraction < 1)
-        self.genericView.tableView.scroll(to: .up(false), ignoreLayerAnimation: true)
+        self.scrollStoryRevealToTop()
         self.setStoriesRevealed(opening, animated: true)
     }
     
     @discardableResult open func revealStoriesState() -> Bool {
-        guard self.genericView.tableView.item(stableId: UIChatListEntryId.space) is ChatListSpaceItem, storyInterfaceState != .empty else {
+        guard self.hasStorySpace, storyInterfaceState != .empty else {
             return false
         }
         if self.storyInterfaceState != .revealed {
             self.genericView.searchView.cancel(true)
-            self.genericView.tableView.scroll(to: .up(false), ignoreLayerAnimation: true)
+            self.scrollStoryRevealToTop()
             self.setStoriesRevealed(true, animated: true)
             return true
         }
@@ -3945,12 +3865,12 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
     }
     
     open func completeUndefiedStates(animated: Bool) {
-        guard self.genericView.tableView.item(stableId: UIChatListEntryId.space) is ChatListSpaceItem, storyInterfaceState != .empty else {
+        guard self.hasStorySpace, storyInterfaceState != .empty else {
             return
         }
         if self.storyReveal.fraction > 0 || self.storyReveal.isAnimating {
-            if self.genericView.tableView.documentOffset.y <= StoryRevealModel.topTolerance {
-                self.genericView.tableView.scroll(to: .up(false), ignoreLayerAnimation: true)
+            if (self.storyRevealBody?.revealOffset ?? 0) <= StoryRevealModel.topTolerance {
+                self.scrollStoryRevealToTop()
             }
             self.setStoriesRevealed(false, animated: animated)
         }
@@ -3963,6 +3883,15 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
 }
 
 #if DEBUG
+struct StoryRevealLabListGeometry {
+    var offset: CGFloat
+    var visualOffset: CGFloat
+    var horizontalOffset: CGFloat
+    var spaceHeight: CGFloat
+    var firstRowTop: CGFloat?
+    var archiveAvatarError: CGFloat? = nil
+}
+
 struct StoryRevealLabSnapshot {
     var progress: CGFloat
     var interface: String
@@ -3978,6 +3907,8 @@ struct StoryRevealLabSnapshot {
     var stripRect: CGRect?
     var driver: String = ""
     var tableOffsetX: CGFloat = 0
+    var archiveAvatarError: CGFloat? = nil
+    var focusedStoryAvatar: CGRect? = nil
 }
 
 protocol StoryRevealLabProbing: AnyObject {
@@ -4004,8 +3935,8 @@ final class StoryRevealLabRegistry {
 }
 
 extension PeerListContainerView {
-    var storyLabStoriesView: StoryListChatListRowView? {
-        return self.storiesView
+    var storyLabStoriesView: ChatListStoriesStrip? {
+        return self.storiesStrip
     }
 }
 
@@ -4019,25 +3950,13 @@ extension PeersListController: StoryRevealLabProbing {
     }
 
     func storyLabSnapshot() -> StoryRevealLabSnapshot {
-        let table = self.genericView.tableView
+        let list = (self.storyRevealBody as? ChatListLoomBody)?.storyLabListGeometry() ?? StoryRevealLabListGeometry(offset: 0, visualOffset: 0, horizontalOffset: 0, spaceHeight: 0, firstRowTop: nil)
         let interface = self.storyInterfaceState
-        let clipVisual = table.clipView.layer?.presentation()?.bounds.origin.y ?? table.documentOffset.y
-        let space = table.item(stableId: UIChatListEntryId.space)
-        let spaceHeight = space?.view?.frame.height ?? 0
         let search = self.genericView.searchView
         let searchLayer = search.layer?.presentation() ?? search.layer
-        let searchBottom = (searchLayer?.frame.maxY ?? search.frame.maxY)
-        var firstRowTop: CGFloat?
-        table.enumerateVisibleItems(with: { item in
-            if item is ChatListRowItem, let view = item.view {
-                let y = view.layer?.presentation()?.frame.minY ?? view.frame.minY
-                firstRowTop = y - clipVisual
-                return false
-            }
-            return true
-        })
+        let searchBottom = searchLayer?.frame.maxY ?? search.frame.maxY
         let strip = self.genericView.storyLabStoriesView
-        let stripRect = strip.map { $0.convert($0.bounds, to: nil) }
+        let stripRect = strip.map { $0.view.convert($0.view.bounds, to: nil) }
         let state: String
         switch interface {
         case .revealed:
@@ -4049,20 +3968,22 @@ extension PeersListController: StoryRevealLabProbing {
         case .progress:
             state = "progress"
         }
-        var snapshot = StoryRevealLabSnapshot(progress: interface.progress, interface: state, animating: self.storyReveal.isAnimating, tracking: self.storyReveal.isTracking, tableOffset: table.documentOffset.y, tableOffsetVisual: clipVisual, navigationHeight: self.genericView.navigationHeight, spaceRowHeight: spaceHeight, searchBottomVisual: searchBottom, firstRowTopVisual: firstRowTop, stripOffsetVisual: strip?.debugHorizontalOffset, stripRect: stripRect)
-        snapshot.tableOffsetX = table.clipView.bounds.origin.x
+        var snapshot = StoryRevealLabSnapshot(progress: interface.progress, interface: state, animating: self.storyReveal.isAnimating, tracking: self.storyReveal.isTracking, tableOffset: list.offset, tableOffsetVisual: list.visualOffset, navigationHeight: self.genericView.navigationHeight, spaceRowHeight: list.spaceHeight, searchBottomVisual: searchBottom, firstRowTopVisual: list.firstRowTop, stripOffsetVisual: strip?.debugHorizontalOffset, stripRect: stripRect)
+        snapshot.tableOffsetX = list.horizontalOffset
+        snapshot.archiveAvatarError = list.archiveAvatarError
+        snapshot.focusedStoryAvatar = strip?.debugFocusedAvatarRect(in: self.genericView)
         snapshot.driver = "ticking=\(self.storyRevealDriver.isTicking) ticks=\(self.storyRevealDriver.ticks) spring=\(String(describing: self.storyReveal.spring)) glide=\(self.storyReveal.glide != nil)"
         return snapshot
     }
 
     func storyLabListPoint() -> NSPoint {
-        let table = self.genericView.tableView
-        let rect = table.convert(table.bounds, to: nil)
+        let list = self.genericView.listOverlay ?? self.genericView
+        let rect = list.convert(list.bounds, to: nil)
         return NSMakePoint(rect.midX, rect.minY + rect.height * 0.3)
     }
 
     func storyLabStripPoint() -> NSPoint? {
-        guard let strip = self.genericView.storyLabStoriesView, strip.window != nil, strip.frame.height > 0 else {
+        guard let strip = self.genericView.storyLabStoriesView?.view, strip.window != nil, strip.frame.height > 0 else {
             return nil
         }
         let rect = strip.convert(strip.bounds, to: nil)
@@ -4070,14 +3991,14 @@ extension PeersListController: StoryRevealLabProbing {
     }
 
     func storyLabReset(revealed: Bool) {
-        self.genericView.tableView.scroll(to: .up(false), ignoreLayerAnimation: true)
+        self.scrollStoryRevealToTop()
         self.genericView.storyLabStoriesView?.debugResetHorizontalOffset()
         self.setStoriesRevealed(revealed, animated: false)
         self.relayoutStoryReveal()
     }
 
     func storyLabScrollList(to offset: CGFloat) {
-        self.genericView.tableView.clipView.scroll(to: NSMakePoint(0, offset), animated: false)
+        self.storyRevealBody?.revealScroll(to: offset)
     }
 }
 #endif

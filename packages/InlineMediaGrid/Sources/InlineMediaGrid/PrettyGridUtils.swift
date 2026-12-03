@@ -130,68 +130,6 @@ public func ==(lhs:InputMediaStickersRow, rhs:InputMediaStickersRow) -> Bool {
     return lhs.entries == rhs.entries && lhs.results == rhs.results && lhs.sizes == rhs.sizes
 }
 
-public func fitPrettyDimensions(_ dimensions:[NSSize], isLastRow:Bool, fitToHeight:Bool, perSize:NSSize) -> [NSSize] {
-    
-    let dimensions = dimensions
-    
-    var maxHeight:CGFloat = perSize.height
-    func sizeup(_ dimensions:[NSSize]) -> [NSSize] {
-        var row:[NSSize] = []
-        var idx:Int = 0
-        for dimension in dimensions {
-            var fitted = dimension.aspectFitted(NSMakeSize(floor(perSize.width / 3), maxHeight))
-            
-            if fitted.width < maxHeight || fitted.height < maxHeight {
-                let more: CGFloat = max(maxHeight - fitted.width, maxHeight - fitted.height)
-                fitted.width += more
-                fitted.height += more
-            }
-            
-            if !isLastRow && idx == dimensions.count - 1 {
-                let width:CGFloat = row.reduce(0, { (acc, size) -> CGFloat in
-                    return acc + size.width
-                })
-                if width + fitted.width < perSize.width {
-                    let dif = perSize.width - (width + fitted.width);
-                    
-                    fitted.width += dif;
-                    fitted.height += dif;
-                }
-            }
-            
-            row.append(fitted)
-            idx += 1
-        }
-        return row
-    }
-    var rows:[NSSize] = []
-    var plus: Int = 0
-    while true {
-        let about = Array(dimensions.prefix(Int(ceil(perSize.width / perSize.height)) + plus))
-        if !about.isEmpty {
-            rows = sizeup(about)
-            
-            let width:CGFloat = rows.reduce(0, { (acc, size) -> CGFloat in
-                return acc + size.width
-            })
-            
-            if perSize.width < width {
-                plus -= 1
-                continue
-            }
-            if (width < perSize.width && !isLastRow) && !fitToHeight {
-                maxHeight += CGFloat(6 * dimensions.count)
-            } else {
-                break
-            }
-        } else {
-            break
-        }
-        
-    }
-    return rows
-}
-
 public func makeStickerEntries(_ stickers:[FoundStickerItem], initialSize:NSSize, maxSize:NSSize = NSMakeSize(80, 80)) -> [InputMediaStickersRow] {
     let s = floorToScreenPixels(System.backingScale, initialSize.width/floor(initialSize.width/maxSize.width))
     let perRow = Int(initialSize.width / s)
@@ -360,70 +298,6 @@ public func makeMediaEnties(_ results:[ChatContextResult], peer: PeerReference, 
         }
 
     }
-    return rows
-}
-
-
-
-public func makeChatGridMediaEnties(_ results:[Message], initialSize:NSSize) -> [InputMediaContextRow] {
-    var entries:[InputMediaContextEntry] = []
-    var rows:[InputMediaContextRow] = []
-    
-    var dimensions:[NSSize] = []
-    var removeResultIndexes:[Int] = []
-    var results = results
-    for i in 0 ..< results.count {
-        
-        let result = results[i]
-        
-        if let file = result.anyMedia as? TelegramMediaFile {
-            let dimension:NSSize = file.videoSize
-            
-            let imageReference: ImageMediaReference?
-            if !file.previewRepresentations.isEmpty {
-                let img = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                imageReference = ImageMediaReference.message(message: MessageReference(result), media: img)
-            } else {
-                imageReference = nil
-            }
-            entries.append(.gif(thumb: imageReference, file: FileMediaReference.message(message: MessageReference(result), media: file)))
-            
-            dimensions.append(dimension)
-        } else {
-            removeResultIndexes.append(i)
-        }
-    }
-    
-    for i in removeResultIndexes.reversed() {
-        results.remove(at: i)
-    }
-    var fitted:[[NSSize]] = []
-    let f:Int = Int(round(initialSize.width / initialSize.height))
-    while !dimensions.isEmpty {
-        let row = fitPrettyDimensions(dimensions, isLastRow: f > dimensions.count, fitToHeight: false, perSize:initialSize)
-        fitted.append(row)
-        dimensions.removeSubrange(0 ..< row.count)
-    }
-    
-    if fitted.count >= 2, fitted[fitted.count - 1].count == 1 && fitted[fitted.count - 2].reduce(0, { $0 + $1.width}) < (initialSize.width - 50) {
-        let width = fitted[fitted.count - 2].reduce(0, { $0 + $1.width})
-        let last = fitted.removeLast()
-        fitted[fitted.count - 1] = fitted[fitted.count - 1] + [NSMakeSize(initialSize.width - width, last[0].height)]
-    }
-    
-    for row in fitted {
-        let subentries = Array(entries.prefix(row.count))
-        let subresult = Array(results.prefix(row.count))
-        rows.append(InputMediaContextRow(entries: subentries, results: [], sizes: row, messages: subresult))
-        
-        if entries.count >= row.count {
-            entries.removeSubrange(0 ..< row.count)
-        }
-        if results.count >= row.count {
-            results.removeSubrange(0 ..< row.count)
-        }
-    }
-    
     return rows
 }
 

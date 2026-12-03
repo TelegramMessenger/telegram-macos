@@ -1,0 +1,38 @@
+title "AIAssistant.SafetyController.AgentAccess"
+
+import aiAccess
+meta priority = "medium"
+
+state key = ""
+state access = ["level": "full", "allChats": true] from aiAccess.get(key)
+state folders = [] from aiAccess.folders(key)
+
+component LevelRow(level, title) {
+    Row(id: "level.\(level)") { RowTitle(text: title); Spacer(); RowCheck(on: access.level == level) }.onTap { aiAccess.setLevel(key, level) }
+}
+
+Screen {
+    SectionGap()
+    Header(text: l10n("AIAssistant.SafetyController.CanChangeThings"))
+    Card {
+        LevelRow(level: "full", title: l10n("AIAssistant.SafetyController.CanAct"))
+        RowSeparator()
+        LevelRow(level: "ask", title: l10n("AIAssistant.SafetyController.AskBeforeEveryChange"))
+        RowSeparator()
+        LevelRow(level: "readOnly", title: l10n("AIAssistant.SafetyController.ReadOnly"))
+    }
+    Footer(text: access.level == "full" ? l10n("AIAssistant.SafetyController.FollowsYourTelegramPermissions") : (access.level == "ask" ? l10n("AIAssistant.SafetyController.AskBeforeChangesInfo") : l10n("AIAssistant.SafetyController.ReadOnlyInfo")))
+    SectionGap()
+    Header(text: l10n("AIAssistant.SafetyController.CanSee"))
+    Card {
+        Row(id: "all") { RowTitle(text: l10n("AIAssistant.SafetyController.AllChats")); Spacer(); RowCheck(on: access.allChats) }.onTap { aiAccess.setFolders(key, []) }
+        for folder, i in folders key folder.id {
+            RowSeparator()
+            Row(id: folder.id) { RowTitle(text: folder.title); Spacer(); RowCheck(on: folder.on) }.onTap {
+                folders[i].on = !folder.on
+                aiAccess.setFolders(key, filterEq(folders, "on", true))
+            }
+        }
+    }
+    Footer(text: count(folders) == 0 ? l10n("AIAssistant.SafetyController.CreateFoldersInfo") : l10n("AIAssistant.SafetyController.SelectFoldersInfo"))
+}

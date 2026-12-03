@@ -1,7 +1,7 @@
 import Cocoa
 import Foundation
 import SceneKit
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 
 public protocol PremiumDecorationProtocol {
@@ -12,30 +12,35 @@ public protocol PremiumDecorationProtocol {
 
 public final class SwirlStarsView: NSView, PremiumDecorationProtocol {
     private let sceneView: SCNView
+    private let sceneDisposable = MetaDisposable()
     
     private var particles: SCNNode?
     
     public override init(frame: CGRect) {
         self.sceneView = SCNView(frame: CGRect(origin: .zero, size: frame.size))
         self.sceneView.backgroundColor = .clear
-        if let url = Bundle.main.url(forResource: "swirl", withExtension: "scn") {
-            self.sceneView.scene = try? SCNScene(url: url, options: nil)
-        }
-        
         super.init(frame: frame)
         wantsLayer = true
         self.layer?.opacity = 0.0
         
         self.addSubview(self.sceneView)
         
-        self.particles = self.sceneView.scene?.rootNode.childNode(withName: "particles", recursively: false)
+        self.sceneDisposable.set(BundledScene.load("swirl", apply: { [weak self] scene in
+            self?.apply(scene)
+        }))
     }
     
-    public required init?(coder: NSCoder) {
+    private func apply(_ scene: SCNScene) {
+        self.sceneView.scene = scene
+        self.particles = scene.rootNode.childNode(withName: "particles", recursively: false)
+    }
+
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     deinit {
+        self.sceneDisposable.dispose()
         self.particles = nil
     }
     

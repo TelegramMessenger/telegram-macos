@@ -15,18 +15,13 @@ public class GIFContainerView: Control {
 
     public let player:GifPlayerBufferView = GifPlayerBufferView()
     
-    
-    private var progressView:RadialProgressView?
-    private let statusDisposable = MetaDisposable()
     private let fetchDisposable = MetaDisposable()
     private let playerDisposable = MetaDisposable()
     
     private var context: (any AccountContextProtocol)?
     private var size:NSSize = NSZeroSize
     private var ignoreWindowKey: Bool = false
-    private weak var tableView:TableView?
     
-    public var associatedMessageId: MessageId? = nil
     private var fileReference: FileMediaReference?
 
 
@@ -41,11 +36,6 @@ public class GIFContainerView: Control {
 
         player.background = .clear
         player.setVideoLayerGravity(.resizeAspectFill)
-        set(handler: { [weak self] control in
-            if let `self` = self, let window = self.window as? Window, let table = self.tableView, let context = self.context {
-                MediaRenderHooks.shared.startModalPreview(table, window, context)
-            }
-        }, for: .LongMouseDown)
         
     }
     
@@ -54,20 +44,18 @@ public class GIFContainerView: Control {
         self.init()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     public func clean() {
         fetchDisposable.dispose()
-        statusDisposable.dispose()
         playerDisposable.dispose()
         removeNotificationListeners()
     }
     
     public func cancel() {
         fetchDisposable.set(nil)
-        statusDisposable.set(nil)
     }
     
     
@@ -91,11 +79,7 @@ public class GIFContainerView: Control {
     
     public var accept: Bool {
         let wAccept = window != nil && (window!.isKeyWindow || self.ignoreWindowKey)  && !NSIsEmptyRect(visibleRect)
-        var accept:Bool = wAccept
-        if let context = self.context, context.isLite(.gif) && tableView != nil {
-            accept = accept && mouseInside()
-        }
-        return accept
+        return wAccept
     }
     
     
@@ -143,8 +127,12 @@ public class GIFContainerView: Control {
         if let window = window {
             NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSWindow.didBecomeKeyNotification, object: window)
             NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSWindow.didResignKeyNotification, object: window)
-            NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSView.boundsDidChangeNotification, object: tableView?.clipView)
-            NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSView.frameDidChangeNotification, object: tableView?.view)
+            if let clipView = enclosingScrollView?.contentView {
+                NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSView.boundsDidChangeNotification, object: clipView)
+            }
+            if let documentView = enclosingScrollView?.documentView {
+                NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSView.frameDidChangeNotification, object: documentView)
+            }
         }
     }
     deinit {
@@ -159,12 +147,11 @@ public class GIFContainerView: Control {
     }
     
     
-    public func update(with fileReference: FileMediaReference, size: NSSize, viewSize:NSSize, context: (any AccountContextProtocol), table: TableView?, ignoreWindowKey: Bool = false, isPreview: Bool = true) {
+    public func update(with fileReference: FileMediaReference, size: NSSize, viewSize:NSSize, context: (any AccountContextProtocol), ignoreWindowKey: Bool = false, isPreview: Bool = true) {
         
         
         let updated = self.fileReference == nil || !fileReference.media.isEqual(to: self.fileReference!.media)
         
-        self.tableView = table
         self.fileReference = fileReference
         self.context = context
         self.size = size
@@ -174,7 +161,6 @@ public class GIFContainerView: Control {
         
         player.setFrameSize(viewSize)
         player.center()
-        progressView?.center()
         
         
         
@@ -213,7 +199,6 @@ public class GIFContainerView: Control {
     
     public override func layout() {
         super.layout()
-        progressView?.center()
         updatePlayerIfNeeded()
     }
     

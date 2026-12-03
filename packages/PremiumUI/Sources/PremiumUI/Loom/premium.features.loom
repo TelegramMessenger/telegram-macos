@@ -1,0 +1,243 @@
+meta analytics = "premium.feature"
+meta background = "clear"
+
+import premiumFeatures
+import ui
+
+state data = ["width": 380, "height": 530, "initial": "stories", "accept": 0, "text": "#000000", "background": "#ffffff", "dots": "#999999cc", "slides": [:], "limits": [], "surface": "#f4f4f4", "gray": "#999999", "border": "#eeeeee", "extras": [:], "acceptTitle": "", "acceptEnabled": true, "acceptShimmer": true, "demo": [:]]
+state page = -1
+state dir = "pushFromRight"
+state position = 0.0
+state carouselAxis = 0
+state carouselSwipe = 0.0
+
+func slides() = [
+    ["id": "stories", "kind": "extra", "decoration": "none", "position": "top"],
+    ["id": "business", "kind": "extra", "decoration": "none", "position": "top"],
+    ["id": "double_limits", "kind": "double", "decoration": "none", "position": "top"],
+    ["id": "more_upload", "kind": "video", "decoration": "dataRain", "position": "bottom"],
+    ["id": "faster_download", "kind": "video", "decoration": "fasterStars", "position": "top"],
+    ["id": "voice_to_text", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "no_ads", "kind": "video", "decoration": "badgeStars", "position": "bottom"],
+    ["id": "infinite_reactions", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "emoji_status", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "premium_stickers", "kind": "stickers", "decoration": "none", "position": "top"],
+    ["id": "animated_emoji", "kind": "video", "decoration": "badgeStars", "position": "bottom"],
+    ["id": "advanced_chat_management", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "profile_badge", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "animated_userpics", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "translations", "kind": "video", "decoration": "hello", "position": "top"],
+    ["id": "peer_colors", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "wallpapers", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "saved_tags", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "last_seen", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "message_privacy", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "pm_noforwards", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "folder_tags", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "business_location", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "business_hours", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "quick_replies", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "greeting_message", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "away_message", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "business_bots", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "business_intro", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "business_links", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "todo", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "ai_compose", "kind": "video", "decoration": "badgeStars", "position": "top"],
+    ["id": "rich_formatting", "kind": "video", "decoration": "badgeStars", "position": "top"]
+]
+
+func total() = count(slides())
+func current() = page >= 0 ? page : max(0, findIndex(slides(), s => s.id == data.initial))
+func listSlide() = slides()[current()].kind == "extra" || slides()[current()].kind == "double"
+func wrapUnit(p) = p - floor(p)
+func source(s) = "premiumFeatures:slide:" + s.id + ":" + s.kind + ":" + s.decoration + ":" + s.position
+
+on next(id, p) {
+    dir = "pushFromRight"
+    page = (p + 1) % total()
+}
+
+on prev(id, p) {
+    if p > 0 {
+        dir = "pushFromLeft"
+        page = p - 1
+    }
+}
+
+on carouselScroll(dx, dy, phase, momentum, precise) {
+    if phase == "began" || (phase == "" && !momentum) {
+        carouselAxis = 0
+        carouselSwipe = 0.0
+    }
+    if carouselAxis == 0 && (dx != 0 || dy != 0) {
+        carouselAxis = abs(dx) > abs(dy) ? 2 : 1
+    }
+    if carouselAxis == 2 {
+        if phase == "changed" {
+            carouselSwipe = carouselSwipe + dx
+        } else if phase == "ended" {
+            if carouselSwipe > 50 {
+                emit("prev", "slides", current())
+            } else if carouselSwipe < -50 {
+                emit("next", "slides", current())
+            }
+        }
+    } else if carouselAxis == 1 {
+        position = wrapUnit(position - dy * (precise ? 1 : 10) * 0.0005)
+    }
+}
+
+on page(id, i) {
+    dir = i > current() ? "pushFromRight" : "pushFromLeft"
+    page = i
+}
+
+on key(name) {
+    if name == "right" {
+        dir = current() + 1 < total() ? "pushFromRight" : "pushFromLeft"
+        page = (current() + 1) % total()
+    } else if name == "left" {
+        dir = current() > 0 ? "pushFromLeft" : "pushFromRight"
+        page = current() > 0 ? current() - 1 : total() - 1
+    } else {
+        ui.pass()
+    }
+}
+
+component ListHeader(title, width, height) {
+    HStack(spacing: 0) {
+        Text(title).font(size: 15, weight: .medium).color(data.text).lineLimit(1)
+    }.justify(.center).pixelCenter("round").frame(width: width, height: 50).background(data.background).border(data.border, bottom: 1)
+        .accessibility(title, role: "text")
+    Rect().background(data.border).frame(width: width, height: 1).offset(y: height - 1)
+}
+
+component LimitLine(r, width) {
+    let half = width / 2
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            Rect().background(data.surface).frame(width: half, height: 30)
+            Rect().background(r.color).frame(width: width - half, height: 30)
+        }
+        HStack(spacing: 0) {
+            Text(l10n("Premium.Limit.Free")).font(size: 13, weight: .medium).color(data.text).lineLimit(1)
+            Spacer()
+            Text(r.free).font(size: 13, weight: .medium).color(data.text).lineLimit(1)
+        }.pixelCenter().padding(leading: 10, trailing: 12).frame(width: half, height: 30)
+        HStack(spacing: 0) {
+            Text(l10n("Premium.Limit.Premium")).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+            Spacer()
+            Text(r.premium).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+        }.pixelCenter().padding(h: 10).frame(width: width - half, height: 30).offset(x: half)
+    }.frame(width: width, height: 30).cornerRadius(4, curve: "circular").clip()
+}
+
+component LimitsList(width, height) {
+    ZStack(alignment: .topLeading) {
+        ScrollView {
+            VStack(spacing: 0, alignment: .leading) {
+                Rect().frame(width: width, height: 15)
+                for r in data.limits key r.title {
+                    VStack(spacing: 0, alignment: .leading) {
+                        Text(r.title).font(size: 14, weight: .medium).color(data.text).frame(maxWidth: width - 50).margin(leading: 25)
+                        if r.infoSpans != nil {
+                            Text(spans: r.infoSpans).font(size: 13).color(data.gray).frame(maxWidth: width - 50).margin(leading: 25, top: 4)
+                        } else {
+                            Text(r.info).font(size: 13).color(data.gray).frame(maxWidth: width - 50).margin(leading: 25, top: 4)
+                        }
+                        HStack(spacing: 0) { LimitLine(r: r, width: width - 40) }.padding(leading: 20, top: 8)
+                    }.accessibility(r.title, value: r.info + ", " + l10n("Premium.Limit.Free") + " " + r.free + ", " + l10n("Premium.Limit.Premium") + " " + r.premium)
+                    Rect().frame(width: width, height: 15)
+                }
+            }
+        }.background(data.background).frame(width: width, height: height - 50).offset(y: 50).id("limits")
+        ListHeader(title: l10n("Premium.Boarding.Double.Title"), width: width, height: height)
+    }.frame(width: width, height: height)
+}
+
+component ExtraList(s, width, height) {
+    ZStack(alignment: .topLeading) {
+        ScrollView {
+            VStack(spacing: 0, alignment: .leading) {
+                Rect().frame(width: width, height: 15)
+                for r in data.extras[s.id] ?? [] key r.title {
+                    HStack(spacing: 10, alignment: .top) {
+                        Image(r.icon).frame(width: 24, height: 24).accessibility(role: "none")
+                        VStack(spacing: 4, alignment: .leading) {
+                            Text(r.title).font(size: 14, weight: .medium).color(data.text).frame(maxWidth: width - 100)
+                            Text(r.info).font(size: 13).color(data.gray).frame(maxWidth: width - 100)
+                        }
+                    }.padding(leading: 20, bottom: 8).accessibility(r.title, value: r.info)
+                    Rect().frame(width: width, height: 15)
+                }
+            }
+        }.background(data.background).frame(width: width, height: height - 50).offset(y: 50).id("extra")
+        ListHeader(title: data.slides[s.id].title ?? "", width: width, height: height)
+    }.frame(width: width, height: height)
+}
+
+component DemoSlide(s, width, height) {
+    let g = data.demo[s.position]
+    ZStack(alignment: .topLeading) {
+        Media(source(s)).frame(width: width, height: height).accessibility(role: "none")
+        Image("premium-features:phone").frame(width: g.pw, height: g.ph).offset(x: g.px, y: g.py).aboveNatives().accessibility(role: "none")
+    }.frame(width: width, height: height).clip()
+}
+
+component StickersCarousel(width, height) {
+    ZStack(alignment: .topLeading) {
+        Media("premiumFeatures:carousel").frame(width: width, height: height).value(position).accessibility(l10n("VoiceOver.Common.Sticker"), role: "image")
+        Media("premiumFeatures:carouselEffects").frame(width: width, height: height).value(position).accessibility(role: "none")
+    }.frame(width: width, height: height).onScroll { emit("carouselScroll", dx, dy, phase, momentum, precise) }
+}
+
+component AcceptButton() {
+    Button {
+        ZStack {
+            Text(data.acceptTitle).font(size: 13, weight: .medium).color("white").lineLimit(1)
+            if data.acceptShimmer {
+                Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
+                    .keyframes(x: [-((data.width - 40) / 2 + 160), (data.width - 40) / 2 + 160, (data.width - 40) / 2 + 160], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
+            }
+        }.frame(width: data.width - 40, height: data.accept).pixelCenter()
+    }.frame(width: data.width - 40, height: data.accept).gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, data.acceptShimmer ? 1 : 0], end: [1, 0])
+        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1).opacity(data.acceptEnabled ? 1 : 0.7)
+        .disabled(!data.acceptEnabled).accessibility(data.acceptTitle, role: "button").id("accept")
+        .onTap { premiumFeatures.accept() }
+}
+
+component FeatureSlide(s, width, height, text) {
+    VStack(spacing: 0, alignment: .center) {
+        if s.kind == "double" {
+            LimitsList(width: width, height: height - 174)
+        } else if s.kind == "extra" {
+            ExtraList(s: s, width: width, height: height - 174)
+        } else if s.kind == "video" {
+            DemoSlide(s: s, width: width, height: height - 174)
+        } else {
+            StickersCarousel(width: width, height: height - 174)
+        }
+        VStack(spacing: 10, alignment: .center) {
+            Text(data.slides[s.id].title ?? "").font(size: 15, weight: "medium").color(text).textAlign(.center).frame(maxWidth: width - 40)
+            Text(data.slides[s.id].info ?? "").font(size: 13).color(text).textAlign(.center).frame(maxWidth: width - 40)
+            Spacer()
+        }.padding(top: 20).frame(width: width, height: 114)
+    }.frame(width: width, height: height - 60)
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 0) {
+        Rect().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0]).frame(width: data.width, height: data.height - 174)
+        Rect().background(data.accept > 0 ? data.background : "clear").frame(width: data.width, height: 174)
+    }
+    Slideshow(page: current(), count: total(), dir: dir, width: data.width, height: data.height - 60, on: "#976FFF", off: data.dots, id: "slides") {
+        for s, i in slides() key s.id {
+            if current() == i { FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id) }
+        }
+    }
+    ImageButton(image: listSlide() ? "premium-features:back:gray" : "premium-features:back:white", width: 28, height: 34, scale: 1.03, animated: false).aboveNatives().onTap { premiumFeatures.back() }.accessibility(l10n("VoiceOver.Common.Back"), role: "button").margin(leading: 10, top: 10)
+    if data.accept > 0 {
+        AcceptButton().margin(leading: 20, top: data.height - data.accept - 10)
+    }
+}.frame(width: data.width, height: data.height)

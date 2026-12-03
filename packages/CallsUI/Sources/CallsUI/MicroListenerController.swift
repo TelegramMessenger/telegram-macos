@@ -1,9 +1,7 @@
 import Foundation
-import AVFoundation
+import AudioToolbox
+import CoreAudio
 import SwiftSignalKit
-import TelegramCore
-import InAppSettings
-import Postbox
 import TelegramMedia
 import TelegramMediaUtils
 import SystemPermissions
@@ -18,11 +16,11 @@ private let queue = Queue(name: "micro-listen", qos: .background)
 private final class MicroListenerContextObject : RecoderContextRenderer {
     private let devicesDisposable = MetaDisposable()
     private let devices: DevicesContext
-    private let accountManager: AccountManager<TelegramAccountManagerTypes>
+    private let deviceUID: String
     
     
-    private var device: AVCaptureDevice?
-    private var sampleRate: Int32 = 0
+    private var activeDevice: AudioDeviceID?
+    private var sampleRate: Float64 = 0
 
     
     private var onSpeaking:((Float)->Void)?
@@ -49,10 +47,10 @@ private final class MicroListenerContextObject : RecoderContextRenderer {
 
     private let queue: Queue
     
-    public init(queue: Queue, devices:DevicesContext, accountManager: AccountManager<TelegramAccountManagerTypes>) {
+    public init(queue: Queue, devices: DevicesContext, deviceUID: String) {
         self.devices = devices
         self.queue = queue
-        self.accountManager = accountManager
+        self.deviceUID = deviceUID
         self.id = getNextRecorderContextId()
         
         addAudioRecorderContext(self.id, self)
@@ -62,14 +60,12 @@ private final class MicroListenerContextObject : RecoderContextRenderer {
     deinit {
         removeAudioRecorderContext(self.id)
         removeAudioUnitHolder(self.id)
-        stop()
+        tearDownAudioUnit()
         devicesDisposable.dispose()
     }
     
     public func pause() {
         if !paused {
-            paused = true
-            devicesDisposable.set(nil)
             self.stop()
         }
     }
@@ -78,162 +74,126 @@ private final class MicroListenerContextObject : RecoderContextRenderer {
             paused = false
             self.always = always
             self.onSpeaking = onSpeaking
-            let signal = combineLatest(queue: queue, devices.signal, voiceCallSettings(accountManager), requestMicrophonePermission())
-            
-            devicesDisposable.set(signal.start(next: { [weak self] devices, settings, permission in
-                let device = settings.audioInputDeviceId == nil ? devices.audioInput.first : devices.audioInput.first(where: { $0.uniqueID == settings.audioInputDeviceId })
-
-                if let device = device, permission {
-                    self?.start(device)
+            let signal = combineLatest(queue: queue, devices.signal, requestMicrophonePermission())
+            devicesDisposable.set(signal.start(next: { [weak self] _, permission in
+                guard let self, !self.paused else { return }
+                if permission, let device = Self.audioDeviceID(for: self.deviceUID) {
+                    self.start(device)
                 } else {
-                    self?.stop()
+                    self.tearDownAudioUnit()
                 }
             }))
         }
     }
-    
-    
-    private func start(_ device: AVCaptureDevice) {
-        if self.device != device {
-            self.device = device
-            
-            
-            if let audioUnit = self.audioUnit.swap(nil) {
-                _ = AudioOutputUnitStop(audioUnit)
-                _ = AudioUnitUninitialize(audioUnit)
-                _ = AudioComponentInstanceDispose(audioUnit)
-            }
-            
-            var desc = AudioComponentDescription()
-            desc.componentType = kAudioUnitType_Output
-            desc.componentSubType = kAudioUnitSubType_HALOutput
-            desc.componentManufacturer = kAudioUnitManufacturer_Apple
-            guard let inputComponent = AudioComponentFindNext(nil, &desc) else {
-                return
-            }
-            var maybeAudioUnit: AudioUnit? = nil
-            AudioComponentInstanceNew(inputComponent, &maybeAudioUnit)
-            
-            guard let audioUnit = maybeAudioUnit else {
-                return
-            }
-            
-            var o: UInt32 = 1
-            guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &o, 4) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
-            
-            var z: UInt32 = 0
-            guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &z, 4) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
-                        
-            var deviceId:AudioDeviceID = AudioDeviceID()
-            var deviceIdRequest:AudioObjectPropertyAddress  = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)
-            var deviceIdSize:UInt32 = UInt32(MemoryLayout<AudioDeviceID>.size)
 
-            guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &deviceIdRequest, 0, nil, &deviceIdSize, &deviceId) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
+    private static func audioDeviceID(for deviceUID: String) -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let uid = deviceUID as CFString
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = withUnsafePointer(to: uid) { qualifier in
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &address,
+                UInt32(MemoryLayout<CFString>.size), qualifier, &size, &device
+            )
+        }
+        guard status == noErr, size == MemoryLayout<AudioDeviceID>.size, device != kAudioObjectUnknown else { return nil }
+        return device
+    }
 
-            guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, kOutputBus, &deviceId, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else {
-                return
-            }
-    //
-            var deviceDataRequest:AudioObjectPropertyAddress =  AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyAvailableNominalSampleRates, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)
-            var deviceDataSize:UInt32 = 0
-            guard AudioObjectGetPropertyDataSize(deviceId, &deviceDataRequest, 0, nil, &deviceDataSize) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
-            let audioValueCount = deviceDataSize / UInt32(MemoryLayout<AudioValueRange>.size)
-            var table:[AudioValueRange] = Array<AudioValueRange>(repeating: AudioValueRange(), count: Int(audioValueCount))
+    private static func nominalSampleRate(for device: AudioDeviceID) -> Float64? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var sampleRate: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &sampleRate) == noErr,
+              size == MemoryLayout<Float64>.size, sampleRate.isFinite, sampleRate > 0 else { return nil }
+        return sampleRate
+    }
 
-            guard AudioObjectGetPropertyData(deviceId, &deviceDataRequest, 0, nil, &deviceDataSize, &table) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
+    private func start(_ device: AudioDeviceID) {
+        guard activeDevice != device else { return }
+        tearDownAudioUnit()
+        guard let sampleRate = Self.nominalSampleRate(for: device) else { return }
 
-            
-            var inputSampleRate:AudioValueRange = table[0]
-            for i in 0 ..< Int(audioValueCount) {
-                if table[i].mMinimum == 48000 {
-                    inputSampleRate = table[i]
-                    break
-                }
-            }
-            deviceDataRequest.mSelector = kAudioDevicePropertyNominalSampleRate
-            guard AudioObjectSetPropertyData(deviceId, &deviceDataRequest, 0, nil, UInt32(MemoryLayout<AudioValueRange>.size), &inputSampleRate) == noErr else {
-                return
-            }
-            
-            var audioStreamDescription = audioRecorderNativeStreamDescription(inputSampleRate.mMinimum)
-            sampleRate = Int32(inputSampleRate.mMinimum)
-            guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &audioStreamDescription, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
-            
-            guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &audioStreamDescription, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
-            
-            var callbackStruct = AURenderCallbackStruct()
-            callbackStruct.inputProc = rendererInputProc
-            callbackStruct.inputProcRefCon = UnsafeMutableRawPointer(bitPattern: intptr_t(self.id))
-            guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, &callbackStruct, UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
-            
-            var zero: UInt32 = 0
-            guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_ShouldAllocateBuffer, kAudioUnitScope_Output, 0, &zero, 4) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
-            
-            guard AudioUnitInitialize(audioUnit) == noErr else {
-                AudioComponentInstanceDispose(audioUnit)
-                return
-            }
-            
-            _ = self.audioUnit.swap(audioUnit)
+        var description = AudioComponentDescription()
+        description.componentType = kAudioUnitType_Output
+        description.componentSubType = kAudioUnitSubType_HALOutput
+        description.componentManufacturer = kAudioUnitManufacturer_Apple
+        guard let component = AudioComponentFindNext(nil, &description) else { return }
+        var instance: AudioUnit?
+        let status = AudioComponentInstanceNew(component, &instance)
+        guard let unit = instance else { return }
 
-            
-            self.audioUnit.with { audioUnit -> Void in
-                if let audioUnit = audioUnit {
-                    guard AudioOutputUnitStart(audioUnit) == noErr else {
-                        self.stop()
-                        return
-                    }
-                }
+        var installed = false
+        defer {
+            if !installed {
+                _ = AudioComponentInstanceDispose(unit)
             }
         }
+
+        var enabled: UInt32 = 1
+        var disabled: UInt32 = 0
+        let flagSize = UInt32(MemoryLayout<UInt32>.size)
+        var deviceID = device
+        var format = audioRecorderNativeStreamDescription(sampleRate)
+        var callback = AURenderCallbackStruct(inputProc: rendererInputProc, inputProcRefCon: UnsafeMutableRawPointer(bitPattern: Int(id)))
+
+        guard status == noErr,
+              AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, kInputBus, &enabled, flagSize) == noErr,
+              AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, kOutputBus, &disabled, flagSize) == noErr,
+              AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, kOutputBus, &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr,
+              AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, kInputBus, &format, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr,
+              AudioUnitSetProperty(unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, kOutputBus, &callback, UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr,
+              AudioUnitSetProperty(unit, kAudioUnitProperty_ShouldAllocateBuffer, kAudioUnitScope_Output, kInputBus, &disabled, flagSize) == noErr,
+              AudioUnitInitialize(unit) == noErr else { return }
+
+        self.sampleRate = sampleRate
+        _ = audioUnit.swap(unit)
+        installed = true
+
+        guard AudioOutputUnitStart(unit) == noErr else {
+            tearDownAudioUnit()
+            return
+        }
+        activeDevice = device
     }
-    
+
     public func stop() {
-        device = nil
         assert(queue.isCurrent())
-        
-        
         self.paused = true
-        
+        devicesDisposable.set(nil)
+        tearDownAudioUnit()
+    }
+
+    private func tearDownAudioUnit() {
+        let wasListening = activeDevice != nil
+        activeDevice = nil
+        sampleRate = 0
+        audioBuffer.removeAll(keepingCapacity: true)
+        micLevelPeak = 0
+        micLevelPeakCount = 0
         if let audioUnit = self.audioUnit.swap(nil) {
             _ = AudioOutputUnitStop(audioUnit)
             _ = AudioUnitUninitialize(audioUnit)
             _ = AudioComponentInstanceDispose(audioUnit)
         }
-        removeAudioUnitHolder(self.id)
-
+        if wasListening && !paused && always { onSpeaking?(0) }
     }
     
     public func processAndDisposeAudioBuffer(_ buffer: AudioBuffer) {
         assert(queue.isCurrent())
-        
+        guard !paused, activeDevice != nil, buffer.mDataByteSize > 0 else {
+            free(buffer.mData)
+            return
+        }
         var buffer = buffer
         
         if(sampleRate==16000){
@@ -339,9 +299,9 @@ private final class MicroListenerContextObject : RecoderContextRenderer {
 
 public final class MicroListenerContext {
     private let contextRef: QueueLocalObject<MicroListenerContextObject>
-    public init(devices:DevicesContext, accountManager: AccountManager<TelegramAccountManagerTypes>) {
+    public init(devices: DevicesContext, deviceUID: String) {
         contextRef = .init(queue: queue, generate: {
-            return MicroListenerContextObject(queue: queue, devices: devices, accountManager: accountManager)
+            return MicroListenerContextObject(queue: queue, devices: devices, deviceUID: deviceUID)
         })
     }
     

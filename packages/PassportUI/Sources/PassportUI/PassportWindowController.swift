@@ -8,7 +8,6 @@ import ColorPalette
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import AvatarUI
 import AlertsUI
@@ -27,22 +26,20 @@ private(set) var passport: PassportWindowController? = nil
 
 public final class PassportWindowController {
     let window: Window
-    let controller: PassportController
+    let controller: ViewController
     let navigationController: NavigationViewController
-    public init(context: (any AccountContextProtocol), peer: Peer, request: inAppSecureIdRequest, form: EncryptedSecureIdForm) {
-        
-        
+    public init?(context: (any AccountContextProtocol), peer: Peer, request: inAppSecureIdRequest, form: EncryptedSecureIdForm) {
+        guard let passportController = PassportController(context, peer, request: request, form) else {
+            return nil
+        }
+
         let screen = NSScreen.main!
         let size = NSMakeSize(390, 600)
         let center = NSMakeRect(floorToScreenPixels(System.backingScale, (screen.frame.width - size.width)/2), floorToScreenPixels(System.backingScale, (screen.frame.height - size.height)/2), size.width, size.height)
 
-        
-        
         window = Window(contentRect: center, styleMask: [.closable, .resizable, .miniaturizable, .fullSizeContentView, .titled, .unifiedTitleAndToolbar, .texturedBackground], backing: .buffered, defer: true)
-        
 
-        
-        controller = PassportController(context, peer, request: request, form)
+        controller = passportController
         navigationController = NavigationViewController(controller, window)
         
         

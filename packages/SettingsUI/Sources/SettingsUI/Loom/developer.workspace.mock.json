@@ -1,0 +1,2375 @@
+{
+  "width": 1280,
+  "height": 760,
+  "libraries": {
+    "loomdev.state": {
+      "value": {
+        "templates": [
+          {
+            "kind": "empty",
+            "title": "Empty add-on",
+            "summary": "One floating panel with a title, ready to grow."
+          },
+          {
+            "kind": "panel",
+            "title": "Panel",
+            "summary": "A floating panel opened from the chat menu."
+          },
+          {
+            "kind": "overlay",
+            "title": "Overlay",
+            "summary": "A layer over the chat list."
+          },
+          {
+            "kind": "widget",
+            "title": "Widget",
+            "summary": "A card in the chat list widgets."
+          }
+        ],
+        "projects": [
+          {
+            "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+            "name": "Unread",
+            "pluginID": "dev.unread",
+            "linked": false,
+            "installed": true,
+            "running": true,
+            "access": "full"
+          },
+          {
+            "key": "/tmp/clock",
+            "name": "Clock Widget",
+            "pluginID": "dev.clock-widget",
+            "linked": true,
+            "installed": false,
+            "running": false,
+            "access": "full"
+          },
+          {
+            "key": "/tmp/mentions",
+            "name": "Mentions Overlay",
+            "pluginID": "dev.mentions-overlay",
+            "linked": false,
+            "installed": true,
+            "running": false,
+            "access": "user"
+          }
+        ],
+        "project": {
+          "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+          "name": "Unread",
+          "pluginID": "dev.unread",
+          "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+          "linked": false,
+          "files": [
+            {
+              "path": "plugin.json",
+              "current": false
+            },
+            {
+              "path": "documents/main.loom",
+              "current": true
+            },
+            {
+              "path": "documents/row.loom",
+              "current": false
+            },
+            {
+              "path": "assets/icon.png",
+              "current": false
+            },
+            {
+              "path": "tests/main.mock.json",
+              "current": false
+            },
+            {
+              "path": "tests/main.test.loom",
+              "current": false
+            }
+          ],
+          "tree": [
+            {
+              "kind": "file",
+              "id": "file:plugin.json",
+              "path": "plugin.json",
+              "name": "plugin.json",
+              "depth": 1,
+              "icon": "gearshape.fill",
+              "current": false
+            },
+            {
+              "kind": "group",
+              "id": "group:documents",
+              "path": "documents",
+              "name": "documents",
+              "depth": 1,
+              "icon": "folder.fill",
+              "current": false
+            },
+            {
+              "kind": "file",
+              "id": "file:documents/main.loom",
+              "path": "documents/main.loom",
+              "name": "main.loom",
+              "depth": 2,
+              "icon": "chevron.left.forwardslash.chevron.right",
+              "current": true
+            },
+            {
+              "kind": "file",
+              "id": "file:documents/row.loom",
+              "path": "documents/row.loom",
+              "name": "row.loom",
+              "depth": 2,
+              "icon": "chevron.left.forwardslash.chevron.right",
+              "current": false
+            },
+            {
+              "kind": "group",
+              "id": "group:assets",
+              "path": "assets",
+              "name": "assets",
+              "depth": 1,
+              "icon": "folder.fill",
+              "current": false
+            },
+            {
+              "kind": "file",
+              "id": "file:assets/icon.png",
+              "path": "assets/icon.png",
+              "name": "icon.png",
+              "depth": 2,
+              "icon": "photo",
+              "current": false
+            },
+            {
+              "kind": "group",
+              "id": "group:tests",
+              "path": "tests",
+              "name": "tests",
+              "depth": 1,
+              "icon": "folder.fill",
+              "current": false
+            },
+            {
+              "kind": "file",
+              "id": "file:tests/main.mock.json",
+              "path": "tests/main.mock.json",
+              "name": "main.mock.json",
+              "depth": 2,
+              "icon": "testtube.2",
+              "current": false
+            },
+            {
+              "kind": "file",
+              "id": "file:tests/main.test.loom",
+              "path": "tests/main.test.loom",
+              "name": "main.test.loom",
+              "depth": 2,
+              "icon": "checkmark.diamond",
+              "current": false
+            }
+          ],
+          "file": "documents/main.loom",
+          "dirty": true,
+          "installed": true,
+          "enabled": true,
+          "phase": "running",
+          "access": "full",
+          "appAvailable": true,
+          "grants": [
+            {
+              "id": "chats.read",
+              "required": true,
+              "reason": "Show which chats have unread messages.",
+              "allowed": true,
+              "granted": true
+            },
+            {
+              "id": "notifications",
+              "required": false,
+              "reason": "Remind you about unread chats.",
+              "allowed": false,
+              "granted": false
+            }
+          ],
+          "manifestName": "Unread",
+          "manifestID": "dev.unread",
+          "version": "1.0.0",
+          "author": "Loom Developer",
+          "entries": [
+            {
+              "id": "panel",
+              "point": "floatingPanel",
+              "title": "Unread"
+            },
+            {
+              "id": "menu",
+              "point": "chatMenu",
+              "title": "Unread"
+            }
+          ],
+          "points": [
+            "floatingPanel",
+            "sidePanel",
+            "widget"
+          ],
+          "catalog": [
+            {
+              "id": "messages.read",
+              "summary": "Read messages"
+            }
+          ],
+          "recordNotice": ""
+        },
+        "diagnostics": [],
+        "issues": [],
+        "log": [
+          {
+            "time": "12:01:07",
+            "text": "Reloaded after a change · Unread 1.0.0",
+            "error": false
+          },
+          {
+            "time": "12:00:41",
+            "text": "Opened panel",
+            "error": false
+          },
+          {
+            "time": "12:00:41",
+            "text": "Installed · Unread 1.0.0",
+            "error": false
+          }
+        ],
+        "journal": [
+          {
+            "time": "12:01:08",
+            "permission": "chats.read",
+            "operation": "telegram.chats.list",
+            "allowed": true
+          }
+        ],
+        "notice": "",
+        "runError": ""
+      }
+    }
+  },
+  "scenarios": {
+    "welcome": {
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {},
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": ""
+          }
+        }
+      }
+    },
+    "failed": {
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "name": "Unread",
+              "pluginID": "dev.unread",
+              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "linked": false,
+              "files": [
+                {
+                  "path": "plugin.json",
+                  "current": false
+                },
+                {
+                  "path": "documents/main.loom",
+                  "current": true
+                },
+                {
+                  "path": "documents/row.loom",
+                  "current": false
+                },
+                {
+                  "path": "assets/icon.png",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.mock.json",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.test.loom",
+                  "current": false
+                }
+              ],
+              "tree": [
+                {
+                  "kind": "file",
+                  "id": "file:plugin.json",
+                  "path": "plugin.json",
+                  "name": "plugin.json",
+                  "depth": 1,
+                  "icon": "gearshape.fill",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:documents",
+                  "path": "documents",
+                  "name": "documents",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/main.loom",
+                  "path": "documents/main.loom",
+                  "name": "main.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": true
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/row.loom",
+                  "path": "documents/row.loom",
+                  "name": "row.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:assets",
+                  "path": "assets",
+                  "name": "assets",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:assets/icon.png",
+                  "path": "assets/icon.png",
+                  "name": "icon.png",
+                  "depth": 2,
+                  "icon": "photo",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:tests",
+                  "path": "tests",
+                  "name": "tests",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.mock.json",
+                  "path": "tests/main.mock.json",
+                  "name": "main.mock.json",
+                  "depth": 2,
+                  "icon": "testtube.2",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.test.loom",
+                  "path": "tests/main.test.loom",
+                  "name": "main.test.loom",
+                  "depth": 2,
+                  "icon": "checkmark.diamond",
+                  "current": false
+                }
+              ],
+              "file": "documents/main.loom",
+              "dirty": true,
+              "installed": true,
+              "enabled": true,
+              "phase": "failed",
+              "access": "full",
+              "appAvailable": true,
+              "grants": [
+                {
+                  "id": "chats.read",
+                  "required": true,
+                  "reason": "Show which chats have unread messages.",
+                  "allowed": true,
+                  "granted": true
+                },
+                {
+                  "id": "notifications",
+                  "required": false,
+                  "reason": "Remind you about unread chats.",
+                  "allowed": false,
+                  "granted": false
+                }
+              ],
+              "manifestName": "Unread",
+              "manifestID": "dev.unread",
+              "version": "1.0.0",
+              "author": "Loom Developer",
+              "entries": [
+                {
+                  "id": "panel",
+                  "point": "floatingPanel",
+                  "title": "Unread"
+                },
+                {
+                  "id": "menu",
+                  "point": "chatMenu",
+                  "title": "Unread"
+                }
+              ],
+              "points": [
+                "floatingPanel",
+                "sidePanel",
+                "widget"
+              ],
+              "catalog": [
+                {
+                  "id": "messages.read",
+                  "summary": "Read messages"
+                }
+              ],
+              "recordNotice": ""
+            },
+            "diagnostics": [
+              {
+                "index": 0,
+                "file": "documents/main.loom",
+                "line": 14,
+                "column": 9,
+                "message": "Unknown view 'Cardd'",
+                "location": "documents/main.loom:14:9"
+              },
+              {
+                "index": 1,
+                "file": "documents/row.loom",
+                "line": 3,
+                "column": 1,
+                "message": "unknown function rowTitle",
+                "location": "documents/row.loom:3:1"
+              }
+            ],
+            "issues": [
+              {
+                "file": "documents/main.loom",
+                "name": "main.loom",
+                "icon": "chevron.left.forwardslash.chevron.right",
+                "count": 1,
+                "items": [
+                  {
+                    "index": 0,
+                    "line": 14,
+                    "column": 9,
+                    "message": "Unknown view 'Cardd'"
+                  }
+                ]
+              },
+              {
+                "file": "documents/row.loom",
+                "name": "row.loom",
+                "icon": "chevron.left.forwardslash.chevron.right",
+                "count": 1,
+                "items": [
+                  {
+                    "index": 1,
+                    "line": 3,
+                    "column": 1,
+                    "message": "unknown function rowTitle"
+                  }
+                ]
+              }
+            ],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": "documents/main.loom:14:9: Unknown view 'Cardd'"
+          }
+        }
+      }
+    },
+    "app": {
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "name": "Unread",
+              "pluginID": "dev.unread",
+              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "linked": false,
+              "files": [
+                {
+                  "path": "plugin.json",
+                  "current": false
+                },
+                {
+                  "path": "documents/main.loom",
+                  "current": true
+                },
+                {
+                  "path": "documents/row.loom",
+                  "current": false
+                },
+                {
+                  "path": "assets/icon.png",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.mock.json",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.test.loom",
+                  "current": false
+                }
+              ],
+              "tree": [
+                {
+                  "kind": "file",
+                  "id": "file:plugin.json",
+                  "path": "plugin.json",
+                  "name": "plugin.json",
+                  "depth": 1,
+                  "icon": "gearshape.fill",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:documents",
+                  "path": "documents",
+                  "name": "documents",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/main.loom",
+                  "path": "documents/main.loom",
+                  "name": "main.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": true
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/row.loom",
+                  "path": "documents/row.loom",
+                  "name": "row.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:assets",
+                  "path": "assets",
+                  "name": "assets",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:assets/icon.png",
+                  "path": "assets/icon.png",
+                  "name": "icon.png",
+                  "depth": 2,
+                  "icon": "photo",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:tests",
+                  "path": "tests",
+                  "name": "tests",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.mock.json",
+                  "path": "tests/main.mock.json",
+                  "name": "main.mock.json",
+                  "depth": 2,
+                  "icon": "testtube.2",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.test.loom",
+                  "path": "tests/main.test.loom",
+                  "name": "main.test.loom",
+                  "depth": 2,
+                  "icon": "checkmark.diamond",
+                  "current": false
+                }
+              ],
+              "file": "documents/main.loom",
+              "dirty": true,
+              "installed": true,
+              "enabled": true,
+              "phase": "running",
+              "access": "app",
+              "appAvailable": true,
+              "grants": [
+                {
+                  "id": "chats.read",
+                  "required": true,
+                  "reason": "Show which chats have unread messages.",
+                  "allowed": true,
+                  "granted": true
+                },
+                {
+                  "id": "notifications",
+                  "required": false,
+                  "reason": "Remind you about unread chats.",
+                  "allowed": false,
+                  "granted": false
+                }
+              ],
+              "manifestName": "Unread",
+              "manifestID": "dev.unread",
+              "version": "1.0.0",
+              "author": "Loom Developer",
+              "entries": [
+                {
+                  "id": "panel",
+                  "point": "floatingPanel",
+                  "title": "Unread"
+                },
+                {
+                  "id": "menu",
+                  "point": "chatMenu",
+                  "title": "Unread"
+                }
+              ],
+              "points": [
+                "floatingPanel",
+                "sidePanel",
+                "widget"
+              ],
+              "catalog": [
+                {
+                  "id": "messages.read",
+                  "summary": "Read messages"
+                }
+              ],
+              "recordNotice": ""
+            },
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": ""
+          }
+        }
+      }
+    },
+    "manifest": {
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "name": "Unread",
+              "pluginID": "dev.unread",
+              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "linked": false,
+              "files": [
+                {
+                  "path": "plugin.json",
+                  "current": false
+                },
+                {
+                  "path": "documents/main.loom",
+                  "current": true
+                },
+                {
+                  "path": "documents/row.loom",
+                  "current": false
+                },
+                {
+                  "path": "assets/icon.png",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.mock.json",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.test.loom",
+                  "current": false
+                }
+              ],
+              "tree": [
+                {
+                  "kind": "file",
+                  "id": "file:plugin.json",
+                  "path": "plugin.json",
+                  "name": "plugin.json",
+                  "depth": 1,
+                  "icon": "gearshape.fill",
+                  "current": true
+                },
+                {
+                  "kind": "group",
+                  "id": "group:documents",
+                  "path": "documents",
+                  "name": "documents",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/main.loom",
+                  "path": "documents/main.loom",
+                  "name": "main.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/row.loom",
+                  "path": "documents/row.loom",
+                  "name": "row.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:assets",
+                  "path": "assets",
+                  "name": "assets",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:assets/icon.png",
+                  "path": "assets/icon.png",
+                  "name": "icon.png",
+                  "depth": 2,
+                  "icon": "photo",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:tests",
+                  "path": "tests",
+                  "name": "tests",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.mock.json",
+                  "path": "tests/main.mock.json",
+                  "name": "main.mock.json",
+                  "depth": 2,
+                  "icon": "testtube.2",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.test.loom",
+                  "path": "tests/main.test.loom",
+                  "name": "main.test.loom",
+                  "depth": 2,
+                  "icon": "checkmark.diamond",
+                  "current": false
+                }
+              ],
+              "file": "plugin.json",
+              "dirty": false,
+              "installed": true,
+              "enabled": true,
+              "phase": "stopped",
+              "access": "full",
+              "appAvailable": true,
+              "grants": [
+                {
+                  "id": "chats.read",
+                  "required": true,
+                  "reason": "Show which chats have unread messages.",
+                  "allowed": true,
+                  "granted": true
+                },
+                {
+                  "id": "notifications",
+                  "required": false,
+                  "reason": "Remind you about unread chats.",
+                  "allowed": false,
+                  "granted": false
+                }
+              ],
+              "manifestName": "Unread",
+              "manifestID": "dev.unread",
+              "version": "1.0.0",
+              "author": "Loom Developer",
+              "entries": [
+                {
+                  "id": "panel",
+                  "point": "floatingPanel",
+                  "title": "Unread"
+                },
+                {
+                  "id": "menu",
+                  "point": "chatMenu",
+                  "title": "Unread"
+                }
+              ],
+              "points": [
+                "floatingPanel",
+                "sidePanel",
+                "widget"
+              ],
+              "catalog": [
+                {
+                  "id": "messages.read",
+                  "summary": "Read messages"
+                }
+              ],
+              "recordNotice": ""
+            },
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": ""
+          }
+        }
+      }
+    },
+    "projects": {
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {},
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": ""
+          }
+        }
+      }
+    },
+    "issues": {
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "name": "Unread",
+              "pluginID": "dev.unread",
+              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "linked": false,
+              "files": [
+                {
+                  "path": "plugin.json",
+                  "current": false
+                },
+                {
+                  "path": "documents/main.loom",
+                  "current": true
+                },
+                {
+                  "path": "documents/row.loom",
+                  "current": false
+                },
+                {
+                  "path": "assets/icon.png",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.mock.json",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.test.loom",
+                  "current": false
+                }
+              ],
+              "tree": [
+                {
+                  "kind": "file",
+                  "id": "file:plugin.json",
+                  "path": "plugin.json",
+                  "name": "plugin.json",
+                  "depth": 1,
+                  "icon": "gearshape.fill",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:documents",
+                  "path": "documents",
+                  "name": "documents",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/main.loom",
+                  "path": "documents/main.loom",
+                  "name": "main.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": true
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/row.loom",
+                  "path": "documents/row.loom",
+                  "name": "row.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:assets",
+                  "path": "assets",
+                  "name": "assets",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:assets/icon.png",
+                  "path": "assets/icon.png",
+                  "name": "icon.png",
+                  "depth": 2,
+                  "icon": "photo",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:tests",
+                  "path": "tests",
+                  "name": "tests",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.mock.json",
+                  "path": "tests/main.mock.json",
+                  "name": "main.mock.json",
+                  "depth": 2,
+                  "icon": "testtube.2",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.test.loom",
+                  "path": "tests/main.test.loom",
+                  "name": "main.test.loom",
+                  "depth": 2,
+                  "icon": "checkmark.diamond",
+                  "current": false
+                }
+              ],
+              "file": "documents/main.loom",
+              "dirty": true,
+              "installed": true,
+              "enabled": true,
+              "phase": "failed",
+              "access": "full",
+              "appAvailable": true,
+              "grants": [
+                {
+                  "id": "chats.read",
+                  "required": true,
+                  "reason": "Show which chats have unread messages.",
+                  "allowed": true,
+                  "granted": true
+                },
+                {
+                  "id": "notifications",
+                  "required": false,
+                  "reason": "Remind you about unread chats.",
+                  "allowed": false,
+                  "granted": false
+                }
+              ],
+              "manifestName": "Unread",
+              "manifestID": "dev.unread",
+              "version": "1.0.0",
+              "author": "Loom Developer",
+              "entries": [
+                {
+                  "id": "panel",
+                  "point": "floatingPanel",
+                  "title": "Unread"
+                },
+                {
+                  "id": "menu",
+                  "point": "chatMenu",
+                  "title": "Unread"
+                }
+              ],
+              "points": [
+                "floatingPanel",
+                "sidePanel",
+                "widget"
+              ],
+              "catalog": [
+                {
+                  "id": "messages.read",
+                  "summary": "Read messages"
+                }
+              ],
+              "recordNotice": ""
+            },
+            "diagnostics": [
+              {
+                "index": 0,
+                "file": "documents/main.loom",
+                "line": 14,
+                "column": 9,
+                "message": "Unknown view 'Cardd'",
+                "location": "documents/main.loom:14:9"
+              },
+              {
+                "index": 1,
+                "file": "documents/row.loom",
+                "line": 3,
+                "column": 1,
+                "message": "unknown function rowTitle",
+                "location": "documents/row.loom:3:1"
+              }
+            ],
+            "issues": [
+              {
+                "file": "documents/main.loom",
+                "name": "main.loom",
+                "icon": "chevron.left.forwardslash.chevron.right",
+                "count": 1,
+                "items": [
+                  {
+                    "index": 0,
+                    "line": 14,
+                    "column": 9,
+                    "message": "Unknown view 'Cardd'"
+                  }
+                ]
+              },
+              {
+                "file": "documents/row.loom",
+                "name": "row.loom",
+                "icon": "chevron.left.forwardslash.chevron.right",
+                "count": 1,
+                "items": [
+                  {
+                    "index": 1,
+                    "line": 3,
+                    "column": 1,
+                    "message": "unknown function rowTitle"
+                  }
+                ]
+              }
+            ],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": "documents/main.loom:14:9: Unknown view 'Cardd'"
+          }
+        }
+      },
+      "state": {
+        "navigator": "issues",
+        "scope": "errors"
+      }
+    },
+    "demo900": {
+      "width": 900,
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {
+              "key": "demo:json",
+              "name": "JSON, dates and types",
+              "pluginID": "dev.unread",
+              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "linked": false,
+              "files": [
+                {
+                  "path": "plugin.json",
+                  "current": false
+                },
+                {
+                  "path": "documents/main.loom",
+                  "current": true
+                },
+                {
+                  "path": "documents/row.loom",
+                  "current": false
+                },
+                {
+                  "path": "assets/icon.png",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.mock.json",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.test.loom",
+                  "current": false
+                }
+              ],
+              "tree": [
+                {
+                  "kind": "file",
+                  "id": "file:plugin.json",
+                  "path": "plugin.json",
+                  "name": "plugin.json",
+                  "depth": 1,
+                  "icon": "gearshape.fill",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:documents",
+                  "path": "documents",
+                  "name": "documents",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/main.loom",
+                  "path": "documents/main.loom",
+                  "name": "main.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": true
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/row.loom",
+                  "path": "documents/row.loom",
+                  "name": "row.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:assets",
+                  "path": "assets",
+                  "name": "assets",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:assets/icon.png",
+                  "path": "assets/icon.png",
+                  "name": "icon.png",
+                  "depth": 2,
+                  "icon": "photo",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:tests",
+                  "path": "tests",
+                  "name": "tests",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.mock.json",
+                  "path": "tests/main.mock.json",
+                  "name": "main.mock.json",
+                  "depth": 2,
+                  "icon": "testtube.2",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.test.loom",
+                  "path": "tests/main.test.loom",
+                  "name": "main.test.loom",
+                  "depth": 2,
+                  "icon": "checkmark.diamond",
+                  "current": false
+                }
+              ],
+              "file": "documents/main.loom",
+              "dirty": false,
+              "installed": true,
+              "enabled": true,
+              "phase": "stopped",
+              "access": "full",
+              "appAvailable": true,
+              "grants": [
+                {
+                  "id": "chats.read",
+                  "required": true,
+                  "reason": "Show which chats have unread messages.",
+                  "allowed": true,
+                  "granted": true
+                },
+                {
+                  "id": "notifications",
+                  "required": false,
+                  "reason": "Remind you about unread chats.",
+                  "allowed": false,
+                  "granted": false
+                }
+              ],
+              "manifestName": "Unread",
+              "manifestID": "dev.unread",
+              "version": "1.0.0",
+              "author": "Loom Developer",
+              "entries": [
+                {
+                  "id": "panel",
+                  "point": "floatingPanel",
+                  "title": "Unread"
+                },
+                {
+                  "id": "menu",
+                  "point": "chatMenu",
+                  "title": "Unread"
+                }
+              ],
+              "points": [
+                "floatingPanel",
+                "sidePanel",
+                "widget"
+              ],
+              "catalog": [
+                {
+                  "id": "messages.read",
+                  "summary": "Read messages"
+                }
+              ],
+              "recordNotice": "",
+              "kind": "demo",
+              "kindTitle": "Demo · read-only",
+              "readOnly": true
+            },
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": "",
+            "preview": {
+              "available": true,
+              "error": "",
+              "blocked": "",
+              "state": [
+                {
+                  "name": "count",
+                  "value": "0"
+                }
+              ],
+              "events": [],
+              "tree": []
+            }
+          }
+        }
+      },
+      "state": {
+        "assistantOpen": true
+      }
+    },
+    "demo1280": {
+      "width": 1280,
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {
+              "key": "demo:json",
+              "name": "JSON, dates and types",
+              "pluginID": "dev.unread",
+              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "linked": false,
+              "files": [
+                {
+                  "path": "plugin.json",
+                  "current": false
+                },
+                {
+                  "path": "documents/main.loom",
+                  "current": true
+                },
+                {
+                  "path": "documents/row.loom",
+                  "current": false
+                },
+                {
+                  "path": "assets/icon.png",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.mock.json",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.test.loom",
+                  "current": false
+                }
+              ],
+              "tree": [
+                {
+                  "kind": "file",
+                  "id": "file:plugin.json",
+                  "path": "plugin.json",
+                  "name": "plugin.json",
+                  "depth": 1,
+                  "icon": "gearshape.fill",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:documents",
+                  "path": "documents",
+                  "name": "documents",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/main.loom",
+                  "path": "documents/main.loom",
+                  "name": "main.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": true
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/row.loom",
+                  "path": "documents/row.loom",
+                  "name": "row.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:assets",
+                  "path": "assets",
+                  "name": "assets",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:assets/icon.png",
+                  "path": "assets/icon.png",
+                  "name": "icon.png",
+                  "depth": 2,
+                  "icon": "photo",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:tests",
+                  "path": "tests",
+                  "name": "tests",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.mock.json",
+                  "path": "tests/main.mock.json",
+                  "name": "main.mock.json",
+                  "depth": 2,
+                  "icon": "testtube.2",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.test.loom",
+                  "path": "tests/main.test.loom",
+                  "name": "main.test.loom",
+                  "depth": 2,
+                  "icon": "checkmark.diamond",
+                  "current": false
+                }
+              ],
+              "file": "documents/main.loom",
+              "dirty": false,
+              "installed": true,
+              "enabled": true,
+              "phase": "stopped",
+              "access": "full",
+              "appAvailable": true,
+              "grants": [
+                {
+                  "id": "chats.read",
+                  "required": true,
+                  "reason": "Show which chats have unread messages.",
+                  "allowed": true,
+                  "granted": true
+                },
+                {
+                  "id": "notifications",
+                  "required": false,
+                  "reason": "Remind you about unread chats.",
+                  "allowed": false,
+                  "granted": false
+                }
+              ],
+              "manifestName": "Unread",
+              "manifestID": "dev.unread",
+              "version": "1.0.0",
+              "author": "Loom Developer",
+              "entries": [
+                {
+                  "id": "panel",
+                  "point": "floatingPanel",
+                  "title": "Unread"
+                },
+                {
+                  "id": "menu",
+                  "point": "chatMenu",
+                  "title": "Unread"
+                }
+              ],
+              "points": [
+                "floatingPanel",
+                "sidePanel",
+                "widget"
+              ],
+              "catalog": [
+                {
+                  "id": "messages.read",
+                  "summary": "Read messages"
+                }
+              ],
+              "recordNotice": "",
+              "kind": "demo",
+              "kindTitle": "Demo · read-only",
+              "readOnly": true
+            },
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": "",
+            "preview": {
+              "available": true,
+              "error": "",
+              "blocked": "",
+              "state": [
+                {
+                  "name": "count",
+                  "value": "0"
+                }
+              ],
+              "events": [],
+              "tree": []
+            }
+          }
+        }
+      },
+      "state": {
+        "assistantOpen": true
+      }
+    },
+    "demo900closed": {
+      "width": 900,
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {
+              "key": "demo:json",
+              "name": "JSON, dates and types",
+              "pluginID": "dev.unread",
+              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "linked": false,
+              "files": [
+                {
+                  "path": "plugin.json",
+                  "current": false
+                },
+                {
+                  "path": "documents/main.loom",
+                  "current": true
+                },
+                {
+                  "path": "documents/row.loom",
+                  "current": false
+                },
+                {
+                  "path": "assets/icon.png",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.mock.json",
+                  "current": false
+                },
+                {
+                  "path": "tests/main.test.loom",
+                  "current": false
+                }
+              ],
+              "tree": [
+                {
+                  "kind": "file",
+                  "id": "file:plugin.json",
+                  "path": "plugin.json",
+                  "name": "plugin.json",
+                  "depth": 1,
+                  "icon": "gearshape.fill",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:documents",
+                  "path": "documents",
+                  "name": "documents",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/main.loom",
+                  "path": "documents/main.loom",
+                  "name": "main.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": true
+                },
+                {
+                  "kind": "file",
+                  "id": "file:documents/row.loom",
+                  "path": "documents/row.loom",
+                  "name": "row.loom",
+                  "depth": 2,
+                  "icon": "chevron.left.forwardslash.chevron.right",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:assets",
+                  "path": "assets",
+                  "name": "assets",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:assets/icon.png",
+                  "path": "assets/icon.png",
+                  "name": "icon.png",
+                  "depth": 2,
+                  "icon": "photo",
+                  "current": false
+                },
+                {
+                  "kind": "group",
+                  "id": "group:tests",
+                  "path": "tests",
+                  "name": "tests",
+                  "depth": 1,
+                  "icon": "folder.fill",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.mock.json",
+                  "path": "tests/main.mock.json",
+                  "name": "main.mock.json",
+                  "depth": 2,
+                  "icon": "testtube.2",
+                  "current": false
+                },
+                {
+                  "kind": "file",
+                  "id": "file:tests/main.test.loom",
+                  "path": "tests/main.test.loom",
+                  "name": "main.test.loom",
+                  "depth": 2,
+                  "icon": "checkmark.diamond",
+                  "current": false
+                }
+              ],
+              "file": "documents/main.loom",
+              "dirty": false,
+              "installed": true,
+              "enabled": true,
+              "phase": "stopped",
+              "access": "full",
+              "appAvailable": true,
+              "grants": [
+                {
+                  "id": "chats.read",
+                  "required": true,
+                  "reason": "Show which chats have unread messages.",
+                  "allowed": true,
+                  "granted": true
+                },
+                {
+                  "id": "notifications",
+                  "required": false,
+                  "reason": "Remind you about unread chats.",
+                  "allowed": false,
+                  "granted": false
+                }
+              ],
+              "manifestName": "Unread",
+              "manifestID": "dev.unread",
+              "version": "1.0.0",
+              "author": "Loom Developer",
+              "entries": [
+                {
+                  "id": "panel",
+                  "point": "floatingPanel",
+                  "title": "Unread"
+                },
+                {
+                  "id": "menu",
+                  "point": "chatMenu",
+                  "title": "Unread"
+                }
+              ],
+              "points": [
+                "floatingPanel",
+                "sidePanel",
+                "widget"
+              ],
+              "catalog": [
+                {
+                  "id": "messages.read",
+                  "summary": "Read messages"
+                }
+              ],
+              "recordNotice": "",
+              "kind": "demo",
+              "kindTitle": "Demo · read-only",
+              "readOnly": true
+            },
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": "",
+            "preview": {
+              "available": true,
+              "error": "",
+              "blocked": "",
+              "state": [
+                {
+                  "name": "count",
+                  "value": "0"
+                }
+              ],
+              "events": [],
+              "tree": []
+            }
+          }
+        }
+      }
+    }
+  }
+}

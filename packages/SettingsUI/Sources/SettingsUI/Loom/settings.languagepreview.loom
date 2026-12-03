@@ -1,0 +1,21 @@
+title "ApplyLanguage.ChangeLanguageTitle"
+meta presentation = "modal"
+meta button = "ApplyLanguage.ApplyLanguageAction"
+meta closeButton = true
+meta headerContentInset = 56
+meta analytics = "settings.language.preview"
+
+import language
+import ui
+
+state code = ""
+state name = ""
+state official = true
+state percent = ""
+
+on primary() { ui.done(); language.apply(code) }
+
+Screen {
+    SectionGap().frame(height: 10)
+    Text(official ? l10n("ApplyLanguage.ChangeLanguageOfficialText", name) : l10n("ApplyLanguage.ChangeLanguageUnofficialText1", name, percent)).font("languagePreviewBody").fontSize(11.5).color(.text).markdown("bold").textAlign(.center).onLink { language.openPlatform(code) }.padding(h: 27, top: 6, bottom: 5).fillWidth()
+}

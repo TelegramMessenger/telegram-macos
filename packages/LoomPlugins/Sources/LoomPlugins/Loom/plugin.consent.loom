@@ -1,0 +1,29 @@
+state heading = ""
+state detail = ""
+state primary = "Allow"
+state cancelTitle = "Cancel"
+state grants = []
+
+VStack(spacing: 14, alignment: .leading) {
+    Text(heading).font(size: 19, weight: .semibold).color(.text)
+    Text(detail).font(size: 13).color(.secondary).fillWidth()
+    ScrollView {
+        VStack(spacing: 12, alignment: .leading) {
+            for grant in grants key grant.id {
+                HStack(spacing: 12, alignment: .center) {
+                    VStack(spacing: 4, alignment: .leading) {
+                        Text(grant.title).font(size: 13, weight: .semibold).color(.text).fillWidth()
+                        Text(grant.explanation).font(size: 12).color(.secondary).fillWidth()
+                        Text(grant.reason).font(size: 12).color(.text).fillWidth()
+                    }.grow(1)
+                    Toggle(value: grant.allowed).onChange { emit("toggle", grant.id) }.onTap { emit("toggle", grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
+                }.padding(10).fillWidth().background(.surface).cornerRadius(8)
+            }
+        }.fillWidth()
+    }.grow(1)
+    HStack(spacing: 14) {
+        Spacer()
+        Button(cancelTitle) { emit("cancel") }.id("cancel")
+        Button(primary) { emit("accept") }.id("accept")
+    }.fillWidth()
+}.padding(20).fillWidth().fillHeight().background(.background)

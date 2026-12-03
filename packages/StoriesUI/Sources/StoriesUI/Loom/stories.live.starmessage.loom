@@ -1,0 +1,109 @@
+title "Story.LiveStream.StarMessage.HighlightAndPin"
+meta presentation = "modal"
+meta button = "Story.LiveStream.StarMessage.HighlightAndPin"
+meta buttonState = "button"
+meta closeButton = true
+meta width = 380
+meta height = 300
+meta modalBackground = "card"
+meta background = "card"
+meta analytics = "stories.live.star_message"
+meta returnKey = "primary"
+
+import "./stories.stream.row.loom"
+import format
+import storyStarMessage
+import ui
+
+state amount = 10
+state position = 0
+state peerTitle = ""
+state balance = 1000 from storyStarMessage.balance()
+state submitted = false
+state button = ["title": ""]
+
+func buttonState() = ["title": l10n("Story.LiveStream.StarMessage.Add", l10n("Star.List.Item.Count_other", amount))]
+
+on appear() {
+    position = storyStarMessage.position(amount)
+    button = buttonState()
+}
+
+on slide(progress) {
+    let requested = ceil(max(0, min(1, progress)) * 10000)
+    let snap = amount < balance && requested > position && requested > balance
+    position = storyStarMessage.clampPosition(snap ? storyStarMessage.position(balance + 1) : requested)
+    amount = storyStarMessage.amountAt(position)
+    button = buttonState()
+    if amount == balance { storyStarMessage.haptic() }
+}
+
+on primary() {
+    if !submitted {
+        submitted = true
+        storyStarMessage.submit(amount, balance)
+        ui.done()
+    }
+}
+
+on closeButton() { ui.done() }
+
+component AmountControl(value) {
+    let ratio = max(0, min(1, position / 10000))
+    let knobX = max(2, min(312, 2 + floor(312 * ratio)))
+    let label = format.number(value)
+    let badge = storyStarMessage.badgeLayout(label)
+    let width = badge.width
+    let colors = storyStarMessage.colors(value)
+    ZStack(alignment: .leading) {
+        VStack(spacing: 0) {
+            Spacer().frame(height: 58)
+            ZStack(alignment: .leading) {
+                Rect().background(.background).cornerRadius(15, curve: "continuous")
+                Rect().frame(width: knobX + 28, height: 30).gradient(colors: colors, angle: -17).cornerRadius(15)
+                Media("reactionSliderSparkles").frame(width: 340, height: 30).value(knobX + 13)
+                Rect().frame(width: 26, height: 26).background(.card).cornerRadius(13, curve: "continuous")
+                    .offset(x: knobX).id("slider-knob")
+                Slider(ratio, min: -13 / 327, max: 1).frame(width: 340, height: 30).opacity(0)
+                    .onChange { emit("slide", newValue) }
+                    .accessibility(l10n("Story.LiveStream.StarMessage.HighlightAndPin"), value: str(value)).id("amount")
+            }.frame(width: 340, height: 30)
+        }.frame(height: 88)
+        ZStack(alignment: .topLeading) {
+            Media("reactionBadge").frame(width: width, height: 60).value(ratio).tint(colors[0]).id("amount-badge")
+            Media("reactionSparkles").frame(width: width, height: 48).offset(x: badge.inset - 20, y: -10)
+            Media("lottie:star_currency_new:once").frame(width: 30, height: 30).color(.white)
+                .margin(leading: badge.inset, top: badge.starTop)
+            Text(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
+                .margin(leading: badge.inset + 32, top: badge.textTop).id("amount-label")
+        }.frame(width: width, height: 58).offset(x: knobX + 3 - width * ratio, y: -24)
+    }.frame(width: 340, height: 88)
+}
+
+component Perk(id, title, info) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(title).font(size: 15, weight: .bold, design: .rounded).color(.text).lineLimit(1)
+        Spacer()
+        Text(info).font(.body).color(.text).lineLimit(1)
+    }.padding(v: 8).frame(height: 50).fillWidth().background(.background).cornerRadius(10).accessibility(title + " " + info, role: "staticText").id(id)
+}
+
+FillScreen(bottom: 0) {
+    let config = storyStarMessage.config(amount)
+    VStack(spacing: 0, alignment: .center) {
+        Spacer().frame(height: 20)
+        AmountControl(value: amount)
+        Spacer().frame(height: 15)
+        HStack(spacing: 10) {
+            Perk(id: "period", title: str(config.minutes) + "m", info: l10n("Story.LiveStream.StarMessage.PinInChat"))
+            Perk(id: "length", title: str(config.length), info: l10n("Story.LiveStream.StarMessage.Characters"))
+            Perk(id: "emojis", title: str(config.emojis), info: l10n("Story.LiveStream.StarMessage.Emoji"))
+        }.padding(h: 10).fillWidth()
+        Spacer().frame(height: 25)
+        Text(l10n("Story.LiveStream.StarMessage.HighlightInfo", peerTitle)).font(.body).color(.text).markdown("medium").textAlign(.center)
+            .padding(h: 20).fillWidth().id("info")
+        Spacer().frame(height: 15)
+        StreamPreview(r: storyStarMessage.preview(amount))
+        Spacer().frame(height: 15)
+    }.pixelCenter().fillWidth()
+}.background(.card)

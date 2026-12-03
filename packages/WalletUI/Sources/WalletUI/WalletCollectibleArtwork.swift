@@ -77,27 +77,86 @@ final class WalletCollectibleArtworks {
     private var requestedModels: [String: MediaId] = [:]
     private var requestedPatterns: [String: MediaId] = [:]
     private var disposableSets: [String: DisposableSet] = [:]
+    private let retention = WalletCollectibleArtworkRetention<String>(imageIdleTimeout: 60.0, entryIdleTimeout: 30.0 * 60.0)
+    private var sweepTimer: SwiftSignalKit.Timer?
 
     func current(_ address: String) -> WalletCollectibleArtwork {
         return values[address] ?? WalletCollectibleArtwork()
     }
 
-    func updates(_ address: String) -> Signal<WalletCollectibleArtwork, NoError> {
-        return promise(address).get()
-    }
-
     @available(macOS 10.15, *)
     func artwork(_ collectible: WalletContext.Collectible, context: any AccountContextProtocol, modelFile: Data? = nil) -> Signal<WalletCollectibleArtwork, NoError> {
         assert(Thread.isMainThread)
-        let promise = self.promise(collectible.address)
+        let address = collectible.address
+        let promise = self.promise(address)
         load(collectible, context: context, modelFile: modelFile)
-        return promise.get()
+        return Signal { [weak self] subscriber in
+            Queue.mainQueue().async {
+                self?.retention.subscribe(address)
+            }
+            let disposable = promise.get().start(next: { value in
+                subscriber.putNext(value)
+            }, completed: {
+                subscriber.putCompletion()
+            })
+            return ActionDisposable {
+                disposable.dispose()
+                Queue.mainQueue().async {
+                    self?.retention.unsubscribe(address)
+                    self?.startSweepTimerIfNeeded()
+                }
+            }
+        }
     }
 
     @available(macOS 10.15, *)
     func preload(_ collectible: WalletContext.Collectible, context: any AccountContextProtocol, modelFile: Data?) {
         assert(Thread.isMainThread)
         load(collectible, context: context, modelFile: modelFile)
+    }
+
+    private func sweep() {
+        let expired = retention.expire()
+        for address in expired.images {
+            releaseImages(address)
+        }
+        for address in expired.entries {
+            releaseImages(address)
+            values.removeValue(forKey: address)
+            promises.removeValue(forKey: address)
+            requested.remove(address)
+            disposableSets.removeValue(forKey: address)?.dispose()
+        }
+        if retention.isEmpty {
+            sweepTimer?.invalidate()
+            sweepTimer = nil
+        }
+    }
+
+    private func releaseImages(_ address: String) {
+        requestedModels.removeValue(forKey: address)
+        requestedPatterns.removeValue(forKey: address)
+        if var value = values[address], value.art != nil || value.pattern != nil {
+            value.art = nil
+            value.pattern = nil
+            values[address] = value
+        }
+        if let promise = promises[address] {
+            promise.set(.single(current(address)))
+        }
+        WalletCollectableImages.forget(address)
+        WalletStickerWaveTextures.forget(address)
+    }
+
+    private func startSweepTimerIfNeeded() {
+        guard sweepTimer == nil, !retention.isEmpty else {
+            return
+        }
+        let timer = SwiftSignalKit.Timer(timeout: 30.0, repeat: true, completion: { [weak self] in
+            self?.sweep()
+        }, queue: Queue.mainQueue())
+        sweepTimer = timer
+        timer.start()
     }
 
     private func promise(_ address: String) -> Promise<WalletCollectibleArtwork> {
@@ -113,6 +172,12 @@ final class WalletCollectibleArtworks {
         var value = current(address)
         f(&value)
         values[address] = value
+        if value.art != nil || value.pattern != nil {
+            retention.noteImages(address)
+        } else {
+            retention.touch(address)
+        }
+        startSweepTimerIfNeeded()
         promise(address).set(.single(value))
     }
 
@@ -132,10 +197,17 @@ final class WalletCollectibleArtworks {
             return
         }
         let postbox = context.account.postbox
+        retention.touch(address)
+        startSweepTimerIfNeeded()
         if let modelFile, current(address).modelFile == nil, let file = walletDecodedMediaFile(modelFile) {
+            loadModel(file, address: address, postbox: postbox)
+        } else if current(address).art == nil, let file = current(address).modelFile.flatMap(walletDecodedMediaFile) {
             loadModel(file, address: address, postbox: postbox)
         }
         guard !requested.contains(address) else {
+            if let gift = current(address).gift {
+                reloadImagesIfNeeded(gift, address: address, postbox: postbox)
+            }
             return
         }
         requested.insert(address)
@@ -174,11 +246,26 @@ final class WalletCollectibleArtworks {
             $0.gift = gift
             $0.styleSource = styleSource
         }
-        if let model = walletCollectibleModelFile(gift), current(address).modelFile == nil {
+        let artwork = current(address)
+        if artwork.modelFile == nil, let model = walletCollectibleModelFile(gift) {
+            loadModel(model, address: address, postbox: postbox)
+        } else if artwork.art == nil, let model = artwork.modelFile.flatMap(walletDecodedMediaFile) {
             loadModel(model, address: address, postbox: postbox)
         }
         if let patternFile {
             loadPattern(patternFile, address: address, postbox: postbox)
+        }
+    }
+
+    private func reloadImagesIfNeeded(_ gift: StarGift.UniqueGift, address: String, postbox: Postbox) {
+        let artwork = current(address)
+        if artwork.art == nil, let model = artwork.modelFile.flatMap(walletDecodedMediaFile) ?? walletCollectibleModelFile(gift) {
+            loadModel(model, address: address, postbox: postbox)
+        }
+        if artwork.pattern == nil {
+            for case let .pattern(_, file, _) in gift.attributes {
+                loadPattern(file, address: address, postbox: postbox)
+            }
         }
     }
 

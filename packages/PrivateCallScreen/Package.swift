@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -33,14 +33,12 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "InputDataUI", path: "../InputDataUI"),
+        .package(name: "ShortPeerRow", path: "../ShortPeerRow"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "ColorPalette", path: "../ColorPalette"),
-        .package(name: "KeyboardKey", path: "../KeyboardKey"),
-        .package(name: "Localization", path: "../Localization"),
         .package(name: "CallVideoLayer", path: "../CallVideoLayer"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
@@ -51,26 +49,25 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "PrivateCallScreen",
-            dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+            dependencies: [.product(name: "SharedCore", package: "SharedCore"),
+                           .product(name: "LoomCore", package: "Loom"),
+                           .product(name: "LoomTelegram", package: "LoomTelegram"),
+                           .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "InputDataUI", package: "InputDataUI"),
+                           .product(name: "ShortPeerRow", package: "ShortPeerRow"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
-                           .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                           .product(name: "Postbox", package: "Postbox", condition: nil),
-                           .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                           .product(name: "Localization", package: "Localization", condition: nil),
-                           .product(name: "KeyboardKey", package: "KeyboardKey", condition: nil),
-                           .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
                            .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
                            .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil)],
             path: "Sources/",
-            resources: [.process("Resources/Assets.xcassets")]),
+            exclude: ["Loom"], resources: [.process("Resources/Assets.xcassets")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PrivateCallScreenTests",
             dependencies: [
                 "PrivateCallScreen",
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "Localization", package: "Localization", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                 .product(name: "rnoise", package: "rnoise"),

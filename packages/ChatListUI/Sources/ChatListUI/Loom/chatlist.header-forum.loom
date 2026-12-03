@@ -1,0 +1,16 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state header = ["titleSpans": [], "statusSpans": [], "titleFrame": [0, 0, 0, 0], "statusFrame": [0, 0, 0, 0], "smoothText": false]
+
+component ForumLabel(spans, frame, smoothText) {
+    Text(spans: spans).smoothFonts(smoothText)
+        .padding(h: 2, v: 3).frame(width: frame[2] + 4, height: frame[3] + 6)
+        .margin(leading: frame[0] - 2, top: frame[1] - 3).accessibility(role: "none")
+}
+
+ZStack(alignment: .topLeading) {
+    ForumLabel(spans: header.titleSpans, frame: header.titleFrame, smoothText: header.smoothText)
+    ForumLabel(spans: header.statusSpans, frame: header.statusFrame, smoothText: header.smoothText)
+}.fillWidth().fillHeight().pressOpacity(1).onTap { emit("profile") }
+    .id("forum-header-profile").accessibility(role: "none")

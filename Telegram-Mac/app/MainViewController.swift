@@ -1,322 +1,69 @@
 import Cocoa
+import Localization
 import TGUIKit
 import TelegramCore
+import HiddenChats
 import InAppSettings
 import Postbox
 import SwiftSignalKit
 import KeyboardKey
+import NewsUI
+import AIAssistantUI
+import LocalAgent
+import ChatListUI
+import CallsUI
+import InputDataUI
+import FoundationUtils
+import PasscodeUI
+import SettingsUI
+import TelegramContext
+import AlertsUI
+import LocalAnimations
+import TelegramTheme
+import TelegramUtils
+
+typealias AccountViewController = SettingsUI.AccountViewController<AccountContext>
 
 #if !APP_STORE
 import Sparkle
-import FoundationUtils
 #endif
 
-enum UpdateButtonState {
-    case common
-    case important
-    case critical
-}
-
-final class UpdateTabView : Control {
-    let textView: TextView = TextView()
-    let imageView: ImageView = ImageView()
-    let shimmer = ShimmerEffectView()
-    let progressView: ProgressIndicator = ProgressIndicator(frame: NSMakeRect(0, 0, 24, 24))
-    private let glassView = LiquidGlassView(frame: .zero, cornerRadius: 20)
-    private var updateState: UpdateButtonState = .common
-    
-    var bottomOverlayChanged: (() -> Void)?
-
-    override var isHidden: Bool {
-        didSet {
-            if isHidden != oldValue {
-                bottomOverlayChanged?()
+#if APP_STORE
+func storeUpdateAvailability() -> Signal<Bool, NoError> {
+    Signal { subscriber in
+        let interval = Signal<Void, NoError>.single(Void())
+        |> then(.single(Void()) |> delay(24 * 60 * 60, queue: .mainQueue()))
+        |> restart
+        return interval.start(next: {
+            checkForAppstoreUpdate { available in
+                subscriber.putNext(available)
             }
-        }
-    }
-
-    var isChatList: Bool = false
-    
-    var isInstalling: Bool = false {
-        didSet {
-            updateContent(animated: isInstalling != oldValue)
-        }
-    }
-    
-    var layoutState: SplitViewState = .dual {
-        didSet {
-            updateContent(animated: false)
-        }
-    }
-
-    var preferredWidth: CGFloat {
-        if layoutState == .minimisize {
-            return 40
-        }
-        return isInstalling ? 60 : textView.frame.width + 40
-    }
-
-    private func updateContent(animated: Bool) {
-        shimmer.change(opacity: isInstalling ? 0 : 1, animated: animated)
-        textView.isHidden = isInstalling || layoutState == .minimisize
-        progressView.isHidden = !isInstalling
-        imageView.isHidden = isInstalling || layoutState != .minimisize
-        if isChatList, let superview, frame.width != preferredWidth {
-            change(size: NSMakeSize(preferredWidth, frame.height), animated: animated, timingFunction: .spring)
-            change(pos: NSMakePoint(superview.bounds.focus(frame.size).minX, frame.minY), animated: animated, timingFunction: .spring)
-        }
-        needsLayout = true
-    }
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        backgroundColor = .clear
-        layer?.masksToBounds = false
-        glassView.isEventLess = true
-        addSubview(glassView)
-        interactiveGlassView = glassView
-        scaleOnClick = true
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        textView.disableBackgroundDrawing = true
-        textView.isAccessibilityDecorative = true
-        addSubview(textView)
-        progressView.isEventLess = true
-        progressView.isAccessibilityDecorative = true
-        addSubview(progressView)
-        imageView.isEventLess = true
-        imageView.isAccessibilityDecorative = true
-        addSubview(imageView)
-        shimmer.isEventLess = true
-        shimmer.layer?.masksToBounds = true
-        addSubview(shimmer)
-        shimmer.isStatic = true
-        updateLocalizationAndTheme(theme: theme)
-    }
-    
-    override func cursorUpdate(with event: NSEvent) {
-        NSCursor.pointingHand.set()
-    }
-    
-    func update(_ state: UpdateButtonState) {
-        updateState = state
-        updateLocalizationAndTheme(theme: theme)
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = theme as! TelegramPresentationTheme
-        let tint: NSColor
-        switch updateState {
-        case .common:
-            tint = theme.colors.accent
-        case .important:
-            tint = theme.colors.greenUI
-        case .critical:
-            tint = theme.colors.redUI
-        }
-        glassView.customTint = tint
-        let foreground = tint.lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
-        let layout = TextViewLayout(.initialize(string: strings().updateUpdateTelegram, color: foreground, font: .medium(.title)), maximumNumberOfLines: 1)
-        layout.measure(width: max(280, frame.width))
-        textView.update(layout)
-        imageView.image = NSImage(resource: .iconAppUpdate).precomposed(foreground)
-        imageView.sizeToFit()
-        progressView.progressColor = foreground
-        setAccessibilityLabel(strings().updateUpdateTelegram)
-        updateContent(animated: false)
-    }
-
-    override func layout() {
-        super.layout()
-        let cornerRadius: CGFloat = isChatList ? bounds.height / 2 : 0
-        layer?.cornerRadius = cornerRadius
-        glassView.cornerRadius = cornerRadius
-        glassView.frame = bounds
-        glassView.updateLayout(size: bounds.size, transition: .immediate)
-        shimmer.frame = bounds
-        shimmer.layer?.cornerRadius = cornerRadius
-        if bounds.width > 0, bounds.height > 0 {
-            shimmer.updateAbsoluteRect(bounds, within: bounds.size)
-            shimmer.update(backgroundColor: .clear, foregroundColor: .clear, shimmeringColor: NSColor.white.withAlphaComponent(0.3), shapes: [.roundedRect(rect: bounds, cornerRadius: cornerRadius)], horizontal: true, size: bounds.size)
-        }
-        textView.center()
-        progressView.center()
-        imageView.center()
-        bottomOverlayChanged?()
-        
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        })
     }
 }
 
-final class UpdateTabController: GenericViewController<UpdateTabView> {
-    private let disposable = MetaDisposable()
-    private let shakeDisposable = MetaDisposable()
-    private let context: SharedAccountContext
-    private var state: UpdateButtonState = .common {
-        didSet {
-            genericView.update(state)
-        }
-    }
-    private var parentSize: NSSize = .zero
-    private let stateDisposable = MetaDisposable()
-    #if !APP_STORE
-    private var appcastItem: SUAppcastItem? {
-        didSet {
-            
-            genericView.isHidden = appcastItem == nil
-            
-            
-            var state = self.state
-            
-            if appcastItem != oldValue {
-                if let appcastItem = appcastItem {
-                    if appcastItem.isCritical {
-                        state = .critical
-                        stateDisposable.set(nil)
-                    } else if oldValue == nil {
-                        state = .common
-                        
-                        let importantDelay: Double = 60 * 60 * 24
-                        let criticalDelay: Double = 60 * 60 * 24
-                        let updateSignal = Signal<UpdateButtonState, NoError>.single(.important) |> delay(importantDelay, queue: .mainQueue()) |> then(.single(.critical) |> delay(criticalDelay, queue: .mainQueue()))
-                        
-                        stateDisposable.set(updateSignal.start(next: { [weak self] newState in
-                            self?.state = newState
-                        }))
-                        
-                    }
-                    
-                } else {
-                    stateDisposable.set(nil)
-                }
-            }
-            self.state = state
-//            self.updateLayout(self.context.layout, parentSize: parentSize, isChatList: true)
-        }
-    }
-    #endif
-    init(_ context: SharedAccountContext) {
-        self.context = context
-        super.init()
-        self.bar = NavigationBarStyle(height: 0)
-    }
-    
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        let context = self.context
-        
-        
-        genericView.set(background: .clear, for: .Normal)
-        genericView.isHidden = true
-        
-        #if APP_STORE
-        
-        let signal = Signal<Void, NoError>.single(Void()) |> then(.single(Void()) |> delay(24 * 60 * 60, queue: .mainQueue()) |> restart)
-
-        disposable.set(signal.start(next: { [weak self] in
-            checkForAppstoreUpdate(completion: { needToUpdate in
-                self?.genericView.isHidden = !needToUpdate
-                self?.state = .common
-            })
+private func makeStoreMainUpdateContext() -> MainUpdateContext {
+    let dismissed = ValuePipe<MainUpdatePhase>()
+    let status = Signal<MainUpdatePhase, NoError> { subscriber in
+        subscriber.putNext(.unavailable)
+        let disposables = DisposableSet()
+        disposables.add(dismissed.signal().start(next: { subscriber.putNext($0) }))
+        disposables.add(storeUpdateAvailability().start(next: { available in
+            subscriber.putNext(available ? .ready : .unavailable)
         }))
-        genericView.set(handler: { control in
-            execute(inapp: inAppLink.external(link: itunesAppLink, false))
-            control.isHidden = true
-        }, for: .Click)
-        #else
-        disposable.set((appUpdateStateSignal |> deliverOnMainQueue).start(next: { [weak self] state in
-            switch state.loadingState {
-            case let .readyToInstall(item):
-                self?.appcastItem = item
-                self?.genericView.isInstalling = false
-            case .installing:
-                self?.genericView.isInstalling = true
-            default:
-                self?.appcastItem = nil
-                self?.genericView.isInstalling = false
-            }
-        }))
-        
-        genericView.set(handler: { _ in
-            updateApplication(sharedContext: context)
-        }, for: .Click)
-        #endif
-        
-        
-        
+        return disposables
     }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        #if !APP_STORE
-        let item = self.appcastItem
-        self.appcastItem = item
-        #endif
-    
-    }
-    
-    func updateLayout(_ layout: SplitViewState, parentSize: NSSize, isChatList: Bool) {
-        genericView.isChatList = isChatList
-        genericView.layoutState = layout
-        self.parentSize = parentSize
-        if isChatList && layout == .minimisize {
-            let side: CGFloat = 40
-            genericView.setFrameSize(NSMakeSize(side, side))
-            genericView.layer?.cornerRadius = side / 2
-            genericView.centerX(y: parentSize.height - side - 10)
-            shakeDisposable.set(nil)
-        } else if isChatList {
-            genericView.setFrameSize(NSMakeSize(genericView.preferredWidth, 40))
-            genericView.layer?.cornerRadius = genericView.frame.height / 2
-            let bottom = parentSize.height - genericView.frame.height
-            genericView.centerX(y: bottom - 60)
-
-            let shakeDelay: Double = 60 * 60
-
-
-            let signal = Signal<Void, NoError>.single(Void()) |> delay(shakeDelay, queue: .mainQueue()) |> then(.single(Void()) |> delay(shakeDelay, queue: .mainQueue()) |> restart)
-            self.shakeDisposable.set(signal.start(next: { [weak self] in
-                self?.genericView.shake(beep: false)
-            }))
-        } else {
-            genericView.setFrameSize(NSMakeSize(parentSize.width, 60))
-            let bottom = parentSize.height - genericView.frame.height
-            genericView.setFrameOrigin(NSMakePoint(0, layout == .minimisize ? bottom : bottom - 60))
-            genericView.layer?.cornerRadius = 0
-            shakeDisposable.set(nil)
-        }
-    }
-    
-    deinit {
-        disposable.dispose()
-        stateDisposable.dispose()
-        shakeDisposable.dispose()
-    }
+    return MainUpdateContext(status: status, install: {
+        execute(inapp: inAppLink.external(link: itunesAppLink, false))
+        dismissed.putNext(.unavailable)
+    }, agesUpdate: false)
 }
-
+#endif
 
 final class MainController_View: View {
-    private let bgView: View = View()
     private let contentView = View()
-    private let glassView: LiquidGlassView
+    private var backdrop: MainShellBackdrop?
 
-    /// 20pt on macOS 26+ to match the liquid-glass aesthetic (on macOS 27
-    /// the window radius is raised to 28pt through private API, keeping
-    /// this inset pane concentric). Older systems keep the subtle 8pt.
-    private static var containerCornerRadius: CGFloat {
-        if #available(macOS 26.0, *) {
-            return 20
-        }
-        return 8
-    }
-
-    /// In single-window mode the surrounding chrome is smaller, so the
-    /// inner corner shrinks to match: 14pt on macOS Tahoe (liquid glass),
-    /// 4pt on older systems where the curve is already subtle.
     var compactCorners: Bool = false {
         didSet {
             if compactCorners != oldValue {
@@ -326,52 +73,58 @@ final class MainController_View: View {
     }
 
     private var currentCornerRadius: CGFloat {
-        if compactCorners {
-            return 0
-        }
-        return MainController_View.containerCornerRadius
+        return MainShellLoomLibrary.shellCornerRadius(compact: compactCorners)
     }
 
     private func applyCornerRadius() {
         let radius = currentCornerRadius
-        bgView.layer?.cornerRadius = radius
         contentView.layer?.cornerRadius = radius
-        glassView.cornerRadius = radius
+        backdrop?.update(cornerRadius: radius)
     }
 
     required init(frame frameRect: NSRect) {
-        let cornerRadius = MainController_View.containerCornerRadius
-        glassView = LiquidGlassView(frame: frameRect.size.bounds, cornerRadius: cornerRadius, hasShadow: true, hasBorder: true, tintAlpha: 0, customTint: presentation.colors.background, forceBlur: true)
         super.init(frame: frameRect)
 
         self.layer?.masksToBounds = false
         self.backgroundColor = .clear
 
-        bgView.backgroundColor = presentation.colors.background
-        bgView.layer?.cornerRadius = cornerRadius
-        bgView.layer?.masksToBounds = true
-
         contentView.backgroundColor = .clear
-        contentView.layer?.cornerRadius = cornerRadius
+        contentView.layer?.cornerRadius = currentCornerRadius
         contentView.layer?.masksToBounds = true
-
-        addSubview(bgView)
-        addSubview(glassView)
         addSubview(contentView)
+    }
+
+    func installBackdrop(_ backdrop: MainShellBackdrop) {
+        backdrop.frame = bounds
+        addSubview(backdrop, positioned: .below, relativeTo: contentView)
+        self.backdrop = backdrop
+        backdrop.update(cornerRadius: currentCornerRadius)
     }
 
     func addContentView(_ view: NSView) {
         contentView.addSubview(view)
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let base: [NSView] = backdrop.map { [$0, contentView] } ?? [contentView]
+        var content = NSAccessibility.unignoredChildren(from: base)
+        let overlays = NSAccessibility.unignoredChildren(from: subviews.filter { view in !base.contains(where: { $0 === view }) })
+        func frame(_ element: Any) -> CGRect {
+            return (element as? NSAccessibilityProtocol)?.accessibilityFrame() ?? .zero
+        }
+        let overlayTop = overlays.map { frame($0).minY }.min() ?? 0
+        let bottomTabs = content.indices
+            .filter { (content[$0] as? NSAccessibilityProtocol)?.accessibilityRole() == .tabGroup && frame(content[$0]).maxY <= overlayTop + 1 }
+            .min { frame(content[$0]).minY < frame(content[$1]).minY }
+        content.insert(contentsOf: overlays, at: bottomTabs ?? content.count)
+        return content
     }
 
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        bgView.backgroundColor = theme.colors.background
-        glassView.customTint = theme.colors.background
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
     override func layout() {
@@ -380,39 +133,39 @@ final class MainController_View: View {
     }
 
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: bgView, frame: CGRect(origin: .zero, size: size))
+        if let backdrop {
+            transition.updateFrame(view: backdrop, frame: CGRect(origin: .zero, size: size))
+        }
         transition.updateFrame(view: contentView, frame: CGRect(origin: .zero, size: size))
-        transition.updateFrame(view: glassView, frame: CGRect(origin: .zero, size: size))
-        glassView.updateLayout(size: size, transition: transition)
     }
 }
 
 class MainViewController: TelegramGenericViewController<MainController_View> {
 
-    private enum MainTab: String, CaseIterable {
-        case contacts, calls, chats, settings
-    }
-
-    private static let tabOrderKey = "MainTabOrder"
-    private lazy var tabOrder: [MainTab] = {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.tabOrderKey) ?? []
-        var order: [MainTab] = []
-        for tab in saved.compactMap(MainTab.init(rawValue:)) + MainTab.allCases where !order.contains(tab) {
-            order.append(tab)
-        }
-        return order
-    }()
+    private lazy var tabSlots = MainTabSlots(container: tabController, order: MainTabOrder(), controller: { [weak self] in
+        self?.controller(for: $0)
+    }, makeTab: { [weak self] in
+        self?.makeTab($0)
+    })
 
     let chatList: ChatListController
     let navigation: NavigationViewController
-    let tabController:TabBarController = TabBarController()
+    let tabController: MainTabContainerHost = makeMainTabContainer()
+
+    override var agentScreen: AgentScreen {
+        return tabController.current?.agentScreen ?? super.agentScreen
+    }
     let contacts:NavigationViewController
     let settings:AccountViewController
-    private let phoneCalls:RecentCallsViewController
+    private let phoneCalls: ViewController
+    private let news: NewsController<AccountContext>
     private let layoutDisposable:MetaDisposable = MetaDisposable()
-    private let updateController: UpdateTabController
-    private let connectingStatusView: ConnectingStatusView = ConnectingStatusView(frame: NSRect(origin: .zero, size: ConnectingStatusView.collapsedSize))
     private let connectingStatusDisposable = MetaDisposable()
+    private var connectingChrome: MainConnectingStatusChrome?
+    private var updateChrome: MainUpdateChrome?
+    private func layoutUpdateOverlay(_ state: SplitViewState, parentSize: NSSize) {
+        updateChrome?.updateLayout(compact: state == .minimisize, parentSize: parentSize)
+    }
 
     override var containerCornerRadius: CGFloat {
         return 0
@@ -432,23 +185,23 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.view.frame = bounds
         self.navigation.frame = bounds
         self.contacts.frame = bounds
-        updateController.updateLayout(context.layout, parentSize: size, isChatList: true)
+        layoutUpdateOverlay(context.layout, parentSize: size)
         layoutConnectingStatusView()
         updateChatListBottomOverlays()
     }
 
     private func updateButtonBottomY(_ bottomY: CGFloat) -> CGFloat {
-        if context.layout == .minimisize && !connectingStatusView.isHidden {
-            return min(bottomY, connectingStatusView.frame.minY)
-        }
-        return bottomY
+        guard context.layout == .minimisize else { return bottomY }
+        guard let connectingChrome, connectingChrome.isShowingStatus else { return bottomY }
+        return min(bottomY, connectingChrome.pillMinY)
     }
 
     private func updateChatListBottomOverlays() {
-        let updateView = updateController.genericView
+        guard let updateView = updateChrome else { return }
         let activeController = tabController.current === navigation ? navigation.controller : nil
         if activeController?.isLoaded() != true || !(activeController?.view is PeerListContainerView) {
-            let bottom = updateButtonBottomY(bounds.height - tabController.contentBottomInset)
+            let footer: CGFloat = showsAIAssistantTab && tabController.current != nil && tabController.current === aiAssistantTab ? AIAssistantChats.tabFooterHeight : 0
+            let bottom = updateButtonBottomY(bounds.height - tabController.contentBottomInset - footer)
             updateView.setFrameOrigin(NSMakePoint(updateView.frame.minX, bottom - updateView.frame.height - 12))
         }
         let updateContainer: (ViewController) -> Void = { [weak self, updateView] controller in
@@ -483,9 +236,9 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     }
 
     private func layoutConnectingStatusView() {
-        let size = connectingStatusView.frame.size
-        let y = bounds.height - size.height - tabController.contentBottomInset - 12
-        connectingStatusView.setFrameOrigin(NSMakePoint(20, y))
+        guard let connectingChrome else { return }
+        let origin = NSMakePoint(20, bounds.height - MainConnectingStatusChrome.pillHeight - tabController.contentBottomInset - 12)
+        connectingChrome.place(pillOrigin: origin)
     }
     
     
@@ -508,12 +261,35 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         self.bar = .init(height: 0)
         self.tabController.bar = .init(height: 0)
 
+        if let backdrop = makeMainShellBackdrop(context: context, cornerRadius: MainShellLoomLibrary.shellCornerRadius(compact: false)) {
+            genericView.installBackdrop(backdrop)
+        }
         genericView.addContentView(self.tabController.view)
 
         if !context.isSupport {
-            addSubview(updateController.view)
-            updateController.genericView.bottomOverlayChanged = { [weak self] in
-                self?.updateChatListBottomOverlays()
+            #if APP_STORE
+            updateChrome = makeMainUpdate(context: context, update: makeStoreMainUpdateContext())
+            #else
+            let sharedContext = context.sharedContext
+            let status = appUpdateStateSignal |> map { state -> MainUpdatePhase in
+                switch state.loadingState {
+                case let .readyToInstall(item):
+                    return item.isCritical ? .critical : .ready
+                case .installing:
+                    return .installing
+                default:
+                    return .unavailable
+                }
+            }
+            updateChrome = makeMainUpdate(context: context, update: MainUpdateContext(status: status, install: {
+                updateApplication(sharedContext: sharedContext)
+            }))
+            #endif
+            if let updateChrome {
+                addSubview(updateChrome)
+                updateChrome.bottomOverlayChanged = { [weak self] in
+                    self?.updateChatListBottomOverlays()
+                }
             }
         }
 
@@ -521,29 +297,45 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             self?.updateChatListBottomOverlays()
         }
 
-        connectingStatusView.isHidden = true
-        addSubview(connectingStatusView)
+        connectingChrome?.removeFromSuperview()
+        connectingChrome = makeMainConnectingStatus(context: context)
+        if let connectingChrome {
+            addSubview(connectingChrome)
+        }
         connectingStatusDisposable.set((context.networkStatusManager.statusSignal |> deliverOnMainQueue).start(next: { [weak self] status in
             guard let self = self else { return }
-            self.connectingStatusView.isHidden = status == nil
-            self.connectingStatusView.update(status: status, animated: true)
+            self.connectingChrome?.update(status: status.map { MainConnectingStatus(text: $0.text, progress: $0.shouldAddProgress) })
             self.layoutConnectingStatusView()
             if self.context.layout == .minimisize {
                 self.updateChatListBottomOverlays()
             }
         }))
                 
-        for tab in tabOrder {
-            tabController.add(tab: makeTab(tab))
+        showsAIAssistantTab = AIAssistantService.shared.isAssistantTabVisible
+        let showsContactsSlot = showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab
+        tabController.didChangeTabs = { [weak self] in
+            self?.updateTabAccessibility()
+        }
+        tabSlots.install(showsNews: isNewsFeedEnabled(context: context), showsContactsSlot: showsContactsSlot)
+        refreshPluginTabs()
+        if let index = tabController.index(of: settings) {
+            let control = tabController.control(for: index)
+            control.set(handler: { [weak self] _ in
+                guard let self, self.context.layout != .single else { return }
+                settingsLoomScreen("settings.general").prewarmBundledDocument(ignoring: "settings.root")
+            }, for: .Hover)
+            control.set(handler: { [weak self] _ in
+                guard let self, self.tabController.current !== self.settings else { return }
+                settingsLoomScreen("settings.general").cancelBundledDocumentPrewarm(ignoring: "settings.root")
+            }, for: .Normal)
         }
         tabController.allowsTabReordering = true
         tabController.didReorderTabs = { [weak self] in
             self?.saveTabOrder()
         }
 
+        tabController.installChrome(context: context, menus: tabMenus)
         tabController.updateLocalizationAndTheme(theme: theme)
-
-        updateTabAccessibility()
 
         self.ready.set(combineLatest(queue: prepareQueue, self.chatList.ready.get(), self.settings.ready.get()) |> map { $0 && $1 })
         
@@ -557,7 +349,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             if state == .minimisize {
                 self.tabController.select(index: self.chatIndex)
             }
-            self.updateController.updateLayout(state, parentSize: self.frame.size, isChatList: true)
+            self.layoutUpdateOverlay(state, parentSize: self.frame.size)
             self.layoutConnectingStatusView()
             self.updateChatListBottomOverlays()
         }))
@@ -565,19 +357,55 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.didChangedIndex = { [weak self] index in
             self?.checkSettings(index)
             self?.updateChatListBottomOverlays()
+            self?.recordTabUsage()
+        }
+    }
+
+    private func recordTabUsage() {
+        let current = tabController.current
+        let features: [(ViewController, String)] = [(settings, "Settings"), (phoneCalls, "Calls"), (contacts, "Contacts"), (news, "News")]
+        if let feature = features.first(where: { $0.0 === current })?.1 {
+            LocalAgentUsageCollector.shared.recordFeature(feature)
         }
     }
     
     func prepareControllers() {
         chatList.loadViewIfNeeded(bounds)
         settings.loadViewIfNeeded(bounds)
+        news.preload()
+    }
+
+    private lazy var aiAssistantTab: ViewController? = {
+        let controller = AIAssistantChats.shared(context: context).makeTabController()
+        controller?._frameRect = self._frameRect
+        return controller
+    }()
+
+    private func makeAIAssistantTab(_ controller: ViewController) -> TabItem {
+        let size = theme.icons.tab_contacts.backingSize
+        let icons = AIAssistantChats.tabIcons(size: size)
+        tabMenus.setBadgeCount(AIAssistantChats.shared(context: context).unread, for: controller)
+        return TabItem(image: icons?.normal ?? theme.icons.tab_contacts, selectedImage: icons?.selected ?? theme.icons.tab_contacts_active, controller: controller, longHoverHandler: { [weak self] control in
+            self?.showAIAssistantTabMenu(control)
+        })
+    }
+
+    private var showsAIAssistantTab: Bool = false
+
+    private func updateContactsTab(showAssistant: Bool, showContacts: Bool) {
+        if showAssistant != showsAIAssistantTab {
+            tabSlots.setVisible(.contacts, false)
+            showsAIAssistantTab = showAssistant
+        }
+        tabSlots.setVisible(.contacts, showAssistant || showContacts)
     }
 
     private func controller(for tab: MainTab) -> ViewController {
         switch tab {
-        case .contacts: return contacts
+        case .contacts: return showsAIAssistantTab ? (aiAssistantTab ?? contacts) : contacts
         case .calls: return phoneCalls
         case .chats: return navigation
+        case .news: return news
         case .settings: return settings
         }
     }
@@ -585,6 +413,9 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     private func makeTab(_ tab: MainTab) -> TabItem {
         switch tab {
         case .contacts:
+            if showsAIAssistantTab, let aiAssistantTab {
+                return makeAIAssistantTab(aiAssistantTab)
+            }
             return TabAnimatedItem(.tab_contacts, image: theme.icons.tab_contacts, selectedImage: theme.icons.tab_contacts_active, controller: contacts)
         case .calls:
             return TabAnimatedItem(.tab_calls, image: theme.icons.tab_calls, selectedImage: theme.icons.tab_calls_active, controller: phoneCalls)
@@ -592,6 +423,8 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             return TabBadgeItem(context, controller: navigation, image: theme.icons.tab_chats, selectedImage: theme.icons.tab_chats_active, longHoverHandler: { [weak self] control in
                 self?.showFastChatSettings(control)
             })
+        case .news:
+            return TabAnimatedItem(.tab_news, image: newsTabIcon(theme.colors.grayIcon), selectedImage: newsTabIcon(theme.colors.accentIcon), controller: news)
         case .settings:
             return TabAllBadgeItem(context, image: theme.icons.tab_settings, selectedImage: theme.icons.tab_settings_active, controller: settings, longHoverHandler: { [weak self] control in
                 self?.showFastSettings(control)
@@ -599,31 +432,51 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         }
     }
 
-    private func saveTabOrder() {
-        let visible = MainTab.allCases.compactMap { tab in
-            tabController.index(of: controller(for: tab)).map { (index: $0, tab: tab) }
-        }.sorted { $0.index < $1.index }.map(\.tab)
-        var order = visible
-        for (index, tab) in tabOrder.enumerated() where !visible.contains(tab) {
-            order.insert(tab, at: index)
+    private var pluginTabs: [TelegramLoomPluginTabController] = []
+
+    func refreshPluginTabs() {
+        guard tabSlots.isInstalled else { return }
+        let items = TelegramLoomPlugins.tabItems(context)
+        let keys = items.map { $0.pluginID + ":" + $0.entryID }
+        for controller in pluginTabs where !keys.contains(controller.key) {
+            if tabController.current === controller, let chats = tabSlots.index(of: .chats) {
+                tabController.select(index: chats)
+            }
+            if let index = tabController.index(of: controller) {
+                tabController.remove(at: index)
+            }
+            controller.close()
         }
-        tabOrder = order
-        UserDefaults.standard.set(order.map(\.rawValue), forKey: Self.tabOrderKey)
+        pluginTabs.removeAll { !keys.contains($0.key) }
+        for item in items {
+            let key = item.pluginID + ":" + item.entryID
+            guard !pluginTabs.contains(where: { $0.key == key }) else { continue }
+            let controller = TelegramLoomPluginTabController(context: context, item: item, frame: bounds)
+            let icons = pluginTabIcons()
+            let tab = TabItem(image: icons.normal, selectedImage: icons.selected, controller: controller)
+            tab.accessibilityTitle = item.title
+            tabController.insert(tab: tab, at: tabSlots.index(of: .settings) ?? tabController.count)
+            pluginTabs.append(controller)
+        }
     }
 
-    private func updateTabVisibility(_ tab: MainTab, isVisible: Bool) {
-        let target = controller(for: tab)
-        if let index = tabController.index(of: target) {
-            guard !isVisible else { return }
-            if tabController.current === target {
-                tabController.select(index: chatIndex)
-            }
-            tabController.remove(at: index)
-        } else if isVisible, let index = tabOrder.firstIndex(of: tab) {
-            let visibleIndex = tabOrder[..<index].filter { tabController.index(of: controller(for: $0)) != nil }.count
-            tabController.insert(tab: makeTab(tab), at: visibleIndex)
-            updateTabAccessibility()
+    private func pluginTabIcons() -> (normal: CGImage, selected: CGImage) {
+        let size = theme.icons.tab_contacts.backingSize
+        func icon(_ color: NSColor, fallback: CGImage) -> CGImage {
+            guard #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: nil)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 19, weight: .regular)) else { return fallback }
+            let glyph = symbol.precomposed(color)
+            let glyphSize = glyph.backingSize
+            return generateImage(size, contextGenerator: { size, context in
+                context.clear(CGRect(origin: .zero, size: size))
+                context.draw(glyph, in: CGRect(x: (size.width - glyphSize.width) / 2, y: (size.height - glyphSize.height) / 2, width: glyphSize.width, height: glyphSize.height))
+            }) ?? fallback
         }
+        return (icon(theme.colors.grayIcon, fallback: theme.icons.tab_contacts), icon(theme.colors.accentIcon, fallback: theme.icons.tab_contacts_active))
+    }
+
+    private func saveTabOrder() {
+        tabSlots.saveOrder()
     }
 
     override var removeAfterDisapper: Bool {
@@ -636,12 +489,19 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.navigationController = navigation
         context.bindings.rootNavigation().add(listener: WeakReference(value: self))
                 
-        prefDisposable.set((baseAppSettings(accountManager: context.sharedContext.accountManager) |> deliverOnMainQueue).start(next: { [weak self] settings in
-            guard let `self` = self else {return}
-            self.updateTabVisibility(.contacts, isVisible: settings.showContactsTab)
-            self.updateTabVisibility(.calls, isVisible: settings.showCallsTab)
+        let settings = baseAppSettings(accountManager: context.sharedContext.accountManager)
+        let assistantShown = AIAssistantService.shared.assistantTabVisibility
+        prefDisposable.set((combineLatest(settings, assistantShown) |> deliverOnMainQueue).start(next: { [weak self] settings, showAssistant in
+            guard let self else { return }
+            self.updateContactsTab(showAssistant: showAssistant, showContacts: settings.showContactsTab)
+            self.tabSlots.setVisible(.calls, settings.showCallsTab)
         }))
 
+        newsTabDisposable.set((newsFeedEnabled(context: context) |> deliverOnMainQueue).start(next: { [weak self] show in
+            guard let self else { return }
+            self.tabSlots.setVisible(.news, show)
+            self.news.updateFeedAccess(show)
+        }))
     }
     
     private func _showFastChatSettings(_ control: Control, unreadCount: Int32) {
@@ -649,50 +509,65 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         let context = self.context
         
         if unreadCount > 0 {
-            items.append(ContextMenuItem(strings().chatListPopoverReadAll, handler: {
-                verifyAlert_button(for: context.window, information: strings().chatListPopoverConfirm, successHandler: { _ in
-                    _ = context.engine.messages.markAllChatsAsReadInteractively(items: [(.root, nil), (.archive, nil)]).start()
+            items.append(ContextMenuItem(L.chatList.popoverReadAll, handler: {
+                verifyAlert_button(for: context.window, information: L.chatList.popoverConfirm, successHandler: { _ in
+                    let hiddenPeerIds = HiddenChatsContext.context(for: context.account).current.hiddenPeerIds
+                    let predicate: ChatListFilterPredicate? = hiddenPeerIds.isEmpty ? nil : ChatListFilterPredicate(includePeerIds: [], excludePeerIds: hiddenPeerIds, pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], include: { _, _, _, _, _ in true })
+                    _ = context.engine.messages.markAllChatsAsReadInteractively(items: [(.root, predicate), (.archive, predicate)]).start()
                 })
             }, itemImage: MenuAnimation.menu_folder_read.value))
         }
         
-        if self.tabController.current == navigation, !items.isEmpty, let event = NSApp.currentEvent {
-            let menu = ContextMenu(betterInside: true)
-            for item in items {
-                menu.addItem(item)
-            }
-            AppMenu.show(menu: menu, event: event, for: control)
+        if self.tabController.current == navigation, !items.isEmpty, let event = Control.currentInteractionEvent {
+            showTabMenu(items, event: event, control: control)
         }
     }
-    
-    func showFastChatSettings() {
-        self.showFastChatSettings(tabController.control(for: self.chatIndex))
+
+    private let tabMenus = MainTabBarMenus()
+
+    private func showTabMenu(_ items: [ContextMenuItem], event: NSEvent, control: Control, unread: [AccountRecordId: Int32] = [:]) {
+        let menu = ContextMenu(betterInside: true)
+        items.forEach { menu.addItem($0) }
+        _ = tabMenus.show(menu, event: event, anchor: control, context: context, unread: unread)
     }
     
+    private func showAIAssistantTabMenu(_ control: Control) {
+        let chats = AIAssistantChats.shared(context: context)
+        guard chats.totalUnread > 0, let event = Control.currentInteractionEvent else {
+            return
+        }
+        showTabMenu([ContextMenuItem(L.chatList.popoverReadAll, handler: {
+            chats.markAllRead()
+        }, itemImage: MenuAnimation.menu_folder_read.value)], event: event, control: control)
+    }
+
     private func showFastChatSettings(_ control: Control) {
         
         let context = self.context
         let unreadCountsKey = PostboxViewKey.unreadCounts(items: [.total(nil)])
+        let hiddenPeerIds = HiddenChatsContext.context(for: context.account).current.hiddenPeerIds
+        let hiddenUnread = excludedUnreadCounts(account: context.account, peerIds: hiddenPeerIds) |> take(1) |> map { counts in
+            return counts.reduce(Int32(0), { $0 + $1.count })
+        }
         
-        _ = (context.account.postbox.combinedView(keys: [unreadCountsKey]) |> take(1) |> deliverOnMainQueue).start(next: { [weak self, weak control] view in
+        _ = (combineLatest(context.account.postbox.combinedView(keys: [unreadCountsKey]) |> take(1), hiddenUnread) |> deliverOnMainQueue).start(next: { [weak self, weak control] view, hiddenUnread in
             let totalUnreadState: ChatListTotalUnreadState
             if let value = view.views[unreadCountsKey] as? UnreadMessageCountsView, let (_, total) = value.total() {
                 totalUnreadState = total
             } else {
                 totalUnreadState = ChatListTotalUnreadState(absoluteCounters: [:], filteredCounters: [:])
             }
-            let total = totalUnreadState.absoluteCounters.reduce(0, { current, value in
+            let total = max(0, totalUnreadState.absoluteCounters.reduce(0, { current, value in
                 return current + value.value.messageCount
-            })
+            }) - hiddenUnread)
             if let control = control {
                 self?._showFastChatSettings(control, unreadCount: total)
             }
         })
     }
-    private let filterMenuDisposable = MetaDisposable()
     private let settingsDisposable = MetaDisposable()
     private let prefDisposable = MetaDisposable()
-    private weak var quickController: ViewController?
+    private let newsTabDisposable = MetaDisposable()
     private func showFastSettings(_ control:Control) {
         
         
@@ -703,14 +578,27 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         let applicationSettings = appNotificationSettings(accountManager: context.sharedContext.accountManager) |> take(1)  |> deliverOnMainQueue
 
 
-        settingsDisposable.set(combineLatest(passcodeData, applicationSettings, context.sharedContext.activeAccountsWithInfo |> take(1) |> map {$0.accounts} |> deliverOnMainQueue).start(next: { [weak self] passcode, notifications, accounts in
-            self?._showFast(control: control, accounts: accounts, passcodeData: passcode, notifications: notifications)
+        let accountManager = context.sharedContext.accountManager
+        let accounts = context.sharedContext.activeAccountsWithInfo |> take(1) |> map {$0.accounts}
+        let unread: Signal<[AccountRecordId: Int32], NoError> = accounts |> mapToSignal { accounts in
+            if accounts.isEmpty {
+                return .single([:])
+            }
+            return combineLatest(accounts.map { info in
+                combineLatest(renderedTotalUnreadCount(accountManager: accountManager, postbox: info.account.postbox), excludedPeerIds(account: info.account) |> mapToSignal { excludedUnreadCounts(account: info.account, peerIds: $0) }, appNotificationSettings(accountManager: accountManager)) |> take(1) |> map { count, excluded, settings in
+                    (info.account.id, settings.badgeEnabled ? max(0, count.0 - excludedUnreadValue(excluded, inAppSettings: settings)) : Int32(0))
+                }
+            }) |> map { Dictionary($0, uniquingKeysWith: { first, _ in first }) }
+        }
+
+        settingsDisposable.set(combineLatest(passcodeData, applicationSettings, accounts |> deliverOnMainQueue, unread |> deliverOnMainQueue).start(next: { [weak self] passcode, notifications, accounts, unread in
+            self?._showFast(control: control, accounts: accounts, passcodeData: passcode, notifications: notifications, unread: unread)
         }))
         
        
     }
     
-    private func _showFast( control: Control, accounts: [AccountWithInfo], passcodeData: PostboxAccessChallengeData, notifications: InAppNotificationSettings) {
+    private func _showFast( control: Control, accounts: [AccountWithInfo], passcodeData: PostboxAccessChallengeData, notifications: InAppNotificationSettings, unread: [AccountRecordId: Int32]) {
         
 
         var items:[ContextMenuItem] = []
@@ -724,6 +612,11 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         }
         
         if !context.isSupport {
+            if HiddenChatsContext.context(for: context.account).isPrivate, let current = accounts.first(where: { $0.account.id == context.account.id }) {
+                items.append(ContextAccountMenuItem(account: current, context: context, handler: {
+                    HiddenChatsCoordinator.shared.leaveAll(animated: true)
+                }))
+            }
             for account in accounts {
                 if account.account.id != context.account.id {
                     items.append(makeItem(account))
@@ -736,24 +629,24 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         
         switch passcodeData {
         case .none:
-            items.append(ContextMenuItem(strings().fastSettingsSetPasscode, handler: { [weak self] in
+            items.append(ContextMenuItem(L.fastSettings.setPasscode, handler: { [weak self] in
                 guard let `self` = self else {return}
                 self.tabController.select(index: self.settingsIndex)
-                self.context.bindings.rootNavigation().push(PasscodeSettingsViewController(self.context))
+                LoomScreens.open("settings.passcode_settings", context: self.context, presentation: .push)
             }, itemImage: MenuAnimation.menu_lock.value))
         default:
-            items.append(ContextMenuItem(strings().fastSettingsLockTelegram, handler: {
+            items.append(ContextMenuItem(L.fastSettings.lockTelegram, handler: {
                 context.window.sendKeyEvent(KeyboardKey.L, modifierFlags: [.command])
             }, itemImage: MenuAnimation.menu_lock.value))
         }
-        items.append(ContextMenuItem(theme.colors.isDark ? strings().fastSettingsDisableDarkMode : strings().fastSettingsEnableDarkMode, handler: {
+        items.append(ContextMenuItem(theme.colors.isDark ? L.fastSettings.disableDarkMode : L.fastSettings.enableDarkMode, handler: {
             toggleDarkMode(context: context)
         }, itemImage: theme.colors.isDark ? MenuAnimation.menu_sun.value : MenuAnimation.menu_moon.value))
        
         
         let time = Int32(Date().timeIntervalSince1970)
         let unmuted = notifications.muteUntil < time
-        items.append(ContextMenuItem(unmuted ? strings().fastSettingsMute2Hours : strings().fastSettingsUnmute, handler: { [weak self] in
+        items.append(ContextMenuItem(unmuted ? L.fastSettings.mute2Hours : L.fastSettings.unmute, handler: { [weak self] in
             if let context = self?.context {
                 let time = Int32(Date().timeIntervalSince1970 + 2 * 60 * 60)
                 _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, {$0.withUpdatedMuteUntil(unmuted ? time : 0)}).start()
@@ -761,32 +654,15 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             
         }, itemImage: notifications.muteUntil < time ? MenuAnimation.menu_mute.value : MenuAnimation.menu_unmuted.value))
         
-        if let event = NSApp.currentEvent {
-            let menu = ContextMenu(betterInside: true)
-            for item in items {
-                menu.addItem(item)
-            }
-            AppMenu.show(menu: menu, event: event, for: control)
+        if let event = Control.currentInteractionEvent {
+            showTabMenu(items, event: event, control: control, unread: unread)
         }
-        
-//        let controller = SPopoverViewController(items: items, visibility: 10, headerItems: headerItems)
-//        showPopover(for: control, with: controller, edge: .maxX, inset: NSMakePoint(control.frame.width - 12, 0))
-//        self.quickController = controller
     }
     private var previousTheme:TelegramPresentationTheme?
     private var previousIconColor:NSColor?
     override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         tabController.updateLocalizationAndTheme(theme: theme)
-
-        navigation.hasBarRightBorder = true
-        navigation.hasBarLeftBorder = true
-
-
-        let theme = (theme as! TelegramPresentationTheme)
-        //#if !APP_STORE
-        updateController.updateLocalizationAndTheme(theme: theme)
-        //#endif
 
         updateTabsIfNeeded()
         self.tabController.view.needsLayout = true
@@ -799,10 +675,15 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 (MainTab.contacts, icons.tab_contacts, icons.tab_contacts_active),
                 (.calls, icons.tab_calls, icons.tab_calls_active),
                 (.chats, icons.tab_chats, icons.tab_chats_active),
+                (.news, newsTabIcon(theme.colors.grayIcon), newsTabIcon(theme.colors.accentIcon)),
                 (.settings, icons.tab_settings, icons.tab_settings_active)
             ] {
                 if let index = tabController.index(of: controller(for: tab)) {
-                    tabController.replace(tab: tabController.tab(at: index).withUpdatedImages(image, selectedImage), at: index)
+                    if tab == .contacts && showsAIAssistantTab {
+                        tabController.replace(tab: makeTab(.contacts), at: index)
+                    } else {
+                        tabController.replace(tab: tabController.tab(at: index).withUpdatedImages(image, selectedImage), at: index)
+                    }
                 }
             }
         }
@@ -816,13 +697,19 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             let tab = tabController.tab(at: index)
             let title: String
             if tab.controller === contacts {
-                title = strings().contactsContacsSeparator
+                title = L.contacts.contacsSeparator
+            } else if showsAIAssistantTab && tab.controller === aiAssistantTab {
+                title = L.mainViewController.aiAssistant
             } else if tab.controller === phoneCalls {
-                title = strings().telegramLayoutRecentCallsViewController
+                title = L.telegram.layoutRecentCallsViewController
+            } else if tab.controller === news {
+                title = L.mainViewController.news
             } else if tab.controller === settings {
-                title = strings().telegramLayoutAccountController
+                title = L.telegram.layoutAccountController
+            } else if tab.controller === news {
+                title = L.mainViewController.news
             } else {
-                title = strings().peerMediaSavedMessages
+                title = L.peerMedia.savedMessages
             }
             tab.accessibilityTitle = title
             let control = tabController.control(for: index)
@@ -832,31 +719,23 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     }
     
     private weak var previousTabController: ViewController?
-    private weak var settingsReturnController: ViewController?
-    private weak var settingsReturnSidebar: ViewController?
-    private weak var settingsEntryController: ViewController?
+    private let settingsReturn = MainSettingsReturn()
+    var entertainmentSidebarNavigationChanged: (() -> Void)?
 
     override func navigationWillChangeController() {
         super.navigationWillChangeController()
-        guard tabController.current === settings, settingsReturnController != nil else { return }
+        defer { entertainmentSidebarNavigationChanged?() }
+        guard tabController.current === settings, settingsReturn.returnController != nil else { return }
         let navigation = context.bindings.rootNavigation()
-        guard navigation.controller === settingsReturnController else {
-            var entryIsInStack = false
+        guard let sidebar = settingsReturn.navigationChanged(isSettingsTab: true, current: navigation.controller, entryInStack: { entry in
+            var found = false
             navigation.enumerateControllers { controller, _ in
-                entryIsInStack = controller === self.settingsEntryController
-                return entryIsInStack
+                found = controller === entry
+                return found
             }
-            if !entryIsInStack {
-                settingsReturnController = nil
-                settingsReturnSidebar = nil
-                settingsEntryController = nil
-            }
-            return
-        }
-        let index = (0 ..< tabController.count).first(where: { tabController.tab(at: $0).controller === settingsReturnSidebar }) ?? chatIndex
-        settingsEntryController = nil
-        settingsReturnController = nil
-        settingsReturnSidebar = nil
+            return found
+        }) else { return }
+        let index = (0 ..< tabController.count).first(where: { tabController.tab(at: $0).controller === sidebar }) ?? chatIndex
         previousTabController = tabController.tab(at: index).controller
         tabController.select(index: index)
     }
@@ -866,131 +745,113 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         
         let navigation = context.bindings.rootNavigation()
         
-        if let controller = navigation.controller as? InputDataController, controller.identifier == "wallet-create" {
-            self.previousTabController = tabController.tab(at: index).controller
-            quickController?.popover?.hide()
-        } else {
-            if previousTabController === settings || isSettings {
-                if isSettings && context.layout != .single {
-                    settingsReturnController = nil
-                    navigation.enumerateControllers { controller, _ in
-                        guard !controller.removeAfterDisapper, controller.stake.keepLeft == 0 else { return false }
-                        self.settingsReturnController = controller
+        if previousTabController === settings || isSettings {
+            if isSettings && context.layout != .single {
+                var returnController: ViewController?
+                navigation.enumerateControllers { controller, _ in
+                    guard !controller.removeAfterDisapper, controller.stake.keepLeft == 0 else { return false }
+                    returnController = controller
+                    return true
+                }
+                let entry = LoomScreens.controller("settings.general", context: context)
+                settingsReturn.arm(returnController: returnController, sidebar: previousTabController ?? self.navigation, entry: entry ?? settingsReturn.entryController)
+                if let entry {
+                    navigation.push(entry, false)
+                }
+            } else {
+                settingsReturn.clear()
+                navigation.enumerateControllers( { controller, index in
+                    if (controller is ChatController) || (controller is PeerInfoController) || (controller as? LoomScreenController)?.screenId == "channel.admins" || isEmptyChatPane(controller) {
+                        self.backFromSettings(index)
                         return true
                     }
-                    settingsReturnSidebar = previousTabController ?? self.navigation
-                    let controller = GeneralSettingsViewController(context)
-                    settingsEntryController = controller
-                    navigation.push(controller, false)
-                } else {
-                    settingsReturnController = nil
-                    settingsReturnSidebar = nil
-                    settingsEntryController = nil
-                    navigation.enumerateControllers( { controller, index in
-                        if (controller is ChatController) || (controller is PeerInfoController) || (controller is ChannelAdminsViewController) || (controller is ChannelAdminsViewController) || (controller is EmptyChatViewController) {
-                            self.backFromSettings(index)
-                            return true
-                        }
-                        return false
-                    })
-                }
+                    return false
+                })
             }
-            self.previousTabController = tabController.tab(at: index).controller
-            quickController?.popover?.hide()
+        }
+        let entered = tabController.tab(at: index).controller
+        updateAIAssistantChat(entering: showsAIAssistantTab && entered === aiAssistantTab, leaving: showsAIAssistantTab && previousTabController != nil && previousTabController === aiAssistantTab && entered !== aiAssistantTab)
+        self.previousTabController = entered
+    }
+
+    private var aiAssistantReturn = MainAIAssistantReturn<ChatLocation>()
+
+    private func updateAIAssistantChat(entering: Bool, leaving: Bool) {
+        let navigation = context.bindings.rootNavigation()
+        let chat = navigation.controller as? ChatController
+        let isAssistantChat = (chat?.mode.customChatContents as? AIAssistantChatContents) != nil
+        if entering {
+            guard context.layout != .single else {
+                return
+            }
+            let historyChat: ChatLocation?
+            if let chat, case .history = chat.mode {
+                historyChat = chat.chatLocation
+            } else {
+                historyChat = nil
+            }
+            aiAssistantReturn.enter(isAssistantChat: isAssistantChat, historyChat: historyChat, isEmptyPane: historyChat == nil && isEmptyChatPane(navigation.controller))
+            let chats = AIAssistantChats.shared(context: context)
+            if let picked = chats.tabPick, chats.store.conversation(picked) != nil {
+                chats.open(picked)
+            } else {
+                chats.tabPick = nil
+                chats.newChat()
+            }
+        } else if leaving {
+            if !isAssistantChat {
+                AIAssistantChats.shared(context: context).tabPick = nil
+            }
+            switch aiAssistantReturn.leave(isAssistantChat: isAssistantChat) {
+            case let .chat(location):
+                navigateToChat(navigation: navigation, context: context, chatLocation: location, animated: false)
+            case .close:
+                navigation.close()
+            case .none:
+                break
+            }
         }
     }
-    
+
     private func backFromSettings(_ index:Int) {
         context.bindings.rootNavigation().to(index: index)
     }
     
+    private lazy var routingTarget = MainRoutingTarget(
+        layout: { [weak self] in self?.context.layout ?? .minimisize },
+        rootStackCount: { [weak self] in self?.context.bindings.rootNavigation().stackCount ?? 0 },
+        closeRoot: { [weak self] in self?.context.bindings.rootNavigation().close() },
+        closeOwnNavigation: { [weak self] in self?.navigationController?.close() },
+        needFullsize: { [weak self] in self?.context.bindings.needFullsize() },
+        switchSplitLayout: { [weak self] in self?.context.bindings.switchSplitLayout($0) },
+        currentTab: { [weak self] in self?.tabController.current },
+        isChatsTabCurrent: { [weak self] in self.map { $0.tabController.current == $0.navigation } ?? false },
+        chatsTop: { [weak self] in self?.navigation.controller },
+        isSettings: { $0 is AccountViewController },
+        selectTab: { [weak self] in self?.tabController.select(index: $0) },
+        chatIndex: { [weak self] in self?.chatIndex ?? 0 },
+        settingsIndex: { [weak self] in self?.settingsIndex ?? 0 },
+        callsIndex: { [weak self] in self.flatMap { $0.tabController.index(of: $0.phoneCalls) } }
+    )
+
     override func focusSearch(animated: Bool, text: String? = nil) {
-        if context.layout == .minimisize {
-            return
-        }
-        let animated = animated && (context.layout != .single || context.bindings.rootNavigation().stackCount == 1)
-        if context.layout == .single {
-            context.bindings.rootNavigation().close()
-        }
-        if let current = tabController.current {
-            if current is AccountViewController {
-                tabController.select(index: chatIndex)
-            }
-            tabController.current?.focusSearch(animated: animated, text: text)
-        }
+        MainRouting.focusSearch(animated: animated, text: text, in: routingTarget)
     }
     
     override func getCenterBarViewOnce() -> TitledBarView {
         return TitledBarView(controller: self)
     }
-    private var firstTime: Bool = true
-    
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         navigation.viewDidAppear(animated)
-        if firstTime {
-            firstTime = false
-        }
     }
     
     func globalSearch(_ query: String, peerId: PeerId?, cached: CachedSearchMessages?) {
-        
-        var query = query
-        
-        let result = extractHashtagAndUsername(from: query)
-        
-        let peerSignal: Signal<EnginePeer?, NoError>
-        
-        if let username = result?.username {
-            peerSignal = context.engine.peers.resolvePeerByName(name: username, referrer: nil) |> mapToSignal { value in
-                switch value {
-                case let .result(peer):
-                    return .single(peer)
-                case .progress:
-                    return .never()
-                }
-            } |> deliverOnMainQueue
-            query = result?.hashtag ?? query
-        } else if let peerId {
-            peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
-        } else {
-            peerSignal = .single(nil)
-        }
-        
-        let rootController = navigation.empty
-
-        let searchHost: PeersListController?
-        if let controller = navigation.controller as? ChatListController, controller.mode == .folder(.archive) {
-            searchHost = controller
-        } else {
-            searchHost = (navigation.controller as? CommunityListController)
-                ?? (rootController as? ChatListController)
-                ?? ((rootController as? TabBarController)?.current as? ChatListController)
-        }
-
-        guard let searchHost else {
-            return
-        }
-
-        _ = peerSignal.startStandalone(next: { [weak searchHost] peer in
-            searchHost?.globalSearch(
-                query,
-                peer: peer,
-                cached: cached,
-                isSuperTag: result != nil
-            )
-        })
+        MainSearchLoomLibrary.globalSearch(query, peerId: peerId, cached: cached, context: context, navigation: navigation)
     }
     
     func makeDownloadSearch() {
-        if self.tabController.current == navigation {
-            let controller = navigation.controller
-            if let controller = controller as? ChatListController {
-                controller.makeDownloadSearch()
-            } else if let controller = controller as? TabBarController {
-                (controller.current as? ChatListController)?.makeDownloadSearch()
-            }
-        }
+        MainRouting.makeDownloadSearch(in: routingTarget)
     }
     
     override func viewWillAppear(_ animated: Bool) {
@@ -1023,35 +884,15 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     }
 
     func openChat(_ index: Int, force: Bool = false) {
-        if self.tabController.current == navigation {
-            let controller = navigation.controller
-            if let controller = controller as? ChatListController {
-                controller.openChat(index, force: force)
-            } else if let controller = controller as? TabBarController {
-                (controller.current as? ChatListController)?.openChat(index, force: force)
-            }
-        }
+        MainRouting.openChat(index, force: force, in: routingTarget)
     }
 
     func showPreferences() {
-        if self.context.layout != .minimisize {
-            if self.context.layout == .single {
-                self.navigationController?.close()
-            }
-            self.tabController.select(index:settingsIndex)
-        }
+        MainRouting.showPreferences(in: routingTarget)
     }
 
     func showCalls() {
-        if let index = tabController.index(of: phoneCalls) {
-            context.bindings.switchSplitLayout(.dual)
-            if self.context.layout != .minimisize {
-                if self.context.layout == .single {
-                    self.navigationController?.close()
-                }
-                self.tabController.select(index: index)
-            }
-        }
+        MainRouting.showCalls(in: routingTarget)
     }
     
     var effectiveNavigation: NavigationViewController {
@@ -1068,7 +909,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     
     func isCanMinimisize() -> Bool{
         let current = self.tabController.current
-        return current == navigation
+        return current == navigation || current == news
     }
     
     override func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
@@ -1081,10 +922,10 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         self.chatList = ChatListController(context, mode: .plain)
         self.contacts = NavigationViewController(ContactsController(context), context.window)
         self.settings = AccountViewController(context)
-        self.phoneCalls = RecentCallsViewController(context)
+        self.phoneCalls = RecentCallsViewController(context: context) ?? ViewController()
+        self.news = NewsController(context)
         self.navigation = NavigationViewController(self.chatList, context.window)
 
-            updateController = UpdateTabController(context.sharedContext)
         super.init(context)
         
         self.insets.right = 0
@@ -1093,8 +934,8 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     deinit {
         layoutDisposable.dispose()
         prefDisposable.dispose()
+        newsTabDisposable.dispose()
         settingsDisposable.dispose()
-        filterMenuDisposable.dispose()
         connectingStatusDisposable.dispose()
     }
 }

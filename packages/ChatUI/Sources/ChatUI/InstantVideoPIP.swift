@@ -1,5 +1,6 @@
 import CoreMedia
 import Cocoa
+import HostedRows
 import TGUIKit
 import TelegramCore
 import TelegramMedia
@@ -7,72 +8,45 @@ import Postbox
 import SwiftSignalKit
 import AudioPlayerCore
 import ChatModeTypes
+import ChatHistoryModel
 import TelegramContext
 import TelegramMediaUtils
 import TelegramTheme
+import InputDataUI
+import LoomCore
 
-enum InstantVideoPIPCornerAlignment {
-    case topLeft
-    case topRight
-    case bottomLeft
-    case bottomRight
-}
-
-public class InstantVideoPIPView : GIFPlayerView {
-    let playingProgressView: RadialProgressView = RadialProgressView(theme:RadialProgressTheme(backgroundColor: .clear, foregroundColor: NSColor.white.withAlphaComponent(0.8), lineWidth: 3), twist: false)
-
-    public override init() {
-        super.init()
-    }
-    
-    public required init(frame frameRect: NSRect) {
-        super.init()
-        setFrameSize(NSMakeSize(200, 200))
-        playingProgressView.userInteractionEnabled = false
-    }
-    
-    public override func viewDidMoveToWindow() {
-        if let _ = window {
-            playingProgressView.frame = bounds
-            addSubview(playingProgressView)
-        } else {
-            playingProgressView.removeFromSuperview()
-        }
-    }
-    
-    public override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-    }
-    
-    public required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-}
-
-public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDelegate {
+public class InstantVideoPIP: ViewController, APDelegate {
     private var controller:APController
     private var context: any AccountContextProtocol
-    private weak var tableView:TableView?
+    private weak var loomHistory: ChatLoomHistoryModel?
+
+    private var tableView: ChatHistoryViewport? {
+        loomHistory
+    }
     private var listener:TableScrollListener!
     private var navigationListener: WeakReference<ViewController>!
+    private weak var listenerNavigation: MajorNavigationController?
     
     private let dataDisposable = MetaDisposable()
-    private let fetchDisposable = MetaDisposable()
     
     private var currentMessage:Message? = nil
     private var scrollTime: TimeInterval = CFAbsoluteTimeGetCurrent()
-    private var alignment:InstantVideoPIPCornerAlignment = .topRight
     private var isShown:Bool = false
     private var __window: Window
     private var presentationGeneration: UInt64 = 0
     private var displayedMessageId: MessageId?
     private var displayedResourceId: MediaResourceId?
     
+    private let video = GIFPlayerView()
+    private var page: LoomScreenController?
+    private var ring: Value = InstantVideoPIPLoomLibrary.ring(nil)
+    private var ringUpdate: ((Value) -> Void)?
+    private var dragStart: NSPoint?
+
     private var timebase: CMTimebase? = nil {
         didSet {
-            if isLoaded(), oldValue !== timebase {
-                genericView.reset(with: timebase)
+            if oldValue !== timebase {
+                video.reset(with: timebase)
             }
         }
     }
@@ -87,294 +61,240 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
         })
         controller.add(listener: self)
         navigationListener = WeakReference(value: self)
-        context.bindings.rootNavigation().add(listener: navigationListener)
+        let navigation = context.bindings.rootNavigation()
+        listenerNavigation = navigation
+        navigation.add(listener: navigationListener)
     }
     
     public override var window:Window? {
         return __window
     }
     
-    public override func viewDidLoad() {
-        super.viewDidLoad()
-        view.layer?.borderColor = NSColor.clear.cgColor
-        view.layer?.borderWidth = 0
-        view.autoresizingMask = [.maxYMargin, .minXMargin]
+    private func loadPage() -> LoomScreenController? {
+        if let page {
+            return page
+        }
+        guard let page = InstantVideoPIPLoomLibrary.page(
+            context: context,
+            video: video,
+            ring: { [weak self] update in
+                guard let self else { return {} }
+                self.ringUpdate = update
+                update(self.ring)
+                return { [weak self] in self?.ringUpdate = nil }
+            },
+            place: { [weak self] point, animated in
+                self?.page?.view._change(pos: point, animated: animated)
+            },
+            slideOut: { [weak self] point, animated in
+                self?.slideOut(to: point, animated: animated)
+            },
+            fade: { [weak self] opacity, animated in
+                self?.page?.view._change(opacity: opacity, animated: animated)
+            },
+            playOrPause: { [weak self] in
+                _ = self?.controller.playOrPause()
+            },
+            stop: { [weak self] in
+                self?.controller.complete()
+            }
+        ) else {
+            return nil
+        }
+        page.isEmbeddedPage = true
+        page.view.frame = NSMakeRect(0, 0, 200, 200)
+        page.view.autoresizingMask = [.maxYMargin, .minXMargin]
+        self.page = page
+        return page
+    }
+
+    private var contentSize: (Value, Value) {
+        let size = window?.contentView?.frame.size ?? .zero
+        return (.double(Double(size.width)), .double(Double(size.height)))
     }
     
     public override func navigationWillChangeController() {
-        if let controller = context.bindings.rootNavigation().controller as? ChatControllerKind {
-            updateTableView(controller.genericView.tableView, context: context, controller: self.controller)
+        if let controller = listenerNavigation?.controller as? ChatControllerKind {
+            updateHistory(controller.genericView.history, context: context, controller: self.controller)
         } else {
-            updateTableView(nil, context: context, controller: self.controller)
+            updateHistory(nil, context: context, controller: self.controller)
         }
     }
     
     
-    private func updateScrolled() {
-        
-        scrollTime = CFAbsoluteTimeGetCurrent()
-        let isAnimateScrolling = tableView?.clipView.isAnimateScrolling ?? false
-        if !isAnimateScrolling {
-            if let currentMessage = currentMessage {
-                var needShow:Bool = true
-                tableView?.enumerateVisibleViews(with: { view in
-                    if let view = view as? ChatRowView, let item = view.item as? ChatRowItem {
-                        if let stableId = item.stableId.base as? ChatHistoryEntryId {
-                            if case .message(let message) = stableId {
-                                if message.id == currentMessage.id, view.visibleRect.size == view.frame.size {
-                                    if let state = item.entry.additionalData.transribeState {
-                                        loop: switch state {
-                                        case .collapsed:
-                                            needShow = false
-                                        default:
-                                            break loop
-                                        }
-                                    } else {
-                                        needShow = false
-                                    }
-                                }
-                            }
-                        }
-                    }
-                })
-                if needShow {
-                    showIfNeeded(animated: !isShown)
-                } else {
-                    if isShown {
-                        hide()
-                    }
-                }
-            } else {
-                hide()
+    static func shouldShow(for messageId: MessageId, in history: ChatHistoryViewport,
+                           messageRow: (HostedRowItem) -> (id: MessageId, transcription: TranscribeAudioState?, drawsRoundVideo: Bool)? = { item in
+        guard let item = item as? ChatHistoryMessageRow,
+              case let .message(message)? = item.stableId.base as? ChatHistoryEntryId else { return nil }
+        return (message.id, item.entry.additionalData.transribeState, (item as? ChatCompactMediaAudioItem)?.kind == .round)
+    }) -> Bool {
+        var shouldShow = true
+        history.enumerateVisibleItems(with: { item in
+            guard let row = messageRow(item), row.id == messageId else { return true }
+            switch row.transcription {
+            case nil, .collapsed?: break
+            case .loading?, .revealed?: return true
             }
+            let fullyVisible: Bool
+            if let view = item.view {
+                fullyVisible = view.visibleRect.size == view.frame.size
+            } else {
+                fullyVisible = row.drawsRoundVideo && item.height > 0 && history.visibleRect(of: item).height == item.height
+            }
+            if fullyVisible {
+                shouldShow = false
+            }
+            return !fullyVisible
+        })
+        return shouldShow
+    }
+
+    private func updateScrolled() {
+        scrollTime = CFAbsoluteTimeGetCurrent()
+        guard tableView?.isAnimateScrolling != true else { return }
+        guard let currentMessage else {
+            hide()
+            return
+        }
+        if tableView.map({ Self.shouldShow(for: currentMessage.id, in: $0) }) ?? true {
+            showIfNeeded(animated: !isShown)
+        } else if isShown {
+            hide()
         }
     }
-    
+
     deinit {
         tableView?.removeScroll(listener: listener)
         controller.remove(listener: self)
-        context.bindings.rootNavigation().remove(listener: navigationListener)
+        listenerNavigation?.remove(listener: navigationListener)
         window?.removeAllHandlers(for: self)
-        if isLoaded() {
-            genericView.set(data: nil)
-            genericView.clear()
-            genericView.removeFromSuperview()
-        }
+        video.set(data: nil)
+        video.clear()
+        page?.view.removeFromSuperview()
         dataDisposable.dispose()
-        fetchDisposable.dispose()
     }
-    
+
     func showIfNeeded(animated: Bool = true) {
-        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, window?.contentView != nil else {
+        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let contentView = window?.contentView, let page = loadPage() else {
             return
         }
-        loadViewIfNeeded()
         let wasShown = isShown
         isShown = true
-        genericView.animatesAlphaOnFirstTransition = false
+        video.animatesAlphaOnFirstTransition = false
         if !wasShown || displayedMessageId != message.id || displayedResourceId != media.resource.id {
             presentationGeneration &+= 1
             displayedMessageId = message.id
             displayedResourceId = media.resource.id
             let generation = presentationGeneration
-            genericView.set(data: nil)
-            let signal:Signal<ImageDataTransformation, NoError> = chatMessageVideo(account: context.account, fileReference: FileMediaReference.message(message: MessageReference(message), media: media), scale: view.backingScaleFactor)
-            
+            video.set(data: nil)
+            let signal:Signal<ImageDataTransformation, NoError> = chatMessageVideo(account: context.account, fileReference: FileMediaReference.message(message: MessageReference(message), media: media), scale: contentView.backingScaleFactor)
+
             let resource = FileMediaReference.message(message: MessageReference(message), media: media)
-            
+
             let data: Signal<AVGifData?, NoError> = context.account.postbox.mediaBox.resourceData(resource.media.resource) |> map { resource in
                 if resource.complete {
-                    return AVGifData.dataFrom(resource.path)
+                    return AVGifData.dataFrom(resource.storagePath)
                 } else if let resource = media.resource as? LocalFileReferenceMediaResource {
                     return AVGifData.dataFrom(resource.localFilePath)
                 } else {
                     return nil
                 }
             } |> deliverOnMainQueue
-            
-            genericView.setSignal(signal)
-            
+
+            video.setSignal(signal)
+
             dataDisposable.set(data.start(next: { [weak self] data in
                 guard let self, self.isShown, self.presentationGeneration == generation else {
                     return
                 }
-                self.genericView.set(data: data, timebase: self.timebase)
+                self.video.set(data: data, timebase: self.timebase)
             }))
-            
         }
 
-        if let contentView = window?.contentView, genericView.superview == nil {
-            contentView.addSubview(genericView)
-            genericView.layer?.cornerRadius = view.frame.width/2
-            
-         
-            if genericView.frame.minX == 0 {
-                if let contentView = window?.contentView {
-                    switch alignment {
-                    case .topRight:
-                        genericView.setFrameOrigin(NSMakePoint(contentView.frame.width, contentView.frame.height - view.frame.height - 130))
-                    case .topLeft:
-                        genericView.setFrameOrigin(NSMakePoint(-genericView.frame.width, contentView.frame.height - view.frame.height - 130))
-                    case .bottomRight:
-                        genericView.setFrameOrigin(NSMakePoint(contentView.frame.width, 100))
-                    case .bottomLeft:
-                        genericView.setFrameOrigin(NSMakePoint(-genericView.frame.width, 100))
-                    }
-                }
-            }
-
-        }
-        if !wasShown {
-            alignToCorner(alignment, animated)
+        var placed = true
+        if page.view.superview == nil {
+            contentView.addSubview(page.view)
+            placed = page.view.frame.minX != 0
         }
         guard !wasShown else {
             return
         }
-        
-        var startDragPosition:NSPoint? = nil
-        var startViewPosition:NSPoint = view.frame.origin
-        window?.set(mouseHandler: { [weak self] (_) -> KeyHandlerResult in
-            if let strongSelf = self, let _ = startDragPosition {
-                if startViewPosition.x == strongSelf.view.frame.origin.x && startViewPosition.y == strongSelf.view.frame.origin.y {
-                    _ = strongSelf.controller.playOrPause()
-                }
-                startDragPosition = nil
-                if let opacity = strongSelf.view.layer?.opacity, opacity < 0.5 {
-                    let controller = strongSelf.controller
-                    controller.notifyCompleteQueue(animated: true)
-                    controller.cleanup()
-                } else {
-                    strongSelf.findCorner()
-                }
-                strongSelf.view._change(opacity: 1.0)
-                
-                return .invoked
+        let (width, height) = contentSize
+        page.handle("show", [width, height, .bool(placed), .bool(animated)])
+
+        window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, self.dragStart != nil, let page = self.page else {
+                return .rejected
             }
-            return .rejected
+            self.dragStart = nil
+            let (width, height) = self.contentSize
+            page.handle("pointerUp", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY)), width, height])
+            return .invoked
         }, with: self, for: .leftMouseUp, priority: .high)
-        
-        window?.set(mouseHandler: { [weak self] (_) -> KeyHandlerResult in
-            if let strongSelf = self, strongSelf.view._mouseInside() {
-                startDragPosition = strongSelf.window?.mouseLocationOutsideOfEventStream
-                startViewPosition = strongSelf.view.frame.origin
-                
-                return .invoked
+
+        window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, let page = self.page, page.view.superview != nil, page.view._mouseInside() else {
+                return .rejected
             }
-            return .rejected
+            self.dragStart = self.window?.mouseLocationOutsideOfEventStream
+            page.handle("pointerDown", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY))])
+            return .invoked
         }, with: self, for: .leftMouseDown, priority: .high)
-        
-        window?.set(mouseHandler: { [weak self] (_) -> KeyHandlerResult in
-            if let strongSelf = self, let startDragPosition = startDragPosition, let current = strongSelf.window?.mouseLocationOutsideOfEventStream, let frame = strongSelf.window?.contentView?.frame {
-                let difference = NSMakePoint(startDragPosition.x - current.x, startDragPosition.y - current.y)
-                let point = NSMakePoint(startViewPosition.x - difference.x, startViewPosition.y - difference.y)
-                strongSelf.view.setFrameOrigin(point)
-                
-                if strongSelf.view.frame.maxX > frame.width {
-                    let difference = strongSelf.view.frame.maxX - frame.width
-                    strongSelf.view.layer?.opacity = (1.0 - Float(difference / strongSelf.view.frame.width))
-                } else if point.x < 0 {
-                    let difference = abs(point.x)
-                    strongSelf.view.layer?.opacity = (1.0 - Float(difference / strongSelf.view.frame.width))
-                } else {
-                    strongSelf.view.layer?.opacity = 1.0
-                }
-                
-                return .invoked
+
+        window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
+            guard let self, let start = self.dragStart, let current = self.window?.mouseLocationOutsideOfEventStream, let page = self.page else {
+                return .rejected
             }
-            return .rejected
+            let (width, height) = self.contentSize
+            page.handle("pointerDrag", [.double(Double(current.x - start.x)), .double(Double(current.y - start.y)), width, height])
+            return .invoked
         }, with: self, for: .leftMouseDragged, priority: .high)
     }
-    
+
     public func hide(_ animated:Bool = true) {
         isShown = false
         presentationGeneration &+= 1
-        let generation = presentationGeneration
         displayedMessageId = nil
         displayedResourceId = nil
         dataDisposable.set(nil)
-        fetchDisposable.set(nil)
+        dragStart = nil
         window?.removeAllHandlers(for: self)
-        guard isLoaded() else {
-            return
-        }
-        if let contentView = window?.contentView, genericView.superview != nil {
-            let point:NSPoint
-            switch alignment {
-            case .topRight:
-                point = NSMakePoint(contentView.frame.width, contentView.frame.height - view.frame.height - 130)
-            case .topLeft:
-                point = NSMakePoint(-view.frame.width, contentView.frame.height - view.frame.height - 130)
-            case .bottomRight:
-                point = NSMakePoint(contentView.frame.width, 100)
-            case .bottomLeft:
-                point = NSMakePoint(-view.frame.width, 100)
-            }
-            
-            genericView._change(pos: point, animated: animated, completion: { [weak self, weak view] completed in
-                if let self, self.isShown || self.presentationGeneration != generation {
-                    return
-                }
-                (view as? InstantVideoPIPView)?.set(data: nil)
-                (view as? InstantVideoPIPView)?.clear()
-                view?.removeFromSuperview()
-            })
+        if let page, page.view.superview != nil, window?.contentView != nil {
+            let (width, height) = contentSize
+            page.handle("hide", [width, height, .bool(animated)])
         } else {
-            genericView.set(data: nil)
-            genericView.clear()
+            video.set(data: nil)
+            video.clear()
         }
     }
-    
-    func alignToCorner(_ corner:InstantVideoPIPCornerAlignment, _ animated: Bool = true) {
-        if let contentView = window?.contentView {
-            switch corner {
-            case .topRight:
-                genericView._change(pos: NSMakePoint(contentView.frame.width - view.frame.width - 20, contentView.frame.height - view.frame.height - 130), animated: animated)
-            case .topLeft:
-                genericView._change(pos: NSMakePoint(20, contentView.frame.height - view.frame.height - 130), animated: animated)
-            case .bottomRight:
-                genericView._change(pos: NSMakePoint(contentView.frame.width - view.frame.width - 20, 100), animated: animated)
-            case .bottomLeft:
-                genericView._change(pos: NSMakePoint(20, 100), animated: animated)
+
+    private func slideOut(to point: NSPoint, animated: Bool) {
+        let generation = presentationGeneration
+        guard let view = page?.view else { return }
+        view._change(pos: point, animated: animated, completion: { [weak self, weak view] _ in
+            guard let self, !self.isShown, self.presentationGeneration == generation else {
+                return
             }
-        }
-        
+            self.video.set(data: nil)
+            self.video.clear()
+            view?.removeFromSuperview()
+        })
     }
-    
-    func findCorner() {
-        if let contentView = window?.contentView {
-            let center = NSMakePoint(contentView.frame.width/2, contentView.frame.height/2)
-            let viewCenterPoint = NSMakePoint(view.frame.origin.x + view.frame.width/2, view.frame.origin.y + view.frame.height/2)
-            if viewCenterPoint.x > center.x {
-                if viewCenterPoint.y > center.y {
-                    alignment = .topRight
-                } else {
-                    alignment = .bottomRight
-                }
-            } else {
-                if viewCenterPoint.y > center.y {
-                    alignment = .topLeft
-                } else {
-                    alignment = .bottomLeft
-                }
-            }
-            alignToCorner(alignment)
-        }
-    }
-    
-    public func updateTableView(_ tableView:TableView?, context: any AccountContextProtocol, controller: APController) {
-        let previousNavigation = self.context.bindings.rootNavigation()
-        let navigation = context.bindings.rootNavigation()
+
+    func updateHistory(_ history: ChatHistoryViewport?, context: any AccountContextProtocol, controller: APController) {
+        let navigation = self.context === context ? listenerNavigation : context.bindings.rootNavigation()
         if controller !== self.controller || context.window !== __window {
             hide(false)
             self.currentMessage = nil
             self.timebase = nil
         }
-        if previousNavigation !== navigation {
-            previousNavigation.remove(listener: navigationListener)
-            navigation.add(listener: navigationListener)
+        if listenerNavigation !== navigation {
+            listenerNavigation?.remove(listener: navigationListener)
+            listenerNavigation = navigation
+            navigation?.add(listener: navigationListener)
         }
         self.tableView?.removeScroll(listener: listener)
-        self.tableView = tableView
+        self.loomHistory = history as? ChatLoomHistoryModel
         self.context = context
         self.__window = context.window
         self.tableView?.addScroll(listener: listener)
@@ -430,14 +350,8 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
         guard controller === self.controller, song.stableId == currentMessage?.chatStableId else {
             return
         }
-        switch song.state {
-        case let .playing(_, _, progress):
-            genericView.playingProgressView.state = .ImpossibleFetching(progress: Float(progress), force: false)
-        case .stoped, .waiting, .fetching:
-            genericView.playingProgressView.state = .None
-        case let .paused(_, _, progress):
-            genericView.playingProgressView.state = .ImpossibleFetching(progress: Float(progress), force: true)
-        }
+        ring = InstantVideoPIPLoomLibrary.ring(song.state)
+        ringUpdate?(ring)
     }
     public func songDidStartPlaying(song:APSongItem, for controller:APController, animated: Bool) {
         
@@ -463,6 +377,20 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
         currentMessage = nil
         timebase = nil
         hide(animated)
+        if InstantVideoPIP.loomPip === self {
+            InstantVideoPIP.loomPip = nil
+        }
     }
-    
+
+    private static var loomPip: InstantVideoPIP?
+
+    static func attach(controller: APController, context: any AccountContextProtocol, history: ChatHistoryViewport) {
+        if let current = loomPip, current.controller !== controller {
+            current.hide(false)
+            loomPip = nil
+        }
+        let pip = loomPip ?? InstantVideoPIP(controller, context: context, window: context.window)
+        loomPip = pip
+        pip.updateHistory(history, context: context, controller: controller)
+    }
 }

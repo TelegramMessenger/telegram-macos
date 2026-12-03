@@ -23,6 +23,21 @@ enum ChatPhotoSaveAction {
         case write
     }
 
+    private static let fileNameLock = NSLock()
+    private static let fileNameFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        return formatter
+    }()
+
+    static func fileName(timestamp: Int32, messageId: Int32) -> String {
+        fileNameLock.lock()
+        let date = fileNameFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+        fileNameLock.unlock()
+        return "photo_\(date)_\(messageId).jpg"
+    }
+
     static func items(from messages: [Message], cachedData: CachedPeerData?) -> [Item] {
         var seen = Set<MessageId>()
         return messages.sorted { $0.index < $1.index }.compactMap { message in
@@ -50,7 +65,7 @@ enum ChatPhotoSaveAction {
             |> filter { $0.complete }
             |> take(1)
             disposables.add(data.start(next: { data in
-                subscriber.putNext(data.path)
+                subscriber.putNext(data.storagePath)
                 subscriber.putCompletion()
             }))
             return disposables
@@ -76,12 +91,8 @@ enum ChatPhotoSaveAction {
                     return Signal { subscriber in
                         let cancelled = Atomic(value: false)
                         Queue.concurrentDefaultQueue().async {
-                            let formatter = DateFormatter()
-                            formatter.locale = Locale(identifier: "en_US_POSIX")
-                            formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
                             let files = zip(items, paths).map { item, path in
-                                let date = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(item.message.timestamp)))
-                                return ChatPhotoBatchWriter.File(source: URL(fileURLWithPath: path), name: "photo_\(date)_\(item.message.id.id).jpg")
+                                ChatPhotoBatchWriter.File(source: URL(fileURLWithPath: path), name: fileName(timestamp: item.message.timestamp, messageId: item.message.id.id))
                             }
                             do {
                                 let saved = try ChatPhotoBatchWriter.copy(files, to: URL(fileURLWithPath: directory, isDirectory: true), cancelled: { cancelled.with { $0 } })
@@ -100,7 +111,7 @@ enum ChatPhotoSaveAction {
             _ = showModalProgress(signal: currentItems, for: window).startStandalone(next: { _ in
                 FilePanelsHooks.shared?.showSavedPathSuccess(directory)
             }, error: { _ in
-                alert(for: window, info: strings().unknownError)
+                alert(for: window, info: L.unscoped.unknownError)
             })
         }
     }

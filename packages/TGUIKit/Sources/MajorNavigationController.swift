@@ -7,7 +7,7 @@ open class MajorNavigationController: NavigationViewController {
 
     public var alwaysAnimate: Bool = false
     private var majorClass:AnyClass
-    private var defaultEmpty:ViewController
+    public var defaultEmpty:ViewController
     private var listeners:[WeakReference<ViewController>] = []
 
     deinit {
@@ -47,7 +47,7 @@ open class MajorNavigationController: NavigationViewController {
 
         assertOnMainThread()
 
-        if controller.abolishWhenNavigationSame, controller.className == self.controller.className {
+        if controller.abolishWhenNavigationSame, controller.navigationIdentity == self.controller.navigationIdentity {
             return
         }
 
@@ -72,13 +72,8 @@ open class MajorNavigationController: NavigationViewController {
 
                         let isMajorController = controller.className == NSStringFromClass(strongSelf.majorClass)
                         let shouldClearStack = clearStack || isMajorController
-                        let removeAnimateFlag = strongSelf.stackCount == 2 && shouldClearStack && !strongSelf.alwaysAnimate
-
-                        if let index = strongSelf.stack.firstIndex(of: controller) {
-                            strongSelf.stack.remove(at: index)
-                        }
-
-                        strongSelf.stack.append(controller)
+                        let removeAnimateFlag = shouldClearStack && !strongSelf.alwaysAnimate
+                            && (strongSelf.stackCount == 2 || strongSelf.controller.prefersImmediateStackReplacement)
 
                         let anim = animated && (!shouldClearStack || strongSelf.controller != strongSelf.defaultEmpty) && !removeAnimateFlag
 
@@ -93,17 +88,17 @@ open class MajorNavigationController: NavigationViewController {
 
                         if shouldClearStack {
                             let empty = strongSelf.empty
-                            let keepSet: Set<ObjectIdentifier> = [ObjectIdentifier(empty), ObjectIdentifier(controller)]
-                            let staleControllers = strongSelf.stack.filter { !keepSet.contains(ObjectIdentifier($0)) }
-                            strongSelf.stack = [empty, controller]
+                            let staleControllers: [ViewController] = strongSelf.loomNavigation.replace(with: controller, above: empty)
                             for stale in staleControllers {
                                 if stale === strongSelf.controller, newStyle == .none {
                                     strongSelf.discardContainerAfterCommit(for: stale)
-                                } else {
+                                } else if stale !== strongSelf.controller {
                                     strongSelf.discardContainer(for: stale)
                                 }
                                 stale.didRemovedFromStack()
                             }
+                        } else {
+                            strongSelf.appendNavigationController(controller)
                         }
                         
                         strongSelf.show(controller, newStyle)
@@ -121,7 +116,7 @@ open class MajorNavigationController: NavigationViewController {
             if stackCount > 1 {
                 let ncontroller = stack[stackCount - 2]
                 let removeAnimateFlag = ((ncontroller == defaultEmpty || !animated) && !alwaysAnimate) && !forceAnimated
-                stack.removeLast()
+                removeNavigationTop()
                 last.didRemovedFromStack()
                 show(ncontroller, removeAnimateFlag ? .none : animationStyle)
             } else {
@@ -195,7 +190,7 @@ open class MajorNavigationController: NavigationViewController {
         if isLocked {
             return .invoked
         }
-        if let window = window, hasModals(window) {
+        if let window, navigationIsCovered(in: window) {
             return .invokeNext
         }
         let cInvoke = self.controller.backKeyAction()
@@ -213,7 +208,7 @@ open class MajorNavigationController: NavigationViewController {
         if isLocked {
             return .invoked
         }
-        if let window = window, hasModals(window) {
+        if let window, navigationIsCovered(in: window) {
             return .invokeNext
         }
         return self.controller.nextKeyAction()
@@ -224,6 +219,9 @@ open class MajorNavigationController: NavigationViewController {
         let status:KeyHandlerResult = stackCount > 1 ? .invoked : .rejected
         if isLocked {
             return .invoked
+        }
+        if let window, navigationIsCovered(in: window) {
+            return .invokeNext
         }
         let cInvoke = self.controller.escapeKeyAction()
 

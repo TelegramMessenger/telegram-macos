@@ -1,0 +1,162 @@
+title "Wallet.RecipientController.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta button = "Wallet.RecipientController.Continue"
+meta buttonState = "button"
+meta rightButton = "more"
+meta fixedHeight = 376
+meta analytics = "wallet.transfer.recipient"
+meta returnKey = "primary"
+
+import ui
+import walletRecipient
+
+state data = ["resolving": false, "noResults": false, "recipient": nil, "peers": []] from walletRecipient.state()
+state address = ""
+state query = ""
+state amount = nil
+state comment = nil
+state showAll = false
+state button = ["title": "Wallet.RecipientController.Continue", "enabled": false]
+state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
+
+func canContinue() = data.recipient != nil && !data.resolving
+func collapsed() = !showAll && count(data.peers) > 5
+func noResultsText() = walletRecipient.looksLikeAddress(query) ? l10n("Wallet.RecipientNoResultsItem.InvalidAddress") : l10n("Wallet.RecipientNoResultsItem.NoResultsFor", query)
+
+on change(name) {
+    if name == "data" { button = ["title": "Wallet.RecipientController.Continue", "enabled": canContinue()] }
+}
+
+on input(id, text) {
+    let corrected = walletRecipient.filter(text)
+    if corrected.link {
+        amount = corrected.amount
+        comment = corrected.comment
+    }
+    address = corrected.text
+    if trim(address) != query {
+        query = trim(address)
+        showAll = false
+        walletRecipient.update(query)
+    }
+}
+
+on submit(id) { walletRecipient.submit() }
+on primary() { walletRecipient.submit() }
+on fieldKey(name, id, send) {
+    if name == "return" && id == "address" {
+        walletRecipient.submit()
+    } else {
+        ui.pass()
+    }
+}
+
+on continue() {
+    if canContinue() {
+        walletRecipient.open(amount, comment)
+    } else if query != "" {
+        ui.shake("address")
+    }
+}
+
+on open(id) {
+    if id == "recipient" { walletRecipient.open(amount, comment) }
+    if id == "gifts" { walletRecipient.moveToGifts() }
+    if id == "showMore" { showAll = true }
+}
+
+on pick(id) { walletRecipient.select(id) }
+
+on rightButton() {
+    if walletRecipient.canDeposit() {
+        ui.menu("deposit", [["id": "deposit", "title": l10n("Wallet.RecipientController.DepositFunds"), "icon": "menu_plus"]])
+    }
+}
+on deposit(id) { walletRecipient.deposit() }
+
+on close() { walletRecipient.close() }
+on dismiss() { ui.done() }
+
+component RecipientPeer(p, id) {
+    ZStack(alignment: .trailing) {
+        PeerRow(id: id, avatar: p.avatar, title: p.title, status: p.status, height: 44, photo: 30).onTap { emit("pick", p.id) }
+        if p.resolving { RowLoading().padding(trailing: 14) }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 16)
+    Card {
+        InputRow(text: $address, id: "address", placeholder: l10n("Wallet.RecipientController.AddressPlaceholder"), limit: 512).padding(trailing: 30)
+    }
+    if walletRecipient.invalid(query) { InputError(text: l10n("Wallet.RecipientController.InvalidAddress")) }
+    if query == "" && data.recipient == nil && walletRecipient.canMoveToGifts() {
+        SectionGap().frame(height: 12)
+        Card {
+            Row(id: "gifts") {
+                Image("walletRecipient:gifts").frame(width: 30, height: 30).margin(top: 2)
+                Text(l10n("Gift.Transfer.MoveToGifts")).font(size: 14, weight: .medium).color(.text).padding(leading: 10, bottom: 1)
+                Spacer()
+            }
+        }
+    }
+    if data.noResults {
+        VStack(spacing: 0, alignment: .center) {
+            Media("walletRecipient:noResults").frame(width: 148, height: 148)
+            Text(l10n("Wallet.RecipientNoResultsItem.Title")).font(size: 17, weight: .medium).color(.secondary).textAlign(.center).padding(top: 8).fillWidth()
+            Text(noResultsText()).font(size: 15).color(.secondary).textAlign(.center).padding(top: 8).fillWidth()
+        }.padding(leading: 44, top: 48, bottom: 48, trailing: 44).fillWidth().id("noResults")
+    } else {
+        if data.resolving {
+            SectionGap().frame(height: 8)
+            Card {
+                Row(id: "resolving") { RowTitle(text: l10n("Wallet.RecipientController.Resolving")); Spacer(); RowLoading() }
+            }
+        } else if data.recipient != nil {
+            SectionGap().frame(height: 12)
+            Header(text: l10n("Wallet.RecipientController.RecipientHeader"))
+            Card {
+                if data.recipient.peer != nil {
+                    PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: data.recipient.peer.status, height: 44, photo: 30)
+                } else if data.recipient.desc != "" {
+                    Row(id: "recipient", height: 48) {
+                        Image("walletRecipient:ton").frame(width: 30, height: 30).margin(top: 2, trailing: 10)
+                        RowTitleDesc(title: data.recipient.title, desc: data.recipient.desc, descColor: "secondary")
+                        Spacer()
+                        RowNext()
+                    }
+                } else {
+                    Row(id: "recipient") {
+                        Image("walletRecipient:ton").frame(width: 30, height: 30).margin(top: 2, trailing: 10)
+                        RowTitle(text: data.recipient.title)
+                        Spacer()
+                        RowNext()
+                    }
+                }
+            }
+        }
+        if count(data.peers) > 0 {
+            SectionGap().frame(height: 12)
+            Header(text: l10n(query == "" ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"))
+            Card {
+                for p, i in data.peers key p.id {
+                    if !collapsed() || i < 5 {
+                        if i > 0 { RowSeparator(inset: 40) }
+                        RecipientPeer(p: p, id: "peer." + p.id)
+                    }
+                }
+                if collapsed() {
+                    RowSeparator(inset: 40)
+                    Row(id: "showMore") {
+                        Image("walletRecipient:showMore").frame(width: 30, height: 30).margin(leading: 4, top: 2)
+                        RowTitle(text: l10n("Wallet.RecipientController.ShowMore"), color: "accent").padding(leading: 18)
+                        Spacer()
+                    }
+                }
+            }
+        }
+        SectionGap().frame(height: 18)
+    }
+}

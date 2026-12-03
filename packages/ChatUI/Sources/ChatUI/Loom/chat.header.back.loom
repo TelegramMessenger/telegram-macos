@@ -1,0 +1,10 @@
+import chatHeader
+import "./chat.header.part.bar.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state panel = ["icon": "", "w": 0, "h": 0] from chatHeader.panel()
+
+HeaderBack(p: panel, ns: "")

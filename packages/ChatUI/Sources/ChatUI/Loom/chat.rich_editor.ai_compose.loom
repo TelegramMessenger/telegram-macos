@@ -1,0 +1,85 @@
+title "RichTextAiCompose.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta height = 240
+meta button = "RichTextAiCompose.Generate"
+meta buttonState = "button"
+meta returnKey = "primary"
+meta analytics = "chat.rich_editor.ai_compose"
+
+import richTextCompose
+import ui
+
+state draft = ""
+state prompt = ""
+state edited = false
+state request = nil
+state sequence = 0
+state response = nil from richTextCompose.generation(request, edited)
+state result = nil
+state finished = false
+state button = ["title": "RichTextAiCompose.Generate", "enabled": true, "loading": false]
+
+func primaryButton() = ["title": result == nil ? "RichTextAiCompose.Generate" : "RichTextAiCompose.AddToPage", "enabled": !finished, "loading": request != nil]
+func errorKey(error) = error == "limitExceeded" ? "Login.FloodWait" : (error == "textIsEmpty" ? "RichTextAiCompose.ErrorEmpty" : (error == "textTooLong" ? "RichTextAiCompose.ErrorTooLong" : "UnknownError"))
+
+on input(id, text) {
+    if id == "prompt" && text != prompt {
+        edited = true
+        prompt = text
+        request = nil
+        result = nil
+        button = primaryButton()
+    }
+}
+
+on submit(id) {
+    if id == "prompt" { emit("primary") }
+}
+
+on primary() {
+    if !finished && request == nil {
+        if result != nil {
+            finished = true
+            button = primaryButton()
+            ui.done()
+            richTextCompose.insert(result)
+        } else {
+            let text = trim(prompt)
+            if text != "" {
+                sequence += 1
+                request = ["id": sequence, "prompt": text]
+                button = primaryButton()
+            }
+        }
+    }
+}
+
+on change(name) {
+    if name == "response" && !finished && request != nil && response.id == request.id {
+        request = nil
+        if response.error != "" {
+            ui.info(l10n(errorKey(response.error)))
+        } else {
+            result = response.id
+        }
+        button = primaryButton()
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card(trailing: 0) {
+        RichInputRow(text: $draft, id: "prompt", placeholder: l10n("RichTextAiCompose.PromptPlaceholder"), limit: 1024, counter: true, transforms: false, placeholderLines: 0)
+    }
+    if result != nil {
+        SectionGap()
+        Header(text: l10n("RichTextAiCompose.Result"))
+        Card(trailing: 0) {
+            VStack(spacing: 0) {
+                Media("richTextCompose.preview:\(result)").fillWidth().id("result").accessibility(l10n("RichTextAiCompose.Result"), role: "group")
+            }.padding(h: 14, v: 12).fillWidth()
+        }
+    }
+}

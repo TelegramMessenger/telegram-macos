@@ -1,6 +1,7 @@
 import Cocoa
 import TelegramCore
 import ColorPalette
+import TGUIKit
 
 public extension StarGift.Gift {
     var isAuction: Bool {
@@ -33,7 +34,7 @@ public extension StarGift {
             for attribute in unique.attributes {
                 switch attribute {
                 case .backdrop(_, _, let innerColor, let outerColor, _, _, _):
-                    return [NSColor(UInt32(innerColor)), NSColor(UInt32(outerColor))]
+                    return [NSColor(UInt32(innerColor)), NSColor(UInt32(outerColor))].map { presentation.contentFilter.apply($0) }
                 default:
                     break
                 }

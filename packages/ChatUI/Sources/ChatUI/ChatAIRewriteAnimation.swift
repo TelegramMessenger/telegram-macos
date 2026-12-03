@@ -2,6 +2,12 @@ import AppKit
 import QuartzCore
 import TGUIKit
 
+struct ChatAIRewriteSendAnchor {
+    let view: NSView
+    let icon: CGImage
+    let setIconHidden: (Bool) -> Void
+}
+
 final class ChatAIRewriteAnimation {
     private struct Word {
         let range: NSRange
@@ -11,7 +17,8 @@ final class ChatAIRewriteAnimation {
     }
 
     private weak var field: NSView?
-    private weak var send: ImageButton?
+    private weak var send: NSView?
+    private let setIconHidden: (Bool) -> Void
     private weak var text: NSTextView?
     private let light: ChatAIRewriteLight
     private let plane: ChatAIRewritePlane
@@ -24,13 +31,16 @@ final class ChatAIRewriteAnimation {
     private let wordTint: NSColor
     private var dissolvedText: CALayer?
 
-    init?(field: NSView, send: ImageButton, text: NSTextView) {
+    init?(field: NSView, send anchor: ChatAIRewriteSendAnchor, text: NSTextView) {
+        let send = anchor.view
+        let icon = anchor.icon
         guard let fieldLayer = field.layer, let fieldParent = fieldLayer.superlayer,
-              let buttonLayer = send.layer, let icon = send.imageView.image, let window = text.window else {
+              let buttonLayer = send.layer, let window = text.window else {
             return nil
         }
         self.field = field
         self.send = send
+        self.setIconHidden = anchor.setIconHidden
         self.text = text
         let appearance = text.effectiveAppearance
         let dark: Bool
@@ -45,7 +55,7 @@ final class ChatAIRewriteAnimation {
         plane = ChatAIRewritePlane(image: icon, scale: window.backingScaleFactor)
         fieldParent.insertSublayer(light.layer, below: fieldLayer)
         buttonLayer.addSublayer(plane.layer)
-        send.imageView.layer?.opacity = 0
+        anchor.setIconHidden(true)
         originalCaretColor = text.insertionPointColor
         text.insertionPointColor = .clear
         step()
@@ -105,12 +115,10 @@ final class ChatAIRewriteAnimation {
         layout.ensureLayout(for: container)
         let origin = text.textContainerOrigin
         let visible = text.visibleRect
-        let textLength = text.string.utf16.count
         let visibleGlyphs = layout.glyphRange(forBoundingRect: visible.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
         let visibleText = layout.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
-        let pattern = try! NSRegularExpression(pattern: "\\S+")
-        for match in pattern.matches(in: text.string, range: NSIntersectionRange(visibleText, NSRange(location: 0, length: textLength))).prefix(160) {
-            let glyphs = layout.glyphRange(forCharacterRange: match.range, actualCharacterRange: nil)
+        for wordRange in ChatAIRewriteMotion.wordRanges(in: text.string, within: visibleText, limit: 160) {
+            let glyphs = layout.glyphRange(forCharacterRange: wordRange, actualCharacterRange: nil)
             layout.enumerateLineFragments(forGlyphRange: glyphs) { [self] _, _, _, lineRange, _ in
                 let lineGlyphs = NSIntersectionRange(glyphs, lineRange)
                 guard lineGlyphs.length > 0 else { return }
@@ -155,7 +163,7 @@ final class ChatAIRewriteAnimation {
         dissolvedText = nil
         light.layer.removeFromSuperlayer()
         plane.layer.removeFromSuperlayer()
-        send?.imageView.layer?.opacity = 1
+        setIconHidden(false)
         text?.insertionPointColor = originalCaretColor
         hiddenCaretViews.allObjects.forEach { $0.isHidden = false }
         hiddenCaretViews.removeAllObjects()

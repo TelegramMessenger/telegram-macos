@@ -1,0 +1,57 @@
+title "FactCheck.Title"
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta returnKey = "primary"
+meta buttonState = "button"
+meta analytics = "chat.fact_check"
+
+import factCheck
+import ui
+
+state originalText = ""
+state originalEntities = []
+state text = ""
+state entities = []
+state linkHosts = []
+state limit = 1024
+state submitted = false
+state button = ["title": "Modal.Done", "enabled": false, "destructive": false]
+
+func unchanged() = text == originalText && entities == originalEntities
+
+func buttonFor() = text == "" && originalText != ""
+    ? ["title": "Modal.Remove", "enabled": true, "destructive": true]
+    : ["title": "Modal.Done", "enabled": !unchanged(), "destructive": false]
+
+on submit(id) { emit("primary") }
+
+on input(id, raw, list) {
+    entities = list
+    button = buttonFor()
+}
+
+on primary() {
+    if !submitted {
+        if unchanged() || utf16(text) > limit {
+            ui.shake("factCheck")
+        } else {
+            submitted = true
+            if text == "" {
+                factCheck.remove()
+                ui.toast(l10n("FactCheck.Save.Delete"))
+            } else {
+                factCheck.save(text, entities)
+                ui.toast(l10n("FactCheck.Save.Updated"))
+            }
+            ui.done()
+        }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card(trailing: 0) {
+        RichInputRow(text: $text, id: "factCheck", entities: entities, placeholder: l10n("FactCheck.Placeholder"), limit: limit, counter: limit > 5, linkHosts: linkHosts)
+    }
+}

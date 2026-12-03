@@ -9,12 +9,66 @@ import TelegramTheme
 import TelegramIconsTheme
 import TelegramContext
 import TelegramUtils
+import InputDataUI
+import LoomUI
 
 
+
+private final class EmptyChatPlaceholderCaption: View {
+    private let caption = LoomAttributedText(frame: .zero, alignment: .center, usesNativeFontSmoothing: true)
+    private var visualEffect: VisualEffect?
+    private var text = NSAttributedString()
+
+    required init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isEventLess = true
+        addSubview(caption)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func setText(_ text: NSAttributedString, theme: TelegramPresentationTheme, blur: Bool) {
+        self.text = text
+        let filter = theme.contentFilter
+        caption.setContentFilter(filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA))
+        updateVisualEffectBackground(for: self, visualEffect: &visualEffect, blurBackground: blur ? theme.chatServiceItemColor : nil)
+        backgroundColor = blur ? .clear : theme.chatBackground
+        layer?.masksToBounds = blur
+    }
+
+    func measure(width: CGFloat, padded: Bool) {
+        caption.update(text, width: width, lineLimit: 1)
+        let size = caption.frame.size
+        setFrameSize(padded ? NSSize(width: size.width + 16, height: size.height + 6) : size)
+        caption.setFrameOrigin(padded ? NSPoint(x: 8, y: 3) : .zero)
+        visualEffect?.frame = bounds
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        TGUIKitAccessibility.isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self) && accessibilityValue() != nil
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        TGUIKitAccessibility.isEnabled ? .staticText : super.accessibilityRole()
+    }
+
+    override func accessibilityLabel() -> String? { nil }
+
+    override func accessibilityValue() -> Any? {
+        let value = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(text))
+        return value.isEmpty ? nil : value
+    }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        selector == #selector(accessibilityPerformPress) ? !TGUIKitAccessibility.isEnabled : super.isAccessibilitySelectorAllowed(selector)
+    }
+}
 
 public class EmptyChatView : View {
     private let containerView: View = View()
-    private let label:TextView = TextView()
+    private let label = EmptyChatPlaceholderCaption(frame: .zero)
     private let imageView:ImageView = ImageView()
     
     public let toggleTips: ImageButton = ImageButton()
@@ -50,9 +104,9 @@ public class EmptyChatView : View {
     
     private func updateToggleTipsAccessibility() {
         if cards == nil {
-            toggleTips.setAccessibilityLabel(strings().voiceOverCommonShowTips)
+            toggleTips.setAccessibilityLabel(L.voiceOver.commonShowTips)
         } else {
-            toggleTips.setAccessibilityLabel(strings().voiceOverCommonClose)
+            toggleTips.setAccessibilityLabel(L.voiceOver.commonClose)
         }
     }
     
@@ -73,8 +127,6 @@ public class EmptyChatView : View {
         containerView.addSubview(label)
         imageView.isAccessibilityDecorative = true
         addSubview(toggleTips)
-        label.userInteractionEnabled = false
-        label.isSelectable = false
         updateLocalizationAndTheme(theme: theme)
     }
     
@@ -94,26 +146,20 @@ public class EmptyChatView : View {
 
 
         imageView.sizeToFit()
-        label.disableBackgroundDrawing = true
-        if imageView.isHidden && theme.bubbled {
-            label.blurBackground = theme.chatServiceItemColor
-        } else {
-            label.blurBackground = nil
-            label.backgroundColor = theme.chatBackground
-        }
-
-        label.update(TextViewLayout(.initialize(string: strings().emptyPeerDescription, color: imageView.isHidden ? theme.chatServiceItemTextColor : theme.colors.grayText, font: .medium(imageView.isHidden ? .text : .header)), maximumNumberOfLines: 1, alignment: .center))
+        let text = NSAttributedString.initialize(string: L.emptyPeer.description,
+                                                 color: imageView.isHidden ? theme.chatServiceItemTextColor : theme.colors.grayText,
+                                                 font: .medium(imageView.isHidden ? .text : .header))
+        label.setText(text, theme: theme, blur: imageView.isHidden && theme.bubbled)
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     public override func layout() {
         super.layout()
-        label.textLayout?.measure(width: frame.size.width - 20)
-        label.update(label.textLayout)
+        label.measure(width: frame.width - 20, padded: imageView.isHidden)
         
         cards?.frame = NSMakeRect(0, 0, frame.width, 370)
         cards?.center()
@@ -121,8 +167,6 @@ public class EmptyChatView : View {
         
         
         if imageView.isHidden {
-            
-            label.setFrameSize(label.frame.width + 16, label.frame.height + 6)
             
             containerView.setFrameSize(label.frame.width + 20, 24)
             containerView.center()
@@ -156,13 +200,21 @@ open class EmptyChatViewController<Context: AccountContextProtocol>: TelegramGen
         return localizedString("Telegram.EmptyChatViewController")
     }
     
-    private let cards: WidgetController<Context>
+    private let cards: LoomScreenController?
     public override var wantsContainerGlass: Bool {
         return false
     }
 
-    public override init(_ context: Context) {
-        cards = WidgetController(context)
+    private let hiddenSpace: WidgetHiddenSpaceCard?
+
+    public init(_ context: Context, hiddenSpace: WidgetHiddenSpaceCard? = nil) {
+        self.hiddenSpace = hiddenSpace
+        var leading: [ViewController] = []
+        if let hiddenSpace = hiddenSpace, let controller = LoomScreens.controller("widget.hiddenspace", context: context, native: ["card": hiddenSpace]) {
+            controller.bar = .init(height: 0)
+            leading.append(controller)
+        }
+        cards = widgetCarouselController(context, leading: leading)
         super.init(context)
         self.bar = NavigationBarStyle(height:0)
         self.insets = NSEdgeInsets()
@@ -187,7 +239,7 @@ open class EmptyChatViewController<Context: AccountContextProtocol>: TelegramGen
         super.updateLocalizationAndTheme(theme: theme)
         let theme = (theme as! TelegramPresentationTheme)
         self.backgroundColor = .clear
-        self.cards.updateLocalizationAndTheme(theme: theme)
+        self.cards?.updateLocalizationAndTheme(theme: theme)
     }
     
     public override var backdorColor: NSColor {
@@ -224,28 +276,40 @@ open class EmptyChatViewController<Context: AccountContextProtocol>: TelegramGen
     }
     
     public override func backKeyAction() -> KeyHandlerResult {
-        return cards.backKeyAction()
+        return cards?.handle("key", [.string("left")]) == true ? .invoked : .rejected
     }
     public override func nextKeyAction() -> KeyHandlerResult {
-        return cards.nextKeyAction()
-    }
-    
-    private let disposable = MetaDisposable()
-    
-    deinit {
-        disposable.dispose()
+        return cards?.handle("key", [.string("right")]) == true ? .invoked : .rejected
     }
     
     public override func viewDidLoad() {
         super.viewDidLoad()
+        guard let cards else {
+            genericView.toggleTips.isHidden = true
+            readyOnce()
+            return
+        }
+        cards.isEmbeddedPage = true
+        cards.observe("firstReady") { [weak self] value in
+            if value.isTruthy {
+                self?.readyOnce()
+            }
+        }
+        let cardsView = cards.view
+        if cards.currentState["firstReady"]?.isTruthy == true {
+            readyOnce()
+        }
         
-        self.ready.set(cards.ready.get())
+        if self.hiddenSpace != nil {
+            self.genericView.toggleTips(true, animated: false, view: cardsView)
+            self.genericView.toggleTips.isHidden = true
+            return
+        }
         
-        
-        self.genericView.toggleTips(FastSettings.emptyTips, animated: false, view: cards.view)
+        self.genericView.toggleTips(FastSettings.emptyTips, animated: false, view: cardsView)
         
         self.genericView.toggleTips.set(handler: { [weak self] _ in
-            guard let cards = self?.cards.view else {
+            guard let cards = self?.cards?.view else {
                 return
             }
             FastSettings.updateEmptyTips(!FastSettings.emptyTips)

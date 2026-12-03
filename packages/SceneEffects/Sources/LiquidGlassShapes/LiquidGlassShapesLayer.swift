@@ -1,7 +1,7 @@
 import Foundation
 import Cocoa
 import Metal
-import TGUIKit
+import LoomNative
 import MetalEngine
 
 public protocol LiquidGlassShapesSource: AnyObject {
@@ -134,6 +134,8 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
 
     private var surfaceReleasePolicy = LiquidGlassSurfaceReleasePolicy(releasesWhenHidden: false)
 
+    public static let isAvailable = MTLCreateSystemDefaultDevice() != nil
+
     public init(colors: (NSColor, NSColor)) {
         self.contentLayer = MetalEngineSubjectLayer()
         self.crestBuffer = MetalEngine.shared.pooledBuffer(spec: BufferSpec(length: 3 * LiquidGlassShapesConstants.crestSampleCount * MemoryLayout<Float>.size))
@@ -163,7 +165,7 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
         super.init(layer: layer)
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

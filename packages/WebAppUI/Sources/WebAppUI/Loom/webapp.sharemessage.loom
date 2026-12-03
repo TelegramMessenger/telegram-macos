@@ -1,0 +1,47 @@
+title "Webapp.ShareMessage.Share"
+meta presentation = "modal"
+meta button = "Webapp.ShareMessage.ShareWith"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "bot.mini_app.share_message"
+meta ready = "preview"
+
+import ui
+import webbotShareMessage
+
+state preview = nil from webbotShareMessage.preview()
+state sharing = false
+state result = nil
+
+on primary() {
+    if preview != nil && !sharing && result == nil {
+        sharing = true
+        webbotShareMessage.pickChats("picked")
+    }
+}
+
+on picked(accepted) {
+    if sharing && result == nil {
+        result = accepted
+        sharing = false
+        ui.done(accepted)
+    }
+}
+
+on close() {
+    if result == nil {
+        result = false
+        sharing = false
+        webbotShareMessage.cancel()
+        ui.done(false)
+    }
+}
+
+Screen {
+    if preview != nil {
+        SectionGap().frame(height: 10)
+        Header(text: l10n("Webapp.ShareMessage.Preview")).markdown(false)
+        Media("prepared-share:message").fillWidth().id("preview")
+        Footer(text: l10n("Webapp.ShareMessage.BotInfo", preview.bot)).markdown(false)
+    }
+}

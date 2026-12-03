@@ -1,0 +1,15 @@
+component DrawnTypingDots(d) {
+    let side = d.w * 0.106
+    ZStack(alignment: .topLeading) {
+        Circle().fill(d.color).frame(width: side, height: side).offset(x: d.w * 0.275 - side / 2, y: d.h * 0.727 - side / 2)
+            .keyframes(x: [0, 0, d.w * 0.225, d.w * 0.225], y: [0, 0, d.h * 0.032, 0],
+                       times: [0, 0.2, 0.533333, 0.7], duration: 1, repeat: true, curve: "easeInOut", since: d.start)
+        Circle().fill(d.color).frame(width: side, height: side).offset(x: d.w * 0.5 - side / 2, y: d.h * 0.727 - side / 2)
+            .keyframes(x: [0, d.w * 0.225, d.w * 0.225, d.w * 0.225], y: [0, d.h * 0.034, 0, 0],
+                       times: [0, 0.333333, 0.5, 1], duration: 1, repeat: true, curve: "easeInOut", since: d.start)
+        Circle().fill(d.color).frame(width: side, height: side).offset(x: d.w * 0.725 - side / 2, y: d.h * 0.727 - side / 2)
+            .keyframes(x: [0, -d.w * 0.45, -d.w * 0.45], times: [0, 0.666667, 1],
+                       duration: 1, repeat: true, curve: "easeInOut", since: d.start)
+    }.frame(width: d.w, height: d.h).offset(x: d.x, y: d.y).id("typing-dots")
+        .keyframes(opacity: [0, 1], times: [0, 1], duration: d.start > 0 ? 0.01 : 0, curve: "linear", since: d.start)
+}

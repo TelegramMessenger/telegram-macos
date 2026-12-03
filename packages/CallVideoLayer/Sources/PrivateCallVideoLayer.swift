@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import MetalKit
 import Accelerate
 import MetalEngine
@@ -23,13 +23,6 @@ extension sizable {
 protocol sizable {
     static func size(_ count: Int) -> Int
     static func stride(_ count: Int) -> Int
-}
-
-struct ModelConstants : sizable {
-    static var index: Int = 2
-}
-
-private final class BundleMarker: NSObject {
 }
 
 private var metalLibraryValue: MTLLibrary?
@@ -188,7 +181,7 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         super.init(layer: layer)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -1,0 +1,94 @@
+import chatInputSelection
+component ChatInputSelectionAction(key, s, b, name, hide) {
+    let idp = key == "" ? "" : key + "."
+    Button {
+        ZStack(alignment: .topLeading) {
+            Image(b.icon)
+                .frame(width: b.iconW, height: b.iconH)
+                .margin(leading: b.iconX, top: b.iconY)
+                .accessibility(role: "none")
+        }.frame(width: b.w, height: b.h)
+    }
+    .spacing(0)
+    .frame(width: b.w, height: b.h)
+    .margin(leading: b.x, top: b.y)
+    .opacity(hide ? 0 : b.alpha)
+    .disabled(!b.enabled)
+    .pressScale(1.03)
+    .pressOpacity(1)
+    .animation(s.motion)
+    .accessibility(b.label, role: "button")
+    .onTap { chatInputSelection.tap(name) }
+    .id(idp + "" + name)
+}
+
+component ChatInputSelectionGlassAction(key, s, glass, b, name, hide) {
+    let idp = key == "" ? "" : key + "."
+    Button {
+        ZStack(alignment: .topLeading) {
+            Image(b.icon)
+                .frame(width: b.iconW, height: b.iconH)
+                .margin(leading: b.iconX, top: b.iconY)
+                .accessibility(role: "none")
+        }.frame(width: b.w, height: b.h)
+    }
+    .spacing(0)
+    .frame(width: b.w, height: b.h)
+    .glass(radius: 20, tint: glass.tint, appearance: glass.appearance, shadow: true, border: true, interactive: true)
+    .margin(leading: b.x, top: b.y)
+    .opacity(hide ? 0 : b.alpha)
+    .disabled(!b.enabled)
+    .pressOpacity(1)
+    .animation(s.motion)
+    .accessibility(b.label, role: "button")
+    .onTap { chatInputSelection.tap(name) }
+    .id(idp + "" + name)
+}
+
+component ChatInputSelectionCount(key, s, c) {
+    let idp = key == "" ? "" : key + "."
+    Text(c.text)
+        .font(size: 14, weight: .medium)
+        .color(c.color)
+        .lineLimit(1)
+        .lineBreak(.middle)
+        .frame(width: c.textW, height: c.textH)
+        .margin(leading: c.textX, top: c.textY)
+        .animation(s.motion)
+        .id(idp + "countText")
+}
+
+component ChatInputSelectionPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    let held = st.held
+    let glass = st.glass
+    ZStack(alignment: .topLeading) {
+        if glass.on && !glass.hidden {
+            ZStack(alignment: .topLeading) {
+                ChatInputSelectionCount(key: key, s: s, c: s.count)
+            }
+            .frame(width: s.count.w, height: s.count.h)
+            .glass(radius: 20, tint: glass.tint, appearance: glass.appearance, shadow: true, border: true, interactive: true)
+            .margin(leading: s.count.x, top: s.count.y)
+            .animation(s.motion)
+            .accessibility(s.count.text, role: "staticText")
+            .onTap { }
+            .id(idp + "count")
+            ChatInputSelectionGlassAction(key: key, s: s, glass: glass, b: s.delete, name: "delete", hide: held)
+            ChatInputSelectionGlassAction(key: key, s: s, glass: glass, b: s.forward, name: "forward", hide: false)
+        } else {
+            ZStack(alignment: .topLeading) {
+                ChatInputSelectionCount(key: key, s: s, c: s.count)
+            }
+            .frame(width: s.count.w, height: s.count.h)
+            .margin(leading: s.count.x, top: s.count.y)
+            .animation(s.motion)
+            .accessibility(s.count.text, role: "staticText")
+            .id(idp + "count")
+            ChatInputSelectionAction(key: key, s: s, b: s.delete, name: "delete", hide: held)
+            ChatInputSelectionAction(key: key, s: s, b: s.forward, name: "forward", hide: false)
+        }
+    }
+        .frame(width: s.w, height: s.h)
+}

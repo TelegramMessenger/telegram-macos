@@ -1,0 +1,75 @@
+{
+  "height": 420,
+  "state": {
+    "home": {
+      "ready": true,
+      "banners": [],
+      "actionsEnabled": true,
+      "sendEnabled": true,
+      "protect": false,
+      "settingUp": false,
+      "hasTabs": true,
+      "tab": "transactions",
+      "collectiblesGrid": false,
+      "collectiblesLoading": false,
+      "giftFooter": false,
+      "transactions": [
+        {
+          "id": "payment-01",
+          "avatar": "",
+          "title": "Sample transfer",
+          "subtitle": "Payment received",
+          "integral": "+12",
+          "fraction": ".50",
+          "amountIcon": "",
+          "amountColor": "green",
+          "date": "9:30 AM",
+          "failed": false,
+          "tx": "payment-01"
+        }
+      ],
+      "canLoadMore": false,
+      "loadingMore": false,
+      "smallFooter": "",
+      "zeroFees": "Transfers between Telegram contacts have no fees.",
+      "terms": "Read the wallet terms before making a transfer."
+    },
+    "headerTitle": "Wallet",
+    "headerSubtitle": "12.50 TON"
+  },
+  "update": {
+    "offset": 20
+  },
+  "scenarios": {
+    "empty": {
+      "state": {
+        "home": {
+          "transactions": [],
+          "sendEnabled": false,
+          "hasTabs": false
+        }
+      }
+    },
+    "error": {
+      "state": {
+        "home": {
+          "transactions": [
+            {
+              "id": "payment-01",
+              "avatar": "",
+              "title": "Sample transfer",
+              "subtitle": "Transfer could not be completed",
+              "integral": "+12",
+              "fraction": ".50",
+              "amountIcon": "",
+              "amountColor": "green",
+              "date": "9:30 AM",
+              "failed": true,
+              "tx": "payment-01"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

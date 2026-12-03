@@ -7,7 +7,7 @@ private let walletSendCommentFillShades: [CGFloat] = [250, 249, 246, 244, 246, 2
 private let walletSendCommentDarkFillAmounts: [CGFloat] = [0.048, 0.026, 0.013, 0.013, 0.018, 0.018, 0.022, 0.048]
 private let walletSendCommentBorderLocations: [CGFloat] = [0.0, 0.20, 0.50, 0.80, 1.0]
 
-final class WalletSendCommentBackgroundView: ImageView {
+enum WalletSendCommentBackgroundView {
     struct Parameters: Equatable {
         let size: NSSize
         let scale: CGFloat
@@ -16,12 +16,6 @@ final class WalletSendCommentBackgroundView: ImageView {
         let backgroundColor: NSColor
         let textColor: NSColor
         let isDark: Bool
-    }
-
-    private var parameters: Parameters?
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
     }
 
     static func imageLayout(size: NSSize, hasTail: Bool) -> (size: NSSize, contentsCenter: NSRect) {
@@ -34,22 +28,6 @@ final class WalletSendCommentBackgroundView: ImageView {
         let imageSize = NSMakeSize(min(size.width, size.height + glowPadding * 2.0 + 1.0), size.height)
         let capWidth = max(0, (imageSize.width - 1) / 2)
         return (imageSize, NSMakeRect(capWidth / imageSize.width, 0, 1 / imageSize.width, 1))
-    }
-
-    func update(size: NSSize, incoming: Bool = false, hasTail: Bool = true) {
-        guard size.width > 0, size.height > 0 else {
-            return
-        }
-        let layout = Self.imageLayout(size: size, hasTail: hasTail)
-        let parameters = Parameters(size: layout.size, scale: backingScaleFactor, incoming: incoming, hasTail: hasTail, backgroundColor: theme.colors.background, textColor: theme.colors.text, isDark: theme.colors.isDark)
-        guard self.parameters != parameters else {
-            return
-        }
-        if let image = Self.makeImage(parameters: parameters) {
-            self.parameters = parameters
-            self.image = image
-            layer?.contentsCenter = layout.contentsCenter
-        }
     }
 
     static func makeImage(parameters: Parameters) -> CGImage? {

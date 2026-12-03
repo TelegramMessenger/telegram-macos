@@ -1,5 +1,6 @@
 import Cocoa
 import CoreText
+import LoomUI
 import TGUIKit
 import TelegramTheme
 
@@ -27,9 +28,9 @@ final class WalletSendRecipientIntroView: NSView {
     private var shapes: [ShapeKey: Shape] = [:]
     private var title: [Piece] = []
     private var address: [[Piece]] = []
-    private var titleLayouts: [TextViewLayout] = []
-    private var titleFrames: [CGRect] = []
-    private var addressLayout: TextViewLayout?
+    private var titleLines: [CTLine] = []
+    private var titleOrigins: [CGPoint] = []
+    private var addressLines: [CTLine] = []
     private var addressFrame = CGRect.zero
     private var avatarFrame = CGRect.zero
     private var avatarImage: CGImage?
@@ -47,7 +48,7 @@ final class WalletSendRecipientIntroView: NSView {
         self.layerContentsRedrawPolicy = .onSetNeedsDisplay
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -103,13 +104,6 @@ final class WalletSendRecipientIntroView: NSView {
         return k * k * (3.0 - 2.0 * k)
     }
 
-    private static func isLayerTreeAttached(_ view: NSView) -> Bool {
-        guard let layer = view.layer else {
-            return false
-        }
-        return view.subviews.allSatisfy { $0.layer?.superlayer === layer && self.isLayerTreeAttached($0) }
-    }
-
     private func drawImage(_ image: CGImage, in rect: CGRect, context: CGContext) {
         context.saveGState()
         context.translateBy(x: rect.minX, y: rect.maxY)
@@ -158,108 +152,97 @@ final class WalletSendRecipientIntroView: NSView {
         var glyph: CGGlyph = 0
         var font = font
         if !CTFontGetGlyphsForCharacters(font, &code, &glyph, 1) {
-            font = NSFont.systemFont(ofSize: CTFontGetSize(font)) as CTFont
+            font = NSFont.normal(CTFontGetSize(font)) as CTFont
             _ = CTFontGetGlyphsForCharacters(font, &code, &glyph, 1)
         }
         return self.shape(font: font, glyph: glyph)
     }
 
-    private func pieces(_ view: TextView, frame: CGRect) -> [[Piece]] {
-        guard let layout = view.textLayout else {
-            return []
-        }
-        let text = layout.attributedString.string as NSString
-        let startY = round((frame.height - layout.layoutSize.height) / 2.0)
-        var lines: [[Piece]] = []
-        for textLine in layout.lines {
-            let penOffset = CGFloat(CTLineGetPenOffsetForFlush(textLine.line, textLine.penFlush, Double(frame.width)))
-            let baseline = CGPoint(x: penOffset + textLine.frame.minX, y: startY + textLine.frame.minY)
-            var pieces: [Piece] = []
-            for run in CTLineGetGlyphRuns(textLine.line) as! [CTRun] {
-                let attributes = CTRunGetAttributes(run) as NSDictionary
-                guard let fontValue = attributes[kCTFontAttributeName] else {
+    private func pieces(_ line: CTLine, at baseline: CGPoint, text: NSString, truncationColor: NSColor? = nil) -> [Piece] {
+        var pieces: [Piece] = []
+        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            guard let fontValue = attributes[kCTFontAttributeName] else {
+                continue
+            }
+            let font = fontValue as! CTFont
+            let color = attributes[NSAttributedString.Key.foregroundColor.rawValue] as? NSColor ?? self.primary
+            var ellipsisGlyph: CGGlyph = 0
+            if truncationColor != nil {
+                var ellipsis: UniChar = 0x2026
+                _ = CTFontGetGlyphsForCharacters(font, &ellipsis, &ellipsisGlyph, 1)
+            }
+            let count = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            var advances = [CGSize](repeating: .zero, count: count)
+            var indices = [CFIndex](repeating: 0, count: count)
+            CTRunGetGlyphs(run, CFRange(), &glyphs)
+            CTRunGetPositions(run, CFRange(), &positions)
+            CTRunGetAdvances(run, CFRange(), &advances)
+            CTRunGetStringIndices(run, CFRange(), &indices)
+            for i in 0 ..< count {
+                let index = indices[i]
+                let character = index >= 0 && index < text.length ? text.character(at: index) : 0
+                if character == 10 {
                     continue
                 }
-                let font = fontValue as! CTFont
-                let color = attributes[NSAttributedString.Key.foregroundColor.rawValue] as? NSColor ?? self.primary
-                let count = CTRunGetGlyphCount(run)
-                var glyphs = [CGGlyph](repeating: 0, count: count)
-                var positions = [CGPoint](repeating: .zero, count: count)
-                var advances = [CGSize](repeating: .zero, count: count)
-                var indices = [CFIndex](repeating: 0, count: count)
-                CTRunGetGlyphs(run, CFRange(), &glyphs)
-                CTRunGetPositions(run, CFRange(), &positions)
-                CTRunGetAdvances(run, CFRange(), &advances)
-                CTRunGetStringIndices(run, CFRange(), &indices)
-                for i in 0 ..< count {
-                    let index = indices[i]
-                    let character = index >= 0 && index < text.length ? text.character(at: index) : 0
-                    if character == 10 {
-                        continue
-                    }
-                    pieces.append(Piece(shape: self.shape(font: font, glyph: glyphs[i]), font: font,
-                        origin: CGPoint(x: frame.minX + baseline.x + positions[i].x, y: frame.minY + baseline.y - positions[i].y),
-                        width: advances[i].width, color: color, column: pieces.count, space: character == 32))
-                }
+                let isTruncationToken = ellipsisGlyph != 0 && glyphs[i] == ellipsisGlyph && character != 0x2026
+                let ink = isTruncationToken ? truncationColor ?? color : color
+                pieces.append(Piece(shape: self.shape(font: font, glyph: glyphs[i]), font: font,
+                    origin: CGPoint(x: baseline.x + positions[i].x, y: baseline.y - positions[i].y),
+                    width: advances[i].width, color: ink, column: pieces.count, space: character == 32))
             }
-            lines.append(pieces)
         }
-        return lines
+        return pieces
     }
 
-    func updateTitle(_ views: [TextView], frames: [CGRect], primary: NSColor, secondary: NSColor) {
+    func updateTitle(_ labels: [(text: WalletPassiveText, frame: CGRect)], primary: NSColor, secondary: NSColor) {
         self.primary = primary
         self.secondary = secondary
-        let layouts = views.compactMap { $0.textLayout }
-        guard self.titleFrames != frames || layouts.count != self.titleLayouts.count
-            || !zip(layouts, self.titleLayouts).allSatisfy({ $0.0 === $0.1 }) else {
+        let captions = labels.compactMap { label, frame -> (line: CTLine, origin: CGPoint, text: NSString)? in
+            guard let layout = label.layout, let line = layout.lines.first, let origin = layout.origins.first else {
+                return nil
+            }
+            let startY = round((frame.height - layout.size.height) / 2.0)
+            return (line, CGPoint(x: frame.minX + origin.x, y: frame.minY + (startY + origin.y)), layout.string)
+        }
+        let lines = captions.map(\.line)
+        let origins = captions.map(\.origin)
+        guard titleOrigins != origins || titleLines.count != lines.count
+            || !zip(titleLines, lines).allSatisfy({ $0.0 === $0.1 }) else {
             return
         }
-        self.titleLayouts = layouts
-        self.titleFrames = frames
-        self.title = zip(views, frames).flatMap { view, frame in
-            self.pieces(view, frame: frame).flatMap { $0 }.filter { !$0.space }
-        }
+        titleLines = lines
+        titleOrigins = origins
+        title = captions.flatMap { pieces($0.line, at: $0.origin, text: $0.text, truncationColor: primary) }.filter { !$0.space }
     }
 
-    func updateAddress(_ view: TextView, frame: CGRect, loading: Bool) {
+    func updateAddress(_ layout: LoomHostTextLayout?, frame: CGRect, loading: Bool) {
         self.loadingAddress = loading
-        guard self.addressLayout !== view.textLayout || self.addressFrame != frame else {
+        let lines = layout?.lines ?? []
+        guard addressFrame != frame || addressLines.count != lines.count
+            || !zip(addressLines, lines).allSatisfy({ $0.0 === $0.1 }) else {
             return
         }
-        self.addressLayout = view.textLayout
-        self.addressFrame = frame
-        self.address = self.pieces(view, frame: frame)
-        if let font = self.address.first?.first?.font {
+        addressLines = lines
+        addressFrame = frame
+        if let layout {
+            let y = round((frame.height - layout.size.height) / 2.0)
+            address = zip(layout.lines, layout.origins).map { line, origin in
+                pieces(line, at: CGPoint(x: frame.minX + origin.x, y: frame.minY + (y + origin.y)), text: layout.string)
+            }
+        } else {
+            address = []
+        }
+        if let font = address.first?.first?.font {
             self.font = font
         }
     }
 
-    func updateAvatar(_ view: NSView, frame: CGRect) {
+    func updateAvatar(_ image: CGImage?, frame: CGRect) {
         self.avatarFrame = frame
-        guard self.avatarImage == nil, !view.bounds.isEmpty, view.window != nil, let layer = view.layer, Self.isLayerTreeAttached(view) else {
-            return
-        }
-        func display(_ layer: CALayer) {
-            layer.displayIfNeeded()
-            for child in layer.sublayers ?? [] {
-                display(child)
-            }
-        }
-        display(layer)
-        let alpha = view.alphaValue
-        view.alphaValue = 1.0
-        let isFlipped = layer.contentsAreFlipped()
-        let image = generateImage(view.bounds.size, contextGenerator: { size, context in
-            context.clear(CGRect(origin: .zero, size: size))
-            if isFlipped {
-                context.translateBy(x: 0.0, y: size.height)
-                context.scaleBy(x: 1.0, y: -1.0)
-            }
-            layer.render(in: context)
-        }, scale: view.backingScaleFactor)
-        view.alphaValue = alpha
-        guard let image else {
+        guard self.avatarImage == nil, let image else {
             return
         }
         self.avatarImage = image

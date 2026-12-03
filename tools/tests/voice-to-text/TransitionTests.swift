@@ -20,6 +20,7 @@ final class InputView {
     let sendButton = ChatInputSendButton()
     let textView = NativeTextView()
     let editor = NativeEditor()
+    var document: Any?
     var isTranscribing = false
     var exitAnimated = false
     var fieldFrame = NSRect(x: 60, y: 100, width: 480, height: 40)
@@ -49,12 +50,22 @@ final class ChatVoiceTranscriptionView {
     func removeFromSuperview() { removed = true }
 }
 
+final class TranscriptionLoomStub {
+    var hiddenAnimated: Bool?
+    func hide(animated: Bool) { hiddenAnimated = animated }
+}
+
 final class ChatControllerView {
+    enum LayerBand { case input }
+    struct Interaction { let interactionContext = 0 }
     var chatTheme: PresentationTheme?
     var transcriptionView: ChatVoiceTranscriptionView?
+    var transcriptionLoom: TranscriptionLoomStub?
+    let chatInteraction = Interaction()
     let inputView = InputView()
     var window: Bool? = true
-    func addSubview(_ view: ChatVoiceTranscriptionView, positioned: NSWindow.OrderingMode, relativeTo: InputView) {}
+    func showTranscriptionLoom(_ view: ChatVoiceTranscriptionView, context: Int) -> Bool { false }
+    func placeSubview(_ view: ChatVoiceTranscriptionView, in band: LayerBand, positioned: NSWindow.OrderingMode, relativeTo: InputView) {}
 }
 
 __HOST__

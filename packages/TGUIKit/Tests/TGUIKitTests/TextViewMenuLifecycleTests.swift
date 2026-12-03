@@ -4,6 +4,7 @@ import SwiftSignalKit
 import ObjectiveC
 import Darwin
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class MenuLifecycleTextView: TextView {
     override func mouseInside() -> Bool { true }
@@ -12,25 +13,17 @@ private final class MenuLifecycleTextView: TextView {
 final class TextViewMenuLifecycleTests: XCTestCase {
     private var menus: [ContextMenu] = []
     private var windows: [NSWindow] = []
-    private var method: Method?
-    private var original: IMP?
-    private var replacement: IMP?
-    private var legacy = true
+    private var previousPresenter: ((ContextMenu, NSEvent, NSView) -> Bool)?
 
-    override func setUpWithError() throws {
+    override func setUp() {
+        super.setUp()
         TGUIKitTestBootstrap.install()
-        legacy = System.legacyMenu
-        System.legacyMenu = true
-        let method = try XCTUnwrap(class_getClassMethod(NSMenu.self, #selector(NSMenu.popUpContextMenu(_:with:for:))))
-        let replacement = imp_implementationWithBlock({ [weak self] (_: AnyObject, menu: NSMenu, _: NSEvent, _: NSView) in
-            if let menu = menu as? ContextMenu {
-                self?.menus.append(menu)
-                menu.onShow(menu)
-            }
-        } as @convention(block) (AnyObject, NSMenu, NSEvent, NSView) -> Void)
-        self.method = method
-        self.replacement = replacement
-        original = method_setImplementation(method, replacement)
+        previousPresenter = AppMenu.externalPresenter
+        AppMenu.externalPresenter = { [weak self] menu, _, _ in
+            self?.menus.append(menu)
+            menu.onShow(menu)
+            return true
+        }
     }
 
     override func tearDown() {
@@ -38,9 +31,9 @@ final class TextViewMenuLifecycleTests: XCTestCase {
         menus.removeAll()
         for window in windows { window.contentView = nil; window.close() }
         windows.removeAll()
-        if let method, let original { method_setImplementation(method, original) }
-        if let replacement { imp_removeBlock(replacement) }
-        System.legacyMenu = legacy
+        AppMenu.externalPresenter = previousPresenter
+        previousPresenter = nil
+        super.tearDown()
     }
 
     private func event() -> NSEvent {

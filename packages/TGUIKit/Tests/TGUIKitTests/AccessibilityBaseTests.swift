@@ -1,64 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
-
-private final class LabeledRowItem: TableRowItem {
-    let title: String
-    var pressed = false
-
-    init(_ initialSize: NSSize, title: String, stableId: AnyHashable) {
-        self.title = title
-        super.init(initialSize, stableId: stableId)
-    }
-
-    override var accessibilityLabel: String? {
-        return title
-    }
-
-    override var accessibilityValue: String? {
-        return "value \(title)"
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        pressed = true
-        return true
-    }
-}
-
-private final class CollapsedRowItem: TableRowItem {
-    override var accessibilityLabel: String? {
-        return "Program"
-    }
-
-    override var accessibilityIncludesChildren: Bool {
-        return false
-    }
-
-    override func viewClass() -> AnyClass {
-        return CollapsedRowView.self
-    }
-}
-
-private final class CollapsedRowView: TableRowView {
-    var events: [String] = []
-    private let container = Control(frame: NSMakeRect(0, 0, 400, 60))
-    private let info = ImageButton(frame: NSMakeRect(300, 10, 30, 30))
-    private let toggle = SwitchView(frame: NSMakeRect(340, 20, 32, 20))
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(container)
-        container.addSubview(info)
-        container.addSubview(toggle)
-        container.set(handler: { [weak self] _ in self?.events.append("open") }, for: .Click)
-        info.setAccessibilityLabel("Info")
-        info.set(handler: { [weak self] _ in self?.events.append("info") }, for: .Click)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError()
-    }
-}
+@testable import LoomNative
 
 final class AccessibilityBaseTests: XCTestCase {
     func testTextViewRejectsMissingAccessibilitySelector() {
@@ -165,6 +108,18 @@ final class AccessibilityBaseTests: XCTestCase {
         XCTAssertEqual(AccessibilityAudit.audit(window), [])
     }
 
+    func testStaticTextOffersPressOnlyWhenInteractive() {
+        let text = TextView()
+        let layout = TextViewLayout(.initialize(string: "1 Media", color: .black, font: .systemFont(ofSize: 13)))
+        layout.measure(width: 200)
+        text.update(layout)
+        host(text)
+        text.userInteractionEnabled = false
+        XCTAssertFalse(text.isAccessibilitySelectorAllowed(#selector(NSView.accessibilityPerformPress)))
+        text.userInteractionEnabled = true
+        XCTAssertTrue(text.isAccessibilitySelectorAllowed(#selector(NSView.accessibilityPerformPress)))
+    }
+
     func testSensitiveTextIsHiddenWithoutVoiceOver() {
         let text = TextView()
         let layout = TextViewLayout(.initialize(string: "secret words", color: .black, font: .systemFont(ofSize: 13)))
@@ -218,31 +173,6 @@ final class AccessibilityBaseTests: XCTestCase {
         XCTAssertEqual(AccessibilityAudit.audit(window), [])
     }
 
-    func testTableIsAListOfLabeledRows() {
-        let table = TableView(frame: NSMakeRect(0, 0, 400, 400))
-        host(table)
-        let items = (0 ..< 5).map { LabeledRowItem(NSMakeSize(400, 60), title: "Row \($0)", stableId: $0) }
-        for item in items {
-            _ = table.addItem(item: item)
-        }
-        table.layoutSubtreeIfNeeded()
-        let list = table.tableView
-        XCTAssertTrue(list.isAccessibilityElement())
-        XCTAssertEqual(list.accessibilityRole(), .list)
-        XCTAssertEqual(list.accessibilityColumnCount(), 0)
-        XCTAssertNil(list.accessibilityCell(forColumn: 0, row: 0))
-        let rows = list.accessibilityRowViews()
-        XCTAssertEqual(rows.count, 5)
-        XCTAssertEqual(rows.first?.accessibilityLabel(), "Row 0")
-        XCTAssertEqual(rows.first?.accessibilityValue() as? String, "value Row 0")
-        XCTAssertTrue(rows.first?.isAccessibilityElement() ?? false)
-        XCTAssertTrue(rows[2].accessibilityPerformPress())
-        XCTAssertTrue(items[2].pressed)
-        let labels = AccessibilityAudit.elements(window.contentView!).compactMap { $0.accessibilityLabel() }
-        XCTAssertTrue(labels.contains("Row 4"))
-        XCTAssertEqual(AccessibilityAudit.audit(window), [])
-    }
-
     func testSwitchOffRestoresTheOldDetachedTree() {
         let button = iconButton()
         button.setAccessibilityLabel("Send")
@@ -251,77 +181,6 @@ final class AccessibilityBaseTests: XCTestCase {
         TGUIKitAccessibility.isEnabled = false
         XCTAssertFalse(button.isAccessibilityElement())
         XCTAssertNil(button.accessibilityParent())
-    }
-    func testContextMenuRowsAreMenuItems() {
-        var invoked: [String] = []
-        var submenus: [String] = []
-        let interaction = AppMenuBasicItem.Interaction(action: { invoked.append($0.title) }, presentSubmenu: { submenus.append($0.title) }, cancelSubmenu: { _ in }, hover: { _ in }, close: {})
-        let presentation = AppMenu.Presentation.current(PresentationTheme.current.colors)
-        let copy = ContextMenuItem("Copy", handler: {})
-        let pinned = ContextMenuItem("Pin", handler: {}, state: .on)
-        let more = ContextMenuItem("More")
-        more.submenu = ContextMenu()
-        let disabled = ContextMenuItem("Delete", handler: {})
-        disabled.isEnabled = false
-        let rows = [copy, pinned, more, disabled].map { AppMenuRowItem(.zero, item: $0, interaction: interaction, presentation: presentation) }
-        let separator = AppMenuSeparatorItem(.zero, presentation: presentation)
-        let spacer = AppMenuBasicItem(.zero, presentation: presentation)
-
-        XCTAssertEqual(rows.map { $0.accessibilityLabel }, ["Copy", "Pin", "More", "Delete"])
-        XCTAssertEqual(rows.map { $0.accessibilityRole }, Array(repeating: .menuItem, count: 4))
-        XCTAssertNil(rows[0].accessibilityValue)
-        XCTAssertNotNil(rows[1].accessibilityValue)
-        XCTAssertFalse(rows[0].accessibilityIncludesChildren)
-        XCTAssertTrue(separator.accessibilityIsSpacer)
-        XCTAssertTrue(spacer.accessibilityIsSpacer)
-        XCTAssertFalse(rows[0].accessibilityIsSpacer)
-
-        XCTAssertTrue(rows[0].accessibilityPerformPress())
-        XCTAssertTrue(rows[2].accessibilityPerformPress())
-        XCTAssertFalse(rows[3].accessibilityIsEnabled)
-        XCTAssertFalse(rows[3].accessibilityPerformPress())
-        XCTAssertEqual(invoked, ["Copy"])
-        XCTAssertEqual(submenus, ["More"])
-    }
-    func testContextMenuSubmenuRowIsSelectedWhenPressed() {
-        var invoked: [String] = []
-        var submenus: [String] = []
-        let interaction = AppMenuBasicItem.Interaction(action: { invoked.append($0.title) }, presentSubmenu: { submenus.append($0.title) }, cancelSubmenu: { _ in }, hover: { _ in }, close: {})
-        let copy = ContextMenuItem("Copy", handler: {})
-        let more = ContextMenuItem("More")
-        more.submenu = ContextMenu()
-        let menu = ContextMenu()
-        [copy, more].forEach(menu.addItem)
-        let view = MenuView(frame: NSMakeRect(0, 0, 300, 400))
-        view.merge(menu: menu, presentation: .current(PresentationTheme.current.colors), interaction: interaction)
-        guard let copyRow = view.item(for: copy.id), let moreRow = view.item(for: more.id) else {
-            return XCTFail("menu rows")
-        }
-
-        XCTAssertTrue(moreRow.accessibilityPerformPress())
-        XCTAssertTrue(moreRow.isSelected)
-        XCTAssertTrue(copyRow.accessibilityPerformPress())
-        XCTAssertTrue(moreRow.isSelected)
-        XCTAssertFalse(copyRow.isSelected)
-        XCTAssertEqual(invoked, ["Copy"])
-        XCTAssertEqual(submenus, ["More"])
-    }
-    func testSegmentTabsAreRadioButtons() {
-        let segment = ScrollableSegmentView(frame: NSMakeRect(0, 0, 400, 40))
-        host(segment)
-        let theme = ScrollableSegmentTheme.standard(PresentationTheme.current.colors)
-        var chosen: [String] = []
-        segment.didChangeSelectedItem = { chosen.append($0.title) }
-        let items = ["All", "Unread", "Work"].enumerated().map { ScrollableSegmentItem(title: $0.element, index: $0.offset, uniqueId: Int64($0.offset), selected: $0.offset == 0, insets: NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10), icon: nil, theme: theme, equatable: nil) }
-        segment.updateItems(items, animated: false)
-        segment.layoutSubtreeIfNeeded()
-        let tabs = AccessibilityAudit.elements(segment).filter { $0.accessibilityRole() == .radioButton }
-        XCTAssertEqual(tabs.compactMap { $0.accessibilityLabel() }, ["All", "Unread", "Work"])
-        XCTAssertEqual((tabs.first?.accessibilityValue() as? NSNumber)?.boolValue, true)
-        XCTAssertEqual((tabs.last?.accessibilityValue() as? NSNumber)?.boolValue, false)
-        XCTAssertTrue(tabs.last?.accessibilityPerformPress() ?? false)
-        XCTAssertEqual(chosen, ["Work"])
-        XCTAssertEqual(AccessibilityAudit.audit(segment), [])
     }
     func testDynamicCounterReadsItsWholeText() {
         let counter = DynamicCounterTextView(frame: NSMakeRect(0, 0, 200, 20))
@@ -386,23 +245,17 @@ final class AccessibilityBaseTests: XCTestCase {
         settings.isHidden = true
         XCTAssertEqual(container.accessibilityRole(), .button)
     }
-    func testCollapsedRowExposesHiddenButtonsAndPressesItsClickArea() {
-        let table = TableView(frame: NSMakeRect(0, 0, 400, 400))
-        host(table)
-        let item = CollapsedRowItem(NSMakeSize(400, 60), stableId: 0)
-        _ = table.addItem(item: item)
-        table.layoutSubtreeIfNeeded()
-        guard let row = table.tableView.accessibilityRowViews().first as? CollapsedRowView else {
-            return XCTFail("no row view")
-        }
-        XCTAssertEqual(row.accessibilityChildren()?.count, 0)
-        let actions = row.accessibilityCustomActions() ?? []
-        XCTAssertEqual(actions.map { $0.name }, ["Info", localizedString("VoiceOver.Common.Toggle")])
-        XCTAssertTrue(actions[0].handler?() ?? false)
-        XCTAssertEqual(row.events, ["info"])
-        XCTAssertTrue(row.accessibilityPerformPress())
-        XCTAssertEqual(row.events, ["info", "open"])
+
+    func testAccessibilityPressIsRememberedForPopovers() {
+        let button = iconButton()
+        button.setAccessibilityLabel("Emoji")
+        button.set(handler: { _ in }, for: .Click)
+        host(button)
+        XCTAssertFalse(button.wasRecentlyPressedByAccessibility)
+        XCTAssertTrue(button.accessibilityPerformPress())
+        XCTAssertTrue(button.wasRecentlyPressedByAccessibility)
     }
+
     func testUnlabeledTextFieldIsReported() {
         let field = NSTextField(frame: NSMakeRect(0, 0, 200, 24))
         host(field)

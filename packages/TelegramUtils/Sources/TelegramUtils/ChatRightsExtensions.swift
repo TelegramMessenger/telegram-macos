@@ -25,31 +25,31 @@ public extension TelegramChatAdminRightsFlags {
     var localizedString:String {
         switch self {
         case TelegramChatAdminRightsFlags.canAddAdmins:
-            return strings().eventLogServicePromoteAddNewAdmins
+            return L.eventLog.servicePromoteAddNewAdmins
         case TelegramChatAdminRightsFlags.canBanUsers:
-            return strings().eventLogServicePromoteBanUsers
+            return L.eventLog.servicePromoteBanUsers
         case TelegramChatAdminRightsFlags.canChangeInfo:
-            return strings().eventLogServicePromoteChangeInfo
+            return L.eventLog.servicePromoteChangeInfo
         case TelegramChatAdminRightsFlags.canInviteUsers:
-            return strings().eventLogServicePromoteAddUsers
+            return L.eventLog.servicePromoteAddUsers
         case TelegramChatAdminRightsFlags.canDeleteMessages:
-            return strings().eventLogServicePromoteDeleteMessages
+            return L.eventLog.servicePromoteDeleteMessages
         case TelegramChatAdminRightsFlags.canEditMessages:
-            return strings().eventLogServicePromoteEditMessages
+            return L.eventLog.servicePromoteEditMessages
         case TelegramChatAdminRightsFlags.canPinMessages:
-            return strings().eventLogServicePromotePinMessages
+            return L.eventLog.servicePromotePinMessages
         case TelegramChatAdminRightsFlags.canPostMessages:
-            return strings().eventLogServicePromotePostMessages
+            return L.eventLog.servicePromotePostMessages
         case TelegramChatAdminRightsFlags.canPostMessages:
-            return strings().eventLogServicePromotePostMessages
+            return L.eventLog.servicePromotePostMessages
         case TelegramChatAdminRightsFlags.canManageDirect:
-            return strings().eventLogServicePromoteManageDirect
+            return L.eventLog.servicePromoteManageDirect
         case TelegramChatAdminRightsFlags.canBeAnonymous:
-            return strings().eventLogServicePromoteRemainAnonymous
+            return L.eventLog.servicePromoteRemainAnonymous
         case TelegramChatAdminRightsFlags.canManageCalls:
-            return strings().channelAdminLogCanManageCalls
+            return L.channel.adminLogCanManageCalls
         case TelegramChatAdminRightsFlags.canManageTopics:
-            return strings().channelAdminLogCanManageTopics
+            return L.channel.adminLogCanManageTopics
         default:
             return "Undefined Promotion"
         }
@@ -60,29 +60,29 @@ public extension TelegramChatBannedRightsFlags {
     var localizedString:String {
         switch self {
         case TelegramChatBannedRightsFlags.banSendGifs:
-            return strings().eventLogServiceDemoteSendGifs
+            return L.eventLog.serviceDemoteSendGifs
         case TelegramChatBannedRightsFlags.banPinMessages:
-            return strings().eventLogServiceDemotePinMessages
+            return L.eventLog.serviceDemotePinMessages
         case TelegramChatBannedRightsFlags.banAddMembers:
-            return strings().eventLogServiceDemoteAddMembers
+            return L.eventLog.serviceDemoteAddMembers
         case TelegramChatBannedRightsFlags.banSendPolls:
-            return strings().eventLogServiceDemotePostPolls
+            return L.eventLog.serviceDemotePostPolls
         case TelegramChatBannedRightsFlags.banEmbedLinks:
-            return strings().eventLogServiceDemoteEmbedLinks
+            return L.eventLog.serviceDemoteEmbedLinks
         case TelegramChatBannedRightsFlags.banReadMessages:
             return ""
         case TelegramChatBannedRightsFlags.banSendGames:
-            return strings().eventLogServiceDemoteEmbedLinks
+            return L.eventLog.serviceDemoteEmbedLinks
         case TelegramChatBannedRightsFlags.banSendInline:
-            return strings().eventLogServiceDemoteSendInline
+            return L.eventLog.serviceDemoteSendInline
         case TelegramChatBannedRightsFlags.banSendMedia:
-            return strings().eventLogServiceDemoteSendMedia
+            return L.eventLog.serviceDemoteSendMedia
         case TelegramChatBannedRightsFlags.banSendText:
-            return strings().eventLogServiceDemoteSendMessages
+            return L.eventLog.serviceDemoteSendMessages
         case TelegramChatBannedRightsFlags.banSendStickers:
-            return strings().eventLogServiceDemoteSendStickers
+            return L.eventLog.serviceDemoteSendStickers
         case TelegramChatBannedRightsFlags.banChangeInfo:
-            return strings().eventLogServiceDemoteChangeInfo
+            return L.eventLog.serviceDemoteChangeInfo
         case TelegramChatBannedRightsFlags.banEditRank:
             return "Edit Custom Tag";
         default:
@@ -93,12 +93,11 @@ public extension TelegramChatBannedRightsFlags {
 
 public extension TelegramChatBannedRights {
     var formattedUntilDate: String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        //formatter.timeZone = NSTimeZone.local
-        
-        formatter.timeZone = NSTimeZone.local
-        formatter.timeStyle = .short
+        let formatter = FormatterCache.dateFormatter("datetime.short.local", { formatter in
+            formatter.dateStyle = .short
+            formatter.timeZone = NSTimeZone.local
+            formatter.timeStyle = .short
+        })
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(untilDate)))
     }
 }

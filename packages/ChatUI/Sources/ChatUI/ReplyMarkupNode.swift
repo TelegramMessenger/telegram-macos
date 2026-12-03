@@ -7,7 +7,7 @@ import SwiftSignalKit
 import Localization
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
+import InputTextView
 import InlineStickerLayer
 
 
@@ -48,7 +48,7 @@ public class ReplyMarkupButtonLayout {
             color = theme.controllerBackgroundMode.hasWallpaper && !isInput ? theme.chatServiceItemTextColor : theme.colors.text
         }
 
-        attr.append(string: paid ? strings().messageReplyActionButtonShowReceipt : button.title.fixed, color: color, font: .semibold(.short))
+        attr.append(string: paid ? L.message.replyActionButtonShowReceipt : button.title.fixed, color: color, font: .semibold(.short))
 
         if let iconFileId = button.style?.iconFileId {
             attr.insert(.initialize(string: clown_space), at: 0)
@@ -83,11 +83,6 @@ public class ReplyMarkupButtonLayout {
         self.width = width
     }
     
-    deinit {
-        var bp:Int = 0
-        bp += 1
-    }
-    
 }
 
 /// A rounded-rect path with independent per-corner radii (layer coords: y=0 top, y=height bottom),
@@ -119,7 +114,6 @@ public class ReplyMarkupNode: Node {
     private var height:CGFloat = 0
 
     private let markup:[[ReplyMarkupButtonLayout]]
-    private let flags:ReplyMarkupMessageFlags
 
     private let interactions:ReplyMarkupInteractions
     private let isInput: Bool
@@ -132,7 +126,6 @@ public class ReplyMarkupNode: Node {
     /// other buttons keep their normal small radius instead of being squared.
     public let roundsTopCorners: Bool
     public init(_ rows:[ReplyMarkupRow], _ flags:ReplyMarkupMessageFlags, _ interactions:ReplyMarkupInteractions, _ theme: TelegramPresentationTheme, _ view:View? = nil, _ isInput: Bool = false, paid: Bool = false, xtrAmount: Int64? = nil, isPostSuggest: Bool = false, outerCornerRadius: CGFloat = 0, roundsTopCorners: Bool = true) {
-        self.flags = flags
         self.isInput = isInput
         self.isPostSuggest = isPostSuggest
         self.xtr = xtrAmount != nil
@@ -341,14 +334,7 @@ public class ReplyMarkupNode: Node {
         return !markup.isEmpty
     }
 
-    /// Height is a pure function of the row count (no width involvement),
-    /// so it can be computed before `measureSize(_:)` is called. Useful for
-    /// callers that need to size their container before they know the
-    /// available width for button text layout.
-    public var precomputedHeight: CGFloat {
-        guard !markup.isEmpty else { return 0 }
-        return CGFloat(markup.count) * ReplyMarkupNode.buttonHeight + CGFloat(markup.count - 1) * ReplyMarkupNode.buttonPadding
-    }
+    var buttonLayouts: [[ReplyMarkupButtonLayout]] { markup }
 
     public override func measureSize(_ width: CGFloat) {
         for row in markup {
@@ -372,4 +358,9 @@ public class ReplyMarkupNode: Node {
         }
     }
     
+}
+
+extension ReplyMarkupNode {
+    var loomXtr: Bool { xtr }
+    var loomIsPostSuggest: Bool { isPostSuggest }
 }

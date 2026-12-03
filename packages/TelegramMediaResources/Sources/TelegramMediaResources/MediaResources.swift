@@ -400,7 +400,7 @@ public class LocalBundleResource: TelegramMediaResource {
     }
 
     public var path: String? {
-        return Bundle.main.path(forResource: name, ofType: ext)
+        return LocalBundleResources.path(name: name, ext: ext)
     }
 }
 

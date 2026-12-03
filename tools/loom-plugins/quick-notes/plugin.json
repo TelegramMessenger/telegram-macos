@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "id": "org.example.quick-notes",
+  "name": "Quick Notes",
+  "version": "1.1.0",
+  "author": "Loom Examples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom",
+    "page": "documents/page.loom",
+    "preview": "documents/preview.loom"
+  },
+  "permissions": [
+    {
+      "id": "store",
+      "required": true,
+      "reason": "Keep your notes in this plugin’s private space on this device."
+    },
+    {
+      "id": "ui.page",
+      "required": false,
+      "reason": "Open your note as a full page when you click Open as Page."
+    },
+    {
+      "id": "ui.modal",
+      "required": false,
+      "reason": "Show a read-only preview window when you click Preview."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "sidePanel",
+      "id": "notes",
+      "document": "main",
+      "title": "Quick Notes"
+    },
+    {
+      "point": "chatHeader",
+      "id": "header",
+      "document": "main",
+      "title": "Notes"
+    },
+    {
+      "point": "settings",
+      "id": "settings",
+      "document": "main",
+      "title": "Quick Notes Settings"
+    },
+    {
+      "point": "page",
+      "id": "page",
+      "document": "page",
+      "title": "All Notes"
+    },
+    {
+      "point": "modal",
+      "id": "preview",
+      "document": "preview",
+      "title": "Note Preview"
+    }
+  ]
+}

@@ -1,0 +1,328 @@
+import telegram
+import store
+
+title "Telegram data"
+
+state folder = "root"
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selected = nil
+state focusedMessageId = nil
+state aroundAnchorId = nil
+state loadIds = []
+state tab = 0
+state storeStatus = ""
+
+state unreadSummary = "__loading__" from telegram.chats.unreadSummary()
+state chats = "__loading__" from telegram.chats.list(folder: folder, count: 25)
+state peerUnread = "__loading__" from telegram.chats.peerUnread(peerId: selected)
+state messages = "__loading__" from telegram.chats.lastMessages(peerId: selected, count: 20)
+state topMessage = "__loading__" from telegram.messages.top(peerId: selected)
+state watchedMessage = "__loading__" from telegram.messages.watch(id: focusedMessageId)
+state fetchedMessage = "__loading__" from telegram.messages.get(id: focusedMessageId)
+state loadedMessages = "__loading__" from telegram.messages.load(messageIds: loadIds)
+state aroundPage = "__loading__" from telegram.messages.around(peerId: selected, messageId: aroundAnchorId, count: 15)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil && selected == nil {
+        selected = savedPeer
+    }
+    if name == "messages" && messages != "__loading__" && messages != nil && count(messages) > 0 {
+        let firstId = messages[0].id
+        if focusedMessageId == nil && firstId != nil {
+            focusedMessageId = firstId
+            aroundAnchorId = firstId
+            loadIds = [firstId]
+            store.set("telegram.demo.messageId", firstId)
+        }
+    }
+}
+
+on storeError(reason, key) {
+    storeStatus = "Store error: \(reason)"
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" {
+                Text(note).font(.caption).color(.secondary)
+            }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" {
+            Spinner().frame(width: 16, height: 16)
+        }
+        Text(message)
+            .font(.caption)
+            .color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        if chats.status == "suspended" {
+            Text("Suspended: " + chats.reason).color(.secondary).id("suspended")
+        } else {
+            HStack(spacing: 12) {
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Live Chat & Unread Badge").font(.title)
+                    Text("Real-time arrivals, edits, reactions, read state, and persisted chat selection").font(.caption).color(.secondary)
+                }
+                Spacer()
+                if unreadSummary == "__loading__" {
+                    Spinner().frame(width: 16, height: 16).id("unread-loading")
+                } else if unreadSummary == nil {
+                    Text("Unread N/A").font(.caption).padding(h: 10, v: 4).background(color(.red, opacity: 0.14)).color(.red).cornerRadius(10).id("unread-error")
+                } else {
+                    HStack(spacing: 6) {
+                        Text("\(unreadSummary.unreadMessages ?? 0)").counter().font(.headline).color(.accentText).id("unread-badge-count")
+                        Text("unread · \(unreadSummary.unreadChats ?? 0) chats").font(.caption).color(.accentText)
+                    }.padding(h: 12, v: 5).background(.accent).cornerRadius(14).id("unread-badge")
+                }
+            }
+
+            if storeStatus != "" {
+                StateBanner(kind: "error", message: storeStatus).id("store-error")
+            }
+
+            PanelBox(heading: "Chats", note: selected == nil ? "Pick a chat" : "Chat selected") {
+                HStack(spacing: 8) {
+                    Button("Main") {
+                        folder = "root"
+                        chats = "__loading__"
+                    }.background(folder == "root" ? .accent : .surface).color(folder == "root" ? .accentText : .text).id("folder-main")
+                    Button("Archive") {
+                        folder = "archive"
+                        chats = "__loading__"
+                    }.background(folder == "archive" ? .accent : .surface).color(folder == "archive" ? .accentText : .text).id("folder-archive")
+                    Spacer()
+                    if selected != nil {
+                        Button("Clear") {
+                            selected = nil
+                            focusedMessageId = nil
+                            aroundAnchorId = nil
+                            loadIds = []
+                            store.remove("telegram.demo.peerId")
+                        }.background(.surface).color(.secondary).id("clear-chat")
+                    }
+                }
+
+                if chats == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading chats…").id("chats-loading")
+                } else if chats == nil {
+                    StateBanner(kind: "error", message: "Chats unavailable.").id("chats-error")
+                } else if count(chats.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No chats in \(folder).").id("chats-empty")
+                } else {
+                    ScrollView {
+                        List(spacing: 6) {
+                            for chat in chats.items ?? [] key chat.id {
+                                let name = chat.title ?? chat.peer.title ?? chat.peerId
+                                let active = selected == chat.peerId
+                                HStack(spacing: 10) {
+                                    VStack(spacing: 2, alignment: .leading) {
+                                        HStack(spacing: 6) {
+                                            Text(name).font(.body).bold().color(active ? .accentText : .text)
+                                            if chat.isPinned == true {
+                                                Text("PIN").font(size: 10).padding(h: 5, v: 1).background(active ? color("#ffffff", opacity: 0.2) : .surface).color(active ? .accentText : .secondary).cornerRadius(4)
+                                            }
+                                            if chat.isForum == true {
+                                                Text("FORUM").font(size: 10).padding(h: 5, v: 1).background(active ? color("#ffffff", opacity: 0.2) : .surface).color(active ? .accentText : .secondary).cornerRadius(4)
+                                            }
+                                        }
+                                        Text(chat.peerId).font(size: 11).monospaced().color(active ? color("#ffffff", opacity: 0.8) : .secondary)
+                                    }
+                                    Spacer()
+                                    if (chat.unreadMentionCount ?? 0) > 0 {
+                                        Text("@\(chat.unreadMentionCount)").font(.caption).padding(h: 6, v: 2).background(color(.orange, opacity: 0.2)).color(.orange).cornerRadius(8)
+                                    }
+                                    if (chat.unreadCount ?? 0) > 0 {
+                                        Text("\(chat.unreadCount)").font(.caption).bold().padding(h: 8, v: 2).background(active ? "#ffffff" : .accent).color(active ? .accent : .accentText).cornerRadius(10)
+                                    }
+                                }
+                                .padding(h: 10, v: 8)
+                                .background(active ? .accent : .surface)
+                                .cornerRadius(10)
+                                .fillWidth()
+                                .onTap {
+                                    if selected != chat.peerId {
+                                        messages = "__loading__"
+                                        peerUnread = "__loading__"
+                                        topMessage = "__loading__"
+                                        focusedMessageId = nil
+                                        aroundAnchorId = nil
+                                        loadIds = []
+                                        selected = chat.peerId
+                                        store.set("telegram.demo.peerId", chat.peerId)
+                                    }
+                                }
+                                .id(chat.id)
+                            }
+                        }
+                    }.frame(height: 170).id("chat-list")
+                }
+            }
+
+            Segments(titles: ["Live Feed", "Window & More", "Inspector"], selected: tab, compact: true)
+                .frame(width: 440, height: 30)
+                .onChange { tab = newValue }
+                .id("view-tabs")
+
+            if tab == 0 {
+                PanelBox(heading: "Live Messages", note: peerUnread != "__loading__" && peerUnread != nil ? "Unread: \(peerUnread.unreadCount ?? 0) · Mentions: \(peerUnread.unreadMentions ?? 0)" : "") {
+                    if selected == nil {
+                        StateBanner(kind: "empty", message: "Select a chat above to stream live messages.").id("messages-prompt")
+                    } else if messages == "__loading__" {
+                        StateBanner(kind: "loading", message: "Subscribing to live chat history…").id("messages-loading")
+                    } else if messages == nil {
+                        StateBanner(kind: "error", message: "Messages unavailable for this chat.").id("messages-error")
+                    } else if count(messages) == 0 {
+                        StateBanner(kind: "empty", message: "No messages in this chat yet.").id("messages-empty")
+                    } else {
+                        ScrollView {
+                            List(spacing: 8) {
+                                for message in messages key message.id {
+                                    let suffix = (message.isEdited == true ? " (edited)" : "") + (message.isRead == true ? " ✓✓" : "") + (message.isPinned == true ? " 📌" : "")
+                                    VStack(spacing: 4, alignment: .leading) {
+                                        HStack(spacing: 6) {
+                                            Text(message.author.title ?? (message.isIncoming == true ? "Incoming" : "You")).font(.caption).bold().color(.accent)
+                                            Spacer()
+                                            if message.timestamp != nil {
+                                                Text(formatDate(message.timestamp, "time")).font(size: 11).color(.secondary)
+                                            }
+                                        }
+                                        Text((message.text ?? "") + suffix).font(.body).id(message.id)
+                                        if count(message.reactions ?? []) > 0 {
+                                            HStack(spacing: 6) {
+                                                for item in slice(message.reactions ?? [], 0, 50) {
+                                                    Text("\(item.reaction.value ?? item.reaction.kind ?? "") \(item.count)")
+                                                        .font(.caption)
+                                                        .padding(h: 7, v: 2)
+                                                        .background(item.isSelected == true ? color(.accent, opacity: 0.18) : .card)
+                                                        .color(item.isSelected == true ? .accent : .secondary)
+                                                        .cornerRadius(8)
+                                                }
+                                            }.id("reactions-" + message.id)
+                                        }
+                                    }
+                                    .padding(10)
+                                    .background(focusedMessageId == message.id ? color(.accent, opacity: 0.1) : .surface)
+                                    .cornerRadius(10)
+                                    .fillWidth()
+                                    .onTap {
+                                        focusedMessageId = message.id
+                                        aroundAnchorId = message.id
+                                        loadIds = [message.id]
+                                        store.set("telegram.demo.messageId", message.id)
+                                    }
+                                }
+                            }
+                        }.frame(height: 220).id("live-messages-list")
+                    }
+                }
+            }
+
+            if tab == 1 {
+                PanelBox(heading: "Around Anchor & Load More", note: aroundPage.anchorId ?? "No anchor") {
+                    if selected == nil || aroundAnchorId == nil {
+                        StateBanner(kind: "empty", message: "Select a chat and a message to browse the surrounding window.")
+                    } else if aroundPage == "__loading__" {
+                        StateBanner(kind: "loading", message: "Loading message window…")
+                    } else if aroundPage == nil {
+                        StateBanner(kind: "error", message: "Unable to load messages around anchor.")
+                    } else if count(aroundPage.items ?? []) == 0 {
+                        StateBanner(kind: "empty", message: "No surrounding messages found.")
+                    } else {
+                        HStack(spacing: 8) {
+                            Text("\(count(aroundPage.items ?? [])) loaded").font(.caption).color(.secondary)
+                            Spacer()
+                            if aroundPage.hasEarlier == true {
+                                Button("Load older") {
+                                    let list = aroundPage.items ?? []
+                                    if count(list) > 0 {
+                                        aroundAnchorId = list[count(list) - 1].id
+                                        aroundPage = "__loading__"
+                                    }
+                                }.id("load-earlier")
+                            }
+                            if aroundPage.hasLater == true {
+                                Button("Load newer") {
+                                    let list = aroundPage.items ?? []
+                                    if count(list) > 0 {
+                                        aroundAnchorId = list[0].id
+                                        aroundPage = "__loading__"
+                                    }
+                                }.id("load-later")
+                            }
+                        }
+                        ScrollView {
+                            List(spacing: 6) {
+                                for msg in aroundPage.items ?? [] key msg.id {
+                                    HStack(spacing: 8) {
+                                        Text(msg.id == aroundAnchorId ? "▶" : "•").color(.accent)
+                                        Text(msg.text ?? "").font(.body).lineLimit(2)
+                                        Spacer()
+                                    }.padding(8).background(.surface).cornerRadius(8).fillWidth().id("around-" + msg.id)
+                                }
+                            }
+                        }.frame(height: 180)
+                    }
+                }
+            }
+
+            if tab == 2 {
+                PanelBox(heading: "Top, Watch, Get & Progressive Load", note: watchedMessage.id ?? "No message") {
+                    if topMessage != "__loading__" && topMessage != nil {
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text("Latest message (messages.top)").font(.caption).bold().color(.secondary)
+                            Text(topMessage.text ?? "(no text)").font(.body).id("top-message-text")
+                        }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                    }
+                    if watchedMessage == "__loading__" {
+                        StateBanner(kind: "loading", message: "Watching selected message…")
+                    } else if watchedMessage == nil {
+                        StateBanner(kind: "empty", message: "Tap a message in Live Feed to inspect live watch vs one-shot get vs progressive load.")
+                    } else {
+                        VStack(spacing: 6, alignment: .leading) {
+                            Text("Live watch: \(watchedMessage.text ?? "")").font(.body).id("watched-text")
+                            Text("One-shot get: \(fetchedMessage.text ?? "pending")").font(.caption).color(.secondary).id("fetched-text")
+                            Text("Progressive load status: \(loadedMessages.status ?? "pending") (\(count(loadedMessages.messages ?? [])) msgs)")
+                                .font(.caption).color(.secondary).id("loaded-status")
+                        }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                    }
+                }
+            }
+
+            ApiFooter(apis: [
+                "telegram.chats.list (live)",
+                "telegram.chats.lastMessages (live)",
+                "telegram.chats.unreadSummary (live)",
+                "telegram.chats.peerUnread (live)",
+                "telegram.messages.top (live)",
+                "telegram.messages.watch (live)",
+                "telegram.messages.around (live)",
+                "telegram.messages.get (once)",
+                "telegram.messages.load (progressive)"
+            ])
+        }
+    }.padding(16)
+}.background(.surface)

@@ -1,0 +1,76 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import "./stories.stream.row.loom"
+
+state w = 0
+state h = 0
+state rows = []
+state fixed = []
+state bubbles = []
+state hidden = false
+state stops = [0, 0, 1, 1]
+state endColor = "#000000FF"
+
+func apply(v) {
+    w = v.w
+    h = v.h
+    rows = v.rows
+    fixed = v.fixed
+    bubbles = v.bubbles
+    hidden = v.hidden
+    stops = v.stops
+    endColor = v.endColor
+}
+
+on update(v) {
+    if v.animated {
+        withAnimation(0.2) { apply(v) }
+    } else {
+        apply(v)
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    ScrollView(anchor: .bottom) {
+        List(spacing: 0) {
+            Spacer().frame(width: w, height: 35).id("ssm.pad")
+            for r in rows key r.id {
+                if r.kind == "spacer" {
+                    Spacer().frame(width: w, height: r.h).id(r.id)
+                } else {
+                    StreamMessage(r: r, w: w)
+                }
+            }
+        }
+    }
+        .id("ssm.scroll")
+        .frame(width: w, height: max(0, h - 5))
+        .opacity(hidden ? 0 : 1)
+        .animation(duration: 0.2, curve: "easeOut")
+        .mask {
+            ZStack {}.frame(width: w, height: max(0, h - 5)).gradient(colors: ["#00000000", "#000000FF", "#000000FF", endColor], stops: stops, start: [0.5, 0], end: [0.5, 1])
+        }
+        .id("ssm.list")
+    if count(fixed) > 0 {
+        ScrollView(.horizontal) {
+            List(.horizontal, spacing: 0) {
+                for f in fixed key f.id {
+                    StreamFixed(f: f)
+                }
+            }
+        }
+            .frame(width: w, height: 30)
+            .margin(top: max(0, h - 40))
+            .id("ssm.fixed")
+    }
+    ZStack(alignment: .topLeading) {
+        for b in slice(bubbles, 0, 60) key b.id { StreamReaction(b: b) }
+    }
+        .frame(width: 100, height: h)
+        .margin(leading: max(0, w - 100))
+        .accessibility(role: "none")
+        .id("ssm.reactions")
+}
+    .frame(width: w, height: h)

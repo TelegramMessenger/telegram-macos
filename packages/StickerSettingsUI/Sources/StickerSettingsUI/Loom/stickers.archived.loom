@@ -1,0 +1,67 @@
+title "Telegram.ArchivedStickerPacksController"
+meta analytics = "settings.stickers_emoji.archived"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta heightState = "viewportHeight"
+
+import archivedStickers
+import ui
+
+state viewportHeight = 0
+state data = ["loaded": false, "empty": false, "items": []] from archivedStickers.packs()
+state removing = ""
+
+on removePack(id) {
+    removing = id
+    ui.confirm("removeConfirmed", nil, l10n("Chat.Confirm.ActionUndonable"))
+}
+on removeConfirmed() {
+    if removing != "" {
+        archivedStickers.remove(removing)
+        removing = ""
+    }
+}
+
+component PackRow(pack) {
+    let subtitle = l10n("Stickers.Set.Count1_other", pack.count)
+    Row(id: "pack-" + pack.id, height: 50, enabled: !pack.removing) {
+        if pack.thumbnail != "" {
+            Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
+        } else {
+            Spacer().frame(width: 35)
+        }
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(pack.title).font(.row).color(.text).lineLimit(1)
+            Spacer()
+            Text(subtitle).font(.body).color(.secondary).lineLimit(1)
+        }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
+        Image("icon.stickersRemove").id("remove-" + pack.id).accessibility(role: "none").onTap { if !pack.removing { emit("removePack", pack.id) } }
+    }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
+        .accessibilityAction(l10n("VoiceOver.Common.Remove")) { emit("removePack", pack.id) }
+        .onTap { if !pack.removing { archivedStickers.open(pack.shortName) } }
+}
+
+if !data.loaded {
+    FillScreen(bottom: 0) { LoadingState().padding(bottom: 14) }
+} else {
+    if data.empty {
+        FillScreen(bottom: 0) { EmptyState(text: l10n("ArchivedStickers.Empty")).frame(height: viewportHeight) }
+    } else {
+        SettingsScreen {
+            SectionGap()
+            Header(text: l10n("ArchivedStickers.Description"), tight: true)
+            Card(trailing: 0) {
+                List(spacing: 0) {
+                    for pack, i in data.items key pack.id {
+                        ZStack(alignment: .bottom) {
+                            PackRow(pack: pack)
+                            if i < count(data.items) - 1 { RowSeparator(inset: 50) }
+                        }
+                    }
+                }
+            }
+            SectionGap()
+        }
+    }
+}

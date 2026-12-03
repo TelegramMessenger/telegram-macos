@@ -11,50 +11,38 @@ public protocol StorageUsageChatInteraction: AnyObject {
 
 }
 
-public protocol StorageUsageGifsView: NSView {
-    var tableView: TableView { get }
+public extension AppAction where Input == (CacheStorageSettings.PeerStorageCategory, [StorageCacheException], ([PeerId]) -> Signal<Never, NoError>), Output == ModalViewController? {
+    static var dataUsageMakeAddExceptionModal: Self { .init("dataUsage.makeAddExceptionModal") }
 }
 
-public protocol StorageUsagePeerMediaController: ViewController {
-
+public extension AppAction where Input == (TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?), Output == Void {
+    static var dataUsageShowQuickLookPreview: Self { .init("dataUsage.showQuickLookPreview") }
 }
 
-public protocol StorageUsageEmptyRowItem: TableRowItem {
+public extension AppAction where Input == (PeerId, Bool, Int64), Output == Void {
+    static var dataUsageOpenForum: Self { .init("dataUsage.openForum") }
+}
 
+public extension AppAction where Input == (ChatLocation, MessageId), Output == ViewController {
+    static var dataUsageMakeChatAdditionController: Self { .init("dataUsage.makeChatAdditionController") }
+}
+
+public extension AppAction where Input == (Message, InteractionContentViewProtocol?), Output == Void {
+    static var dataUsageShowChatGallery: Self { .init("dataUsage.showChatGallery") }
+}
+
+public extension AppAction where Input == PeerId?, Output == Void {
+    static var dataUsageClearWidgetStorage: Self { .init("dataUsage.clearWidgetStorage") }
 }
 
 public struct DataUsageHooks {
-    public let makeStorageUsageController: (any AccountContextProtocol) -> ViewController
-    public let shareLink: (any AccountContextProtocol, String) -> Void
-    public let makeAddExceptionModal: (any AccountContextProtocol, CacheStorageSettings.PeerStorageCategory, [StorageCacheException], @escaping ([PeerId]) -> Signal<Never, NoError>) -> ModalViewController
-    public let showQuickLookPreview: (any AccountContextProtocol, TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?) -> Void
     public let getAudioPlayer: (any AccountContextProtocol) -> APController?
-    public let showInlineAudioPlayer: (APController, any AccountContextProtocol, TableView?) -> Void
-    public let openForum: (PeerId, Bool, any AccountContextProtocol, Int64) -> Void
-    public let makeChatAdditionController: (any AccountContextProtocol, ChatLocation, MessageId) -> ViewController
-    public let showChatGallery: (any AccountContextProtocol, Message, InteractionContentViewProtocol?) -> Void
-    public let clearWidgetStorage: (any AccountContextProtocol, PeerId?) -> Void
+    public let showInlineAudioPlayer: (APController, any AccountContextProtocol) -> Void
 
-    public init(makeStorageUsageController: @escaping (any AccountContextProtocol) -> ViewController,
-                shareLink: @escaping (any AccountContextProtocol, String) -> Void,
-                makeAddExceptionModal: @escaping (any AccountContextProtocol, CacheStorageSettings.PeerStorageCategory, [StorageCacheException], @escaping ([PeerId]) -> Signal<Never, NoError>) -> ModalViewController,
-                showQuickLookPreview: @escaping (any AccountContextProtocol, TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?) -> Void,
-                getAudioPlayer: @escaping (any AccountContextProtocol) -> APController?,
-                showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol, TableView?) -> Void,
-                openForum: @escaping (PeerId, Bool, any AccountContextProtocol, Int64) -> Void,
-                makeChatAdditionController: @escaping (any AccountContextProtocol, ChatLocation, MessageId) -> ViewController,
-                showChatGallery: @escaping (any AccountContextProtocol, Message, InteractionContentViewProtocol?) -> Void,
-                clearWidgetStorage: @escaping (any AccountContextProtocol, PeerId?) -> Void) {
-        self.makeStorageUsageController = makeStorageUsageController
-        self.shareLink = shareLink
-        self.makeAddExceptionModal = makeAddExceptionModal
-        self.showQuickLookPreview = showQuickLookPreview
+    public init(getAudioPlayer: @escaping (any AccountContextProtocol) -> APController?,
+                showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol) -> Void) {
         self.getAudioPlayer = getAudioPlayer
         self.showInlineAudioPlayer = showInlineAudioPlayer
-        self.openForum = openForum
-        self.makeChatAdditionController = makeChatAdditionController
-        self.showChatGallery = showChatGallery
-        self.clearWidgetStorage = clearWidgetStorage
     }
 
     private static var _shared: DataUsageHooks?
@@ -76,19 +64,8 @@ public struct DataUsageHooks {
         _shared = hooks
     }
 
-    public static let placeholder = DataUsageHooks(makeStorageUsageController: { _ in
-        ViewController()
-    }, shareLink: { _, _ in
-    }, makeAddExceptionModal: { _, _, _, _ in
-        ModalViewController()
-    }, showQuickLookPreview: { _, _, _, _ in
-    }, getAudioPlayer: { _ in
+    public static let placeholder = DataUsageHooks(getAudioPlayer: { _ in
         nil
-    }, showInlineAudioPlayer: { _, _, _ in
-    }, openForum: { _, _, _, _ in
-    }, makeChatAdditionController: { _, _, _ in
-        ViewController()
-    }, showChatGallery: { _, _, _ in
-    }, clearWidgetStorage: { _, _ in
+    }, showInlineAudioPlayer: { _, _ in
     })
 }

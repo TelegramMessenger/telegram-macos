@@ -94,28 +94,28 @@ public func stringStatus(for peerView:PeerView, context: any AccountContextProto
         let title:NSAttributedString = .initialize(string: TelegramUtilsHooks.shared.peerTitle(peer), color: theme.titleColor, font: theme.titleFont)
         if let user = peer as? TelegramUser {
             if user.phone == "42777" || user.phone == "42470" || user.phone == "4240004" {
-                return PeerStatusStringResult(title, .initialize(string: strings().peerServiceNotifications,  color: theme.statusColor, font: theme.statusFont))
+                return PeerStatusStringResult(title, .initialize(string: L.peer.serviceNotifications,  color: theme.statusColor, font: theme.statusFont))
             }
             if user.id == TelegramUtilsHooks.shared.repliesPeerId() {
-                return PeerStatusStringResult(title, .initialize(string: strings().peerRepliesNotifications,  color: theme.statusColor, font: theme.statusFont))
+                return PeerStatusStringResult(title, .initialize(string: L.peer.repliesNotifications,  color: theme.statusColor, font: theme.statusFont))
             } else if user.flags.contains(.isSupport) {
-                return PeerStatusStringResult(title, .initialize(string: strings().presenceSupport,  color: theme.statusColor, font: theme.statusFont))
+                return PeerStatusStringResult(title, .initialize(string: L.presence.support,  color: theme.statusColor, font: theme.statusFont))
             } else if let _ = user.botInfo {
                 let string: String
                 if let subscriberCount = user.subscriberCount {
-                    string = strings().peerStatusUsersOther(Int(subscriberCount)).replacingOccurrences(of: "\(subscriberCount)", with: subscriberCount.formattedWithSeparator)
+                    string = L.peer.statusUsers(Int(subscriberCount)).replacingOccurrences(of: "\(subscriberCount)", with: subscriberCount.formattedWithSeparator)
                 } else {
-                    string = strings().presenceBot
+                    string = L.presence.bot
                 }
                 return PeerStatusStringResult(title, .initialize(string: string,  color: theme.statusColor, font: theme.statusFont))
             } else if let presence = peerView.peerPresences[peer.id] as? TelegramUserPresence, !ignoreActivity {
                 let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                let (string, activity, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp), expanded: expanded)
+                let (string, activity, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp)), expanded: expanded)
 
                 return PeerStatusStringResult(title, .initialize(string: string, color: activity && theme.highlightIfActivity ? theme.highlightColor : theme.statusColor, font: theme.statusFont), presence: presence)
 
             } else {
-                return PeerStatusStringResult(title, .initialize(string: strings().peerStatusRecently, color: theme.statusColor, font: theme.statusFont))
+                return PeerStatusStringResult(title, .initialize(string: L.peer.statusRecently, color: theme.statusColor, font: theme.statusFont))
             }
         } else if let group = peer as? TelegramGroup {
             var onlineCount = 0
@@ -123,7 +123,7 @@ public func stringStatus(for peerView:PeerView, context: any AccountContextProto
                 let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
                 for participant in participants.participants {
                     if let presence = peerView.peerPresences[participant.peerId] as? TelegramUserPresence {
-                        let relativeStatus = relativeUserPresenceStatus(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
+                        let relativeStatus = relativeUserPresenceStatus(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp)))
                         switch relativeStatus {
                         case .online:
                             onlineCount += 1
@@ -136,11 +136,11 @@ public func stringStatus(for peerView:PeerView, context: any AccountContextProto
             if onlineCount > 1 {
                 let string = NSMutableAttributedString()
 
-                let _ = string.append(string: "\(strings().peerStatusMemberOther(group.participantCount).replacingOccurrences(of: "\(group.participantCount)", with: group.participantCount.formattedWithSeparator)), ", color: theme.statusColor, font: theme.statusFont)
-                let _ = string.append(string: strings().peerStatusMemberOnlineOther(onlineCount), color: theme.statusColor, font: theme.statusFont)
+                let _ = string.append(string: "\(L.peer.statusMember(group.participantCount).replacingOccurrences(of: "\(group.participantCount)", with: group.participantCount.formattedWithSeparator)), ", color: theme.statusColor, font: theme.statusFont)
+                let _ = string.append(string: L.peer.statusMemberOnline(onlineCount), color: theme.statusColor, font: theme.statusFont)
                 return PeerStatusStringResult(title, string)
             } else {
-                let string = NSAttributedString.initialize(string: strings().peerStatusMemberOther(group.participantCount).replacingOccurrences(of: "\(group.participantCount)", with: group.participantCount.formattedWithSeparator), color: theme.statusColor, font: theme.statusFont)
+                let string = NSAttributedString.initialize(string: L.peer.statusMember(group.participantCount).replacingOccurrences(of: "\(group.participantCount)", with: group.participantCount.formattedWithSeparator), color: theme.statusColor, font: theme.statusFont)
                 return PeerStatusStringResult(title, string)
             }
         } else if let channel = peer as? TelegramChannel {
@@ -151,12 +151,12 @@ public func stringStatus(for peerView:PeerView, context: any AccountContextProto
 
                 let membersLocalized: String
                 if channel.isChannel {
-                    membersLocalized = strings().peerStatusSubscribersOther(Int(memberCount))
+                    membersLocalized = L.peer.statusSubscribers(Int(memberCount))
                 } else {
                     if memberCount > 0 {
-                        membersLocalized = strings().peerStatusMemberOther(Int(memberCount))
+                        membersLocalized = L.peer.statusMember(Int(memberCount))
                     } else {
-                        membersLocalized = strings().peerStatusGroup
+                        membersLocalized = L.peer.statusGroup
                     }
                 }
 
@@ -164,7 +164,7 @@ public func stringStatus(for peerView:PeerView, context: any AccountContextProto
                 if onlineCount > 1, case .group = channel.info {
                     let string = NSMutableAttributedString()
                     let _ = string.append(string: "\(countString), ", color: theme.statusColor, font: theme.statusFont)
-                    let _ = string.append(string: strings().peerStatusMemberOnlineOther(onlineCount), color: theme.statusColor, font: theme.statusFont)
+                    let _ = string.append(string: L.peer.statusMemberOnline(onlineCount), color: theme.statusColor, font: theme.statusFont)
                     return PeerStatusStringResult(title, string)
                 } else {
 
@@ -175,11 +175,11 @@ public func stringStatus(for peerView:PeerView, context: any AccountContextProto
             } else {
                 switch channel.info {
                 case .group:
-                    let string = NSAttributedString.initialize(string: strings().peerStatusGroup, color: theme.statusColor, font: theme.statusFont)
+                    let string = NSAttributedString.initialize(string: L.peer.statusGroup, color: theme.statusColor, font: theme.statusFont)
                     return PeerStatusStringResult(title, string)
 
                 case .broadcast:
-                    let string = NSAttributedString.initialize(string: strings().peerStatusChannel, color: theme.statusColor, font: theme.statusFont)
+                    let string = NSAttributedString.initialize(string: L.peer.statusChannel, color: theme.statusColor, font: theme.statusFont)
                     return PeerStatusStringResult(title, string)
                 }
             }

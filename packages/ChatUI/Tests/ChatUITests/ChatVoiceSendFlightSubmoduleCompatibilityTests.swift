@@ -6,6 +6,7 @@ final class ChatVoiceSendFlightSubmoduleCompatibilityTests: XCTestCase {
     private static let transitionPath = "submodules/telegram-ios/submodules/TelegramUI/Sources/ChatMessageTransitionNode.swift"
     private static let recordingButtonPath = "submodules/telegram-ios/submodules/TelegramUI/Components/ChatTextInputMediaRecordingButton/Sources/ChatTextInputMediaRecordingButton.swift"
     private static let bubblePath = "submodules/telegram-ios/submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift"
+    private static let controllerNodePath = "submodules/telegram-ios/submodules/TelegramUI/Sources/ChatControllerNode.swift"
 
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -181,7 +182,7 @@ final class ChatVoiceSendFlightSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(flight.contains("duration: min(ChatVoiceSendFlightMotion.fadeDuration, duration)"))
         XCTAssertTrue(flight.contains("layer.allowsGroupOpacity = true layer.opacity = 0"))
         XCTAssertTrue(flight.contains("from: 0.0 as NSNumber, to: 1.0 as NSNumber, duration: ChatVoiceSendFlightMotion.fadeDuration, timingFunction: CAMediaTimingFunction(name: .easeInEaseOut)"))
-        XCTAssertTrue(flight.contains("NSAnimationContext.beginGrouping() NSAnimationContext.current.duration = 0 NSAnimationContext.current.timingFunction = nil NSAnimationContext.current.allowsImplicitAnimation = false if !self.start(overlay: pending.overlay, target: target, tableView: tableView) {"))
+        XCTAssertTrue(flight.contains("NSAnimationContext.beginGrouping() NSAnimationContext.current.duration = 0 NSAnimationContext.current.timingFunction = nil NSAnimationContext.current.allowsImplicitAnimation = false let started: Bool let presentation = drawn.item.parameters.presentation"))
         XCTAssertTrue(flight.contains("NSAnimationContext.endGrouping() }"))
     }
 }

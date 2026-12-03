@@ -5,7 +5,6 @@ import SceneEffects
 
 let walletPendingTransferTint = NSColor(rgb: 0x30a1f5)
 private let walletPendingTransferLightTint = NSColor(rgb: 0x5cccff)
-let walletPendingTransferSheenBands: [(width: CGFloat, peak: CGFloat, lineWidth: CGFloat)] = [(150.0, 0.07, 0.0), (60.0, 0.07, 0.0), (120.0, 0.22, 5.0), (90.0, 0.85, 1.2)]
 
 struct WalletPendingTransferStar {
     let angle: Double
@@ -51,6 +50,10 @@ private let walletPendingTransferStarImages: [CGImage] = [walletPendingTransferT
         context.setFillColor(color.cgColor)
         context.fillPath()
     })
+}
+
+func walletPendingTransferStarImage(_ tone: Int) -> CGImage? {
+    return walletPendingTransferStarImages.indices.contains(tone) ? walletPendingTransferStarImages[tone] : nil
 }
 
 struct WalletPendingTransferMotion: Equatable {
@@ -174,37 +177,6 @@ enum WalletPendingTransferFlight {
     }
 }
 
-func walletPendingTransferSheen(elapsed: Double, size: CGSize, opacity: Float) -> (opacity: Float, bands: [(start: CGPoint, end: CGPoint)]?) {
-    let u = (elapsed + 0.2).truncatingRemainder(dividingBy: 2.5) / 1.5
-    let sheenOpacity = u <= 1.0 ? opacity * Float(sin(.pi * u)) : 0.0
-    guard u <= 1.0, size.width > 0.0, size.height > 0.0 else {
-        return (sheenOpacity, nil)
-    }
-    let x = (-0.25 + 1.5 * (0.5 - 0.5 * cos(.pi * u))) * size.width
-    return (sheenOpacity, walletPendingTransferSheenBands.map { band in
-        return (CGPoint(x: (x - band.width) / size.width, y: 0.0), CGPoint(x: (x + band.width) / size.width, y: band.width * 0.55 / size.height))
-    })
-}
-
-func walletPendingTransferStarFrame(_ star: WalletPendingTransferStar, time: Double, origin: CGPoint) -> (position: CGPoint, opacity: Float, transform: CGAffineTransform)? {
-    let age = time - star.delay
-    guard age > 0.0 && age < star.life else {
-        return nil
-    }
-    let u = age / star.life
-    let distance = star.speed * (1.0 - exp(-2.6 * age)) / 2.6
-    let scale = (0.55 + 0.45 * (1.0 - u)) * (0.72 + 0.28 * sin(age * 19.0 + star.phase))
-    return (
-        CGPoint(x: origin.x + cos(star.angle) * distance, y: origin.y + sin(star.angle) * distance * 0.45),
-        Float(min(1.0, u / 0.12) * (1.0 - u * u)),
-        CGAffineTransform(rotationAngle: star.phase + age * 2.4).scaledBy(x: scale, y: scale)
-    )
-}
-
-func walletPendingTransferClockHandAngles(time: Double) -> (minute: CGFloat, hour: CGFloat) {
-    return (CGFloat(time * 4.2), CGFloat(time * 4.2 / 12.0 - .pi / 2.0))
-}
-
 func walletPendingTransferAmountTransform(expansion: CGFloat, width: CGFloat, verticalOffset: CGFloat, isCollectible: Bool = false) -> (scale: CGFloat, translation: CGPoint) {
     let scale = 1.0 + 0.33 * expansion
     return (scale, CGPoint(x: (isCollectible ? -19.0 : -23.0) * expansion - (scale - 1.0) * width * 0.5, y: verticalOffset * expansion))
@@ -240,27 +212,56 @@ public final class WalletSendTransferAnimationSource {
 public typealias WalletSendTransferAnimation = (String, WalletSendTransferAnimationSource?) -> Bool
 
 @available(macOS 10.15, *)
+final class WalletTransferOverlayView: NSView {
+    var onWindowChange: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.masksToBounds = false
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        return nil
+    }
+
+    override func accessibilityIsIgnored() -> Bool {
+        return true
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onWindowChange?()
+    }
+}
+
+@available(macOS 10.15, *)
 final class WalletPendingTransferAnimation: Equatable {
     let id: String
-    private let isCollectible: Bool
+    let isCollectible: Bool
+    let createdAt = CACurrentMediaTime()
     private let giftIcon = ImageView()
-    var isPending = true
+    var isPending = true {
+        didSet {
+            if oldValue != isPending {
+                markCompleted()
+            }
+        }
+    }
     var onFinished: (() -> Void)?
+    var onChange: (() -> Void)?
+    var geometry: WalletPendingTransferGeometry?
     private(set) var finished = false
-    private(set) var start: CFTimeInterval?
     private(set) var completion: CFTimeInterval?
-    private(set) var isVisible = false
-    private weak var row: WalletTransactionRowView?
+    private(set) var launched: CFTimeInterval?
+    private weak var overlay: WalletTransferOverlayView?
     private var link: SharedDisplayLinkDriver.Link?
-    private let underlay = CALayer()
-    private let underlayMask = CAShapeLayer()
-    private let surface = CALayer()
-    private let sheen = CALayer()
-    private let particles = CALayer()
-    private var bands: [CAGradientLayer] = []
-    private var starLayers: [CALayer] = []
-    private var savedMask: CALayer?
-    private var savedMasksToBounds = false
     #if arch(arm64)
     private var diamond: InteractiveDiamondView?
     #endif
@@ -273,39 +274,34 @@ final class WalletPendingTransferAnimation: Equatable {
         return self.flightSource != nil
     }
 
+    var hasFlight: Bool {
+        return self.launched != nil
+    }
+
+    var isVisible: Bool {
+        return self.overlay?.window != nil
+    }
+
+    var since: CFTimeInterval {
+        return self.launched ?? self.createdAt
+    }
+
+    private var start: CFTimeInterval {
+        return self.launched.map { $0 + 0.1 } ?? self.createdAt
+    }
+
     init(id: String, isCollectible: Bool = false) {
         self.id = id
         self.isCollectible = isCollectible
         self.giftIcon.isEventLess = true
         self.giftIcon.isAccessibilityDecorative = true
-        self.underlay.mask = self.underlayMask
-        self.surface.cornerRadius = 22.0
-        self.surface.shadowColor = NSColor.black.cgColor
-        self.surface.shadowRadius = 14.0
-        self.surface.shadowOffset = CGSize(width: 0.0, height: 6.0)
-        self.particles.masksToBounds = true
-        self.particles.cornerRadius = 22.0
-        for (index, specification) in walletPendingTransferSheenBands.enumerated() {
-            let band = CAGradientLayer()
-            let color = index % 2 == 0 ? walletPendingTransferLightTint : walletPendingTransferTint
-            let peak = specification.peak
-            band.colors = [0.0, peak * 0.35, peak, peak * 0.35, 0.0].map { color.withAlphaComponent($0).cgColor }
-            band.locations = [0.0, 0.3, 0.5, 0.7, 1.0]
-            let mask = CAShapeLayer()
-            mask.lineWidth = specification.lineWidth
-            mask.fillColor = specification.lineWidth == 0.0 ? NSColor.black.cgColor : nil
-            mask.strokeColor = specification.lineWidth == 0.0 ? nil : NSColor.black.cgColor
-            band.mask = mask
-            self.sheen.addSublayer(band)
-            self.bands.append(band)
-        }
     }
 
     deinit {
         self.link?.invalidate()
-        self.detach()
         self.flightOverlay?.removeFromSuperview()
         #if arch(arm64)
+        self.diamond?.removeFromSuperview()
         self.diamond?.isRenderingEnabled = false
         #endif
     }
@@ -314,21 +310,25 @@ final class WalletPendingTransferAnimation: Equatable {
         return lhs === rhs
     }
 
-    func bind(row: WalletTransactionRowView) {
-        if self.row !== row {
+    func bind(overlay: WalletTransferOverlayView) {
+        if self.overlay !== overlay {
             self.detach()
-            self.row = row
-            self.attach(row)
+            self.overlay = overlay
+            overlay.onWindowChange = { [weak self] in
+                self?.updateLink()
+            }
+            self.attach(overlay)
         }
         self.updateLink()
     }
 
-    func unbind(row: WalletTransactionRowView) {
-        guard self.row === row else {
+    func unbind(overlay: WalletTransferOverlayView) {
+        guard self.overlay === overlay else {
             return
         }
         self.detach()
-        self.row = nil
+        overlay.onWindowChange = nil
+        self.overlay = nil
         self.updateLink()
     }
 
@@ -356,8 +356,9 @@ final class WalletPendingTransferAnimation: Equatable {
         self.flightOverlay = overlay
         self.flightSource = source
         self.flightStart = now
-        self.start = now + 0.1
+        self.launched = now
         CATransaction.commit()
+        self.onChange?()
         self.updateLink()
     }
 
@@ -370,7 +371,7 @@ final class WalletPendingTransferAnimation: Equatable {
     }
 
     func updateLink() {
-        let active = (self.row?.window != nil || self.isFlying) && !self.finished
+        let active = (self.isVisible || self.isFlying) && !self.finished
         if active {
             if self.link == nil {
                 self.link = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
@@ -385,25 +386,13 @@ final class WalletPendingTransferAnimation: Equatable {
         }
     }
 
-    private func attach(_ row: WalletTransactionRowView) {
-        guard let container = row.containerView.layer else {
-            return
-        }
+    private func attach(_ overlay: WalletTransferOverlayView) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        row.layer?.masksToBounds = false
-        self.savedMask = container.mask
-        self.savedMasksToBounds = container.masksToBounds
-        container.mask = nil
-        container.masksToBounds = false
-        container.insertSublayer(self.underlay, at: 0)
-        container.insertSublayer(self.surface, above: self.underlay)
-        container.addSublayer(self.sheen)
-        container.addSublayer(self.particles)
         if self.isCollectible {
             self.giftIcon.image = NSImage(named: "Wallet_TransactionCollectibleLarge")?.precomposed(theme.colors.grayText)
             self.giftIcon.sizeToFit()
-            row.containerView.addSubview(self.giftIcon)
+            overlay.addSubview(self.giftIcon)
         }
         #if arch(arm64)
         if !self.isCollectible && self.diamond == nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -413,33 +402,19 @@ final class WalletPendingTransferAnimation: Equatable {
             self.diamond = diamond
         }
         if !self.isFlying, let diamond = self.diamond {
-            row.containerView.addSubview(diamond)
+            overlay.addSubview(diamond)
         }
         #endif
         CATransaction.commit()
     }
 
     private func detach() {
-        guard let row = self.row else {
+        guard let overlay = self.overlay else {
             return
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        row.borderView.opacity = 1.0
-        row.layer?.masksToBounds = true
-        row.layer?.zPosition = 0.0
-        if let container = row.containerView.layer {
-            container.sublayerTransform = CATransform3DIdentity
-            container.masksToBounds = self.savedMasksToBounds
-            if let savedMask = self.savedMask {
-                container.mask = savedMask
-            }
-        }
-        self.savedMask = nil
-        self.underlay.removeFromSuperlayer()
-        self.surface.removeFromSuperlayer()
-        self.sheen.removeFromSuperlayer()
-        self.particles.removeFromSuperlayer()
+        overlay.layer?.sublayerTransform = CATransform3DIdentity
         self.giftIcon.removeFromSuperview()
         #if arch(arm64)
         if !self.isFlying {
@@ -447,11 +422,9 @@ final class WalletPendingTransferAnimation: Equatable {
         }
         #endif
         CATransaction.commit()
-        row.resetTransferPresentation()
     }
 
     func suspend() {
-        self.isVisible = false
         #if arch(arm64)
         self.diamond?.isRenderingEnabled = false
         #endif
@@ -480,8 +453,15 @@ final class WalletPendingTransferAnimation: Equatable {
         self.onFinished?()
     }
 
+    private func markCompleted() {
+        guard !self.isPending, self.completion == nil, !self.isFlying, self.isVisible else {
+            return
+        }
+        self.completion = CACurrentMediaTime()
+    }
+
     private func update(at now: CFTimeInterval) {
-        guard let row = self.row, row.window != nil else {
+        guard let overlay = self.overlay, overlay.window != nil, let geometry = self.geometry else {
             if self.isFlying {
                 self.waitForFlightLayout(at: now)
             } else {
@@ -489,79 +469,58 @@ final class WalletPendingTransferAnimation: Equatable {
             }
             return
         }
-        self.isVisible = true
-        if self.start == nil {
-            guard self.isPending else {
-                self.finish()
-                return
-            }
-            self.start = now
-        }
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if reduced && self.isFlying {
             self.suspend()
-            self.isVisible = true
         }
         if !self.isPending && self.completion == nil && !self.isFlying {
             self.completion = now
+            self.onChange?()
         }
-        let motion = WalletPendingTransferMotion(now: now, start: self.start ?? now, completion: self.completion, landing: self.landing, reduced: reduced)
+        let motion = WalletPendingTransferMotion(now: now, start: self.start, completion: self.completion, landing: self.landing, reduced: reduced)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let container = row.containerView
+        let bounds = NSMakeRect(0, 0, geometry.size.width, geometry.size.height)
         let lift = CATransform3DScale(CATransform3DMakeTranslation(0.0, motion.translationY, 0.0), motion.scale, motion.scale, 1.0)
-        self.underlay.bounds = container.bounds
-        self.underlay.position = NSMakePoint(container.bounds.midX, container.bounds.midY)
-        self.underlay.transform = CATransform3DInvert(lift)
-        self.underlay.backgroundColor = row.backdorColor.cgColor
-        self.underlayMask.frame = self.underlay.bounds
-        self.underlayMask.path = (self.savedMask as? CAShapeLayer)?.path
-        if let layer = container.layer {
+        if let layer = overlay.layer {
             layer.sublayerTransform = walletAmountCenteredTransform(lift, layer: layer)
         }
-        row.layer?.zPosition = 1.0
-        self.surface.frame = container.bounds
-        self.surface.shadowPath = CGPath(roundedRect: container.bounds, cornerWidth: 22.0, cornerHeight: 22.0, transform: nil)
-        self.surface.backgroundColor = row.backdorColor.cgColor
-        self.surface.opacity = motion.surfaceOpacity
-        self.surface.shadowOpacity = 0.13
-        self.updateSheen(bounds: container.bounds, elapsed: motion.elapsed, opacity: motion.showsSheen ? 1.0 : 0.0)
-        row.borderView.opacity = Float(1.0 - motion.clockAlpha)
         #if arch(arm64)
         let animatesIcon = true
         #else
         let animatesIcon = self.isCollectible
         #endif
-        row.applyTransferPresentation(expansion: animatesIcon ? motion.expansion : 0, iconAlpha: animatesIcon ? motion.iconAlpha : 1, iconScale: animatesIcon ? motion.iconScale : 1, clockAlpha: motion.clockAlpha, time: motion.clockTime)
-        let icon = row.transferIconFrame
-        let amount = row.transferAmountFrame
-        let pending = self.isCollectible ? NSMakePoint(amount.maxX + 2 + giftIcon.frame.width / 2, amount.midY) : NSMakePoint(container.bounds.width - row.transferRightInset - 18.5, container.bounds.height * 0.5)
+        let icon = NSMakeRect(geometry.iconMid.x - 9, geometry.iconMid.y - 9, 18, 18)
+        let amountTransform = walletPendingTransferAmountTransform(expansion: animatesIcon ? motion.expansion : 0, width: geometry.amountFrame.width, verticalOffset: bounds.midY - geometry.amountFrame.midY, isCollectible: self.isCollectible)
+        let amountSize = NSMakeSize(geometry.amountFrame.width * amountTransform.scale, geometry.amountFrame.height * amountTransform.scale)
+        let amount = NSMakeRect(geometry.amountFrame.midX - amountSize.width / 2 + amountTransform.translation.x, geometry.amountFrame.midY - amountSize.height / 2 + amountTransform.translation.y, amountSize.width, amountSize.height)
+        let pending = self.isCollectible ? NSMakePoint(amount.maxX + 2 + giftIcon.frame.width / 2, amount.midY) : NSMakePoint(bounds.width - geometry.rightInset - 18.5, bounds.height * 0.5)
         let slot = motion.slot(normal: NSMakePoint(icon.midX, icon.midY), pending: pending)
         #if arch(arm64)
-        if let source = self.flightSource, let flightStart = self.flightStart, let overlay = self.flightOverlay, let diamond = self.diamond {
+        if let source = self.flightSource, let flightStart = self.flightStart, let flightOverlay = self.flightOverlay, let diamond = self.diamond {
             let t = WalletPendingTransferFlight.progress(now: now, start: flightStart)
-            let origin = overlay.convert(source.center, from: nil)
-            let target = overlay.convert(slot, from: container)
+            let origin = flightOverlay.convert(source.center, from: nil)
+            let target = flightOverlay.convert(slot, from: overlay)
             let center = WalletPendingTransferFlight.center(origin: origin, target: target, t: t)
             diamond.setFrameOrigin(NSMakePoint(center.x - diamond.frame.width / 2.0, center.y - diamond.frame.height / 2.0))
-            let edge = overlay.convert(NSMakePoint(slot.x + 34.0, slot.y), from: container)
+            let edge = flightOverlay.convert(NSMakePoint(slot.x + 34.0, slot.y), from: overlay)
             let targetWidth = hypot(edge.x - target.x, edge.y - target.y)
             diamond.updateWalletTransfer(width: WalletPendingTransferFlight.width(sourceWidth: source.width, targetWidth: targetWidth, t: t), rotationSpeed: WalletPendingTransferFlight.rotationSpeed(t: t), completion: false, isDark: theme.colors.isDark)
             diamond.isRenderingEnabled = !reduced
             if t >= 1.0 || reduced {
                 self.flightSource = nil
                 self.flightStart = nil
-                container.addSubview(diamond)
+                overlay.addSubview(diamond)
                 diamond.setFrameOrigin(NSMakePoint(slot.x - diamond.frame.width / 2.0, slot.y - diamond.frame.height / 2.0))
                 diamond.updateWalletTransfer(width: 34.0, rotationSpeed: 6.5, completion: false, isDark: theme.colors.isDark)
                 self.flightOverlay?.removeFromSuperview()
                 self.flightOverlay = nil
-                self.landing = now
+                self.landing = (self.launched ?? now) + 0.5
                 diamond.spin(7.0, decay: 0.7)
             }
         } else if let diamond = self.diamond {
-            if diamond.superview !== container {
-                container.addSubview(diamond)
+            if diamond.superview !== overlay {
+                overlay.addSubview(diamond)
             }
             diamond.setFrameOrigin(NSMakePoint(slot.x - diamond.frame.width / 2.0, slot.y - diamond.frame.height / 2.0))
             diamond.alphaValue = motion.diamondAlpha
@@ -584,59 +543,9 @@ final class WalletPendingTransferAnimation: Equatable {
             }
             giftIcon.alphaValue = reduced ? 0 : motion.finish.map { CGFloat(max(0, min(1, 1 - ($0 - 0.35) / 0.1))) } ?? 1
         }
-        if animatesIcon {
-            self.updateStars(bounds: container.bounds, time: motion.starTime, origin: pending)
-        }
         CATransaction.commit()
         if motion.finished {
             self.finish()
-        }
-    }
-
-    private func updateStars(bounds: CGRect, time: Double?, origin: CGPoint) {
-        guard let time, time < 1.25 else {
-            self.particles.isHidden = true
-            return
-        }
-        self.particles.isHidden = false
-        self.particles.frame = bounds
-        if self.starLayers.isEmpty {
-            for star in walletPendingTransferStars {
-                let layer = CALayer()
-                layer.contents = walletPendingTransferStarImages.indices.contains(star.tone) ? walletPendingTransferStarImages[star.tone] : nil
-                layer.bounds = CGRect(x: 0.0, y: 0.0, width: star.size * 4.8, height: star.size * 4.8)
-                self.particles.addSublayer(layer)
-                self.starLayers.append(layer)
-            }
-        }
-        for (star, layer) in zip(walletPendingTransferStars, self.starLayers) {
-            guard let frame = walletPendingTransferStarFrame(star, time: time, origin: origin) else {
-                layer.opacity = 0.0
-                continue
-            }
-            layer.position = frame.position
-            layer.opacity = frame.opacity
-            layer.setAffineTransform(frame.transform)
-        }
-    }
-
-    private func updateSheen(bounds: CGRect, elapsed: Double, opacity: Float) {
-        if self.sheen.frame != bounds {
-            self.sheen.frame = bounds
-            let path = CGPath(roundedRect: bounds, cornerWidth: 22.0, cornerHeight: 22.0, transform: nil)
-            for band in self.bands {
-                band.frame = bounds
-                (band.mask as? CAShapeLayer)?.path = path
-            }
-        }
-        let sheen = walletPendingTransferSheen(elapsed: elapsed, size: bounds.size, opacity: opacity)
-        self.sheen.opacity = sheen.opacity
-        guard let points = sheen.bands else {
-            return
-        }
-        for (band, point) in zip(self.bands, points) {
-            band.startPoint = point.start
-            band.endPoint = point.end
         }
     }
 }

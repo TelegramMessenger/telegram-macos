@@ -1,0 +1,112 @@
+meta presentation = "modal"
+meta width = 300
+meta height = 168
+meta size = "fixed"
+meta header = false
+meta priority = "supreme"
+meta border = true
+meta modalBackground = "card"
+meta returnKey = "check"
+meta analytics = "wallet.authorize"
+
+import ui
+import time
+import walletAuthorize
+
+state touchId = false
+state closeGlassAppearance = "light"
+state valueLength = 0
+state status = ""
+state checking = false
+state cooldown = 0
+state cooldownRun = 0
+state elapsed = 0 from time.tick(1000, cooldown, cooldownRun, cooldown > 0)
+
+func remaining() = max(0, cooldown - elapsed)
+func locked() = checking || remaining() > 0
+func failed() = remaining() > 0 || status != ""
+func description() = remaining() > 0 ? l10n("Wallet.AuthorizeController.TooManyAttempts_other", remaining()) : (status != "" ? status : l10n("Wallet.AuthorizeController.Description"))
+
+on appear() { if touchId { walletAuthorize.whenActive("active") } }
+
+on active() { emit("useTouchId") }
+
+on input(length) { valueLength = length }
+
+on change(name) {
+    if name == "elapsed" && cooldown > 0 && !locked() { ui.focus("passcode") }
+}
+
+on useTouchId() {
+    if touchId && !locked() {
+        checking = true
+        walletAuthorize.biometrics("biometricsVerified")
+    }
+}
+
+on check() {
+    if !locked() {
+        if valueLength == 0 {
+            ui.shake("passcode")
+        } else {
+            checking = true
+            walletAuthorize.verify("verified")
+        }
+    }
+}
+
+on verified(result, seconds) { emit("result", result, seconds, false) }
+
+on biometricsVerified(result, seconds) { emit("result", result, seconds, true) }
+
+on result(result, seconds, silent) {
+    checking = false
+    if result == "authorized" {
+        ui.done(true)
+    } else {
+        if result == "invalidCode" {
+            walletAuthorize.clear()
+            valueLength = 0
+            status = ""
+            ui.shake("passcode")
+        } else if result == "cooldown" {
+            walletAuthorize.clear()
+            valueLength = 0
+            status = ""
+            cooldown = seconds
+            cooldownRun += 1
+        } else if result == "empty" {
+            valueLength = 0
+            ui.shake("passcode")
+        } else if result == "unavailable" && !silent {
+            walletAuthorize.clear()
+            valueLength = 0
+            status = l10n("Wallet.AuthorizeController.VerifyFailed")
+        }
+        if !locked() { ui.focus("passcode") }
+    }
+}
+
+component RoundButton(touch, enabled) {
+    ImageButton(image: touch ? "icon.passcodeTouchId" : "icon.passcodeLogin", width: 26, height: 26, background: "accent", radius: 13, scale: 1.03, enabled: enabled)
+        .accessibility(l10n(touch ? "Passcode.UseTouchId" : "VoiceOver.Common.Next"), role: "button")
+        .onTap { if touch { emit("useTouchId") } else { emit("check") } }.id(touch ? "useTouchId" : "next")
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(l10n("Wallet.AuthorizeController.EnterPasscode")).font(size: 15, weight: .medium).color(.text).textAlign(.center).frame(maxWidth: 200).offset(x: 1).id("title")
+        Text(description()).font(size: 13).color(failed() ? .red : .secondary).textAlign(.center).frame(maxWidth: 260).padding(top: 14).offset(x: 1).id("description")
+        HStack(spacing: 10, alignment: .top) {
+            HStack(spacing: 0) {
+                TextField(l10n("Wallet.AuthorizeController.Passcode")).secure(true).secretField("walletAuthorize.passcode").font(size: 14).background("#000000@0").disabled(locked()).id("passcode").frame(width: 187).onChange { emit("input", newValue.length) }.onTap { emit("check") }
+                Spacer()
+                RoundButton(touch: touchId, enabled: !locked())
+            }.padding(leading: 15, trailing: 5).frame(width: 240, height: 36).glass(radius: 18)
+            if touchId { RoundButton(touch: false, enabled: !locked()).padding(top: 5) }
+        }.padding(top: 20)
+    }.padding(top: 20).fillWidth()
+    ImageButton(image: "icon.modalClose", width: 36, height: 36, scale: 1.03)
+        .glass(radius: 999, appearance: closeGlassAppearance, interactive: true).margin(leading: 10, top: 10)
+        .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done(false) }.id("close")
+}.frame(width: 300, height: 168).background(.card)

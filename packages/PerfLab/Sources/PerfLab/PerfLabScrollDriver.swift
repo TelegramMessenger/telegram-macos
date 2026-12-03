@@ -12,7 +12,7 @@ public struct PerfLabScrollSegment {
 }
 
 public final class PerfLabScrollDriver {
-    private let scrollView: NSScrollView
+    private let wheel: (NSEvent) -> Void
     private let eventTarget: (() -> NSResponder?)?
     private let segments: [PerfLabScrollSegment]
     private let wheelSign: Double
@@ -25,8 +25,12 @@ public final class PerfLabScrollDriver {
         return self.segments.reduce(0, { $0 + $1.duration })
     }
 
-    public init(scrollView: NSScrollView, segments: [PerfLabScrollSegment], wheelSign: Double, eventTarget: (() -> NSResponder?)? = nil) {
-        self.scrollView = scrollView
+    public convenience init(scrollView: NSScrollView, segments: [PerfLabScrollSegment], wheelSign: Double, eventTarget: (() -> NSResponder?)? = nil) {
+        self.init(wheel: { scrollView.scrollWheel(with: $0) }, segments: segments, wheelSign: wheelSign, eventTarget: eventTarget)
+    }
+
+    public init(wheel: @escaping (NSEvent) -> Void, segments: [PerfLabScrollSegment], wheelSign: Double, eventTarget: (() -> NSResponder?)? = nil) {
+        self.wheel = wheel
         self.eventTarget = eventTarget
         self.segments = segments
         self.wheelSign = wheelSign
@@ -70,7 +74,7 @@ public final class PerfLabScrollDriver {
         if let eventTarget = self.eventTarget {
             eventTarget()?.scrollWheel(with: nsEvent)
         } else {
-            self.scrollView.scrollWheel(with: nsEvent)
+            self.wheel(nsEvent)
         }
     }
 }

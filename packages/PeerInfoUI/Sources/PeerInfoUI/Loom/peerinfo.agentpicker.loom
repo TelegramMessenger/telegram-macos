@@ -1,0 +1,135 @@
+title "Agent.PickerController.ChooseModel"
+meta presentation = "modal"
+meta button = "Modal.Save"
+meta buttonState = "button"
+meta buttonShadow = true
+meta closeButton = true
+meta width = 360
+meta height = 376
+meta structuralAnimation = 0
+
+import agentPicker
+import ui
+
+state mode = "model"
+state search = ""
+state efforts = [["id": "fast", "title": "Agent.PickerController.Fast"], ["id": "medium", "title": "Agent.PickerController.Medium"], ["id": "expert", "title": "Agent.PickerController.Expert"], ["id": "ultra", "title": "Agent.PickerController.Ultra"]]
+state picker = ["active": true, "ready": false, "query": "", "models": [], "hasMore": false, "loading": true, "catalogError": nil, "selectedModel": nil, "selectedEffort": nil, "saving": false, "canSave": false, "saveError": nil] from agentPicker.state()
+state button = ["title": "Modal.Save", "enabled": false]
+
+func modelTitle(model) = model.name == "" ? model.id : model.name
+func modelSubtitle(model) = model.reasoning ? l10n("Agent.PickerController.Reasoning") + (model.description == "" ? "" : " • " + model.description) : model.description
+func errorText(key, fallback) = l10n(key == "" ? fallback : key)
+
+on input(id, text) {
+    if id == "agent_model_search" && mode == "model" && picker.active {
+        search = agentPicker.singleLine(text)
+        agentPicker.search(search)
+    }
+}
+on open(id) {
+    if id == "agent_models_more" && picker.active && picker.ready && picker.hasMore && !picker.loading {
+        agentPicker.page(picker.catalogError != nil)
+    }
+    if id == "agent_models_retry" && picker.active && picker.ready && !picker.loading && picker.catalogError != nil {
+        agentPicker.page(true)
+    }
+}
+on primary() {
+    if picker.active && picker.ready && !picker.saving && picker.canSave { agentPicker.save() }
+}
+on change(name) {
+    if name == "picker" { button = ["title": picker.saving ? "Agent.PickerController.Saving" : "Modal.Save", "enabled": picker.canSave] }
+}
+
+component ModelRow(model, last = false) {
+    let name = modelTitle(model)
+    let subtitle = modelSubtitle(model)
+    let selected = picker.selectedModel == model.id
+    Row(id: "agent_model_\(model.id)", height: (subtitle == "" ? 39 : 48) + (last ? 1 : 0), enabled: picker.ready) {
+        Image(model.icon).frame(width: 24, height: 24).contentMode("fit").offset(y: 1).margin(trailing: 10).accessibility(role: "none")
+        VStack(spacing: 3, alignment: .leading) {
+            Text(name).font(size: 13, weight: .medium).color(.text).lineLimit(1).padding(bottom: 1)
+            if subtitle != "" {
+                Text(subtitle).font(.body).color(.secondary).lineLimit(4).padding(bottom: 1)
+            }
+        }.fillWidth().padding(top: subtitle == "" ? 4 : 5, bottom: last && subtitle != "" ? 4 : 3)
+        ZStack(alignment: .trailing) {
+            if selected { Image("check").offset(x: 4, y: 1) }
+        }.frame(width: 50)
+    }.accessibility(name, role: "checkBox", value: selected, help: subtitle).onTap {
+        if picker.active && picker.ready { agentPicker.pick(model.id) }
+    }
+}
+
+component CatalogRow(id, title, loading = false, enabled = false) {
+    Row(id: id, enabled: enabled) {
+        RowTitle(text: title, color: enabled ? "accent" : "secondary")
+        Spacer()
+        if loading { RowLoading() }
+    }
+}
+
+FillScreen(bottom: 0) {
+    SectionGap().frame(height: 16)
+    if !picker.active {
+        Footer(text: l10n("Agent.PickerController.ActiveProviderChanged"), bold: false).color(.secondary)
+        SectionGap().frame(height: 10)
+    } else {
+        if mode == "model" {
+            Card {
+                InputRow(text: $search, id: "agent_model_search", placeholder: l10n("Agent.PickerController.SearchModels"), limit: 512)
+            }
+            SectionGap().frame(height: 12)
+        }
+        if picker.saveError != nil {
+            Footer(text: errorText(picker.saveError, "Agent.PickerController.SaveFailed"), bold: false).color(.red)
+            SectionGap().frame(height: 10)
+        }
+        if mode == "model" {
+            if count(picker.models) > 0 {
+                Header(text: l10n("Agent.PickerController.Models"))
+            }
+            if count(picker.models) > 0 || picker.hasMore {
+                Card(trailing: picker.hasMore ? 1 : 0) {
+                    for model, i in picker.models key model.id {
+                        if i > 0 { RowSeparator(inset: 34) }
+                        ModelRow(model: model, last: i == count(picker.models) - 1 && !picker.hasMore)
+                    }
+                    if picker.hasMore {
+                        if count(picker.models) > 0 { RowSeparator(inset: 34) }
+                        CatalogRow(id: "agent_models_more", title: l10n(picker.catalogError == nil ? "Agent.PickerController.LoadMoreModels" : "Agent.PickerController.TryAgain"), loading: picker.loading, enabled: picker.ready && !picker.loading)
+                    }
+                }
+            }
+            if picker.catalogError != nil && !picker.loading {
+                Footer(text: errorText(picker.catalogError, picker.hasMore ? "Agent.PickerController.LoadMoreFailed" : "Agent.PickerController.LoadFailed"), bold: false).color(.red)
+                if !picker.hasMore {
+                    Card { CatalogRow(id: "agent_models_retry", title: l10n("Agent.PickerController.TryAgain"), enabled: picker.ready) }
+                }
+            } else if !picker.hasMore && picker.loading {
+                Card { CatalogRow(id: "agent_models_loading", title: l10n("Agent.PickerController.LoadingModels"), loading: true) }
+            } else if !picker.hasMore && count(picker.models) == 0 {
+                Card {
+                    CatalogRow(id: "agent_models_empty", title: l10n(picker.query == "" ? "Agent.PickerController.NoModels" : "Agent.PickerController.NoSearchResults"))
+                }
+            }
+        } else if picker.selectedEffort != nil {
+            Card {
+                for effort, i in efforts key effort.id {
+                    if i > 0 { RowSeparator() }
+                    Row(id: "agent_effort_\(effort.id)", enabled: picker.ready) {
+                        RowTitle(text: l10n(effort.title))
+                        Spacer()
+                        RowCheck(on: picker.selectedEffort == effort.id)
+                    }.onTap {
+                        if picker.active && picker.ready { agentPicker.pick(effort.id) }
+                    }
+                }
+            }
+        } else {
+            Footer(text: l10n("Agent.PickerController.ReasoningUnsupported"), bold: false).color(.secondary)
+        }
+        SectionGap().frame(height: 18)
+    }
+}

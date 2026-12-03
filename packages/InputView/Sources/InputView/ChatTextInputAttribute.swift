@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import AppKit
 import TelegramCore
 import Postbox
@@ -44,8 +44,10 @@ public final class TextInputTextDateAttribute: NSObject {
 
 public final class TextInputTextQuoteAttribute: NSObject {
     public let collapsed: Bool
-    public init(collapsed: Bool) {
+    public let pasted: Bool
+    public init(collapsed: Bool, pasted: Bool = false) {
         self.collapsed = collapsed
+        self.pasted = pasted
         super.init()
     }
     
@@ -70,12 +72,14 @@ public final class TextInputTextCustomEmojiAttribute: NSObject, Codable {
     public let fileId: Int64
     public let file: TelegramMediaFile?
     public let emoji: String
+    public let color: NSColor?
     
-    public init(collectionId: ItemCollectionId? = nil, fileId: Int64, file: TelegramMediaFile?, emoji: String) {
+    public init(collectionId: ItemCollectionId? = nil, fileId: Int64, file: TelegramMediaFile?, emoji: String, color: NSColor? = nil) {
         self.collectionId = collectionId
         self.fileId = fileId
         self.file = file
         self.emoji = emoji
+        self.color = color
         
         super.init()
     }
@@ -86,6 +90,7 @@ public final class TextInputTextCustomEmojiAttribute: NSObject, Codable {
         self.fileId = try container.decode(Int64.self, forKey: .fileId)
         self.file = try container.decodeIfPresent(TelegramMediaFile.self, forKey: .file)
         self.emoji = try container.decode(String.self, forKey: .emoji)
+        self.color = nil
     }
     
     public func encode(to encoder: Encoder) throws {
@@ -97,6 +102,10 @@ public final class TextInputTextCustomEmojiAttribute: NSObject, Codable {
 
     }
     
+    public func hasSameRendering(as other: TextInputTextCustomEmojiAttribute) -> Bool {
+        fileId == other.fileId && file == other.file && emoji == other.emoji && color == other.color
+    }
+
     override public func isEqual(_ object: Any?) -> Bool {
         if let other = object as? TextInputTextCustomEmojiAttribute {
             return self === other
@@ -113,9 +122,9 @@ public final class TextInputTextCustomEmojiAttribute: NSObject, Codable {
     }
 }
 
-
-
-public let originalTextAttributeKey = NSAttributedString.Key(rawValue: "Attribute__OriginalText")
+public protocol EmbeddedCustomEmojiAttributeValue {
+    var customEmojiAttribute: TextInputTextCustomEmojiAttribute? { get }
+}
 
 public func stateAttributedStringForText(_ text: NSAttributedString) -> NSAttributedString {
     let sourceString = NSMutableAttributedString(attributedString: text)
@@ -133,33 +142,6 @@ public func stateAttributedStringForText(_ text: NSAttributedString) -> NSAttrib
     })
     return result
 }
-
-public func enititesAttributedStringForText(_ text: NSAttributedString) -> NSAttributedString {
-    let sourceString = NSMutableAttributedString(attributedString: text)
-
-    var emojiReplacements: [(NSRange, String)] = []
-    sourceString.enumerateAttribute(TextInputAttributes.customEmoji, in: NSRange(location: 0, length: sourceString.length), options: [.longestEffectiveRangeNotRequired], using: { value, range, _ in
-        if let value = value as? TextInputTextCustomEmojiAttribute {
-            emojiReplacements.append((range, value.emoji))
-        }
-    })
-    for (range, emoji) in emojiReplacements.reversed() {
-        sourceString.replaceCharacters(in: range, with: emoji)
-    }
-
-
-    let result = NSMutableAttributedString(string: sourceString.string)
-
-    sourceString.enumerateAttributes(in: NSRange(location: 0, length: sourceString.length), options: [], using: { attributes, range, _ in
-        for (key, value) in attributes {
-            if TextInputAttributes.allAttributes.contains(key) || key == NSAttributedString.Key.attachment {
-                result.addAttribute(key, value: value, range: range)
-            }
-        }
-    })
-    return result
-}
-
 
 public struct ChatTextFontAttributes: OptionSet {
     public var rawValue: Int32 = 0
@@ -291,18 +273,6 @@ private func textMentionRangesEqual(_ lhs: [(NSRange, ChatTextInputTextMentionAt
     }
     for i in 0 ..< lhs.count {
         if lhs[i].0 != rhs[i].0 || lhs[i].1.peerId != rhs[i].1.peerId {
-            return false
-        }
-    }
-    return true
-}
-
-private func textUrlRangesEqual(_ lhs: [(NSRange, TextInputTextUrlAttribute)], _ rhs: [(NSRange, TextInputTextUrlAttribute)]) -> Bool {
-    if lhs.count != rhs.count {
-        return false
-    }
-    for i in 0 ..< lhs.count {
-        if lhs[i].0 != rhs[i].0 || lhs[i].1.url != rhs[i].1.url {
             return false
         }
     }
@@ -688,9 +658,6 @@ public func refreshTextInputAttributes(textView: NSTextView, primaryTextColor: N
         textStorage.addAttribute(NSAttributedString.Key.font, value: NSFont.normal(baseFontSize), range: fullRange)
         textStorage.addAttribute(NSAttributedString.Key.foregroundColor, value: primaryTextColor, range: fullRange)
         
-        let replaceRanges: [(NSRange, EmojiTextAttachment)] = []
-        
-        //var emojiIndex = 0
         attributedText.enumerateAttributes(in: fullRange, options: [], using: { attributes, range, _ in
             var fontAttributes: ChatTextFontAttributes = []
             
@@ -769,10 +736,6 @@ public func refreshTextInputAttributes(textView: NSTextView, primaryTextColor: N
                 }
             }
         })
-        
-        for (range, attachment) in replaceRanges.sorted(by: { $0.0.location > $1.0.location }) {
-            textStorage.replaceCharacters(in: range, with: NSAttributedString(attachment: attachment))
-        }
     }
     
     textStorage.endEditing()
@@ -789,228 +752,8 @@ public func refreshTextInputAttributes(textView: NSTextView, primaryTextColor: N
     }
 }
 
-
-public func refreshChatTextInputTypingAttributes(_ textView: NSTextView, theme: InputViewTheme) {
-    let baseFontSize = theme.fontSize
-    var filteredAttributes: [NSAttributedString.Key: Any] = [
-        NSAttributedString.Key.font: NSFont.normal(baseFontSize),
-        NSAttributedString.Key.foregroundColor: theme.textColor
-    ]
-    let style = NSMutableParagraphStyle()
-    style.baseWritingDirection = .natural
-    filteredAttributes[NSAttributedString.Key.paragraphStyle] = style
-    let attributedText = textView.attributedString()
-    if attributedText.length != 0 {
-        let attributes = attributedText.attributes(at: max(0, min(textView.selectedRange.location - 1, attributedText.length - 1)), effectiveRange: nil)
-        
-        for (key, value) in attributes {
-            if key == TextInputAttributes.bold {
-                filteredAttributes[key] = value
-            } else if key == TextInputAttributes.italic {
-                filteredAttributes[key] = value
-            } else if key == TextInputAttributes.monospace {
-                filteredAttributes[key] = value
-            } else if key == NSAttributedString.Key.font {
-                filteredAttributes[key] = value
-            }
-        }
-    }
-    textView.typingAttributes = filteredAttributes
-}
-
-private func trimRangesForChatInputText(_ text: NSAttributedString) -> (Int, Int) {
-    var lower = 0
-    var upper = 0
-    
-    let trimmedCharacters: [UnicodeScalar] = [" ", "\t", "\n", "\u{200C}"]
-    
-    let nsString: NSString = text.string as NSString
-    
-    for i in 0 ..< nsString.length {
-        if let c = UnicodeScalar(nsString.character(at: i)) {
-            if trimmedCharacters.contains(c) {
-                lower += 1
-            } else {
-                break
-            }
-        } else {
-            break
-        }
-    }
-    
-    if lower != nsString.length {
-        for i in (lower ..< nsString.length).reversed() {
-            if let c = UnicodeScalar(nsString.character(at: i)) {
-                if trimmedCharacters.contains(c) {
-                    upper += 1
-                } else {
-                    break
-                }
-            } else {
-                break
-            }
-        }
-    }
-    
-    return (lower, upper)
-}
-
-public func trimChatInputText(_ text: NSAttributedString) -> NSAttributedString {
-    let (lower, upper) = trimRangesForChatInputText(text)
-    if lower == 0 && upper == 0 {
-        return text
-    }
-    
-    let result = NSMutableAttributedString(attributedString: text)
-    if upper != 0 {
-        result.replaceCharacters(in: NSRange(location: result.length - upper, length: upper), with: "")
-    }
-    if lower != 0 {
-        result.replaceCharacters(in: NSRange(location: 0, length: lower), with: "")
-    }
-    return result
-}
-
-public func breakChatInputText(_ text: NSAttributedString) -> [NSAttributedString] {
-    if text.length <= 4096 {
-        return [text]
-    } else {
-        let rawText: NSString = text.string as NSString
-        var result: [NSAttributedString] = []
-        var offset = 0
-        while offset < text.length {
-            var range = NSRange(location: offset, length: min(text.length - offset, 4096))
-            if range.upperBound < text.length {
-                inner: for i in (range.lowerBound ..< range.upperBound).reversed() {
-                    let c = rawText.character(at: i)
-                    let uc = UnicodeScalar(c)
-                    if uc == "\n" as UnicodeScalar || uc == "." as UnicodeScalar {
-                        range.length = i + 1 - range.location
-                        break inner
-                    }
-                }
-            }
-            result.append(trimChatInputText(text.attributedSubstring(from: range)))
-            offset = range.upperBound
-        }
-        return result
-    }
-}
-
 private let markdownRegexFormat = "(^|\\s|\\n)(````?)([\\s\\S]+?)(````?)([\\s\\n\\.,:?!;]|$)|(^|\\s)(`|\\*\\*|__|~~|\\|\\|)([^\\n]+?)\\7([\\s\\.,:?!;]|$)"
 private let markdownRegex = try? NSRegularExpression(pattern: markdownRegexFormat, options: [.caseInsensitive, .anchorsMatchLines])
-
-public func convertMarkdownToAttributes(_ text: NSAttributedString) -> NSAttributedString {
-    var string = text.string as NSString
-    
-    var offsetRanges:[(NSRange, Int)] = []
-    if let regex = markdownRegex {
-        var stringOffset = 0
-        let result = NSMutableAttributedString()
-        
-        while let match = regex.firstMatch(in: string as String, range: NSMakeRange(0, string.length)) {
-            let matchIndex = stringOffset + match.range.location
-            
-            result.append(text.attributedSubstring(from: NSMakeRange(text.length - string.length, match.range.location)))
-            
-            var pre = match.range(at: 3)
-            if pre.location != NSNotFound {
-                var intersectsWithEntities = false
-                text.enumerateAttributes(in: pre, options: [], using: { attributes, _, _ in
-                    for (key, _) in attributes {
-                        if key.rawValue.hasPrefix("Attribute__") {
-                            intersectsWithEntities = true
-                        }
-                    }
-                })
-                if intersectsWithEntities {
-                    result.append(text.attributedSubstring(from: match.range(at: 0)))
-                } else {
-                    let text = string.substring(with: pre)
-                    
-                    stringOffset -= match.range(at: 2).length + match.range(at: 4).length
-                    
-                    var substring = string.substring(with: match.range(at: 1)) + text + string.substring(with: match.range(at: 5))
-                    
-                    var language: String = ""
-                    let newLineRange = substring.nsstring.range(of: "\n")
-                    if newLineRange.location != 0 && newLineRange.location != NSNotFound {
-                        let lang = substring.nsstring.substring(with: NSMakeRange(0, newLineRange.location))
-                        let test = lang.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
-                        if test.length == lang.length {
-                            language = lang
-                            substring = String(substring.suffix(substring.length - newLineRange.location))
-                        }
-                    }
-                    
-                    result.append(NSAttributedString(string: substring, attributes: [TextInputAttributes.code: language]))
-                    offsetRanges.append((NSMakeRange(matchIndex + match.range(at: 1).length, text.count), 6))
-                }
-            }
-            
-            pre = match.range(at: 8)
-            if pre.location != NSNotFound {
-                var intersectsWithEntities = false
-                text.enumerateAttributes(in: pre, options: [], using: { attributes, _, _ in
-                    for (key, _) in attributes {
-                        if key.rawValue.hasPrefix("Attribute__") {
-                            intersectsWithEntities = true
-                        }
-                    }
-                })
-                if intersectsWithEntities {
-                    result.append(text.attributedSubstring(from: match.range(at: 0)))
-                } else {
-                    let text = string.substring(with: pre)
-                    
-                    var entity = string.substring(with: match.range(at: 7))
-                    var substring = string.substring(with: match.range(at: 6)) + text + string.substring(with: match.range(at: 9))
-                    
-                    if entity == "`" && substring.hasPrefix("``") && substring.hasSuffix("``") {
-                        entity = "```"
-                        substring = String(substring[substring.index(substring.startIndex, offsetBy: 2) ..< substring.index(substring.endIndex, offsetBy: -2)])
-                    }
-                    
-                    let textInputAttribute: NSAttributedString.Key?
-                    switch entity {
-                        case "`":
-                            textInputAttribute = TextInputAttributes.monospace
-                        case "```":
-                            textInputAttribute = TextInputAttributes.code
-                        case "**":
-                            textInputAttribute = TextInputAttributes.bold
-                        case "__":
-                            textInputAttribute = TextInputAttributes.italic
-                        case "~~":
-                            textInputAttribute = TextInputAttributes.strikethrough
-                        case "||":
-                            textInputAttribute = TextInputAttributes.spoiler
-                        default:
-                            textInputAttribute = nil
-                    }
-                    
-                    if let textInputAttribute = textInputAttribute {
-                        result.append(NSAttributedString(string: substring, attributes: [textInputAttribute: true as NSNumber]))
-                        offsetRanges.append((NSMakeRange(matchIndex + match.range(at: 6).length, text.count), match.range(at: 6).length * 2))
-                    }
-                    
-                    stringOffset -= match.range(at: 7).length * 2
-                }
-            }
-            
-            string = string.substring(from: match.range.location + match.range(at: 0).length) as NSString
-            stringOffset += match.range.location + match.range(at: 0).length
-        }
-        
-        if string.length > 0 {
-            result.append(text.attributedSubstring(from: NSMakeRange(text.length - string.length, string.length)))
-        }
-            
-        return result
-    }
-
-    return text
-}
 
 private let numberedListRegex = try? NSRegularExpression(pattern: "^(\\d+)\\. ", options: [])
 
@@ -1129,23 +872,5 @@ public func continueBulletListIfNeeded(text: NSAttributedString, insertionPoint:
     }
 
     return nil
-}
-
-private final class EmojiTextAttachment: NSTextAttachment {
-    let text: String
-    let emoji: TextInputTextCustomEmojiAttribute
-    let viewProvider: (TextInputTextCustomEmojiAttribute) -> NSView
-    
-    init(index: Int, text: String, emoji: TextInputTextCustomEmojiAttribute, viewProvider: @escaping (TextInputTextCustomEmojiAttribute) -> NSView) {
-        self.text = text
-        self.emoji = emoji
-        self.viewProvider = viewProvider
-        
-        super.init(data: "\(emoji):\(index)".data(using: .utf8)!, ofType: "public.data")
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
 }
 

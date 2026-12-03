@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import Postbox
 import ImageIO
 import CoreServices
 import TelegramCore
@@ -80,6 +81,14 @@ func avatarMediaResourcePath(context: any AccountContextProtocol, fileReference:
         })
     }
     return completedFetch |> mapToSignal { _ in
-        mediaBox.resourceData(resource) |> filter { $0.complete } |> map { $0.path } |> castError(AvatarMediaPreparationError.self) |> then(.fail(.generic)) |> take(1)
+        mediaBox.resourceData(resource) |> filter { $0.complete } |> map { data -> String? in
+            return MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: fileReference.media.isVideo ? "avatar.mp4" : "avatar.jpg")
+        } |> castError(AvatarMediaPreparationError.self) |> mapToSignal { path -> Signal<String, AvatarMediaPreparationError> in
+            if let path = path {
+                return .single(path)
+            } else {
+                return .fail(.generic)
+            }
+        } |> then(.fail(.generic)) |> take(1)
     }
 }

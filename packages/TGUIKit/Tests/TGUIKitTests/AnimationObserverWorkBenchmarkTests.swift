@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import Darwin
 @testable import TGUIKit
+@testable import LoomNative
 
 final class AnimationObserverWorkBenchmarkTests: XCTestCase {
     func testConstructionAndBindingCosts() throws {

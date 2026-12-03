@@ -1,11 +1,25 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ModalMorphSourceTests: XCTestCase {
     override func setUp() {
         super.setUp()
         TGUIKitTestBootstrap.install()
+    }
+
+    func testAccessibilityPressGivesHandlersAnInteractionEvent() {
+        let window = NSWindow(contentRect: NSMakeRect(0, 0, 200, 200), styleMask: [.titled], backing: .buffered, defer: true)
+        let control = Control(frame: NSMakeRect(10, 10, 40, 40))
+        window.contentView?.addSubview(control)
+        var location: NSPoint?
+        control.set(handler: { _ in
+            location = Control.currentInteractionEvent?.locationInWindow
+        }, for: .Click)
+        XCTAssertTrue(control.accessibilityPerformPress())
+        XCTAssertEqual(location, NSMakePoint(30, 30))
+        XCTAssertNil(Control.currentEventSource)
     }
 
     func testControlSourceIsScopedToTheHandler() {

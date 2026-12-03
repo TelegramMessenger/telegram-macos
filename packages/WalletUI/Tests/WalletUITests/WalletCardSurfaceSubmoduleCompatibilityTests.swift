@@ -140,7 +140,7 @@ fragment float4 walletCardChipTestFragment(WalletCardChipTestOutput input [[stag
 }
 """
 
-final class WalletCardSurfaceSubmoduleCompatibilityTests: XCTestCase {
+final class WalletCardSurfaceSubmoduleCompatibilityTests: WalletUITestCase {
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }

@@ -1,0 +1,15 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state tip = ["w": 0, "h": 0, "textW": 0, "textH": 0, "arrowX": 0, "label": ""]
+state content = []
+state smoothText = false
+
+func arrowLeft() = min(tip.w - 16, max(16, tip.arrowX)) - 6
+
+ZStack(alignment: .topLeading) {
+    Rect().fill("#000000@0.9").cornerRadius(12).frame(width: tip.w, height: tip.h - 6).id("tipBody")
+    Path("M0 0 L6 6 L12 0 Z").fill("#000000@0.9").frame(width: 12, height: 6).margin(leading: arrowLeft(), top: tip.h - 6).id("tipArrow")
+    Text(spans: content).smoothFonts(smoothText).frame(width: tip.textW, height: tip.textH).margin(leading: 12, top: 9).accessibility(role: "none")
+}.frame(width: tip.w, height: tip.h).accessibility(tip.label, role: "text").id("tip")

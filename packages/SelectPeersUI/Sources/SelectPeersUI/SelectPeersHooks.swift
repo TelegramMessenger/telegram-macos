@@ -4,32 +4,28 @@ import TelegramCore
 import Postbox
 import TelegramContext
 import TelegramUtils
-import LocalAnimations
 
-public protocol SelectBotRequestStickerView: View {
-    func updateSelectBotRequestSticker(sticker: LocalAnimatedSticker, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, animated: Bool, positionFlags: LayoutPositionFlags?, approximateSynchronousValue: Bool)
+public extension AppAction where Input == (String, String, String?, (PeerId?) -> Void), Output == ModalViewController? {
+    static var selectPeersMakeCreateBotModalController: Self { .init("selectPeers.makeCreateBotModalController") }
+}
+
+public extension AppAction where Input == ([PeerId], CreateGroupRequires, (PeerId) -> Void), Output == Void {
+    static var selectPeersCreateGroupDirectly: Self { .init("selectPeers.createGroupDirectly") }
+}
+
+public extension AppAction where Input == (CreateChannelRequires, (PeerId) -> Void), Output == ViewController? {
+    static var selectPeersMakeCreateChannelController: Self { .init("selectPeers.makeCreateChannelController") }
+}
+
+public extension AppAction where Input == (NavigationViewController?, ChatLocation), Output == Void {
+    static var selectPeersNavigateToChat: Self { .init("selectPeers.navigateToChat") }
 }
 
 public struct SelectPeersHooks {
-    public let makeStickerView: (NSRect) -> SelectBotRequestStickerView
     public let stringForRight: (TelegramChatAdminRightsFlags, Bool, TelegramChatBannedRights?) -> String
-    public let makeCreateBotModalController: (any AccountContextProtocol, String, String, String?, @escaping (PeerId?) -> Void) -> ModalViewController
-    public let createGroupDirectly: (any AccountContextProtocol, [PeerId], CreateGroupRequires, @escaping (PeerId) -> Void) -> Void
-    public let makeCreateChannelController: (any AccountContextProtocol, CreateChannelRequires, @escaping (PeerId, Bool) -> Void) -> ViewController
-    public let navigateToChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void
 
-    public init(makeStickerView: @escaping (NSRect) -> SelectBotRequestStickerView,
-                stringForRight: @escaping (TelegramChatAdminRightsFlags, Bool, TelegramChatBannedRights?) -> String,
-                makeCreateBotModalController: @escaping (any AccountContextProtocol, String, String, String?, @escaping (PeerId?) -> Void) -> ModalViewController,
-                createGroupDirectly: @escaping (any AccountContextProtocol, [PeerId], CreateGroupRequires, @escaping (PeerId) -> Void) -> Void,
-                makeCreateChannelController: @escaping (any AccountContextProtocol, CreateChannelRequires, @escaping (PeerId, Bool) -> Void) -> ViewController,
-                navigateToChat: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void) {
-        self.makeStickerView = makeStickerView
+    public init(stringForRight: @escaping (TelegramChatAdminRightsFlags, Bool, TelegramChatBannedRights?) -> String) {
         self.stringForRight = stringForRight
-        self.makeCreateBotModalController = makeCreateBotModalController
-        self.createGroupDirectly = createGroupDirectly
-        self.makeCreateChannelController = makeCreateChannelController
-        self.navigateToChat = navigateToChat
     }
 
     private static var _shared: SelectPeersHooks?
@@ -51,21 +47,7 @@ public struct SelectPeersHooks {
         _shared = hooks
     }
 
-    public static let placeholder = SelectPeersHooks(makeStickerView: { frame in
-        SelectBotRequestPlaceholderStickerView(frame: frame)
-    }, stringForRight: { _, _, _ in
+    public static let placeholder = SelectPeersHooks(stringForRight: { _, _, _ in
         ""
-    }, makeCreateBotModalController: { _, _, _, _, _ in
-        ModalViewController()
-    }, createGroupDirectly: { _, _, _, _ in
-    }, makeCreateChannelController: { _, _, _ in
-        ViewController()
-    }, navigateToChat: { _, _, _ in
     })
-}
-
-private final class SelectBotRequestPlaceholderStickerView: View, SelectBotRequestStickerView {
-    func updateSelectBotRequestSticker(sticker: LocalAnimatedSticker, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, animated: Bool, positionFlags: LayoutPositionFlags?, approximateSynchronousValue: Bool) {
-
-    }
 }

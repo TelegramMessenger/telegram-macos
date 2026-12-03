@@ -1,7 +1,7 @@
 import Foundation
 import TelegramMediaPlayer
 import AppKit
-import TGUIKit
+import LoomNative
 import Accelerate
 import CoreMedia
 

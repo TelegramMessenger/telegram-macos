@@ -9,169 +9,7 @@ import TelegramTheme
 import TelegramIconsTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import AlertsUI
-import LocalAnimations
-
-private final class SelectBotRequestEmptyItem: GeneralRowItem {
-    fileprivate let requirements: TextViewLayout
-    fileprivate let title: TextViewLayout
-    let context: any AccountContextProtocol
-    let button: String
-    let callback:()->Void
-    init(_ initialSize: NSSize, stableId: AnyHashable, requirements: NSAttributedString, button: String, callback:@escaping()->Void, context: any AccountContextProtocol) {
-        self.requirements = .init(requirements.trimmed)
-        self.title = .init(.initialize(string: strings().choosePeerRequirementsTitle, color: theme.colors.text, font: .medium(.title)))
-        self.context = context
-        self.button = button
-        self.callback = callback
-        super.init(initialSize, stableId: stableId)
-        _ = makeSize(width, oldWidth: 0)
-    }
-    
-    override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
-        _ = super.makeSize(width, oldWidth: oldWidth)
-        requirements.measure(width: width - 60)
-        title.measure(width: width - 60)
-
-        return true
-    }
-    
-    override var height: CGFloat {
-        if let table = table {
-            return table.frame.height
-        } else {
-            return 300
-        }
-    }
-    
-    override func viewClass() -> AnyClass {
-        return SelectBotRequestEmptyView.self
-    }
-
-    override var accessibilityLabel: String? {
-        return title.attributedString.string
-    }
-
-    override var accessibilityValue: String? {
-        let text = requirements.attributedString.string
-        return text.isEmpty ? nil : text
-    }
-}
-
-private final class SelectBotRequestEmptyView: GeneralRowView {
-    private let requirements = TextView()
-    private let titleView = TextView()
-    private let imageView: SelectBotRequestStickerView = SelectPeersHooks.shared.makeStickerView(NSMakeSize(120, 120).bounds)
-    private final class CreateView : Control {
-        private let gradient = View()
-        private let shimmer = ShimmerEffectView()
-        private let textView = TextView()
-        private let container = View()
-        required init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            addSubview(gradient)
-            addSubview(shimmer)
-            shimmer.isStatic = true
-            container.addSubview(textView)
-            addSubview(container)
-            scaleOnClick = true
-            
-            gradient.backgroundColor = theme.colors.accent
-            
-            textView.userInteractionEnabled = false
-            textView.isSelectable = false
-        }
-        
-        override func layout() {
-            super.layout()
-            
-            
-            gradient.frame = bounds
-            shimmer.frame = bounds
-            
-            shimmer.updateAbsoluteRect(bounds, within: frame.size)
-            shimmer.update(backgroundColor: .clear, foregroundColor: .clear, shimmeringColor: NSColor.white.withAlphaComponent(0.3), shapes: [.roundedRect(rect: bounds, cornerRadius: frame.height / 2)], horizontal: true, size: frame.size)
-            
-            container.center()
-            textView.center()
-        }
-        
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-        
-        func update(animated: Bool, text: String) -> NSSize {
-           
-            
-            let layout = TextViewLayout(.initialize(string: text, color: NSColor.white, font: .medium(.text)))
-            layout.measure(width: .greatestFiniteMagnitude)
-            textView.update(layout)
-                        
-            container.setFrameSize(layout.layoutSize)
-            
-            let size = NSMakeSize(container.frame.width + 100, 40)
-            
-            needsLayout = true
-            
-            self.layer?.cornerRadius = 10
-            return size
-        }
-    }
-
-    private let button = CreateView(frame: .zero)
-    
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(imageView)
-        addSubview(titleView)
-        addSubview(requirements)
-        addSubview(button)
-        requirements.userInteractionEnabled = false
-        requirements.isSelectable = false
-        titleView.userInteractionEnabled = false
-        titleView.isSelectable = false
-        titleView.isAccessibilityDecorative = true
-        requirements.isAccessibilityDecorative = true
-
-        
-    }
-    
-    
-    override func layout() {
-        super.layout()
-        imageView.centerX(y: 20)
-        titleView.centerX(y: imageView.frame.maxY + 20)
-        requirements.centerX(y: titleView.frame.maxY + 5)
-        button.centerX(y: requirements.frame.maxY + 20)
-    }
-    
-    override func set(item: TableRowItem, animated: Bool) {
-        super.set(item: item, animated: animated)
-        guard let item = item as? SelectBotRequestEmptyItem else {
-            return
-        }
-        requirements.update(item.requirements)
-        titleView.update(item.title)
-        
-        let sticker: LocalAnimatedSticker = .duck_empty
-        
-        imageView.updateSelectBotRequestSticker(sticker: sticker, size: NSMakeSize(120, 120), context: item.context, parent: nil, table: item.table, animated: animated, positionFlags: nil, approximateSynchronousValue: false)
-        
-        let size = button.update(animated: animated, text: item.button)
-        button.isHidden = item.button.isEmpty
-        button.setAccessibilityLabel(item.button)
-        button.setFrameSize(size)
-        button.removeAllHandlers()
-        button.set(handler: { [weak item] _ in
-            item?.callback()
-        }, for: .Click)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-}
 
  class SelectChatComplicated : SelectChatsBehavior {
     private let peerType: ReplyMarkupButtonRequestPeerType
@@ -188,7 +26,7 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
     }
      
      override func limitReached() {
-         alert(for: context.window, info: strings().selectPeersLimitReached("\(limit)"))
+         alert(for: context.window, info: L.selectPeers.limitReached("\(limit)"))
      }
     
     override func filterPeer(_ peer: Peer) -> Bool {
@@ -315,7 +153,6 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
     }
     
     override func makeEntries(_ peers: [Peer], _ presence: [PeerId : PeerPresence], isSearch: Bool) -> [SelectPeerEntry] {
-        let context = self.context
         var entries: [SelectPeerEntry] = []
         let peerType = self.peerType
         let requirements = NSMutableAttributedString()
@@ -326,39 +163,39 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
         case .user(let user):
             if let isPremium = user.isPremium {
                 if isSearch {
-                    requirements.append(string: strings().choosePeerRequirementsTitle, color: theme.colors.listGrayText, font: .medium(.text))
+                    requirements.append(string: L.choosePeer.requirementsTitle, color: theme.colors.listGrayText, font: .medium(.text))
                     requirements.append(string: "\n", font: .medium(.text))
                 }
                 if isPremium {
-                    requirements.append(string: strings().choosePeerRequirementsUserPremium, color: theme.colors.grayText, font: .normal(.text))
+                    requirements.append(string: L.choosePeer.requirementsUserPremium, color: theme.colors.grayText, font: .normal(.text))
                 } else {
-                    requirements.append(string: strings().choosePeerRequirementsUserNonPremium, color: theme.colors.grayText, font: .normal(.text))
+                    requirements.append(string: L.choosePeer.requirementsUserNonPremium, color: theme.colors.grayText, font: .normal(.text))
                 }
             }
         case .group(let group):
             if group.userAdminRights != nil || group.isForum != nil || group.isCreator || group.hasUsername != nil {
                 if isSearch {
-                    requirements.append(string: strings().choosePeerRequirementsTitle, color: theme.colors.listGrayText, font: .medium(.text))
+                    requirements.append(string: L.choosePeer.requirementsTitle, color: theme.colors.listGrayText, font: .medium(.text))
                 }
 
                 if let hasUsername = group.hasUsername {
                     requirements.append(string: "\n", font: .medium(.text))
                     if hasUsername {
-                        requirements.append(string: strings().choosePeerRequirementsGroupPublic, color: theme.colors.grayText, font: .normal(.text))
+                        requirements.append(string: L.choosePeer.requirementsGroupPublic, color: theme.colors.grayText, font: .normal(.text))
                     } else {
-                        requirements.append(string: strings().choosePeerRequirementsGroupPrivate, color: theme.colors.grayText, font: .normal(.text))
+                        requirements.append(string: L.choosePeer.requirementsGroupPrivate, color: theme.colors.grayText, font: .normal(.text))
                     }
                 }
                 if group.isCreator {
                     requirements.append(string: "\n", font: .medium(.text))
-                    requirements.append(string: strings().choosePeerRequirementsGroupOwner, color: theme.colors.grayText, font: .normal(.text))
+                    requirements.append(string: L.choosePeer.requirementsGroupOwner, color: theme.colors.grayText, font: .normal(.text))
                 }
                 if let isForum = group.isForum {
                     requirements.append(string: "\n", font: .medium(.text))
                     if isForum {
-                        requirements.append(string: strings().choosePeerRequirementsGroupForum, color: theme.colors.grayText, font: .normal(.text))
+                        requirements.append(string: L.choosePeer.requirementsGroupForum, color: theme.colors.grayText, font: .normal(.text))
                     } else {
-                        requirements.append(string: strings().choosePeerRequirementsGroupNonForum, color: theme.colors.grayText, font: .normal(.text))
+                        requirements.append(string: L.choosePeer.requirementsGroupNonForum, color: theme.colors.grayText, font: .normal(.text))
                     }
                 }
                 if let userAdminRights = group.userAdminRights {
@@ -373,26 +210,26 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
                     }
                     if !texts.isEmpty {
                         requirements.append(string: "\n", font: .medium(.text))
-                        requirements.append(string: strings().choosePeerRequirementsGroupAdminRights(texts.joined(separator: ", ")), color: theme.colors.grayText, font: .normal(.text))
+                        requirements.append(string: L.choosePeer.requirementsGroupAdminRights(texts.joined(separator: ", ")), color: theme.colors.grayText, font: .normal(.text))
                     }
                 }
             }
         case .channel(let channel):
             if channel.userAdminRights != nil || channel.isCreator || channel.hasUsername != nil {
                 if isSearch {
-                    requirements.append(string: strings().choosePeerRequirementsTitle, color: theme.colors.listGrayText, font: .medium(.text))
+                    requirements.append(string: L.choosePeer.requirementsTitle, color: theme.colors.listGrayText, font: .medium(.text))
                 }
                 if let hasUsername = channel.hasUsername {
                     requirements.append(string: "\n", font: .medium(.text))
                     if hasUsername {
-                        requirements.append(string: strings().choosePeerRequirementsChannelPublic, color: theme.colors.grayText, font: .normal(.text))
+                        requirements.append(string: L.choosePeer.requirementsChannelPublic, color: theme.colors.grayText, font: .normal(.text))
                     } else {
-                        requirements.append(string: strings().choosePeerRequirementsChannelPrivate, color: theme.colors.grayText, font: .normal(.text))
+                        requirements.append(string: L.choosePeer.requirementsChannelPrivate, color: theme.colors.grayText, font: .normal(.text))
                     }
                 }
                 if channel.isCreator {
                     requirements.append(string: "\n", font: .medium(.text))
-                    requirements.append(string: strings().choosePeerRequirementsChannelOwner, color: theme.colors.grayText, font: .normal(.text))
+                    requirements.append(string: L.choosePeer.requirementsChannelOwner, color: theme.colors.grayText, font: .normal(.text))
                 }
                 if let botRights = channel.botAdminRights {
                     
@@ -406,7 +243,7 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
                     }
                     if !texts.isEmpty {
                         requirements.append(string: "\n", font: .medium(.text))
-                        requirements.append(string: strings().choosePeerRequirementsChannelAdminRights(texts.joined(separator: ", ")), color: theme.colors.grayText, font: .normal(.text))
+                        requirements.append(string: L.choosePeer.requirementsChannelAdminRights(texts.joined(separator: ", ")), color: theme.colors.grayText, font: .normal(.text))
                     }
                 }
             }
@@ -423,26 +260,19 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
         
         if entries.isEmpty, !isSearch {
             let button: String
+            let create: (() -> Void)?
             switch peerType {
             case .channel:
-                button = strings().choosePeerRequirementsGroupCreate
+                button = L.choosePeer.requirementsGroupCreate
+                create = createChannel
             case .group:
-                button = strings().choosePeerRequirementsChannelCreate
+                button = L.choosePeer.requirementsChannelCreate
+                create = createGroup
             case .user, .createBot:
                 button = ""
+                create = nil
             }
-            entries.append(.empty(GeneralRowItem.Theme(), nil, { [self] initialSize, stableId in
-                return SelectBotRequestEmptyItem(initialSize, stableId: stableId, requirements: requirements, button: button, callback: { [weak self] in
-                    switch peerType {
-                    case .channel:
-                        self?.createChannel?()
-                    case .group:
-                        self?.createGroup?()
-                    default:
-                        break
-                    }
-                }, context: context)
-            }))
+            entries.append(.botRequestEmpty(requirements: requirements.trimmed, button: button, create: create))
         }
         
         
@@ -460,14 +290,14 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
 
             switch peerType {
             case .group:
-                tuple = .init(icon: theme.icons.select_peer_create_group, name: strings().choosePeerRequirementsGroupCreate, action: self.createGroup)
+                tuple = .init(icon: theme.icons.select_peer_create_group, name: L.choosePeer.requirementsGroupCreate, action: self.createGroup)
             case .channel:
-                tuple = .init(icon: theme.icons.select_peer_create_channel, name: strings().choosePeerRequirementsChannelCreate, action: self.createChannel)
+                tuple = .init(icon: theme.icons.select_peer_create_channel, name: L.choosePeer.requirementsChannelCreate, action: self.createChannel)
             case .user, .createBot:
                 tuple = nil
             }
             if let tuple = tuple {
-                entries.append(.actionButton(tuple.name, tuple.icon, 0, GeneralRowItem.Theme(), { _ in
+                entries.append(.actionButton(tuple.name, tuple.icon, 0, SelectPeersTheme(), { _ in
                     tuple.action?()
                 }, true, theme.colors.accent))
             }
@@ -484,15 +314,16 @@ public func selectSpecificPeer(context: any AccountContextProtocol, peerType: Re
         let botPeerId = messageId.peerId
         _ = (context.account.postbox.loadedPeerWithId(botPeerId) |> deliverOnMainQueue).start(next: { peer in
             let managerUsername = peer.username ?? peer.displayTitle
-            showModal(with: SelectPeersHooks.shared.makeCreateBotModalController(context, managerUsername, createBot.suggestedUsername ?? "", createBot.suggestedName, { createdBotId in
+            let controller = AppActions.perform(.selectPeersMakeCreateBotModalController, context, (managerUsername, createBot.suggestedUsername ?? "", createBot.suggestedName, { createdBotId in
                 guard let createdBotId else {
                     return
                 }
                 let signal = context.engine.peers.sendBotRequestedPeer(messageId: messageId, buttonId: buttonId, requestedPeerIds: [createdBotId])
                 _ = showModalProgress(signal: signal, for: context.window).start(error: { _ in
-                    showModalText(for: context.window, text: strings().unknownError)
+                    showModalText(for: context.window, text: L.unscoped.unknownError)
                 })
-            }), for: context.window)
+            })) ?? nil
+            if let controller { showModal(with: controller, for: context.window) }
         })
         return
     }
@@ -503,28 +334,28 @@ public func selectSpecificPeer(context: any AccountContextProtocol, peerType: Re
         if let isBot = user.isBot {
             if isBot {
                 if maxQuantity > 1 {
-                    title = strings().choosePeerTitleBotMultiple
+                    title = L.choosePeer.titleBotMultiple
                 } else {
-                    title = strings().choosePeerTitleBot
+                    title = L.choosePeer.titleBot
                 }
             } else {
                 if maxQuantity > 1 {
-                    title = strings().choosePeerTitleUserMultiple
+                    title = L.choosePeer.titleUserMultiple
                 } else {
-                    title = strings().choosePeerTitleUser
+                    title = L.choosePeer.titleUser
                 }
             }
         } else {
             if maxQuantity > 1 {
-                title = strings().choosePeerTitleUserMultiple
+                title = L.choosePeer.titleUserMultiple
             } else {
-                title = strings().choosePeerTitleUser
+                title = L.choosePeer.titleUser
             }
         }
     case .group:
-        title = strings().choosePeerTitleGroup
+        title = L.choosePeer.titleGroup
     case .channel:
-        title = strings().choosePeerTitleChannel
+        title = L.choosePeer.titleChannel
     case .createBot:
         return
     }
@@ -533,7 +364,7 @@ public func selectSpecificPeer(context: any AccountContextProtocol, peerType: Re
         
         let signal = context.engine.peers.sendBotRequestedPeer(messageId: messageId, buttonId: buttonId, requestedPeerIds: peerIds)
         _ = showModalProgress(signal: signal, for: context.window).start(error: { error in
-            showModalText(for: context.window, text: strings().unknownError)
+            showModalText(for: context.window, text: L.unscoped.unknownError)
         })
         
         
@@ -559,9 +390,9 @@ public func selectSpecificPeer(context: any AccountContextProtocol, peerType: Re
             break
         }
         closeAllModals(window: context.window)
-        SelectPeersHooks.shared.createGroupDirectly(context, [messageId.peerId], requires, { peerId in
+        AppActions.perform(.selectPeersCreateGroupDirectly, context, ([messageId.peerId], requires, { peerId in
             invoke([peerId])
-        })
+        }))
     }
     behaviour.createChannel = {
         var requires: CreateChannelRequires = []
@@ -575,12 +406,11 @@ public func selectSpecificPeer(context: any AccountContextProtocol, peerType: Re
         default:
             break
         }
-        context.bindings.rootNavigation().push(SelectPeersHooks.shared.makeCreateChannelController(context, requires, { peerId, completed in
-            if completed {
-                SelectPeersHooks.shared.navigateToChat(context.bindings.rootNavigation(), context, .peer(peerId))
-                invoke([peerId])
-            }
-        }))
+        guard let controller = AppActions.perform(.selectPeersMakeCreateChannelController, context, (requires, { peerId in
+            AppActions.perform(.selectPeersNavigateToChat, context, (context.bindings.rootNavigation(), .peer(peerId)))
+            invoke([peerId])
+        })) ?? nil else { return }
+        context.bindings.rootNavigation().push(controller)
         closeAllModals(window: context.window)
     }
     _ = selectModalPeers(window: context.window, context: context, title: title, limit: maxQuantity, behavior: behaviour).start(next: { peerIds in
@@ -594,7 +424,7 @@ public func selectSpecificPeerForWebView(context: any AccountContextProtocol, pe
     if case let .createBot(createBot) = peerType {
         _ = (context.account.postbox.loadedPeerWithId(botPeerId) |> deliverOnMainQueue).start(next: { peer in
             let managerUsername = peer.username ?? peer.displayTitle
-            showModal(with: SelectPeersHooks.shared.makeCreateBotModalController(context, managerUsername, createBot.suggestedUsername ?? "", createBot.suggestedName, { createdBotId in
+            let controller = AppActions.perform(.selectPeersMakeCreateBotModalController, context, (managerUsername, createBot.suggestedUsername ?? "", createBot.suggestedName, { createdBotId in
                 guard let createdBotId else {
                     completion(false)
                     return
@@ -603,10 +433,15 @@ public func selectSpecificPeerForWebView(context: any AccountContextProtocol, pe
                 _ = showModalProgress(signal: signal, for: window).start(next: {
                     completion(true)
                 }, error: { _ in
-                    showModalText(for: window, text: strings().unknownError)
+                    showModalText(for: window, text: L.unscoped.unknownError)
                     completion(false)
                 })
-            }), for: window)
+            })) ?? nil
+            if let controller {
+                showModal(with: controller, for: window)
+            } else {
+                completion(false)
+            }
         })
         return
     }
@@ -617,28 +452,28 @@ public func selectSpecificPeerForWebView(context: any AccountContextProtocol, pe
         if let isBot = user.isBot {
             if isBot {
                 if maxQuantity > 1 {
-                    title = strings().choosePeerTitleBotMultiple
+                    title = L.choosePeer.titleBotMultiple
                 } else {
-                    title = strings().choosePeerTitleBot
+                    title = L.choosePeer.titleBot
                 }
             } else {
                 if maxQuantity > 1 {
-                    title = strings().choosePeerTitleUserMultiple
+                    title = L.choosePeer.titleUserMultiple
                 } else {
-                    title = strings().choosePeerTitleUser
+                    title = L.choosePeer.titleUser
                 }
             }
         } else {
             if maxQuantity > 1 {
-                title = strings().choosePeerTitleUserMultiple
+                title = L.choosePeer.titleUserMultiple
             } else {
-                title = strings().choosePeerTitleUser
+                title = L.choosePeer.titleUser
             }
         }
     case .group:
-        title = strings().choosePeerTitleGroup
+        title = L.choosePeer.titleGroup
     case .channel:
-        title = strings().choosePeerTitleChannel
+        title = L.choosePeer.titleChannel
     case .createBot:
         return
     }
@@ -648,7 +483,7 @@ public func selectSpecificPeerForWebView(context: any AccountContextProtocol, pe
         _ = showModalProgress(signal: signal, for: window).start(next: {
             completion(true)
         }, error: { error in
-            showModalText(for: window, text: strings().unknownError)
+            showModalText(for: window, text: L.unscoped.unknownError)
             completion(false)
         })
     }
@@ -673,9 +508,9 @@ public func selectSpecificPeerForWebView(context: any AccountContextProtocol, pe
             break
         }
         closeAllModals(window: window)
-        SelectPeersHooks.shared.createGroupDirectly(context, [botPeerId], requires, { peerId in
+        AppActions.perform(.selectPeersCreateGroupDirectly, context, ([botPeerId], requires, { peerId in
             invoke([peerId])
-        })
+        }))
     }
     behaviour.createChannel = {
         var requires: CreateChannelRequires = []
@@ -689,12 +524,11 @@ public func selectSpecificPeerForWebView(context: any AccountContextProtocol, pe
         default:
             break
         }
-        context.bindings.rootNavigation().push(SelectPeersHooks.shared.makeCreateChannelController(context, requires, { peerId, completed in
-            if completed {
-                SelectPeersHooks.shared.navigateToChat(context.bindings.rootNavigation(), context, .peer(peerId))
-                invoke([peerId])
-            }
-        }))
+        guard let controller = AppActions.perform(.selectPeersMakeCreateChannelController, context, (requires, { peerId in
+            AppActions.perform(.selectPeersNavigateToChat, context, (context.bindings.rootNavigation(), .peer(peerId)))
+            invoke([peerId])
+        })) ?? nil else { return }
+        context.bindings.rootNavigation().push(controller)
         closeAllModals(window: window)
     }
     _ = selectModalPeers(window: window, context: context, title: title, limit: maxQuantity, behavior: behaviour).start(next: { peerIds in

@@ -140,23 +140,3 @@ public struct TableRowResizeAnchor: Equatable {
         return min(max(offset + shift, range.lowerBound), range.upperBound)
     }
 }
-
-public struct TableRowResizePacing {
-    public static let continuousGap: CFTimeInterval = 0.1
-    public static let minimumAnimatedDelta: CGFloat = 16
-    private var lastChange: CFTimeInterval = 0
-    private var animatingUntil: CFTimeInterval = 0
-
-    public init() {
-    }
-
-    public mutating func animates(delta: CGFloat, allowed: Bool, now: CFTimeInterval, duration: CFTimeInterval = 0.2) -> Bool {
-        let continuous = now - lastChange < TableRowResizePacing.continuousGap
-        lastChange = now
-        let animated = allowed && !continuous && (now < animatingUntil || abs(delta) > TableRowResizePacing.minimumAnimatedDelta)
-        if animated {
-            animatingUntil = now + duration
-        }
-        return animated
-    }
-}

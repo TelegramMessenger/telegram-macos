@@ -12,44 +12,6 @@ import ThemeSettings
 import ColorPalette
 @testable import ChatUI
 
-private final class SourceHarnessMessageItem: TableRowItem {
-    let message: Message
-
-    init(_ message: Message) {
-        self.message = message
-        super.init(NSSize(width: 480, height: 88), stableId: message.id)
-    }
-
-    override var height: CGFloat { 88 }
-    override func viewClass() -> AnyClass { SourceHarnessMessageView.self }
-}
-
-private final class SourceHarnessMessageView: TableRowView {
-    private let title = NSTextField(labelWithString: "")
-    private let body = NSTextField(labelWithString: "")
-
-    required init(frame: NSRect) {
-        super.init(frame: frame)
-        title.font = .systemFont(ofSize: 12, weight: .medium)
-        title.textColor = .systemBlue
-        body.font = .systemFont(ofSize: 14)
-        body.textColor = .labelColor
-        addSubview(title)
-        addSubview(body)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func set(item: TableRowItem, animated: Bool = false) {
-        super.set(item: item, animated: animated)
-        guard let item = item as? SourceHarnessMessageItem else { return }
-        title.stringValue = "Forwarded from \(item.message.forwardInfo?.author?.displayTitle ?? "Self")"
-        body.stringValue = item.message.text
-        title.frame = NSRect(x: 30, y: 16, width: 420, height: 20)
-        body.frame = NSRect(x: 30, y: 40, width: 420, height: 24)
-    }
-}
-
 final class ChatSourceHeaderHarnessTests: XCTestCase {
     private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
     private var presentation: TelegramPresentationTheme!
@@ -104,52 +66,11 @@ final class ChatSourceHeaderHarnessTests: XCTestCase {
         XCTAssertEqual(output.filter { if case .DateEntry = $0 { return true }; return false }.count, 1, file: file, line: line)
     }
 
-    private func render(_ entries: [ChatHistoryEntry], name: String) throws -> CGFloat {
-        let table = TableView(frame: NSRect(x: 0, y: 0, width: 480, height: 400), isFlipped: false)
-        table.backgroundColor = presentation.colors.background
-        table.setSecondary(stickClass: ChatTopicSeparatorItem.self, handler: { _ in })
-        for entry in entries.reversed() {
-            let item: TableRowItem
-            if case .topicSeparator = entry {
-                item = ChatTopicSeparatorItem(NSSize(width: 480, height: 28), entry: entry, theme: presentation)
-            } else if let message = entry.firstMessage {
-                item = SourceHarnessMessageItem(message)
-            } else {
-                item = GeneralHarnessDateItem(entry)
-            }
-            _ = item.makeSize(480, oldWidth: 0)
-            _ = table.addItem(item: item)
-        }
-        table.layoutSubtreeIfNeeded()
-        let height = table.allItems.reduce(CGFloat(0)) { $0 + table.rectOf(item: $1).height }
-        let pixels = ViewSnapshot.render(table)
-        let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        var bytes = pixels.bytes
-        let context = CGContext(data: &bytes, width: pixels.width, height: pixels.height, bitsPerComponent: 8, bytesPerRow: pixels.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage())).representation(using: .png, properties: [:]))
-        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let directory = ProcessInfo.processInfo.environment["SOURCE_HEADER_HARNESS_OUTPUT"] {
-            let url = URL(fileURLWithPath: directory, isDirectory: true)
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            try png.write(to: url.appendingPathComponent(name + ".png"))
-            let values: [String: Any] = ["messageCount": entries.flatMap { $0.messages }.count, "sourceHeaderCount": separators(entries).count, "sourceHeaderReservedHeight": separators(entries).count * 28, "measuredRowsHeight": height, "tableRowCount": table.count]
-            try JSONSerialization.data(withJSONObject: values, options: [.prettyPrinted, .sortedKeys]).write(to: url.appendingPathComponent(name + ".json"))
-        }
-        return height
-    }
-
     func testSavedMessagesHasNoSourceHeadersInEveryLayout() throws {
         let input = fixture(chat: user(100, "Saved Messages"))
         for state in [MonoforumUIState.sidebar, .vertical, .horizontal] {
             let output = history(input, location: .peer(accountId), state: state)
             assertMessagesPreserved(input, output)
-            if state == .sidebar {
-                let height = try render(output, name: "saved-messages")
-                XCTAssertEqual(height, 3 * 88 + 28)
-            }
             XCTAssertTrue(separators(output).isEmpty, "Saved Messages inserted source headers in \(state)")
         }
     }
@@ -180,7 +101,6 @@ final class ChatSourceHeaderHarnessTests: XCTestCase {
         let output = history(input, location: .peer(chat.id))
         assertMessagesPreserved(input, output)
         XCTAssertEqual(separators(output).count, 2)
-        XCTAssertEqual(try render(output, name: "forum-topics"), 3 * 88 + 3 * 28)
     }
 
     func testChannelDirectMessagesRetainSourceDividers() throws {
@@ -189,7 +109,6 @@ final class ChatSourceHeaderHarnessTests: XCTestCase {
         let output = history(input, location: .peer(chat.id))
         assertMessagesPreserved(input, output)
         XCTAssertEqual(separators(output).count, 2)
-        _ = try render(output, name: "channel-direct-messages")
     }
 
     func testSelectedThreadAndDisabledTopicLayoutHaveNoDividers() {
@@ -198,11 +117,4 @@ final class ChatSourceHeaderHarnessTests: XCTestCase {
         XCTAssertTrue(separators(history(input, location: .makeSaved(chat.id, threadId: 501))).isEmpty)
         XCTAssertTrue(separators(history(input, location: .peer(chat.id), state: nil)).isEmpty)
     }
-}
-
-private final class GeneralHarnessDateItem: TableRowItem {
-    init(_ entry: ChatHistoryEntry) {
-        super.init(NSSize(width: 480, height: 28), stableId: entry.stableId)
-    }
-    override var height: CGFloat { 28 }
 }

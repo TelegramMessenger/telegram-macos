@@ -8,6 +8,7 @@ import InputView
 import InputDataUI
 import AppAnalytics
 import TelegramContext
+import InlineStickers
 import InlineStickerLayer
 import LocalAnimations
 
@@ -57,6 +58,7 @@ final class ChatDictationEnhanceView: Control {
         label.userInteractionEnabled = false
         label.isSelectable = false
         icon.contentGravity = .resizeAspect
+        icon.isAccessibilityDecorative = true
 
         let clear = NSColor.white.withAlphaComponent(0).cgColor
         sheenBand.startPoint = CGPoint(x: 0, y: 0.5)
@@ -86,7 +88,7 @@ final class ChatDictationEnhanceView: Control {
 
         set(handler: { [weak self] _ in
             guard let self, !self.isWorking else { return }
-            if let event = NSApp.currentEvent, self.convert(event.locationInWindow, from: nil).x >= self.dividerX - 2, let onStyles = self.onStyles {
+            if let event = Control.currentInteractionEvent, self.convert(event.locationInWindow, from: nil).x >= self.dividerX - 2, let onStyles = self.onStyles {
                 onStyles(event)
             } else {
                 self.onEnhance?()
@@ -96,7 +98,7 @@ final class ChatDictationEnhanceView: Control {
         updateLocalizationAndTheme(theme: theme)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -113,10 +115,10 @@ final class ChatDictationEnhanceView: Control {
         divider.backgroundColor = textColor.withAlphaComponent(0.35).cgColor
         chevron.strokeColor = textColor.cgColor
         icon.image = TelegramThemeHooks.shared.image(.iconAiInput).precomposed(textColor)
-        let layout = TextViewLayout(.initialize(string: strings().chatInputDictationEnhance, color: textColor, font: .medium(12.5)), maximumNumberOfLines: 1)
+        let layout = TextViewLayout(.initialize(string: L.chat.inputDictationEnhance, color: textColor, font: .medium(12.5)), maximumNumberOfLines: 1)
         layout.measure(width: 300)
         label.update(layout)
-        setAccessibilityLabel(isWorking ? strings().chatInputDictationEnhancing : strings().chatInputDictationEnhanceAccessibility)
+        setAccessibilityLabel(isWorking ? L.chat.inputDictationEnhancing : L.chat.inputDictationEnhanceAccessibility)
         setFrameSize(NSMakeSize(ceil(Self.inset + Self.iconSide + Self.spacing + layout.layoutSize.width + Self.dividerGap + 1 + Self.chevronInset * 2 + Self.chevronSize.width - 2), Self.height))
         needsLayout = true
     }
@@ -245,7 +247,7 @@ final class ChatDictationEnhanceView: Control {
     func setWorking(_ working: Bool) {
         guard isWorking != working else { return }
         isWorking = working
-        setAccessibilityLabel(working ? strings().chatInputDictationEnhancing : strings().chatInputDictationEnhanceAccessibility)
+        setAccessibilityLabel(working ? L.chat.inputDictationEnhancing : L.chat.inputDictationEnhanceAccessibility)
         if working {
             let pulse = CABasicAnimation(keyPath: "opacity")
             pulse.fromValue = 1
@@ -326,7 +328,7 @@ private final class ChatDictationStyleIcon: View, AppMenuItemImageDrawable {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -344,6 +346,36 @@ private final class ChatDictationStyleIcon: View, AppMenuItemImageDrawable {
     }
 }
 
+protocol ChatDictationEnhanceSurface: AnyObject {
+    var isWorking: Bool { get }
+    var accentColor: NSColor { get }
+    var onEnhance: (() -> Void)? { get set }
+    var onStyles: ((NSEvent) -> Void)? { get set }
+    var anchor: ((NSView) -> CGFloat?)? { get set }
+    var handlerKey: NSObject { get }
+    var surfaceWindow: NSWindow? { get }
+    var menuAnchorView: NSView? { get }
+    var flowContainer: NSView? { get }
+    var frameInContainer: NSRect { get }
+    var isMouseInside: Bool { get }
+    func containsWindowPoint(_ point: NSPoint) -> Bool
+    func setWorking(_ working: Bool)
+    func flow(into target: NSRect?) -> CFTimeInterval
+}
+
+extension ChatDictationEnhanceView: ChatDictationEnhanceSurface {
+    var handlerKey: NSObject { self }
+    var surfaceWindow: NSWindow? { window }
+    var menuAnchorView: NSView? { self }
+    var flowContainer: NSView? { superview }
+    var frameInContainer: NSRect { frame }
+    var isMouseInside: Bool { mouseInside() }
+
+    func containsWindowPoint(_ point: NSPoint) -> Bool {
+        NSPointInRect(convert(point, from: nil), bounds)
+    }
+}
+
 final class ChatDictationEnhancer {
     private static let visibleDuration: Double = 8
 
@@ -351,7 +383,7 @@ final class ChatDictationEnhancer {
     private weak var host: ChatVoiceTranscriptionHost?
     private weak var textView: NSTextView?
     private let effect: ChatDictationTextEffect?
-    private let view = ChatDictationEnhanceView(frame: .zero)
+    private let view: ChatDictationEnhanceSurface
     private let disposable = MetaDisposable()
     private let stylesDisposable = MetaDisposable()
     private var styles: [ChatDictationEnhanceStyle]
@@ -384,6 +416,11 @@ final class ChatDictationEnhancer {
         self.range = range
         self.snapshot = chatInteraction.presentation.effectiveInput.inputText
         self.styles = ChatDictationEnhanceStyle.configured(chatInteraction.interactionContext)
+        if host.hasInputDocument, let loom = ChatDictationEnhanceLoom(context: chatInteraction.interactionContext) {
+            self.view = loom
+        } else {
+            self.view = ChatDictationEnhanceView(frame: .zero)
+        }
         view.onEnhance = { [weak self] in
             self?.enhance()
         }
@@ -404,14 +441,14 @@ final class ChatDictationEnhancer {
     deinit {
         disposable.dispose()
         stylesDisposable.dispose()
-        (view.window as? Window)?.removeAllHandlers(for: view)
+        (view.surfaceWindow as? Window)?.removeAllHandlers(for: view.handlerKey)
     }
 
     private func showStyles(_ event: NSEvent) {
         guard !isEnded, !view.isWorking else { return }
         let selected = ChatDictationEnhanceStyle.selectedId
         let menu = ContextMenu()
-        menu.addItem(ContextMenuItem(strings().chatInputDictationEnhanceFix, handler: { [weak self] in
+        menu.addItem(ContextMenuItem(L.chat.inputDictationEnhanceFix, handler: { [weak self] in
             self?.choose(ChatDictationEnhanceStyle.fixId)
         }, state: selected == ChatDictationEnhanceStyle.fixId ? .on : nil, itemImage: MenuAnimation.menu_edit.value))
         if !styles.isEmpty, let context = chatInteraction?.interactionContext {
@@ -426,7 +463,7 @@ final class ChatDictationEnhancer {
             }
         }
         menu.addItem(ContextSeparatorItem())
-        menu.addItem(ContextMenuItem(strings().chatInputDictationEnhanceEditor, handler: { [weak self] in
+        menu.addItem(ContextMenuItem(L.chat.inputDictationEnhanceEditor, handler: { [weak self] in
             self?.openEditor()
         }, itemImage: MenuAnimation.menu_translate.value))
         isMenuOpen = true
@@ -438,7 +475,8 @@ final class ChatDictationEnhancer {
                 self.scheduleHide(after: 4)
             }
         }
-        AppMenu.show(menu: menu, event: event, for: view)
+        guard let anchor = view.menuAnchorView else { return }
+        AppMenu.show(menu: menu, event: event, for: anchor)
     }
 
     private func choose(_ id: String) {
@@ -470,7 +508,14 @@ final class ChatDictationEnhancer {
                 self.end(animated: false)
                 return
             }
-            host.showDictationEnhance(self.view)
+            if let loom = self.view as? ChatDictationEnhanceLoom {
+                guard host.showDictationEnhanceLoom(loom) else {
+                    self.end(animated: false)
+                    return
+                }
+            } else if let view = self.view as? ChatDictationEnhanceView {
+                host.showDictationEnhance(view)
+            }
             self.installOutsideClick()
             self.scheduleHide(after: Self.visibleDuration)
         }
@@ -495,7 +540,7 @@ final class ChatDictationEnhancer {
         let token = hideToken
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, token == self.hideToken, !self.isEnded, !self.view.isWorking else { return }
-            if self.view.mouseInside() || self.isMenuOpen {
+            if self.view.isMouseInside || self.isMenuOpen {
                 self.scheduleHide(after: 1.5)
             } else {
                 self.end(animated: true)
@@ -504,17 +549,16 @@ final class ChatDictationEnhancer {
     }
 
     private func installOutsideClick() {
-        guard let window = view.window as? Window else { return }
+        guard let window = view.surfaceWindow as? Window else { return }
         let handler: (NSEvent) -> KeyHandlerResult = { [weak self] event in
             guard let self, !self.view.isWorking else { return .rejected }
-            let point = self.view.convert(event.locationInWindow, from: nil)
-            if !NSPointInRect(point, self.view.bounds) {
+            if !self.view.containsWindowPoint(event.locationInWindow) {
                 self.end(animated: true)
             }
             return .rejected
         }
-        window.set(mouseHandler: handler, with: view, for: .leftMouseDown, priority: .supreme)
-        window.set(mouseHandler: handler, with: view, for: .rightMouseDown, priority: .supreme)
+        window.set(mouseHandler: handler, with: view.handlerKey, for: .leftMouseDown, priority: .supreme)
+        window.set(mouseHandler: handler, with: view.handlerKey, for: .rightMouseDown, priority: .supreme)
     }
 
     private func anchorX(in container: NSView) -> CGFloat? {
@@ -542,7 +586,7 @@ final class ChatDictationEnhancer {
         }
         hideToken += 1
         view.setWorking(true)
-        let impact = view.superview.flatMap { landingSpot(in: $0) }
+        let impact = view.flowContainer.flatMap { landingSpot(in: $0) }
         let animated = effect?.canAnimate == true
         let landing = view.flow(into: animated ? impact?.rect : nil)
         if let impact, landing > 0 {
@@ -595,7 +639,7 @@ final class ChatDictationEnhancer {
         }
         guard let first, let union else { return nil }
         let line = textView.convert(first, to: container)
-        let x = min(max(view.frame.midX, line.minX + 6), line.maxX - 6)
+        let x = min(max(view.frameInContainer.midX, line.minX + 6), line.maxX - 6)
         let point = textView.convert(NSMakePoint(x, line.midY), from: container)
         var fraction: CGFloat = 0
         let index = layout.characterIndex(for: NSMakePoint(point.x - origin.x, point.y - origin.y), in: textContainer, fractionOfDistanceBetweenInsertionPoints: &fraction)
@@ -628,9 +672,9 @@ final class ChatDictationEnhancer {
         end(animated: true)
         let context = chatInteraction.interactionContext
         if case .limitExceeded = error {
-            FeatureNavigationHooks.shared.showPremiumBoardingObserved(context, context.window, .aiCompose, false, nil, analyticsContext: analyticsContext)
+            FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.window, .aiCompose, false, nil, analyticsContext: analyticsContext)
         } else {
-            showModalText(for: context.window, text: strings().unknownError)
+            showModalText(for: context.window, text: L.unscoped.unknownError)
         }
     }
 
@@ -638,8 +682,12 @@ final class ChatDictationEnhancer {
         guard !isEnded else { return }
         isEnded = true
         hideToken += 1
-        (view.window as? Window)?.removeAllHandlers(for: view)
-        host?.hideDictationEnhance(view, animated: animated)
+        (view.surfaceWindow as? Window)?.removeAllHandlers(for: view.handlerKey)
+        if let loom = view as? ChatDictationEnhanceLoom {
+            host?.hideDictationEnhanceLoom(loom, animated: animated)
+        } else if let view = view as? ChatDictationEnhanceView {
+            host?.hideDictationEnhance(view, animated: animated)
+        }
         let onEnd = self.onEnd
         self.onEnd = nil
         onEnd?()

@@ -13,10 +13,6 @@ public enum MediaPlayerSeek {
     case timecode(Double)
 }
 
-private struct MediaPlayerSeekState {
-    let duration: Double
-}
-
 public enum ChunkMediaPlayerActionAtEnd {
     case loop((() -> Void)?)
     case action(() -> Void)
@@ -30,15 +26,12 @@ public enum ChunkMediaPlayerActionAtEnd {
 
 public protocol ChunkMediaPlayer: AnyObject {
     var status: Signal<MediaPlayerStatus, NoError> { get }
-    var audioLevelEvents: Signal<Float, NoError> { get }
     var actionAtEnd: ChunkMediaPlayerActionAtEnd { get set }
     
     func play()
     func playOnceWithSound(playAndRecord: Bool, seek: MediaPlayerSeek)
     func setSoundMuted(soundMuted: Bool)
-    func continueWithOverridingAmbientMode(isAmbient: Bool)
     func continuePlayingWithoutSound(seek: MediaPlayerSeek)
-    func setContinuePlayingWithoutSoundOnLostAudioSession(_ value: Bool)
     func setForceAudioToSpeaker(_ value: Bool)
     func setKeepAudioSessionWhilePaused(_ value: Bool)
     func pause()

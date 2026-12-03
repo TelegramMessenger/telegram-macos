@@ -20,26 +20,6 @@ public final class ApplicationSpecificBoolNotice: Codable {
     }
 }
 
-public final class ApplicationSpecificVariantNotice: Codable {
-    public let value: Bool
-    
-    public init(value: Bool) {
-        self.value = value
-    }
-    
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-
-        self.value = try container.decode(Int32.self, forKey: "v") != 0
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encode((self.value ? 1 : 0) as Int32, forKey: "v")
-    }
-}
-
 public final class ApplicationSpecificCounterNotice: Codable {
     public let value: Int32
     
@@ -57,70 +37,6 @@ public final class ApplicationSpecificCounterNotice: Codable {
         var container = encoder.container(keyedBy: StringCodingKey.self)
 
         try container.encode(self.value, forKey: "v")
-    }
-}
-
-public final class ApplicationSpecificTimestampNotice: Codable {
-    public let value: Int32
-    
-    public init(value: Int32) {
-        self.value = value
-    }
-    
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-
-        self.value = try container.decode(Int32.self, forKey: "v")
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encode(self.value, forKey: "v")
-    }
-}
-
-public final class ApplicationSpecificTimestampAndCounterNotice: Codable {
-    public let counter: Int32
-    public let timestamp: Int32
-    
-    public init(counter: Int32, timestamp: Int32) {
-        self.counter = counter
-        self.timestamp = timestamp
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-
-        self.counter = try container.decode(Int32.self, forKey: "v")
-        self.timestamp = try container.decode(Int32.self, forKey: "t")
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encode(self.counter, forKey: "v")
-        try container.encode(self.timestamp, forKey: "t")
-    }
-}
-
-public final class ApplicationSpecificInt64ArrayNotice: Codable {
-    public let values: [Int64]
-    
-    public init(values: [Int64]) {
-        self.values = values
-    }
-    
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-
-        self.values = try container.decode([Int64].self, forKey: "v")
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encode(self.values, forKey: "v")
     }
 }
 
@@ -153,10 +69,6 @@ public final class ApplicationSpecificMessageIdSetNotice: Codable {
         }
     }
 
-    public func contains(_ messageId: MessageId) -> Bool {
-        return values.contains("\(messageId.peerId.toInt64())_\(messageId.id)")
-    }
-
     public func asMessageIds() -> [MessageId] {
         return values.compactMap { key -> MessageId? in
             let parts = key.split(separator: "_")
@@ -184,9 +96,6 @@ private func noticeKey(peerId: PeerId, key: Int32) -> ValueBoxKey {
 }
 
 private enum ApplicationSpecificGlobalNotice: Int32 {
-    case value = 0
-    case dismissedBirthdayPremiumGifts = 1
-    case playedMessageEffects = 2
     case playedMessageEffectsSet = 3
     case walletGramTooltip = 90
 
@@ -204,12 +113,6 @@ private struct ApplicationSpecificNoticeKeys {
     
     public static func botPaymentLiabilityNotice(peerId: PeerId) -> NoticeEntryKey {
         return NoticeEntryKey(namespace: noticeNamespace(namespace: botPaymentLiabilityNamespace), key: noticeKey(peerId: peerId, key: 0))
-    }
-    public static func dismissedBirthdayPremiumGifts() -> NoticeEntryKey {
-        return NoticeEntryKey(namespace: noticeNamespace(namespace: globalNamespace), key: ApplicationSpecificGlobalNotice.dismissedBirthdayPremiumGifts.key)
-    }
-    public static func playedMessageEffects() -> NoticeEntryKey {
-        return NoticeEntryKey(namespace: noticeNamespace(namespace: globalNamespace), key: ApplicationSpecificGlobalNotice.playedMessageEffects.key)
     }
     public static func walletGramTooltip() -> NoticeEntryKey {
         return NoticeEntryKey(namespace: noticeNamespace(namespace: globalNamespace), key: ApplicationSpecificGlobalNotice.walletGramTooltip.key)
@@ -255,17 +158,6 @@ public struct ApplicationSpecificNotice {
         return accountManager.transaction { transaction -> Void in
             if let entry = CodableEntry(ApplicationSpecificBoolNotice()) {
                 transaction.setNotice(ApplicationSpecificNoticeKeys.botPaymentLiabilityNotice(peerId: peerId), entry)
-            }
-        }
-    }
-    
-    public static func dismissedBirthdayPremiumGifts(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<[Int64]?, NoError> {
-        return accountManager.noticeEntry(key: ApplicationSpecificNoticeKeys.dismissedBirthdayPremiumGifts())
-        |> map { view -> [Int64]? in
-            if let value = view.value?.get(ApplicationSpecificInt64ArrayNotice.self) {
-                return value.values
-            } else {
-                return nil
             }
         }
     }

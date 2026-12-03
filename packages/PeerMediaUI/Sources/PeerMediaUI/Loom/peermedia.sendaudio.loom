@@ -1,0 +1,124 @@
+title "SendAudio.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta fixedHeight = 500
+meta rightButton = "searchButton"
+meta analytics = "chat.attach.audio"
+
+import sendAudio
+import ui
+
+state searchButton = ["image": "icon.audioSearch", "label": "VoiceOver.Common.Search"]
+state showSearch = false
+state query = ""
+state browse = ["saved": [], "shared": [], "loaded": false] from sendAudio.browse()
+state results = nil from sendAudio.search(query)
+state playback = nil from sendAudio.playback()
+
+func searching() = query != ""
+func waiting() = searching() && (results.query != query || results.tracks == nil)
+func empty() = searching() ? !waiting() && count(results.tracks) == 0 : browse.loaded && count(browse.saved) == 0 && count(browse.shared) == 0
+
+on appear() { if showSearch { ui.focus("search") } }
+
+on rightButton() {
+    showSearch = !showSearch
+    if showSearch {
+        ui.focus("search")
+    } else {
+        query = ""
+    }
+}
+
+on loadMore(id) { sendAudio.loadMore(searching()) }
+on filesSelected(paths) { if count(paths) > 0 { ui.done(["paths": paths]) } }
+on sendTrack(id) { ui.done(["track": id]) }
+
+component Track(track, separator) {
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 10) {
+            ZStack {
+                Image("icon.audioPlaceholder").contentMode("center").frame(width: 40, height: 40)
+                if track.artwork != "" {
+                    Circle().fill("black@0.35").frame(width: 40, height: 40)
+                    Image(track.artwork).frame(width: 40, height: 40).cornerRadius(20).clip()
+                }
+                if playback.resource == track.resource {
+                    Media(playback.playing ? "send-audio-bars:playing" : "send-audio-bars:paused").frame(width: 40, height: 40)
+                } else {
+                    Image("icon.audioPlay")
+                }
+            }.frame(width: 40, height: 40)
+                .id("\(track.id)_preview")
+                .onTap { sendAudio.preview(track.id) }
+            VStack(spacing: 0, alignment: .leading) {
+                if track.subtitle == "" { Spacer().grow() } else { Spacer().frame(height: 2) }
+                Text(track.title).font(size: 13, weight: .medium).lineLimit(1)
+                Spacer().grow()
+                if track.subtitle != "" {
+                    Text(track.subtitle).font(size: 12).color(.secondary).lineLimit(1)
+                    Spacer().frame(height: 2)
+                }
+            }.frame(height: 40).fillWidth().padding(trailing: 14)
+        }.padding(leading: 14).frame(height: 64).fillWidth()
+        if separator {
+            Divider().padding(leading: 64).fillWidth()
+        }
+    }.id(track.id)
+        .accessibility(track.title, value: track.subtitle, role: "button")
+        .onTap { emit("sendTrack", track.id) }
+        .onMenu { ui.menu("sendTrack", [["title": l10n("SendAudio.Send"), "id": track.id, "icon": "menu_send_now"]]) }
+}
+
+component Tracks(tracks) {
+    Card(trailing: 0) {
+        List(spacing: 0) {
+            for track, index in tracks key track.id {
+                Track(track: track, separator: index < count(tracks) - 1)
+            }
+        }.loadMore(token: count(tracks))
+    }
+}
+
+ZStack {
+    Screen {
+        SectionGap().frame(height: 10)
+        if showSearch {
+            SearchField(l10n("SearchField.Search"), text: $query)
+                .id("search").background(.card).cornerRadius(20).frame(height: 40).fillWidth()
+                .margin(leading: 20, trailing: 20, bottom: 20)
+        }
+        if !searching() {
+            Card {
+                ActionRow(title: l10n("SendAudio.SelectFromFiles"), id: "select_from_files", color: "accent")
+                    .onTap { sendAudio.pickFiles() }
+            }
+            if count(browse.saved) > 0 {
+                SectionGap()
+                Header(text: l10n("SendAudio.SavedMusic"))
+                Tracks(tracks: browse.saved)
+            }
+            if count(browse.shared) > 0 {
+                SectionGap()
+                Header(text: l10n("SendAudio.SharedAudio"))
+                Tracks(tracks: browse.shared)
+            }
+            if !browse.loaded {
+                if count(browse.shared) == 0 { SectionGap() }
+                Card(trailing: 1) { LoadingRow().id("browse_loading") }
+            }
+        } else {
+            SectionGap()
+            if !waiting() && count(results.tracks) > 0 {
+                Tracks(tracks: results.tracks)
+            }
+        }
+    }
+    if waiting() {
+        Spinner().frame(width: 30, height: 30).id("search_loading")
+    } else {
+        if empty() {
+            Media("lottie:duck_empty").frame(width: 100, height: 100).id("empty")
+        }
+    }
+}

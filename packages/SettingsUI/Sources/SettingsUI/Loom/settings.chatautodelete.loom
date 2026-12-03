@@ -1,0 +1,109 @@
+title "AutoremoveMessages.Title"
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta returnKey = "primary"
+meta ready = "chat"
+meta analytics = "chat.auto_delete"
+
+import autoremove
+import ui
+
+state onlyDelete = false
+state chat = ["ready": false, "timeout": 0, "canSetTimer": false, "canClearHistory": false, "canClearForEveryone": false, "kind": "", "title": ""] from autoremove.chat()
+state pickedTimeout = nil
+state pendingTimeout = nil
+state clearing = false
+
+func selectedTimeout() = pickedTimeout ?? chat.timeout
+func presets() = [0, 86400, 604800, 2678400]
+func durations() = sort(presets() + (contains(presets(), chat.timeout) ? [] : [chat.timeout]))
+func units(seconds, unit) = (seconds - seconds % unit) / unit
+func timeoutTitle(seconds) = seconds == 0 ? l10n("AutoremoveMessages.Never") :
+    seconds < 60 ? l10n("Timer.Seconds_other", seconds) :
+    seconds < 3600 ? l10n("Timer.Minutes_other", units(seconds, 60)) :
+    seconds < 86400 ? l10n("Timer.Hours_other", units(seconds, 3600)) :
+    seconds < 604800 ? l10n("Timer.Days_other", units(seconds, 86400)) :
+    seconds < 2419200 ? l10n("Timer.Weeks_other", units(seconds, 604800)) :
+    l10n("Timer.Months_other", units(seconds, 2419200))
+
+func confirmText() = chat.kind == "saved" ? l10n("peerInfo.Confirm.ClearHistory.SavedMesssages") :
+    chat.canClearForEveryone || chat.kind == "secret" ? l10n("peerInfo.Confirm.ClearHistory.UserBothSides") :
+    chat.kind == "user" ? l10n("peerInfo.Confirm.ClearHistory.User") : l10n("peerInfo.Confirm.ClearHistory.Group")
+
+on select(id, index) {
+    let value = durations()[index]
+    if id == "timeout" && chat.canSetTimer && pendingTimeout == nil && value != nil {
+        pickedTimeout = value == chat.timeout ? nil : value
+    }
+}
+
+on primary() {
+    if chat.ready && pendingTimeout == nil && !clearing {
+        if !chat.canSetTimer || selectedTimeout() == chat.timeout {
+            ui.done()
+        } else {
+            pendingTimeout = selectedTimeout()
+            autoremove.saveTimer("saved", pendingTimeout)
+        }
+    }
+}
+
+on saved(result) {
+    pendingTimeout = nil
+    if result == "saved" {
+        ui.done()
+    } else if result == "failed" {
+        ui.info(l10n("UnknownError"))
+    }
+}
+
+on confirmed(forEveryone) {
+    if !onlyDelete && chat.canClearHistory && pendingTimeout == nil && !clearing {
+        clearing = true
+        autoremove.clearHistory("cleared", forEveryone ?? false, l10n("PeerInfo.Confirm.Clear"))
+    }
+}
+
+on cleared(ok) {
+    clearing = false
+    if ok { ui.done() }
+}
+
+SettingsScreen {
+    if chat.ready {
+        if chat.canClearHistory && !onlyDelete {
+            Card {
+                Row(id: "clear") {
+                    RowIcon(name: "icon.clearChatHistory")
+                    RowTitle(text: l10n("Chat.Context.ClearHistory"), color: "red")
+                    Spacer()
+                }.onTap {
+                    if pendingTimeout == nil && !clearing {
+                        let button = l10n("PeerInfo.Confirm.Clear")
+                        if chat.canClearForEveryone {
+                            ui.confirmOption("confirmed", confirmText(), button, l10n("Chat.Message.DeleteForMeAndPerson", chat.title))
+                        } else {
+                            ui.confirm("confirmed", nil, confirmText(), button)
+                        }
+                    }
+                }
+            }
+        } else {
+            StickerHeaderContent(source: "lottie:destructor", bottom: 20) {}
+        }
+        if chat.canSetTimer {
+            SectionGap()
+            Header(text: l10n("AutoremoveMessages.Header"))
+            let values = durations()
+            let selected = selectedTimeout()
+            Card(trailing: 0) {
+                StepSliderRow(value: findIndex(values, value => value == selected), steps: map(values, value => timeoutTitle(value)), id: "timeout")
+                    .id("timeout").accessibility(l10n("AutoremoveMessages.Header"))
+            }
+            Header(text: l10n("AutoremoveMessages.Desc"))
+        }
+    }
+}

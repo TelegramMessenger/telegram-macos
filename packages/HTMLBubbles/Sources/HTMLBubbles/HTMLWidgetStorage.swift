@@ -2,6 +2,7 @@ import Cocoa
 import Postbox
 import SwiftSignalKit
 import WidgetSandbox
+import LoomCore
 
 public final class HTMLWidgetStorage {
     public static let shared = HTMLWidgetStorage()
@@ -10,14 +11,19 @@ public final class HTMLWidgetStorage {
         let basePath: String
         let accountPeerId: PeerId
         let messageId: MessageId
+        let botProfilePeerId: PeerId?
 
         init(_ context: HTMLWidgetContext) {
             self.basePath = context.basePath
             self.accountPeerId = context.accountPeerId
             self.messageId = context.messageId
+            self.botProfilePeerId = context.botProfilePeerId
         }
 
         var path: String {
+            if let botProfilePeerId {
+                return HTMLWidgetStorage.profilePath(basePath: basePath, botId: botProfilePeerId)
+            }
             return HTMLWidgetStorage.path(basePath: basePath, messageId: messageId)
         }
     }
@@ -61,6 +67,10 @@ public final class HTMLWidgetStorage {
 
     private static func path(basePath: String, messageId: MessageId) -> String {
         return directory(basePath: basePath) + "/\(messageId.peerId.toInt64())_\(messageId.namespace)_\(messageId.id).json"
+    }
+
+    static func profilePath(basePath: String, botId: PeerId) -> String {
+        return directory(basePath: basePath) + "/\(botId.toInt64())_profile.json"
     }
 
     private static func messageId(fileName: String) -> MessageId? {
@@ -208,10 +218,16 @@ public final class HTMLWidgetStorage {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: path), let size = attributes[.size] as? NSNumber, size.intValue <= maximumFileSize else {
             return [:]
         }
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let values = (try? JSONSerialization.jsonObject(with: data)) as? [String: String] else {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              case let .record(values)? = LoomJSON.decodeUTF8(data, maxBytes: maximumFileSize, maxNodes: maximumFileSize / 5 + 1, maxDepth: 1) else {
             return [:]
         }
-        return values
+        var strings: [String: String] = [:]
+        for (key, value) in values {
+            guard let string = value.asString else { return [:] }
+            strings[key] = string
+        }
+        return strings
     }
 
     private static func write(_ values: [String: String], key: Key) {

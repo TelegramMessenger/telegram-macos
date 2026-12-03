@@ -17,10 +17,8 @@ public struct NavigationBarStyle {
     public static let defaultHeight: CGFloat = 64
 
     public let height:CGFloat
-    public let enableBorder:Bool
-    public init(height:CGFloat, enableBorder:Bool = true, custom: Bool = false) {
+    public init(height:CGFloat) {
         self.height = height
-        self.enableBorder = enableBorder
     }
 
     public var has: Bool {
@@ -79,6 +77,15 @@ public class NavigationBarView: View {
         backgroundColor = .clear
     }
 
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let bars: [NSView] = [leftView, centerView, rightView].filter { $0.superview === self }
+        let rest = subviews.filter { view in !bars.contains(where: { $0 === view }) }
+        return NSAccessibility.unignoredChildren(from: bars + rest)
+    }
+
     private func ensureSubviewOrder() {
         if leftView.superview === self {
             addSubview(leftView, positioned: .above, relativeTo: centerView)
@@ -88,20 +95,10 @@ public class NavigationBarView: View {
         }
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
-    
-    public override func draw(_ layer: CALayer, in ctx: CGContext) {
-        
-        super.draw(layer, in: ctx)
-//        ctx.setFillColor(NSColor.white.cgColor)
-//        ctx.fill(self.bounds)
-//
-//        ctx.setFillColor(theme.colors.border.cgColor)
-//        ctx.fill(NSMakeRect(0, NSHeight(self.frame) - .borderSize, NSWidth(self.frame), .borderSize))
-    }
     
     override public func layout() {
         super.layout()
@@ -121,10 +118,7 @@ public class NavigationBarView: View {
     }
     
     var startPosition: CGFloat {
-//        if let navigation = self.navigation {
-//            return navigation.navigationBarLeftPosition
-//        }
-        return 0
+        return navigation?.navigationBarLeftPosition ?? 0
     }
     
     

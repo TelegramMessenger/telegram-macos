@@ -50,15 +50,10 @@ public final class VideoMessageCorner : View {
     public override var backgroundColor: NSColor {
         set {
             super.backgroundColor = .clear
-            borderBackground = newValue
+            needsLayout = true
         }
         get {
             return super.backgroundColor
-        }
-    }
-    private var borderBackground: NSColor = .black {
-        didSet {
-            needsLayout = true
         }
     }
     private let ring = CAShapeLayer()
@@ -103,8 +98,6 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
     private let playingProgressView: RadialProgressView = RadialProgressView(theme:RadialProgressTheme(backgroundColor: .clear, foregroundColor: NSColor.white.withAlphaComponent(0.8), lineWidth: 3), twist: false)
     private let statusDisposable = MetaDisposable()
     private let fetchDisposable = MetaDisposable()
-    private let playerDisposable = MetaDisposable()
-    private let updateMouseDisposable = MetaDisposable()
     
     private var inkView: MediaInkView? = nil
     
@@ -132,7 +125,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
         addSubview(durationView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -152,7 +145,6 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
     
     public override func clean() {
         statusDisposable.dispose()
-        playerDisposable.dispose()
         removeNotificationListeners()
     }
     
@@ -164,7 +156,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
     
     private var singleWrapper:APSingleWrapper? {
         if let media = media as? TelegramMediaFile {
-            return APSingleWrapper(resource: media.resource, mimeType: media.mimeType, name: strings().audioControllerVideoMessage, performer: parent?.author?.displayTitle, duration: media.duration, id: media.fileId)
+            return APSingleWrapper(resource: media.resource, mimeType: media.mimeType, name: L.audioController.videoMessage, performer: parent?.author?.displayTitle, duration: media.duration, id: media.fileId, file: media)
         }
         return nil
     }
@@ -173,7 +165,8 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
         if let parent = parent, let context = context {
             if let parameters = parameters as? ChatMediaVideoMessageLayoutParameters {
                 if parent.autoclearTimeout != nil, parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
-                    SingleTimeMediaViewer.show(context: context, message: parent)
+                    self.reportMediaOpen()
+                    showSingleTimeMedia(context: context, message: parent)
                 } else if let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(parent.id) {
                 } else {
                     let controller:APController
@@ -183,6 +176,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
                         controller = APChatVoiceController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
                     }
                     
+                    self.reportMediaOpen()
                     parameters.showPlayer(controller)
                     controller.start()
                 }
@@ -350,8 +344,9 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
         if let window = window {
             NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSWindow.didBecomeKeyNotification, object: window)
             NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSWindow.didResignKeyNotification, object: window)
-            NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSView.boundsDidChangeNotification, object: table?.clipView)
-            NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSView.frameDidChangeNotification, object: table?.view)
+            let history = mediaHistory
+            NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSView.boundsDidChangeNotification, object: history?.clipObservable)
+            NotificationCenter.default.addObserver(self, selector: #selector(updatePlayerIfNeeded), name: NSView.frameDidChangeNotification, object: history?.documentObservable)
 
         } else {
             removeNotificationListeners()
@@ -365,15 +360,13 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
     
     deinit {
         player.set(data: nil)
-        updateMouseDisposable.dispose()
-        
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         let mediaUpdated = self.media == nil || !self.media!.isSemanticallyEqual(to: media)
         
         
-        super.update(with: media, size: size, context: context, parent:parent,table:table, parameters:parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent:parent, parameters:parameters, animated: animated, positionFlags: positionFlags)
 
         updateListeners()
         
@@ -427,7 +420,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
                     
                     self.statusDisposable.set((combineLatest(updatedStatusSignal, context.account.postbox.mediaBox.resourceData(media.resource)) |> deliverOnResourceQueue |> map {  status, resource -> (MediaResourceStatus, AVGifData?) in
                         if resource.complete {
-                            return (status, AVGifData.dataFrom(resource.path))
+                            return (status, AVGifData.dataFrom(resource.storagePath))
                         } else if status == .Local, let resource = media.resource as? LocalFileReferenceMediaResource {
                             return (status, AVGifData.dataFrom(resource.localFilePath))
                         } else {

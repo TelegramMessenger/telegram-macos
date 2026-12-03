@@ -1,9 +1,19 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramContext
+
+struct WalletDecodedAppIcon: Equatable {
+    let data: Data
+    let image: CGImage
+
+    static func == (lhs: WalletDecodedAppIcon, rhs: WalletDecodedAppIcon) -> Bool {
+        return lhs.data == rhs.data
+    }
+}
 
 func walletFallbackAppIcon(_ applicationName: String, size: CGFloat = 88, cornerRadius: CGFloat? = nil) -> CGImage? {
     let letter = applicationName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1).uppercased()
@@ -32,8 +42,8 @@ func walletFallbackAppIcon(_ applicationName: String, size: CGFloat = 88, corner
     })
 }
 
-func walletAppIconImage(data: Data?, applicationName: String, size: CGFloat, cornerRadius: CGFloat?) -> CGImage? {
-    guard let data, let image = NSImage(data: data)?.precomposed() else {
+func walletAppIconImage(data: WalletDecodedAppIcon?, applicationName: String, size: CGFloat, cornerRadius: CGFloat?) -> CGImage? {
+    guard let image = data?.image else {
         return walletFallbackAppIcon(applicationName, size: size, cornerRadius: cornerRadius)
     }
     return generateImage(NSMakeSize(size, size), contextGenerator: { size, ctx in
@@ -52,7 +62,7 @@ func walletAppIconImage(data: Data?, applicationName: String, size: CGFloat, cor
     })
 }
 
-func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConnectIcon?) -> Signal<Data?, NoError> {
+func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConnectIcon?) -> Signal<WalletDecodedAppIcon?, NoError> {
     guard let icon, icon.size > 0, icon.size <= 2 * 1024 * 1024, icon.mimeType.lowercased().hasPrefix("image/") else {
         return .single(nil)
     }
@@ -61,11 +71,12 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
     let data = mediaBox.resourceData(resource)
     |> filter { $0.complete }
     |> take(1)
-    |> map { data -> Data? in
-        guard let value = try? Data(contentsOf: URL(fileURLWithPath: data.path)), value.count <= 2 * 1024 * 1024, NSImage(data: value) != nil else {
+    |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+    |> map { data -> WalletDecodedAppIcon? in
+        guard let value = data.read(), value.count <= 2 * 1024 * 1024, let image = isolatedCGImage(data: value, maxPixelSize: 256) else {
             return nil
         }
-        return value
+        return WalletDecodedAppIcon(data: value, image: image)
     }
     return Signal { subscriber in
         let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .image, reference: .standalone(resource: resource), statsCategory: .image).start()

@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -12,6 +12,7 @@ import TelegramUtils
 import TelegramTheme
 import InAppSettings
 import InlineStickerLayer
+import Localization
 
 
 public final class StarsEffectLayer: SimpleLayer {
@@ -43,7 +44,7 @@ public final class StarsEffectLayer: SimpleLayer {
         super.init(layer: layer)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -75,8 +76,9 @@ public final class StarsEffectLayer: SimpleLayer {
         }
         
         if needsSetup || colorChanged {
-            let clearColor = color.withAlphaComponent(0.0).cgColor
-            let visibleColor = color.withAlphaComponent(0.58).cgColor
+            let shown = theme.contentFilter.apply(color)
+            let clearColor = shown.withAlphaComponent(0.0).cgColor
+            let visibleColor = shown.withAlphaComponent(0.58).cgColor
             let staticColorBehavior = createEmitterBehavior(type: "colorOverLife")
             staticColorBehavior.setValue([clearColor, visibleColor, visibleColor, clearColor], forKey: "colors")
             emitter.setValue([staticColorBehavior], forKey: "emitterBehaviors")
@@ -104,6 +106,7 @@ protocol PremiumStatusRenderHost: AnyObject {
     var statusVisibilityView: NSView? { get }
     var statusVisibleRect: NSRect { get }
     var statusWindow: NSWindow? { get }
+    var statusExternalPlayable: Bool? { get }
     func statusClearTooltip()
     func statusDidUpdate()
 }
@@ -124,7 +127,7 @@ final class PremiumStatusRenderer {
             self.size = size
             self.loops = loops
             self.isSelected = isSelected
-            self.tint = isSelected ? theme.colors.underSelectedColor : color ?? theme.colors.accent
+            self.tint = isSelected ? theme.colors.listSelectionText : color ?? theme.colors.accent
             self.hasCustomColor = color != nil
         }
 
@@ -136,7 +139,7 @@ final class PremiumStatusRenderer {
             guard matchesSource(account: account, inlinePacksContext: inlinePacksContext, loops: loops), self.size == size else {
                 return false
             }
-            let tint = isSelected ? theme.colors.underSelectedColor : color ?? theme.colors.accent
+            let tint = isSelected ? theme.colors.listSelectionText : color ?? theme.colors.accent
             let sameTint = self.isSelected == isSelected && (self.tint === tint || self.tint.isEqual(tint))
             if sameTint && self.hasCustomColor == (color != nil) {
                 return true
@@ -169,18 +172,23 @@ final class PremiumStatusRenderer {
         return NSRect(origin: .zero, size: host?.statusHostSize ?? .zero).focus(size)
     }
 
+    private func stickerFrame(_ size: NSSize) -> NSRect {
+        var frame = focus(size)
+        frame.origin.x = imageLayer.map { $0.frame.maxX - 7 } ?? 0
+        return frame
+    }
+
     func layout() {
-        var offset: CGFloat = 0
         if let imageLayer = imageLayer {
             var rect = focus(imageLayer.frame.size)
             rect.origin.x = 0
             imageLayer.frame = rect
-            offset += rect.maxX - 7
         }
         if let animateLayer = self.animateLayer {
-            var rect = focus(animateLayer.frame.size)
-            rect.origin.x = offset
-            animateLayer.frame = rect
+            let frame = stickerFrame(animateLayer.bounds.size)
+            if animateLayer.frame != frame {
+                animateLayer.frame = frame
+            }
         }
     }
 
@@ -219,7 +227,7 @@ final class PremiumStatusRenderer {
                 if isBig {
                     let color = color ?? theme.colors.accent
                     if isSelected {
-                        let under = theme.colors.underSelectedColor
+                        let under = theme.colors.listSelectionText
                         image = theme.resourceCache.image(Int32(color.rgb + 1000), {
                             generatePremium(false, color: under)
                         })
@@ -230,7 +238,7 @@ final class PremiumStatusRenderer {
                     }
                 } else {
                     if isSelected {
-                        let under = theme.colors.underSelectedColor
+                        let under = theme.colors.listSelectionText
                         image = theme.resourceCache.image(Int32(under.rgb + 1003), {
                             return generatePremium(false, color: under, small: true)
                         })
@@ -274,7 +282,7 @@ final class PremiumStatusRenderer {
                 if let file = file {
                     if isDefaultStatusesPackId(file.emojiReference) || file.paintToText {
                         if isSelected {
-                            colors.append(.init(keyPath: "", color: theme.colors.underSelectedColor))
+                            colors.append(.init(keyPath: "", color: theme.colors.listSelectionText))
                         } else {
                             colors.append(.init(keyPath: "", color: color ?? theme.colors.accent))
                         }
@@ -310,6 +318,7 @@ final class PremiumStatusRenderer {
                     self.animateLayer = nil
                 }
                 current = InlineStickerItemLayer(account: account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: host.statusHostSize, playPolicy: loops ? .loop : .playCount(2), checkStatus: true, getColors: getColors)
+                current.frame = self.stickerFrame(current.bounds.size)
                 
                 current.fileDidUpdate = { [weak host] file in
                     guard let host else {
@@ -365,7 +374,7 @@ final class PremiumStatusRenderer {
             let side = floor(availableSize.width * 1.25)
             let starsFrame = CGRect(origin: NSMakePoint(0, 0), size: availableSize).focus(CGSize(width: side, height: side))
             starsLayer.frame = starsFrame.offsetBy(dx: imageLayer != nil ? imageLayer!.frame.width : 0, dy: 0)
-            starsLayer.update(color: isSelected ? theme.colors.underSelectedColor : NSColor(UInt32(innerColor)), size: starsFrame.size)
+            starsLayer.update(color: isSelected ? theme.colors.listSelectionText : NSColor(UInt32(innerColor)), size: starsFrame.size)
             
         } else {
             if let starsLayer = self.starsLayer {
@@ -387,6 +396,11 @@ final class PremiumStatusRenderer {
 
     func updatePlayback() {
         guard let host else {
+            return
+        }
+        if let playable = host.statusExternalPlayable {
+            animateLayer?.isPlayable = playable && !lite
+            starsLayer?.isPlaying = playable && !lite
             return
         }
         var isKeyWindow: Bool = false
@@ -416,7 +430,7 @@ public final class PremiumStatusControl : Control, PremiumStatusRenderHost {
         layer?.masksToBounds = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -427,6 +441,7 @@ public final class PremiumStatusControl : Control, PremiumStatusRenderHost {
     var statusVisibilityView: NSView? { self }
     var statusVisibleRect: NSRect { visibleRect }
     var statusWindow: NSWindow? { window }
+    var statusExternalPlayable: Bool? { nil }
     func statusClearTooltip() { appTooltip = nil }
     func statusDidUpdate() {
         updateAnimatableContent()
@@ -441,6 +456,39 @@ public final class PremiumStatusControl : Control, PremiumStatusRenderHost {
     
     public func set(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: NSColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
         renderer.set(peer, account: account, inlinePacksContext: inlinePacksContext, left: left, color: color, isSelected: isSelected, isBig: isBig, animated: animated, playTwice: playTwice, isLite: isLite, autoupdate: autoupdate)
+        setAccessibilityLabel(PremiumStatusControl.accessibilityLabel(peer, left: left))
+    }
+
+    public static func accessibilityTrustLabel(_ peer: Peer) -> String? {
+        if peer.isScam {
+            return L.voiceOver.commonScam
+        }
+        if peer.isFake {
+            return L.voiceOver.commonFake
+        }
+        if peer.isVerified || peer.verificationIconFileId != nil {
+            return L.voiceOver.commonVerified
+        }
+        return nil
+    }
+
+    public static func accessibilityLabel(_ peer: Peer, left: Bool) -> String? {
+        if peer.isScam {
+            return L.voiceOver.commonScam
+        }
+        if peer.isFake {
+            return L.voiceOver.commonFake
+        }
+        if peer.isVerified || (left && peer.verificationIconFileId != nil) {
+            return L.voiceOver.commonVerified
+        }
+        if peer.emojiStatus != nil {
+            return L.voiceOver.commonEmojiStatus
+        }
+        if peer.isPremium {
+            return L.voiceOver.commonPremium
+        }
+        return nil
     }
     
     @objc public func updateAnimatableContent() -> Void {
@@ -532,7 +580,7 @@ public final class PremiumStatusLayer: SimpleLayer, PremiumStatusRenderHost {
         super.init(layer: layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -559,6 +607,7 @@ public final class PremiumStatusLayer: SimpleLayer, PremiumStatusRenderHost {
         return view.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
     }
     var statusWindow: NSWindow? { visibilityView?.window }
+    var statusExternalPlayable: Bool? { playsExternally ? externalPlayable : nil }
     func statusClearTooltip() {}
     func statusDidUpdate() {
         renderer.layout()
@@ -581,10 +630,25 @@ public final class PremiumStatusLayer: SimpleLayer, PremiumStatusRenderHost {
         renderer.updatePlayback()
     }
 
+    public var playsExternally: Bool = false {
+        didSet {
+            guard playsExternally != oldValue else { return }
+            updateListeners()
+            updatePlayback()
+        }
+    }
+    private var externalPlayable: Bool = false
+
+    public func setPlayable(_ playable: Bool) {
+        guard playable != externalPlayable else { return }
+        externalPlayable = playable
+        updatePlayback()
+    }
+
     private var animatableContentObserver: AnimatableContentObserver?
 
     private func updateListeners() {
-        guard let view = visibilityView, view.window != nil, renderer.hasAnimatedContent else {
+        guard !playsExternally, let view = visibilityView, view.window != nil, renderer.hasAnimatedContent else {
             animatableContentObserver = nil
             return
         }

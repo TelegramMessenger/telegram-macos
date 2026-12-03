@@ -1,0 +1,181 @@
+import telegram
+import store
+
+title "Shared Media Gallery"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selected = nil
+state mediaFilter = "photos"
+state mediaCursor = nil
+state albumMessageId = nil
+state columns = 3
+
+state chats = "__loading__" from telegram.chats.list(folder: "root", count: 8)
+state mediaPage = "__loading__" from telegram.messages.media(peerId: selected, filter: mediaFilter, count: 30, cursor: mediaCursor)
+state counts = "__loading__" from telegram.messages.mediaCounts(peerId: selected)
+state album = "__loading__" from telegram.messages.group(messageId: albumMessageId)
+state savedMusic = "__loading__" from telegram.profile.savedMusicIds()
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selected = savedPeer
+    }
+    if name == "chats" && selected == nil && chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+        selected = chats.items[0].peerId
+    }
+    if name == "mediaPage" && albumMessageId == nil && mediaPage != "__loading__" && mediaPage != nil && count(mediaPage.items ?? []) > 0 {
+        albumMessageId = mediaPage.items[0].id
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Shared Media Gallery").font(.title)
+            Text("LazyGrid media gallery per chat with category counts, album inspection, and pagination").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Chat & Category", note: selected ?? "Pick a chat") {
+            if chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        for chat in slice(chats.items ?? [], 0, 50) key chat.id {
+                            let active = selected == chat.peerId
+                            Text(chat.title ?? chat.peer.title ?? chat.peerId)
+                                .font(.caption).padding(h: 10, v: 5)
+                                .background(active ? .accent : .surface)
+                                .color(active ? .accentText : .text)
+                                .cornerRadius(12)
+                                .onTap {
+                                    selected = chat.peerId
+                                    mediaCursor = nil
+                                    albumMessageId = nil
+                                    mediaPage = "__loading__"
+                                    store.set("telegram.demo.peerId", chat.peerId)
+                                }
+                        }
+                    }
+                }.frame(height: 30)
+            }
+            Wrap(spacing: 6) {
+                for cat in ["media", "photos", "videos", "files", "music", "links", "voice", "gifs", "polls"] key cat {
+                    let active = mediaFilter == cat
+                    let num = counts != "__loading__" && counts != nil ? counts[cat] : nil
+                    Text(num != nil ? "\(cat) (\(num))" : cat)
+                        .font(.caption).padding(h: 9, v: 4)
+                        .background(active ? .accent : .surface)
+                        .color(active ? .accentText : .text)
+                        .cornerRadius(10)
+                        .onTap {
+                            mediaFilter = cat
+                            mediaCursor = nil
+                            mediaPage = "__loading__"
+                        }
+                        .id("media-cat-" + cat)
+                }
+            }
+            HStack(spacing: 8) {
+                Text("Grid columns:").font(.caption).color(.secondary)
+                for n in [2, 3, 4] key n {
+                    Text("\(n)").font(.caption).padding(h: 8, v: 3).background(columns == n ? .accent : .surface).color(columns == n ? .accentText : .text).cornerRadius(6).onTap {
+                        withAnimation(0.25) { columns = n }
+                    }
+                }
+                Spacer()
+                Text("Saved music IDs: \(savedMusic != "__loading__" && savedMusic != nil ? count(savedMusic) : 0)").font(.caption).color(.secondary)
+            }
+        }
+
+        PanelBox(heading: "Gallery Grid (\(mediaFilter))", note: mediaPage != "__loading__" && mediaPage != nil ? "\(count(mediaPage.items ?? [])) items" : "") {
+            if selected == nil {
+                StateBanner(kind: "empty", message: "Pick a chat to browse shared media.")
+            } else if mediaPage == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading \(mediaFilter) gallery…").id("media-loading")
+            } else if mediaPage == nil {
+                StateBanner(kind: "error", message: "Shared media unavailable.").id("media-error")
+            } else if count(mediaPage.items ?? []) == 0 {
+                StateBanner(kind: "empty", message: "No \(mediaFilter) in this chat.").id("media-empty")
+            } else {
+                ScrollView {
+                    LazyGrid(columns: columns, spacing: 8, rowSpacing: 8) {
+                        for item, i in mediaPage.items ?? [] key item.id {
+                            let firstMedia = count(item.media ?? []) > 0 ? item.media[0] : nil
+                            let thumb = firstMedia.image ?? ""
+                            VStack(spacing: 4, alignment: .leading) {
+                                ZStack {
+                                    Rect().fill(hsl((i * 43 + 190) % 360, 52, 46)).frame(height: 76).fillWidth().cornerRadius(8)
+                                    if thumb != "" {
+                                        Image(thumb).frame(width: 44, height: 44).cornerRadius(8)
+                                    } else {
+                                        Text(upper(firstMedia.kind ?? mediaFilter)).font(.caption).bold().color("#ffffff")
+                                    }
+                                }
+                                Text(item.text != "" ? item.text : (firstMedia.mimeType ?? item.id)).font(size: 11).lineLimit(1).color(.secondary)
+                            }
+                            .padding(6)
+                            .background(albumMessageId == item.id ? color(.accent, opacity: 0.14) : .surface)
+                            .cornerRadius(10)
+                            .fillWidth()
+                            .onTap { albumMessageId = item.id }
+                            .id("tile-" + item.id)
+                        }
+                    }
+                }.frame(height: 230).id("media-grid")
+                if mediaPage.hasEarlier == true && mediaPage.nextCursor != nil {
+                    Button("Load more \(mediaFilter)") {
+                        mediaCursor = mediaPage.nextCursor
+                        mediaPage = "__loading__"
+                    }.id("media-load-more")
+                }
+            }
+        }
+
+        if albumMessageId != nil && album != "__loading__" && album != nil {
+            PanelBox(heading: "Album Group", note: "\(count(album)) items in group") {
+                HStack(spacing: 8) {
+                    for g in slice(album, 0, 50) key g.id {
+                        Text(g.id).font(size: 11).monospaced().padding(h: 8, v: 4).background(.surface).cornerRadius(6)
+                    }
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.chats.list (live)",
+            "telegram.messages.media (live)",
+            "telegram.messages.mediaCounts (live)",
+            "telegram.messages.group (live)",
+            "telegram.profile.savedMusicIds (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

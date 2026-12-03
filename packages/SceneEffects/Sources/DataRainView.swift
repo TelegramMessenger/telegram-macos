@@ -1,7 +1,7 @@
 import Foundation
 import Metal
 import MetalKit
-import TGUIKit
+import LoomNative
 
 public final class DataRainView: MTKView, MTKViewDelegate, PremiumDecorationProtocol {
     public func draw(in view: MTKView) {
@@ -101,7 +101,7 @@ public final class DataRainView: MTKView, MTKViewDelegate, PremiumDecorationProt
         self.viewportDimensions = size
     }
 
-    required public init(coder: NSCoder) {
+    required public convenience init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

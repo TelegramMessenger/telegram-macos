@@ -1,22 +1,9 @@
-import Foundation
-import TGUIKit
-import QuartzCore
-import AppKit
-import TelegramMedia
 import Cocoa
+import TGUIKit
+import TelegramMedia
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import TelegramContext
-import TelegramTheme
-import TelegramUtils
-import TelegramMediaUtils
-import TelegramMediaResources
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
 import LocalAnimations
 
 public final class VoiceTranscriptionControl: Control {
@@ -81,7 +68,7 @@ public final class VoiceTranscriptionControl: Control {
         self.layer?.cornerRadius = 8
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -99,6 +86,14 @@ public final class VoiceTranscriptionControl: Control {
         }
         let previousState = self.state
         self.state = state
+        switch state {
+        case .expanded:
+            setAccessibilityLabel(L.voiceOver.chatTranscriptionHide)
+        case .locked:
+            setAccessibilityLabel(L.voiceOver.chatTranscriptionTranscribePremium)
+        case .possible, .collapsed:
+            setAccessibilityLabel(L.voiceOver.chatTranscriptionTranscribe)
+        }
         
         let size = self.frame.size
         let cornerRadius = self.layer?.cornerRadius ?? 8

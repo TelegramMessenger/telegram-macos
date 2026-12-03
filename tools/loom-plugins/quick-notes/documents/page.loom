@@ -1,0 +1,12 @@
+import store
+
+state context = [:]
+state saved = "" from store.watch("note", "")
+
+VStack(spacing: 14, alignment: .leading) {
+    Text("All Notes").font(size: 24, weight: .semibold).id("title")
+    Text("Your scratchpad for this account.").font(size: 13).color(.secondary)
+    ScrollView {
+        Text(saved == "" ? "No notes yet" : saved).font(size: 15).fillWidth().id("note")
+    }.grow(1)
+}.padding(24).fillWidth().fillHeight().background(.background)

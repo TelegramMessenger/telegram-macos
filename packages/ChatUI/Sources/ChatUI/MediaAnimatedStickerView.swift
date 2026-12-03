@@ -1,20 +1,15 @@
 import Cocoa
+import FoundationUtils
 import Postbox
 import TelegramCore
 import TelegramMedia
 import TGUIKit
 import SwiftSignalKit
-import TelegramMedia
 import TelegramMediaResources
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaUtils
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
 import DiceCache
 
 
@@ -53,7 +48,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
         addSubview(self.thumbView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -185,7 +180,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
     }
     
     public override func previewMediaIfPossible() -> Bool {
-        if let table = table, let context = context, let window = window as? Window {
+        if let table = mediaHistorySource, let context = context, let window = window as? Window {
             startModalPreviewHandle(table, window: window, context: context)
         }
         return true
@@ -196,7 +191,9 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
     public override func executeInteraction(_ isControl: Bool) {
         if let window = window as? Window {
             if let context = context, let peerId = parent?.id.peerId, let media = media as? TelegramMediaFile, !media.isEmojiAnimatedSticker, let reference = media.stickerReference {
-                showModal(with:ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.stickers(reference)]), for:window)
+                if let preview = ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.stickers(reference)]) {
+                    showModal(with: preview, for: window)
+                }
             } else if let media = media as? TelegramMediaFile, let sticker = media.stickerText, !sticker.isEmpty {
                 self.playerView.playIfNeeded(true)
                 parameters?.runEmojiScreenEffect(sticker)
@@ -214,16 +211,14 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
     }
     
     public var chatLoopAnimated: Bool {
-        if let context = self.context {
-            return context.autoplayMedia.loopAnimatedStickers
-        }
-        return true
+        return !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
     }
     
     private let animatableContentObserver = AnimatableContentObserver()
 
     public func updateListeners() {
-        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), options: [.contentBounds, .documentFrame])
+        let observables = mediaScrollObservables
+        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), contentView: observables.content, documentView: observables.document, options: [.contentBounds, .documentFrame])
     }
     
     
@@ -243,7 +238,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
         updatePlayerIfNeeded()
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message? = nil, table: TableView?, parameters: ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message? = nil, parameters: ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         
         
         let prev = self.media as? TelegramMediaFile
@@ -264,7 +259,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
 
         self.nextForceAccept = approximateSynchronousValue || parent?.id.namespace == Namespaces.Message.Local
 
-        super.update(with: media, size: size, context: context, parent: parent, table: table, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
+        super.update(with: media, size: size, context: context, parent: parent, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
         
         
         let mirror = parameters?.mirror ?? false
@@ -304,13 +299,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
         
         let data: Signal<MediaResourceData, NoError>
         if let resource = file.resource as? LocalBundleResource {
-            data = Signal { subscriber in
-                if let path = Bundle.main.path(forResource: resource.name, ofType: resource.ext), let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: [.mappedRead]) {
-                    subscriber.putNext(MediaResourceData(path: path, offset: 0, size: Int64(data.count), complete: true))
-                    subscriber.putCompletion()
-                }
-                return EmptyDisposable
-            } |> runOn(resourcesQueue)
+            data = LocalBundleResources.data(name: resource.name, ext: resource.ext) |> runOn(resourcesQueue)
         } else {
             data = context.account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: approximateSynchronousValue)
         }
@@ -318,9 +307,9 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
         if updated {
             firstFrameReadyValue.set(false)
             self.loadResourceDisposable.set((data |> map { resourceData -> Data? in
-                if resourceData.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
+                if resourceData.complete, let data = resourceData.read() {
                     if file.isWebm {
-                        return resourceData.path.data(using: .utf8)!
+                        return resourceData.storagePath.data(using: .utf8)!
                     } else {
                         return data
                     }
@@ -329,7 +318,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
             } |> deliverOnMainQueue).start(next: { [weak self] data in
                 if let data = data, let `self` = self {
                     
-                    var playPolicy: LottiePlayPolicy = params?.playPolicy ?? (file.isEmojiAnimatedSticker || !self.chatLoopAnimated ? .loop : .loop)
+                    var playPolicy: LottiePlayPolicy = self.chatLoopAnimated ? (params?.playPolicy ?? .loop) : .onceEnd
                     
                     if TelegramUtilsHooks.shared.isLite(.stickers), parent != nil {
                         playPolicy = .toStart(from: 0)

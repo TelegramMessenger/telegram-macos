@@ -14,30 +14,31 @@ final class FullBleedLayoutTests: XCTestCase {
         return v
     }
 
-    func test_paragraphText_insetByPageMargin() {
+    func test_paragraphText_insetByPageMargin() throws {
         let v = canvas([.core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Hi")])))], width: 390)
-        let box = v.boxes[0] as! BlockBox
-        XCTAssertEqual(box.textOrigin.x, CanvasMetrics.pageMargin, accuracy: 0.5)   // 16pt, not 8
+        let box = try XCTUnwrap(v.boxes[0] as? BlockBox)
+        XCTAssertEqual(box.textOrigin.x, CanvasMetrics.pageMargin, accuracy: 0.5)
     }
 
-    func test_imageRect_fullBleedToCanvasEdges() {
+    func test_imageRect_fullBleedToCanvasEdges() throws {
         let v = canvas([
             .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", naturalSize: Size2D(width: 100, height: 50),
                               caption: [TextRun(text: "Cap")]))
         ], width: 390)
-        let img = v.boxes[0] as! ImageBlockBox
-        let rect = img.imageRect()
-        XCTAssertEqual(rect.minX, 0, accuracy: 0.5)          // bleeds to the left edge
-        XCTAssertEqual(rect.width, 390, accuracy: 0.5)        // full canvas width
+        let img = try XCTUnwrap(v.boxes[0] as? MediaBlockBox)
+        let rect = img.mediaAreaFrame
+        XCTAssertTrue(img.mediaBleeds)
+        XCTAssertEqual(rect.minX, 0, accuracy: 0.5)
+        XCTAssertEqual(rect.width, 390, accuracy: 0.5)
     }
 
-    func test_caption_insetByPageMargin() {
+    func test_caption_insetByPageMargin() throws {
         let v = canvas([
             .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", naturalSize: Size2D(width: 100, height: 50),
                               caption: [TextRun(text: "Cap")]))
         ], width: 390)
-        let img = v.boxes[0] as! ImageBlockBox
-        XCTAssertEqual(img.textOrigin.x, CanvasMetrics.pageMargin, accuracy: 0.5)   // caption at 16
+        let img = try XCTUnwrap(v.boxes[0] as? MediaBlockBox)
+        XCTAssertEqual(img.textOrigin.x, CanvasMetrics.pageMargin, accuracy: 0.5)
     }
 
     private func cell(_ id: String, _ t: String) -> Cell {

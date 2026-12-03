@@ -1,0 +1,76 @@
+title "TermsOfService.Title"
+meta presentation = "modal"
+meta width = 380
+meta height = 380
+meta header = false
+meta border = true
+meta closable = false
+meta analytics = "app.terms_of_service"
+
+import terms
+import ui
+
+state data = ["spans": [], "age": nil, "active": true] from terms.state()
+state bot = ""
+state phase = "open"
+
+on change(name) {
+    if name == "data" && !data.active && phase == "open" {
+        phase = "closed"
+        ui.done()
+    }
+}
+
+on primary() {
+    if data.age != nil {
+        ui.confirm("ageConfirmed", l10n("TermsOfService.Title"), l10n("TermsOfService.ConfirmAge", str(data.age)), l10n("TermsOfService.Accept.ConfirmAge"))
+    } else {
+        terms.accept("accepted", bot)
+    }
+}
+
+on ageConfirmed() { terms.accept("accepted", bot) }
+
+on accepted() {
+    if phase == "open" {
+        phase = "closed"
+        ui.done()
+    }
+}
+
+on cancel() {
+    ui.confirm("declineConfirmed", l10n("TermsOfService.Title"), l10n("TermsOfService.Disagree.Text"), l10n("TermsOfService.Disagree.OK"))
+}
+
+on declineConfirmed() {
+    ui.confirm("deleteConfirmed", l10n("TermsOfService.Title"), l10n("TermsOfService.Disagree.Text.Last"), l10n("TermsOfService.Disagree.Text.Last.OK"))
+}
+
+on deleteConfirmed() { terms.deleteAccount() }
+
+on link(url) {
+    if substring(url, 0, 1) == "@" {
+        bot = url
+        ui.toast(l10n("TermsOfService.ProceedBot", url))
+    } else if url != "" {
+        terms.openLink(url)
+    }
+}
+
+ZStack(alignment: .top) {
+    ScrollView {
+        Text(spans: data.spans).font(.body).color(.text).id("text")
+            .onLink { emit("link", url) }
+            .padding(leading: 20, top: 4, bottom: 12, trailing: 20)
+    }.padding(top: 60).fillWidth().fillHeight().id("terms")
+    VStack(spacing: 0) {
+        ZStack {
+            Text(l10n("TermsOfService.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+        }.pixelCenter("round").fillWidth().frame(height: 50).id("title")
+        Spacer().frame(height: 10)
+    }.fillWidth().background(.background)
+    VStack(spacing: 0) {
+        Spacer().frame(height: 49.5)
+        Divider().frame(height: 0.5)
+    }.fillWidth()
+}.fillWidth().fillHeight()

@@ -34,18 +34,18 @@ func cachedFaqInstantPage(context: any AccountContextProtocol) -> Signal<Setting
     
     let (cachedUrl, anchor) = extractAnchor(string: faqUrl)
     
-    return SettingsNavigationHooks.shared.cachedInstantPage(context, cachedUrl)
+    return (AppActions.perform(.settingsCachedInstantPage, context, cachedUrl) ?? .single(nil))
         |> mapToSignal { cachedInstantPage -> Signal<SettingsSearchInAppLinkValue, NoError> in
             let updated = SettingsHooks.shared.resolveInstantViewUrl(context.account, faqUrl)
                 |> afterNext { result in
                     if case let .instantView(_, webPage, _) = result.settingsSearchInAppLink, case let .Loaded(content) = webPage.content, let instantPage = content.instantPage {
                         if instantPage.isComplete {
-                            let _ = SettingsNavigationHooks.shared.updateCachedInstantPage(context, cachedUrl, webPage).start()
+                            let _ = (AppActions.perform(.settingsUpdateCachedInstantPage, context, (cachedUrl, webPage)) ?? .complete()).start()
                         } else {
                             let _ = (actualizedWebpage(account: context.account, webpage: webPage)
                                 |> mapToSignal { webPage -> Signal<Void, NoError> in
                                     if case let .Loaded(content) = webPage.content, let instantPage = content.instantPage, instantPage.isComplete {
-                                        return SettingsNavigationHooks.shared.updateCachedInstantPage(context, cachedUrl, webPage)
+                                        return AppActions.perform(.settingsUpdateCachedInstantPage, context, (cachedUrl, webPage)) ?? .complete()
                                     } else {
                                         return .complete()
                                     }
@@ -107,8 +107,8 @@ func faqSearchableItems<Context: AccountContextProtocol>(context: Context) -> Si
                                             } else {
                                                 nextIndex += 1
                                             }
-                                            let item = SettingsSearchableItem<Context>(id: .faq(index), title: text.plainText, alternate: [], icon: .faq, breadcrumbs: [strings().accountSettingsFAQ, currentSection], present: { context, _, present in
-                                                SettingsNavigationHooks.shared.openInstantView(context, url, webPage, anchor)
+                                            let item = SettingsSearchableItem<Context>(id: .faq(index), title: text.plainText, alternate: [], icon: .faq, breadcrumbs: [L.accountSettings.faq, currentSection], present: { context, _, present in
+                                                AppActions.perform(.settingsOpenInstantView, context, (url, webPage, anchor))
                                             })
                                             if index == 1 {
                                                 results.insert(item, at: 0)

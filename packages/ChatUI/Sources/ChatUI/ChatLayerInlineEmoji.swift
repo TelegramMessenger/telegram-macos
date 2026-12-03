@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import TelegramContext
+import InlineStickers
 import InputView
 import InlineStickerLayer
 
@@ -29,7 +30,7 @@ final class ChatLayerInlineEmoji {
 
     private struct Entry {
         let occurrence: Int
-        let source: ChatTextCustomEmojiAttribute
+        let source: TextInputTextCustomEmojiAttribute
         let layer: InlineStickerItemLayer
     }
 
@@ -88,7 +89,7 @@ final class ChatLayerInlineEmoji {
             let current: InlineStickerItemLayer
             if nextIndex < entries.count,
                entries[nextIndex].occurrence == occurrence,
-               entries[nextIndex].source == emoji,
+               entries[nextIndex].source.hasSameRendering(as: emoji),
                entries[nextIndex].layer.size == item.rect.size,
                entries[nextIndex].layer.textColor == textColor,
                entries[nextIndex].layer.color == emoji.color {

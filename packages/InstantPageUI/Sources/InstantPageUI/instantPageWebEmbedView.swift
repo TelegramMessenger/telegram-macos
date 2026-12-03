@@ -11,8 +11,10 @@ import TGUIKit
 import TelegramContext
 import AudioPlayerCore
 import WebKit
+import LockdownMode
+import AlertsUI
 
-private final class InstantPageWebView : WKWebView {
+final class InstantPageWebView : WKWebView {
     
     public var enableScrolling: Bool = true
     
@@ -29,45 +31,32 @@ private final class InstantPageWebView : WKWebView {
     }
 }
 
+final class InstantPageWebEmbed: NSObject, WKNavigationDelegate {
+    let webView: InstantPageWebView
+    private let updateWebEmbedHeight: (CGFloat) -> Void
 
-public final class InstantPageWebEmbedView: View, InstantPageView {
-    public let url: String?
-    public let html: String?
-    
-    private var webView: InstantPageWebView!
-    public let updateWebEmbedHeight: (CGFloat) -> Void
-    public init(frame: CGRect, url: String?, html: String?, enableScrolling: Bool, updateWebEmbedHeight: @escaping(CGFloat) -> Void) {
-        self.url = url
-        self.html = html
+    init(frame: CGRect, url: String?, html: String?, enableScrolling: Bool, updateWebEmbedHeight: @escaping (CGFloat) -> Void) {
         self.updateWebEmbedHeight = updateWebEmbedHeight
-        super.init()
-        
-
-        
         let js = "var TelegramWebviewProxyProto = function() {}; " +
             "TelegramWebviewProxyProto.prototype.postEvent = function(eventName, eventData) { " +
             "window.webkit.messageHandlers.performAction.postMessage({'eventName': eventName, 'eventData': eventData}); " +
             "}; " +
         "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
-        
+
         let configuration = WKWebViewConfiguration()
+        LockdownMode.applyWebLockdown(to: configuration)
         let userController = WKUserContentController()
-        
         let userScript = WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         userController.addUserScript(userScript)
-        
-        userController.add(WeakScriptMessageHandler { [weak self] message in
-            if let strongSelf = self {
-                strongSelf.handleScriptMessage(message)
-            }
-        }, name: "performAction")
-        
         configuration.userContentController = userController
-        
-        let webView = InstantPageWebView(frame: CGRect(origin: CGPoint(), size: frame.size), configuration: configuration)
 
-        
-        
+        self.webView = InstantPageWebView(frame: CGRect(origin: CGPoint(), size: frame.size), configuration: configuration)
+        super.init()
+
+        userController.add(WeakScriptMessageHandler { [weak self] message in
+            self?.handleScriptMessage(message)
+        }, name: "performAction")
+
         if let html = html {
             webView.loadHTMLString(html, baseURL: nil)
         } else if let url = url, let parsedUrl = URL(string: url) {
@@ -78,11 +67,28 @@ public final class InstantPageWebEmbedView: View, InstantPageView {
             }
             webView.load(request)
         }
-        self.webView = webView
+        webView.navigationDelegate = self
         webView.enableScrolling = enableScrolling
-        addSubview(webView)
     }
-    
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never else {
+            decisionHandler(.cancel)
+            return
+        }
+        guard LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        guard let window = webView.window as? Window else {
+            decisionHandler(.cancel)
+            return
+        }
+        confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
+            decisionHandler(confirmed && LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never ? .allow : .cancel)
+        }
+    }
+
     private func handleScriptMessage(_ message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else {
             return
@@ -90,42 +96,21 @@ public final class InstantPageWebEmbedView: View, InstantPageView {
         guard message.frameInfo.isMainFrame else {
             return
         }
-        
+
         guard let eventName = body["eventName"] as? String, let eventString = body["eventData"] as? String else {
             return
         }
-        
+
         guard let eventData = eventString.data(using: .utf8) else {
             return
         }
-        
+
         guard let dict = (try? JSONSerialization.jsonObject(with: eventData, options: [])) as? [String: Any] else {
             return
         }
-        
+
         if eventName == "resize_frame", let height = dict["height"] as? Int {
             self.updateWebEmbedHeight(CGFloat(height))
         }
-    }
-    
-    deinit {
-        
-    }
-    
-    public required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    public override func layout() {
-        super.layout()
-        
-        self.webView.frame = self.bounds
-    }
-    
-    public func updateIsVisible(_ isVisible: Bool) {
     }
 }

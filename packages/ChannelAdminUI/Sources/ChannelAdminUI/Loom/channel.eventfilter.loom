@@ -1,0 +1,117 @@
+title "ChannelAdmins.RecentActions"
+meta presentation = "modal"
+meta width = 350
+meta height = 300
+meta button = "Modal.Done"
+meta closeButton = true
+meta ready = "model"
+meta analytics = "peer_info.recent_actions.event_types"
+
+import recentActions
+import ui
+
+state model = ["ready": false, "channel": false, "admins": []] from recentActions.admins()
+state events = ["restrictions", "newMembers", "newAdmins", "groupInfo", "deletedMessages", "editedMessages", "voiceChats", "sendMessages", "pinnedMessages", "leavingMembers", "invites"]
+state excludedAdmins = []
+state expanded = []
+
+func filterName(key) = l10n("ChannelEventFilter." + key)
+func toggle(values, id) = contains(values, id) ? filter(values, value => value != id) : values + [id]
+
+func groups() = [
+    ["id": "members", "title": filterName("MembersAndAdmins"), "events": (model.channel ? [] : [["id": "restrictions", "title": filterName("NewRestrictions")]]) + [
+        ["id": "newAdmins", "title": filterName("NewAdmins")],
+        ["id": "newMembers", "title": filterName("NewMembers")],
+        ["id": "leavingMembers", "title": filterName("LeavingMembers")],
+    ]],
+    ["id": "settings", "title": filterName(model.channel ? "ChannelSettings" : "GroupSettings"), "events": [
+        ["id": "groupInfo", "title": filterName(model.channel ? "ChannelInfo" : "GroupInfo")],
+    ] + (model.channel ? [] : [["id": "invites", "title": filterName("Invites")]]) + [
+        ["id": "voiceChats", "title": filterName("VoiceChats")],
+    ]],
+    ["id": "messages", "title": filterName("Messages"), "events": [
+        ["id": "deletedMessages", "title": filterName("DeletedMessages")],
+        ["id": "editedMessages", "title": filterName("EditedMessages")],
+        ["id": "pinnedMessages", "title": filterName("PinnedMessages")],
+    ]],
+]
+
+on expand(id) { expanded = toggle(expanded, id) }
+on toggleGroup(id) {
+    let group = find(groups(), group => group.id == id)
+    let children = map(group.events, "id")
+    events = all(children, child => contains(events, child)) ? filter(events, event => !contains(children, event)) : events + filter(children, child => !contains(events, child))
+}
+on toggleEvent(id) { events = toggle(events, id) }
+on toggleAdmins() { excludedAdmins = count(excludedAdmins) == 0 ? map(model.admins, "id") : [] }
+on toggleAdmin(id) { excludedAdmins = toggle(excludedAdmins, id) }
+on primary() {
+    if model.ready {
+        ui.done(["events": events, "excludedAdmins": excludedAdmins, "allAdmins": map(model.admins, "id"), "expanded": expanded])
+    }
+}
+
+component FilterCheckbox(on) {
+    Checkbox(selected: on).pressScale(1.03).pressOpacity(1)
+}
+
+component SectionHeader(text) {
+    Text(text).font(.caption).color(.listGray).padding(leading: 34, bottom: 5, trailing: 20)
+}
+
+component EventGroup(id, title, on, counter = "") {
+    HStack(spacing: 0) {
+        FilterCheckbox(on: on).padding(top: 2).id(id + ".check").accessibility(title, role: "checkBox", value: on)
+            .onTap { if id == "admins" { emit("toggleAdmins") } else { emit("toggleGroup", id) } }
+        RowTitle(text: title).lineLimit(1).padding(leading: 16)
+        if counter != "" {
+            Image("channelEventFilter.count:" + counter + (contains(expanded, id) ? ":up" : ":down")).padding(leading: 8, bottom: 2).accessibility(counter)
+        }
+        Spacer()
+    }.padding(h: 14).frame(height: 40).fillWidth().id(id).onTap { emit("expand", id) }
+}
+
+component EventOption(id, title, on) {
+    HStack(spacing: 0) {
+        Checkbox(selected: on).padding(top: 2)
+        RowTitle(text: title).lineLimit(1).padding(leading: 16).offsetY(-2)
+        Spacer()
+    }.padding(leading: 50, trailing: 14).frame(height: 40).fillWidth().id(id).onTap { emit("toggleEvent", id) }
+}
+
+FillScreen(bottom: 10) {
+    if model.ready {
+        SectionGap().frame(height: 10)
+        SectionHeader(text: l10n("Channel.EventFilter.EventsHeader"))
+        Card {
+            for group, index in groups() key group.id {
+                if index > 0 {
+                    RowSeparator(inset: contains(expanded, groups()[index - 1].id) ? 74 : 38)
+                }
+                let chosen = count(filter(group.events, event => contains(events, event.id)))
+                let total = count(group.events)
+                EventGroup(id: group.id, title: group.title, on: chosen == total, counter: "\(chosen)/\(total)")
+                if contains(expanded, group.id) {
+                    for event, child in group.events key event.id {
+                        RowSeparator(inset: child == 0 ? 38 : 74)
+                        EventOption(id: event.id, title: event.title, on: contains(events, event.id))
+                    }
+                }
+            }
+        }
+        SectionGap()
+        SectionHeader(text: l10n("Channel.EventFilter.AdminsHeader"))
+        Card {
+            EventGroup(id: "admins", title: l10n("Chanel.EventFilter.AllAdmins.New"), on: count(excludedAdmins) == 0)
+            if contains(expanded, "admins") {
+                for admin, index in model.admins key admin.id {
+                    RowSeparator(inset: index == 0 ? 38 : 110)
+                    HStack(spacing: 0) {
+                        PeerRow(id: admin.id, avatar: admin.avatar, title: admin.title, status: admin.owner ? l10n("Admins.Owner") : l10n("Admins.Admin"), height: 42, photo: 30, select: "left", picked: !contains(excludedAdmins, admin.id), passLeft: true)
+                            .onTap { emit("toggleAdmin", admin.id) }
+                    }.padding(leading: 36)
+                }
+            }
+        }
+    }
+}

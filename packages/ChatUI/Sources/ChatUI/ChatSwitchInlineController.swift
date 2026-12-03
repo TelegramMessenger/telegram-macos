@@ -30,15 +30,15 @@ open class ChatSwitchInlineController<Context: AccountContextProtocol>: ChatCont
     }
     
     override open func backSettings() -> (String,CGImage?) {
-        return (strings().navigationCancel,nil)
+        return (L.navigation.cancel,nil)
     }
     
-    override func applyTransition(_ transition:TableUpdateTransition, initialData:ChatHistoryCombinedInitialData, isLoading: Bool, processedView: ChatHistoryView) {
-        super.applyTransition(transition, initialData: initialData, isLoading: isLoading, processedView: processedView)
+    override func applyTransition(_ transition:ChatHistoryTransition, initialData:ChatHistoryCombinedInitialData, isLoading: Bool, processedView: ChatHistoryView, openingPosition: ChatHistoryOpeningPosition?) {
+        super.applyTransition(transition, initialData: initialData, isLoading: isLoading, processedView: processedView, openingPosition: openingPosition)
         
         if case let .none(interface) = transition.state, let _ = interface {
             for (_, item) in transition.inserted {
-                if let item = item as? ChatRowItem, let message = item.message {
+                if let item = item as? ChatHistoryMessageRow, let message = item.message {
                     for attribute in message.attributes {
                         if let attribute = attribute as? ReplyMarkupMessageAttribute {
                             for row in attribute.rows {

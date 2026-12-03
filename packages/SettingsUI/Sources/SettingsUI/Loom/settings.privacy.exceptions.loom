@@ -1,0 +1,45 @@
+meta barButtons = "bar"
+meta ready = "data"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta analytics = "settings.privacy.exceptions"
+
+import ui
+import privacyExceptions
+
+state data = ["ready": false, "items": []] from privacyExceptions.list()
+state editing = false
+state bar = [["id": "edit", "title": "Navigation.Edit"]]
+
+on barButton(id) {
+    if id == "edit" {
+        editing = !editing
+        bar = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit"]]
+    }
+}
+on open(id) { if !editing { privacyExceptions.open(id) } }
+on remove(id) { privacyExceptions.remove(id) }
+on menu(id) { ui.menu("remove", [["title": l10n("Confirm.Delete"), "id": id, "destructive": true, "icon": "menu_delete"]]) }
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card {
+            Row(id: "add") {
+                RowTitle(text: l10n("PrivacySettings.PeerSelect.AddUserOrGroup"), color: "accent")
+                Spacer()
+            }.onTap { privacyExceptions.add() }
+        }
+        SectionGap()
+        if count(data.items) > 0 {
+            Card {
+                List(spacing: 0) {
+                    for p, i in data.items key p.id {
+                        if i > 0 { RowSeparator(inset: editing ? 92 : 54) }
+                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: p.status, height: 44, photo: 30, deleting: editing)
+                    }
+                }
+            }
+        }
+    }
+}

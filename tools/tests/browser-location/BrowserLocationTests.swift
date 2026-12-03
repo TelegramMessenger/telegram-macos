@@ -1,7 +1,25 @@
 import Foundation
+import AppKit
 import CoreLocation
 import SwiftSignalKit
 import XCTest
+
+public extension CGFloat { static var text: CGFloat { 14 } }
+public extension NSFont {
+    static func normal(_ size: CGFloat) -> NSFont { .systemFont(ofSize: size) }
+    static func medium(_ size: CGFloat) -> NSFont { .systemFont(ofSize: size, weight: .medium) }
+    static func bold(_ size: CGFloat) -> NSFont { .boldSystemFont(ofSize: size) }
+}
+public struct Colors {
+    public var grayText: NSColor { .gray }
+    public var darkGrayText: NSColor { .darkGray }
+    public var accent: NSColor { .blue }
+}
+public struct Presentation { public let colors = Colors() }
+public let presentation = Presentation()
+public let theme = presentation
+__MARKDOWN__
+__BOLD__
 
 typealias PeerId = Int
 final class Peer { let id: Int; let displayTitle: String; init(_ id: Int) { self.id = id; displayTitle = "bot \(id)" } }
@@ -56,15 +74,28 @@ final class Locator {
 }
 final class FeatureNavigationHooks { static var shared = FeatureNavigationHooks(); var locator = Locator(); func requestUserLocation() -> Signal<UserLocationRequestResult, NoError> { locator.signal() } }
 final class Prompt { let allow: () -> Void; let deny: () -> Void; init(_ allow: @escaping () -> Void, _ deny: @escaping () -> Void) { self.allow = allow; self.deny = deny } }
-final class Window { func makeKeyAndOrderFront(_ value: Any?) {}
-    var prompts: [Prompt] = []; var texts: [String] = []; func removeObserver(for object: AnyObject) {} }
+enum KeyHandlerResult { case invoked, rejected }
+enum KeyHandlerPriority { case supreme, modal }
+enum MouseEvent { case leftMouseDown }
+enum LoomArg { case bool(Bool) }
+final class LoomScreenController { func handle(_ name: String, _ args: [LoomArg]) -> Bool { false } }
+func delay(_ seconds: Double, closure: @escaping () -> Void) {}
+final class Window {
+    func makeKeyAndOrderFront(_ value: Any?) {}
+    var prompts: [Prompt] = []; var texts: [String] = []
+    var onToggleFullScreen: ((Bool) -> Void)?
+    func removeObserver(for object: AnyObject) {}
+    func removeAllHandlers(for object: AnyObject) {}
+    func set(mouseHandler: @escaping (Any) -> KeyHandlerResult, with object: AnyObject, for event: MouseEvent, priority: KeyHandlerPriority) {}
+    func set(escape: @escaping (Any) -> KeyHandlerResult, with object: AnyObject, priority: KeyHandlerPriority) {}
+}
 struct Strings {
     let webAppLocationPermissionAllow = "allow", webAppLocationPermissionDecline = "decline", webAppLocationPermissionDeniedError = "denied", webAppLocationPermissionWifiError = "wifi", webAppLocationPermissionDisabledError = "disabled"
     func webAppLocationPermissionText(_ a: String, _ b: String) -> String { a + b }
     func webAppLocationPermissionSucceed(_ a: String) -> String { a }
 }
 func strings() -> Strings { .init() }
-func verifyAlert(for window: Window, information: String, ok: String, cancel: String, successHandler: @escaping (Bool) -> Void, cancelHandler: @escaping () -> Void) { window.prompts.append(Prompt({ successHandler(true) }, cancelHandler)) }
+func verifyAlert(for window: Window, information: String?, ok: String, cancel: String, successHandler: @escaping (Bool) -> Void, cancelHandler: @escaping () -> Void, attributedInfo: NSAttributedString? = nil) { window.prompts.append(Prompt({ successHandler(true) }, cancelHandler)) }
 func showModalText(for window: Window, text: String) { window.texts.append(text) }
 struct JSON {
     let data: [String: Any]
@@ -73,40 +104,50 @@ struct JSON {
 }
 var testTimestamp: Double = 100
 func CACurrentMediaTime() -> Double { testTimestamp }
-final class BrowserHooks {
-    static let shared = BrowserHooks(); var opened: [PeerId] = []
-    func openPeerInfo(_ context: any AccountContextProtocol, _ id: PeerId) { opened.append(id) }
+enum AppActions {
+    enum Action { case browserOpenPeerInfo }
+    static var opened: [PeerId] = []
+    static func perform(_ action: Action, _ context: any AccountContextProtocol, _ id: PeerId) { opened.append(id) }
 }
 final class Queue { static let main = Queue(); static func mainQueue() -> Queue { main }; func after(_ delay: Double, _ action: @escaping () -> Void) { action() } }
 __SOURCE__
 class BaseController { func viewWillDisappear(_ animated: Bool) {}; func viewWillAppear(_ animated: Bool) {} }
-final class Resettable { func reset() {} }
+final class Resettable { func reset() {}; func cancel() {} }
 final class Controller: BaseController {
     var lastTouchTimestamp: Double?
-    let context = Context(); var bot: Peer? = Peer(10); var window: Window? = Window()
+    let context = Context(); var bot: Peer? = Peer(10); var window: Window? = Window(); var observedWindow: Window?
     let locationAction = BrowserLocationAction(); var acceptsLocationRequests = true
+    let biometryOperation = Resettable()
     let emojiPermissionAction = Resettable()
     let emojiStatusAction = Resettable()
-    let preparedShareAction = Resettable(); let apperanceDisposable = MetaDisposable()
+    let preparedShareAction = Resettable(); let appearanceDisposable = MetaDisposable()
+    let browser: Any? = nil; var clickCount = 0; var controller: Any? = nil; var isBackButton = false
+    let appearanceSignal: Signal<Void, NoError> = .never()
     var events: [(String, [String: Any])] = []
     func sendEvent(name: String, data: String?) { guard let data = data?.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }; events.append((name, object)) }
     func cancelPendingInvoices() {}
+    func fullscreenChanged(_ fullscreen: Bool) {}
+    func focusWebView(in window: Window) {}
+    func sendThemeChangedEvent() {}
+    func publishViewState() {}
+    override func viewWillDisappear(_ animated: Bool) { handleWindowChange(previous: window, current: nil) }
+    override func viewWillAppear(_ animated: Bool) { handleWindowChange(previous: nil, current: window) }
     __METHODS__
 }
 
 final class BrowserLocationTests: XCTestCase {
-    override func setUp() { FeatureNavigationHooks.shared = FeatureNavigationHooks(); BrowserHooks.shared.opened = []; testTimestamp = 100 }
+    override func setUp() { FeatureNavigationHooks.shared = FeatureNavigationHooks(); AppActions.opened = []; testTimestamp = 100 }
     var locator: Locator { FeatureNavigationHooks.shared.locator }
     func allowed(_ controller: Controller) { controller.context.store.values[10] = .init(location: .init(isRequested: true, isAllowed: true), emojiStatus: .init(isRequested: true)) }
     func coordinate(_ latitude: Double = 1, horizontal: Double = 10, vertical: Double = -1, altitude: Double = 0, course: Double = -1, speed: Double = -1) -> CLLocation { .init(coordinate: .init(latitude: latitude, longitude: 2), altitude: altitude, horizontalAccuracy: horizontal, verticalAccuracy: vertical, course: course, speed: speed, timestamp: Date()) }
     func result(_ controller: Controller) -> [String: Any]? { controller.events.last?.1 }
-    func testNavigationClearsSettingsGesture() { let c = Controller(); c.lastTouchTimestamp = 100; c.cancelPendingPageActions(); c.openLocationSettings(); XCTAssertTrue(BrowserHooks.shared.opened.isEmpty) }
-    func testReappearingPageCannotReuseOldGesture() { let c = Controller(); c.lastTouchTimestamp = 100; c.viewWillDisappear(false); c.viewWillAppear(false); c.openLocationSettings(); XCTAssertTrue(BrowserHooks.shared.opened.isEmpty) }
-    func testSettingsRequiresRecentInteraction() { let c = Controller(); c.openLocationSettings(); XCTAssertTrue(BrowserHooks.shared.opened.isEmpty); c.lastTouchTimestamp = 89; c.openLocationSettings(); XCTAssertTrue(BrowserHooks.shared.opened.isEmpty) }
-    func testSettingsConsumesInteractionOnce() { let c = Controller(); c.lastTouchTimestamp = 95; c.openLocationSettings(); c.openLocationSettings(); XCTAssertEqual(BrowserHooks.shared.opened, [10]); XCTAssertNil(c.lastTouchTimestamp) }
-    func testSettingsRejectsHiddenPageAndFutureTimestamp() { let c = Controller(); c.lastTouchTimestamp = 101; c.openLocationSettings(); XCTAssertTrue(BrowserHooks.shared.opened.isEmpty); c.lastTouchTimestamp = 100; c.viewWillDisappear(false); c.openLocationSettings(); XCTAssertTrue(BrowserHooks.shared.opened.isEmpty) }
-    func testSettingsUsesCurrentBot() { let c = Controller(); c.lastTouchTimestamp = 100; c.bot = Peer(20); c.openLocationSettings(); XCTAssertEqual(BrowserHooks.shared.opened, [20]) }
-    func testSettingsAcceptsTenSecondBoundary() { let c = Controller(); c.lastTouchTimestamp = 90; c.openLocationSettings(); XCTAssertEqual(BrowserHooks.shared.opened, [10]) }
+    func testNavigationClearsSettingsGesture() { let c = Controller(); c.lastTouchTimestamp = 100; c.cancelPendingPageActions(); c.openLocationSettings(); XCTAssertTrue(AppActions.opened.isEmpty) }
+    func testReappearingPageCannotReuseOldGesture() { let c = Controller(); c.lastTouchTimestamp = 100; c.viewWillDisappear(false); c.viewWillAppear(false); c.openLocationSettings(); XCTAssertTrue(AppActions.opened.isEmpty) }
+    func testSettingsRequiresRecentInteraction() { let c = Controller(); c.openLocationSettings(); XCTAssertTrue(AppActions.opened.isEmpty); c.lastTouchTimestamp = 89; c.openLocationSettings(); XCTAssertTrue(AppActions.opened.isEmpty) }
+    func testSettingsConsumesInteractionOnce() { let c = Controller(); c.lastTouchTimestamp = 95; c.openLocationSettings(); c.openLocationSettings(); XCTAssertEqual(AppActions.opened, [10]); XCTAssertNil(c.lastTouchTimestamp) }
+    func testSettingsRejectsHiddenPageAndFutureTimestamp() { let c = Controller(); c.lastTouchTimestamp = 101; c.openLocationSettings(); XCTAssertTrue(AppActions.opened.isEmpty); c.lastTouchTimestamp = 100; c.viewWillDisappear(false); c.openLocationSettings(); XCTAssertTrue(AppActions.opened.isEmpty) }
+    func testSettingsUsesCurrentBot() { let c = Controller(); c.lastTouchTimestamp = 100; c.bot = Peer(20); c.openLocationSettings(); XCTAssertEqual(AppActions.opened, [20]) }
+    func testSettingsAcceptsTenSecondBoundary() { let c = Controller(); c.lastTouchTimestamp = 90; c.openLocationSettings(); XCTAssertEqual(AppActions.opened, [10]) }
     func testResetDuringFinalReadDisposalSuppressesDelivery() {
         let c = Controller(); allowed(c); c.requestLocation(); c.context.store.autoRead = false
         locator.requests.last?.send(.success(coordinate()))

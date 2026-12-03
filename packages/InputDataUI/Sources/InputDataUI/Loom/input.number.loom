@@ -1,0 +1,32 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 300
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "app.number_input"
+
+import format
+import text
+import ui
+
+state value = ""
+state placeholder = ""
+state base = nil
+
+func displayNumber(n) = n == nil ? "" : (format.number(n) ?? str(n))
+
+on appear() { value = displayNumber(base) }
+
+on input(id, raw) {
+    let parsed = text.number(raw)
+    base = parsed == nil ? nil : max(1, parsed)
+    value = displayNumber(base)
+}
+
+on submit(id) { emit("primary") }
+on primary() { ui.done(base) }
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card { InputRow(text: $value, id: "value", placeholder: placeholder, limit: 5) }
+}

@@ -8,7 +8,7 @@ import TelegramUtils
 import ChatModeTypes
 import Localization
 
-open class ChatAdditionController<Context: AccountContextProtocol>: ChatController<Context>, ChatAdditionControllerKind {
+open class ChatAdditionController<Context: AccountContextProtocol>: ChatController<Context> {
     open override var defaultBarTitle: String {
         return localizedString("Telegram.ChatAdditionController")
     }

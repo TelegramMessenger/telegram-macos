@@ -1,0 +1,454 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta width = 329
+meta height = 500
+meta analytics = "app.wallpaper_preview"
+meta ready = "data"
+meta structuralAnimation = 0
+
+import ui
+import wallpaperPreview
+
+state data = [
+    "ready": false,
+    "wallpaperKind": "color",
+    "colors": [],
+    "selectedColor": 0,
+    "selectedHex": "",
+    "rotation": 0,
+    "patternImage": "",
+    "patternIntensity": 50,
+    "invert": false,
+    "previewKey": "",
+    "showBlur": false,
+    "showColor": false,
+    "showPattern": false,
+    "showRotate": false,
+    "isBlurred": false,
+    "hasPattern": false,
+    "isMultiColor": false,
+    "canShare": false,
+    "forBothTitle": "",
+    "forBoth": false,
+    "requiresPremiumForBoth": false,
+    "closeAllOnApply": true,
+    "fetching": false,
+    "fetchProgress": 0,
+    "pillTint": "#292b36",
+    "pillTintAlpha": 0.3,
+    "pillTintSelected": "#292b36",
+    "pillTintSelectedAlpha": 0.3,
+    "forBothTintSelected": "#292b36",
+    "forBothTintSelectedAlpha": 0.3,
+    "patterns": [],
+    "intensity": 80,
+    "themeRev": 0
+] from wallpaperPreview.state()
+state mode = "normal"
+state phase = 0
+state hexText = ""
+state hexFor = ""
+
+on change(name) {
+    if name == "data" {
+        let key = "\(data.selectedColor):\(data.selectedHex)"
+        if key != hexFor {
+            hexFor = key
+            hexText = substring(data.selectedHex, 0, 7)
+        }
+    }
+}
+
+on dismiss() { ui.done() }
+on share() { wallpaperPreview.share() }
+on toggleBlur() { wallpaperPreview.toggleBlur() }
+on toggleForBoth() { wallpaperPreview.toggleForBoth() }
+
+on toggleColor() {
+    withAnimation(0.2) {
+        if mode == "color" {
+            mode = "normal"
+        } else {
+            hexFor = "\(data.selectedColor):\(data.selectedHex)"
+            hexText = substring(data.selectedHex, 0, 7)
+            mode = "color"
+        }
+    }
+}
+
+on togglePattern() {
+    withAnimation(0.2) {
+        if mode == "pattern" {
+            mode = "normal"
+        } else {
+            mode = "pattern"
+            if !data.hasPattern {
+                wallpaperPreview.openPattern()
+            }
+        }
+    }
+}
+
+on rotate() {
+    if data.isMultiColor {
+        phase -= 1
+    }
+    wallpaperPreview.rotate()
+}
+
+on select(id, i) {
+    wallpaperPreview.selectColor(i)
+}
+
+on add(id) {
+    if count(data.colors) < 4 {
+        wallpaperPreview.addColor()
+    }
+}
+
+on remove(id) {
+    wallpaperPreview.removeColor()
+}
+
+on pickColor(value) {
+    if value != nil && value != "" {
+        wallpaperPreview.setColor(value)
+    }
+}
+
+on hex(id, text) {
+    let up = upper(text)
+    let next = substring(up == "" ? "#" : (startsWith(up, "#") ? up : "#" + up), 0, 7)
+    if next != text {
+        hexText = next
+    }
+    if utf16(next) == 7 {
+        wallpaperPreview.setColor(next)
+    }
+}
+
+on selectPattern(id) {
+    wallpaperPreview.selectPattern(id)
+}
+
+on setIntensity(value) {
+    wallpaperPreview.setIntensity(round(value))
+}
+
+on apply() {
+    if data.forBoth && data.requiresPremiumForBoth {
+        wallpaperPreview.openPremium()
+    } else {
+        wallpaperPreview.apply()
+        if data.closeAllOnApply {
+            ui.closeModals()
+        } else {
+            ui.done()
+        }
+    }
+}
+
+component ColorsCircle(colors) {
+    let n = count(colors)
+    ZStack(alignment: .topLeading) {
+        if n == 1 {
+            Rect().background(colors[0]).frame(width: 16, height: 16)
+        }
+        if n == 2 {
+            Rect().background(colors[0]).frame(width: 8, height: 16)
+            Rect().background(colors[1]).frame(width: 8, height: 16).margin(leading: 8)
+        }
+        if n == 3 {
+            Rect().background(colors[2]).frame(width: 16, height: 16)
+            Path("M0 0 L8 0 L8 8 L0 12.8 Z M8 16").fill(colors[0]).frame(width: 8, height: 16)
+            Path("M8 0 L0 0 L0 8 L8 12.8 Z M8 16").fill(colors[1]).frame(width: 8, height: 16).margin(leading: 8)
+        }
+        if n >= 4 {
+            Rect().background(colors[0]).frame(width: 8, height: 8)
+            Rect().background(colors[1]).frame(width: 8, height: 8).margin(leading: 8)
+            Rect().background(colors[2]).frame(width: 8, height: 8).margin(top: 8)
+            Rect().background(colors[3]).frame(width: 8, height: 8).margin(leading: 8, top: 8)
+        }
+    }
+        .frame(width: 16, height: 16)
+        .cornerRadius(8)
+        .clip()
+        .accessibility(role: "none")
+}
+
+component WallpaperPill(id, title, icon, colors, tint, tintAlpha, checked) {
+    HStack(spacing: 10) {
+        if icon == "" {
+            ColorsCircle(colors: colors)
+        } else {
+            Image(icon)
+                .frame(width: 16, height: 16)
+                .accessibility(role: "none")
+        }
+        Text(title)
+            .font(size: 13, weight: .medium)
+            .color(.white)
+            .lineLimit(1)
+    }
+        .pixelCenter()
+        .padding(h: 10)
+        .frame(height: 28)
+        .glass(radius: 14, tint: tint, tintAlpha: tintAlpha, appearance: "dark")
+        .pressScale(1.03)
+        .id(id)
+        .accessibility(title, role: "checkBox", value: checked)
+}
+
+ZStack(alignment: .topLeading) {
+    let panelOpen = mode == "color" || mode == "pattern"
+    if data.ready {
+        if count(data.colors) == 0 {
+            Rect()
+                .color(.card)
+                .fillWidth()
+                .fillHeight()
+                .accessibility(role: "none")
+        }
+
+        if count(data.colors) > 0 || data.patternImage != "" {
+            Wallpaper(colors: data.colors, rotation: data.rotation, phase: phase, pattern: data.patternImage, intensity: data.patternIntensity, invert: data.invert)
+                .fillWidth()
+                .fillHeight()
+                .accessibility(role: "none")
+        }
+
+        VStack(spacing: 0) {
+            Media("wpPreview:\(data.previewKey)")
+                .id("chat-preview")
+                .fillWidth()
+                .accessibility(l10n("VoiceOver.Common.Wallpaper"), role: "group")
+        }
+            .justify(.end)
+            .padding(bottom: panelOpen ? 290 : 122)
+            .fillWidth()
+            .fillHeight()
+            .animation(duration: 0.2, curve: "easeInOut")
+
+        if data.fetching {
+            ZStack {
+                RadialProgress("impossible", progress: data.fetchProgress, twist: true)
+                    .background("#00000099")
+                    .color(.white)
+                    .frame(width: 40, height: 40)
+                    .id("fetching-progress")
+            }
+                .pixelCenter()
+                .fillWidth()
+                .fillHeight()
+        }
+
+        HStack(spacing: 10) {
+            if data.showPattern {
+                let patternActive = mode == "pattern"
+                WallpaperPill(
+                    id: "toggle-pattern",
+                    title: l10n("Chat.WP.Pattern"),
+                    icon: "wpCheck:\((data.hasPattern || patternActive) ? 1 : 0)",
+                    colors: [],
+                    tint: patternActive ? data.pillTintSelected : data.pillTint,
+                    tintAlpha: patternActive ? data.pillTintSelectedAlpha : data.pillTintAlpha,
+                    checked: patternActive
+                ).onTap { emit("togglePattern") }
+            }
+            if data.showRotate {
+                ZStack {
+                    Image(data.isMultiColor ? "wpIcon:play:\(data.themeRev)" : "wpIcon:rotate:\(data.themeRev)")
+                        .rotation(data.isMultiColor ? 0 : data.rotation)
+                        .animation(duration: 0.25, curve: "easeInOut")
+                }
+                    .pixelCenter()
+                    .id("rotate-colors")
+                    .frame(width: 40, height: 40)
+                    .glass(radius: 20, tint: data.pillTint, tintAlpha: data.pillTintAlpha, appearance: "dark")
+                    .pressScale(1.03)
+                    .accessibility(data.isMultiColor ? l10n("VoiceOver.Common.Play") : l10n("VoiceOver.Common.Rotate"), role: "button")
+                    .onTap { emit("rotate") }
+            }
+            if data.showColor {
+                let colorActive = mode == "color"
+                WallpaperPill(
+                    id: "toggle-color",
+                    title: l10n("Chat.WP.Color"),
+                    icon: "",
+                    colors: data.colors,
+                    tint: colorActive ? data.pillTintSelected : data.pillTint,
+                    tintAlpha: colorActive ? data.pillTintSelectedAlpha : data.pillTintAlpha,
+                    checked: colorActive
+                ).onTap { emit("toggleColor") }
+            }
+            if data.showBlur {
+                WallpaperPill(
+                    id: "toggle-blur",
+                    title: l10n("WallpaperPreview.Blurred"),
+                    icon: "wpCheck:\(data.isBlurred ? 1 : 0)",
+                    colors: [],
+                    tint: data.isBlurred ? data.pillTintSelected : data.pillTint,
+                    tintAlpha: data.isBlurred ? data.pillTintSelectedAlpha : data.pillTintAlpha,
+                    checked: data.isBlurred
+                ).onTap { emit("toggleBlur") }
+            }
+            if data.forBothTitle != "" {
+                WallpaperPill(
+                    id: "toggle-for-both",
+                    title: data.forBothTitle,
+                    icon: "wpCheck:\(data.forBoth ? 1 : 0)",
+                    colors: [],
+                    tint: data.forBoth ? data.forBothTintSelected : "#292b36",
+                    tintAlpha: data.forBoth ? data.forBothTintSelectedAlpha : 0.3,
+                    checked: data.forBoth
+                ).onTap { emit("toggleForBoth") }
+            }
+        }
+            .pixelCenter()
+            .frame(height: 50)
+            .margin(bottom: panelOpen ? 242 : 74)
+            .alignSelf(.bottom)
+            .animation(duration: 0.2, curve: "easeInOut")
+
+        if mode == "color" {
+            VStack(spacing: 0) {
+                ColorStrip(colors: data.colors, selected: data.selectedColor, hex: $hexText, id: "colors", transparent: true)
+                ZStack {
+                    ColorPicker(color: data.selectedHex)
+                        .id("color-picker")
+                        .fillWidth()
+                        .frame(height: 130)
+                        .onChange { emit("pickColor", newValue) }
+                }
+                    .fillWidth()
+                    .frame(height: 130)
+                    .cornerRadius(bottomLeading: 20, bottomTrailing: 20)
+                    .clip()
+            }
+                .id("color-drawer")
+                .frame(height: 168)
+                .fillWidth()
+                .glass(radius: 20, tint: "#292b36", tintAlpha: 0.3, appearance: "dark")
+                .margin(h: 12, bottom: 64)
+                .alignSelf(.bottom)
+        }
+
+        if mode == "pattern" {
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 10) {
+                            for p in data.patterns key p.id {
+                                ZStack(alignment: .topTrailing) {
+                                    if p.isNone {
+                                        Wallpaper(colors: data.colors, rotation: data.rotation, phase: phase)
+                                            .frame(width: 80, height: 80)
+                                            .cornerRadius(12)
+                                            .clip()
+                                    } else {
+                                        Image(p.thumb)
+                                            .frame(width: 80, height: 80)
+                                            .cornerRadius(12)
+                                            .clip()
+                                    }
+                                    if p.selected {
+                                        Image("icon.chatGroupToggleSelected")
+                                            .margin(top: 5, trailing: 5)
+                                    }
+                                }
+                                    .id("pattern-\(p.id)")
+                                    .frame(width: 80, height: 80)
+                                    .cornerRadius(12)
+                                    .accessibility(p.label, role: "radioButton", value: p.selected)
+                                    .onTap { emit("selectPattern", p.id) }
+                            }
+                        }
+                            .padding(10)
+                    }
+                        .frame(height: 100)
+                        .fillWidth()
+                        .cornerRadius(20)
+                        .clip()
+                    if data.hasPattern {
+                        VStack(spacing: 3) {
+                            Text(l10n("Chat.WP.Intensity"))
+                                .font(size: 13)
+                                .color(.secondary)
+                                .accessibility(role: "none")
+                            Slider(data.intensity, min: 0, max: 100, lineWidth: 5, step: 5)
+                                .id("intensity-slider")
+                                .tint(.accent)
+                                .background(.track)
+                                .borderColor(.separator)
+                                .color(.card)
+                                .frame(height: 12)
+                                .fillWidth()
+                                .margin(h: 4)
+                                .accessibility(l10n("Chat.WP.Intensity"), value: "\(data.intensity)%")
+                                .onChange { emit("setIntensity", newValue) }
+                        }
+                            .padding(h: 10, top: 10)
+                            .fillWidth()
+                    }
+                }
+                    .fillWidth()
+                    .fillHeight()
+            }
+                .id("pattern-drawer")
+                .frame(height: 168)
+                .fillWidth()
+                .glass(radius: 20, tint: "#292b36", tintAlpha: 0.3, appearance: "dark")
+                .margin(h: 12, bottom: 64)
+                .alignSelf(.bottom)
+        }
+
+        ZStack {
+            Text(l10n("WallpaperPreview.Apply"))
+                .font(size: 13, weight: .medium)
+                .color(.accentText)
+                .lineLimit(1)
+        }
+            .pixelCenter()
+            .id("apply")
+            .fillWidth()
+            .frame(height: 40)
+            .glass(radius: 999, tint: .accent, appearance: "dark")
+            .pressScale(1.03)
+            .margin(h: 12, bottom: 12)
+            .alignSelf(.bottom)
+            .accessibility(l10n("WallpaperPreview.Apply"), role: "button")
+            .onTap { emit("apply") }
+
+        ZStack {
+            Image("icon.glassClose")
+        }
+            .pixelCenter()
+            .id("dismiss")
+            .frame(width: 36, height: 36)
+            .glass(radius: 999)
+            .pressScale(1.03)
+            .margin(leading: 10, top: 10)
+            .alignSelf(.topLeading)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { emit("dismiss") }
+
+        if data.canShare {
+            ZStack {
+                Image("wpIcon:share:\(data.themeRev)")
+            }
+                .pixelCenter()
+                .id("share")
+                .frame(width: 36, height: 36)
+                .glass(radius: 999)
+                .pressScale(1.03)
+                .margin(trailing: 10, top: 10)
+                .alignSelf(.topTrailing)
+                .accessibility(l10n("VoiceOver.Common.Share"), role: "button")
+                .onTap { emit("share") }
+        }
+    }
+}
+    .fillWidth()
+    .fillHeight()
+    .clip()

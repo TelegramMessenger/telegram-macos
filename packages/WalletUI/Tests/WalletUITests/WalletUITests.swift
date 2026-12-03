@@ -9,7 +9,7 @@ import TelegramUtils
 import SwiftSignalKit
 @testable import WalletUI
 
-final class WalletUITests: XCTestCase {
+final class WalletUITests: WalletUITestCase {
     private let address = "0:" + String(repeating: "0", count: 64)
 
     override func setUp() {
@@ -51,27 +51,28 @@ final class WalletUITests: XCTestCase {
         .init(id: "request", applicationName: "Test App", domain: "example.test", icon: nil, method: .sendTransaction, messages: messages, feeNanograms: "1", validUntil: nil, relayerWillSubmit: false, needsWalletStateInit: false, warnings: [], actions: [])
     }
 
-    func testListCornersPreserveHeaderAndPagination() {
-        XCTAssertEqual(walletListEntries([1], hasLoadMore: false).map(\.viewType), [.singleItem])
-        XCTAssertEqual(walletListEntries([1], hasLoadMore: true).map(\.viewType), [.firstItem])
-        XCTAssertEqual(walletListEntries([1], hasLoadMore: false, hasHeader: true).map(\.viewType), [.lastItem])
-        XCTAssertEqual(walletListEntries([1, 2, 3], hasLoadMore: true, hasHeader: true).map(\.viewType), [.innerItem, .innerItem, .innerItem])
-        XCTAssertEqual(walletListEntries([1, 2, 3], hasLoadMore: false).map(\.value), [1, 2, 3])
-    }
-
     func testHistoryFilteringPreservesOrderAndFailedTransfers() {
         let input = [transaction("deploy", kind: .deployContract), transaction("small", direction: .incoming, amount: 1), transaction("out"), transaction("failed", direction: .unknown, status: .failed), transaction("unknown", direction: .unknown), transaction("in", direction: .incoming)]
         XCTAssertEqual(walletVisibleTransactions(input).map(\.id), ["out", "failed", "in"])
     }
 
     func testHomeEntryIdentityAndDefaultTab() {
-        XCTAssertEqual(walletHomeTransactionIdentifier("pending:1"), InputDataIdentifier("_id_transaction_pending:1"))
-        XCTAssertEqual(walletHomeCollectibleIdentifier("item"), InputDataIdentifier("_id_collectible_item"))
-        XCTAssertNotEqual(walletHomeCollectibleIdentifier("item"), walletHomeTransactionIdentifier("item"))
+        XCTAssertNotEqual(WalletHomeLoomSession.transactionElementId("pending:1"), WalletHomeLoomSession.transactionElementId("pending:2"))
+        XCTAssertNotEqual(WalletHomeLoomSession.transactionElementId("pending:1"), WalletHomeLoomSession.transactionElementId("1"))
         var state = WalletHomeState()
         XCTAssertEqual(state.selectedTab, .transactions)
         state.selectedTab = .collectibles
         XCTAssertEqual(state.selectedTab, .collectibles)
+    }
+
+    func testWalletHistoryOpensTheTappedDuplicate() {
+        let first = transaction("duplicate", amount: 20_000_000)
+        let second = transaction("duplicate", amount: 30_000_000)
+        let values = [first, second]
+        let id = first.presentationId
+        XCTAssertEqual(WalletHomeLoomSession.transaction(in: values, presentationId: id, rowId: nil), first)
+        XCTAssertEqual(WalletHomeLoomSession.transaction(in: values, presentationId: id, rowId: WalletHomeLoomSession.transactionElementId(id, occurrence: 1)), second)
+        XCTAssertNil(WalletHomeLoomSession.transaction(in: values, presentationId: id, rowId: WalletHomeLoomSession.transactionElementId(id, occurrence: 2)))
     }
 
     func testCollectibleSuppressionSurvivesRestoringButClearsOnWalletSwitch() {
@@ -210,6 +211,34 @@ final class WalletUITests: XCTestCase {
         XCTAssertFalse(walletCanSend(state))
     }
 
+    func testRetryAfterFailedSigningRestoreAllowsSendingAgain() {
+        var state = sendState()
+        state.isResolvingSigningAccess = true
+        XCTAssertFalse(walletCanSend(state))
+        let retried = walletSendStateForRestoreRetry(state)
+        XCTAssertFalse(retried.isResolvingSigningAccess)
+        XCTAssertTrue(walletCanSend(retried))
+        XCTAssertEqual(retried.amount, state.amount)
+    }
+
+    func testDismissWhileSendingCancelsInsteadOfAskingToDiscard() {
+        var state = sendState()
+        state.isSending = true
+        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: false, hasInput: true), .cancelSendingAndClose)
+        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: false, hasInput: false), .cancelSendingAndClose)
+    }
+
+    func testDismissWithInputAsksToDiscard() {
+        XCTAssertEqual(walletSendDismissAction(sendState(), closesWithoutConfirmation: false, hasInput: true), .confirm)
+        XCTAssertEqual(walletSendDismissAction(sendState(), closesWithoutConfirmation: false, hasInput: false), .close)
+    }
+
+    func testCloseAfterRegistrationNeverAsks() {
+        var state = sendState()
+        state.isSending = true
+        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: true, hasInput: true), .close)
+    }
+
     func testSendAllIsOnlyForManualExactBalance() {
         var state = sendState()
         state.amount = state.balance!
@@ -279,10 +308,20 @@ final class WalletUITests: XCTestCase {
         XCTAssertFalse(state.shouldCleanUp)
     }
 
-    func testRecoveryNormalizationAndWordIdentifiers() {
+    func testTransactionCommentBubbleImageMatchesTheElementSize() {
+        let incoming = walletTransactionBubbleName(incoming: true)
+        XCTAssertTrue(incoming.hasPrefix("walletTransaction:bubble:in:"))
+        XCTAssertTrue(walletTransactionBubbleName(incoming: false).hasPrefix("walletTransaction:bubble:out:"))
+        let image = walletTransactionBubbleImage(name: incoming, size: CGSize(width: 140, height: 62), scale: 2)
+        XCTAssertEqual(image?.width, 280)
+        XCTAssertEqual(image?.height, 124)
+        XCTAssertNil(walletTransactionBubbleImage(name: incoming, size: .zero, scale: 2))
+        XCTAssertNotNil(walletTransactionBubbleImage(name: "walletTransaction:bubble:out:d-10203040-ffffff80", size: CGSize(width: 140, height: 62), scale: 2))
+        XCTAssertNil(walletTransactionBubbleImage(name: "walletTransaction:bubble:out:d-#102030-ffffff", size: CGSize(width: 140, height: 62), scale: 2))
+    }
+
+    func testRecoveryNormalization() {
         XCTAssertEqual(walletRecoveryWords("  ALPHA, beta\n\tGamma  "), ["alpha", "beta", "gamma"])
-        XCTAssertEqual(walletWordFieldIndex(of: walletWordIdentifier(23)), 23)
-        XCTAssertNil(walletWordFieldIndex(of: InputDataIdentifier("unrelated")))
     }
 
     func testRecoveryPasteStripsNumberingBulletsAndQuotes() {
@@ -418,6 +457,47 @@ final class WalletUITests: XCTestCase {
         XCTAssertFalse(retry.consumeRemovedPasswordRetry())
     }
 
+    func testPromptClosedForARemovedPasswordRetryDoesNotReportCancelled() {
+        let handle = WalletAuthorizedOperationHandle()
+        let prompt = handle.beginPrompt()
+        handle.finished = true
+        handle.releasePrompt(prompt)
+        handle.finished = false
+        XCTAssertFalse(handle.promptDisappeared(prompt))
+        XCTAssertFalse(handle.finished)
+    }
+
+    func testClosingThePromptReportsCancelledOnce() {
+        let handle = WalletAuthorizedOperationHandle()
+        let prompt = handle.beginPrompt()
+        var disposals = 0
+        handle.operationDisposable.set(ActionDisposable { disposals += 1 })
+        XCTAssertTrue(handle.isPromptActive(prompt))
+        XCTAssertTrue(handle.promptDisappeared(prompt))
+        XCTAssertTrue(handle.finished)
+        XCTAssertFalse(handle.isPromptActive(prompt))
+        XCTAssertFalse(handle.promptDisappeared(prompt))
+        XCTAssertEqual(disposals, 1)
+    }
+
+    func testClosingThePromptAfterTheOperationFinishedReportsNothing() {
+        let handle = WalletAuthorizedOperationHandle()
+        let prompt = handle.beginPrompt()
+        handle.finished = true
+        XCTAssertFalse(handle.promptDisappeared(prompt))
+    }
+
+    func testOnlyTheCurrentPromptCanCancel() {
+        let handle = WalletAuthorizedOperationHandle()
+        let first = handle.beginPrompt()
+        handle.releasePrompt(first)
+        let second = handle.beginPrompt()
+        XCTAssertFalse(handle.isPromptActive(first))
+        XCTAssertTrue(handle.isPromptActive(second))
+        XCTAssertFalse(handle.promptDisappeared(first))
+        XCTAssertTrue(handle.promptDisappeared(second))
+    }
+
     func testAuthorizationDisposalStopsRequestBeforeQueuedPromptDismissal() {
         let handle = WalletAuthorizedOperationHandle()
         var events: [String] = []
@@ -460,8 +540,6 @@ final class WalletUITests: XCTestCase {
         XCTAssertEqual(presentation.previewItems.map(\.id), ["first", "second"])
         XCTAssertEqual(presentation.previewItems.map(\.kind), [.transfer, .callContract])
         XCTAssertEqual(presentation.previewItems.first?.comment, "hello")
-        XCTAssertEqual(walletTonConnectViewType(index: 0, count: 1), .singleItem)
-        XCTAssertEqual(walletTonConnectViewType(index: 1, count: 3), .innerItem)
     }
 
     func testTonConnectSuccessFinishesBeforeCloseAndConnectionNotification() {

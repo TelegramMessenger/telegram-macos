@@ -7,9 +7,9 @@ import AppKit
 import TelegramMediaResources
 
 private final class FramePreviewContext {
-    let source: UniversalSoftwareVideoSource
+    let source: IsolatedMediaFramePreviewSource
     
-    init(source: UniversalSoftwareVideoSource) {
+    init(source: IsolatedMediaFramePreviewSource) {
         self.source = source
     }
 }
@@ -17,8 +17,7 @@ private final class FramePreviewContext {
 private func initializedPreviewContext(queue: Queue, postbox: Postbox, fileReference: FileMediaReference) -> Signal<QueueLocalObject<FramePreviewContext>, NoError> {
     return Signal { subscriber in
         
-        //
-        let source = UniversalSoftwareVideoSource(mediaBox: postbox.mediaBox, source: .file(userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, fileReference: fileReference))
+        let source = IsolatedMediaFramePreviewSource(queue: queue, postbox: postbox, fileReference: fileReference)
         let readyDisposable = (source.ready
             |> filter { $0 }).start(next: { _ in
                 subscriber.putNext(QueueLocalObject(queue: queue, generate: {
@@ -81,8 +80,7 @@ private final class MediaPlayerFramePreviewImpl {
                                     strongSelf.framePipe.putNext(.waitingForData)
                                 case let .image(image):
                                     if let image = image {
-                                        NSLog("generated")
-                                        strongSelf.framePipe.putNext(.image(image._cgImage!))
+                                        strongSelf.framePipe.putNext(.image(image))
                                     }
                                     strongSelf.currentFrameTimestamp = nil
                                     if let nextFrameTimestamp = strongSelf.nextFrameTimestamp {

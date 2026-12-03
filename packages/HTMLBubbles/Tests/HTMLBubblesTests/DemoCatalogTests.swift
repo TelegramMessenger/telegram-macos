@@ -1,17 +1,20 @@
 import XCTest
 @testable import HTMLBubbles
 
-final class DemoCatalogTests: XCTestCase {
+final class DemoCatalogTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         DemoFixtures.install()
     }
 
-    func testAppBundleShipsNoDemoFixtures() {
-        for name in ["chats", "ported", "widget-sandbox", "multiplayer"] {
-            XCTAssertNil(Bundle.module.url(forResource: name, withExtension: nil), name)
-        }
-        XCTAssertNotNil(Bundle.module.url(forResource: "three", withExtension: "js", subdirectory: "lib"))
+    func testAppBundleShipsNoHTMLBubblesResources() throws {
+        let manifestURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Package.swift").standardized
+        let manifest = try String(contentsOf: manifestURL, encoding: .utf8)
+        let library = try XCTUnwrap(manifest.range(of: ".target("), "the HTMLBubbles target in \(manifestURL.path)")
+        let tests = try XCTUnwrap(manifest.range(of: ".testTarget("), "the test target in \(manifestURL.path)")
+        XCTAssertFalse(manifest[library.lowerBound..<tests.lowerBound].contains("resources:"), "the HTMLBubbles target declares resources, which the app would ship")
+        let products = Bundle(for: DemoCatalogTests.self).bundleURL.deletingLastPathComponent()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: products.appendingPathComponent("HTMLBubbles_HTMLBubbles.bundle").path), products.path)
     }
 
     func testEveryCommandHasATwidgetPort() {

@@ -1,17 +1,23 @@
-import argparse
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-parser = argparse.ArgumentParser()
-parser.add_argument('--source', type=Path, default=root / 'packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaController.swift')
-args = parser.parse_args()
-source = args.source.read_text()
-start = source.index('    private func toggle(with mode:')
-end = source.index('    deinit {', start)
-fixture = Path(__file__).with_name('PeerMediaTabTests.swift').read_text().replace('__TOGGLE__', source[start:end])
+section_source = (root / 'packages/TGUIKit/Sources/SectionViewController.swift').read_text()
+section_gesture_start = section_source.index('    private enum Axis')
+section_gesture_end = section_source.index('    private static let settleDuration', section_gesture_start)
+section_select_start = section_source.index('    public func select(')
+section_select_end = section_source.index('    public final func prewarmPage(', section_select_start)
+section_start = section_source.index('    private func handleScroll(')
+section_end = section_source.rindex('\n}')
+fixture = Path(__file__).with_name('PeerMediaTabTests.swift').read_text().replace(
+    '__SECTION_GESTURE__', section_source[section_gesture_start:section_gesture_end]
+).replace(
+    '__SECTION_HANDLER__', section_source[section_start:section_end]
+).replace(
+    '__SECTION_SELECT__', section_source[section_select_start:section_select_end]
+)
 with tempfile.TemporaryDirectory(prefix='peer-media-tabs-') as directory:
     directory = Path(directory)
     dependency = json.dumps(str(root / 'submodules/telegram-ios/submodules/SSignalKit'))

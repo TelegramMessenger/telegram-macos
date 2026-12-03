@@ -1,0 +1,35 @@
+import entertainmentSidebar
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state cornerRadius = 20
+state canSendMessages = nil from entertainmentSidebar.canSendMessages()
+state canShow = false
+
+on checkAvailability(chatEligible) {
+    canShow = chatEligible && canSendMessages == true
+}
+
+on paneWillAppear(animated) {
+    entertainmentSidebar.pickerWillAppear(animated)
+}
+
+on paneDidAppear(animated) {
+    entertainmentSidebar.pickerDidAppear(animated)
+}
+
+on paneWillDisappear(animated) {
+    entertainmentSidebar.pickerWillDisappear(animated)
+}
+
+on paneDidDisappear(animated) {
+    entertainmentSidebar.pickerDidDisappear(animated)
+}
+
+ZStack {
+    ZStack {
+        Media("entertainment:picker").fillWidth().fillHeight().id("picker")
+    }.fillWidth().fillHeight().cornerRadius(cornerRadius).cornerRadius(curve: "continuous").clip()
+//TODOLOOM(K-004)
+}.fillWidth().fillHeight().glass(radius: cornerRadius, tint: "background", tintAlpha: 0.55, shadow: true, border: true)

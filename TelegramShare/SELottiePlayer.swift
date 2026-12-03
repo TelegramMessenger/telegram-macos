@@ -1,25 +1,25 @@
+import ImageDecodeXPC
 import Foundation
 import SwiftSignalKit
 import Postbox
 import TGUIKit
 import TelegramCore
-import GZIP
 import Accelerate
 import QuartzCore
 import CoreMedia
-import TLottie
-import libwebp
+import LottieRenderXPC
 import AppKit
 
 public protocol SE_LottieRendererBridge: NSObject {
-    func renderFrame(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32)
+    var hasTerminalFailure: Bool { get }
+    func renderFrameIfPossible(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32) -> Bool
     func startFrame() -> Int32
     func endFrame() -> Int32
     func fps() -> Int32
     func setColor(_ color: NSColor, forKeyPath keyPath: String)
 }
 
-extension TLottieBridge : SE_LottieRendererBridge {
+extension LottieRemoteRenderer : SE_LottieRendererBridge {
 
 }
 
@@ -66,6 +66,7 @@ final class SE_RenderAtomic<T> {
 
 
 public let SE_lottieThreadPool: ThreadPool = ThreadPool(threadCount: 4, threadPriority: 1.0)
+private let SE_webPThreadPool = ThreadPool(threadCount: 4, threadPriority: 1.0)
 public let SE_lottieStateQueue = Queue(name: "lottieStateQueue", qos: .utility)
 
 
@@ -238,7 +239,6 @@ final class SE_RenderedLottieFrame : SE_RenderedFrame, Equatable {
     let backingScale: Int
     let key: SE_LottieAnimationEntryKey
     let fps: Int
-    let initedOnMain: Bool
     init(key: SE_LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, data: Data, backingScale: Int) {
         self.key = key
         self.frame = frame
@@ -246,7 +246,6 @@ final class SE_RenderedLottieFrame : SE_RenderedFrame, Equatable {
         self.data = data
         self.backingScale = backingScale
         self.fps = fps
-        self.initedOnMain = Thread.isMainThread
     }
     static func ==(lhs: SE_RenderedLottieFrame, rhs: SE_RenderedLottieFrame) -> Bool {
         return lhs.frame == rhs.frame
@@ -389,7 +388,10 @@ private final class SE_PlayerRenderer {
     }
     
     private var onDispose: (()->Void)?
+    private var webPInitialization: ImageDecodeTask?
+    private var webPInitializationAttempts = 0
     deinit {
+        self.webPInitialization?.cancel()
         self.renderToken?.deinstall()
         self.onDispose?()
         _ = self.layer.swap(nil)
@@ -403,8 +405,35 @@ private final class SE_PlayerRenderer {
         self.updateState(.initializing)
         assert(animation.runOnQueue.isCurrent())
         
-        let container = self.animation.initialize()
-        
+        if self.animation.type == .webp {
+            self.startWebPInitialization()
+            return
+        }
+        self.completeInitialization(self.animation.initialize())
+    }
+
+    private func startWebPInitialization() {
+        let animation = self.animation
+        let runOnQueue = animation.runOnQueue
+        self.webPInitialization = RemoteWebPImageDecoder.prepare(data: animation.compressed, scale: CGFloat(animation.backingScale)) { [weak self] result in
+            runOnQueue.async { [weak self] in
+                guard let self else { return }
+                self.webPInitialization = nil
+                switch result {
+                case let .ready(decoder):
+                    self.completeInitialization(SE_WebPRenderer(animation: animation, decoder: decoder))
+                case .busy, .unavailable:
+                    self.webPInitializationAttempts = min(self.webPInitializationAttempts + 1, 6)
+                    let delay = min(2.0, 0.1 * pow(2.0, Double(self.webPInitializationAttempts - 1)))
+                    runOnQueue.after(delay) { [weak self] in self?.startWebPInitialization() }
+                case .terminalFailure:
+                    self.completeInitialization(nil)
+                }
+            }
+        }
+    }
+
+    private func completeInitialization(_ container: SE_RenderContainer?) {
         if let container = container {
             self.play(self.layer.modify({_ in container })!)
         } else {
@@ -526,6 +555,7 @@ private final class SE_PlayerRenderer {
         var loopCount: Int32 = 0
         var previousFrame: Int32 = 0
         var currentPlayerState: SE_LottiePlayerState? = nil
+        let starvation: Atomic<(attempts: Int, retryAt: CFAbsoluteTime)> = Atomic(value: (0, 0))
         
         let render:()->Void = { [weak self, weak stateValue] in
             var hungry: Bool = false
@@ -537,7 +567,7 @@ private final class SE_PlayerRenderer {
                         return stateValue
                     }
                     current = state.takeFirst()
-                    hungry = state.frames.count < maximum_renderer_frames - 1
+                    hungry = state.frames.count < maximum_renderer_frames - 1 && starvation.with { CFAbsoluteTimeGetCurrent() >= $0.retryAt }
                     cancelled = state.cancelled
                     return state
                 }
@@ -655,8 +685,10 @@ private final class SE_PlayerRenderer {
         var firstTimeRendered: Bool = true
         
         let maximum = Int(initialState.endFrame - initialState.startFrame)
-        framesTask = ThreadPoolTask { [weak stateValue] state in
+        framesTask = ThreadPoolTask { [weak self, weak stateValue] state in
             _ = isRendering.swap(true)
+            var terminalFailure = false
+            var starved = false
             _ = stateValue?.with { stateValue -> SE_RendererState? in
                 while let stateValue = stateValue, stateValue.frames.count < min(maximum_renderer_frames, maximum) {
                     let cancelled = state.cancelled.with({$0})
@@ -665,7 +697,13 @@ private final class SE_PlayerRenderer {
                     }
                     
                     var currentFrame = stateValue.currentFrame
-                    let frame = stateValue.renderFrame(at: currentFrame)
+                    let frame = stateValue.container?.hasTerminalFailure == true ? nil : stateValue.renderFrame(at: currentFrame)
+                    if stateValue.container?.hasTerminalFailure == true {
+                        terminalFailure = true
+                        stateValue.withUpdatedFrames([])
+                        _ = stateValue.cancel()
+                        break
+                    }
                     
                     if mainFps >= fps {
                         if currentFrame % Int32(round(Float(mainFps) / Float(fps))) != 0 {
@@ -677,10 +715,11 @@ private final class SE_PlayerRenderer {
                         stateValue.updateCurrentFrame(currentFrame + 1)
                         stateValue.addFrame(frame)
                     } else {
-                        if stateValue.startFrame != currentFrame {
+                        if currentFrame >= stateValue.endFrame, stateValue.startFrame != currentFrame {
                             stateValue.updateCurrentFrame(stateValue.startFrame)
                             stateValue.loopComplete()
                         } else {
+                            starved = true
                             break
                         }
                     }
@@ -688,22 +727,40 @@ private final class SE_PlayerRenderer {
                 return stateValue
             }
             _ = isRendering.swap(false)
+            var retryDelay: TimeInterval?
+            if starved {
+                let attempts = starvation.with { $0.attempts } + 1
+                let delay = min(8, 0.25 * pow(2, Double(min(attempts - 1, 5))))
+                _ = starvation.swap((attempts, CFAbsoluteTimeGetCurrent() + delay))
+                retryDelay = delay
+            } else {
+                _ = starvation.swap((0, 0))
+            }
             runOnQueue.async {
                 askedRender = false
+                if terminalFailure {
+                    self?.renderToken?.deinstall()
+                    self?.renderToken = nil
+                    framesTask?.cancel()
+                    self?.updateState(.failed)
+                    return
+                }
                 if firstTimeRendered {
                     firstTimeRendered = false
                     render()
                 }
+                if let retryDelay = retryDelay {
+                    runOnQueue.after(retryDelay, {
+                        renderNext?()
+                    })
+                }
             }
         }
         
+        let frameThreadPool = self.animation.type == .webp ? SE_webPThreadPool : SE_lottieThreadPool
         let add_frames:()->Void = {
             if let framesTask = framesTask {
-                if Thread.isMainThread {
-                    framesTask.execute()
-                } else {
-                    SE_lottieThreadPool.addTask(framesTask)
-                }
+                frameThreadPool.addTask(framesTask)
             }
         }
         
@@ -718,11 +775,20 @@ private final class SE_PlayerRenderer {
 
 public final class SE_AnimationPlayerContext {
     private let rendererRef: QueueLocalObject<SE_PlayerRenderer>
+    private let publishedFrame: Atomic<Int32?>
+    private let publishedTotalFrames: Atomic<Int32?>
     fileprivate let animation: SE_LottieAnimation
     public init(_ animation: SE_LottieAnimation, maxRefreshRate: Int = 60, displayFrame: @escaping(SE_RenderedFrame, SE_LottieRunLoop)->Void, release:@escaping()->Void, updateState: @escaping(SE_LottiePlayerState)->Void) {
         self.animation = animation
+        let publishedFrame = Atomic<Int32?>(value: nil)
+        let publishedTotalFrames = Atomic<Int32?>(value: nil)
+        self.publishedFrame = publishedFrame
+        self.publishedTotalFrames = publishedTotalFrames
         self.rendererRef = QueueLocalObject(queue: animation.runOnQueue, generate: {
-            return SE_PlayerRenderer(animation: animation, displayFrame: displayFrame, release: release, updateState: { state in
+            return SE_PlayerRenderer(animation: animation, displayFrame: { frame, loop in
+                _ = publishedFrame.swap(frame.frame)
+                displayFrame(frame, loop)
+            }, release: release, updateState: { state in
                 delay(0.032, closure: {
                     updateState(state)
                 })
@@ -731,6 +797,7 @@ public final class SE_AnimationPlayerContext {
         
         self.rendererRef.with { renderer in
             renderer.initializeAndPlay(maxRefreshRate: maxRefreshRate)
+            _ = publishedTotalFrames.swap(renderer.totalFrames)
         }
     }
     
@@ -749,23 +816,15 @@ public final class SE_AnimationPlayerContext {
     }
     
     public func updateSize(_ size: NSSize) {
-        self.rendererRef.syncWith { renderer in
+        self.rendererRef.with { renderer in
             renderer.updateSize(size)
         }
     }
     public var currentFrame:Int32? {
-        var currentFrame:Int32? = nil
-        self.rendererRef.syncWith { renderer in
-            currentFrame = renderer.currentFrame
-        }
-        return currentFrame
+        return publishedFrame.with { $0 }
     }
     public var totalFrames:Int32? {
-        var totalFrames:Int32? = nil
-        self.rendererRef.syncWith { renderer in
-            totalFrames = renderer.totalFrames
-        }
-        return totalFrames
+        return publishedTotalFrames.with { $0 }
     }
     
     public func jump(to frame: Int32) -> Void {
@@ -910,6 +969,7 @@ public enum SE_LottiePlayerTriggerFrame : Equatable {
 }
 
 public protocol SE_RenderContainer : AnyObject {
+    var hasTerminalFailure: Bool { get }
     func render(at frame: Int32, frames: [SE_RenderedFrame], previousFrame: SE_RenderedFrame?) -> SE_RenderedFrame?
     func cacheFrame(_ previous: SE_RenderedFrame?, _ current: SE_RenderedFrame)
     func markFinished()
@@ -930,8 +990,8 @@ final class SE_RenderedWebpFrame : SE_RenderedFrame, Equatable {
     let size: NSSize
     let backingScale: Int
     let key: SE_LottieAnimationEntryKey
-    private let webpData: WebPImageFrame
-    init(key: SE_LottieAnimationEntryKey, frame: Int32, size: NSSize, webpData: WebPImageFrame, backingScale: Int) {
+    private let webpData: RemoteWebPImageFrame
+    init(key: SE_LottieAnimationEntryKey, frame: Int32, size: NSSize, webpData: RemoteWebPImageFrame, backingScale: Int) {
         self.key = key
         self.backingScale = backingScale
         self.size = size
@@ -965,11 +1025,12 @@ final class SE_RenderedWebpFrame : SE_RenderedFrame, Equatable {
 
 
 private final class SE_WebPRenderer : SE_RenderContainer {
+    var hasTerminalFailure: Bool { return decoder.hasTerminalFailure }
     
     private let animation: SE_LottieAnimation
-    private let decoder: WebPImageDecoder
+    private let decoder: RemoteWebPImageDecoder
     
-    init(animation: SE_LottieAnimation, decoder: WebPImageDecoder) {
+    init(animation: SE_LottieAnimation, decoder: RemoteWebPImageDecoder) {
         self.animation = animation
         self.decoder = decoder
     }
@@ -1008,6 +1069,7 @@ private final class SE_WebPRenderer : SE_RenderContainer {
 
 
 private final class SE_LottieRenderer : SE_RenderContainer {
+    var hasTerminalFailure: Bool { return bridge?.hasTerminalFailure ?? false }
     
     private let animation: SE_LottieAnimation
     private let bridge: SE_LottieRendererBridge?
@@ -1044,7 +1106,7 @@ private final class SE_LottieRenderer : SE_RenderContainer {
         
         var data: Data?
 
-        if frame > endFrame {
+        if frame >= endFrame {
             return nil
         }
         if data == nil {
@@ -1058,8 +1120,7 @@ private final class SE_LottieRenderer : SE_RenderContainer {
                     guard let baseAddress = frameData.baseAddress else { return false }
                     let frameDataPointer = baseAddress.assumingMemoryBound(to: UInt8.self)
                     
-                    bridge?.renderFrame(with: frame, into: frameDataPointer, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
-                    return true
+                    return bridge?.renderFrameIfPossible(with: frame, into: frameDataPointer, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow)) ?? false
                 }
                 
                 return result ? data : nil
@@ -1161,45 +1222,25 @@ public final class SE_LottieAnimation : Equatable {
     public func initialize() -> SE_RenderContainer? {
         switch type {
         case .lottie:
-            let decompressed = TGGUnzipData(self.compressed, 8 * 1024 * 1024)
-            let data: Data?
-            if let decompressed = decompressed {
-                data = decompressed
-            } else {
-                data = self.compressed
-            }
-            if let data = data, !data.isEmpty {
-                
-                let modified: Data
-                if let color = self.colors.first(where: { $0.keyPath == "" }) {
-                    modified = applyLottieColor(data: data, color: color.color)
-                } else {
-                    modified = transformedWithFitzModifier(data: data, fitzModifier: self.key.fitzModifier)
-                }
-               
-                if let json = String(data: modified, encoding: .utf8) {
-                    if let bridge = TLottieBridge(json: json) {
-                        for color in self.colors {
-                            bridge.setColor(color.color, forKeyPath: color.keyPath)
-                        }
-                        return SE_LottieRenderer(animation: self, bridge: bridge)
+            if !self.compressed.isEmpty {
+                let color = self.colors.first(where: { $0.keyPath == "" }).map { $0.color.usingColorSpace(.deviceRGB) ?? .black }
+                let options = LottieRenderOptions(fitzModifier: self.key.fitzModifier?.rawValue, color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] })
+                if let bridge = LottieRenderPool.shared?.makeRenderer(data: self.compressed, options: options) {
+                    for color in self.colors {
+                        bridge.setColor(color.color, forKeyPath: color.keyPath)
                     }
+                    return SE_LottieRenderer(animation: self, bridge: bridge)
                 }
             }
         case .webp:
-            let decompressed = TGGUnzipData(self.compressed, 8 * 1024 * 1024)
-            let data: Data?
-            if let decompressed = decompressed {
-                data = decompressed
-            } else {
-                data = self.compressed
-            }
-            if let data = data, !data.isEmpty {
-                if let decoder = WebPImageDecoder(data: data, scale: CGFloat(backingScale)) {
+            let data = self.compressed
+            if !data.isEmpty {
+                if let decoder = RemoteWebPImageDecoder(data: data, scale: CGFloat(backingScale)) {
                     return SE_WebPRenderer(animation: self, decoder: decoder)
                 }
             }
         }
+        Logger.shared.log("ShareStickerDecode", "Sticker renderer unavailable; keeping placeholder")
         return nil
     }
 }
@@ -1353,7 +1394,8 @@ open class SE_LottiePlayerView : View {
             if self.context?.animation != animation || reset {
                 let fallback = SimpleLayer()
                 fallback.frame = CGRect(origin: CGPoint(), size: self.frame.size)
-                fallback.contentsGravity = .resize
+                fallback.contentsGravity = .resizeAspect
+                fallback.contents = theme.icons.chatEntertainmentSticker
                 self.layer?.addSublayer(fallback)
                 if animated {
                     fallback.animateAlpha(from: 0, to: 1, duration: 0.2)
@@ -1361,8 +1403,11 @@ open class SE_LottiePlayerView : View {
                 let layer = Unmanaged.passRetained(fallback)
                 
                 self.context = SE_AnimationPlayerContext(animation, displayFrame: { frame, _ in
-                    let image = frame.image
+                    guard let image = frame.image else {
+                        return
+                    }
                     Queue.mainQueue().async {
+                        layer.takeUnretainedValue().contentsGravity = .resize
                         layer.takeUnretainedValue().contents = image
                     }
                 }, release: {

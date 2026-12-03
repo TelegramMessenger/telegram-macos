@@ -1,0 +1,49 @@
+title "Channel Stats"
+state period = "week"
+state data = [["day": "Mon", "views": 12400, "shares": 310], ["day": "Tue", "views": 15800, "shares": 420], ["day": "Wed", "views": 9800, "shares": 210], ["day": "Thu", "views": 18200, "shares": 560], ["day": "Fri", "views": 22100, "shares": 610], ["day": "Sat", "views": 14300, "shares": 330], ["day": "Sun", "views": 11900, "shares": 280]]
+
+component Metric(title, value, delta) {
+    VStack(spacing: 4, alignment: .leading) {
+        Text(title).font(.caption).color(.secondary)
+        Text(value).font(.title)
+        Text(delta).font(.callout).color(contains(delta, "-") ? .red : .green)
+    }.padding(12).background(.card).cornerRadius(12).fillWidth()
+}
+
+ScrollView {
+    VStack(spacing: 14, alignment: .leading) {
+        HStack {
+            Text("Statistics").font(.largeTitle)
+            Spacer()
+            HStack(spacing: 2) {
+                for p in ["day", "week", "month"] key p {
+                    Text(p).font(.callout).padding(h: 10, v: 4).background(period == p ? .card : .clear).cornerRadius(6).onTap { withAnimation(0.2) { period = p } }
+                }
+            }.padding(2).background(.surface).cornerRadius(8)
+        }
+        Grid(columns: 2, spacing: 10) {
+            Metric(title: "Followers", value: "48.2K", delta: "+1.2K")
+            Metric(title: "Views per post", value: compact(sum(data, "views") / 7), delta: "+8%")
+            Metric(title: "Shares", value: compact(sum(data, "shares")), delta: "-3%")
+            Metric(title: "Notifications on", value: "62%", delta: "+0.4%")
+        }
+        VStack(spacing: 10, alignment: .leading) {
+            Text("Views").font(.headline)
+            HStack(spacing: 8, alignment: .bottom) {
+                for d in data key d.day {
+                    VStack(spacing: 4) {
+                        Text(compact(d.views)).font(.footnote).color(.secondary)
+                        Rect().frame(height: d.views / 150).fill(d.views == max(16000, d.views) ? .accent : .blue).opacity(d.views > 16000 ? 1 : 0.55).cornerRadius(4).animation(0.3)
+                        Text(d.day).font(.caption).color(.secondary)
+                    }.fillWidth()
+                }
+            }.frame(height: 190)
+        }.padding(14).background(.card).cornerRadius(12)
+        VStack(spacing: 8, alignment: .leading) {
+            Text("Top sources").font(.headline)
+            for s in [["name": "Channels", "share": 0.46], ["name": "Search", "share": 0.27], ["name": "Groups", "share": 0.18], ["name": "Other", "share": 0.09]] key s.name {
+                HStack { Text(s.name).frame(width: 90); Progress(s.share).tint(.accent); Text("\(round(s.share * 100))%").monospaced().frame(width: 40).textAlign(.end) }
+            }
+        }.padding(14).background(.card).cornerRadius(12).fillWidth()
+    }.padding(16)
+}.background(.surface)

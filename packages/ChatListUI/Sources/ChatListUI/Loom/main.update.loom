@@ -1,0 +1,97 @@
+import mainShell
+import time
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state update = ["phase": "unavailable", "width": 40] from mainShell.update()
+state compact = false
+state parentWidth = 400
+state wasInstalling = false
+state springCapsule = false
+state smoothText = false
+state visible = false
+state critical = false
+state run = 0
+state age = 0 from time.tick(86400000, 2, run, visible && !critical && (update.agesUpdate ?? true))
+state shakes = 0 from time.tick(3600000, 0, run, visible && !compact)
+
+on change(slot) {
+    if slot == "update" {
+        springCapsule = wasInstalling != installing()
+        wasInstalling = installing()
+        if update.phase == "unavailable" {
+            visible = false
+            critical = false
+        } else if update.phase == "ready" || update.phase == "critical" {
+            if !visible {
+                run += 1
+            }
+            critical = critical || update.phase == "critical"
+            visible = true
+        }
+    }
+    if slot == "shakes" && shakes > 0 && visible && !compact {
+        ui.shake("install-update", true)
+    }
+}
+
+on layout(isCompact, width) {
+    springCapsule = false
+    compact = isCompact
+    parentWidth = width ?? parentWidth
+}
+
+func tint() {
+    return critical || age >= 2 ? "red" : age == 1 ? "green" : "accent"
+}
+
+func foreground() {
+    return critical || age >= 2 ? update.criticalForeground : age == 1 ? update.importantForeground : update.commonForeground
+}
+
+func titleSpans() = foreground() == "#000000" ? update.blackTitle : update.whiteTitle
+
+func installing() = update.phase == "installing"
+
+func capsuleWidth() = compact ? 40 : installing() ? 60 : update.width
+
+func capsuleLeft() = round((parentWidth - capsuleWidth()) / 2) - floor((parentWidth - 400) / 2)
+
+if visible {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            ZStack {
+                VStack(spacing: 0) {
+                    if installing() {
+                        Spinner().frame(width: 24, height: 24).color(foreground()).id("progress")
+                    } else if compact {
+                        Image(foreground() == "#000000" ? "icon.appUpdate.black" : "icon.appUpdate.white").id("icon")
+                    } else {
+                        if update.titleHeight != nil {
+                            Text(spans: titleSpans() ?? []).smoothFonts(smoothText)
+                                .frame(width: update.width - 40, height: update.titleHeight)
+                                .accessibilityRole("none").id("title")
+                        } else {
+                            Text(l10n("Update.UpdateTelegram")).font(size: 14, weight: .medium)
+                                .color(foreground()).lineLimit(1).textAlign(.leading).frame(width: update.width - 40)
+                                .accessibilityRole("none").id("title")
+                        }
+                    }
+                }.fillWidth().fillHeight().justify(.center).pixelCenter("round")
+                Glare(radius: 20).fillWidth().fillHeight().opacity(installing() ? 0 : 1).animation(0.2)
+            }.fillWidth().fillHeight()
+        }.frame(width: capsuleWidth(), height: 40).glass(radius: 20, tint: tint(), interactive: true)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: springCapsule ? 0.2 : 0)
+            .margin(leading: capsuleLeft())
+            .id("install-update").cursor("pointingHand")
+            .accessibility(l10n("Update.UpdateTelegram"), role: "button")
+            .onTap {
+                if !installing() {
+                    mainShell.install()
+                }
+            }
+    }.fillWidth().padding(top: 20, bottom: 20)
+}

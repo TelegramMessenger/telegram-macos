@@ -1,0 +1,103 @@
+title "AIConversation.ProfileController.Group"
+
+import ui
+import aiProfile
+meta priority = "medium"
+
+on close() { ui.done() }
+
+state id = 0
+state group = ["ready": false, "name": "", "names": "", "avatar": "", "members": [], "ids": [], "candidates": [], "maximum": 8, "discuss": false, "summary": false, "saving": false, "chat": false, "chatList": false] from aiProfile.group(id)
+state picked = ["id": 0, "asLead": [], "without": []]
+
+component ProfileAction(title, symbol, color = "accent") {
+    VStack(spacing: 4, alignment: .center) {
+        HStack(spacing: 0) { Image("symbol:" + symbol + ":18:" + color) }.frame(height: 22.5).padding(top: 0.5).pixelCenter()
+        Text(title).font(size: 12).color(color).textAlign(.center).lineLimit(1)
+    }.pixelCenter().padding(h: 4, top: 8, bottom: 8.5).frame(minWidth: 60).grow().background(.card).cornerRadius(12, curve: "continuous").pressScale(0.95).id("action." + symbol).accessibility(title, role: "button")
+}
+
+component ProfileHeader(name, role, avatar) {
+    VStack(spacing: 0, alignment: .center) {
+        Image(avatar).frame(width: 96, height: 96).cornerRadius(48).clip()
+        Text(name).font(size: 18, weight: .medium).color(.text).textAlign(.center).lineLimit(2).padding(h: 30, top: 12)
+        if role != "" {
+            Text(role).font(.body).color(.secondary).textAlign(.center).lineLimit(3).padding(h: 30, top: 4)
+        }
+        HStack(spacing: 10) { content }.justify(.center).frame(maxWidth: 440).padding(h: 40, top: role != "" ? 16 : 14)
+    }.padding(top: 8, bottom: 4).fillWidth().pixelCenter().accessibility(role == "" ? name : name + ", " + role)
+}
+
+component MemberRow(member, lead) {
+    Row(id: "member." + str(member.id), height: lead || member.known ? 48 : 40) {
+        if member.avatar != "" { HStack(spacing: 0) { Image(member.avatar).frame(width: 30, height: 30) }.frame(width: 40, height: lead || member.known ? 32 : 33).padding(top: lead || member.known ? 2 : 3, trailing: 10) }
+        if lead || member.known {
+            RowTitleDesc(title: member.known ? member.name : l10n("AIConversation.ProfileController.AgentWithId", str(member.id)), desc: lead ? l10n("AIConversation.ProfileController.Lead") : member.role)
+        } else {
+            RowTitle(text: member.known ? member.name : l10n("AIConversation.ProfileController.AgentWithId", str(member.id)))
+        }
+        Spacer()
+        if member.known { RowNext() }
+    }
+}
+
+on reappear() { aiProfile.reloadGroup(id) }
+on more(choice) {
+    if choice == "rename" { aiProfile.renameGroup(id) }
+    if choice == "delete" { ui.confirm("deleteGroup", l10n("AIConversation.ProfileController.DeleteGroup"), l10n("AIConversation.ProfileController.DeleteGroupConfirm", group.name), l10n("AIConversation.ProfileController.Delete")) }
+}
+on deleteGroup() { aiProfile.deleteGroup(id) }
+on addMember(agent) { aiProfile.setMembers(id, group.ids + [agent]) }
+on memberMenu(choice) {
+    if choice == "lead" { aiProfile.setMembers(id, picked.asLead) }
+    if choice == "remove" { aiProfile.setMembers(id, picked.without) }
+}
+
+Screen {
+    Spacer().frame(height: 16)
+    ProfileHeader(name: group.name, role: group.names != "" ? group.names : l10n("AIConversation.ProfileController.AgentCount_other", count(group.ids)), avatar: group.avatar) {
+        if group.chat {
+            ProfileAction(title: l10n("AIConversation.ProfileController.Message"), symbol: "bubble.left.fill").onTap { aiProfile.openGroupChat(id) }
+        }
+        ProfileAction(title: l10n("AIConversation.ProfileController.Rename"), symbol: "pencil").onTap { aiProfile.renameGroup(id) }
+        ProfileAction(title: l10n("AIConversation.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
+            ui.menu("more", [["title": l10n("AIConversation.ProfileController.Rename"), "id": "rename", "icon": "menu_edit"], ["separator": true], ["title": l10n("AIConversation.ProfileController.DeleteGroup"), "id": "delete", "destructive": true, "icon": "menu_delete"]])
+        }
+    }
+    SectionGap()
+    Card {
+        LinkRow(title: l10n("AIConversation.ProfileController.Name"), id: "name", value: group.name).onTap { aiProfile.renameGroup(id) }
+    }
+    SectionGap()
+    Header(text: l10n("AIConversation.ProfileController.Members"))
+    Card {
+        for member, i in group.members key member.id {
+            MemberRow(member: member, lead: i == 0).onTap { if member.known { aiProfile.openMember(id, member.id) } }.onMenu {
+                picked = member
+                ui.menu("memberMenu", (i > 0 ? [["title": l10n("AIConversation.ProfileController.MakeLead"), "id": "lead", "icon": "menu_edit"]] : []) + (count(group.ids) > 1 ? (i > 0 ? [["separator": true]] : []) + [["title": l10n("AIConversation.ProfileController.RemoveFromGroup"), "id": "remove", "destructive": true, "icon": "menu_delete"]] : []))
+            }
+            RowSeparator(inset: member.avatar != "" ? 40 : 0)
+        }
+        Row(id: "addMember", enabled: count(group.ids) < group.maximum && count(group.candidates) > 0) {
+            Image("symbol:plus:15:" + (count(group.ids) < group.maximum && count(group.candidates) > 0 ? "accent" : "gray") + ":row").offset(y: 1).padding(trailing: 10)
+            RowTitle(text: l10n("AIConversation.ProfileController.AddMember"), color: count(group.ids) < group.maximum && count(group.candidates) > 0 ? "accent" : "secondary")
+            Spacer()
+        }.tapOnPress().onTap { if count(group.ids) < group.maximum && count(group.candidates) > 0 { ui.menu("addMember", group.candidates) } }
+    }
+    Footer(text: count(group.ids) < group.maximum ? l10n("AIConversation.ProfileController.MembersInfo") : l10n("AIConversation.ProfileController.MaximumMembers_other", group.maximum))
+    SectionGap()
+    Card {
+        SwitchRow(title: l10n("AIConversation.ProfileController.DiscussionRound"), on: group.discuss, id: "discuss", enabled: !group.saving).onTap { if !group.saving { aiProfile.setDiscuss(id, !group.discuss) } }
+        RowSeparator()
+        SwitchRow(title: l10n("AIConversation.ProfileController.LeadSummary"), on: group.summary, id: "summary", enabled: !group.saving).onTap { if !group.saving { aiProfile.setSummary(id, !group.summary) } }
+        RowSeparator()
+        SwitchRow(title: l10n("AIConversation.ProfileController.ShowInChatList"), on: group.chatList, id: "chatList").onTap { aiProfile.setGroupChatList(id, !group.chatList) }
+    }
+    Footer(text: l10n("AIConversation.ProfileController.DiscussionInfo"))
+    SectionGap()
+    Card {
+        ActionRow(title: l10n("AIConversation.ProfileController.DeleteGroup"), id: "delete", color: "red").onTap {
+            ui.confirm("deleteGroup", l10n("AIConversation.ProfileController.DeleteGroup"), l10n("AIConversation.ProfileController.DeleteGroupConfirm", group.name), l10n("AIConversation.ProfileController.Delete"))
+        }
+    }
+}

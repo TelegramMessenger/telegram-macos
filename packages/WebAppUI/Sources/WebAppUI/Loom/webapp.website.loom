@@ -1,0 +1,88 @@
+meta analytics = "browser.tonsite"
+meta background = "clear"
+
+import ui
+import website
+
+state page = [
+    "title": "",
+    "url": "",
+    "mainPage": "",
+    "canGoBack": false,
+    "canGoForward": false,
+    "estimatedProgress": 0,
+    "isSecure": false,
+    "backList": [],
+    "forwardList": [],
+    "error": "",
+] from website.state()
+state menu = []
+state menuHome = ""
+
+on appear() { website.load() }
+on back() { website.navigate("back", nil) }
+on reload() { website.navigate("reload", nil) }
+on stop() { website.navigate("stop", nil) }
+on forward() { website.navigate("forward", nil) }
+on address(url) { website.navigate("address", url) }
+on history(forward, index) {
+    website.navigate(forward ? "forwardHistory" : "backHistory", index)
+}
+
+on menuRequested() {
+    let common = [
+        ["id": "copy", "title": l10n("Modal.CopyLink"), "icon": "menu_copy"],
+        ["id": "reload", "title": l10n("WebApp.Reload"), "icon": "menu_reload"],
+    ]
+    menuHome = page.mainPage
+    if menuHome != "" {
+        menu = [["id": "home", "title": l10n("WebBrowser.OpenMainPage"), "icon": "menu_folder_home"]] + common
+    } else {
+        menu = common
+    }
+}
+
+on menuPicked(id) {
+    if id == "home" {
+        if menuHome != "" {
+            website.navigate("address", menuHome)
+        }
+    } else if id == "copy" {
+        website.copyLink(page.url)
+        ui.toast(l10n("Share.Link.Copied"))
+    } else if id == "reload" {
+        website.navigate("reload", nil)
+    }
+}
+
+on closePage() {
+    if page.canGoBack {
+        website.navigate("back", nil)
+    } else {
+        ui.done()
+    }
+}
+
+on escape() { emit("closePage") }
+on webClosed() { emit("closePage") }
+on agentClose() { ui.done() }
+on fileLoaded() { website.enterFullscreen() }
+on fullscreenExited() { ui.done() }
+on popup(url) { website.openPopup(url) }
+
+on oauthRequest(request) {
+    website.oauthReply("oauth_supported", nil)
+    if request != "" {
+        website.authorize(request)
+    }
+}
+
+on oauthResult(accepted, url) {
+    if accepted {
+        website.oauthReply("oauth_result_confirmed", url)
+    } else {
+        website.oauthReply("oauth_result_failed", nil)
+    }
+}
+
+Media("website:page").fillWidth().fillHeight().id("website")

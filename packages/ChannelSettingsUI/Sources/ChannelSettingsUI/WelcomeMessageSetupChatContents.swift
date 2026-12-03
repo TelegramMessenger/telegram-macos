@@ -63,7 +63,7 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
 
             if rejectedCount != 0 {
                 Queue.mainQueue().async {
-                    alert(for: self.context.window, info: strings().welcomeMessageLimitReached(self.messageLimit))
+                    alert(for: self.context.window, info: L.welcomeMessage.limitReached(self.messageLimit))
                 }
             }
 
@@ -153,9 +153,6 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
                 subscriber.putCompletion()
             })
         }
-    }
-
-    func hashtagSearchUpdate(query: String) {
     }
 
     var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void = { _ in }

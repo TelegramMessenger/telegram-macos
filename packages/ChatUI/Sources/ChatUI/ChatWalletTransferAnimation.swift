@@ -105,7 +105,7 @@ final class ChatWalletTransferAnimation {
     }
 
     private weak var chatInteraction: ChatInteraction?
-    private weak var tableView: TableView?
+    private weak var tableView: ChatHistoryViewport?
     private var flights: [String: Flight] = [:]
     private var endedFlights = Set<String>()
     private var arrivals: [MessageId: Arrival] = [:]
@@ -117,7 +117,7 @@ final class ChatWalletTransferAnimation {
     private var scrollListener: TableScrollListener?
     private var activityObservers: [NSObjectProtocol] = []
 
-    init(chatInteraction: ChatInteraction, tableView: TableView) {
+    init(chatInteraction: ChatInteraction, tableView: ChatHistoryViewport) {
         self.chatInteraction = chatInteraction
         self.tableView = tableView
         self.openTimestamp = Int32(Date().timeIntervalSince1970 + chatInteraction.context.timeDifference)
@@ -129,7 +129,7 @@ final class ChatWalletTransferAnimation {
         let center = NotificationCenter.default
         self.activityObservers = [
             center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil, using: { [weak self] notification in
-                guard let self, let window = self.tableView?.window, notification.object as? NSWindow === window else {
+                guard let self, let window = self.tableView?.view.window, notification.object as? NSWindow === window else {
                     return
                 }
                 self.updateVisibleIncomingTransfers()
@@ -284,7 +284,7 @@ final class ChatWalletTransferAnimation {
 
     func receive(id: String, source: ChatWalletTransferFlightSource?) -> Bool {
         guard !self.reduceMotion, id.hasPrefix("pending:"), self.flights[id]?.source == nil, !self.endedFlights.contains(id),
-              let window = self.tableView?.window, let snapshot = self.snapshot,
+              let window = self.tableView?.view.window, let snapshot = self.snapshot,
               let transaction = snapshot.transactions.first(where: { $0.presentationId == id }),
               transaction.status != .failed, let source, source.window === window, source.window.contentView != nil else {
             self.cancel(id: id, animated: true)
@@ -348,26 +348,12 @@ final class ChatWalletTransferAnimation {
     }
 
     private func transferViews(visibleOnly: Bool = false) -> [ChatWalletTransferView] {
-        var result: [ChatWalletTransferView] = []
-        if visibleOnly {
-            self.tableView?.enumerateVisibleViews(with: { view in
-                if let view = (view as? ChatServiceRowView)?.walletTransferView {
-                    result.append(view)
-                }
-            })
-        } else {
-            self.tableView?.enumerateViews(with: { view in
-                if let view = (view as? ChatServiceRowView)?.walletTransferView {
-                    result.append(view)
-                }
-                return true
-            })
-        }
-        return result
+        guard let tableView = self.tableView else { return [] }
+        return ChatLoomDrawnService.walletTransferEntries(in: tableView.view, visibleOnly: visibleOnly).map(\.view)
     }
 
     private func update() {
-        guard let tableView = self.tableView, tableView.window != nil else {
+        guard let tableView = self.tableView, tableView.view.window != nil else {
             self.cancelAll()
             return
         }

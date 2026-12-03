@@ -1,31 +1,21 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("TGUIKit", "../TGUIKit"),
+    ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
-    ("GeneralRows", "../GeneralRows"),
-    ("Localization", "../Localization"),
+    ("InputTextView", "../InputTextView"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("ColorPalette", "../ColorPalette"),
-    ("FoundationUtils", "../FoundationUtils"),
-    ("AlertsUI", "../AlertsUI"),
-    ("InAppSettings", "../InAppSettings"),
     ("ShortPeerRow", "../ShortPeerRow"),
+    ("PremiumStatusUI", "../PremiumStatusUI"),
     ("StatisticsUI", "../StatisticsUI"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("InputView", "../InputView"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("Strings", "../Strings"),
     ("FilePanels", "../FilePanels"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("LocationUI", "../LocationUI"),
-    ("GraphCore", "../../submodules/telegram-ios/submodules/GraphCore"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("AppAnalytics", "../AppAnalytics"),
 ]
 
 let package = Package(
@@ -35,27 +25,29 @@ let package = Package(
         .library(name: "PollResultsUI", targets: ["PollResultsUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "PollResultsUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/PollResultsUI"),
+            path: "Sources/PollResultsUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PollResultsUITests",
             dependencies: [
                 "PollResultsUI",
-                .product(name: "TelegramCore", package: "TelegramCore"),
-                .product(name: "Postbox", package: "Postbox"),
-                .product(name: "InputView", package: "InputView"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "rnoise", package: "rnoise"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
             ],
             path: "Tests/PollResultsUITests"),
     ]

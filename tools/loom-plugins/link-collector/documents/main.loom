@@ -1,0 +1,204 @@
+import telegram
+import store
+import plugin
+import time
+import ui from "./chrome.loom"
+import parser from "./parser.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state storedChosen = ["peer:2:42", "peer:2:88"] from store.watch("chosenPeers", ["peer:2:42", "peer:2:88"])
+state storedCollected = [] from store.watch("collected", [])
+state starredIds = [] from store.watch("starred", [])
+state now = 1795350000 from time.now(60000, false)
+
+state activePeer = "peer:2:42"
+state tab: parser.CollectorTab = .links
+state draftQuery = ""
+state searchQuery = ""
+state domainFilter = "all"
+state cursor = nil
+state previewSlug = "loom_releases"
+state errorMsg = ""
+
+state chats = "__loading__" from telegram.chats.list(folder: "root", count: 20)
+state linkPage = "__loading__" from telegram.messages.media(peerId: activePeer, filter: "links", count: 30, cursor: cursor)
+state linkPreview = "__loading__" from telegram.messages.resolveLink(slug: previewSlug)
+
+async func requestAccess(perm: string) {
+    errorMsg = ""
+    try {
+        let ok = await plugin.request(perm)
+        if !ok { errorMsg = l10n("GrantDeclined", perm) }
+    } catch err {
+        errorMsg = l10n("GrantError", err)
+    }
+}
+
+on invoke(input) {
+    if input.peerId != nil { activePeer = input.peerId }
+}
+
+async func openExternalLink(url: string) {
+    if url == "" { return }
+    let ok = await plugin.openURL(url)
+}
+
+async func openSourceMessage(peerId: string, msgId: string) {
+    if peerId == "" { return }
+    let ok = await plugin.openChat(peerId, msgId)
+}
+
+on storeError(reason, key) { errorMsg = l10n("StoreError", reason) }
+exclusive on grantChats() { await requestAccess("chats.read") }
+exclusive on grantMessages() { await requestAccess("messages.read") }
+exclusive on launchLink(url) { await openExternalLink(url) }
+exclusive on jumpSource(peerId, msgId) { await openSourceMessage(peerId, msgId) }
+
+VStack(spacing: 10, alignment: .leading) {
+    let hasChats = contains(grants, "chats.read")
+    let hasMessages = contains(grants, "messages.read")
+    let liveFresh = linkPage != "__loading__" && linkPage != nil ? map(linkPage.items ?? [], m => parser.toLinkRecord(m, activePeer ?? "")) : []
+    let allLinks = parser.mergeLinks(storedCollected, liveFresh)
+    let visibleLinks = parser.filterLinks(allLinks, searchQuery, domainFilter, starredIds)
+    let domains = slice(unique(map(allLinks, "domain")), 0, 4)
+
+    ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
+        slot trailing {
+            Segments(titles: [l10n("TabLinks", count(allLinks)), l10n("TabChats", count(storedChosen ?? []))], selected: tab == .links ? 0 : 1, compact: true)
+                .frame(width: 176, height: 28)
+                .onChange { tab = newValue == 0 ? .links : .chats }
+                .id("collector-tabs")
+        }
+    }
+
+    if !hasChats || !hasMessages {
+        ui.StateCard(kind: "denied", title: l10n("PermissionDeniedTitle"), detail: l10n("PermissionDeniedBody")) {
+            HStack(spacing: 8) {
+                if !hasChats { Button(l10n("GrantChats")) { emit("grantChats") }.id("grant-chats") }
+                if !hasMessages { Button(l10n("GrantMessages")) { emit("grantMessages") }.id("grant-messages") }
+            }
+        }.id("permission-denied")
+    } else if tab == .links {
+        if count(liveFresh) > 0 && contains(grants, "store") {
+            Button(l10n("SaveLinks")) {
+                store.set("collected", slice(allLinks, 0, 60))
+            }.id("save-live-links")
+        }
+        SearchField(l10n("SearchPlaceholder"), text: $draftQuery)
+            .onChange {
+                let next = newValue
+                debounce("links", 0.2) { searchQuery = next }
+            }.id("link-search")
+
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                for keyName in ["all", "starred"] + domains key keyName {
+                    let active = domainFilter == keyName
+                    Text(keyName == "all" ? l10n("FilterAll") : (keyName == "starred" ? l10n("FilterStarred") : keyName))
+                        .font(size: 11, weight: active ? .semibold : .regular)
+                        .padding(h: 9, v: 4)
+                        .background(active ? .accent : .surface)
+                        .color(active ? .accentText : .text)
+                        .cornerRadius(10)
+                        .onTap { domainFilter = keyName }
+                        .id("domain-" + keyName)
+                }
+            }
+        }.frame(height: 28)
+
+        if linkPreview != "__loading__" && linkPreview != nil {
+            VStack(spacing: 3, alignment: .leading) {
+                HStack {
+                    Text(l10n("PreviewBadge")).font(size: 10, weight: .semibold).color(.accent)
+                    Spacer()
+                    Text(linkPreview.peer.title ?? "").font(size: 10).color(.secondary)
+                }.fillWidth()
+                Text(linkPreview.text ?? "").font(size: 12).lineLimit(2)
+            }.padding(10).fillWidth().background(color(.accent, opacity: 0.1)).cornerRadius(10).id("link-preview-card")
+        }
+
+        ScrollView {
+            VStack(spacing: 8, alignment: .leading) {
+                if linkPage == "__loading__" && count(allLinks) == 0 {
+                    ui.StateCard(kind: "loading", title: l10n("LoadingLinks"), detail: l10n("LoadingDetail")).id("links-loading")
+                } else if linkPage == nil && count(allLinks) == 0 {
+                    ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorLinksBody")) {
+                        Button(l10n("Retry")) { linkPage = "__loading__" }.id("retry-links")
+                    }.id("links-error")
+                } else if count(visibleLinks) == 0 {
+                    ui.StateCard(kind: "empty", title: l10n("EmptyTitle"), detail: l10n("EmptyBody")).id("links-empty")
+                } else {
+                    List(spacing: 8) {
+                        for item in visibleLinks key item.id {
+                            let starred = contains(starredIds ?? [], item.id)
+                            VStack(spacing: 5, alignment: .leading) {
+                                HStack(spacing: 6) {
+                                    Text(item.domain).font(size: 10, weight: .semibold).padding(h: 6, v: 2).background(color(.accent, opacity: 0.14)).color(.accent).cornerRadius(6)
+                                    Text(item.snippet).font(size: 11).color(.secondary).lineLimit(1).grow(1)
+                                    Text(relativeDate(item.timestamp, now)).font(size: 10).color(.secondary)
+                                }.fillWidth()
+                                Text(item.title).font(size: 13, weight: .semibold).lineLimit(2)
+                                HStack(spacing: 6) {
+                                    Text(item.url).font(size: 11).monospaced().color(.accent).lineLimit(1).selectable().grow(1)
+                                    Button(l10n("OpenUrlAction")) {
+                                        emit("launchLink", item.url)
+                                    }.id("url-" + item.id)
+                                    Button(starred ? l10n("Starred") : l10n("Star")) {
+                                        if contains(grants, "store") {
+                                            store.set("starred", parser.toggleItem(starredIds, item.id))
+                                        }
+                                    }.id("star-" + item.id)
+                                }.fillWidth()
+                            }.padding(10).fillWidth().background(.card).cornerRadius(10).onTap {
+                                emit("jumpSource", item.peerId, item.id)
+                            }.id("link-" + item.id)
+                        }
+                    }
+                    if linkPage != "__loading__" && linkPage != nil && linkPage.hasEarlier == true && linkPage.nextCursor != nil {
+                        Button(l10n("LoadMore")) {
+                            cursor = linkPage.nextCursor
+                            linkPage = "__loading__"
+                        }.id("load-more")
+                    }
+                }
+            }.fillWidth()
+        }.grow(1)
+    } else {
+        ScrollView {
+            VStack(spacing: 8, alignment: .leading) {
+                if chats == "__loading__" {
+                    ui.StateCard(kind: "loading", title: l10n("LoadingChats"), detail: l10n("LoadingDetail")) {}
+                } else if chats == nil {
+                    ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorChatsBody")) {}
+                } else {
+                    for chat in chats.items ?? [] key chat.id {
+                        let chosen = contains(storedChosen ?? [], chat.peerId)
+                        let active = activePeer == chat.peerId
+                        HStack(spacing: 8) {
+                            Image(chat.peerId).frame(width: 28, height: 28).cornerRadius(14)
+                            VStack(spacing: 2, alignment: .leading) {
+                                Text(chat.title ?? chat.peer.title ?? chat.peerId).font(size: 13, weight: .semibold).lineLimit(1)
+                                Text(active ? l10n("ActiveSource") : l10n("TapToScan")).font(size: 11).color(active ? .accent : .secondary)
+                            }.grow(1)
+                            Button(chosen ? l10n("Watching") : l10n("Watch")) {
+                                if contains(grants, "store") {
+                                    store.set("chosenPeers", parser.toggleItem(storedChosen, chat.peerId))
+                                }
+                            }.id("watch-" + chat.peerId)
+                        }.padding(10).fillWidth().background(.card).cornerRadius(10).onTap {
+                            activePeer = chat.peerId
+                            cursor = nil
+                            linkPage = "__loading__"
+                            tab = .links
+                        }
+                    }
+                }
+            }.fillWidth()
+        }.grow(1)
+    }
+
+    if errorMsg != "" {
+        Text(errorMsg).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8)
+    }
+}.padding(14).fillWidth().fillHeight().background(.groupedBackground)

@@ -34,7 +34,7 @@ private final class QrStudioGiftSymbolNode {
     var isUsed = false
 }
 
-final class QrStudioGiftPatternView: View, QrStudioBackgroundContent {
+final class QrStudioGiftPatternView: QrStudioBackgroundContent {
     private struct Spot {
         var point: CGPoint
         var side: CGFloat
@@ -48,6 +48,8 @@ final class QrStudioGiftPatternView: View, QrStudioBackgroundContent {
     private static let stickers = QrStudioLattice(dx: 170.0, dy: 150.0, velocity: QrStudioGiftPatternView.velocity, lag: 0.06 ... 0.2, orbit: 5.0 ... 12.0)
     private static let modelSide: CGFloat = 94.0
     private static let symbolSide: CGFloat = 21.0
+
+    let layer = qrStudioMakeRootLayer(masksToBounds: false)
 
     private let context: any AccountContextProtocol
     private let gift: QrStudioGift
@@ -100,15 +102,13 @@ final class QrStudioGiftPatternView: View, QrStudioBackgroundContent {
         self.context = context
         self.gift = gift
 
-        super.init(frame: CGRect())
-
-        self.backgroundColor = gift.outer.nsColor
+        self.layer.backgroundColor = gift.outer.nsColor.cgColor
 
         self.gradientLayer.contentsGravity = .resize
-        self.layer?.addSublayer(self.gradientLayer)
-        self.layer?.addSublayer(self.symbolsLayer)
-        self.layer?.addSublayer(self.shinesLayer)
-        self.layer?.addSublayer(self.modelsLayer)
+        self.layer.addSublayer(self.gradientLayer)
+        self.layer.addSublayer(self.symbolsLayer)
+        self.layer.addSublayer(self.shinesLayer)
+        self.layer.addSublayer(self.modelsLayer)
 
         let animation = QrStudioPhasedAnimation(context: context, file: gift.model, pointSize: CGSize(width: QrStudioGiftPatternView.modelSide, height: QrStudioGiftPatternView.modelSide), placeholderColor: gift.patternColor.nsColor.withAlphaComponent(0.55))
         if animation.hasPlaceholder || animation.hasFrames {
@@ -143,14 +143,6 @@ final class QrStudioGiftPatternView: View, QrStudioBackgroundContent {
                 self?.applySymbolTemplate(glyph.template, animated: true)
             }))
         }
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {

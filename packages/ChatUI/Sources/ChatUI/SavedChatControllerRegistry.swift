@@ -4,6 +4,10 @@ import TelegramCore
 import TelegramContext
 import TGUIKit
 
+public func closeDeletedSavedChat(context: any AccountContextProtocol, threadId: Int64) {
+    SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: context.peerId, threadId: threadId)
+}
+
 final class SavedChatControllerRegistry {
     static let shared = SavedChatControllerRegistry()
     private let controllers = NSHashTable<ViewController>.weakObjects()

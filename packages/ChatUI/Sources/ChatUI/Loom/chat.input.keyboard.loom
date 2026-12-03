@@ -1,0 +1,24 @@
+import chatKeyboard
+import "./chat.input.keyboard.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state kb = ["width": 0, "scale": 2, "radius": 16, "rows": [], "revision": ""]
+
+state motion = 0
+
+on update(width, scale, radius, rows, revision) {
+    motion = 0
+    kb = ["width": width, "scale": scale, "radius": radius, "rows": rows, "revision": revision]
+}
+
+on resize(width, scale, m) {
+    motion = m
+    kb = ["width": width, "scale": scale, "radius": kb.radius, "rows": kb.rows, "revision": kb.revision]
+}
+
+ChatInputKeyboardPart(key: "", st: ["kb": kb, "motion": motion])

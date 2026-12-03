@@ -1,0 +1,32 @@
+meta presentation = "modal"
+meta width = 380
+meta titleState = "heading"
+meta closeButton = true
+meta button = "Connect"
+
+import mock
+import ui
+import "./example-kit.loom"
+
+state heading = "Claude"
+state key = ""
+state shareContext = true
+
+on primary() {
+    if key == "" { mock.toast("Enter the key") } else { mock.toast("Connected"); mock.close() }
+}
+on toggle(id) { shareContext = !shareContext }
+on link(text) { mock.toast(text) }
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack { Spacer(); KitIcon(glyph: "✳︎", color: "#D97757", size: 64); Spacer() }.padding(top: 10).fillWidth()
+        KitSubtitle(text: "Paste an API key from your Anthropic account. It is stored only on this Mac.")
+        Header(text: "API KEY")
+        Card { InputRow(text: $key, id: "key", placeholder: "sk-ant-…", secure: true) }
+        KitLinkLine(text: "No key yet?", link: "Get one")
+        Card { SwitchRow(title: "Send chat context", on: shareContext, id: "context") }
+        Footer(text: "The agent sees the messages of the chat it is called from.")
+        Spacer().frame(height: 20)
+    }.fillWidth()
+}

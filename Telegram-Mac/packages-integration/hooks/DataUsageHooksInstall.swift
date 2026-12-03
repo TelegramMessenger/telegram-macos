@@ -5,24 +5,19 @@ import Postbox
 import SwiftSignalKit
 import DataUsageUI
 import HTMLBubbles
+import AudioPlayerUI
+import ChatModeTypes
+import ChatUI
+import InputView
+import TelegramTheme
+import TelegramUtils
+import ShareUI
 
 extension ChatInteraction: @retroactive StorageUsageChatInteraction {
 
 }
 
-extension PeerMediaGifsView: @retroactive StorageUsageGifsView {
-
-}
-
-extension PeerMediaController: @retroactive StorageUsagePeerMediaController {
-
-}
-
-extension PeerMediaEmptyRowItem: @retroactive StorageUsageEmptyRowItem {
-
-}
-
-private class AddExceptionCallbackObject : ShareObject {
+final class DataUsageAddExceptionCallbackObject : ShareObject {
     private let callback:([PeerId])->Signal<Never, NoError>
     private let exceptions: [StorageCacheException]
     private let category: CacheStorageSettings.PeerStorageCategory
@@ -63,7 +58,7 @@ private class AddExceptionCallbackObject : ShareObject {
     }
     
     override var interactionOk: String {
-        return strings().modalDone
+        return L.modal.done
     }
     
     override var hasCaptionView: Bool {
@@ -93,29 +88,10 @@ private class AddExceptionCallbackObject : ShareObject {
 }
 
 func installDataUsageUIHooks() {
-    DataUsageHooks.install(DataUsageHooks(makeStorageUsageController: { context in
-        return StorageUsageController(context as! AccountContext)
-    }, shareLink: { context, link in
-        guard let context = context as? AccountContext else {
-            return
-        }
-        showModal(with: ShareModalController(ShareLinkObject(context, link: link)), for: context.window)
-    }, makeAddExceptionModal: { context, category, exceptions, callback in
-        return ShareModalController(AddExceptionCallbackObject(context as! AccountContext, category: category, exceptions: exceptions, callback: callback))
-    }, showQuickLookPreview: { context, file, id, gallery in
-        QuickLookPreview.current.show(context: context as! AccountContext, with: file, stableId: id, gallery)
-    }, getAudioPlayer: { context in
+    DataUsageHooks.install(DataUsageHooks(getAudioPlayer: { context in
         return (context as! AccountContext).sharedContext.getAudioPlayer()
-    }, showInlineAudioPlayer: { controller, context, tableView in
-        let object = InlineAudioPlayerView.ContextObject(controller: controller, context: context as! AccountContext, tableView: tableView, supportTableView: nil)
+    }, showInlineAudioPlayer: { controller, context in
+        let object = InlineAudioPlayerView.ContextObject(controller: controller, context: context as! AccountContext)
         context.bindings.rootNavigation().header?.show(true, contextObject: object)
-    }, openForum: { peerId, addition, context, threadId in
-        ForumUI.open(peerId, addition: addition, context: context as! AccountContext, threadId: threadId)
-    }, makeChatAdditionController: { context, chatLocation, messageId in
-        return ChatAdditionController(context: context as! AccountContext, chatLocation: chatLocation, focusTarget: .init(messageId: messageId))
-    }, showChatGallery: { context, message, delegate in
-        showChatGallery(context: context, message: message, delegate, nil, type: .alone, chatMode: nil, chatLocation: nil)
-    }, clearWidgetStorage: { context, peerId in
-        HTMLWidgetStorage.shared.removeAll(basePath: context.account.basePath, peerId: peerId)
     }))
 }

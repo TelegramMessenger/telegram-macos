@@ -1,0 +1,33 @@
+meta presentation = "modal"
+meta button = "AgeVerification.Verify"
+meta returnKey = "primary"
+meta analytics = "app.age_verification"
+
+import ageVerification
+import ui
+
+state country = ""
+state submitted = false
+
+on primary() {
+    if !submitted {
+        submitted = true
+        ageVerification.openBot()
+        ui.done()
+    }
+}
+
+Screen {
+    SectionGap()
+    VStack(spacing: 10, alignment: .center) {
+        let countryKey = "AgeVerification.Text." + country
+        let countryText = country == "" ? countryKey : l10n(countryKey)
+        let body = countryText == countryKey ? l10n("AgeVerification.Text") : countryText
+        let title = [
+            ["text": l10n("AgeVerification.Title")],
+            ["text": "\n", "size": 13, "weight": "medium"]
+        ]
+        Image("icon.ageVerification").frame(width: 90, height: 90).accessibility(role: "none")
+        Text(spans: title + [["text": body, "size": 13, "weight": "regular"]]).markdown("medium").font(size: 18, weight: .medium).color(.text).textAlign(.center).fillWidth()
+    }.padding(h: 20, top: 10, bottom: 10).fillWidth().id("body")
+}

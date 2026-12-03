@@ -6,130 +6,7 @@ import CoreMedia
 import AVFoundation
 import TelegramCore
 
-private final class CustomAudioConverter {
-    struct Format: Equatable {
-        let numChannels: Int
-        let sampleRate: Int
-    }
-
-    let format: Format
-
-    var asbd: AudioStreamBasicDescription
-    var currentBuffer: AudioBuffer?
-    var currentBufferOffset: UInt32 = 0
-
-    init(asbd: AudioStreamBasicDescription) {
-        self.asbd = asbd
-        self.format = Format(
-            numChannels: Int(asbd.mChannelsPerFrame),
-            sampleRate: Int(asbd.mSampleRate)
-        )
-    }
-
-    func convert(buffer: AudioBuffer) -> Data? {
-                
-        let bufferList = AudioBufferList(mNumberBuffers: 1, mBuffers: buffer)
-
-        
-
-        let size = bufferList.mBuffers.mDataByteSize
-        guard size != 0, let mData = bufferList.mBuffers.mData else {
-            return nil
-        }
-
-        var outputDescription = AudioStreamBasicDescription(
-            mSampleRate: 48000.0,
-            mFormatID: kAudioFormatLinearPCM,
-            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagsNativeEndian | kAudioFormatFlagIsPacked,
-            mBytesPerPacket: 2,
-            mFramesPerPacket: 1,
-            mBytesPerFrame: 2,
-            mChannelsPerFrame: 1,
-            mBitsPerChannel: 16,
-            mReserved: 0
-        )
-        var maybeAudioConverter: AudioConverterRef?
-        let _ = AudioConverterNew(&asbd, &outputDescription, &maybeAudioConverter)
-        guard let audioConverter = maybeAudioConverter else {
-            return nil
-        }
-        
-        self.currentBuffer = AudioBuffer(
-            mNumberChannels: asbd.mChannelsPerFrame,
-            mDataByteSize: UInt32(size),
-            mData: mData
-        )
-        self.currentBufferOffset = 0
-
-        var numPackets: UInt32?
-        let outputSize = 32768 * 2
-        var outputBuffer = Data(count: outputSize)
-        outputBuffer.withUnsafeMutableBytes { (outputBytes: UnsafeMutableRawBufferPointer) -> Void in
-            var outputBufferList = AudioBufferList()
-            outputBufferList.mNumberBuffers = 1
-            outputBufferList.mBuffers.mNumberChannels = outputDescription.mChannelsPerFrame
-            outputBufferList.mBuffers.mDataByteSize = UInt32(outputSize)
-            outputBufferList.mBuffers.mData = outputBytes.baseAddress!
-
-            var outputDataPacketSize = UInt32(outputSize) / outputDescription.mBytesPerPacket
-
-            let result = AudioConverterFillComplexBuffer(
-                audioConverter,
-                converterComplexInputDataProc,
-                Unmanaged.passUnretained(self).toOpaque(),
-                &outputDataPacketSize,
-                &outputBufferList,
-                nil
-            )
-            if result == noErr {
-                numPackets = outputDataPacketSize
-            }
-        }
-
-        AudioConverterDispose(audioConverter)
-
-        if let numPackets = numPackets {
-            outputBuffer.count = Int(numPackets * outputDescription.mBytesPerPacket)
-            return outputBuffer
-        } else {
-            return nil
-        }
-    }
-}
-
-
-
-private func converterComplexInputDataProc(inAudioConverter: AudioConverterRef, ioNumberDataPackets: UnsafeMutablePointer<UInt32>, ioData: UnsafeMutablePointer<AudioBufferList>, ioDataPacketDescription: UnsafeMutablePointer<UnsafeMutablePointer<AudioStreamPacketDescription>?>?, inUserData: UnsafeMutableRawPointer?) -> Int32 {
-    guard let inUserData = inUserData else {
-        ioNumberDataPackets.pointee = 0
-        return 0
-    }
-    let instance = Unmanaged<CustomAudioConverter>.fromOpaque(inUserData).takeUnretainedValue()
-    guard let currentBuffer = instance.currentBuffer else {
-        ioNumberDataPackets.pointee = 0
-        return 0
-    }
-    let currentInputDescription = instance.asbd
-
-    let numPacketsInBuffer = currentBuffer.mDataByteSize / currentInputDescription.mBytesPerPacket
-    let numPacketsAvailable = numPacketsInBuffer - instance.currentBufferOffset / currentInputDescription.mBytesPerPacket
-
-    let numPacketsToRead = min(ioNumberDataPackets.pointee, numPacketsAvailable)
-    ioNumberDataPackets.pointee = numPacketsToRead
-
-    ioData.pointee.mNumberBuffers = 1
-    ioData.pointee.mBuffers.mData = currentBuffer.mData?.advanced(by: Int(instance.currentBufferOffset))
-    ioData.pointee.mBuffers.mDataByteSize = currentBuffer.mDataByteSize - instance.currentBufferOffset
-    ioData.pointee.mBuffers.mNumberChannels = currentBuffer.mNumberChannels
-
-    instance.currentBufferOffset += numPacketsToRead * currentInputDescription.mBytesPerPacket
-
-    return 0
-}
-
-
 private let kOutputBus: UInt32 = 0
-private let kInputBus: UInt32 = 1
 
 public func audioRecorderNativeStreamDescription(_ sampleRate:Float64) -> AudioStreamBasicDescription {
     var canonicalBasicStreamDescription = AudioStreamBasicDescription()
@@ -171,15 +48,23 @@ final class AudioUnitHolder {
     }
 }
 
-private var audioRecorderContexts: [Int32: RecorderContextHolder] = [:]
+private let audioRecorderContexts = Atomic<[Int32: RecorderContextHolder]>(value: [:])
 private var audioUnitHolders = Atomic<[Int32: AudioUnitHolder]>(value: [:])
 
 public func addAudioRecorderContext(_ id: Int32, _ context: RecoderContextRenderer) {
-    audioRecorderContexts[id] = RecorderContextHolder(context: context)
+    _ = audioRecorderContexts.modify { dict in
+        var dict = dict
+        dict[id] = RecorderContextHolder(context: context)
+        return dict
+    }
 }
 
 public func removeAudioRecorderContext(_ id: Int32) {
-    audioRecorderContexts.removeValue(forKey: id)
+    _ = audioRecorderContexts.modify { dict in
+        var dict = dict
+        dict.removeValue(forKey: id)
+        return dict
+    }
 }
 
 public func addAudioUnitHolder(_ id: Int32, _ queue: Queue, _ audioUnit: Atomic<AudioUnit?>) {
@@ -199,11 +84,10 @@ public func removeAudioUnitHolder(_ id: Int32) {
 }
 
 func withAudioRecorderContext(_ id: Int32, _ f: (RecoderContextRenderer?) -> Void) {
-    if let holder = audioRecorderContexts[id], let context = holder.context {
-        f(context)
-    } else {
-        f(nil)
+    let context = audioRecorderContexts.with { dict -> RecoderContextRenderer? in
+        return dict[id]?.context
     }
+    f(context)
 }
 
 func withAudioUnitHolder(_ id: Int32, _ f: (Atomic<AudioUnit?>, Queue) -> Void) {
@@ -390,10 +274,9 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     private var sampleRate: Int32 = 0
     
     private var encoderState: [AnyHashable : Any]?
-    private var convertor: CustomAudioConverter!
     
     private var recordingStateUpdateTimestamp: Double?
-    private var pcmTap: ((Data) -> Void)?
+    private var pcmTap: (id: UUID, consume: (Data) -> Void)?
     
     
     init(queue: Queue, micLevel: ValuePromise<Float>, recordingState: ValuePromise<AudioRecordingState>, liveUploading: PreUploadManager?, dataItem: DataItem) {
@@ -425,34 +308,62 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     
     func start() {
         assert(self.queue.isCurrent())
-        
+        self.start(with: self.makeInputAudioUnit())
+    }
+
+    func start(with audioUnit: AudioUnit?) {
+        assert(self.queue.isCurrent())
+        guard let audioUnit else {
+            self.failStart()
+            return
+        }
+        _ = self.audioUnit.swap(audioUnit)
+        guard AudioOutputUnitStart(audioUnit) == noErr else {
+            self.tearDownAudioUnit()
+            self.failStart()
+            return
+        }
         self.paused = false
         self.recordingState.set(.recording(duration: self.oggWriter.encodedDuration(), durationMediaTimestamp: CACurrentMediaTime()))
-        
+    }
+
+    private func failStart() {
+        self.paused = true
+        self.recordingStateUpdateTimestamp = nil
+        self.recordingState.set(.paused(duration: self.oggWriter.encodedDuration()))
+    }
+
+    private func makeInputAudioUnit() -> AudioUnit? {
         var desc = AudioComponentDescription()
         desc.componentType = kAudioUnitType_Output
         desc.componentSubType = kAudioUnitSubType_HALOutput
         desc.componentManufacturer = kAudioUnitManufacturer_Apple
         guard let inputComponent = AudioComponentFindNext(nil, &desc) else {
-            return
+            return nil
         }
         var maybeAudioUnit: AudioUnit? = nil
         AudioComponentInstanceNew(inputComponent, &maybeAudioUnit)
         
         guard let audioUnit = maybeAudioUnit else {
-            return
+            return nil
         }
         
+        guard self.configureInputAudioUnit(audioUnit) else {
+            AudioComponentInstanceDispose(audioUnit)
+            return nil
+        }
+        return audioUnit
+    }
+
+    private func configureInputAudioUnit(_ audioUnit: AudioUnit) -> Bool {
         var o: UInt32 = 1
         guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &o, 4) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
         
         var z: UInt32 = 0
         guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &z, 4) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
         
         var deviceId:AudioDeviceID = AudioDeviceID()
@@ -460,26 +371,26 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         var deviceIdSize:UInt32 = UInt32(MemoryLayout<AudioDeviceID>.size)
 
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &deviceIdRequest, 0, nil, &deviceIdSize, &deviceId) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
 
         guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, kOutputBus, &deviceId, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else {
-            return
+            return false
         }
 //
         var deviceDataRequest:AudioObjectPropertyAddress =  AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyAvailableNominalSampleRates, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)
         var deviceDataSize:UInt32 = 0
         guard AudioObjectGetPropertyDataSize(deviceId, &deviceDataRequest, 0, nil, &deviceDataSize) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
         let audioValueCount = deviceDataSize / UInt32(MemoryLayout<AudioValueRange>.size)
+        guard audioValueCount > 0 else {
+            return false
+        }
         var table:[AudioValueRange] = Array<AudioValueRange>(repeating: AudioValueRange(), count: Int(audioValueCount))
 
         guard AudioObjectGetPropertyData(deviceId, &deviceDataRequest, 0, nil, &deviceDataSize, &table) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
 
         
@@ -492,61 +403,36 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         }
         deviceDataRequest.mSelector = kAudioDevicePropertyNominalSampleRate
         guard AudioObjectSetPropertyData(deviceId, &deviceDataRequest, 0, nil, UInt32(MemoryLayout<AudioValueRange>.size), &inputSampleRate) == noErr else {
-            return
+            return false
         }
         
         var audioStreamDescription = audioRecorderNativeStreamDescription(inputSampleRate.mMaximum)
         sampleRate = Int32(inputSampleRate.mMaximum)
         guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &audioStreamDescription, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
         
-        self.convertor = CustomAudioConverter(asbd: audioStreamDescription)
-        
         guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &audioStreamDescription, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
         
         var callbackStruct = AURenderCallbackStruct()
         callbackStruct.inputProc = rendererInputProc
         callbackStruct.inputProcRefCon = UnsafeMutableRawPointer(bitPattern: intptr_t(self.id))
         guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, &callbackStruct, UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
         
         var zero: UInt32 = 0
         guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_ShouldAllocateBuffer, kAudioUnitScope_Output, 0, &zero, 4) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
         
         guard AudioUnitInitialize(audioUnit) == noErr else {
-            AudioComponentInstanceDispose(audioUnit)
-            return
+            return false
         }
-        
-        _ = self.audioUnit.swap(audioUnit)
-
-        
-        audioSessionAcquired()
-        
+        return true
     }
-    
-    
-    func audioSessionAcquired() {
-        self.audioUnit.with { audioUnit -> Void in
-            if let audioUnit = audioUnit {
-                guard AudioOutputUnitStart(audioUnit) == noErr else {
-                    self.stop()
-                    return
-                }
-            }
-        }
-    }
-
     
     func stop() {
         assert(self.queue.isCurrent())
@@ -715,7 +601,12 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     
     func processAndDisposeAudioBuffer(_ buffer: AudioBuffer) {
             assert(self.queue.isCurrent())
-            
+
+            if self.paused {
+                free(buffer.mData)
+                return
+            }
+
             var buffer = buffer
             
             if(sampleRate == 16000 || sampleRate == 24000) {
@@ -790,7 +681,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
                     self.processWaveformPreview(samples: currentEncoderPacket.assumingMemoryBound(to: Int16.self), count: currentEncoderPacketSize / 2)
                     
                     self.oggWriter.writeFrame(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), frameByteCount: UInt(currentEncoderPacketSize))
-                    self.pcmTap?(Data(bytes: currentEncoderPacket, count: currentEncoderPacketSize))
+                    self.pcmTap?.consume(Data(bytes: currentEncoderPacket, count: currentEncoderPacketSize))
                     liveUploading?.fileDidChangedSize(false)
                     let timestamp = CACurrentMediaTime()
                     if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! + 0.1 < timestamp {
@@ -898,16 +789,19 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         return Data(self.dataItem.data())
     }
 
-    func beginPCMTap(_ tap: @escaping (Data) -> Void) -> Data {
+    func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Data {
+        self.liveUploading?.stopUpdates()
+        self.liveUploading = nil
         let snapshot = self.compressedSnapshot()
-        self.pcmTap = tap
+        self.pcmTap = (id, tap)
         return snapshot
     }
 
-    func endPCMTap() {
+    func endPCMTap(id: UUID) -> Data {
         assert(self.queue.isCurrent())
-
+        guard self.pcmTap?.id == id else { return Data() }
         self.pcmTap = nil
+        return self.audioBuffer
     }
 
     func takeData() -> RecordedAudioData? {
@@ -1033,12 +927,16 @@ public final class ManagedAudioRecorder {
         return self.query(nil) { $0.compressedSnapshot() }
     }
 
-    public func beginPCMTap(_ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
-        return self.query(nil) { $0.beginPCMTap(tap) }
+    public func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
+        return self.query(nil) { $0.beginPCMTap(id: id, tap) }
     }
 
-    public func endPCMTap() {
-        self.perform { $0.endPCMTap() }
+    public func finishPCMTap(id: UUID) -> Signal<Data, NoError> {
+        return self.query(Data()) { $0.endPCMTap(id: id) }
+    }
+
+    public func endPCMTap(id: UUID) {
+        self.perform { _ = $0.endPCMTap(id: id) }
     }
 
     public func previewData() -> Signal<RecordedAudioData?, NoError> {

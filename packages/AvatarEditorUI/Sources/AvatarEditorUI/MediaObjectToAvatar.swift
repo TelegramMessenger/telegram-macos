@@ -1,9 +1,9 @@
+import ImageDecodeXPC
 import Foundation
 import TelegramCore
 import SwiftSignalKit
 import TGUIKit
 import CoreMedia
-import libwebp
 import Postbox
 import ColorPalette
 import ThemeSettings
@@ -14,8 +14,8 @@ import TelegramContext
 import AppKit
 
 private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments) -> Signal<CGImage, NoError> {
-    signal |> filter { $0.data.fullSizeComplete } |> take(1) |> mapToSignal { value in
-        guard let data = value.data.fullSizeData, let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceCreateImageAtIndex(source, 0, nil) != nil, let image = value.execute(arguments, value.data)?.generateImage() else { return .complete() }
+    signal |> filter { $0.data.fullSizeComplete } |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> mapToSignal { value in
+        guard value.data.fullSizeData != nil, let image = value.execute(arguments, value.data)?.generateImage() else { return .complete() }
         return .single(image)
     }
 }
@@ -119,7 +119,7 @@ private final class StickerToMp4Context {
         default:
             fps = renderer.fps
         }
-        guard var sequence = AvatarVideoFrameSequence(startFrame: renderer.startFrame, endFrame: renderer.endFrame, fps: fps), let firstFrame = renderer.render(at: renderer.startFrame, frames: [], previousFrame: nil), let image = firstFrame.image else {
+        guard var sequence = AvatarVideoFrameSequence(startFrame: renderer.startFrame, endFrame: renderer.endFrame, fps: fps), let firstFrame = lottie.type == .lottie ? renderer.renderWaiting(at: renderer.startFrame, timeout: 5.0) : renderer.render(at: renderer.startFrame, frames: [], previousFrame: nil), let image = firstFrame.image else {
             self.finish(path: nil)
             return
         }
@@ -144,7 +144,7 @@ private final class StickerToMp4Context {
         export.start(queue: Self.queue.queue, isCancelled: { cancelled.with { $0 } }, next: { [weak self] in
             guard let self, !self.completed, !cancelled.with({ $0 }) else { return .failed }
             guard let sample = sequence.next() else { return .finished(sequence.duration) }
-            let rendered = sample.frame == renderer.startFrame ? firstFrame : renderer.render(at: sample.frame, frames: [], previousFrame: previousFrame)
+            let rendered = sample.frame == renderer.startFrame ? firstFrame : (lottie.type == .lottie ? renderer.renderWaiting(at: sample.frame, timeout: 5.0) : renderer.render(at: sample.frame, frames: [], previousFrame: previousFrame))
             guard let rendered, let image = rendered.image else {
                 if lottie.type == .webm, sample.frame >= renderer.endFrame, sample.time > .zero {
                     return .finished(sample.time)
@@ -301,7 +301,7 @@ private final class FetchStickerToImage {
         let resource = avatarMediaResourcePath(context: self.context, fileReference: .standalone(media: self.file))
         self.disposable.set((combineLatest(self.background |> castError(AvatarMediaPreparationError.self) |> then(.fail(.generic)) |> take(1), resource) |> take(1) |> deliverOn(StickerToMp4Context.queue)).start(next: { [weak self] background, path in
             guard let self else { return }
-            guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let webp = convertFromWebP(data)?._cgImage else {
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let webp = isolatedCGImage(data: data, maxPixelSize: 512) else {
                 self.finish(.failure(.generic))
                 return
             }

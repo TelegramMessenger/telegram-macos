@@ -1,55 +1,36 @@
 import Cocoa
-import TelegramCore
-
-import SwiftSignalKit
-import Postbox
 import TGUIKit
-import Localization
-import ColorPalette
-import InAppSettings
 import TelegramTheme
 import TelegramContext
-import TelegramUtils
-import GeneralRows
+import TelegramCallsCore
 import InputDataUI
-import AlertsUI
-import LocalAnimations
-import TelegramIconsTheme
-import SystemPermissions
-import TelegramMediaUtils
 
+private final class CallSettingsModal: LoomModalController {
+    private let callPresentation: TelegramPresentationTheme
 
-public func CallSettingsModalController(_ sharedContext: any SharedAccountContextProtocol, presentation: TelegramPresentationTheme = theme) -> InputDataModalController {
-    
-    var close: (()->Void)? = nil
-
-    
-    let controller = CallSettingsController(sharedContext: sharedContext, presentation: presentation)
-    
-    controller.getBackgroundColor = {
-        return presentation.colors.listBackground
+    init(_ screen: LoomScreenController, presentation: TelegramPresentationTheme) {
+        self.callPresentation = presentation
+        super.init(screen, size: NSMakeSize(340, 300))
+        self.presentation = presentation
     }
-    
-    controller.leftModalHeader = ModalHeaderData(image: presentation.icons.modalClose, handler: {
-        close?()
+
+    override var headerContentInset: CGFloat { 56 }
+
+    override var modalTheme: ModalViewController.Theme {
+        .init(text: callPresentation.colors.text, grayText: callPresentation.colors.grayText, background: .clear, border: .clear, accent: callPresentation.colors.accent, grayForeground: .clear, activeBackground: callPresentation.colors.background, activeBorder: callPresentation.colors.border, listBackground: .clear)
+    }
+}
+
+public func CallSettingsModalController(_ sharedContext: any SharedAccountContextProtocol, presentation: TelegramPresentationTheme = theme, captionSession: PCallSession? = nil) -> ModalViewController? {
+    var native: [String: Any] = [:]
+    if let captionSession {
+        native["captionSession"] = captionSession
+    }
+    guard let environment = CallSettingsHooks.shared.loomEnvironment(presentation),
+          let screen = LoomScreens.controller("calls.settings", environment: environment, account: sharedContext, native: native) as? LoomScreenController else { return nil }
+    let modal = CallSettingsModal(screen, presentation: presentation)
+    modal.leftModalHeader = ModalHeaderData(image: presentation.icons.modalClose, handler: { [weak modal] in
+        modal?.close()
     })
-
-    let modalController = InputDataModalController(controller, presentation: presentation)
-
-    modalController._hasBorder = false
-    
-    modalController.getModalTheme = {
-        .init(text: presentation.colors.text, grayText: presentation.colors.grayText, background: .clear, border: .clear, accent: presentation.colors.accent, grayForeground: .clear, activeBackground: presentation.colors.background, activeBorder: presentation.colors.border, listBackground: .clear)
-    }
-    modalController.getHeaderBorderColor = {
-        return presentation.colors.border
-    }
-
-    
-    close = { [weak modalController] in
-        modalController?.close()
-    }
-    
-    return modalController
-    
+    return modal
 }

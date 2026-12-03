@@ -1,0 +1,87 @@
+import Foundation
+import QuartzCore
+
+enum ChatCompactStreamReveal {
+    struct Window: Equatable {
+        let from: Int
+        let to: Int
+        let start: CFTimeInterval
+        let duration: Double
+
+        func shown(at time: CFTimeInterval) -> Int {
+            guard duration > 0, to > from else { return to }
+            let fraction = min(1, max(0, (time - start) / duration))
+            return from + Int(Double(to - from) * fraction)
+        }
+
+        func reveal(at time: CFTimeInterval) -> ChatLoomDrawnTextReveal? {
+            let remaining = start + duration - time
+            guard remaining > 0, to > from else { return nil }
+            let restart = Int(truncatingIfNeeded: Int64(start * 1000) & 0x7fff_ffff)
+            return ChatLoomDrawnTextReveal(from: shown(at: time), to: to, duration: remaining, restart: restart)
+        }
+    }
+
+    private struct Track {
+        var text: String
+        var window: Window?
+        var order: Int
+    }
+
+    static let speed: Double = 80
+    static let maxLag: Double = 0.25
+    private static let capacity = 32
+    private static let lock = NSLock()
+    private static var tracks: [AnyHashable: Track] = [:]
+    private static var order = 0
+
+    static func begin(_ key: AnyHashable) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard tracks[key] == nil else { return }
+        order += 1
+        tracks[key] = Track(text: "", window: nil, order: order)
+        trim(now: CACurrentMediaTime(), keeping: key)
+    }
+
+    static func update(_ key: AnyHashable, text: String, at now: CFTimeInterval = CACurrentMediaTime()) -> Window? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard var track = tracks[key] else { return nil }
+        if track.text != text {
+            var prefix = 0
+            for (lhs, rhs) in zip(track.text.utf16, text.utf16) {
+                guard lhs == rhs else { break }
+                prefix += 1
+            }
+            let length = text.utf16.count
+            let shown = min(prefix, track.window?.shown(at: now) ?? 0)
+            let gap = length - shown
+            track.window = gap > 0 ? Window(from: shown, to: length, start: now, duration: min(Double(gap) / speed, maxLag)) : nil
+            track.text = text
+            order += 1
+            track.order = order
+            tracks[key] = track
+        }
+        return track.window
+    }
+
+    static func blocks(_ window: Window, ranges: [NSRange], at time: CFTimeInterval) -> [ChatLoomDrawnTextReveal?] {
+        guard let whole = window.reveal(at: time) else { return ranges.map { _ in nil } }
+        return ranges.map { range in
+            let from = max(0, min(range.length, whole.from - range.location))
+            let to = max(0, min(range.length, whole.to - range.location))
+            guard to > from else { return nil }
+            return ChatLoomDrawnTextReveal(from: from, to: to, duration: whole.duration, restart: whole.restart)
+        }
+    }
+
+    private static func trim(now: CFTimeInterval, keeping key: AnyHashable) {
+        guard tracks.count > capacity else { return }
+        let finished = tracks.filter { $0.key != key && ($0.value.window.map { now >= $0.start + $0.duration } ?? true) }
+            .sorted { $0.value.order < $1.value.order }
+        for (key, _) in finished.prefix(tracks.count - capacity) {
+            tracks.removeValue(forKey: key)
+        }
+    }
+}

@@ -11,15 +11,6 @@ extension ChatRowGeometry {
         let hasSideAction: Bool
     }
 
-    struct Author {
-        let contentFrame: NSRect
-        let topOffset: CGFloat
-        let topInset: CGFloat
-        let elementsInset: CGFloat
-        let forwardInset: CGFloat
-        let isBubbled: Bool
-    }
-
     struct ForwardName {
         let inset: NSPoint
         let bubbleFrame: NSRect
@@ -42,14 +33,6 @@ extension ChatRowGeometry {
             if input.hasSideAction { frame.origin.x += input.isIncoming ? 46 : -46 }
         }
         return frame
-    }
-
-    @inline(__always) static func authorPoint(_ input: Author) -> NSPoint {
-        var point = NSPoint(x: input.contentFrame.minX, y: input.topOffset)
-        if input.isBubbled { point.y -= input.topInset - 1 }
-        else { point.x -= input.forwardInset }
-        point.x += input.elementsInset
-        return point
     }
 
     @inline(__always) static func forwardNamePoint(_ input: ForwardName) -> NSPoint {

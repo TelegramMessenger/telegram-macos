@@ -10,8 +10,6 @@ import ChatHistoryModel
 
 
 public class ChatUrlPreviewModel: ChatAccessoryModel {
-    private let webpageDisposable = MetaDisposable()
-    
     private(set) var webpage: TelegramMediaWebpage
     private let url:String
     public init(context: any AccountContextProtocol, webpage: TelegramMediaWebpage, url:String) {
@@ -25,17 +23,13 @@ public class ChatUrlPreviewModel: ChatAccessoryModel {
         return .classic
     }
     
-    deinit {
-        self.webpageDisposable.dispose()
-    }
-    
     private func updateWebpage() {
         var authorName = ""
         var text = ""
         var isEmptyText: Bool = false
         switch self.webpage.content {
         case .Pending:
-            authorName = strings().chatInlineRequestLoading
+            authorName = L.chat.inlineRequestLoading
             text = self.url
         case let .Loaded(content):
             if let title = content.websiteName {
@@ -48,7 +42,7 @@ public class ChatUrlPreviewModel: ChatAccessoryModel {
             if content.text == nil && content.title == nil {
                 isEmptyText = true
             }
-            text = content.text ?? content.title ?? strings().chatEmptyLinkPreview
+            text = content.text ?? content.title ?? L.chat.emptyLinkPreview
         }
         
         self.header = .init(.initialize(string: authorName, color: theme.colors.accent, font: .medium(.text)), maximumNumberOfLines: 1)

@@ -6,6 +6,8 @@ import ObjcUtils
 import AlertsUI
 import InputDataUI
 import Localization
+import LoomCore
+import LoomUI
 import MediaRecorderUI
 import TelegramTheme
 import Strings
@@ -17,135 +19,182 @@ private enum StoryRecordingOverlayState {
     case fixed
 }
 
+private final class StoryRecordingLoom {
+    static let imagePrefix = "storyRecording:"
+    let store = StoryInputImageStore()
+    private let images = LoomImagePipeline()
+    private(set) var screen: LoomEmbeddedScreen?
+
+    init(frame: NSRect, media: @escaping (String) -> LoomNativeControl?) {
+        let store = self.store
+        images.register(StoryRecordingLoom.imagePrefix) { name, _, _, deliver in
+            deliver(store.image(name), true)
+            return nil
+        }
+        guard let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) else {
+            return
+        }
+        screen = LoomEmbeddedScreen(
+            .bundled(id: "stories.viewer.recording", bundle: .module),
+            environment: environment,
+            account: nil,
+            frame: frame,
+            images: images,
+            media: { element, _ in
+                media(element.style.image)
+            }
+        )
+        screen?.view.autoresizingMask = [.width, .height]
+        screen?.view.layer?.masksToBounds = false
+    }
+
+    func image(_ image: CGImage, key: String) -> [String: Value] {
+        let name = StoryRecordingLoom.imagePrefix + key
+        store.set(image, name: name)
+        let size = image.backingSize
+        return ["name": .string(name), "w": .double(Double(size.width)), "h": .double(Double(size.height))]
+    }
+
+    func publish(_ value: [String: Value]) {
+        _ = screen?.handle("update", [.record(value)])
+    }
+}
+
 private final class LockControl : View {
-    private let head: ImageView = ImageView()
-    private let body: ImageView = ImageView()
-    private let arrow: ImageView = ImageView()
+    private let loom: StoryRecordingLoom
+    private var height: CGFloat = 50
+    private var percent: CGFloat = 1
+
     required init(frame frameRect: NSRect) {
+        loom = StoryRecordingLoom(frame: frameRect.size.bounds, media: { _ in nil })
         super.init(frame: frameRect)
-        layer?.cornerRadius = frameRect.width / 2
-        addSubview(head)
-        addSubview(arrow)
-        addSubview(body)
-        head.isAccessibilityDecorative = true
-        arrow.isAccessibilityDecorative = true
-        body.isAccessibilityDecorative = true
-        updateLocalizationAndTheme(theme: darkAppearance)
+        if let view = loom.screen?.view {
+            addSubview(view)
+        }
+        publish()
     }
-    
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let theme = (theme as! TelegramPresentationTheme)
-        backgroundColor = theme.colors.background
-        head.image = theme.icons.chatOverlayLockerHeadRecording
-        head.sizeToFit()
-        body.image = theme.icons.chatOverlayLockerBodyRecording
-        body.sizeToFit()
-        arrow.image = theme.icons.chatOverlayLockArrowRecording
-        arrow.sizeToFit()
-        layer?.borderColor = theme.colors.accent.cgColor
-        layer?.borderWidth = .borderSize
-    }
-    
-    override func layout() {
-        super.layout()
-        arrow.centerX(y: frame.height - arrow.frame.height - 8)
-        body.centerX(y: floorToScreenPixels(backingScaleFactor, (30 - body.frame.height)/2) + 3)
-        head.centerX(y: 4)
-    }
-    
-    fileprivate func updatePercent(_ percent: CGFloat) {
-        arrow.change(opacity: percent, animated: true)
-    }
-    
-    required init?(coder: NSCoder) {
+
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
+    fileprivate func update(height: CGFloat, percent: CGFloat) {
+        self.height = height
+        self.percent = percent
+        publish()
+    }
+
+    private func publish() {
+        let colors = darkAppearance.colors
+        let icons = darkAppearance.icons
+        let head = icons.chatOverlayLockerHeadRecording
+        let body = icons.chatOverlayLockerBodyRecording
+        let arrow = icons.chatOverlayLockArrowRecording
+        func placed(_ image: CGImage, key: String, y: CGFloat) -> Value {
+            var fields = loom.image(image, key: key)
+            fields["x"] = .double(Double(round((frame.width - image.backingSize.width) / 2)))
+            fields["y"] = .double(Double(y))
+            return .record(fields)
+        }
+        loom.publish([
+            "part": .string("lock"),
+            "w": .double(Double(frame.width)),
+            "h": .double(Double(frame.height)),
+            "lock": .record([
+                "h": .double(Double(height)),
+                "percent": .double(Double(percent)),
+                "bg": .string(colors.background.storyInputHex),
+                "border": .string(colors.accent.storyInputHex),
+                "head": placed(head, key: "lock.head", y: 4),
+                "body": placed(body, key: "lock.body", y: floorToScreenPixels(backingScaleFactor, (30 - body.backingSize.height) / 2) + 3),
+                "arrow": placed(arrow, key: "lock.arrow", y: 0),
+            ]),
+        ])
+    }
+
+    fileprivate func updatePercent(_ percent: CGFloat) {
+        update(height: height, percent: percent)
+    }
 }
 
 private class StoryRecorderOverlayView : Control {
-    private let innerContainer: Control = Control()
-    private let stateView: ImageView = ImageView()
-    private var previousTime: Date = Date()
+    private let loom: StoryRecordingLoom
     private let playbackAudioLevelView: VoiceBlobView
+    private var overlayState: StoryRecordingOverlayState = .voice
+    private var circleColor: NSColor = darkAppearance.colors.accent
+    private var previousTime: Date = Date()
+
     required init(frame frameRect: NSRect) {
-        playbackAudioLevelView = VoiceBlobView(
+        let blob = VoiceBlobView(
             frame: NSMakeRect(0, 0, frameRect.width, frameRect.height),
             maxLevel: 0.3,
             smallBlobRange: (0, 0),
             mediumBlobRange: (0.7, 0.8),
             bigBlobRange: (0.8, 0.9)
         )
-
+        playbackAudioLevelView = blob
+        let holder = StoryInputNativeHolder(view: blob)
+        loom = StoryRecordingLoom(frame: frameRect.size.bounds, media: { name in
+            name == "storyRecording:blob" ? holder : nil
+        })
         super.init(frame: frameRect)
         layer?.cornerRadius = frameRect.width / 2
         backgroundColor = .clear
-
-        addSubview(playbackAudioLevelView)
-
-        playbackAudioLevelView.center()
-        
-        innerContainer.setFrameSize(NSMakeSize(frameRect.width - 40, frameRect.height - 40))
-        innerContainer.backgroundColor = theme.colors.accent
-        innerContainer.layer?.cornerRadius = innerContainer.frame.width / 2
-        addSubview(innerContainer)
-        innerContainer.center()
-        innerContainer.isAccessibilityDecorative = true
-        addSubview(stateView)
-//
-        
-        
-        self.playbackAudioLevelView.startAnimating()
-        
+        if let view = loom.screen?.view {
+            addSubview(view)
+        }
+        publish()
+        playbackAudioLevelView.startAnimating()
     }
-    
+
+    private func publish() {
+        let icons = darkAppearance.icons
+        let icon: CGImage
+        let label: String
+        switch overlayState {
+        case .voice:
+            icon = icons.chatOverlayVoiceRecording
+            label = L.voiceOver.chatRecordModeVoiceMessage
+        case .video:
+            icon = icons.chatOverlayVideoRecording
+            label = L.voiceOver.chatRecordModeVideoMessage
+        case .fixed:
+            icon = icons.chatOverlaySendRecording
+            label = L.voiceOver.messageContextSend
+        }
+        loom.publish([
+            "part": .string("overlay"),
+            "w": .double(Double(frame.width)),
+            "h": .double(Double(frame.height)),
+            "overlay": .record([
+                "circle": .string(circleColor.storyInputHex),
+                "label": .string(label),
+                "icon": .record(loom.image(icon, key: "state.\(overlayState)")),
+            ]),
+        ])
+    }
+
     fileprivate func updateState(_ overlayState: StoryRecordingOverlayState) {
-        switch overlayState {
-        case .voice:
-            stateView.image = darkAppearance.icons.chatOverlayVoiceRecording
-        case .video:
-            stateView.image = darkAppearance.icons.chatOverlayVideoRecording
-        case .fixed:
-            stateView.image = darkAppearance.icons.chatOverlaySendRecording
-        }
-        switch overlayState {
-        case .voice:
-            stateView.setAccessibilityLabel(strings().voiceOverChatRecordModeVoiceMessage)
-        case .video:
-            stateView.setAccessibilityLabel(strings().voiceOverChatRecordModeVideoMessage)
-        case .fixed:
-            stateView.setAccessibilityLabel(strings().voiceOverMessageContextSend)
-        }
-        stateView.sizeToFit()
-        stateView.center()
-        
+        self.overlayState = overlayState
         updateInside()
-
     }
-    
+
     func updatePeakLevel(_ peakLevel: Float) {
-        //NSLog("\(peakLevel)")
-        
         let power = mappingRange(Double(peakLevel), 0.3, 3, 0, 1);
         if (Date().timeIntervalSinceNow - previousTime.timeIntervalSinceNow) > 0.2  {
             playbackAudioLevelView.updateLevel(CGFloat(power))
             self.previousTime = Date()
         }
     }
-    
-    func updateInside() {
-        innerContainer.backgroundColor = mouseInside() ? darkAppearance.colors.accent : darkAppearance.colors.redUI
-        let animation = CABasicAnimation(keyPath: "backgroundColor")
-        animation.duration = 0.1
-        innerContainer.layer?.add(animation, forKey: "backgroundColor")
-        
-        self.playbackAudioLevelView.setColor(mouseInside() ? darkAppearance.colors.accent : darkAppearance.colors.redUI, animated: true)
 
+    func updateInside() {
+        let color = mouseInside() ? darkAppearance.colors.accent : darkAppearance.colors.redUI
+        circleColor = color
+        publish()
+        playbackAudioLevelView.setColor(color, animated: true)
     }
-    
-    required init?(coder: NSCoder) {
+
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -213,7 +262,7 @@ class StoryRecorderOverlayWindowController : NSObject {
         if state == .fixed {
             arguments.interaction.presentation.inputRecording?.analyticsRecordingJourney?.step(.openConfirmation)
             let presentation = (arguments.interaction.presentation.inputRecording?.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
-            verifyAlert_button(for: parent, information: strings().chatRecordingCancel, ok: strings().alertDiscard, cancel: strings().alertNO, successHandler: { _ in
+            verifyAlert_button(for: parent, information: L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, successHandler: { _ in
                 proccess()
             }, cancelHandler: { [weak self] in
                 self?.arguments.interaction.presentation.inputRecording?.analyticsRecordingJourney?.step(.cancelConfirmation)
@@ -251,8 +300,7 @@ class StoryRecorderOverlayWindowController : NSObject {
             let dm: CGFloat = 30
             let percent = 1.0 - dif / 100
             let h = max(dm, min(dh, dm + percent * dm))
-            view.frame = NSMakeRect(0, view.superview!.frame.height - h, view.frame.width, h)
-            view.updatePercent(percent)
+            view.update(height: h, percent: percent)
         }
     }
     
@@ -275,7 +323,7 @@ class StoryRecorderOverlayWindowController : NSObject {
         
         let proccessMouseUp:(NSEvent)->KeyHandlerResult = { [weak self] _ in
             guard let `self` = self else {return .rejected}
-            if findModal(InputDataModalController.self) != nil {
+            if findModal(LoomModalController.self) != nil {
                 return .rejected
             }
             return self.proccessMouseUp()
@@ -386,46 +434,26 @@ class StoryRecorderOverlayWindowController : NSObject {
 
 class StoryRecordingView: View {
 
-    private let descView:TextView = TextView()
-    private let timerView:TextView = TextView()
-    private let statusImage:ImageView = ImageView()
-    private let recView: View = View(frame: NSMakeRect(0, 0, 14, 14))
-    
+    private let loom: StoryRecordingLoom
+    private var timerText: String = ""
+    private var hintText: String = ""
     private let recorder:ChatRecordingState
     private var storyState: StoryInteraction.State?
     private let focusView = Control(frame: NSMakeRect(0, 0, 1, 1))
-    
     private let disposable:MetaDisposable = MetaDisposable()
     private let overlay: StoryRecorderOverlayWindowController
-    
+
     init(frame frameRect: NSRect, arguments: StoryArguments, state: StoryInteraction.State, recorder: ChatRecordingState) {
         self.recorder = recorder
         self.overlay = StoryRecorderOverlayWindowController(parent: arguments.context.window, focusView: focusView, state: recorder, arguments: arguments)
+        self.loom = StoryRecordingLoom(frame: frameRect.size.bounds, media: { _ in nil })
+        self.storyState = state
         super.init(frame: frameRect)
-        
-        
-        statusImage.image = state.recordType == .voice ? darkAppearance.icons.chatVoiceRecording : darkAppearance.icons.chatVideoRecording
-        statusImage.animates = true
-        statusImage.sizeToFit()
-        statusImage.isAccessibilityDecorative = true
+        if let view = loom.screen?.view {
+            addSubview(view)
+        }
         focusView.isAccessibilityDecorative = true
-        
-        descView.userInteractionEnabled = false
-        descView.isSelectable = false
-        
-        timerView.userInteractionEnabled = false
-        timerView.isSelectable = false
-        
-        
-        
-        addSubview(descView)
-        addSubview(timerView)
-        addSubview(recView)
-        
         addSubview(focusView)
-        
-        recView.layer?.cornerRadius = recView.frame.width / 2
-        
         disposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdpromise.get() |> deliverOnMainQueue).start(next: { [weak self] state, hold in
             if case let .recording(duration) = state {
                 if duration > 0, recorder is ChatRecordingAudioState {
@@ -435,98 +463,85 @@ class StoryRecordingView: View {
                 self?.update(duration, true, hold)
             }
         }))
-        updateLocalizationAndTheme(theme: darkAppearance)
         updateLayout(size: frameRect.size, transition: .immediate)
     }
-    
+
     func updateState(_ state: StoryInteraction.State) {
         self.storyState = state
-        updateLocalizationAndTheme(theme: darkAppearance)
+        publish()
     }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        
-        let theme = (theme as! TelegramPresentationTheme)
-        
-        self.statusImage.image = self.storyState?.recordType == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
-        self.backgroundColor = NSColor.black
-        self.recView.backgroundColor = theme.colors.accent
-    }
-    
+
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if let _ = newWindow as? Window {
             overlay.show(animated: true)
-            let animate = CABasicAnimation(keyPath: "opacity")
-            animate.fromValue = 1.0
-            animate.toValue = 0.3
-            animate.repeatCount = .infinity
-            animate.duration = 1.5
-            
-            animate.timingFunction = CAMediaTimingFunction(name: CAMediaTimingFunctionName.linear)
-            recView.layer?.add(animate, forKey: "opacity")
         } else {
             (window as? Window)?.removeAllHandlers(for: self)
             overlay.hide(animated: true)
-            recView.layer?.removeAllAnimations()
         }
     }
-    
-    
+
     override func viewDidMoveToWindow() {
         update(0, false, false)
     }
 
-
-    
     func update(_ duration:TimeInterval, _ animated:Bool, _ hold: Bool) {
-        
         let intDuration:Int = Int(duration)
         let ms = duration - TimeInterval(intDuration);
         let transformed:String = String.durationTransformed(elapsed: intDuration)
-        let timerLayout = TextViewLayout(.initialize(string:transformed  + ",\(Int(ms * 100))", color: darkAppearance.colors.text, font: .normal(.text)), maximumNumberOfLines: 1, alignment: .left)
-        timerLayout.measure(width: .greatestFiniteMagnitude)
-        timerView.update(timerLayout)
-        
-        let descLayout = TextViewLayout(.initialize(string: hold ? strings().audioRecordHelpFixed : strings().audioRecordHelpPlain, color: darkAppearance.colors.text, font: .normal(.text)), maximumNumberOfLines: 2, truncationType: .middle, alignment: .center)
-        descLayout.measure(width: frame.width - 50 - 100 - 60)
-        descView.update(descLayout)
-        
-        self.needsLayout = true
-        
+        timerText = transformed + ",\(Int(ms * 100))"
+        hintText = hold ? L.audioRecord.helpFixed : L.audioRecord.helpPlain
+        publish()
     }
-    
+
+    private func publish() {
+        let colors = darkAppearance.colors
+        let statusIcons = darkAppearance.icons
+        let status: CGImage = storyState?.recordType == .voice ? statusIcons.chatVoiceRecording : statusIcons.chatVideoRecording
+        let box = frame.width - (status.backingSize.width + 20 + 50)
+        let wrap = max(1, frame.width - 50 - 100 - 60)
+        let instruction = NSAttributedString(string: hintText, attributes: [
+            .foregroundColor: colors.text,
+            .font: NSFont.normal(.text),
+        ])
+        let layout = TextSystem.shapeAttributedText(instruction, maxWidth: wrap, alignment: .center, lineLimit: 2, truncation: .middle)
+        let hintWidth = layout?.size.width ?? 0
+        loom.publish([
+            "part": .string("hud"),
+            "w": .double(Double(frame.width)),
+            "h": .double(Double(frame.height)),
+            "hud": .record([
+                "accent": .string(colors.accent.storyInputHex),
+                "text": .string(colors.text.storyInputHex),
+                "timer": .string(timerText),
+                "hint": .string(hintText),
+                "hintX": .double(Double(60 + floorToScreenPixels(backingScaleFactor, (box - hintWidth) / 2))),
+                "hintW": .double(Double(hintWidth)),
+                "hintWrap": .double(Double(wrap)),
+            ]),
+        ])
+    }
+
     deinit {
         disposable.dispose()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     required init(frame frameRect: NSRect) {
         fatalError("init(frame:) has not been implemented")
     }
-    
 
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        
-        transition.updateFrame(view: recView, frame: recView.centerFrameY(x: 20))
-        transition.updateFrame(view: timerView, frame: timerView.centerFrameY(x: recView.frame.maxX + 10))
-        transition.updateFrame(view: statusImage, frame: statusImage.centerFrameY(x: size.width - statusImage.frame.width - 20))
-
-        let max = (frame.width - (statusImage.frame.width + 20 + 50))
-        transition.updateFrame(view: descView, frame: descView.centerFrameY(x:60 + floorToScreenPixels(backingScaleFactor, (max - descView.frame.width)/2)))
-        
         transition.updateFrame(view: focusView, frame: focusView.centerFrameY(x: size.width - focusView.frame.width - 24))
-
+        publish()
     }
-    
+
     override func layout() {
         super.layout()
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
-    
 }
 
 func updateStoryRecordingView(_ state: StoryInteraction.State, arguments: StoryArguments?, animated: Bool, in view: NSView, recordingView: inout StoryRecordingView?) {

@@ -1,0 +1,112 @@
+title "AIConversation.ProfileController.Chat"
+
+import ui
+import aiProfile
+meta priority = "medium"
+
+on close() { ui.done() }
+
+state id = 0
+state chat = ["ready": false, "title": "", "mainTitle": "", "main": true, "project": "", "projects": [], "pinned": false, "chatList": false, "peer": false, "agents": [], "candidates": [], "known": 0] from aiProfile.chat(id)
+state picked = 0
+
+component ProfileAction(title, symbol, color = "accent") {
+    VStack(spacing: 4, alignment: .center) {
+        HStack(spacing: 0) { Image("symbol:" + symbol + ":18:" + color) }.frame(height: 22.5).padding(top: 0.5).pixelCenter()
+        Text(title).font(size: 12).color(color).textAlign(.center).lineLimit(1)
+    }.pixelCenter().padding(h: 4, top: 8, bottom: 8.5).frame(minWidth: 60).grow().background(.card).cornerRadius(12, curve: "continuous").pressScale(0.95).id("action." + symbol).accessibility(title, role: "button")
+}
+
+component ProfileHeader(name, role, avatar) {
+    VStack(spacing: 0, alignment: .center) {
+        Image(avatar).frame(width: 96, height: 96).cornerRadius(48).clip()
+        Text(name).font(size: 18, weight: .medium).color(.text).textAlign(.center).lineLimit(2).padding(h: 30, top: 12)
+        if role != "" {
+            Text(role).font(.body).color(.secondary).textAlign(.center).lineLimit(3).padding(h: 30, top: 4)
+        }
+        HStack(spacing: 10) { content }.justify(.center).frame(maxWidth: 440).padding(h: 40, top: role != "" ? 16 : 14)
+    }.padding(top: 8, bottom: 4).fillWidth().pixelCenter().accessibility(role == "" ? name : name + ", " + role)
+}
+
+component AgentRow(agent) {
+    Row(id: "agent." + str(agent.id), height: agent.detail != "" ? 48 : 40) {
+        if agent.avatar != "" { HStack(spacing: 0) { Image(agent.avatar).frame(width: 30, height: 30) }.frame(width: 40, height: agent.detail != "" ? 32 : 33).padding(top: agent.detail != "" ? 2 : 3, trailing: 10) }
+        if agent.detail != "" {
+            RowTitleDesc(title: agent.name != "" ? agent.name : l10n("AIConversation.ProfileController.AgentWithId", str(agent.id)), desc: agent.detail)
+        } else {
+            RowTitle(text: agent.name != "" ? agent.name : l10n("AIConversation.ProfileController.AgentWithId", str(agent.id)))
+        }
+        Spacer()
+        RowNext()
+    }
+}
+
+on more(choice) {
+    if choice == "pin" { aiProfile.setPinned(id, !chat.pinned) }
+    if choice == "delete" { ui.confirm("deleteChat", l10n("AIConversation.ProfileController.DeleteChat"), l10n("AIConversation.ProfileController.DeleteChatConfirm", chat.title), l10n("AIConversation.ProfileController.Delete")) }
+}
+on deleteChat() { aiProfile.deleteChat(id) }
+on project(choice) {
+    if choice == "__new" { aiProfile.newProject(id) } else { aiProfile.move(id, choice == "__none" ? "" : choice) }
+}
+on addAgent(agent) { aiProfile.addAgent(id, agent) }
+on agentMenu(choice) {
+    ui.confirm("removeAgent", l10n("AIConversation.ProfileController.RemoveAgent", first(filterEq(chat.agents, "id", picked)).name != "" ? first(filterEq(chat.agents, "id", picked)).name : l10n("AIConversation.ProfileController.Agent")), l10n("AIConversation.ProfileController.RemoveAgentInfo", first(filterEq(chat.agents, "id", picked)).name != "" ? first(filterEq(chat.agents, "id", picked)).name : l10n("AIConversation.ProfileController.Agent"), chat.title), l10n("AIConversation.ProfileController.Remove"))
+}
+on removeAgent() { aiProfile.removeAgent(id, picked) }
+
+Screen {
+    Spacer().frame(height: 16)
+    ProfileHeader(name: chat.main ? chat.mainTitle : chat.title, role: chat.project != "" ? l10n("AIConversation.ProfileController.AIChatIn", chat.project) : l10n("AIConversation.ProfileController.AIChat"), avatar: "agentAvatar:💬:6:3:1") {
+        ProfileAction(title: l10n("AIConversation.ProfileController.Message"), symbol: "bubble.left.fill").onTap { aiProfile.openChat(id) }
+        ProfileAction(title: l10n("AIConversation.ProfileController.Rename"), symbol: "pencil").onTap { aiProfile.renameChat(id) }
+        ProfileAction(title: l10n("AIConversation.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
+            ui.menu("more", [["title": l10n(chat.pinned ? "AIConversation.ProfileController.Unpin" : "AIConversation.ProfileController.Pin"), "id": "pin", "icon": chat.pinned ? "menu_unpin" : "menu_pin"]] + (chat.main ? [] : [["separator": true], ["title": l10n("AIConversation.ProfileController.DeleteChat"), "id": "delete", "destructive": true, "icon": "menu_delete"]]))
+        }
+    }
+    SectionGap()
+    Card {
+        LinkRow(title: l10n("AIConversation.ProfileController.Title"), id: "title", value: chat.title).onTap { aiProfile.renameChat(id) }
+        if !chat.main {
+            RowSeparator()
+            SelectorRow(title: l10n("AIConversation.ProfileController.Project"), value: chat.project != "" ? chat.project : l10n("AIConversation.ProfileController.None"), id: "project", arrow: false).onTap {
+                ui.menu("project", filterEq(chat.projects, "current", false) + (chat.project != "" ? [["title": l10n("AIConversation.ProfileController.NoProject"), "id": "__none"]] : []) + [["title": l10n("AIConversation.ProfileController.NewProject"), "id": "__new"]])
+            }
+        }
+        RowSeparator()
+        SwitchRow(title: l10n("AIConversation.ProfileController.Pinned"), on: chat.pinned, id: "pinned").onTap { aiProfile.setPinned(id, !chat.pinned) }
+        RowSeparator()
+        SwitchRow(title: l10n("AIConversation.ProfileController.ShowInChatList"), on: chat.chatList, id: "chatList").onTap { aiProfile.setChatList(id, !chat.chatList) }
+    }
+    if chat.peer {
+        SectionGap()
+        Header(text: l10n("AIConversation.ProfileController.AgentsInChat"))
+        Card {
+            for agent in chat.agents key agent.id {
+                AgentRow(agent: agent).onTap { aiProfile.openAgent(agent.id) }.onMenu {
+                    picked = agent.id
+                    ui.menu("agentMenu", [["title": l10n("AIConversation.ProfileController.RemoveFromChat"), "id": "remove", "destructive": true, "icon": "menu_delete"]])
+                }
+                RowSeparator(inset: agent.avatar != "" ? 40 : 0)
+            }
+            Row(id: "addAgent", enabled: count(chat.candidates) > 0) {
+                Image("symbol:plus:15:" + (count(chat.candidates) > 0 ? "accent" : "gray") + ":row").offset(y: 1).padding(trailing: 10)
+                RowTitle(text: l10n("AIConversation.ProfileController.AddAgent"), color: count(chat.candidates) > 0 ? "accent" : "secondary")
+                Spacer()
+            }.tapOnPress().onTap { if count(chat.candidates) > 0 { ui.menu("addAgent", chat.candidates) } }
+        }
+        if count(chat.agents) == 0 {
+            Footer(text: chat.known == 0 ? l10n("AIConversation.ProfileController.CreateAgentInfo") : l10n("AIConversation.ProfileController.AddAgentInfo"))
+        } else {
+            Footer(text: l10n("AIConversation.ProfileController.AgentsReplyInfo", first(chat.agents).name != "" ? first(chat.agents).name : l10n("AIConversation.ProfileController.Agent")))
+        }
+    }
+    if !chat.main {
+        SectionGap()
+        Card {
+            ActionRow(title: l10n("AIConversation.ProfileController.DeleteChat"), id: "delete", color: "red").onTap {
+                ui.confirm("deleteChat", l10n("AIConversation.ProfileController.DeleteChat"), l10n("AIConversation.ProfileController.DeleteChatConfirm", chat.title), l10n("AIConversation.ProfileController.Delete"))
+            }
+        }
+    }
+}

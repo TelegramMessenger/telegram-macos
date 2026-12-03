@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import MetalKit
 import MetalPerformanceShaders
 import Accelerate
@@ -177,7 +177,7 @@ public final class CallBackgroundLayer: MetalEngineSubjectLayer, MetalEngineSubj
         super.init(layer: layer)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

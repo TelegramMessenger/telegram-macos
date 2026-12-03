@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TextButtonBarViewTreeTests: XCTestCase {
     override func setUp() {

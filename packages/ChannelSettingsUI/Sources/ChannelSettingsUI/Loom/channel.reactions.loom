@@ -1,0 +1,149 @@
+title "ChannelReactions.Title"
+meta presentation = "modal"
+meta button = "ChannelReactions.OK"
+meta buttonEnabled = "canSave"
+meta closeButton = true
+meta width = 380
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "peer_info.reactions"
+
+import channelReactions
+import navigate
+import ui
+
+state enabled = true
+state text = ""
+state entities = []
+state builtinIds = []
+state paidId = ""
+state paidPickerId = ""
+state supportsPaid = false
+state maximum = nil
+state limit = 11
+state boostLevel = nil from channelReactions.boostLevel()
+state canSave = true
+
+func selected() = reduce(filter(entities, entity => entity.type == "customEmoji"), [], (ids, entity) => contains(ids, entity.fileId) ? ids : ids + [entity.fileId])
+func customCount() = count(selected(), id => id != paidId && !contains(builtinIds, id))
+func paidOn() = contains(selected(), paidId)
+func paidSetting() = enabled ? (supportsPaid ? paidOn() : nil) : false
+
+on toggle(id) {
+    if canSave {
+        if id == "enabled" {
+            channelReactions.closePicker()
+            enabled = !enabled
+        }
+        if id == "stars_allowed" && enabled && supportsPaid {
+            channelReactions.toggle("emojies", text, entities, paidId, "⭐", true)
+        }
+    }
+}
+
+on open(id) {
+    if id == "add" && enabled && canSave {
+        channelReactions.pick("picked", "add-title", selected())
+    }
+}
+
+on picked(fileId, emoji) {
+    let id = fileId == paidPickerId ? paidId : fileId
+    if enabled && canSave && (id != paidId || supportsPaid) {
+        channelReactions.toggle("emojies", text, entities, id, id == paidId ? "⭐" : emoji, id == paidId)
+    }
+}
+
+on input(id, value, runs) {
+    if id == "emojies" {
+        text = value
+        entities = runs
+        channelReactions.syncPicker(selected())
+    }
+}
+
+on select(id, index) {
+    if id == "max_limit" && enabled && canSave && index >= 0 && index < limit {
+        maximum = index + 1
+    }
+}
+
+on link(url) {
+    if canSave {
+        if url == "" {
+            channelReactions.closePicker()
+            channelReactions.openPackBot()
+            ui.done()
+        } else {
+            navigate.link(url)
+        }
+    }
+}
+
+on submit(id) {
+    if id == "emojies" { emit("primary") }
+}
+
+on primary() {
+    if canSave {
+        canSave = false
+        channelReactions.closePicker()
+        channelReactions.save("saved", enabled, enabled ? selected() : [], maximum, paidSetting())
+    }
+}
+
+on saved(status) {
+    canSave = true
+    if status == "saved" {
+        ui.toast(l10n("ChannelReactions.Success"))
+        ui.done()
+    }
+    if status == "boostRequired" { channelReactions.showBoostInfo() }
+    if status == "failed" { ui.info(l10n("UnknownError")) }
+}
+
+on close() {
+    channelReactions.closePicker()
+    ui.done()
+}
+
+FillScreen(bottom: 20) {
+    VStack(spacing: 0, alignment: .leading) {
+        SectionGap().frame(height: 10)
+        Card {
+            SwitchRow(title: l10n("ChannelReactions.EnableReactions"), on: enabled, id: "enabled", enabled: canSave)
+        }
+        Footer(text: l10n("ChannelReactions.EnableReactions.Info"))
+
+        if enabled {
+            SectionGap()
+            if boostLevel != nil && customCount() > boostLevel {
+                Text(l10n("ChannelReactions.LevelRequired", customCount())).font(.caption).color(.red).padding(leading: 34, top: 4, bottom: 7, trailing: 20)
+            }
+            Card {
+                ReactionInputRow(text: $text, id: "emojies", entities: entities, placeholder: l10n("ChannelReactions.Placeholder"), level: boostLevel, builtin: builtinIds + [paidId])
+                RowSeparator()
+                Row(id: "add", enabled: canSave) {
+                    RowTitle(text: l10n("ChannelReactions.Add")).id("add-title")
+                    Spacer()
+                    RowNext()
+                }.pixelCenter()
+            }
+            Footer(text: l10n("ChannelReactions.Add.Info"))
+            SectionGap()
+            Header(text: l10n("ChannelReactions.MaxCount.Title"))
+            Card(trailing: 0) {
+                StepSliderRow(value: max(1, min(maximum ?? limit, limit)) - 1, steps: map(range(1, limit + 1), step => str(step)), id: "max_limit").id("max_limit")
+            }
+            Footer(text: l10n("ChannelReactions.MaxCount.Info"))
+
+            if supportsPaid {
+                SectionGap()
+                Card {
+                    SwitchRow(title: l10n("ChannelReactions.EnableStars"), on: paidOn(), id: "stars_allowed", enabled: canSave)
+                }
+                Footer(text: l10n("ChannelReactions.EnableStars.Info"))
+            }
+        }
+    }
+}

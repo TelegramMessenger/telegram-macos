@@ -1,0 +1,12 @@
+component ChatInputTrimWavePart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let w = st.w
+    let progress = st.progress
+    ZStack(alignment: .topLeading) {
+        Waveform(w.peaks, from: w.lo, to: w.hi, progress: progress, color: w.unplayed, outside: w.outside, played: w.played)
+            .frame(width: w.width, height: w.height)
+            .id(idp + "wave")
+    }
+        .frame(width: w.width, height: w.height)
+        .accessibility(role: "none")
+}

@@ -52,14 +52,19 @@ final class ListeningHarness {
     var token = 1
     var insertedText: String?
     var discarded = false
+    var failed = false
     var enhanceCancels = 0
+    var closeClipRecorder: (() -> Bool)?
 
     func cancelEnhance() {
         enhanceCancels += 1
     }
 
     func refresh(animated: Bool) {}
-    func fail(_ error: ChatDictationError) { dismiss(animated: false) }
+    func fail(_ error: ChatDictationError) {
+        failed = true
+        dismiss(animated: false)
+    }
     func restoreComposer() {}
     func discardRecording() {
         discarded = true
@@ -79,7 +84,7 @@ final class ListeningHarness {
         }
         dismiss(animated: true)
     }
-    func finish() { engineFinished(nil) }
+    func finish(_ error: ChatDictationError? = nil) { engineFinished(error) }
 
     __RECORDING_STOPPED__
     __PERFORM__
@@ -101,6 +106,17 @@ final class ListeningEscapeRouter {
     }
 }
 
+final class ListeningReturnRouter {
+    let interaction: ListeningChatInteraction
+    var sendCount = 0
+    init(_ transcription: ListeningHarness?) { interaction = ListeningChatInteraction(transcription) }
+    func enter() -> Bool {
+        __RETURN__
+        sendCount += 1
+        return true
+    }
+}
+
 final class ListeningNavigationRouter {
     let chatInteraction: ListeningChatInteraction
     init(_ transcription: ListeningHarness?) { chatInteraction = ListeningChatInteraction(transcription) }
@@ -110,6 +126,16 @@ final class ListeningNavigationRouter {
 }
 
 final class ListeningLifecycleTests: XCTestCase {
+    func testFinishingAnEmptyDictationReportsTheEngineFailure() {
+        let session = ListeningHarness()
+        session.phase = .finishing
+        session.pendingAction = .edit
+        session.text = ""
+        session.finish(.failed)
+        XCTAssertTrue(session.failed)
+        XCTAssertNil(session.insertedText)
+    }
+
     func testLeavingTheChatWithdrawsTheEnhanceOfferEvenAfterDictationEnded() {
         let harness = ListeningHarness()
         harness.phase = .idle
@@ -185,6 +211,53 @@ final class ListeningLifecycleTests: XCTestCase {
         XCTAssertEqual(engine.stopCount, 1)
         session.finish()
         XCTAssertEqual(session.insertedText, "Hello")
+    }
+
+    func testReturnInTheComposerFinishesDictationInsteadOfSending() {
+        let session = ListeningHarness()
+        let engine = session.engine!
+        let router = ListeningReturnRouter(session)
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(router.sendCount, 0)
+        XCTAssertEqual(session.phase, .finishing)
+        XCTAssertEqual(engine.stopCount, 1)
+        session.text = "Hello, how are you?"
+        session.finish()
+        XCTAssertEqual(session.insertedText, "Hello, how are you?")
+        XCTAssertEqual(session.phase, .idle)
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(router.sendCount, 1)
+    }
+
+    func testRepeatedReturnWhileFinishingNeitherStopsTwiceNorSends() {
+        let session = ListeningHarness()
+        let engine = session.engine!
+        let router = ListeningReturnRouter(session)
+        XCTAssertTrue(router.enter())
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(engine.stopCount, 1)
+        XCTAssertEqual(router.sendCount, 0)
+        session.finish()
+        XCTAssertEqual(session.insertedText, "Hello")
+    }
+
+    func testReturnWhileTranscribingAClipWaitsForTheTranscript() {
+        let session = ListeningHarness()
+        session.phase = .finishing
+        session.closeClipRecorder = { true }
+        let engine = session.engine!
+        let router = ListeningReturnRouter(session)
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(router.sendCount, 0)
+        XCTAssertEqual(engine.stopCount, 0)
+        XCTAssertFalse(session.discarded)
+        XCTAssertEqual(session.phase, .finishing)
+    }
+
+    func testReturnWithoutDictationSends() {
+        let router = ListeningReturnRouter(nil)
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(router.sendCount, 1)
     }
 
     func testDiscardDoesNotWaitForAnotherRecognitionResult() {

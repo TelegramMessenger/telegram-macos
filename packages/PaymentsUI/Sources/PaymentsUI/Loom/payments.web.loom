@@ -1,0 +1,23 @@
+title "Checkout.NewCard.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta border = true
+meta width = 380
+meta height = 440
+meta titleState = "title"
+meta analytics = "payments.card"
+
+import ui
+
+state title = "Checkout.NewCard.Title"
+state blocked = false
+
+ZStack(alignment: .topLeading) {
+    if blocked {
+        VStack(spacing: 0) {
+            Text(l10n("Lockdown.Blocked.Payments")).font(size: 14).smoothFonts().color(.secondary).textAlign(.center).fillWidth()
+        }.padding(leading: 24, top: 40, trailing: 24).fillWidth()
+    } else {
+        Media("paymentWeb:page").fillWidth().fillHeight().onChange { ui.done() }
+    }
+}.background(.background).fillWidth().fillHeight()

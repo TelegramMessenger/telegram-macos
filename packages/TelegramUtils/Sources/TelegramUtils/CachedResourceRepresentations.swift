@@ -113,31 +113,6 @@ public final class CachedBlurredWallpaperRepresentation: CachedMediaResourceRepr
     }
 }
 
-public final class CachedWallpaperRepresentation: CachedMediaResourceRepresentation {
-    public var keepDuration: CachedMediaRepresentationKeepDuration = .general
-    public var uniqueId: String {
-        return CachedBlurredWallpaperRepresentation.uniqueId
-    }
-    public let isDark: Bool
-    public let settings: WallpaperSettings
-    public init(isDark: Bool, settings: WallpaperSettings) {
-        self.isDark = isDark
-        self.settings = settings
-    }
-    
-    public static var uniqueId: String {
-        return "cached-wallpaper"
-    }
-    
-    public func isEqual(to: CachedMediaResourceRepresentation) -> Bool {
-        if let to = to as? CachedWallpaperRepresentation {
-            return to.isDark == self.isDark && to.settings == to.settings
-        } else {
-            return false
-        }
-    }
-}
-
 
 public final class CachedAnimatedStickerRepresentation: CachedMediaResourceRepresentation {
     public var keepDuration: CachedMediaRepresentationKeepDuration = .general
@@ -258,29 +233,6 @@ public final class CachedSlotMachineRepresentation: CachedMediaResourceRepresent
     public func isEqual(to: CachedMediaResourceRepresentation) -> Bool {
         if let to = to as? CachedSlotMachineRepresentation {
             return self.value == to.value && self.size == to.size
-        } else {
-            return false
-        }
-    }
-}
-
-
-
-
-
-public final class CachedPreparedSvgRepresentation: CachedMediaResourceRepresentation {
-    public let keepDuration: CachedMediaRepresentationKeepDuration = .general
-    
-    public var uniqueId: String {
-        return "prepared-svg"
-    }
-    
-    public init() {
-    }
-    
-    public func isEqual(to: CachedMediaResourceRepresentation) -> Bool {
-        if to is CachedPreparedSvgRepresentation {
-            return true
         } else {
             return false
         }

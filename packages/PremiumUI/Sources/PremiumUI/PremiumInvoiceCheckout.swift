@@ -13,7 +13,7 @@ func premiumInvoiceCheckout(context: any AccountContextProtocol, slug: String, a
     let signal = showModalProgress(signal: context.engine.payments.fetchBotPaymentInvoice(source: .slug(slug)) |> take(1) |> deliverOnMainQueue, for: context.window)
     _ = analyticsContext.preservingPresentation(signal).start(next: { invoice in
         var completed = false
-        if let controller = FeatureNavigationHooks.shared.makePaymentsCheckoutObserved(context, .slug(slug), invoice, analyticsContext: analyticsContext, completion: { status in
+        if let controller = FeatureNavigationAppActions.makePaymentsCheckoutObserved(context, .slug(slug), invoice, analyticsContext: analyticsContext, completion: { status in
             guard !completed else { return }
             completed = true
             if case .paid = status {
@@ -24,6 +24,6 @@ func premiumInvoiceCheckout(context: any AccountContextProtocol, slug: String, a
             showModal(with: controller, for: context.window)
         }
     }, error: { _ in
-        showModalText(for: context.window, text: strings().paymentsInvoiceNotExists)
+        showModalText(for: context.window, text: L.payments.invoiceNotExists)
     })
 }

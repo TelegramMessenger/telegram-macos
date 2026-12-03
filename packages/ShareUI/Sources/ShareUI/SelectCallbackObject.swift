@@ -44,7 +44,7 @@ public class SelectCallbackObject : ShareObject {
     }
     public override func limitReached() {
         if !context.isPremium {
-            FeatureNavigationHooks.shared.showPremiumLimit(context, .chatInFolders)
+            AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil))
         } else {
             alert(for: context.window, info: limitReachedText)
         }
@@ -53,7 +53,7 @@ public class SelectCallbackObject : ShareObject {
         return "ChatList.Add.Placeholder"
     }
     public override var interactionOk: String {
-        return strings().chatListFilterAddDone
+        return L.chatList.filterAddDone
     }
     public override var alwaysEnableDone: Bool {
         return true

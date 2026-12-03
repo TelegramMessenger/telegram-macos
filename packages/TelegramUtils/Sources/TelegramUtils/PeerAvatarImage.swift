@@ -1,4 +1,5 @@
 import Cocoa
+import ImageDecodeXPC
 import FastBlur
 import TGUIKit
 import TelegramCore
@@ -10,11 +11,6 @@ import TelegramMediaResources
 import TelegramThemeShare
 #else
 import TelegramTheme
-#if SHARE
-import InlineStickersShare
-#else
-import InlineStickers
-#endif
 #endif
 public let graphicsThreadPool = ThreadPool(threadCount: 5, threadPriority: 1)
 
@@ -24,6 +20,15 @@ public enum PeerPhoto {
 }
 
 private let capHolder:Atomic<[String : CGImage]> = Atomic(value: [:])
+
+private func isDefaultStatusesPack(_ reference: StickerPackReference?) -> Bool {
+    if case let .id(id, _) = reference {
+        if id == 773947703670341676 || id == 2964141614563343 {
+            return true
+        }
+    }
+    return reference == .iconStatusEmoji
+}
 
 private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, representation: TelegramMediaImageRepresentation?, message: Message? = nil, displayLetters: [String], font: NSFont, scale: CGFloat, genCap: Bool, synchronousLoad: Bool, disableForum: Bool = false, cornerRadius: CGFloat? = nil, forceForum: Bool = false) -> Signal<(CGImage?, Bool), NoError> {
 
@@ -48,7 +53,7 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
                         |> mapToSignal { maybeData -> Signal<(Data?, Bool, Bool), NoError> in
                             return autoreleasepool {
                                if maybeData.complete {
-                                   return .single((try? Data(contentsOf: URL(fileURLWithPath: maybeData.path)), false, false))
+                                   return .single((maybeData.read(), false, false))
                                } else {
                                    return Signal { subscriber in
 
@@ -60,7 +65,7 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
 
                                        let resourceDataDisposable = resourceData.start(next: { data in
                                            if data.complete {
-                                               subscriber.putNext((try? Data(contentsOf: URL(fileURLWithPath: data.path)), true, false))
+                                               subscriber.putNext((data.read(), true, false))
                                                subscriber.putCompletion()
                                            }
                                        }, completed: {
@@ -100,7 +105,25 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
                         }
                     }) |> deliverOnMainQueue
 
-                    let loadDataSignal = synchronousLoad ? imageData : imageData |> deliverOn(graphicsThreadPool)
+                    let loadDataSignal = imageData |> mapToSignal { value -> Signal<(Data?, Bool, Bool), NoError> in
+                        guard let data = value.0 else { return .single(value) }
+                        let maximum = max(displayDimensions.width, displayDimensions.height) * scale
+                        guard maximum.isFinite, maximum >= 1, maximum <= CGFloat(ImageDecodeLimits.maximumSide) else { return .single((nil, value.1, value.2)) }
+                        return Signal { subscriber in
+                            let task = ImageDecodeClient.shared.cancellablePrefetchBatch([(data, ImageDecodeOptions(maxPixelSize: Int(maximum), transform: false))]) {
+                                subscriber.putNext(value)
+                                subscriber.putCompletion()
+                            }
+                            return ActionDisposable {
+                                task.cancel()
+                            }
+                        }
+                    } |> mapToSignal { value -> Signal<(Data?, Bool, Bool), NoError> in
+                        if synchronousLoad && Thread.isMainThread {
+                            return .single(value)
+                        }
+                        return .single(value) |> deliverOn(graphicsThreadPool)
+                    }
 
                     let img = loadDataSignal |> mapToSignal { data, animated, tiny -> Signal<(CGImage?, Bool), NoError> in
 
@@ -132,6 +155,10 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
                         }
                         #endif
                         image = image.flatMap(makeDisplayImage)
+                        let filter = theme.contentFilter
+                        if !filter.isIdentity {
+                            image = image.map(filter.apply(to:))
+                        }
                         if let image = image {
                             if tiny {
                                 return .single((image, animated))
@@ -217,7 +244,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             let signal:Signal<ImageDataTransformation, NoError>
 
             let emptyColor: TransformImageEmptyColor?
-            if isDefaultStatusesPackId(file.emojiReference) {
+            if isDefaultStatusesPack(file.emojiReference) {
                 emptyColor = .fill(theme.colors.accent)
             } else {
                 emptyColor = nil
@@ -244,8 +271,9 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             default:
                 signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
             }
-            return signal |> map { data -> (CGImage?, Bool) in
+            return signal |> deliverOn(graphicsThreadPool) |> map { data -> (CGImage?, Bool) in
                 let context = data.execute(arguments, data.data)
+                context?.isContent = true
                 let image = context?.generateDisplayImage()
                 return (image, true)
             }

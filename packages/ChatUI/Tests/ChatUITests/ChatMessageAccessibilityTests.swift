@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import TGUIKit
 @testable import ChatUI
 
 final class ChatMessageAccessibilityTests: XCTestCase {
@@ -44,7 +45,7 @@ final class ChatMessageAccessibilityTests: XCTestCase {
     }
 
     func testFileMusicAndSticker() {
-        XCTAssertEqual(make(.file(name: "report.pdf", size: 2_048_000)).value.components(separatedBy: "\n").first, "report.pdf. Size: 2 MB")
+        XCTAssertEqual(make(.file(name: "report.pdf", size: 2_048_000)).value.components(separatedBy: "\n").first, "report.pdf. Size: \(String.prettySized(with: Int64(2_048_000)))")
         XCTAssertEqual(make(.music(title: "Song", performer: nil, duration: nil)).value.components(separatedBy: "\n").first, "Song, by Unknown")
         XCTAssertEqual(make(.sticker(emoji: "😀")).label, "Sticker")
         XCTAssertEqual(make(.sticker(emoji: "😀")).value.components(separatedBy: "\n").first, "😀")
@@ -71,5 +72,35 @@ final class ChatMessageAccessibilityTests: XCTestCase {
         let message = make(.voice(duration: 5), selected: true)
         XCTAssertEqual(message.value.components(separatedBy: "\n").first, "Selected")
         XCTAssertNil(message.help)
+    }
+
+    func testDurationFormattingHandlesBoundariesAndConcurrency() {
+        XCTAssertNil(ChatMessageAccessibility.duration(nil))
+        XCTAssertNil(ChatMessageAccessibility.duration(-10))
+        XCTAssertNil(ChatMessageAccessibility.duration(0))
+        let samples = [1, 59, 60, 65, 3599, 3600, 3661, 7325]
+        let expected = samples.map { seconds -> String? in
+            let formatter = DateComponentsFormatter()
+            formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute, .second] : [.minute, .second]
+            formatter.unitsStyle = .full
+            return formatter.string(from: TimeInterval(seconds))
+        }
+        for (seconds, want) in zip(samples, expected) {
+            XCTAssertEqual(ChatMessageAccessibility.duration(seconds), want)
+        }
+        let lock = NSLock()
+        var mismatches = 0
+        DispatchQueue.concurrentPerform(iterations: 6) { _ in
+            for _ in 0..<25 {
+                for (seconds, want) in zip(samples, expected) {
+                    if ChatMessageAccessibility.duration(seconds) != want {
+                        lock.lock()
+                        mismatches += 1
+                        lock.unlock()
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(mismatches, 0)
     }
 }

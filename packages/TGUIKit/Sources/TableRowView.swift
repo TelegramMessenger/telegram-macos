@@ -12,14 +12,7 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     private var longDisposable: MetaDisposable?
     private let animatableContentObserver = AnimatableContentObserver()
     
-    public internal(set) var isResorting: Bool = false {
-        didSet {
-            updateIsResorting()
-        }
-    }
-    
-    var dynamicContentStateForRestore:Bool? = nil
-    var interactionStateForRestore:Bool? = nil
+    public var dynamicContentStateForRestore:Bool? = nil
     
     public var isDynamicContentLocked:Bool = false {
         didSet {
@@ -48,7 +41,6 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     private var menuDisposable: MetaDisposable?
     private var menuVersion: UInt64 = 0
     private var menuRequestActive = false
-    // var selected:Bool?
     
     open var border:BorderType?
     public var animates:Bool = true
@@ -58,27 +50,17 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     
     required public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        // self.layer = (self.layerClass() as! CALayer.Type).init()
         self.wantsLayer = true
         backgroundColor = .clear
         self.layerContentsRedrawPolicy = .never
         layer?.masksToBounds = true
         autoresizingMask = []
-      //  self.layer?.delegate = self
         autoresizesSubviews = false
         pressureConfiguration = tableRowPressureConfiguration
         appearance = presentation.appearance
     }
     
 
-//    open override var translatesAutoresizingMaskIntoConstraints: Bool {
-//        get {
-//            return false
-//        }
-//        set {
-//
-//        }
-//    }
     
     open func updateColors() {
         self.layer?.backgroundColor = backdorColor.cgColor
@@ -103,23 +85,11 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         return presentation.colors.border
     }
     
-    open var isSelect: Bool {
-        return item?.isSelected ?? false
-    }
-    
-    open var isHighlighted: Bool {
-         return item?.isHighlighted ?? false
-    }
-    
     open override func draw(_ dirtyRect: NSRect) {
         var bp:Int = 0
         bp += 1
     }
     
-    open func updateIsResorting() {
-        
-    }
-
     open override func isAccessibilityElement() -> Bool {
         return TGUIKitAccessibility.isEnabled && item?.accessibilityHasContent == true && item?.accessibilityIsSpacer != true
     }
@@ -129,6 +99,38 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
             return super.accessibilityRole()
         }
         return item?.accessibilityRole ?? .group
+    }
+
+    open override func accessibilityIsIgnored() -> Bool {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityIsIgnored()
+        }
+        return !isAccessibilityElement()
+    }
+
+    public private(set) lazy var accessibilityStandIn = TableRowViewAccessibilityElement(view: self)
+
+    open override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        let hit = super.accessibilityHitTest(point)
+        guard TGUIKitAccessibility.isEnabled, (hit as AnyObject?) === self else {
+            return hit
+        }
+        return isAccessibilityElement() ? accessibilityStandIn : superview
+    }
+
+    open override var accessibilityFocusedUIElement: Any? {
+        let focused = super.accessibilityFocusedUIElement
+        guard TGUIKitAccessibility.isEnabled, (focused as AnyObject?) === self else {
+            return focused
+        }
+        return accessibilityStandIn
+    }
+
+    open override func accessibilityParent() -> Any? {
+        if TGUIKitAccessibility.isEnabled, let table = superview as? NSTableView {
+            return table
+        }
+        return super.accessibilityParent()
     }
 
     open override func accessibilityChildren() -> [Any]? {
@@ -141,27 +143,23 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         if let item = item, !item.accessibilityIncludesChildren, isAccessibilityElement() {
             return []
         }
-        return NSAccessibility.unignoredChildren(from: subviews)
+        let children = TGUIKitAccessibility.inReadingOrder(NSAccessibility.unignoredChildren(from: subviews))
+        guard isAccessibilityElement() else {
+            return children
+        }
+        return TGUIKitAccessibility.removingRepeatedText(children, spoken: [accessibilityLabel(), accessibilityValue() as? String])
     }
 
     open override func accessibilityLabel() -> String? {
-        return item?.accessibilityLabel
+        return item?.accessibilitySpokenLabel
+    }
+
+    open override func isAccessibilitySelected() -> Bool {
+        return item?.accessibilityIsSelected ?? false
     }
 
     open override func accessibilityValue() -> Any? {
-        guard let item = item else {
-            return nil
-        }
-        if let value = item.accessibilityValue {
-            return value
-        }
-        if item.accessibilityRole == .staticText {
-            return item.accessibilityLabel
-        }
-        if let toggle = item.accessibilityToggleState {
-            return NSNumber(value: toggle ? 1 : 0)
-        }
-        return nil
+        return item?.accessibilitySpokenValue
     }
 
     open override func accessibilityHelp() -> String? {
@@ -176,13 +174,28 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         return item?.accessibilityPerformPress() ?? false
     }
 
+    open override func accessibilityPerformIncrement() -> Bool {
+        return item?.accessibilityPerformIncrement() ?? false
+    }
+
+    open override func accessibilityPerformDecrement() -> Bool {
+        return item?.accessibilityPerformDecrement() ?? false
+    }
+
+    open override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformIncrement) || selector == #selector(accessibilityPerformDecrement) {
+            return TGUIKitAccessibility.isEnabled && item?.accessibilityIsAdjustable == true
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
     open override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         guard let item = item else {
             return nil
         }
         let own = item.accessibilityCustomActions ?? []
         guard TGUIKitAccessibility.isEnabled, !item.accessibilityIncludesChildren, isAccessibilityElement() else {
-            return item.accessibilityCustomActions
+            return own.isEmpty ? nil : own
         }
         let names = Set(own.map { $0.name })
         let hidden = hiddenControlActions().filter { !names.contains($0.name) }
@@ -212,10 +225,20 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         var result: [NSAccessibilityCustomAction] = []
         var seen: Set<String> = []
         let rowArea = bounds.width * bounds.height
+        let rowLabel = accessibilityLabel()
+        let rowIsToggle = item?.accessibilityToggleState != nil && [NSAccessibility.Role.checkBox, .radioButton].contains(item?.accessibilityRole)
         var stack: [NSView] = subviews.reversed()
         while let view = stack.popLast() {
             if view.isHidden {
                 continue
+            }
+            if let textView = view as? TextView {
+                for link in textView.accessibilityLinkElements where link.text != rowLabel && !seen.contains(link.text) {
+                    seen.insert(link.text)
+                    result.append(NSAccessibilityCustomAction(name: link.text, handler: { [weak link] in
+                        return link?.accessibilityPerformPress() ?? false
+                    }))
+                }
             }
             if let control = view as? Control, !(control is TextView), control.isAccessibilityElement(), control.userInteractionEnabled, control.isEnabled {
                 let area = control.frame.width * control.frame.height
@@ -225,7 +248,13 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
                 }
                 var name = control.accessibilityLabel() ?? ""
                 if name.isEmpty, control.accessibilityRole() == .checkBox {
+                    if rowIsToggle {
+                        continue
+                    }
                     name = localizedString("VoiceOver.Common.Toggle")
+                }
+                if name == rowLabel {
+                    continue
                 }
                 if !name.isEmpty, !seen.contains(name) {
                     seen.insert(name)
@@ -253,9 +282,6 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     }
     
     open func draw(_ layer: CALayer, in ctx: CGContext) {
-//        ctx.setFillColor(backdorColor.cgColor)
-//        ctx.fill(layer.bounds)
-       // layer.draw(in: ctx)
         
         if let border = border {
             
@@ -292,10 +318,6 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     }
     open func applyTimebase(for innerId: AnyHashable, timebase: CMTimebase?) {
         
-    }
-    
-    open func hasFirstResponder() -> Bool {
-        return false
     }
     
     open func nextResponder() -> NSResponder? {
@@ -418,12 +440,14 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         let items = item.menuItems(in: location) |> deliverOnMainQueue |> take(1)
         guard menuVersion == version else { return }
         let addition = item.menuAdditionView
+        let side = item.menuSideView
         guard menuVersion == version else { return }
-        let disposable = combineLatest(queue: .mainQueue(), items, addition).start(next: { [weak self, weak item] items, topWindow in
+        let disposable = combineLatest(queue: .mainQueue(), items, addition, side).start(next: { [weak self, weak item] items, topWindow, sideWindow in
             guard let self = self, let item = item, self.menuVersion == version else { return }
-            let menu = ContextMenu(presentation: item.menuPresentation, isLegacy: item.isLegacyMenu)
+            let menu = ContextMenu(presentation: item.menuPresentation)
             guard self.menuVersion == version else { return }
             menu.topWindow = topWindow
+            menu.sideWindow = sideWindow
             for item in items {
                 menu.addItem(item)
             }
@@ -470,7 +494,7 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         updateColors()
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -542,18 +566,10 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         removeNotificationListeners()
     }
     
-    open var mouseInsideField: Bool {
-        return false
-    }
-    
     open override func copy() -> Any {
         let view:View = View(frame:bounds)
         view.backgroundColor = self.backdorColor
         return view
-    }
-    
-    open func onRemove(_ animation: NSTableView.AnimationOptions) {
-        
     }
     
     open func onInsert(_ animation: NSTableView.AnimationOptions, appearAnimated: Bool) {
@@ -614,17 +630,9 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     open func shakeView() {
         
     }
-    
-    open func shakeViewWithData(_ data: Any) {
-        
-    }
         
     open func mouseInside() -> Bool {
         return super._mouseInside()
-    }
-    
-    open var rowAppearance: NSAppearance? {
-        return self.appearance
     }
     
     open func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
@@ -638,10 +646,6 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     
     open func updateAnimatableContent() {
         
-    }
-    
-    open var isEmojiLite: Bool {
-        return false
     }
     
     open override func viewDidMoveToWindow() {

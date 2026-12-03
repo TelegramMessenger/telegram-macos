@@ -1,12 +1,8 @@
 import Cocoa
 import Foundation
-import TGUIKit
+import LoomNative
 import SceneKit
 import SwiftSignalKit
-
-private let sceneVersion: Int = 2
-
-
 
 public protocol PremiumSceneView {
     func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition)
@@ -20,11 +16,13 @@ public final class PremiumStarSceneView: View, SCNSceneRendererDelegate, Premium
     private let sceneView: SCNView
     
     private let tapDelay = MetaDisposable()
+    private let sceneDisposable = MetaDisposable()
     private let appearanceDelay = MetaDisposable()
     
     deinit {
         appearanceDelay.dispose()
         tapDelay.dispose()
+        sceneDisposable.dispose()
     }
     
     public var sceneBackground: NSColor = .clear {
@@ -54,7 +52,7 @@ public final class PremiumStarSceneView: View, SCNSceneRendererDelegate, Premium
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -164,13 +162,12 @@ public final class PremiumStarSceneView: View, SCNSceneRendererDelegate, Premium
     }
     
     private func setup() {
-        guard let url = Bundle.main.url(forResource: "star2", withExtension: "scn") else {
-            return
-        }
-        
-        guard let scene = try? SCNScene(url: url, options: nil) else {
-            return
-        }
+        self.sceneDisposable.set(BundledScene.load("star2", apply: { [weak self] scene in
+            self?.apply(scene)
+        }))
+    }
+
+    private func apply(_ scene: SCNScene) {
         
 //        self.sceneView.col = .bgra8Unorm_srgb
         self.sceneView.backgroundColor = .clear

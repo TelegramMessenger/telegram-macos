@@ -1,0 +1,3 @@
+import LoomAssetServer
+
+LoomAssetService.run()

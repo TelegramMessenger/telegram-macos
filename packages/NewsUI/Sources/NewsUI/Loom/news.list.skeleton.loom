@@ -1,0 +1,30 @@
+component NewsBone(x, y, w, h, r, area) {
+    ShimmerBlock(radius: r, background: "card", color: "surface", shine: "card@0.4", vertical: true, within: area, at: [x, y]).frame(width: w, height: h).offset(x: x, y: y)
+}
+
+component NewsSkeleton(s) {
+    let cw = s.width - 2
+    let maxX = cw - s.inset
+    let textWidth = maxX - s.inset
+    let nameX = s.inset + s.avatar + 6
+    let nameWidth = min(s.name, maxX - nameX)
+    let area = [cw, s.height]
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            for i in range(ceil(s.height / s.step)) key i {
+                let headerY = i * s.step + s.top
+                let textY = headerY + s.header + 4
+                NewsBone(x: s.inset, y: headerY + floor((s.header - s.avatar) / 2), w: s.avatar, h: s.avatar, r: s.avatar / 2, area: area)
+                if nameWidth >= 10 {
+                    NewsBone(x: nameX, y: headerY + floor((s.header - 10) / 2), w: nameWidth, h: 10, r: 5, area: area)
+                }
+                for j in range(3) key j {
+                    let w = j == 2 ? floor(textWidth * 0.6) : textWidth
+                    if w >= 10 {
+                        NewsBone(x: s.inset, y: textY + j * s.line + floor((s.line - 10) / 2), w: w, h: 10, r: 5, area: area)
+                    }
+                }
+            }
+        }.frame(width: cw, height: s.height).background(.card).clip().offset(x: 1).id("news_skeleton_body")
+    }.frame(width: s.width, height: s.height).accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText")
+}

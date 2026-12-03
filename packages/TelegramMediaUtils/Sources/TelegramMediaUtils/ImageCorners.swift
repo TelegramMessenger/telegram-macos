@@ -77,7 +77,47 @@ private func ==(lhs: Tail, rhs: Tail) -> Bool {
 }
 
 
+private struct CornerMaskKey: Hashable {
+    let kind: Int
+    let radius: Int
+    let scale: CGFloat
+}
+
+private let cornerMaskLock = NSLock()
+private var cornerMasks: [CornerMaskKey: DrawingContext] = [:]
+
+private func cachedCornerMask(_ key: CornerMaskKey, _ make: () -> DrawingContext) -> DrawingContext {
+    cornerMaskLock.lock()
+    if let mask = cornerMasks[key] {
+        cornerMaskLock.unlock()
+        return mask
+    }
+    cornerMaskLock.unlock()
+    let mask = make()
+    cornerMaskLock.lock()
+    if cornerMasks.count >= 64 {
+        cornerMasks.removeAll()
+    }
+    let stored = cornerMasks[key] ?? mask
+    cornerMasks[key] = stored
+    cornerMaskLock.unlock()
+    return stored
+}
+
 private func cornerContext(_ corner: Corner, scale:CGFloat) -> DrawingContext {
+    let kind: Int
+    switch corner {
+    case .TopLeft: kind = 0
+    case .TopRight: kind = 1
+    case .BottomLeft: kind = 2
+    case .BottomRight: kind = 3
+    }
+    return cachedCornerMask(CornerMaskKey(kind: kind, radius: corner.radius, scale: scale)) {
+        makeCornerContext(corner, scale: scale)
+    }
+}
+
+private func makeCornerContext(_ corner: Corner, scale:CGFloat) -> DrawingContext {
     
     let context = DrawingContext(size: CGSize(width: CGFloat(corner.radius), height: CGFloat(corner.radius)), scale: scale, clear: true)
     
@@ -101,12 +141,18 @@ private func cornerContext(_ corner: Corner, scale:CGFloat) -> DrawingContext {
 }
 
 private func tailContext(_ tail: Tail, scale:CGFloat) -> DrawingContext {
-    let cached: DrawingContext? = nil
+    let kind: Int
+    switch tail {
+    case .BottomLeft: kind = 4
+    case .BottomRight: kind = 5
+    }
+    return cachedCornerMask(CornerMaskKey(kind: kind, radius: tail.radius, scale: scale)) {
+        makeTailContext(tail, scale: scale)
+    }
+}
 
-    
-    if let cached = cached {
-        return cached
-    } else {
+private func makeTailContext(_ tail: Tail, scale:CGFloat) -> DrawingContext {
+    do {
         let context = DrawingContext(size: CGSize(width: CGFloat(tail.radius) + 3.0, height: CGFloat(tail.radius)), scale:scale, clear: true)
         
         context.withContext { c in

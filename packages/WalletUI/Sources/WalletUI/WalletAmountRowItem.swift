@@ -9,7 +9,6 @@ import WalletContext
 import TelegramMedia
 import TelegramTheme
 import TelegramContext
-import GeneralRows
 import SceneEffects
 import Localization
 
@@ -57,7 +56,7 @@ public func walletAmountGrouped(_ text: String) -> String {
 
 @available(macOS 10.15, *)
 private func walletAmountRoundedFont(_ size: CGFloat, monospacedDigits: Bool = true, alternateDollarSign: Bool = false) -> NSFont {
-    let base = NSFont.systemFont(ofSize: size, weight: .bold)
+    let base = NSFont.themed(size, weight: .bold)
     var descriptor = base.fontDescriptor
     if let rounded = descriptor.withDesign(.rounded) {
         descriptor = rounded
@@ -388,44 +387,18 @@ public func walletSendInputText(amount: Int64, mode: WalletSendInputMode, rate: 
 }
 
 @available(macOS 10.15, *)
-public final class WalletAmountRowItem: GeneralRowItem {
-    fileprivate let amount: Int64
-    fileprivate let mode: WalletSendInputMode
-    fileprivate let rate: Double?
-    fileprivate let currency: WalletContext.FiatCurrency
-    fileprivate let revision: Int
-    fileprivate let clock: WalletSendMotionClock
-    fileprivate let opening: WalletSendOpening
-    fileprivate let updated: (Int64) -> Void
-    fileprivate let onReturn: () -> Void
+struct WalletAmountInputModel: Equatable {
+    let amount: Int64
+    let mode: WalletSendInputMode
+    let rate: Double?
+    let currency: WalletContext.FiatCurrency
+    let revision: Int
 
-    @available(macOS 10.15, *)
-    init(_ initialSize: NSSize, stableId: AnyHashable, amount: Int64, mode: WalletSendInputMode, rate: Double?, currency: WalletContext.FiatCurrency, revision: Int, clock: WalletSendMotionClock, opening: WalletSendOpening, viewType: GeneralViewType, updated: @escaping (Int64) -> Void, onReturn: @escaping () -> Void) {
-        self.amount = amount
-        self.mode = mode
-        self.rate = rate
-        self.currency = currency
-        self.revision = revision
-        self.clock = clock
-        self.opening = opening
-        self.updated = updated
-        self.onReturn = onReturn
-        super.init(initialSize, height: 52, stableId: stableId, viewType: viewType, inset: NSEdgeInsets(left: 20, right: 20))
-    }
-
-    fileprivate var fiatFractionDigits: Int {
+    var fiatFractionDigits: Int {
         return walletFiatFractionDigits(currency)
     }
 
-    public override func viewClass() -> AnyClass {
-        return WalletAmountRowView.self
-    }
-
-    public override var accessibilityLabel: String? {
-        return strings().voiceOverCommonAmount
-    }
-
-    public override var accessibilityValue: String? {
+    var accessibilityValue: String? {
         guard amount > 0 else {
             return nil
         }
@@ -680,7 +653,7 @@ private final class WalletAmountContentView: NSView {
 }
 
 @available(macOS 10.15, *)
-final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
+final class WalletAmountInputView: NSView, NSTextViewDelegate {
     private struct Layout {
         var width: CGFloat
         var height: CGFloat
@@ -706,13 +679,18 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     private let iconView = LottiePlayerView(frame: NSMakeRect(0, 0, walletAmountDiamondCanvas, walletAmountDiamondCanvas))
     #endif
     private let contentView = WalletAmountContentView()
-    private let symbolView = TextView()
+    private let symbolView = WalletPassiveTextView(frame: .zero)
     private let inputView = WalletAmountTextView()
     private let groupingView = WalletAmountGroupingView()
     private let placeholderInputView = WalletAmountTextView()
-    private let suffixView = TextView()
+    private let suffixView = WalletPassiveTextView(frame: .zero)
     private let canvas = WalletSendAmountCanvas(frame: .zero)
     private let motion = WalletSendAmountMotion(liquid: true)
+    private let clock: WalletSendMotionClock
+    private let openingSource: WalletSendOpening
+    private var model: WalletAmountInputModel?
+    var updated: (Int64) -> Void = { _ in }
+    var onReturn: () -> Void = {}
     private lazy var animator = ConstantDisplayLinkAnimator(update: { [weak self] in
         self?.tick()
     }, fps: 120)
@@ -720,8 +698,11 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     private var appliedMode: WalletSendInputMode? = nil
     private var lastValidText: String = ""
     private var didAutofocus = false
+    var allowsAutofocus: () -> Bool = { true }
     private var didStartAnimation = false
     private var currentSuffixText: String?
+    private var symbolLineBaseline: CGFloat = 0
+    private var suffixGlyphLine: (text: NSAttributedString, baseline: CGFloat)?
     private var symbolTransition: WalletAmountSymbolTransition?
     #if arch(arm64)
     private var refractionMask: WalletAmountGlyphMask?
@@ -757,8 +738,13 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     private let suffixFont = walletAmountRoundedFont(22, monospacedDigits: false)
     private let fiatSymbolFont = walletAmountFiatSymbolFont()
 
-    public required init(frame frameRect: NSRect) {
+    init(frame frameRect: NSRect, clock: WalletSendMotionClock, opening: WalletSendOpening) {
+        self.clock = clock
+        self.openingSource = opening
         super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
 
         contentView.wantsLayer = true
         contentView.layer?.masksToBounds = false
@@ -773,7 +759,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
             self.layer?.masksToBounds = !expanded && self.opening == nil
             self.layer?.zPosition = expanded || self.opening != nil ? 1 : 0
             if expanded {
-                self.currentItem?.opening.finish(animated: true)
+                self.openingSource.finish(animated: true)
                 self.diamondView.layer?.removeAnimation(forKey: walletAmountSymbolPulseKey)
             }
         }
@@ -782,8 +768,6 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
         #endif
         contentView.addSubview(gramIconView)
 
-        symbolView.userInteractionEnabled = false
-        symbolView.isSelectable = false
         contentView.addSubview(symbolView)
 
         configureAmountTextView(placeholderInputView, isEditable: false)
@@ -795,15 +779,13 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
             self?.handleTextChange()
         }
         inputView.interactionBegan = { [weak self] in
-            self?.currentItem?.opening.finish(animated: true)
+            self?.openingSource.finish(animated: true)
             self?.nativeInteraction = true
             self?.finishMotion()
         }
         contentView.addSubview(inputView)
         contentView.addSubview(groupingView)
 
-        suffixView.userInteractionEnabled = false
-        suffixView.isSelectable = false
         contentView.addSubview(suffixView)
 
         canvas.isHidden = true
@@ -851,7 +833,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     }
 
     func takeTransferDiamond() -> WalletSendTransferAnimationSource? {
-        guard !hasTransferredDiamond, currentItem?.mode == .gram,
+        guard !hasTransferredDiamond, model?.mode == .gram,
               let source = WalletSendTransferAnimationSource.capture(diamond: diamondView, width: walletAmountInteractiveDiamondWidth) else {
             return nil
         }
@@ -875,12 +857,32 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
         #endif
     }
 
-    public required init?(coder: NSCoder) {
+    required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private var currentItem: WalletAmountRowItem? {
-        return item as? WalletAmountRowItem
+    override var isFlipped: Bool {
+        return true
+    }
+
+    override var mouseDownCanMoveWindow: Bool {
+        return false
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .group
+    }
+
+    override func accessibilityLabel() -> String? {
+        return L.voiceOver.commonAmount
+    }
+
+    override func accessibilityValue() -> Any? {
+        return model?.accessibilityValue
     }
 
     func updateOpening(_ value: WalletSendAmountIntro?) {
@@ -917,14 +919,10 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
 
     private func updateCaretOpacity() {
         let alpha = canvas.isAvailable ? (opening?.caret ?? 1.0) : 1.0
-        let color = (currentItem?.mode == .fiat ? walletAmountFiatColor : walletGramColor(for: theme.colors)).withAlphaComponent(alpha)
+        let color = (model?.mode == .fiat ? walletAmountFiatColor : walletGramColor(for: theme.colors)).withAlphaComponent(alpha)
         if inputView.insertionPointColor != color {
             inputView.insertionPointColor = color
         }
-    }
-
-    public override var backdorColor: NSColor {
-        return .clear
     }
 
     private func configureAmountTextView(_ textView: NSTextView, isEditable: Bool) {
@@ -1084,7 +1082,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     }
 
     private func autofocusIfNeeded() {
-        guard !didAutofocus, window != nil, currentItem != nil else {
+        guard !didAutofocus, allowsAutofocus(), window != nil, model != nil else {
             return
         }
         didAutofocus = true
@@ -1099,14 +1097,18 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
             finishMotion()
         } else {
             needsLayout = true
-            currentItem?.opening.update()
+            openingSource.update()
         }
         updateGramIcon()
         autofocusIfNeeded()
     }
 
+    func focusWhenPresented() {
+        autofocusIfNeeded()
+    }
+
     private func updateGramIcon() {
-        let isGram = currentItem?.mode == .gram
+        let isGram = model?.mode == .gram
         #if arch(arm64)
         guard !hasTransferredDiamond else {
             return
@@ -1145,8 +1147,8 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
         placeholderInputView.isHidden = !inputView.string.isEmpty
     }
 
-    public override func updateColors() {
-        super.updateColors()
+    func updateColors() {
+        appearance = presentation.appearance
         inputView.drawsBackground = false
         inputView.backgroundColor = .clear
         inputView.textColor = amountTextColor
@@ -1158,11 +1160,9 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
         applyPlaceholderPresentation()
     }
 
-    public override func set(item: TableRowItem, animated: Bool = false) {
-        super.set(item: item, animated: animated)
-        guard let item = currentItem else {
-            return
-        }
+    func update(_ item: WalletAmountInputModel, animated: Bool) {
+        model = item
+        needsLayout = true
         updating = true
         defer { updating = false }
 
@@ -1181,23 +1181,25 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
 
         updatePlaceholderVisibility()
 
-        let symbolLayout = TextViewLayout(.initialize(string: item.currency.symbol, color: walletAmountFiatColor, font: fiatSymbolFont), maximumNumberOfLines: 1)
+        var symbolLayout = WalletPassiveText(.initialize(string: item.currency.symbol, color: walletAmountFiatColor, font: fiatSymbolFont), maximumNumberOfLines: 1)
         symbolLayout.measure(width: 60)
+        symbolLineBaseline = symbolLayout.firstBaseline ?? 0
         symbolView.update(symbolLayout)
         updateGramIcon()
 
         let suffixText: String
         switch item.mode {
         case .gram:
-            suffixText = strings().walletAmountRowItemGram
+            suffixText = L.wallet.amountRowItemGram
         case .fiat:
             suffixText = item.currency.code
         }
         let suffixColor = item.mode == .gram ? walletGramColor(for: theme.colors) : walletAmountFiatColor
-        let suffixLayout = TextViewLayout(.initialize(string: suffixText, color: suffixColor, font: suffixFont), maximumNumberOfLines: 1)
+        var suffixLayout = WalletPassiveText(.initialize(string: suffixText, color: suffixColor, font: suffixFont), maximumNumberOfLines: 1)
         suffixLayout.measure(width: 150)
         let suffixChanged = currentSuffixText != nil && currentSuffixText != suffixText
         currentSuffixText = suffixText
+        suffixGlyphLine = suffixLayout.firstBaseline.map { (suffixLayout.attributedString, $0) }
         suffixView.update(suffixLayout)
         if animated, suffixChanged, rendersNativeText {
             walletAmountAnimateCurrencyChange(suffixView)
@@ -1210,21 +1212,21 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
 
         updateColors()
         layoutAmount()
-        updateOpening(item.opening.amount)
+        updateOpening(openingSource.amount)
         autofocusIfNeeded()
     }
 
-    public override func layout() {
+    override func layout() {
         super.layout()
         layoutAmount()
-        currentItem?.opening.update()
+        openingSource.update()
     }
 
     private var fieldWidth: CGFloat {
         return max(1, frame.width - 32)
     }
 
-    private func layoutTarget(_ item: WalletAmountRowItem) -> Layout {
+    private func layoutTarget(_ item: WalletAmountInputModel) -> Layout {
         let displayText = inputView.string.isEmpty ? "0" : inputView.string
         let amountFont = mainFont
         let measuredWidth = measuredAmountWidth(displayText, integralFont: amountFont)
@@ -1260,8 +1262,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
         #endif
         let amountBaseline = fieldY + walletAmountInputVerticalInset + amountFont.ascender
         let symbolBaseline = walletAmountFiatSymbolBaseline(amountBaseline: amountBaseline, amountFont: amountFont, symbolFont: fiatSymbolFont)
-        let symbolLine = symbolView.textLayout?.lines.first?.frame ?? .zero
-        let fiatFrame = NSRect(origin: NSMakePoint(x - symbolInk.minX - symbolLine.minX, floorToScreenPixels(backingScaleFactor, symbolBaseline - symbolLine.minY)), size: symbolView.frame.size)
+        let fiatFrame = NSRect(origin: NSMakePoint(x - symbolInk.minX, floorToScreenPixels(backingScaleFactor, symbolBaseline - symbolLineBaseline)), size: symbolView.frame.size)
         gramIconView.frame = gramFrame
         symbolView.frame = fiatFrame
         x += prefixWidth + prefixSpacing
@@ -1305,7 +1306,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
         return NSMakeRect(inputView.frame.minX + inputView.textContainerOrigin.x + x, inputView.frame.minY + y, 0, height)
     }
 
-    private func amountGlyphs(_ item: WalletAmountRowItem) -> [WalletSendAmountGlyph] {
+    private func amountGlyphs(_ item: WalletAmountInputModel) -> [WalletSendAmountGlyph] {
         let textView = inputView.string.isEmpty ? placeholderInputView : inputView
         let text = textView.string
         guard let layoutManager = textView.layoutManager, let textContainer = textView.textContainer, let storage = textView.textStorage else {
@@ -1334,14 +1335,14 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
                 glyphs += WalletSendAmountGlyph.text(NSAttributedString(string: separator, attributes: [.font: mainFont, .foregroundColor: color]), origin: CGPoint(x: inputView.frame.minX + origin.x, y: inputView.frame.minY + origin.y), group: .grouping)
             }
         }
-        if let suffixLayout = suffixView.textLayout, let line = suffixLayout.lines.first {
-            glyphs += WalletSendAmountGlyph.text(suffixLayout.attributedString, origin: CGPoint(x: suffixView.frame.minX + line.frame.minX, y: suffixView.frame.minY + line.frame.minY), group: .suffix)
+        if let suffixGlyphLine {
+            glyphs += WalletSendAmountGlyph.text(suffixGlyphLine.text, origin: CGPoint(x: suffixView.frame.minX, y: suffixView.frame.minY + suffixGlyphLine.baseline), group: .suffix)
         }
         return glyphs
     }
 
     private func layoutAmount() {
-        guard !rendering, let item = currentItem else {
+        guard !rendering, let item = model else {
             return
         }
         rendering = true
@@ -1368,7 +1369,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
             layoutTo = targetLayout
             motion.update(glyphs, width: targetLayout.width, timing: timing, at: now, frameDuration: frameDuration,
                 fromPlaceholder: previousText.isEmpty && !rawText.isEmpty && !modeChanged)
-            item.clock.timing = timing
+            clock.timing = timing
             if modeChanged {
                 switchSymbols(timing: timing, at: now)
             } else if previousMode == nil {
@@ -1530,7 +1531,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     #if arch(arm64)
     private func updateDiamondRefraction(textOffset: CGFloat) {
         let displayText = inputView.string.isEmpty ? "0" : inputView.string
-        guard let item = currentItem, let digit = walletAmountRefractionDigit(displayText, mode: item.mode, decimalSeparator: walletAmountDecimalSeparator) else {
+        guard let item = model, let digit = walletAmountRefractionDigit(displayText, mode: item.mode, decimalSeparator: walletAmountDecimalSeparator) else {
             diamondView.updateRefractionSource(nil)
             return
         }
@@ -1554,33 +1555,19 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     }
     #endif
 
-    public override func hasFirstResponder() -> Bool {
-        return true
-    }
-
-    public override var firstResponder: NSResponder? {
+    var firstResponder: NSResponder? {
         return inputView
     }
 
-    var hasInputText: Bool {
-        return !inputView.string.isEmpty
-    }
-
-    public override var mouseInsideField: Bool {
-        return true
-    }
+    var inputText: String { inputView.string }
 
     public override func mouseDown(with event: NSEvent) {
-        currentItem?.opening.finish(animated: true)
+        openingSource.finish(animated: true)
         if window?.firstResponder !== inputView {
             focusInput()
         } else {
             super.mouseDown(with: event)
         }
-    }
-
-    public override func shakeView() {
-        shake(beep: true)
     }
 
     private func inputRejected() {
@@ -1609,7 +1596,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     }
 
     private var canEditAmount: Bool {
-        guard let item = currentItem, !walletAmountDecimalSeparator.isEmpty else {
+        guard let item = model, !walletAmountDecimalSeparator.isEmpty else {
             return false
         }
         if item.mode == .fiat {
@@ -1623,7 +1610,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     private var isHandlingTextChange = false
 
     private func applyInputText(_ text: String, selection: NSRange) {
-        guard let item = currentItem, let nanograms = walletSendNanograms(text: text, mode: item.mode, rate: item.rate, decimalSeparator: walletAmountDecimalSeparator) else {
+        guard let item = model, let nanograms = walletSendNanograms(text: text, mode: item.mode, rate: item.rate, decimalSeparator: walletAmountDecimalSeparator) else {
             return
         }
         isHandlingTextChange = true
@@ -1636,14 +1623,14 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
         }
         inputView.setAttributedText(NSAttributedString(string: text), selectedRange: selection)
         lastValidText = text
-        item.updated(nanograms)
+        updated(nanograms)
         applyAmountPresentation()
         updatePlaceholderVisibility()
         layoutAmount()
     }
 
     private func handleTextChange() {
-        guard !isHandlingTextChange, let item = currentItem else {
+        guard !isHandlingTextChange, let item = model else {
             return
         }
         let previousText = lastValidText
@@ -1656,7 +1643,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     }
 
     public func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
-        guard textView === inputView, let item = currentItem, let replacementString else {
+        guard textView === inputView, let item = model, let replacementString else {
             return true
         }
         guard canEditAmount, !replacementString.isEmpty || affectedCharRange.length > 0 else {
@@ -1679,7 +1666,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
             return
         }
         #if arch(arm64)
-        if currentItem?.mode == .gram {
+        if model?.mode == .gram {
             diamondView.spin(walletAmountSpinVelocity(insertedText), decay: 0.7)
         }
         #endif
@@ -1691,7 +1678,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     }
 
     private func switchSymbols(timing: WalletSendAmountMotionTiming?, at now: Double) {
-        guard let timing, let item = currentItem else {
+        guard let timing, let item = model else {
             stopSymbolAnimations()
             return
         }
@@ -1760,7 +1747,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
 
     private func stopSymbolAnimations() {
         symbolTransition = nil
-        let isGram = currentItem?.mode == .gram
+        let isGram = model?.mode == .gram
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (view, gram) in symbolViews {
@@ -1818,11 +1805,11 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
     }
 
     public func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard let item = currentItem else {
+        guard model != nil else {
             return false
         }
         if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-            item.onReturn()
+            onReturn()
             return true
         }
         if commandSelector == #selector(NSResponder.deleteBackward(_:)), textView.string.isEmpty {

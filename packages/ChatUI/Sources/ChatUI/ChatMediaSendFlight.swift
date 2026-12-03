@@ -1,4 +1,7 @@
 import Cocoa
+import HostedRows
+import LoomCore
+import LoomUI
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -9,77 +12,99 @@ public struct ChatMediaSendFlightSource {
     public let snapshot: CGImage?
     public let cornerRadius: CGFloat
     public let sourceLayer: CALayer?
+    private let screenRect: NSRect?
 
-    public init(rect: NSRect, snapshot: CGImage?, cornerRadius: CGFloat = 0, sourceLayer: CALayer? = nil) {
+    public init(rect: NSRect, snapshot: CGImage?, cornerRadius: CGFloat = 0, sourceLayer: CALayer? = nil, window: NSWindow? = nil) {
         self.rect = rect
         self.snapshot = snapshot
         self.cornerRadius = cornerRadius
         self.sourceLayer = sourceLayer
+        self.screenRect = window?.convertToScreen(rect)
     }
 
-    public init?(view: NSView, rect: NSRect, cornerRadius: CGFloat = 0, sourceLayer: CALayer? = nil) {
-        guard view.window != nil, rect.width >= 1, rect.height >= 1 else {
+    public init?(view: NSView, rect: NSRect, snapshot: CGImage? = nil, cornerRadius: CGFloat = 0, sourceLayer: CALayer? = nil) {
+        guard let window = view.window, rect.width >= 1, rect.height >= 1 else {
             return nil
         }
-        var snapshot: CGImage?
-        if let rep = view.bitmapImageRepForCachingDisplay(in: rect) {
+        var snapshot = snapshot
+        if snapshot == nil, let rep = view.bitmapImageRepForCachingDisplay(in: rect) {
             view.cacheDisplay(in: rect, to: rep)
             snapshot = rep.cgImage
         }
-        self.init(rect: view.convert(rect, to: nil), snapshot: snapshot, cornerRadius: cornerRadius, sourceLayer: sourceLayer)
+        self.init(rect: view.convert(rect, to: nil), snapshot: snapshot, cornerRadius: cornerRadius, sourceLayer: sourceLayer, window: window)
+    }
+
+    fileprivate func rect(in view: NSView) -> NSRect {
+        let windowRect = screenRect.flatMap { view.window?.convertFromScreen($0) } ?? rect
+        return view.convert(windowRect, from: nil)
     }
 }
 
 public final class ChatMediaSendFlight {
-    private final class HiddenSource {
-        weak var layer: CALayer?
-        let opacity: Float
+    private static let concealKey = "mediaSendFlight.conceal"
 
-        init(layer: CALayer) {
-            self.layer = layer
-            self.opacity = layer.opacity
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.opacity = 0
-            CATransaction.commit()
-        }
-
-        func restore() {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            self.layer?.opacity = self.opacity
-            CATransaction.commit()
-        }
-    }
-
-    private final class Pending {
+    private struct Pending {
         let id: Int
         let source: ChatMediaSendFlightSource
+        let mediaId: MediaId?
         let knownStableIds: Set<AnyHashable>
         let parked: CALayer?
-
-        init(id: Int, source: ChatMediaSendFlightSource, knownStableIds: Set<AnyHashable>, parked: CALayer?) {
-            self.id = id
-            self.source = source
-            self.knownStableIds = knownStableIds
-            self.parked = parked
-        }
     }
 
-    private final class Lift {
-        let container: View
-        weak var rowItemView: ChatRowView?
+    private struct Destination {
+        let stableId: AnyHashable
+        let element: Element
+        let frame: NSRect
+        let content: NSRect
+        let layers: [CALayer]
+        let visual: Bool
+    }
 
-        init(container: View, rowItemView: ChatRowView) {
-            self.container = container
-            self.rowItemView = rowItemView
+    private final class Poster {
+        let layer = CALayer()
+        weak var image: CALayer?
+        weak var element: Element?
+        let asset: String?
+        var fading = false
+
+        init(image: CALayer?, element: Element? = nil, bitmap: CGImage) {
+            self.image = image
+            self.element = element
+            self.asset = element?.style.image
+            layer.contents = bitmap
+            layer.contentsGravity = .resize
         }
     }
 
     private final class Flight {
-        var lifts: [Lift] = []
-        var snapshotView: View?
-        var hidden: HiddenSource?
+        let overlay: View
+        weak var root: LoomView?
+        let destinations: [Destination]
+        let target: NSRect
+        let bitmap: CGImage?
+        weak var source: CALayer?
+        var posters: [ObjectIdentifier: Poster] = [:]
+        var front: Poster?
+        var landedAt: CFTimeInterval?
+
+        init(overlay: View, root: LoomView, destinations: [Destination], target: NSRect, source: ChatMediaSendFlightSource) {
+            self.overlay = overlay
+            self.root = root
+            self.destinations = destinations
+            self.target = target
+            self.bitmap = source.snapshot
+            self.source = source.sourceLayer
+        }
+
+        func remove() {
+            if landedAt == nil {
+                root?.setPresentationHosts([])
+            }
+            source?.removeAnimation(forKey: ChatMediaSendFlight.concealKey)
+            posters.values.forEach { $0.layer.removeFromSuperlayer() }
+            front?.layer.removeFromSuperlayer()
+            overlay.removeFromSuperview()
+        }
     }
 
     private weak var view: ChatControllerView?
@@ -87,7 +112,7 @@ public final class ChatMediaSendFlight {
     private var host: View?
     private var pending: Pending?
     private var nextId: Int = 0
-    private var flights: [Flight] = []
+    private var flight: Flight?
 
     init(view: ChatControllerView, canLaunch: @escaping () -> Bool) {
         self.view = view
@@ -95,9 +120,7 @@ public final class ChatMediaSendFlight {
     }
 
     deinit {
-        for flight in self.flights {
-            self.finish(flight)
-        }
+        self.flight?.remove()
         self.pending?.parked?.removeFromSuperlayer()
         self.host?.removeFromSuperview()
     }
@@ -106,15 +129,15 @@ public final class ChatMediaSendFlight {
         return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || TelegramUtilsHooks.shared.isLite(.animations)
     }
 
-    public func launch(_ source: ChatMediaSendFlightSource) {
+    public func launch(_ source: ChatMediaSendFlightSource, mediaId: MediaId? = nil) {
         self.dropPending(animated: false)
-        guard !self.reduceMotion, self.canLaunch(), let view = self.view, view.chatTheme?.bubbled == true, let window = view.window, view.tableView.documentOffset.y < 20, let contentView = window.contentView else {
+        guard !self.reduceMotion, self.canLaunch(), let view = self.view, view.chatTheme?.bubbled == true, let window = view.window, view.history.documentOffset.y < 20, let contentView = window.contentView else {
             return
         }
 
         var knownStableIds = Set<AnyHashable>()
-        view.tableView.enumerateItems(with: { item in
-            if let item = item as? ChatRowItem, let message = item.message, !message.flags.contains(.Incoming), message.flags.contains(.Unsent) {
+        view.history.enumerateItems(with: { item in
+            if let row = item as? ChatHistoryMessageRow, Self.matches(row.messages, mediaId: mediaId) {
                 knownStableIds.insert(item.stableId)
             }
             return true
@@ -143,7 +166,7 @@ public final class ChatMediaSendFlight {
             layer.masksToBounds = source.cornerRadius > 0
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            layer.frame = host.convert(source.rect, from: nil)
+            layer.frame = source.rect(in: host)
             hostLayer.addSublayer(layer)
             CATransaction.commit()
             parked = layer
@@ -151,7 +174,7 @@ public final class ChatMediaSendFlight {
 
         self.nextId += 1
         let id = self.nextId
-        self.pending = Pending(id: id, source: source, knownStableIds: knownStableIds, parked: parked)
+        self.pending = Pending(id: id, source: source, mediaId: mediaId, knownStableIds: knownStableIds, parked: parked)
         delay(ChatVoiceSendFlightMotion.handOverTimeout, closure: { [weak self] in
             if self?.pending?.id == id {
                 self?.dropPending(animated: true)
@@ -179,7 +202,7 @@ public final class ChatMediaSendFlight {
     }
 
     private func releaseHostIfIdle() {
-        guard self.pending == nil, self.flights.isEmpty, let host = self.host else {
+        guard self.pending == nil, self.flight == nil, let host = self.host else {
             return
         }
         if host.layer?.sublayers?.contains(where: { $0.animation(forKey: "mediaFlightAlpha") != nil }) == true {
@@ -189,174 +212,293 @@ public final class ChatMediaSendFlight {
         self.host = nil
     }
 
-    private func finish(_ flight: Flight) {
-        guard let index = self.flights.firstIndex(where: { $0 === flight }) else {
+    private static func matches(_ messages: [Message], mediaId: MediaId?) -> Bool {
+        messages.contains { message in
+            guard !message.flags.contains(.Incoming), !message.containsSecretMedia else { return false }
+            if let mediaId {
+                return message.media.contains { $0.id == mediaId }
+            }
+            return message.flags.contains(.Unsent) && message.media.contains {
+                $0 is TelegramMediaFile || $0 is TelegramMediaImage || $0 is TelegramMediaPaidContent
+            }
+        }
+    }
+
+    private func destination(for item: HostedRowItem, list: ChatLoomHistoryList, root: LoomView) -> Destination? {
+        guard let row = item as? ChatHistoryMessageRow, let key = list.drawnKey(for: item),
+              let element = list.realizedRowElement(key: key), let rootLayer = root.layer,
+              let target = ChatLoomHistoryRowMotion.drawnTarget(of: element, view: root, root: rootLayer, presented: false) else { return nil }
+        var preventsCapture = element.style.preventsCapture || row.messages.contains { message in
+            message.attributes.contains { $0 is MediaSpoilerMessageAttribute }
+        }
+        element.forEachDescendant { preventsCapture = preventsCapture || $0.style.preventsCapture }
+        guard !preventsCapture else { return nil }
+        let frame = root.unprojectedFrame(of: element) ?? target.frame
+        let bubble = row.drawnBubbleFrame(rowWidth: frame.width)
+        let visual = row.visualLayout
+        let content: NSRect
+        if let visual {
+            content = visual.geometry.media
+        } else if row.hasBubble {
+            content = bubble
+        } else if let sticker = row as? ChatCompactStickerItem {
+            content = sticker.chromeContent
+        } else if let attachment = row as? ChatCompactAttachmentItem {
+            content = attachment.contentFrame
+        } else {
+            content = bubble
+        }
+        let rect = content.offsetBy(dx: frame.minX + list.drawnOffset(key), dy: frame.minY)
+        guard !rect.isEmpty, root.visibleRect.contains(rect) else { return nil }
+        return Destination(stableId: item.stableId, element: element, frame: frame, content: rect,
+                           layers: target.layers + target.natives, visual: visual != nil)
+    }
+
+    func historyDidScroll() {
+        guard let flight else { return }
+        guard let view, let list = view.loomHistoryList?.list, let root = flight.root,
+              root.window != nil, root.window === view.window,
+              flight.landedAt != nil || (flight.overlay.superview === host && root.window === host?.window),
+              flight.destinations.allSatisfy({ previous in
+                  guard let item = view.history.item(stableId: previous.stableId),
+                        let current = destination(for: item, list: list, root: root) else { return false }
+                  return current.element === previous.element && current.frame.integral == previous.frame.integral && current.content.integral == previous.content.integral
+              }) else {
+            finish(flight)
             return
         }
-        self.flights.remove(at: index)
-        for lift in flight.lifts {
-            lift.container.layer?.removeAllAnimations()
-            if let layer = lift.rowItemView?.rowView.layer {
-                for key in layer.animationKeys() ?? [] where key.hasPrefix("mediaFlight") {
-                    layer.removeAnimation(forKey: key)
-                }
-            }
-            lift.rowItemView?.reattachRowView()
-            lift.container.removeFromSuperview()
+    }
+
+    func cancel() {
+        dropPending(animated: false)
+        if let flight { finish(flight) }
+        host?.removeFromSuperview()
+        host = nil
+    }
+
+    private static func conceal(_ layer: CALayer) {
+        let animation = flightAnimation(keyPath: "opacity", from: 0, to: 0, duration: 1,
+                                        timingFunction: CAMediaTimingFunction(name: .linear), additive: false, removeOnCompletion: false)
+        layer.add(animation, forKey: concealKey)
+    }
+
+    private static func hasVisiblePixels(_ image: CGImage) -> Bool {
+        switch image.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast:
+            return true
+        default:
+            let size = 8
+            let format = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+            guard let sample = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: format),
+                  let data = sample.data else { return false }
+            sample.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+            let bytes = data.assumingMemoryBound(to: UInt8.self)
+            return stride(from: 3, to: size * size * 4, by: 4).contains { bytes[$0] > 0 }
         }
-        flight.snapshotView?.removeFromSuperview()
-        flight.hidden?.restore()
-        self.releaseHostIfIdle()
     }
 
     func tableDidUpdate() {
-        guard let host = self.host else {
-            return
-        }
-        for flight in self.flights {
-            let stale = flight.lifts.contains(where: { lift in
-                guard let rowItemView = lift.rowItemView else {
-                    return true
-                }
-                return rowItemView.convert(rowItemView.bounds, to: host) != lift.container.frame
-            })
-            if stale {
-                self.finish(flight)
-            }
-        }
-        guard let pending = self.pending, let view = self.view else {
-            return
-        }
-        var targets: [ChatRowView] = []
-        view.tableView.enumerateVisibleViews(with: { rowItemView in
-            guard let rowItemView = rowItemView as? ChatRowView, let item = rowItemView.item as? ChatRowItem, let message = item.message, !message.flags.contains(.Incoming), message.flags.contains(.Unsent), !pending.knownStableIds.contains(item.stableId) else {
-                return
-            }
-            targets.append(rowItemView)
+        historyDidScroll()
+        guard let pending, let view, let host, let list = view.loomHistoryList?.list, let root = list.drawnRoot,
+              let window = view.window, root.window === window, host.window === window else { return }
+
+        var destinations: [Destination] = []
+        view.history.enumerateVisibleItems(with: { item in
+            guard !pending.knownStableIds.contains(item.stableId), let row = item as? ChatHistoryMessageRow,
+                  Self.matches(row.messages, mediaId: pending.mediaId),
+                  let destination = destination(for: item, list: list, root: root) else { return true }
+            destinations.append(destination)
+            return pending.mediaId == nil
         })
-        guard !targets.isEmpty else {
-            return
+        guard let first = destinations.first else { return }
+
+        let target = destinations.dropFirst().reduce(first.content) { $0.union($1.content) }
+        let targetRect = root.convert(target, to: host)
+        let sourceRect = pending.parked?.frame ?? pending.source.rect(in: host)
+        guard targetRect.width > 0, targetRect.height > 0, sourceRect.width > 0, sourceRect.height > 0 else { return }
+
+        if let flight {
+            finish(flight)
         }
-        self.pending = nil
-        pending.parked?.removeFromSuperlayer()
-        for flight in self.flights {
-            self.finish(flight)
-        }
-        NSAnimationContext.beginGrouping()
-        NSAnimationContext.current.duration = 0
-        NSAnimationContext.current.timingFunction = nil
-        NSAnimationContext.current.allowsImplicitAnimation = false
-        self.start(source: pending.source, targets: targets, host: host, view: view)
-        NSAnimationContext.endGrouping()
-        self.releaseHostIfIdle()
+
+        start(pending: pending, destinations: destinations, sourceRect: sourceRect, targetRect: targetRect, target: target, host: host, root: root)
     }
 
-    private func start(source: ChatMediaSendFlightSource, targets: [ChatRowView], host: View, view: ChatControllerView) {
-        var rows: [(ChatRowView, NSRect)] = []
-        var union: NSRect?
-        for rowItemView in targets {
-            rowItemView.layoutSubtreeIfNeeded()
-            guard rowItemView.window === host.window, let item = rowItemView.item as? ChatRowItem else {
-                continue
-            }
-            let content: NSView = item.hasBubble ? rowItemView.bubbleView : rowItemView.contentView
-            let contentRect = content.convert(content.bounds, to: host)
-            guard !contentRect.isEmpty else {
-                continue
-            }
-            rows.append((rowItemView, rowItemView.convert(rowItemView.bounds, to: host)))
-            union = union.map { $0.union(contentRect) } ?? contentRect
-        }
-        let visibleRect = view.tableView.convert(view.tableView.bounds, to: host)
-        let sourceRect = host.convert(source.rect, from: nil)
-        guard let target = union, !rows.isEmpty, visibleRect.contains(target), sourceRect.width > 0, sourceRect.height > 0 else {
-            return
-        }
-
-        let offset = NSMakePoint(sourceRect.midX - target.midX, sourceRect.midY - target.midY)
-        let scale = NSMakeSize(sourceRect.width / target.width, sourceRect.height / target.height)
+    private func start(pending: Pending, destinations: [Destination], sourceRect: NSRect, targetRect: NSRect, target: NSRect, host: View, root: LoomView) {
+        let overlayView = View(frame: targetRect)
+        overlayView.isEventLess = true
+        overlayView.backgroundColor = .clear
+        guard let overlay = overlayView.layer else { return }
+        overlay.masksToBounds = false
         let ease = CAMediaTimingFunction(name: .easeInEaseOut)
+        let flight = Flight(overlay: overlayView, root: root, destinations: destinations, target: target, source: pending.source)
+        let offset = NSPoint(x: sourceRect.midX - targetRect.midX, y: sourceRect.midY - targetRect.midY)
+        let scale = NSSize(width: sourceRect.width / targetRect.width, height: sourceRect.height / targetRect.height)
+        let scaleTransform = CATransform3DMakeScale(scale.width, scale.height, 1)
 
-        let flight = Flight()
-        flight.hidden = source.sourceLayer.map(HiddenSource.init)
-        self.flights.append(flight)
+        let spring = CASpringAnimation(keyPath: "position")
+        spring.mass = 1
+        spring.stiffness = ChatTextSendFlightMotion.verticalStiffness
+        spring.damping = ChatTextSendFlightMotion.verticalDamping
+        spring.fromValue = NSValue(point: NSPoint(x: 0, y: offset.y))
+        spring.toValue = NSValue(point: .zero)
+        spring.duration = spring.settlingDuration
+        spring.fillMode = .both
+        spring.isAdditive = true
+        spring.delegate = CALayerAnimationDelegate(completion: { [weak self, weak flight] completed in
+            guard let flight else { return }
+            if completed {
+                self?.land(flight)
+            } else {
+                self?.finish(flight)
+            }
+        })
+        let duration = ChatTextSendFlightMotion.horizontalDuration
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-
-        func move(_ view: View, completion: (() -> Void)?) {
-            guard let layer = view.layer else {
-                return
+        self.pending = nil
+        self.flight = flight
+        pending.parked?.removeFromSuperlayer()
+        host.addSubview(overlayView)
+        overlayView._anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        if let source = flight.source { Self.conceal(source) }
+        let transfers = destinations.map { destination -> (element: Element, host: LoomPresentationHost) in
+            let rowHost = LoomPresentationHost(frame: root.convert(destination.frame, to: overlayView))
+            overlayView.addSubview(rowHost)
+            for layer in destination.layers {
+                layer.removeAnimation(forKey: ChatLoomHistoryRowMotion.positionKey)
+                layer.removeAnimation(forKey: ChatLoomHistoryRowMotion.enterKey)
+                layer.removeAnimation(forKey: ChatLoomHistoryRowMotion.boundsKey)
             }
-            let pivot = view.convert(NSMakePoint(target.midX, target.midY), from: host)
-            let anchor = NSMakePoint(layer.anchorPoint.x * layer.bounds.width + layer.bounds.minX, layer.anchorPoint.y * layer.bounds.height + layer.bounds.minY)
-            let transform = CATransform3DConcat(CATransform3DMakeScale(scale.width, scale.height, 1), CATransform3DMakeTranslation((1 - scale.width) * (pivot.x - anchor.x), (1 - scale.height) * (pivot.y - anchor.y), 0))
-            layer.add(flightAnimation(keyPath: "transform", from: NSValue(caTransform3D: transform), to: NSValue(caTransform3D: CATransform3DIdentity), duration: ChatTextSendFlightMotion.horizontalDuration, timingFunction: ease, additive: false), forKey: "mediaFlightScale")
-            layer.add(flightAnimation(keyPath: "position", from: NSValue(point: NSMakePoint(offset.x, 0)), to: NSValue(point: .zero), duration: ChatTextSendFlightMotion.horizontalDuration, timingFunction: ease, additive: true), forKey: "mediaFlightX")
-
-            let animation = CASpringAnimation(keyPath: "position")
-            animation.mass = 1.0
-            animation.stiffness = ChatTextSendFlightMotion.verticalStiffness
-            animation.damping = ChatTextSendFlightMotion.verticalDamping
-            animation.fromValue = NSValue(point: NSMakePoint(0, offset.y))
-            animation.toValue = NSValue(point: .zero)
-            animation.duration = animation.settlingDuration
-            animation.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + ChatTextSendFlightMotion.verticalDelay
-            animation.fillMode = .both
-            animation.isAdditive = true
-            if let completion {
-                animation.delegate = CALayerAnimationDelegate(completion: { _ in
-                    completion()
-                })
-            }
-            layer.add(animation, forKey: "mediaFlightY")
+            return (destination.element, rowHost)
+        }
+        root.setPresentationHosts(transfers)
+        guard transfers.allSatisfy({ root.unprojectedFrame(of: $0.element) != nil }) else {
+            CATransaction.commit()
+            finish(flight)
+            return
         }
 
-        for (index, (rowItemView, rowRect)) in rows.enumerated() {
-            let rowView = rowItemView.rowView
-            let container = View(frame: rowRect)
-            container.isEventLess = true
-            container.backgroundColor = .clear
-            container.layer?.masksToBounds = false
-            host.addSubview(container)
+        if let image = pending.source.snapshot, !destinations.contains(where: \.visual) {
+            let poster = Poster(image: nil, bitmap: image)
+            poster.layer.frame = overlay.bounds
+            poster.layer.cornerRadius = pending.source.cornerRadius / max(scale.width, scale.height)
+            poster.layer.masksToBounds = poster.layer.cornerRadius > 0
+            poster.layer.zPosition = 1
+            overlay.addSublayer(poster.layer)
+            flight.front = poster
+            fade(poster)
+        }
+        overlay.add(flightAnimation(keyPath: "transform", from: NSValue(caTransform3D: scaleTransform), to: NSValue(caTransform3D: CATransform3DIdentity),
+                                    duration: duration, timingFunction: ease, additive: false), forKey: "mediaFlightScale")
+        overlay.add(flightAnimation(keyPath: "position", from: NSValue(point: NSPoint(x: offset.x, y: 0)), to: NSValue(point: .zero),
+                                    duration: duration, timingFunction: ease, additive: true), forKey: "mediaFlightX")
+        spring.beginTime = overlay.convertTime(CACurrentMediaTime(), from: nil) + ChatTextSendFlightMotion.verticalDelay
+        overlay.add(spring, forKey: "mediaFlightY")
+        CATransaction.commit()
+        watchArtwork(flight)
+    }
 
-            let rowViewFrame = rowView.frame
-            container.addSubview(rowView)
-            rowView.frame = rowViewFrame
-            rowView.layer?.removeAllAnimations()
-            if source.snapshot != nil {
-                rowView.layer?.add(flightAnimation(keyPath: "opacity", from: 0.0 as NSNumber, to: 1.0 as NSNumber, duration: 0.1, timingFunction: ease, additive: false), forKey: "mediaFlightAlpha")
-            }
+    private func land(_ flight: Flight) {
+        guard self.flight === flight else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        flight.landedAt = CACurrentMediaTime()
+        flight.root?.setPresentationHosts([])
+        flight.source?.removeAnimation(forKey: Self.concealKey)
+        flight.overlay.removeFromSuperview()
+        CATransaction.commit()
+        releaseHostIfIdle()
+        if !flight.destinations.contains(where: \.visual) || flight.bitmap == nil {
+            finish(flight)
+        }
+    }
 
-            flight.lifts.append(Lift(container: container, rowItemView: rowItemView))
-            move(container, completion: index == 0 ? { [weak self, weak flight] in
-                if let flight {
-                    self?.finish(flight)
+    private func watchArtwork(_ flight: Flight) {
+        guard self.flight === flight, let bitmap = flight.bitmap, let root = flight.root,
+              flight.destinations.contains(where: \.visual) else { return }
+        historyDidScroll()
+        guard self.flight === flight else { return }
+        guard let visualStore = view?.loomHistoryList?.list.drawnRows?.visual else {
+            finish(flight)
+            return
+        }
+        let expired = flight.landedAt.map { CACurrentMediaTime() - $0 >= ChatVoiceSendFlightMotion.handOverTimeout } ?? false
+        var waiting = false
+        var current = Set<ObjectIdentifier>()
+        for destination in flight.destinations where destination.visual {
+            var sawImage = false
+            destination.element.forEachDescendant { child in
+                guard child.kind == .image, child.style.image.hasPrefix(ChatLoomVisualStore.prefix),
+                      let image = child.renderObject as? CALayer, image.superlayer != nil else { return }
+                sawImage = true
+                let id = ObjectIdentifier(image)
+                current.insert(id)
+                let poster: Poster
+                if let active = flight.posters[id], active.image === image, active.element === child,
+                   active.asset == child.style.image, active.fading || active.layer.superlayer === image {
+                    poster = active
+                } else {
+                    let frame = root.rect(of: child).intersection(flight.target)
+                    guard !frame.isEmpty, let corners = visualStore.spec(child.style.image)?.arguments.corners else { return }
+                    poster = Poster(image: image, element: child, bitmap: bitmap)
+                    poster.layer.contentsRect = CGRect(x: (frame.minX - flight.target.minX) / flight.target.width,
+                                                       y: (frame.minY - flight.target.minY) / flight.target.height,
+                                                       width: frame.width / flight.target.width, height: frame.height / flight.target.height)
+                    poster.layer.frame = image.bounds
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    let clip = LoomImageOptions(topLeft: corners.topLeft.corner, topRight: corners.topRight.corner,
+                                                bottomLeft: corners.bottomLeft.corner, bottomRight: corners.bottomRight.corner)
+                    let attached = root.attachImagePlaceholder(poster.layer, to: child, clip: clip)
+                    CATransaction.commit()
+                    guard attached else { return }
+                    flight.posters[id] = poster
                 }
-            } : nil)
-        }
-
-        if let snapshot = source.snapshot {
-            let snapshotView = View(frame: target)
-            snapshotView.isEventLess = true
-            snapshotView.backgroundColor = .clear
-            snapshotView.layer?.masksToBounds = false
-            host.addSubview(snapshotView)
-            let layer = CALayer()
-            layer.contents = snapshot
-            layer.contentsGravity = .resize
-            layer.frame = snapshotView.bounds
-            if source.cornerRadius > 0 {
-                layer.cornerRadius = source.cornerRadius / max(scale.width, scale.height)
-                layer.masksToBounds = true
+                if !poster.fading {
+                    if let contents = image.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID,
+                       Self.hasVisiblePixels(contents as! CGImage) {
+                        fade(poster)
+                    } else if expired {
+                        fade(poster)
+                    }
+                }
+                waiting = waiting || !poster.fading || poster.layer.superlayer != nil
             }
-            layer.opacity = 0
-            layer.add(flightAnimation(keyPath: "opacity", from: 1.0 as NSNumber, to: 0.0 as NSNumber, duration: 0.1, timingFunction: ease, additive: false), forKey: "mediaFlightAlpha")
-            snapshotView.layer?.addSublayer(layer)
-            move(snapshotView, completion: nil)
-            flight.snapshotView = snapshotView
+            waiting = waiting || (!sawImage && !expired)
         }
+        for key in Array(flight.posters.keys) where !current.contains(key) {
+            flight.posters.removeValue(forKey: key)?.layer.removeFromSuperlayer()
+        }
+        if flight.landedAt != nil, !waiting {
+            finish(flight)
+            return
+        }
+        delay(0.05, closure: { [weak self, weak flight] in
+            if let flight { self?.watchArtwork(flight) }
+        })
+    }
 
+    private func fade(_ poster: Poster) {
+        poster.fading = true
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        poster.layer.opacity = 0
+        poster.layer.add(flightAnimation(keyPath: "opacity", from: 1, to: 0, duration: 0.1,
+                                         timingFunction: CAMediaTimingFunction(name: .easeInEaseOut), additive: false,
+                                         completion: { [weak poster] in poster?.layer.removeFromSuperlayer() }), forKey: "mediaFlightAlpha")
+        CATransaction.commit()
+    }
+
+    private func finish(_ flight: Flight) {
+        guard self.flight === flight else { return }
+        self.flight = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        flight.remove()
+        releaseHostIfIdle()
         CATransaction.commit()
     }
 }

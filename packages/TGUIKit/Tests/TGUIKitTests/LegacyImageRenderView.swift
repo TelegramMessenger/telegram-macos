@@ -2,6 +2,7 @@ import Cocoa
 import AVFoundation
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private let threadPool = ThreadPool(threadCount: 2, threadPriority: 0.3)
 
@@ -130,7 +131,7 @@ open class LegacyImageRenderView: NSView {
         layerContentsRedrawPolicy = .never
     }
 
-    required public init?(coder aDecoder: NSCoder) {
+    required public convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

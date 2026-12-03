@@ -18,13 +18,16 @@ import FoundationUtils
 import InlineMediaGrid
 
 
-public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDataProvider, PinchableView {
+public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDataProvider {
 
     
     
     
     private var acceptDragging:Bool = false
     private var inDragging:Bool = false
+    private var requestingDragApproval = false
+    public var isDraggingMedia: Bool { inDragging || requestingDragApproval }
+    private var approvedDragResource: (id: String, expires: TimeInterval)?
     private var mouseDownPoint: NSPoint = NSZeroPoint
     public var parent:Message?
     public var media:Media?
@@ -52,8 +55,34 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
     public var dragDisposable:MetaDisposable = MetaDisposable()
     public var positionFlags: LayoutPositionFlags?
     
-    public var invokeNextMouse: Bool = false 
-    
+    public override var accessibilityDefaultLabel: String? {
+        switch media {
+        case is TelegramMediaImage:
+            return L.voiceOver.commonPhoto
+        case let file as TelegramMediaFile:
+            if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
+                return L.voiceOver.commonSticker
+            }
+            if file.isInstantVideo || file.isVideo && !file.isAnimated {
+                return L.voiceOver.commonVideo
+            }
+            if file.isAnimated {
+                return L.chat.listGIF
+            }
+            if file.isVoice {
+                return L.voiceOver.commonVoiceMessage
+            }
+            if file.isMusic {
+                return L.voiceOver.commonMusic
+            }
+            return L.voiceOver.commonFile
+        case is TelegramMediaMap:
+            return L.voiceOver.commonLocation
+        default:
+            return nil
+        }
+    }
+
     public override var backgroundColor: NSColor {
         get {
             return super.backgroundColor
@@ -71,7 +100,23 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
         }
     }
     
-    public weak var table:TableView?
+    weak var loomHistory: ChatLoomHistoryModel?
+
+    var mediaHistory: ChatHistoryViewport? {
+        loomHistory ?? enclosingChatHistoryModel
+    }
+
+    var mediaHistorySource: (ModalPreviewProtocol & InteractionContentViewProtocol)? {
+        loomHistory ?? enclosingChatHistoryModel
+    }
+
+    var mediaScrollObservables: (content: NSView?, document: NSView?) {
+        if let history = loomHistory ?? enclosingChatHistoryModel {
+            return (history.clipObservable, history.documentObservable)
+        }
+        let scrollView = enclosingScrollView
+        return (scrollView?.contentView, scrollView?.documentView)
+    }
     
     
     public override init() {
@@ -89,7 +134,7 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
         })
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -137,6 +182,12 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
         }
     }
     
+    func reportMediaOpen() {
+        if let parent, let media, let kind = EngineFeedMediaKind(media: media) {
+            self.parameters?.feedInteraction?.reportFeedEvent?(parent.id, .openMedia(kind))
+        }
+    }
+
     public func open() -> Void {
         
     }
@@ -186,16 +237,30 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
          
      }
     
-    public func update(with media: Media, size:NSSize, context:any AccountContextProtocol, parent:Message?, table:TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) -> Void  {
+    func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message? = nil,
+                loomHistory: ChatLoomHistoryModel?, parameters: ChatMediaLayoutParameters? = nil, animated: Bool = false,
+                positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+        self.loomHistory = loomHistory
+        update(with: media, size: size, context: context, parent: parent, parameters: parameters,
+               animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
+    }
+
+    public func update(with media: Media, size:NSSize, context:any AccountContextProtocol, parent:Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) -> Void  {
         self.setContent(size: size, animated: animated)
         self.parameters = parameters
         self.positionFlags = positionFlags
         self.context = context
         self.parent = parent
-        self.table = table
                 
         self.media = media
         
+        if LockdownContentPolicy.restrictsAutomaticMedia {
+            if autoDownload {
+                fetch(userInitiated: false)
+            }
+            return
+        }
+
         if let parameters = parameters {
             if let parent = parent {
                 if parameters.automaticDownloadFunc(parent) {
@@ -218,6 +283,10 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
     }
     
     public var autoDownload: Bool {
+        if LockdownContentPolicy.restrictsAutomaticMedia {
+            guard let parent, media is TelegramMediaImage, LockdownContentPolicy.trusts(parent) else { return false }
+            return parameters?.automaticDownloadFunc(parent) == true
+        }
         if let parameters = parameters {
             if let parent = parent {
                 if parameters.automaticDownloadFunc(parent) {
@@ -293,7 +362,7 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
             if let parent = parent, parent.id.peerId.namespace == Namespaces.Peer.SecretChat {
                 acceptDragging = false
             }
-            if hasHandlers || invokeNextMouse {
+            if hasHandlers {
                 super.mouseDown(with: event)
             }
         }
@@ -316,6 +385,9 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
     private var dragpath:String? = nil
     
     public func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never {
+            return
+        }
         if let dragpath = dragpath {
             pasteboard?.clearContents()
             pasteboard?.declareTypes([.kFilenames, .string], owner: self)
@@ -344,10 +416,33 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
                 }
                 
                 if let context = context, let resource = mediaResource(from: media), let mimeType = mediaResourceMIMEType(from: media) {
+                    if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
+                        let resourceId = file.resource.id.stringRepresentation
+                        let approved = approvedDragResource.map { $0.id == resourceId && $0.expires > Date().timeIntervalSinceReferenceDate } ?? false
+                        if lockdownFileRule(file, scope: .extended) == .never || !approved {
+                            guard !requestingDragApproval else { return }
+                            requestingDragApproval = true
+                            acceptDragging = false
+                            inDragging = true
+                            confirmLockdownFileExport(file, for: context.window) { [weak self] confirmed in
+                                guard let self else { return }
+                                self.requestingDragApproval = false
+                                if confirmed, let current = self.media as? TelegramMediaFile, current.resource.id.stringRepresentation == resourceId, lockdownFileRule(current, scope: .extended) != .never {
+                                    self.approvedDragResource = (resourceId, Date().timeIntervalSinceReferenceDate + 30)
+                                    tooltip(for: self, text: L.chat.mediaDragAgainToExport)
+                                }
+                            }
+                            return
+                        }
+                    }
+                    approvedDragResource = nil
                     let result = context.account.postbox.mediaBox.resourceData(resource) |> mapToSignal { [weak media] resource -> Signal<String?, NoError> in
                         if resource.complete {
                             return resourceType( mimeType: mimeType) |> mapToSignal { [weak media] ext -> Signal<String?, NoError> in
-                                return putFileToTemp(from: resource.path, named:  mediaResourceName(from: media, ext: ext))
+                                if let file = media as? TelegramMediaFile {
+                                    return .single(lockdownFileTemporaryCopy(file, path: resource.storagePath, fileName: mediaResourceName(from: media, ext: ext)))
+                                }
+                                return .single(MediaBoxContent.temporaryCopy(path: resource.storagePath, fileName: mediaResourceName(from: media, ext: ext)))
                             }
                         } else {
                             return .single(nil)
@@ -357,6 +452,9 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
                     
                     dragDisposable.set(result.start(next: { [weak self] path in
                         if let strongSelf = self, let path = path {
+                            if let file = strongSelf.media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never {
+                                return
+                            }
                             strongSelf.dragpath = path
                             if let cgImage = strongSelf.contents {
                                 let image = NSImage(cgImage: cgImage as! CGImage, size: strongSelf.contentFrame.size)
@@ -398,7 +496,7 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
             return
         }
         
-        if userInteractionEnabled, hasHandlers || invokeNextMouse {
+        if userInteractionEnabled, hasHandlers {
             super.mouseUp(with: event)
         }
         if !inDragging && draggingAbility(event) && mouseInside() && userInteractionEnabled, event.clickCount <= 1 || canSpamClicks {

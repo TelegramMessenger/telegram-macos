@@ -1,0 +1,77 @@
+title ""
+meta presentation = "modal"
+meta button = "Wallet.InfoController.GotIt"
+meta buttonFooter = "terms"
+meta header = false
+meta width = 360
+meta modalBackground = "card"
+meta returnKey = "primary"
+
+import ui
+import wallet
+
+state mode = "wallet"
+state terms = ""
+state facts = ["rate": "", "freeTransfers": 0] from wallet.infoFacts()
+
+on appear() {
+    if mode == "wallet" { terms = l10n("Wallet.Controller.TermsAgreement", "https://telegram.org/tos") }
+}
+on footerLink(url) { wallet.openUrl(url) }
+on primary() { ui.done(true) }
+
+func hashAt(t) = findIndex(range(count(t)), i => substring(t, i, i + 1) == "#")
+
+component Paragraph(icon, title, text, inline) {
+    HStack(spacing: 14, alignment: .top) {
+        HStack(spacing: 0) { Spacer(); Image(icon); Spacer() }.frame(width: 30)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(title).font(size: 15, weight: "medium").color(.text).lineLimit(1)
+            if inline == "" {
+                Text(text).font(size: 13).color(.secondary).padding(top: 3)
+            } else {
+                let at = hashAt(text)
+                Text {
+                    Span(substring(text, 0, at))
+                    Span("#").image(inline)
+                    Span(substring(text, at + 1))
+                }.font(size: 13).color(.secondary).padding(top: 3)
+            }
+        }.frame(width: 244)
+    }.padding(leading: 36, top: 10, bottom: 10, trailing: 36).fillWidth()
+}
+
+ScrollView { VStack(spacing: 0, alignment: .leading) {
+    let firstGrams = mode == "firstGrams"
+    let gram = mode == "gram"
+    let rate = facts.rate
+    let headTitle = firstGrams ? l10n("Wallet.InfoController.FirstGrams") : gram ? l10n("Wallet.InfoController.Gram") : l10n("Wallet.InfoController.HowItWorks")
+    let info = firstGrams ? (rate != "" ? l10n("Wallet.InfoController.FirstGramsRateInfo", rate) : l10n("Wallet.InfoController.FirstGramsInfo")) : gram ? (rate != "" ? l10n("Wallet.InfoController.GramRateInfo", rate) : l10n("Wallet.InfoController.GramInfo")) : l10n("Wallet.InfoController.HowItWorksInfo")
+    let logo = firstGrams || gram ? 120 : 100
+    let items = firstGrams ? [
+        ["id": "send", "icon": "icon.Wallet_InfoSend", "title": l10n("Wallet.InfoController.Send"), "text": l10n("Wallet.InfoController.SendInfo"), "inline": "icon.Wallet_InfoAttach"],
+        ["id": "trade", "icon": "icon.Wallet_InfoTrade", "title": l10n("Wallet.InfoController.Trade"), "text": l10n("Wallet.InfoController.TradeInfo"), "inline": ""],
+        ["id": "store", "icon": "icon.Wallet_InfoStore", "title": l10n("Wallet.InfoController.Store"), "text": l10n("Wallet.InfoController.StoreInfo"), "inline": "icon.Wallet_InfoSettings"]
+    ] : gram ? [
+        ["id": "fast", "icon": "icon.Wallet_InfoFast", "title": l10n("Wallet.InfoController.Fast"), "text": l10n("Wallet.InfoController.FastInfo"), "inline": ""],
+        ["id": "cheap", "icon": "icon.Wallet_InfoCheap", "title": l10n("Wallet.InfoController.Cheap"), "text": l10n("Wallet.InfoController.CheapInfo"), "inline": ""],
+        ["id": "useful", "icon": "icon.Wallet_InfoUseful", "title": l10n("Wallet.InfoController.Useful"), "text": l10n("Wallet.InfoController.UsefulInfo"), "inline": ""]
+    ] : [
+        ["id": "instantTransfers", "icon": "icon.Wallet_InfoFast", "title": l10n("Wallet.InfoController.InstantTransfers"), "text": l10n("Wallet.InfoController.InstantTransfersInfo"), "inline": ""],
+        ["id": "zeroFees", "icon": "icon.Wallet_InfoCheap", "title": l10n("Wallet.InfoController.ZeroFees"), "text": l10n("Wallet.InfoController.ZeroFeesInfo_other", facts.freeTransfers), "inline": ""],
+        ["id": "blockchainVerified", "icon": "icon.Wallet_InfoVerified", "title": l10n("Wallet.InfoController.BlockchainVerified"), "text": l10n("Wallet.InfoController.BlockchainVerifiedInfo"), "inline": ""]
+    ]
+    Spacer().frame(height: 10)
+    VStack(spacing: 0, alignment: .center) {
+        Media("walletDiamond:\(logo)").frame(height: logo).fillWidth()
+        VStack(spacing: 0, alignment: .center) {
+            Text(headTitle).font(size: 18, weight: "medium").color(.text).textAlign(.center).padding(top: 10).fillWidth()
+            Text(info).font(size: 13).markdown("medium").color(.text).textAlign(.center).padding(top: 10).fillWidth()
+        }.padding(leading: 20, trailing: 20).fillWidth()
+    }.padding(top: 10).fillWidth()
+    Spacer().frame(height: 30)
+    for item in items key item.id {
+        Paragraph(icon: item.icon, title: item.title, text: item.text, inline: item.inline)
+    }
+    Spacer().frame(height: 20)
+} }.background(.card).fillHeight()

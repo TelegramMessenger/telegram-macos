@@ -1,0 +1,92 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta height = 0
+meta button = "AiStylePreview.AddStyle"
+meta buttonState = "button"
+meta analytics = "chat.ai_editor.style_preview"
+
+import aiStylePreview
+import ui
+
+state styleTitle = ""
+state description = ""
+state emojiId = nil
+state author = ""
+state button = ["title": "AiStylePreview.AddStyle"]
+state exampleIndex = 0
+state refreshing = false
+state example = nil
+state status = ["limit": 0, "installed": false] from aiStylePreview.status()
+state response = nil from aiStylePreview.example(exampleIndex < status.limit ? exampleIndex : -1)
+
+func subtitle() = description == "" ? l10n("AiStylePreview.DefaultDescription") : description
+func authorName() = substring(author, 0, 1) == "@" ? substring(author, 1) : author
+func authorHandle() = "@" + authorName()
+func canRefresh() = !refreshing && response.example != nil && exampleIndex + 1 < status.limit
+
+on change(name) {
+    if name == "status" {
+        button["title"] = status.installed ? "Modal.OK" : "AiStylePreview.AddStyle"
+    }
+    if name == "response" && response.index == exampleIndex {
+        if response.example != nil { example = response.example }
+        refreshing = false
+    }
+}
+
+on primary() {
+    if !status.installed { ui.alert(l10n("AiStylePreview.OpenLinkOnTelegram")) }
+    ui.done()
+}
+
+on link(url) {
+    if authorName() != "" { aiStylePreview.openAuthor(authorHandle(), authorName()) }
+}
+
+component ExampleBlock(label, text) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text(label).font(size: 11).color(.secondary)
+        Text(text).font(size: 13)
+    }.fillWidth()
+}
+
+Screen {
+    VStack(spacing: 0, alignment: .center) {
+        if emojiId != nil {
+            Media("emoji:\(emojiId)").frame(width: 80, height: 80).id("emoji")
+            Spacer().frame(height: 10)
+        }
+        Text(styleTitle).font(size: 22, weight: .semibold).lineLimit(1)
+        Text(subtitle()).font(size: 13).color(.secondary).lineLimit(3).textAlign(.center).padding(top: 6, bottom: 10)
+    }.padding(h: 20).fillWidth().pixelCenter("round").accessibility(styleTitle, role: "group", value: subtitle())
+
+    SectionGap()
+
+    if example != nil {
+        if refreshing || canRefresh() {
+            HStack(spacing: 0, alignment: .bottom) {
+                Header(text: l10n("AiStylePreview.ExampleHeader")).padding(trailing: 6).fillWidth()
+                VStack(spacing: 0) {
+                    TextButton(title: l10n("AiStylePreview.AnotherExample"), size: 11, weight: "medium").id("anotherExample")
+                        .onTap {
+                            if canRefresh() {
+                                refreshing = true
+                                exampleIndex += 1
+                            }
+                        }
+                }.padding(trailing: 34, bottom: 6)
+            }.fillWidth()
+        } else {
+            Header(text: l10n("AiStylePreview.ExampleHeader"))
+        }
+        Card(trailing: 0) {
+            VStack(spacing: 16, alignment: .leading) {
+                ExampleBlock(label: l10n("AiStylePreview.LabelBefore"), text: example.before)
+                Divider()
+                ExampleBlock(label: l10n("AiStylePreview.LabelAfter"), text: example.after)
+            }.padding(12).fillWidth()
+        }.accessibility(l10n("AiStylePreview.LabelBefore") + ": " + example.before, role: "group", value: l10n("AiStylePreview.LabelAfter") + ": " + example.after)
+        Footer(text: authorName() == "" ? l10n("AiStylePreview.AddNoAuthor") : l10n("AiStylePreview.AddByAuthor", authorHandle()))
+    }
+}

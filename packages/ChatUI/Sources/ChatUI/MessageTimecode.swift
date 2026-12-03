@@ -1,51 +1,31 @@
-
 import Foundation
-import Cocoa
 import TelegramCore
-#if SHARE
-import TelegramThemeShare
-#else
-import TelegramTheme
-#endif
-
-
-
 
 private let dataDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link]).rawValue)
 private let dataAndPhoneNumberDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link, .phoneNumber]).rawValue)
 private let phoneNumberDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.phoneNumber]).rawValue)
+
 private let validHashtagSet: CharacterSet = {
     var set = CharacterSet.alphanumerics
     set.insert("_")
     return set
 }()
-private let validIdentifierSet: CharacterSet = {
-    var set = CharacterSet(charactersIn: "a".unicodeScalars.first! ... "z".unicodeScalars.first!)
-    set.insert(charactersIn: "A".unicodeScalars.first! ... "Z".unicodeScalars.first!)
-    set.insert(charactersIn: "0".unicodeScalars.first! ... "9".unicodeScalars.first!)
-    set.insert("_")
-    return set
-}()
+
 private let identifierDelimiterSet: CharacterSet = {
     var set = CharacterSet.punctuationCharacters
     set.formUnion(CharacterSet.whitespacesAndNewlines)
     return set
 }()
+
 private let externalIdentifierDelimiterSet: CharacterSet = {
-    var set = CharacterSet.punctuationCharacters
-    set.formUnion(CharacterSet.whitespacesAndNewlines)
+    var set = identifierDelimiterSet
     set.remove(".")
     return set
 }()
+
 private let timecodeDelimiterSet: CharacterSet = {
-    var set = CharacterSet.punctuationCharacters
-    set.formUnion(CharacterSet.whitespacesAndNewlines)
+    var set = identifierDelimiterSet
     set.remove(":")
-    return set
-}()
-private let validTimecodeSet: CharacterSet = {
-    var set = CharacterSet(charactersIn: "0".unicodeScalars.first! ... "9".unicodeScalars.first!)
-    set.insert(":")
     return set
 }()
 
@@ -55,7 +35,6 @@ private let validTimecodePreviousSet: CharacterSet = {
     set.insert("[")
     return set
 }()
-
 
 public struct ApplicationSpecificEntityType {
     public static let Timecode: Int32 = 1
@@ -67,8 +46,8 @@ private enum CurrentEntityType {
     case hashtag
     case phoneNumber
     case timecode
-    
-    public var type: EnabledEntityTypes {
+
+    var enabledType: EnabledEntityTypes {
         switch self {
         case .command:
             return .command
@@ -82,15 +61,30 @@ private enum CurrentEntityType {
             return .timecode
         }
     }
+
+    var messageEntityType: MessageTextEntityType {
+        switch self {
+        case .command:
+            return .BotCommand
+        case .mention:
+            return .Mention
+        case .hashtag:
+            return .Hashtag
+        case .phoneNumber:
+            return .PhoneNumber
+        case .timecode:
+            return .Custom(type: ApplicationSpecificEntityType.Timecode)
+        }
+    }
 }
 
 public struct EnabledEntityTypes: OptionSet {
     public var rawValue: Int32
-    
+
     public init(rawValue: Int32) {
         self.rawValue = rawValue
     }
-    
+
     public static let command = EnabledEntityTypes(rawValue: 1 << 0)
     public static let mention = EnabledEntityTypes(rawValue: 1 << 1)
     public static let hashtag = EnabledEntityTypes(rawValue: 1 << 2)
@@ -98,271 +92,347 @@ public struct EnabledEntityTypes: OptionSet {
     public static let phoneNumber = EnabledEntityTypes(rawValue: 1 << 4)
     public static let timecode = EnabledEntityTypes(rawValue: 1 << 5)
     public static let external = EnabledEntityTypes(rawValue: 1 << 6)
-    
+
     public static let all: EnabledEntityTypes = [.command, .mention, .hashtag, .url, .phoneNumber]
 }
 
-private func commitEntity(_ utf16: String.UTF16View, _ type: CurrentEntityType, _ range: Range<String.UTF16View.Index>, _ enabledTypes: EnabledEntityTypes, _ entities: inout [MessageTextEntity], mediaDuration: Double? = nil) {
-    if !enabledTypes.contains(type.type) {
-        return
+private struct ActiveEntity {
+    var type: CurrentEntityType
+    var lowerIndex: String.UTF16View.Index
+    var upperIndex: String.UTF16View.Index
+    var lowerOffset: Int
+    var upperOffset: Int
+
+    var utf16Range: Range<Int> {
+        lowerOffset ..< upperOffset
     }
-    let indexRange: Range<Int> = utf16.distance(from: utf16.startIndex, to: range.lowerBound) ..< utf16.distance(from: utf16.startIndex, to: range.upperBound)
-    var overlaps = false
-    for entity in entities {
-        if entity.range.overlaps(indexRange) {
-            overlaps = true
-            break
-        }
-    }
-    if !overlaps {
-        let entityType: MessageTextEntityType
-        switch type {
-        case .command:
-            entityType = .BotCommand
-        case .mention:
-            entityType = .Mention
-        case .hashtag:
-            entityType = .Hashtag
-        case .phoneNumber:
-            entityType = .PhoneNumber
-        case .timecode:
-            entityType = .Custom(type: ApplicationSpecificEntityType.Timecode)
-        }
-        
-        if case .timecode = type {
-            if let mediaDuration = mediaDuration, let timecode = parseTimecodeString(String(utf16[range])), timecode <= mediaDuration {
-                entities.append(MessageTextEntity(range: indexRange, type: entityType))
-            }
-        } else {
-            entities.append(MessageTextEntity(range: indexRange, type: entityType))
-        }
+
+    mutating func extend(to index: String.UTF16View.Index, offset: Int) {
+        upperIndex = index
+        upperOffset = offset
     }
 }
 
+@inline(__always)
+private func isAsciiDigit(_ codeUnit: UInt16) -> Bool {
+    codeUnit >= 0x30 && codeUnit <= 0x39
+}
+
+@inline(__always)
+private func isValidIdentifierCodeUnit(_ codeUnit: UInt16) -> Bool {
+    (codeUnit >= 0x61 && codeUnit <= 0x7A)
+        || (codeUnit >= 0x41 && codeUnit <= 0x5A)
+        || isAsciiDigit(codeUnit)
+        || codeUnit == 0x5F
+}
+
+@inline(__always)
+private func isValidTimecodeCodeUnit(_ codeUnit: UInt16) -> Bool {
+    isAsciiDigit(codeUnit) || codeUnit == 0x3A
+}
+
+private func parseTimecodeCodeUnits<S: Sequence>(_ codeUnits: S) -> Double? where S.Element: FixedWidthInteger {
+    var part0 = 0
+    var part1 = 0
+    var partIndex = 0
+    var current = 0
+    var hasDigitsInPart = false
+    var exceededLimit = false
+
+    for unit in codeUnits {
+        if unit == 0x3A {
+            guard hasDigitsInPart, partIndex < 2, !exceededLimit else {
+                return nil
+            }
+            if partIndex == 0 {
+                part0 = current
+            } else {
+                part1 = current
+            }
+            partIndex += 1
+            current = 0
+            hasDigitsInPart = false
+        } else if unit >= 0x30 && unit <= 0x39 {
+            hasDigitsInPart = true
+            let digit = Int(unit - 0x30)
+            if !exceededLimit {
+                let next = current * 10 + digit
+                if next >= 60 {
+                    exceededLimit = true
+                } else {
+                    current = next
+                }
+            }
+        } else {
+            return nil
+        }
+    }
+
+    guard hasDigitsInPart, !exceededLimit else {
+        return nil
+    }
+    switch partIndex {
+    case 1:
+        guard part0 < 60, current < 60 else {
+            return nil
+        }
+        return Double(current) + Double(part0) * 60.0
+    case 2:
+        guard part0 < 48, part1 < 60, current < 60 else {
+            return nil
+        }
+        return Double(current) + Double(part1) * 60.0 + Double(part0) * 3600.0
+    default:
+        return nil
+    }
+}
+
+private func dataDetector(for enabledTypes: EnabledEntityTypes) -> NSDataDetector? {
+    switch (enabledTypes.contains(.url), enabledTypes.contains(.phoneNumber)) {
+    case (true, true):
+        return dataAndPhoneNumberDetector
+    case (false, true):
+        return phoneNumberDetector
+    case (true, false):
+        return dataDetector
+    case (false, false):
+        return nil
+    }
+}
+
+private func enumerateDetectedMatches(
+    in text: String,
+    detector: NSDataDetector,
+    body: (Range<Int>, NSTextCheckingResult.CheckingType) -> Void
+) {
+    let utf16 = text.utf16
+    detector.enumerateMatches(in: text, options: [], range: NSRange(location: 0, length: utf16.count)) { result, _, _ in
+        guard let result,
+              result.resultType == .link || result.resultType == .phoneNumber else {
+            return
+        }
+        let lowerOffset = result.range.location
+        let upperOffset = lowerOffset + result.range.length
+        let lowerIndex = utf16.index(utf16.startIndex, offsetBy: lowerOffset)
+        let upperIndex = utf16.index(lowerIndex, offsetBy: result.range.length)
+        guard lowerIndex.samePosition(in: text) != nil,
+              upperIndex.samePosition(in: text) != nil else {
+            return
+        }
+        body(lowerOffset ..< upperOffset, result.resultType)
+    }
+}
+
+private func appendIfNonOverlapping(
+    _ type: CurrentEntityType,
+    range: Range<Int>,
+    enabledTypes: EnabledEntityTypes,
+    entities: inout [MessageTextEntity]
+) {
+    guard enabledTypes.contains(type.enabledType) else {
+        return
+    }
+    guard !entities.contains(where: { $0.range.overlaps(range) }) else {
+        return
+    }
+    entities.append(MessageTextEntity(range: range, type: type.messageEntityType))
+}
+
+private func commitEntity(
+    _ utf16: String.UTF16View,
+    _ active: ActiveEntity,
+    _ enabledTypes: EnabledEntityTypes,
+    _ entities: inout [MessageTextEntity],
+    mediaDuration: Double? = nil
+) {
+    guard enabledTypes.contains(active.type.enabledType) else {
+        return
+    }
+    let range = active.utf16Range
+    guard !entities.contains(where: { $0.range.overlaps(range) }) else {
+        return
+    }
+    if active.type == .timecode {
+        guard let mediaDuration,
+              let timecode = parseTimecodeCodeUnits(utf16[active.lowerIndex ..< active.upperIndex]),
+              timecode <= mediaDuration else {
+            return
+        }
+    }
+    entities.append(MessageTextEntity(range: range, type: active.type.messageEntityType))
+}
 
 public func generateTextEntities(_ text: String, enabledTypes: EnabledEntityTypes, currentEntities: [MessageTextEntity] = []) -> [MessageTextEntity] {
-    var entities: [MessageTextEntity] = currentEntities
-    
+    var entities = currentEntities
+
+    if let detector = dataDetector(for: enabledTypes) {
+        enumerateDetectedMatches(in: text, detector: detector) { range, resultType in
+            let type: MessageTextEntityType = resultType == .link ? .Url : .PhoneNumber
+            entities.append(MessageTextEntity(range: range, type: type))
+        }
+    }
+
     let utf16 = text.utf16
-    
-    var detector: NSDataDetector?
-    if enabledTypes.contains(.phoneNumber) && enabledTypes.contains(.url) {
-        detector = dataAndPhoneNumberDetector
-    } else if enabledTypes.contains(.phoneNumber) {
-        detector = phoneNumberDetector
-    } else if enabledTypes.contains(.url) {
-        detector = dataDetector
-    }
-    
     let delimiterSet = enabledTypes.contains(.external) ? externalIdentifierDelimiterSet : identifierDelimiterSet
-    
-    if let detector = detector {
-        detector.enumerateMatches(in: text, options: [], range: NSMakeRange(0, utf16.count), using: { result, _, _ in
-            if let result = result {
-                if result.resultType == NSTextCheckingResult.CheckingType.link || result.resultType == NSTextCheckingResult.CheckingType.phoneNumber {
-                    let lowerBound = utf16.index(utf16.startIndex, offsetBy: result.range.location).samePosition(in: text)
-                    let upperBound = utf16.index(utf16.startIndex, offsetBy: result.range.location + result.range.length).samePosition(in: text)
-                    if let lowerBound = lowerBound, let upperBound = upperBound {
-                        let type: MessageTextEntityType
-                        if result.resultType == NSTextCheckingResult.CheckingType.link {
-                            type = .Url
-                        } else {
-                            type = .PhoneNumber
-                        }
-                        entities.append(MessageTextEntity(range: utf16.distance(from: text.startIndex, to: lowerBound) ..< utf16.distance(from: text.startIndex, to: upperBound), type: type))
-                    }
-                }
-            }
-        })
-    }
-    
     var index = utf16.startIndex
-    var currentEntity: (CurrentEntityType, Range<String.UTF16View.Index>)?
-    
+    var offset = 0
+    var activeEntity: ActiveEntity?
     var previousScalar: UnicodeScalar?
+
     while index != utf16.endIndex {
-        let c = utf16[index]
-        let scalar = UnicodeScalar(c)
-        var notFound = true
-        if let scalar = scalar {
-            if scalar == "/" {
-                notFound = false
-                if previousScalar != nil && !delimiterSet.contains(previousScalar!) {
-                    currentEntity = nil
+        let codeUnit = utf16[index]
+        let nextIndex = utf16.index(after: index)
+        let nextOffset = offset + 1
+        let scalar = UnicodeScalar(codeUnit)
+
+        if let scalar {
+            switch scalar {
+            case "/":
+                if let previousScalar, !delimiterSet.contains(previousScalar) {
+                    activeEntity = nil
                 } else {
-                    if let (type, range) = currentEntity {
-                        commitEntity(utf16, type, range, enabledTypes, &entities)
+                    if let active = activeEntity {
+                        commitEntity(utf16, active, enabledTypes, &entities)
                     }
-                    currentEntity = (.command, index ..< index)
+                    activeEntity = ActiveEntity(type: .command, lowerIndex: index, upperIndex: index, lowerOffset: offset, upperOffset: offset)
                 }
-            } else if scalar == "@" {
-                notFound = false
-                if let (type, range) = currentEntity {
-                    if case .command = type {
-                        currentEntity = (type, range.lowerBound ..< utf16.index(after: index))
-                    } else {
-                        commitEntity(utf16, type, range, enabledTypes, &entities)
-                        currentEntity = (.mention, index ..< index)
-                    }
+            case "@":
+                if var active = activeEntity, active.type == .command {
+                    active.extend(to: nextIndex, offset: nextOffset)
+                    activeEntity = active
                 } else {
-                    currentEntity = (.mention, index ..< index)
+                    if let active = activeEntity {
+                        commitEntity(utf16, active, enabledTypes, &entities)
+                    }
+                    activeEntity = ActiveEntity(type: .mention, lowerIndex: index, upperIndex: index, lowerOffset: offset, upperOffset: offset)
                 }
-            } else if scalar == "#" {
-                notFound = false
-                if let (type, range) = currentEntity {
-                    commitEntity(utf16, type, range, enabledTypes, &entities)
+            case "#":
+                if let active = activeEntity {
+                    commitEntity(utf16, active, enabledTypes, &entities)
                 }
-                currentEntity = (.hashtag, index ..< index)
-            }
-            
-            if notFound {
-                if let (type, range) = currentEntity {
-                    switch type {
+                activeEntity = ActiveEntity(type: .hashtag, lowerIndex: index, upperIndex: index, lowerOffset: offset, upperOffset: offset)
+            default:
+                if var active = activeEntity {
+                    switch active.type {
                     case .command, .mention:
-                        if validIdentifierSet.contains(scalar) {
-                            currentEntity = (type, range.lowerBound ..< utf16.index(after: index))
+                        if isValidIdentifierCodeUnit(codeUnit) {
+                            active.extend(to: nextIndex, offset: nextOffset)
+                            activeEntity = active
                         } else if delimiterSet.contains(scalar) {
-                            if let (type, range) = currentEntity {
-                                commitEntity(utf16, type, range, enabledTypes, &entities)
-                            }
-                            currentEntity = nil
+                            commitEntity(utf16, active, enabledTypes, &entities)
+                            activeEntity = nil
                         }
                     case .hashtag:
-                        if validHashtagSet.contains(scalar) {
-                            currentEntity = (type, range.lowerBound ..< utf16.index(after: index))
+                        if isValidIdentifierCodeUnit(codeUnit) || validHashtagSet.contains(scalar) {
+                            active.extend(to: nextIndex, offset: nextOffset)
+                            activeEntity = active
                         } else if delimiterSet.contains(scalar) {
-                            if let (type, range) = currentEntity {
-                                commitEntity(utf16, type, range, enabledTypes, &entities)
-                            }
-                            currentEntity = nil
+                            commitEntity(utf16, active, enabledTypes, &entities)
+                            activeEntity = nil
                         }
-                    default:
+                    case .phoneNumber, .timecode:
                         break
                     }
                 }
             }
         }
-        index = utf16.index(after: index)
+
+        index = nextIndex
+        offset = nextOffset
         previousScalar = scalar
     }
-    if let (type, range) = currentEntity {
-        commitEntity(utf16, type, range, enabledTypes, &entities)
+
+    if let active = activeEntity {
+        commitEntity(utf16, active, enabledTypes, &entities)
     }
-    
+
     return entities
 }
 
-public func addLocallyGeneratedEntities(_ text: String, enabledTypes: EnabledEntityTypes, entities: [MessageTextEntity], mediaDuration: Double? = nil) -> [MessageTextEntity]? {
-    var resultEntities = entities
-    
+private func scanTimecodeSignals(in utf16: String.UTF16View, detectTimecodes: Bool) -> (hasDigits: Bool, hasColons: Bool) {
     var hasDigits = false
     var hasColons = false
-    
+    for codeUnit in utf16 {
+        if isAsciiDigit(codeUnit) {
+            hasDigits = true
+            if !detectTimecodes || hasColons {
+                break
+            }
+        } else if codeUnit == 0x3A {
+            hasColons = true
+            if hasDigits {
+                break
+            }
+        }
+    }
+    return (hasDigits, hasColons)
+}
+
+public func addLocallyGeneratedEntities(_ text: String, enabledTypes: EnabledEntityTypes, entities: [MessageTextEntity], mediaDuration: Double? = nil) -> [MessageTextEntity]? {
     let detectPhoneNumbers = enabledTypes.contains(.phoneNumber)
     let detectTimecodes = enabledTypes.contains(.timecode)
-    if detectPhoneNumbers || detectTimecodes {
-        loop: for c in text.utf16 {
-            if let scalar = UnicodeScalar(c) {
-                if scalar >= "0" && scalar <= "9" {
-                    hasDigits = true
-                    if !detectTimecodes || hasColons {
-                        break loop
-                    }
-                } else if scalar == ":" {
-                    hasColons = true
-                    if hasDigits {
-                        break loop
-                    }
-                }
-            }
-        }
-    }
-    
-    if hasDigits {
-        if let phoneNumberDetector = phoneNumberDetector, detectPhoneNumbers {
-            let utf16 = text.utf16
-            phoneNumberDetector.enumerateMatches(in: text, options: [], range: NSMakeRange(0, utf16.count), using: { result, _, _ in
-                if let result = result {
-                    if result.resultType == NSTextCheckingResult.CheckingType.phoneNumber {
-                        let lowerBound = utf16.index(utf16.startIndex, offsetBy: result.range.location).samePosition(in: text)
-                        let upperBound = utf16.index(utf16.startIndex, offsetBy: result.range.location + result.range.length).samePosition(in: text)
-                        if let lowerBound = lowerBound, let upperBound = upperBound {
-                            commitEntity(utf16, .phoneNumber, lowerBound ..< upperBound, enabledTypes, &resultEntities)
-                        }
-                    }
-                }
-            })
-        }
-        if hasColons && detectTimecodes {
-            let utf16 = text.utf16
-            let delimiterSet = timecodeDelimiterSet
-            
-            var index = utf16.startIndex
-            var currentEntity: (CurrentEntityType, Range<String.UTF16View.Index>)?
-            
-            var previousScalar: UnicodeScalar?
-            while index != utf16.endIndex {
-                let c = utf16[index]
-                let scalar = UnicodeScalar(c)
-                var notFound = true
-                if let scalar = scalar {
-                    if validTimecodeSet.contains(scalar) {
-                        notFound = false
-                        if let (type, range) = currentEntity, type == .timecode {
-                            currentEntity = (.timecode, range.lowerBound ..< utf16.index(after: index))
-                        } else if previousScalar == nil || validTimecodePreviousSet.contains(previousScalar!) {
-                            currentEntity = (.timecode, index ..< index)
-                        }
-                    }
-                    
-                    if notFound {
-                        if let (type, range) = currentEntity {
-                            switch type {
-                            case .timecode:
-                                if delimiterSet.contains(scalar) {
-                                    commitEntity(utf16, type, range, enabledTypes, &resultEntities, mediaDuration: mediaDuration)
-                                    currentEntity = nil
-                                }
-                            default:
-                                break
-                            }
-                        }
-                    }
-                }
-                index = utf16.index(after: index)
-                previousScalar = scalar
-            }
-            if let (type, range) = currentEntity {
-                commitEntity(utf16, type, range, enabledTypes, &resultEntities, mediaDuration: mediaDuration)
-            }
-        }
-    }
-    
-    if resultEntities.count != entities.count {
-        return resultEntities
-    } else {
+    guard detectPhoneNumbers || detectTimecodes else {
         return nil
     }
+
+    let utf16 = text.utf16
+    let signals = scanTimecodeSignals(in: utf16, detectTimecodes: detectTimecodes)
+    guard signals.hasDigits else {
+        return nil
+    }
+
+    var resultEntities = entities
+
+    if detectPhoneNumbers, let phoneNumberDetector {
+        enumerateDetectedMatches(in: text, detector: phoneNumberDetector) { range, resultType in
+            if resultType == .phoneNumber {
+                appendIfNonOverlapping(.phoneNumber, range: range, enabledTypes: enabledTypes, entities: &resultEntities)
+            }
+        }
+    }
+
+    if signals.hasColons && detectTimecodes {
+        var index = utf16.startIndex
+        var offset = 0
+        var activeEntity: ActiveEntity?
+        var previousScalar: UnicodeScalar?
+
+        while index != utf16.endIndex {
+            let codeUnit = utf16[index]
+            let nextIndex = utf16.index(after: index)
+            let nextOffset = offset + 1
+            let scalar = UnicodeScalar(codeUnit)
+
+            if let scalar {
+                if isValidTimecodeCodeUnit(codeUnit) {
+                    if var active = activeEntity, active.type == .timecode {
+                        active.extend(to: nextIndex, offset: nextOffset)
+                        activeEntity = active
+                    } else if previousScalar.map({ validTimecodePreviousSet.contains($0) }) ?? true {
+                        activeEntity = ActiveEntity(type: .timecode, lowerIndex: index, upperIndex: index, lowerOffset: offset, upperOffset: offset)
+                    }
+                } else if let active = activeEntity, active.type == .timecode, timecodeDelimiterSet.contains(scalar) {
+                    commitEntity(utf16, active, enabledTypes, &resultEntities, mediaDuration: mediaDuration)
+                    activeEntity = nil
+                }
+            }
+
+            index = nextIndex
+            offset = nextOffset
+            previousScalar = scalar
+        }
+
+        if let active = activeEntity {
+            commitEntity(utf16, active, enabledTypes, &resultEntities, mediaDuration: mediaDuration)
+        }
+    }
+
+    return resultEntities.count != entities.count ? resultEntities : nil
 }
 
 public func parseTimecodeString(_ string: String?) -> Double? {
-    if let string = string, string.rangeOfCharacter(from: validTimecodeSet.inverted) == nil {
-        let components = string.components(separatedBy: ":")
-        if components.count > 1 && components.count <= 3 {
-            if components.count == 3 {
-                if let hours = Int(components[0]), let minutes = Int(components[1]), let seconds = Int(components[2]) {
-                    if hours >= 0 && hours < 48 && minutes >= 0 && minutes < 60 && seconds >= 0 && seconds < 60 {
-                        return Double(seconds) + Double(minutes) * 60.0 + Double(hours) * 60.0 * 60.0
-                    }
-                }
-            } else if components.count == 2 {
-                if let minutes = Int(components[0]), let seconds = Int(components[1]) {
-                    if minutes >= 0 && minutes < 60 && seconds >= 0 && seconds < 60 {
-                        return Double(seconds) + Double(minutes) * 60.0
-                    }
-                }
-            }
-        }
+    guard let string, !string.isEmpty else {
+        return nil
     }
-    return nil
+    return parseTimecodeCodeUnits(string.utf8)
 }

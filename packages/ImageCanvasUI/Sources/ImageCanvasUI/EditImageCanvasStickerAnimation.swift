@@ -3,20 +3,68 @@ import AVFoundation
 import TGUIKit
 import SwiftSignalKit
 import TelegramMedia
+import Postbox
 import TelegramMediaPlayer
 
-public struct EditImageCanvasStickerAnimation: Equatable {
-    public enum Kind: Equatable {
+public struct EditImageCanvasStickerAnimation: Equatable, Codable {
+    public enum Kind: String, Codable {
         case lottie
         case webm
         case video
     }
+
+    private final class RestoredFile {
+        let url: URL
+
+        init(data: Data, kind: Kind) throws {
+            let ext: String
+            switch kind {
+            case .lottie: ext = "tgs"
+            case .webm: ext = "webm"
+            case .video: ext = "mp4"
+            }
+            url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+            try data.write(to: url, options: .atomic)
+        }
+
+        deinit {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     public let kind: Kind
     public let path: String
+    private let restoredFile: RestoredFile?
 
     public init(kind: Kind, path: String) {
         self.kind = kind
         self.path = path
+        self.restoredFile = nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, data
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try values.decode(Kind.self, forKey: .kind)
+        let file = try RestoredFile(data: values.decode(Data.self, forKey: .data), kind: kind)
+        restoredFile = file
+        path = file.url.path
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(kind, forKey: .kind)
+        guard let data = MediaBoxContent.read(path: path) else {
+            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: path])
+        }
+        try values.encode(data, forKey: .data)
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        return lhs.kind == rhs.kind && lhs.path == rhs.path
     }
 }
 
@@ -29,7 +77,7 @@ final class EditImageCanvasStickerFrameSource {
     init?(animation: EditImageCanvasStickerAnimation, size: CGSize) {
         switch animation.kind {
         case .lottie:
-            guard let data = try? Data(contentsOf: URL(fileURLWithPath: animation.path)) else {
+            guard let data = MediaBoxContent.read(path: animation.path) else {
                 return nil
             }
             let lottie = LottieAnimation(compressed: data, key: .init(key: .bundle("edit_canvas_\(animation.path)"), size: size, backingScale: 1), type: .lottie, cachePurpose: .none)
@@ -42,7 +90,7 @@ final class EditImageCanvasStickerFrameSource {
             self.frameCount = max(1, Int(Double(endFrame - startFrame) / fps * Double(editImageCanvasAnimationFps)))
             self.render = { index in
                 let frame = min(endFrame - 1, startFrame + Int32(Double(index) * fps / Double(editImageCanvasAnimationFps)))
-                return container.render(at: frame, frames: [], previousFrame: nil)?.image
+                return container.renderWaiting(at: frame, timeout: 5.0)?.image
             }
         case .webm:
             guard let reader = EditImageCanvasWebmReader(path: animation.path) else {
@@ -149,11 +197,7 @@ private final class EditImageCanvasWebmReader {
 }
 
 private func editImageCanvasVideoAsset(path: String) -> AVURLAsset {
-    let link = NSTemporaryDirectory() + "edit_canvas_\(UInt(bitPattern: path.hashValue)).mp4"
-    if !FileManager.default.fileExists(atPath: link) {
-        try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: path)
-    }
-    return AVURLAsset(url: URL(fileURLWithPath: link))
+    return mediaBoxAsset(path: path, pathExtension: "mp4")
 }
 
 public func editImageCanvasVideoPreview(path: String) -> CGImage? {
@@ -268,7 +312,7 @@ final class EditImageCanvasStickerAnimator {
     func update(entities: [EditImageCanvasEntity]) {
         var items: [Int64: Item] = [:]
         for entity in entities {
-            if case let .sticker(sticker) = entity.content, let animation = sticker.animation {
+            if let sticker = entity.canvasStickerArtwork, let animation = sticker.animation {
                 items[entity.id] = Item(animation: animation, size: editImageCanvasStickerRenderSize(sticker, side: 512))
             }
         }

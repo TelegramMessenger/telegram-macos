@@ -107,18 +107,6 @@ public struct AutomaticMediaDownloadCategories: Codable, Equatable {
         return AutomaticMediaDownloadCategories(photo: photo, video: video, files: files)
     }
     
-    public func withUpdatedVoice(_ voice: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategories {
-        return AutomaticMediaDownloadCategories(photo: photo, video: video, files: files)
-    }
-    
-    public func withUpdatedInstantVideo(_ instantVideo: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategories {
-        return AutomaticMediaDownloadCategories(photo: photo, video: video, files: files)
-    }
-    
-    public func withUpdatedGif(_ gif: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategories {
-        return AutomaticMediaDownloadCategories(photo: photo, video: video, files: files)
-    }
-    
     public static func ==(lhs: AutomaticMediaDownloadCategories, rhs: AutomaticMediaDownloadCategories) -> Bool {
         if lhs.photo != rhs.photo {
             return false
@@ -138,9 +126,13 @@ public struct AutomaticMediaDownloadSettings: Codable, Equatable {
     public let automaticDownload: Bool
     public let downloadFolder: String
     public let automaticSaveDownloadedFiles: Bool
-    public static var defaultSettings: AutomaticMediaDownloadSettings {
+    private static let storedDefaultSettings: AutomaticMediaDownloadSettings = {
         let categories = AutomaticMediaDownloadCategories(photo: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: nil), video: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 10 * 1024 * 1024), files: AutomaticMediaDownloadCategoryPeers(privateChats: false, groupChats: false, channels: false, fileSize: 10 * 1024 * 1024))
         return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: true, downloadFolder: "~/Downloads/".nsstring.expandingTildeInPath, automaticSaveDownloadedFiles: false)
+    }()
+
+    public static var defaultSettings: AutomaticMediaDownloadSettings {
+        return storedDefaultSettings
     }
 
     

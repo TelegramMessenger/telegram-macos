@@ -59,12 +59,12 @@ final class PeerCallActionTests: XCTestCase {
 
     func testTitlesAndResourcesMatchType() {
         _ = TestStrings.loaded
-        XCTAssertEqual(PeerCallActionType.end.title, L10n.callEnd)
-        XCTAssertEqual(PeerCallActionType.redial.title, L10n.callRecall)
-        XCTAssertEqual(PeerCallActionType.accept.title, L10n.callAccept)
-        XCTAssertEqual(PeerCallActionType.mute.title, L10n.callMute)
-        XCTAssertEqual(PeerCallActionType.screencast.title, L10n.callScreen)
-        XCTAssertEqual(PeerCallActionType.video.title, L10n.callVideo)
+        XCTAssertEqual(PeerCallActionType.end.title, L.call.end)
+        XCTAssertEqual(PeerCallActionType.redial.title, L.call.recall)
+        XCTAssertEqual(PeerCallActionType.accept.title, L.call.accept)
+        XCTAssertEqual(PeerCallActionType.mute.title, L.call.mute)
+        XCTAssertEqual(PeerCallActionType.screencast.title, L.call.screen)
+        XCTAssertEqual(PeerCallActionType.video.title, L.call.video)
         XCTAssertEqual(Set(allTypes.map { $0.title }).count, allTypes.count)
     }
 }

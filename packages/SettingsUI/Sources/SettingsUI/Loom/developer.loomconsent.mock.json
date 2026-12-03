@@ -1,0 +1,17 @@
+{
+  "width": 460,
+  "height": 540,
+  "state": {
+    "origin": "New screen · code typed or pasted into the editor",
+    "grants": [
+      {"kind": "read", "id": "messages"},
+      {"kind": "read", "id": "contacts"},
+      {"kind": "links", "id": "links"},
+      {"kind": "store", "id": "store"}
+    ]
+  },
+  "scenarios": {
+    "reads": {"state": {"origin": "Demo · Inbox · downloaded from github.com/TelegramMessenger/Loom-demo", "grants": [{"kind": "read", "id": "chats"}, {"kind": "read", "id": "messages"}, {"kind": "store", "id": "store"}]}},
+    "navigate": {"state": {"grants": [{"kind": "navigate", "id": "navigate"}]}}
+  }
+}

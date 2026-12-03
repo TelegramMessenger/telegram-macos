@@ -1,0 +1,167 @@
+title "Channel.NewChannel"
+meta done = "Navigation.Next"
+meta analytics = "create.channel"
+meta ready = "options"
+meta priority = "medium"
+
+import createChannel
+import navigate
+import ui
+
+state options = ["ready": false, "requiresUsername": false, "prefix": "", "channels": []] from createChannel.options()
+state name = ""
+state username = ""
+state about = ""
+state photo = ""
+state validation = nil from createChannel.validateUsername(username)
+state revokeTarget = ""
+state revoking = ""
+state revoked = false
+state creating = false
+
+func needsSlot() = options.requiresUsername && !revoked && count(options.channels) > 0
+func hasValidation() = utf16(username) >= 5 && validation != nil && validation.username == username
+func canEditUsername() = options.requiresUsername && !needsSlot()
+
+on done() {
+    if options.ready && !creating {
+        if name == "" {
+            ui.shake("name")
+        } else if needsSlot() {
+            ui.alert(l10n("CreateChannel.Username.Error"))
+        } else if options.requiresUsername && (!hasValidation() || !validation.available) {
+            ui.shake("username")
+        } else {
+            creating = true
+            createChannel.create("created", name, about, options.requiresUsername ? username : "", photo)
+        }
+    }
+}
+
+on created(peerId, error, limit) {
+    creating = false
+    if peerId != nil {
+        ui.done(peerId)
+    } else if limit {
+        createChannel.inactiveChannels()
+    } else if error != "" {
+        ui.alert(error)
+    }
+}
+
+on remove(id) {
+    if needsSlot() && revoking == "" && !creating {
+        revokeTarget = id
+        ui.confirm("revokeConfirmed", nil, l10n("ChannelVisibility.Confirm.Revoke"))
+    }
+}
+
+on revokeConfirmed() {
+    if needsSlot() && revokeTarget != "" && revoking == "" && !creating {
+        revoking = revokeTarget
+        createChannel.revoke("revokeFinished", revoking)
+    }
+    revokeTarget = ""
+}
+
+on revokeFinished(success) {
+    revoking = ""
+    if success { revoked = true }
+}
+
+on openPhoto() {
+    if !creating {
+        if photo == "" {
+            createChannel.pickPhoto("pickedPhoto")
+        } else {
+            ui.menu("photoMenu", [
+                ["id": "update", "title": l10n("Peer.CreatePeer.Context.UpdatePhoto"), "icon": "menu_shared_media"],
+                ["separator": true],
+                ["id": "remove", "title": l10n("Peer.CreatePeer.Context.RemovePhoto"), "icon": "menu_delete", "destructive": true]
+            ])
+        }
+    }
+}
+
+on photoMenu(id) {
+    if !creating {
+        if id == "update" {
+            createChannel.pickPhoto("pickedPhoto")
+        } else if id == "remove" {
+            createChannel.removePhoto()
+            photo = ""
+        }
+    }
+}
+
+on pickedPhoto(image) { photo = image }
+
+on link(url) {
+    if url == "fragment" && canEditUsername() && hasValidation() {
+        navigate.link("https://fragment.com/username/" + username)
+    }
+}
+
+Screen {
+    if options.ready {
+        SectionGap()
+        Header(text: l10n("Channel.NameHeader"))
+        Card(trailing: 0) {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    Spacer().frame(width: 62)
+                    TextField(l10n("Channel.ChannelNameHolder"), text: $name).limit(10000).id("name").fillWidth()
+                }.pixelCenter().padding(top: 11, bottom: 13, trailing: 20).frame(minHeight: 74).fillWidth()
+                if utf16(name) >= 92 && utf16(name) != 140 {
+                    ZStack(alignment: .bottomTrailing) {
+                        Text(str(140 - utf16(name))).font(size: 11).color(utf16(name) > 140 ? "red" : "secondary")
+                    }.padding(bottom: 12).fillWidth().fillHeight()
+                }
+                ZStack(alignment: .topLeading) {
+                    if photo == "" {
+                        Rect().frame(width: 52, height: 52).cornerRadius(25).border(.grayIcon, 1)
+                        ZStack { Image("icon.newChatCamera") }.frame(width: 50, height: 50).pixelCenter()
+                    } else {
+                        Image(photo).frame(width: 52, height: 52).cornerRadius(26).clip().transition("fade")
+                    }
+                }.frame(width: 52, height: 52).id("photo").onTap { emit("openPhoto") }
+                    .accessibility(l10n("Peer.CreatePeer.Context.UpdatePhoto"), role: "button")
+                    .accessibilityAction(l10n("Peer.CreatePeer.Context.UpdatePhoto")) { emit("photoMenu", "update") }
+                    .accessibilityAction(photo != "" ? l10n("Peer.CreatePeer.Context.RemovePhoto") : "") { emit("photoMenu", "remove") }
+                    .offset(y: 12)
+            }.padding(h: 14).fillWidth()
+        }
+        SectionGap()
+        if needsSlot() {
+            Text(l10n("CreateChannel.TooManyError.Title")).font(.caption).color(.red)
+                .padding(leading: 34, top: 4, bottom: 7, trailing: 20)
+            Card {
+                for peer, i in options.channels key peer.id {
+                    if i > 0 { RowSeparator(inset: 80) }
+                    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: peer.status,
+                        height: 42, photo: 32, enabled: peer.id != revoking, deleting: true).pixelCenter().padding(top: 1)
+                }
+            }
+            SectionGap()
+        } else if canEditUsername() {
+            Header(text: l10n("CreateGroup.Requires.Username.Header"))
+            Card {
+                HStack(spacing: 0) {
+                    Text(options.prefix).font(.body).color(.text).lineLimit(1)
+                    TextField("", text: $username).limit(30)
+                        .id("username").fillWidth()
+                }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+            }
+            if hasValidation() {
+                Text(validation.text).font(.caption).color(validation.color).markdown().onLink { emit("link", url) }
+                    .padding(leading: 36, top: 9, bottom: 2, trailing: 20)
+            } else {
+                Footer(text: l10n("CreateGroup.Requires.Username.Info"))
+            }
+            SectionGap()
+        }
+        Header(text: l10n("Channel.DescHeader"))
+        Card { InputRow(text: $about, id: "about", placeholder: l10n("Channel.DescriptionHolder"), limit: 255, counter: true) }
+        Footer(text: l10n("Channel.DescriptionHolderDescrpiton"))
+    }
+}

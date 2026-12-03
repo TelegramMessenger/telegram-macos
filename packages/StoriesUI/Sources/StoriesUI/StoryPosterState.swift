@@ -119,10 +119,6 @@ public final class StoryPosterState: Codable {
             try container.encodeNil(forKey: .privacy)
         }
     }
-    
-    public func withUpdatedPrivacy(_ privacy: StoryPosterResultPrivacy) -> StoryPosterState {
-        return StoryPosterState(privacy: privacy)
-    }
 }
 
 public func storyPosterState(engine: TelegramEngine) -> Signal<StoryPosterState?, NoError> {

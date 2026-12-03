@@ -10,12 +10,27 @@ import ThemeSettings
 import Reactions
 import FetchManager
 #if !SHARE
+import TelegramContext
+import TelegramTheme
+import InlineStickers
+import ChatHistoryModel
+import PhoneNumberUtils
+import TelegramCallsCore
+import CaptureExclusion
+import DiceCache
+import ChatModeTypes
+import TelegramUtils
+import TelegramMediaUtils
 import InAppPurchaseManager
 import CurrencyFormat
 import WalletContext
 import HTMLBubbles
+import LoomStore
 #endif
 import ApiCredentials
+#if !SHARE
+import HiddenChats
+#endif
 
 
 #if !SHARE
@@ -184,17 +199,6 @@ enum ApplyThemeUpdate {
 
 
 
-#if !SHARE
-extension AccountContextBindings {
-    var mainViewController: MainViewController {
-        return mainController() as! MainViewController
-    }
-    var entertainmentViewController: EntertainmentViewController {
-        return entertainment() as! EntertainmentViewController
-    }
-}
-#endif
-
 private var lastTimeFreeSpaceNotified: TimeInterval?
 
 
@@ -215,6 +219,17 @@ private final class AccountMainQueueContexts {
 }
 #endif
 
+struct AccountContextInitialData {
+    let isPremium: Bool
+    let appConfiguration: AppConfiguration?
+
+    static func read(_ transaction: Transaction, peerId: PeerId) -> AccountContextInitialData {
+        let isPremium = (transaction.getPeer(peerId) as? TelegramUser)?.flags.contains(.isPremium) ?? false
+        let appConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self)
+        return AccountContextInitialData(isPremium: isPremium, appConfiguration: appConfiguration)
+    }
+}
+
 final class AccountContext {
     let sharedContext: SharedAccountContext
     let account: Account
@@ -233,23 +248,43 @@ final class AccountContext {
     let starsContext: StarsContext
     let tonContext: StarsContext
     private let walletContextStorage: Any?
+    private let walletAvailabilityRefresh = MetaDisposable()
+    private var isRefreshingWalletAvailability = false
     @available(macOS 10.15, *)
     var walletContext: WalletContext? {
         return walletContextStorage as? WalletContext
     }
+    @available(macOS 10.15, *)
+    func withWalletAvailability(_ completion: @escaping (Bool) -> Void) {
+        guard !self.isRefreshingWalletAvailability else {
+            return
+        }
+        if WalletConfiguration.with(appConfiguration: self.appConfiguration).isAvailable {
+            completion(true)
+            return
+        }
+        self.isRefreshingWalletAvailability = true
+        let refresh = self.engine.accountData.refreshedAppConfiguration()
+        |> map(Optional.init)
+        |> timeout(5.0, queue: .mainQueue(), alternate: .single(nil))
+        |> deliverOnMainQueue
+        self.walletAvailabilityRefresh.set(refresh.start(next: { [weak self] configuration in
+            guard let self else { return }
+            self.isRefreshingWalletAvailability = false
+            completion(WalletConfiguration.with(appConfiguration: configuration ?? self.appConfiguration).isAvailable)
+        }))
+    }
+
     lazy var giftAuctionsManager: GiftAuctionsManager = GiftAuctionsManager(account: self.account)
+    lazy var loomStore: LoomStore = LoomStorePostbox.makeStore(postbox: self.account.postbox)
     let starsSubscriptionsContext: StarsSubscriptionsContext
     let captureExclusionManager = CaptureExclusionManager()
     let currentCountriesConfiguration: Atomic<CountriesConfiguration> = Atomic(value: CountriesConfiguration(countries: loadCountryCodes()))
     var contentConfig: ContentSettingsConfiguration = .default
-    private let _countriesConfiguration = Promise<CountriesConfiguration>()
 
     private let _emojiGameInfo: Atomic<EmojiGameInfo> = Atomic(value: .unavailable)
     var emojiGameInfo: EmojiGameInfo {
         return _emojiGameInfo.with { $0 }
-    }
-    var countriesConfiguration: Signal<CountriesConfiguration, NoError> {
-        return self._countriesConfiguration.get()
     }
     
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext {
@@ -294,22 +329,11 @@ final class AccountContext {
     
     
     
-    private let _cloudThemes:Promise<CloudThemesCachedData> = Promise()
-    var cloudThemes:Signal<CloudThemesCachedData, NoError> {
+    private let _cloudThemes: Promise<[TelegramTheme]> = Promise()
+    var cloudThemeList: Signal<[TelegramTheme], NoError> {
         return _cloudThemes.get() |> deliverOnMainQueue
     }
-    
-    
-    var privacy:Signal<AccountPrivacySettings?, NoError> {
-        return bindings.mainViewController.settings.privacySettings
-    }
-    func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {
-        bindings.mainViewController.settings.updateMessagesPrivacy(noPaidMessages: noPaidMessages, globalSettings: globalSettings)
-    }
-    func updatePrivacy(_ updated: SelectivePrivacySettings, kind: SelectivePrivacySettingsKind) {
-        bindings.mainViewController.settings.updatePrivacy(updated, kind: kind)
-    }
-    
+
     private(set) var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) = ([], (0, 0))
     #endif
 
@@ -372,7 +396,22 @@ final class AccountContext {
     private var _recentlyPeerUsed:[PeerId] = []
     private let _recentlyUserPeerIds = ValuePromise<[PeerId]>([])
     var recentlyUserPeerIds:Signal<[PeerId], NoError> {
+        #if !SHARE
+        return combineLatest(_recentlyUserPeerIds.get(), HiddenChatsContext.context(for: self.account).visibility) |> map { peerIds, visibility in
+            return peerIds.filter { visibility.isVisible($0) }
+        }
+        #else
         return _recentlyUserPeerIds.get()
+        #endif
+    }
+
+    var visibleRecentlyPeerUsed: [PeerId] {
+        #if !SHARE
+        let visibility = HiddenChatsContext.context(for: self.account).current
+        return self.recentlyPeerUsed.filter { visibility.isVisible($0) }
+        #else
+        return self.recentlyPeerUsed
+        #endif
     }
     
     private(set) var recentlyPeerUsed:[PeerId] {
@@ -396,8 +435,6 @@ final class AccountContext {
     private let cloudThemeObserver = MetaDisposable()
     private let freeSpaceDisposable = MetaDisposable()
     private let prefDisposable = DisposableSet()
-    private let reindexCacheDisposable = MetaDisposable()
-    private let shouldReindexCacheDisposable = MetaDisposable()
     private let checkSidebarShouldEnable = MetaDisposable()
     private let actionsDisposable = DisposableSet()
     private let _limitConfiguration: Atomic<LimitsConfiguration> = Atomic(value: LimitsConfiguration.defaultValue)
@@ -520,25 +557,18 @@ final class AccountContext {
         return _stickerSettings.with { $0 }
     }
     
-    
-    public var closeFolderFirst: Bool = false
-    
     let engine: TelegramEngine
-    
-    private let giftStickersValues:Promise<[TelegramMediaFile]> = Promise([])
-    var giftStickers: Signal<[TelegramMediaFile], NoError> {
-        return giftStickersValues.get()
-    }
 
     public private(set) var audioTranscriptionTrial: AudioTranscription.TrialState = .defaultValue
 
 
     
-    init(sharedContext: SharedAccountContext, window: Window, account: Account, isSupport: Bool = false, isExternal: Bool = false) {
+    init(sharedContext: SharedAccountContext, window: Window, account: Account, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil) {
         self.sharedContext = sharedContext
         self.account = account
         self.window = window
         self.engine = TelegramEngine(account: account)
+        self.engine.feed.resumeEventReporting()
         self.isSupport = isSupport
         self.isExternal = isExternal
         #if !SHARE
@@ -548,7 +578,7 @@ final class AccountContext {
         self.inlinePacksContext = .init(postbox: account.postbox, engine: self.engine)
         self.fetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: DownloadedMediaStoreManagerImpl(postbox: account.postbox, accountManager: sharedContext.accountManager))
         self.cachedGroupCallContexts = AccountGroupCallContextCacheImpl()
-        self.networkStatusManager = NetworkStatusManager(account: account, window: window, sharedContext: sharedContext)
+        self.networkStatusManager = NetworkStatusManager(account: account, window: window)
         self.reactions = Reactions(engine)
         self.dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
         self.starsContext = engine.payments.peerStarsContext()
@@ -615,7 +645,7 @@ final class AccountContext {
                 let signal = self.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: messageId.peerId)) |> deliverOnMainQueue
                 _ = signal.start(next: { [weak self] peer in
                     if let peer = peer, let self {
-                        showStarsTopup(context: self, source: .reactions(peer, Int64(amount)), for: self.window)
+                        self.presentStarsTopup(peer: peer, amount: Int64(amount))
                     }
                 })
             }
@@ -625,9 +655,7 @@ final class AccountContext {
             self?.starsContext.add(balance: amount)
         }
         self.reactions.starsDisabled = { [weak self] in
-            if let self {
-                showModalText(for: self.window, text: strings().chatReactionStarsDisabled)
-            }
+            self?.presentStarsDisabledAlert()
         }
         
         let products: Signal<[InAppPurchaseManager.Product], NoError>
@@ -667,21 +695,20 @@ final class AccountContext {
         
     #endif
         
-        
-        giftStickersValues.set(engine.stickers.loadedStickerPack(reference: .premiumGifts, forceActualized: false)
-        |> map { pack in
-            switch pack {
-            case let .result(_, items, _):
-                return items.map { $0.file._parse() }
-            default:
-                return []
-            }
-        })
-        
         let engine = self.engine
         
         repliesPeerId = account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId
         
+        if let initialData {
+            self.isPremium = initialData.isPremium
+            #if !SHARE
+            self.reactions.isPremium = initialData.isPremium
+            #endif
+            if let configuration = initialData.appConfiguration {
+                _ = self._appConfiguration.swap(configuration)
+            }
+        }
+
         let limitConfiguration = _limitConfiguration
         prefDisposable.add(account.postbox.preferencesView(keys: [PreferencesKeys.limitsConfiguration]).start(next: { view in
             _ = limitConfiguration.swap(view.values[PreferencesKeys.limitsConfiguration]?.get(LimitsConfiguration.self) ?? LimitsConfiguration.defaultValue)
@@ -732,10 +759,7 @@ final class AccountContext {
             return lhs.count == rhs.count
         })
         
-        _cloudThemes.set(cloudThemes |> map { cloudThemes in
-            return .init(themes: cloudThemes, list: [:], default: nil, custom: nil)
-        })
-//        _cloudThemes.set(.single(.init(themes: [], list: [:], default: nil, custom: nil)))
+        _cloudThemes.set(cloudThemes)
 
         let settings = account.postbox.preferencesView(keys: [PreferencesKeys.reactionSettings])
            |> map { preferencesView -> ReactionSettings in
@@ -878,7 +902,7 @@ final class AccountContext {
             }
             if lastTimeFreeSpaceNotified == nil || (lastTimeFreeSpaceNotified! + 60.0 * 60.0 * 3 < Date().timeIntervalSince1970) {
                 lastTimeFreeSpaceNotified = Date().timeIntervalSince1970
-                showOutOfMemoryWarning(window, freeSpace: space, context: self)
+                self.presentOutOfMemoryWarning(freeSpace: space)
             }
             
         }))
@@ -944,6 +968,7 @@ final class AccountContext {
         }))
 
         actionsDisposable.add(requestApplicationIcons(engine: engine).start())
+        loomUpdatesAccountReady()
         actionsDisposable.add(HTMLWidgetStorage.shared.pruneDeletedMessages(postbox: account.postbox, basePath: account.basePath))
     }
     #endif
@@ -1077,17 +1102,16 @@ final class AccountContext {
         freeSpaceDisposable.dispose()
         premiumDisposable.dispose()
         globalLocationDisposable.dispose()
-        reindexCacheDisposable.dispose()
-        shouldReindexCacheDisposable.dispose()
         checkSidebarShouldEnable.dispose()
         actionsDisposable.dispose()
         NotificationCenter.default.removeObserver(self)
         #if !SHARE
       //  self.walletPasscodeTimeoutContext.clear()
+        self.walletAvailabilityRefresh.dispose()
         self.networkStatusManager.cleanup()
         self.diceCache.cleanup()
         _chatThemes.set(.single([]))
-        _cloudThemes.set(.single(.init(themes: [], list: [:], default: nil, custom: nil)))
+        _cloudThemes.set(.single([]))
         reactionSettingsDisposable.dispose()
         dockControl.clear()
         captureExclusionManager.cleanup()
@@ -1097,14 +1121,7 @@ final class AccountContext {
     var isFrozen: Bool {
         return appConfiguration.getGeneralValue("freeze_since_date", orElse: 0) != 0
     }
-   
-    
-#if !SHARE
-    func freezeAlert() {
-        showModal(with: FrozenAccountController(context: self), for: self.window)
-    }
-    #endif
-    
+
     func checkFirstRecentlyForDuplicate(peerId:PeerId) {
         if let index = recentlyPeerUsed.firstIndex(of: peerId), index == 0 {
          //   recentlyPeerUsed.remove(at: index)
@@ -1206,94 +1223,6 @@ final class AccountContext {
             context.applyMaxReadIndex(messageIndex: messageIndex)
         }
     }
-
-
-   
-
-    
-    #if !SHARE
-    
-    func navigateToThread(_ threadId: MessageId, fromId: MessageId) {
-        let signal:Signal<ThreadInfo, FetchChannelReplyThreadMessageError> = fetchAndPreloadReplyThreadInfo(context: self, subject: .channelPost(threadId))
-        
-        _ = showModalProgress(signal: signal |> take(1), for: self.window).start(next: { [weak self] result in
-            guard let context = self else {
-                return
-            }
-            let chatLocation: ChatLocation = .thread(result.message)
-            
-            let updatedMode: ReplyThreadMode
-            if result.isChannelPost {
-                updatedMode = .comments(origin: fromId)
-            } else {
-                updatedMode = .replies(origin: fromId)
-            }
-            let controller = ChatController(context: context, chatLocation: chatLocation, mode: .thread(mode: updatedMode), focusTarget: .init(messageId: fromId), initialAction: nil, chatLocationContextHolder: result.contextHolder)
-            
-            context.bindings.rootNavigation().push(controller)
-            
-        }, error: { error in
-            
-        })
-    }
-
-    
-    func composeCreateGroup(selectedPeers:Set<PeerId> = Set()) {
-        if isFrozen {
-            self.freezeAlert()
-        } else {
-            createGroup(with: self, selectedPeers: selectedPeers)
-        }
-    }
-    func composeCreateChannel() {
-        if isFrozen {
-            self.freezeAlert()
-        } else {
-            createChannel(with: self)
-        }
-    }
-    func composeCreateSecretChat() {
-        if isFrozen {
-            self.freezeAlert()
-        } else {
-            let account = self.account
-            let window = self.window
-            let engine = self.engine
-            let confirmationImpl:([PeerId])->Signal<Bool, NoError> = { peerIds in
-                if let first = peerIds.first, peerIds.count == 1 {
-                    return account.postbox.loadedPeerWithId(first) |> deliverOnMainQueue |> mapToSignal { peer in
-                        return verifyAlertSignal(for: window, information: strings().composeConfirmStartSecretChat(peer.displayTitle)) |> map { $0 == .basic }
-                    }
-                }
-                return verifyAlertSignal(for: window, information: strings().peerInfoConfirmAddMembers1Other(peerIds.count)) |> map { $0 == .basic }
-            }
-            let select = selectModalPeers(window: window, context: self, title: strings().composeSelectSecretChat, limit: 1, confirmation: confirmationImpl)
-            
-            let create = select |> map { $0.first! } |> castError(CreateSecretChatError.self) |> mapToSignal { peerId in
-                return engine.peers.createSecretChat(peerId: peerId)
-            } |> deliverOnMainQueue
-            
-            _ = create.start(next: { [weak self] peerId in
-                guard let `self` = self else {return}
-                self.bindings.rootNavigation().push(ChatController(context: self, chatLocation: .peer(peerId)))
-            }, error: { [weak self] error in
-                guard let context = self else {
-                    return
-                }
-                switch error {
-                case .generic:
-                    showModalText(for: context.window, text: strings().unknownError)
-                case .limitExceeded:
-                    showModalText(for: context.window, text: strings().loginFloodWait)
-                case let .premiumRequired(peer):
-                    showModalText(for: context.window, text: strings().chatSecretChatPremiumRequired(peer._asPeer().compactDisplayTitle), button: strings().alertLearnMore, callback: { _ in
-                        prem(with: PremiumBoardingController(context: context), for: context.window)
-                    })
-                }
-            })
-        }
-    }
-    #endif
 }
 
 
@@ -1383,7 +1312,7 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
 
             let dataDisposable = resourceData.start(next: { data in
                 
-                if let palette = importPalette(data.path) {
+                if let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) {
                     var wallpaper: Signal<TelegramWallpaper?, GetWallpaperError>? = nil
                     var newSettings: WallpaperSettings = WallpaperSettings()
                     #if !SHARE
@@ -1423,6 +1352,12 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
                                     }
                                 }
                                 newSettings = settings
+                            case let .gradient(_, colors, settings):
+                                if theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper || install {
+                                    let values = colors.map { $0.rgb }
+                                    wallpaper = .single(.gradient(TelegramWallpaper.Gradient(id: nil, colors: values, settings: WallpaperSettings(colors: values, rotation: settings.rotation))))
+                                    newSettings = WallpaperSettings(colors: values, rotation: settings.rotation)
+                                }
                             default:
                                 break
                             }
@@ -1525,3 +1460,12 @@ private final class ChatLocationContextHolderImpl: ChatLocationContextHolder {
         self.context = ReplyThreadHistoryContext(account: account, peerId: data.peerId, data: data)
     }
 }
+
+#if !SHARE
+extension AccountContext: ChatThemesContextProviding {}
+extension AccountContext: CaptureExclusionContextProviding {}
+extension AccountContext: FetchManagerContextProviding {}
+extension AccountContext: ReactionsContextProviding {}
+extension AccountContext: DiceCacheContextProviding {}
+extension AccountContext: InlineStickersContextProviding {}
+#endif

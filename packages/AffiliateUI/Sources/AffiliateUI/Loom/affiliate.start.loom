@@ -1,0 +1,76 @@
+title "AffiliateSetup.TitleNew"
+meta done = "Affiliate.Start"
+meta doneState = "bar"
+meta analytics = "peer_info.affiliate_program"
+meta ready = "data"
+
+import affiliateStart
+import ui
+
+state data = ["ready": false, "commission": 102, "minCommission": 0, "duration": 3, "minDuration": 0, "hasProgram": false, "ending": false] from affiliateStart.state()
+state bar = ["title": "Affiliate.Start", "enabled": true]
+
+func lifetime() = 2147483647
+func durations() = [1, 3, 6, 12, 24, 36, lifetime()]
+func durationTitle(v) = v == lifetime() ? "∞" : v < 12 ? "\(v)m" : "\(floor(v / 12))y"
+func percent() = floor((10 + data.commission / 1000 * 890) / 10)
+
+on change(name) { if name == "data" { bar = ["title": data.hasProgram ? "Affiliate.Update" : "Affiliate.Start", "enabled": true] } }
+on update(id, value) { if id == "commission" { data["commission"] = max(data.minCommission, floor(value * 1000)) } }
+on select(id, index) { if id == "duration" { data["duration"] = max(data.minDuration, durations()[index]) } }
+on done() { affiliateStart.apply("applied", data.commission, data.duration) }
+on applied() { ui.done() }
+on endConfirmed() {
+    affiliateStart.end()
+    ui.done()
+}
+
+Screen {
+    if data.ready {
+        SectionGap()
+        VStack(spacing: 10) {
+            Media("affiliate:coin").frame(height: 90).fillWidth().accessibility(role: "none")
+            VStack(spacing: 10) {
+                Text(l10n("AffiliateSetup.TitleNew")).font(size: 15, weight: .medium).color(.text).textAlign(.center)
+                Text(l10n("AffiliateSetup.Header.Info")).font(size: 13).color(.text).textAlign(.center)
+            }.padding(h: 40, bottom: 20).fillWidth().pixelCenter("round")
+        }.fillWidth()
+        Card(trailing: 0) {
+            OptionsList(options: [
+                ["image": "icon.affiliateStar", "title": l10n("AffiliateSetup.IntroNew.Title1"), "text": l10n("AffiliateSetup.IntroNew.Text1")],
+                ["image": "icon.affiliateChannel", "title": l10n("AffiliateSetup.IntroNew.Title2"), "text": l10n("AffiliateSetup.IntroNew.Text2")],
+                ["image": "icon.affiliateLink", "title": l10n("AffiliateSetup.IntroNew.Title3"), "text": l10n("AffiliateSetup.IntroNew.Text3")]
+            ], spacing: 15).padding(leading: 40, top: 15, bottom: 15)
+        }
+        SectionGap()
+        Header(text: l10n("AffiliateSetup.SectionCommission"))
+        Card(trailing: 0) {
+            PreciseSliderRow(value: data.commission / 1000, id: "commission", markers: ["1%", "90%"], showValue: "\(percent())%")
+        }
+        Footer(text: l10n("AffiliateSetup.SectionCommissionFooter"))
+        SectionGap()
+        HStack(spacing: 0, alignment: .bottom) {
+            Text(l10n("Affiliate.Duration")).font(.caption).color(.listGray)
+            Spacer()
+            Text(l10n("Affiliate.DurationOneYear")).font(size: 11).color(.listGray).offset(y: 2)
+        }.padding(leading: 34, top: 4, bottom: 7, trailing: 34)
+        Card(trailing: 0) {
+            StepSliderRow(value: findIndex(durations(), v => v == data.duration), steps: map(durations(), v => durationTitle(v)), id: "duration")
+        }
+        Footer(text: l10n("AffiliateSetup.SectionDurationFooter"))
+        SectionGap()
+        Card {
+            LinkRow(title: l10n("AffiliateSetup.ExistingPrograms.Action"), id: "view_existing").onTap { affiliateStart.viewExisting() }
+        }
+        Footer(text: l10n("AffiliateSetup.ExistingPrograms.Footer"))
+        if data.hasProgram && !data.ending {
+            SectionGap()
+            Card {
+                ActionRow(title: l10n("AffiliateSetup.EndAction"), id: "end", color: "red").onTap {
+                    ui.confirm("endConfirmed", l10n("AffiliateSetup.AlertTerminate.Title"), l10n("AffiliateSetup.AlertTerminate.Text"), l10n("AffiliateSetup.AlertTerminate.Action"))
+                }
+            }
+        }
+        SectionGap()
+    }
+}

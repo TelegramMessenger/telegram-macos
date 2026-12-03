@@ -1,6 +1,7 @@
 import AppKit
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private func legacyProgressInteractiveThumb(backgroundColor: NSColor, foregroundColor: NSColor) -> CGImage {
     
@@ -155,7 +156,7 @@ private class LegacyRadialProgressOverlayLayer {
         }
     }
     
-    required init?(coder aDecoder: NSCoder) {
+    required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -212,7 +213,7 @@ final class LegacyRadialProgressView: Control {
     }
     
     
-    required init?(coder aDecoder: NSCoder) {
+    required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

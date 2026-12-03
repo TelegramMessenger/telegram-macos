@@ -1,0 +1,889 @@
+import instantPage
+import time
+import ui
+
+meta background = "clear"
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+meta scrollState = "scrollY"
+meta ready = "doc"
+
+state width = 720
+state height = 600
+state scrollY = 0
+state doc = [
+    "ready": false,
+    "pageUrl": "",
+    "title": "",
+    "websiteName": "",
+    "isComplete": false,
+    "rtl": false,
+    "serif": false,
+    "backgroundColor": "#ffffff",
+    "textColor": "#000000",
+    "secondaryColor": "#79828b",
+    "linkColor": "#007ee5",
+    "codeBg": "#f5f8fc",
+    "codeHeaderBg": "#007ee533",
+    "separatorColor": "#79828b",
+    "controlColor": "#c7c7cd",
+    "grayBg": "#f3f4f5",
+    "ringBackground": "#00000099",
+    "detailsArrowColor": "#79828b",
+    "blocks": [],
+    "links": [:],
+    "anchors": [:],
+    "storedDetails": [:],
+    "initialAnchor": "",
+    "savedScrollBlockId": "",
+    "savedScrollOffset": 0,
+    "highlightVersion": 0,
+    "slideshows": []
+] from instantPage.document()
+state viewport = 0 from instantPage.syncViewport(width, height)
+state expanded = [:]
+state embedHeights = [:]
+state pendingAnchor = ""
+state initialized = false
+state completedReported = false
+state audio = nil from instantPage.audio()
+state mediaStatus = [:] from instantPage.mediaStatus()
+state slidePages = [:]
+state slideDirs = [:]
+state slideReset = 0
+state slideTicks = 0 from time.tick(4000, 0, slideReset, count(doc.slideshows) > 0)
+
+func isDetailsExpanded(index, initial) = expanded["\(index)"] == nil ? initial : expanded["\(index)"]
+func isBlockVisible(b) = all(b.detailsPath, d => isDetailsExpanded(d.index, d.initial))
+func fontDesign(mono) = mono ? "monospaced" : (doc.serif ? "serif" : "default")
+
+on change(slot) {
+    if slot == "slideTicks" && slideTicks > 0 {
+        for s in doc.slideshows {
+            slidePages[s.key] = ((slidePages[s.key] ?? 0) + 1) % s.count
+        }
+    }
+    if slot == "doc" && doc.ready {
+        expanded = instantPage.mergeDetails(expanded, doc.storedDetails)
+        if !initialized {
+            initialized = true
+            if doc.isComplete {
+                completedReported = true
+                instantPage.reportProgress(1)
+            }
+            if pendingAnchor != "" {
+                let target = pendingAnchor
+                pendingAnchor = ""
+                emit("scrollToAnchor", target, false)
+            } else if doc.initialAnchor != "" {
+                emit("scrollToAnchor", doc.initialAnchor, false)
+            } else if doc.savedScrollBlockId != "" {
+                instantPage.scrollToBlock(doc.savedScrollBlockId, doc.savedScrollOffset, false)
+            }
+        } else if doc.isComplete && !completedReported {
+            completedReported = true
+            instantPage.reportProgress(1)
+            if pendingAnchor != "" {
+                let target = pendingAnchor
+                pendingAnchor = ""
+                emit("scrollToAnchor", target, true)
+            }
+        }
+    }
+}
+
+on willAppear() {
+    instantPage.syncChrome(true)
+}
+
+on willDisappear() {
+    instantPage.syncChrome(false)
+}
+
+on link(target) {
+    let entry = doc.links[target]
+    if entry != nil {
+        emit("openUrl", entry.url, entry.webpageId ?? "")
+    } else if target != "" {
+        emit("openUrl", target, "")
+    }
+}
+
+on openUrl(url, webpageId) {
+    let parsed = instantPage.parseLink(url)
+    if doc.pageUrl != "" && parsed.base == doc.pageUrl && parsed.anchor != "" {
+        emit("scrollToAnchor", parsed.anchor, true)
+    } else {
+        instantPage.reportProgress(0.07)
+        instantPage.openUrl(url, webpageId ?? "", "urlProgress")
+    }
+}
+
+on urlProgress(progress) {
+    instantPage.reportProgress(progress)
+}
+
+on scrollToAnchor(anchor, animated) {
+    if anchor == "" {
+        pendingAnchor = ""
+        instantPage.scrollToBlock("", 0, animated)
+    } else {
+        let info = doc.anchors[anchor]
+        if info != nil {
+            pendingAnchor = ""
+            if count(info.details) > 0 {
+                expanded = instantPage.withDetailsExpanded(expanded, info.details)
+                instantPage.expandDetails(info.details)
+            }
+            let offset = info.reference ? -5 : info.offset
+            instantPage.scrollToBlock(info.blockId, offset, animated)
+        } else if !doc.isComplete {
+            pendingAnchor = anchor
+        }
+    }
+}
+
+on toggleDetails(index, initial) {
+    let key = "\(index)"
+    let next = !isDetailsExpanded(index, initial)
+    expanded[key] = next
+    instantPage.setDetailsExpanded(index, next)
+}
+
+on webEmbedHeight(embedIndex, nextHeight) {
+    let key = "\(embedIndex)"
+    let current = embedHeights[key]
+    if current == nil || nextHeight > current {
+        embedHeights[key] = nextHeight
+        instantPage.setWebEmbedHeight(embedIndex, nextHeight)
+    }
+}
+
+on mediaEvent(itemKey, payload) {
+    if payload != nil {
+        let kind = payload.kind
+        if kind == "gallery" {
+            instantPage.openMedia(payload.mediaIndex ?? 0, payload.slideIndex ?? 0)
+        } else if kind == "map" {
+            instantPage.openExternalUrl("https://maps.google.com/maps?q=\(payload.lat),\(payload.lon)")
+        } else if kind == "externalUrl" {
+            if payload.url != nil && payload.url != "" {
+                instantPage.openExternalUrl(payload.url)
+            }
+        } else if kind == "embedHeight" {
+            emit("webEmbedHeight", payload.embedIndex ?? 0, payload.height ?? 0)
+        }
+    }
+}
+
+on slideStep(key, n, step, wrap) {
+    let p = slidePages[key] ?? 0
+    let t = p + step
+    if t >= 0 || wrap {
+        slideDirs[key] = step > 0 ? "pushFromRight" : "pushFromLeft"
+        slidePages[key] = ((t % n) + n) % n
+        slideReset += 1
+    }
+}
+
+on page(id, i) {
+    slideDirs[id] = i > (slidePages[id] ?? 0) ? "pushFromRight" : "pushFromLeft"
+    slidePages[id] = i
+    slideReset += 1
+}
+
+on slideOpen(first, page) {
+    instantPage.openMedia(first, page)
+}
+
+on audioToggle(audioId) {
+    instantPage.toggleAudio(audioId)
+}
+
+on audioSeek(audioId, progress) {
+    instantPage.seekAudio(audioId, progress)
+}
+
+on scrollPage(direction) {
+    if direction == "up" {
+        instantPage.scrollBy(-50, true)
+    } else if direction == "down" {
+        instantPage.scrollBy(50, true)
+    }
+}
+
+on openInfo(peerId, openChat, messageId) {
+    instantPage.openPeer(peerId, openChat, messageId ?? "")
+}
+
+component ArticleText(spans, fontSize, lineHeight, color, align, mono, selectable) {
+    if selectable {
+        Text(spans: spans)
+            .font(size: fontSize, design: fontDesign(mono))
+            .lineHeight(multiple: lineHeight)
+            .color(color)
+            .textAlign(align)
+            .selectable()
+            .fillWidth()
+            .onLink { emit("link", url) }
+    } else {
+        Text(spans: spans)
+            .font(size: fontSize, design: fontDesign(mono))
+            .lineHeight(multiple: lineHeight)
+            .color(color)
+            .textAlign(align)
+            .fillWidth()
+            .onLink { emit("link", url) }
+    }
+}
+
+component BlockCaption(b) {
+    if b.hasCaption {
+        ArticleText(
+            spans: b.captionSpans,
+            fontSize: b.captionFontSize,
+            lineHeight: 1.32,
+            color: doc.secondaryColor,
+            align: b.captionAlign,
+            mono: false,
+            selectable: true
+        ).padding(leading: b.captionInset, trailing: b.captionInset, top: 14)
+    }
+    if b.hasCredit {
+        ArticleText(
+            spans: b.creditSpans,
+            fontSize: b.creditFontSize,
+            lineHeight: 1.32,
+            color: doc.secondaryColor,
+            align: b.creditAlign,
+            mono: false,
+            selectable: true
+        ).padding(leading: b.captionInset, trailing: b.captionInset, top: b.hasCaption ? 10 : 14)
+    }
+}
+
+component AudioRow(b) {
+    let active = audio != nil && audio.id == b.audioId
+    let playing = active && audio.playing
+    ZStack(alignment: .topLeading) {
+        Button {
+            ZStack(alignment: .topLeading) {
+                Rect().fill("#00000099").cornerRadius(20).frame(width: 40, height: 40)
+                Image(playing ? b.pauseImage : b.playImage).frame(width: 40, height: 40)
+            }.frame(width: 40, height: 40)
+        }
+            .frame(width: 40, height: 40)
+            .margin(leading: 17, top: 4)
+            .pressOpacity(1)
+            .accessibility(l10n(playing ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play"), role: "button")
+            .id("audio_toggle_\(b.itemKey)")
+            .onTap { emit("audioToggle", b.audioId) }
+        if b.hasTitle {
+            Text(spans: b.titleSpans)
+                .font(size: 14)
+                .lineLimit(1)
+                .selectable()
+                .accessibility(b.titlePlain, role: "staticText")
+                .frame(maxWidth: b.mediaWidth - 90)
+                .margin(leading: 73, top: 5)
+                .id("audio_title_\(b.itemKey)")
+        }
+        ZStack(alignment: .topLeading) {
+            Rect().fill(b.borderColor).frame(width: b.mediaWidth - 90, height: 5)
+            if active {
+                Slider(audio.progress, lineWidth: 3)
+                    .linear(["align": "bottom", "fetching": audio.fetching, "fetchingColor": b.grayColor])
+                    .tint(b.textColor)
+                    .hoverColor(color(b.textColor, opacity: 0.2))
+                    .playback(audio.clock)
+                    .frame(width: b.mediaWidth - 90, height: 5)
+                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"))
+                    .id("audio_progress_\(b.itemKey)")
+                    .onChange { emit("audioSeek", b.audioId, newValue) }
+            } else {
+                Slider(0, lineWidth: 3)
+                    .linear(["align": "bottom", "fetchingColor": b.grayColor])
+                    .tint(b.textColor)
+                    .frame(width: b.mediaWidth - 90, height: 5)
+                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "none")
+                    .id("audio_progress_\(b.itemKey)")
+            }
+        }
+            .frame(width: b.mediaWidth - 90, height: 5)
+            .margin(leading: 73, top: b.hasTitle ? 31 : 21)
+    }.frame(width: b.mediaWidth, height: b.mediaHeight)
+}
+
+component MediaTile(t) {
+    let st = mediaStatus[t.key]
+    let ring = st != nil ? st.ring : ""
+    if t.native {
+        Media("instant-page-item:\(t.key)")
+            .frame(width: t.w, height: t.h)
+            .onChange { emit("mediaEvent", t.key, newValue) }
+            .id("media_\(t.key)")
+    } else {
+        ZStack(alignment: .center) {
+            Image(t.image)
+                .frame(width: t.w, height: t.h)
+                .contentMode("fill")
+                .cornerRadius(t.radius)
+                .clip()
+                .accessibility(role: "none")
+                .id("media_\(t.key)")
+            if st != nil && st.live == true && t.gif != "" {
+                Media(t.gif)
+                    .frame(width: t.w, height: t.h)
+                    .accessibility(role: "none")
+                    .id("media_\(t.key)_gif")
+            }
+            if t.pin != "" {
+                Image(t.pin).frame(width: t.pinW, height: t.pinH).accessibility(role: "none")
+            }
+            if t.tappable {
+                Rect()
+                    .background("clear")
+                    .frame(width: t.w, height: t.h)
+                    .accessibility(t.kind == "map" ? l10n("VoiceOver.Common.Location") : (t.kind == "video" ? l10n("VoiceOver.Common.Video") : l10n("VoiceOver.Common.Photo")), role: "button")
+                    .id("media_\(t.key)_open")
+                    .onTap { emit("mediaEvent", t.key, t.event) }
+            }
+            if ring != "" {
+                RadialProgress(ring, progress: st.progress)
+                    .background(doc.ringBackground)
+                    .color("#ffffff")
+                    .frame(width: 40, height: 40)
+                    .accessibility(role: "none")
+                    .id("media_\(t.key)_ring")
+            }
+            if ring == "fetching" || ring == "remote" {
+                Rect()
+                    .background("clear")
+                    .frame(width: 40, height: 40)
+                    .accessibility(ring == "fetching" ? l10n("VoiceOver.Common.CancelDownload") : l10n("VoiceOver.Common.Download"), role: "button")
+                    .id("media_\(t.key)_fetch")
+                    .onTap { instantPage.toggleMediaFetch(t.key) }
+            }
+        }.frame(width: t.w, height: t.h)
+    }
+}
+
+component SlideshowView(b) {
+    let page = min(slidePages[b.id] ?? 0, b.slideCount - 1)
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                for slide in [b.slides[page]] key slide.id {
+                    Image(slide.image)
+                        .frame(width: b.mediaWidth, height: b.mediaHeight)
+                        .contentMode("fill")
+                        .clip()
+                        .accessibility(role: "none")
+                        .id("\(b.id)_slide_\(page)")
+                }
+            }.frame(width: b.mediaWidth, height: b.mediaHeight).contentTransition(slideDirs[b.id] ?? "fade")
+        }.frame(width: b.mediaWidth, height: b.mediaHeight).clip()
+        if b.slideCount > 1 {
+            for next in [b.slides[(page + 1) % b.slideCount]] key next.id {
+                Image(next.image)
+                    .frame(width: b.mediaWidth, height: b.mediaHeight)
+                    .contentMode("fill")
+                    .opacity(0)
+                    .accessibility(role: "none")
+                    .id("\(b.id)_warm")
+            }
+        }
+        Rect()
+            .background("clear")
+            .frame(width: b.mediaWidth, height: b.mediaHeight)
+            .accessibility(l10n("VoiceOver.Common.Photo"), role: "button")
+            .id("\(b.id)_open")
+            .onTap { emit("slideOpen", b.firstMediaIndex, page) }
+        PageDots(count: b.slideCount, page: page, width: b.mediaWidth, height: b.mediaHeight, id: b.id)
+    }
+        .frame(width: b.mediaWidth, height: b.mediaHeight)
+        .id("\(b.id)_slides")
+        .onSwipe { emit("slideStep", b.id, b.slideCount, direction > 0 ? 1 : -1, false) }
+        .accessibility(b.slideCount > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, b.slideCount) : "", role: "group")
+        .accessibilityAction(b.slideCount > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) {
+            emit("slideStep", b.id, b.slideCount, action == 0 ? -1 : 1, true)
+        }
+}
+
+component TableCell(b, c) {
+    ZStack(alignment: .topLeading) {
+        if c.rounded && !b.flat {
+            Rect()
+                .background(c.filled ? b.fillColor : "clear")
+                .frame(width: c.w, height: c.h)
+                .cornerRadius(topLeading: c.tl, topTrailing: c.tr, bottomLeading: c.bl, bottomTrailing: c.br)
+                .border(b.borderColor, b.borderWidth)
+        } else {
+            Rect()
+                .background(c.filled ? b.fillColor : "clear")
+                .frame(width: c.w, height: c.h)
+                .border(b.borderColor, b.borderWidth)
+        }
+        if b.flat && c.tl > 0 {
+            Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0 0 H5.5 A5.5 5.5 0 0 0 0 5.5 Z" fill="currentColor"/></svg>""")
+                .color(doc.backgroundColor).margin(leading: 0, top: 0)
+            if b.borderWidth > 0 {
+                Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0.5 5.5 A5 5 0 0 1 5.5 0.5" fill="none" stroke="currentColor" stroke-width="1"/></svg>""")
+                    .color(b.borderColor).margin(leading: 0, top: 0)
+            }
+        }
+        if b.flat && c.tr > 0 {
+            Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M5.5 0 V5.5 A5.5 5.5 0 0 0 0 0 Z" fill="currentColor"/></svg>""")
+                .color(doc.backgroundColor).margin(leading: c.w - 5.5, top: 0)
+            if b.borderWidth > 0 {
+                Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0 0.5 A5 5 0 0 1 5 5.5" fill="none" stroke="currentColor" stroke-width="1"/></svg>""")
+                    .color(b.borderColor).margin(leading: c.w - 5.5, top: 0)
+            }
+        }
+        if b.flat && c.bl > 0 {
+            Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0 5.5 V0 A5.5 5.5 0 0 0 5.5 5.5 Z" fill="currentColor"/></svg>""")
+                .color(doc.backgroundColor).margin(leading: 0, top: c.h - 5.5)
+            if b.borderWidth > 0 {
+                Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0.5 0 A5 5 0 0 0 5.5 5" fill="none" stroke="currentColor" stroke-width="1"/></svg>""")
+                    .color(b.borderColor).margin(leading: 0, top: c.h - 5.5)
+            }
+        }
+        if b.flat && c.br > 0 {
+            Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M5.5 5.5 V0 A5.5 5.5 0 0 1 0 5.5 Z" fill="currentColor"/></svg>""")
+                .color(doc.backgroundColor).margin(leading: c.w - 5.5, top: c.h - 5.5)
+            if b.borderWidth > 0 {
+                Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M5 0 A5 5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1"/></svg>""")
+                    .color(b.borderColor).margin(leading: c.w - 5.5, top: c.h - 5.5)
+            }
+        }
+        if c.hasText {
+            Text(spans: c.spans)
+                .font(size: b.fontSize, design: fontDesign(false))
+                .lineHeight(points: c.lh)
+                .color(b.textColor)
+                .textAlign(c.align)
+                .frame(width: c.tw)
+                .margin(leading: c.tx, top: c.ty)
+                .onLink { emit("link", url) }
+        }
+    }.frame(width: c.w, height: c.h).margin(leading: c.x, top: c.y).id(c.i)
+}
+
+component TableBody(b) {
+    ZStack(alignment: .topLeading) {
+        for c in b.cells key c.i {
+            TableCell(b: b, c: c)
+        }
+        if b.rtl {
+            HStack(spacing: 0) {
+                Spacer()
+                Rect().background("clear").frame(width: 1, height: 1).id("\(b.id)_end")
+            }.frame(width: b.contentWidth, height: 1)
+        }
+    }.frame(width: b.contentWidth, height: b.tableHeight)
+}
+
+component ArticleBlock(b) {
+    if b.kind == "text" {
+        VStack(spacing: 0, alignment: .leading) {
+            ArticleText(
+                spans: b.spans,
+                fontSize: b.fontSize,
+                lineHeight: b.lineHeight,
+                color: b.color,
+                align: b.align,
+                mono: false,
+                selectable: true
+            )
+        }
+            .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "preformatted" {
+        VStack(spacing: 0, alignment: .leading) {
+            ZStack(alignment: .topLeading) {
+                Rect().fill(doc.codeBg).fillWidth().fillHeight()
+                VStack(spacing: 0, alignment: .leading) {
+                    if b.hasHeader {
+                        HStack(spacing: 0, alignment: .center) {
+                            Text(b.language)
+                                .font(size: 13, weight: "medium")
+                                .color(doc.linkColor)
+                                .lineLimit(1)
+                                .padding(leading: 9, trailing: 12)
+                                .id("\(b.id)_lang")
+                            Spacer()
+                        }
+                            .frame(height: 22)
+                            .fillWidth()
+                            .background(doc.codeHeaderBg)
+                    }
+                    ArticleText(
+                        spans: b.spans,
+                        fontSize: b.fontSize,
+                        lineHeight: 1.32,
+                        color: doc.textColor,
+                        align: "leading",
+                        mono: true,
+                        selectable: true
+                    ).padding(leading: 17, trailing: 17, top: 14, bottom: 14)
+                }.fillWidth()
+                Rect().fill(doc.linkColor).cornerRadius(1.5).frame(width: 3).fillHeight()
+            }.fillWidth()
+        }
+            .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "divider" {
+        HStack(spacing: 0) {
+            Spacer()
+            Rect().fill(doc.separatorColor).frame(width: b.lineWidth, height: 1)
+            Spacer()
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "listItem" {
+        HStack(spacing: 0, alignment: .top) {
+            if b.ordered {
+                Text(b.marker)
+                    .font(size: b.fontSize, design: fontDesign(false))
+                    .lineHeight(multiple: 1.32)
+                    .color(doc.textColor)
+                    .textAlign(.trailing)
+                    .frame(width: b.markerWidth)
+                    .margin(trailing: b.markerSpacing)
+            } else {
+                Circle()
+                    .fill(doc.textColor)
+                    .frame(width: 6, height: 6)
+                    .margin(top: b.bulletOffsetY, trailing: b.markerSpacing - 6)
+            }
+            ArticleText(
+                spans: b.spans,
+                fontSize: b.fontSize,
+                lineHeight: 1.32,
+                color: doc.textColor,
+                align: b.align,
+                mono: false,
+                selectable: true
+            ).grow()
+        }
+            .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "blockQuote" {
+        VStack(spacing: 0, alignment: .leading) {
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0, alignment: .leading) {
+                    ArticleText(
+                        spans: b.spans,
+                        fontSize: b.fontSize,
+                        lineHeight: 1.32,
+                        color: doc.textColor,
+                        align: b.align,
+                        mono: false,
+                        selectable: true
+                    )
+                    if b.hasCaption {
+                        ArticleText(
+                            spans: b.captionSpans,
+                            fontSize: b.captionFontSize,
+                            lineHeight: 1.32,
+                            color: doc.secondaryColor,
+                            align: b.align,
+                            mono: false,
+                            selectable: true
+                        ).padding(top: 14)
+                    }
+                }.padding(leading: 20, top: 4, bottom: 4).fillWidth()
+                Rect().fill(doc.textColor).cornerRadius(1.5).frame(width: 3).fillHeight()
+            }.fillWidth()
+        }
+            .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "pullQuote" {
+        VStack(spacing: 0, alignment: .center) {
+            ArticleText(
+                spans: b.spans,
+                fontSize: b.fontSize,
+                lineHeight: 1.32,
+                color: doc.textColor,
+                align: "center",
+                mono: false,
+                selectable: true
+            )
+            if b.hasCaption {
+                ArticleText(
+                    spans: b.captionSpans,
+                    fontSize: b.captionFontSize,
+                    lineHeight: 1.32,
+                    color: doc.secondaryColor,
+                    align: "center",
+                    mono: false,
+                    selectable: true
+                ).padding(top: 14)
+            }
+        }
+            .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing + 4, bottom: b.bottomSpacing + 4)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "detailsHeader" {
+        let isOpen = isDetailsExpanded(b.detailsIndex, b.initialExpanded)
+        VStack(spacing: 0, alignment: .leading) {
+            Button {
+                HStack(spacing: 0, alignment: .center) {
+                    Svg("""<svg viewBox="0 0 13 8" width="13" height="8"><path d="M1 1 L6 6 L11 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>""")
+                        .color(doc.detailsArrowColor)
+                        .frame(width: 13, height: 8)
+                        .rotation(isOpen ? 180 : 0)
+                        .animation(duration: 0.2, curve: "easeOut")
+                        .margin(trailing: 9)
+                    ArticleText(
+                        spans: b.spans,
+                        fontSize: b.fontSize,
+                        lineHeight: 1.2,
+                        color: doc.textColor,
+                        align: b.align,
+                        mono: false,
+                        selectable: false
+                    ).grow()
+                }
+                    .padding(leading: b.leadingInset, trailing: b.trailingInset, top: 13, bottom: 13)
+                    .frame(minHeight: 44)
+                    .fillWidth()
+            }
+                .spacing(0)
+                .fillWidth()
+                .background("clear")
+                .pressColor(doc.grayBg)
+                .pressOpacity(1)
+                .accessibility(b.plainText, role: "button", value: isOpen ? "1" : "0")
+                .id("details_toggle_\(b.detailsIndex)")
+                .onTap { emit("toggleDetails", b.detailsIndex, b.initialExpanded) }
+            Rect()
+                .fill(doc.controlColor)
+                .frame(height: 1)
+                .fillWidth()
+                .margin(leading: doc.rtl ? 0 : b.leadingInset, trailing: doc.rtl ? b.leadingInset : 0)
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "relatedHeader" {
+        VStack(spacing: 0, alignment: .leading) {
+            ArticleText(
+                spans: b.spans,
+                fontSize: b.fontSize,
+                lineHeight: 1.32,
+                color: doc.textColor,
+                align: b.align,
+                mono: false,
+                selectable: false
+            )
+                .padding(leading: 17, trailing: 17, top: 14, bottom: 14)
+                .background(doc.grayBg)
+                .fillWidth()
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "relatedArticle" {
+        VStack(spacing: 0, alignment: .leading) {
+            Button {
+                HStack(spacing: 10, alignment: .top) {
+                    if b.hasCover && b.rtl {
+                        Image(b.coverImage)
+                            .frame(width: 44, height: 44)
+                            .contentMode("fill")
+                            .cornerRadius(5)
+                            .clip()
+                            .accessibility(role: "none")
+                            .id("\(b.id)_cover")
+                    }
+                    VStack(spacing: 14, alignment: b.rtl ? .trailing : .leading) {
+                        Text(b.title)
+                            .font(size: b.titleFontSize, design: fontDesign(false))
+                            .color(doc.textColor)
+                            .textAlign(b.rtl ? .trailing : .leading)
+                            .lineLimit(3)
+                            .fillWidth()
+                        if b.hasDescription {
+                            Text(b.description)
+                                .font(size: b.descFontSize, design: fontDesign(false))
+                                .color(doc.secondaryColor)
+                                .textAlign(b.rtl ? .trailing : .leading)
+                                .lineLimit(2)
+                                .fillWidth()
+                        }
+                    }.grow()
+                    if b.hasCover && !b.rtl {
+                        Image(b.coverImage)
+                            .frame(width: 44, height: 44)
+                            .contentMode("fill")
+                            .cornerRadius(5)
+                            .clip()
+                            .accessibility(role: "none")
+                            .id("\(b.id)_cover")
+                    }
+                }
+                    .padding(leading: 17, trailing: 17, top: 15, bottom: 15)
+                    .fillWidth()
+            }
+                .spacing(0)
+                .fillWidth()
+                .background("clear")
+                .pressColor(doc.grayBg)
+                .pressOpacity(1)
+                .accessibility(b.title, role: "button", value: b.description)
+                .id("article_\(b.articleIndex)")
+                .onTap { emit("openUrl", b.url, b.webpageId) }
+            Rect()
+                .fill(doc.controlColor)
+                .frame(height: 1)
+                .fillWidth()
+                .margin(leading: b.isLast || b.rtl ? 0 : 17, trailing: b.isLast || !b.rtl ? 0 : 17)
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "postEmbedHeader" {
+        VStack(spacing: 0, alignment: .leading) {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 12, alignment: .center) {
+                    if b.hasAvatar {
+                        MediaTile(t: b.avatar)
+                    }
+                    VStack(spacing: 10, alignment: .leading) {
+                        if b.author != "" {
+                            Text(b.author)
+                                .font(size: b.fontSize, weight: "bold", design: fontDesign(false))
+                                .color(doc.textColor)
+                                .fillWidth()
+                        }
+                        if b.dateText != "" {
+                            Text(b.dateText)
+                                .font(size: b.captionFontSize, design: fontDesign(false))
+                                .color(doc.secondaryColor)
+                                .fillWidth()
+                        }
+                    }.grow()
+                }.padding(leading: 20, top: 4, bottom: 4).fillWidth()
+                Rect().fill(doc.textColor).cornerRadius(1.5).frame(width: 3).fillHeight()
+            }.fillWidth()
+        }
+            .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "media" {
+        VStack(spacing: 0, alignment: .center) {
+            if b.blocked {
+                VStack(spacing: 0, alignment: .center) {
+                    Text(b.blockedText)
+                        .font(size: 14)
+                        .color(.secondary)
+                        .textAlign("center")
+                        .accessibility(b.blockedText, role: "staticText")
+                        .fillWidth()
+                }
+                    .padding(12)
+                    .frame(width: b.mediaWidth, height: b.mediaHeight)
+                    .background(.background)
+                    .clip()
+                    .id("blocked_\(b.itemKey)")
+            } else {
+                MediaTile(t: b.tile)
+            }
+            BlockCaption(b: b)
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing + (b.isCover && (b.hasCaption || b.hasCredit) ? 14 : 0))
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "audio" {
+        VStack(spacing: 0, alignment: .center) {
+            AudioRow(b: b)
+            BlockCaption(b: b)
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "slideshow" {
+        VStack(spacing: 0, alignment: .center) {
+            SlideshowView(b: b)
+            BlockCaption(b: b)
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing + (b.isCover && (b.hasCaption || b.hasCredit) ? 14 : 0))
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "collage" {
+        VStack(spacing: 0, alignment: .leading) {
+            VStack(spacing: 2, alignment: .leading) {
+                for row in b.rows key row.id {
+                    HStack(spacing: 2, alignment: .top) {
+                        for tile in row.tiles key tile.key {
+                            MediaTile(t: tile)
+                        }
+                    }.fillWidth()
+                }
+            }.fillWidth()
+            BlockCaption(b: b)
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "table" {
+        VStack(spacing: 0, alignment: .leading) {
+            if b.hasTitle {
+                ArticleText(
+                    spans: b.titleSpans,
+                    fontSize: b.captionFontSize,
+                    lineHeight: 1.32,
+                    color: doc.secondaryColor,
+                    align: "center",
+                    mono: false,
+                    selectable: true
+                ).padding(leading: 17, trailing: 17, bottom: 10)
+            }
+            ScrollView(.horizontal, reveal: b.rtl ? "\(b.id)_end" : "", wheel: "horizontal") {
+                if b.flat {
+                    HList(spacing: 0) {
+                        for t in [b] key t.id {
+                            TableBody(b: t)
+                        }
+                    }
+                } else {
+                    TableBody(b: b)
+                }
+            }.fillWidth().frame(height: b.tableHeight).id("\(b.id)_scroll")
+        }
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing)
+            .fillWidth()
+            .id(b.id)
+    } else if b.kind == "anchor" {
+        Rect().fill("clear").frame(height: 0).fillWidth().id(b.id)
+    }
+}
+
+func visibleBlocks() = filter(doc.blocks, b => isBlockVisible(b))
+
+ScrollView {
+    List(spacing: 0) {
+        for block in visibleBlocks() key block.id {
+            if block.embedDepth > 0 {
+                ZStack(alignment: .topLeading) {
+                    ArticleBlock(b: block)
+                    Rect()
+                        .fill(doc.textColor)
+                        .cornerRadius(1.5)
+                        .frame(width: 3)
+                        .fillHeight()
+                        .offset(x: block.embedBarX)
+                }.fillWidth()
+            } else {
+                ArticleBlock(b: block)
+            }
+        }
+    }.fillWidth()
+}.fillWidth().fillHeight().background(doc.backgroundColor).id("articleScroll")

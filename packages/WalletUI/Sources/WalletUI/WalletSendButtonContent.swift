@@ -29,7 +29,7 @@ final class WalletSendButtonContentView: NSView {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -55,6 +55,11 @@ final class WalletSendButtonContentView: NSView {
         for view in button.subviews where view is WalletSendButtonContentView {
             view.removeFromSuperview()
         }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        layoutLines(titleSize: titleSize, subtitleSize: subtitleSize, transition: .immediate)
     }
 
     func update(_ content: Content) {

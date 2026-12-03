@@ -36,7 +36,7 @@ private final class FakeTgcallsVideo {
 final class NativeCallVideoViewTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        _ = TestTheme.prepared
+        _ = NSApplication.shared
     }
     
     private func drainMainQueue(_ seconds: Double = 0.05) {

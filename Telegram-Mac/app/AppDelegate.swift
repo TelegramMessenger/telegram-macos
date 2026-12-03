@@ -1,10 +1,14 @@
+import ImageDecodeXPC
 import Cocoa
+import LoomUI
 import FFMpegBinding
 import SwiftSignalKit
 import Postbox
+import HiddenChats
 import TelegramCore
 import DateUtils
 import TGUIKit
+import TelegramIconsTheme
 import AppAnalytics
 import Quartz
 import MtProtoKit
@@ -21,23 +25,26 @@ import EDSunriseSet
 import ObjcUtils
 import TGModernGrowingTextView
 import FoundationUtils
+import GZIP
 import InAppSettings
 import ThemeSettings
 import ColorPalette
 import WebKit
-import CodeSyntax
 import MetalEngine
 import TelegramMedia
-import TLottie
 import KeyboardKey
 import PasscodeCore
+import PasscodeUI
 import EntertainmentUI
 #if DEBUG
 import NetworkLab
 #endif
 import CallsUI
+import GroupCallScreenUI
 import GalleryUI
 import ChatUI
+import TelegramMediaUtils
+import MessageTextUtils
 import PeerInfoUI
 import StoriesUI
 import ChatListUI
@@ -47,8 +54,23 @@ import StarsUI
 #if DEBUG
 import PerfLab
 #endif
-import SettingsUI
+import InputDataUI
 import HTMLBubbles
+import LocalAgent
+import DiceCache
+import AlertsUI
+import ChatHistoryModel
+import LocalAnimations
+import QuickSwitcher
+import TelegramCallsCore
+import TelegramLinks
+import TelegramTheme
+import TelegramUtils
+import WebAppUI
+import ProxyUI
+import ProxyUtils
+import ChatModeTypes
+import TelegramContext
 
 //#if BETA || DEBUG
 //import Firebase
@@ -56,39 +78,6 @@ import HTMLBubbles
 //#endif
 
 
-final class CodeSyntax {
-    private let syntaxer: Syntaxer
-    private let lock = NSLock()
-    private init() {
-        let pathFile = Bundle.main.path(forResource: "grammars", ofType: "dat")!
-        let data = try! Data(contentsOf: URL(fileURLWithPath: pathFile))
-        self.syntaxer = Syntaxer(data)!
-    }
-    private static let standart: CodeSyntax = .init()
-    
-    fileprivate static func initialize() {
-        _ = CodeSyntax.standart
-    }
-    
-    
-    static func syntax(code: String, language: String, theme: SyntaxterTheme) -> NSAttributedString {
-        let standart = CodeSyntax.standart
-        standart.lock.lock()
-        defer {
-            standart.lock.unlock()
-        }
-        return standart.syntaxer.syntax(code, language: language, theme: theme)
-    }
-    static func apply(_ code: NSAttributedString, to: NSMutableAttributedString, offset: Int) {
-        code.enumerateAttributes(in: code.range, using: { value, innerRange, _ in
-            if let font = value[.foregroundColor] as? NSColor {
-                to.addAttribute(.foregroundColor, value: font, range: NSMakeRange(offset + innerRange.location, innerRange.length))
-            } else if let font = value[.font] as? NSFont {
-                to.addAttribute(.font, value: font, range: NSMakeRange(offset + innerRange.location, innerRange.length))
-            }
-        })
-    }
-}
 
 let enableBetaFeatures = true
 
@@ -129,17 +118,21 @@ private struct AutologinToken : Equatable {
     }
 
     func applyTo(_ link: String, isTestServer: Bool) -> String? {
-        let url = URL(string: link)
-        if let url = url, let host = url.host, domains.contains(host) {
-            var queryItems = [URLQueryItem(name: "autologin_token", value: self.token)]
-            if isTestServer {
-                queryItems.append(URLQueryItem(name: "_test", value: "1"))
-            }
-            var urlComps = URLComponents(string: link)!
-            urlComps.queryItems = (urlComps.queryItems ?? []) + queryItems
-            return urlComps.url?.absoluteString
+        guard var urlComps = URLComponents(string: link), let scheme = urlComps.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = urlComps.host?.lowercased(), domains.contains(where: { $0.lowercased() == host }),
+              urlComps.user == nil, urlComps.password == nil else {
+            return nil
         }
-        return nil
+        urlComps.scheme = "https"
+        var queryItems = [URLQueryItem(name: "autologin_token", value: self.token)]
+        if isTestServer {
+            queryItems.append(URLQueryItem(name: "_test", value: "1"))
+        }
+        urlComps.queryItems = (urlComps.queryItems ?? []) + queryItems
+        guard let result = urlComps.url, result.scheme == "https" else {
+            return nil
+        }
+        return result.absoluteString
     }
 }
 
@@ -155,38 +148,41 @@ final class SharedApplicationContext {
     }
 }
 
-private final class CtxInstallLayer : SimpleLayer {
-    private var timer: SwiftSignalKit.Timer?
-    override init() {
-        super.init()
-        self.contentsScale = 1
-        self.frame = NSMakeRect(-1, -1, 1, 1)
-        self.isOpaque = false
-        self.timer = SwiftSignalKit.Timer(timeout: 10, repeat: true, completion: { [weak self] in
-            self?.setNeedsDisplay()
-        }, queue: .mainQueue())
-        
-        self.timer?.start()
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    override func draw(in ctx: CGContext) {
-//        if FastSettings.useNativeGraphicContext {
-//        #if !APP_STORE
-//            DeviceGraphicsContextSettings.install(ctx)
-//        #endif
-//        } else {
-//            DeviceGraphicsContextSettings.install(nil)
-//        }
+private struct LocalizationEntryFingerprint: Equatable {
+    let count: Int
+    let hash: Int
+
+    init(_ entry: PreferencesEntry) {
+        var hasher = Hasher()
+        entry.data.withUnsafeBytes { bytes in
+            hasher.combine(bytes: bytes)
+        }
+        self.count = entry.data.count
+        self.hash = hasher.finalize()
     }
 }
 
-extension TLottieBridge : @retroactive LottieRendererBridge {
+private enum AppliedLocalization {
+    case launch(LocalizationSettings?)
+    case stored(LocalizationEntryFingerprint)
 
+    func differs(from settings: LocalizationSettings) -> Bool {
+        switch self {
+        case let .launch(current):
+            return current != settings
+        case .stored:
+            return true
+        }
+    }
+
+    func isStored(_ fingerprint: LocalizationEntryFingerprint) -> Bool {
+        if case let .stored(current) = self {
+            return current == fingerprint
+        }
+        return false
+    }
 }
+
 
 
 class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterDelegate, NSWindowDelegate {
@@ -248,6 +244,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     
     fileprivate var contextValue: AuthorizedApplicationContext? {
         didSet {
+            if oldValue !== contextValue {
+                HiddenChatsCoordinator.shared.leaveAll()
+                TelegramLoomPlugins.activate(contextValue, passcode: isPasscodeLocked)
+            }
             updateActiveContexts()
             Analytics.shared.setEngine(contextValue?.context.engine)
             if contextValue == nil {
@@ -279,6 +279,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     private var rustEngineCrash: CrashedRun?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        #if DEBUG || LOOM_BENCH
+        LaunchTimeline.mark("app.willFinishLaunching")
+        #endif
         TGUIKitAccessibility.isEnabled = FastSettings.accessibilityTreeEffective
         Analytics.shared.isEnabled = false
         analyticsLaunchStart = Analytics.shared.now
@@ -287,8 +290,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         Analytics.shared.log = { text in
             Logger.shared.log("Analytics", text)
         }
+        ContentsColorSpaceAudit.install()
         #endif
-        CodeSyntax.initialize()
         
         
         
@@ -304,10 +307,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
         return []
     }
-    
-    var baseAppBundleId: String {
-        return  Bundle.main.bundleIdentifier!
-    }
 
     var currentContext:AccountContext? {
         var context: AccountContext?
@@ -319,20 +318,20 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         return context
     }
     
-    private var ctxLayer: CtxInstallLayer?
-    
     func updateGraphicContext() {
-        ctxLayer?.display()
     }
     
     
 
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
-
+        #if DEBUG || LOOM_BENCH
+        LaunchTimeline.mark("app.didFinishLaunching")
+        LaunchTimeline.observe(window: window)
+        #endif
         installInvalidFrameDetector()
         memoryPressureMonitor = MemoryPressureMonitor()
-        Queue.concurrentBackgroundQueue().async {
+        ImageDecodeClient.synchronousQueue.async {
             migrateWallpapersToEightBitChannels()
         }
 
@@ -372,8 +371,17 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         if let containerUrl = ApiEnvironment.containerURL {
             self.containerUrl = containerUrl.path
             setupLogger(containerPath: containerUrl.path)
+            applyColdStartStrings(rootPath: containerUrl.path)
+            if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {
+                Logger.shared.log("ProfileFormat", "data format \(recorded) is newer than \(ProfileDataFormat.current); not opening it")
+                refuseNewerProfile()
+                return
+            }
             recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)
         }
+        #if DEBUG || LOOM_BENCH
+        LaunchTimeline.mark("app.crashRecoveryChecked")
+        #endif
         
         initializeSelectManager()
         startLottieCacheCleaner()
@@ -388,18 +396,21 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             self?.updateDisplayColorSpace()
         })
         
-        makeLottieRenderer = { json in
-            return TLottieBridge(json: json)
+        makeLottieRenderer = { data, color, fitzModifier in
+            return makeAppLottieRenderer(data, color: color, fitzModifier: fitzModifier)
         }
-        
+
         guard let containerUrl = ApiEnvironment.containerURL else {
             return
         }
         
         
         self.containerUrl = containerUrl.path
+        DispatchQueue.global(qos: .utility).async {
+            mirrorEnglishCatalog(into: containerUrl)
+        }
 
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, keychainScope: ApiEnvironment.prefix == "debug" ? "debug" : nil), privateAccessGroup: { ApiEnvironment.group })
+        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, keychainScope: ApiEnvironment.keychainScope), privateAccessGroup: { ApiEnvironment.group })
         
         TempBox.initializeShared(basePath: self.containerUrl, processType: "app", launchSpecificId: arc4random64())
         
@@ -415,15 +426,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         #if arch(arm64)
             v.layer?.addSublayer(MetalEngine.shared.rootLayer)
         #endif
-//        })
-        
-//        let ctxLayer = CtxInstallLayer()
-//        self.ctxLayer = ctxLayer
-//        window.contentView?.layer?.addSublayer(ctxLayer)
-        
-//        ctxLayer.setNeedsDisplay()
-//        ctxLayer.display()
-                
 
         uiLocalizationFunc = { key in
             return _NSLocalizedString(key)
@@ -457,8 +459,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
         telegramUIDeclareEncodables()
         
-        initializeMimeStore()
-        
 //        #if APP_STORE || STABLE
 //            logger.logToConsole = false
 //            MTLogSetEnabled(false)
@@ -470,12 +470,92 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
         
         
+        #if DEBUG || LOOM_BENCH
+        LaunchTimeline.mark("app.launchInterface")
+        #endif
+        hideWindowUntilLaunchContent()
         launchInterface()
-        
+        #if DEBUG || LOOM_BENCH
+        LaunchTimeline.mark("app.didFinishLaunching.end")
+        #endif
         
     }
     
     
+    private var refusedProfile = false
+
+    private func refuseNewerProfile() {
+        refusedProfile = true
+        runStartupAlert(title: L.appDelegate.newerData, info: L.appDelegate.newerDataInfo, buttons: [L.appDelegate.quit])
+        NSApp.terminate(nil)
+    }
+
+    private static let offeredOlderCopiesKey = "telegram.olderCopies.offered"
+
+    private func offerToRemoveOlderCopies() {
+        #if !DEBUG && !APP_STORE
+        guard let bundleId = Bundle.main.bundleIdentifier else {
+            return
+        }
+        let running = Bundle.main.bundleURL
+        let runningSource = Bundle.main.infoDictionary?["SOURCE"] as? String
+        Queue.concurrentBackgroundQueue().async {
+            let candidates = (LSCopyApplicationURLsForBundleIdentifier(bundleId as CFString, nil)?.takeRetainedValue() as? [URL]) ?? []
+            let offered = Set(UserDefaults.standard.stringArray(forKey: AppDelegate.offeredOlderCopiesKey) ?? [])
+            let older = olderApplicationCopies(candidates, running: running, runningSource: runningSource, below: legacyGuardFirstBuild, info: { url in
+                guard let info = NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist")) as? [String: Any] else {
+                    return nil
+                }
+                return ApplicationCopyInfo(build: bundleBuildNumber(info), source: info["SOURCE"] as? String, fromAppStore: FileManager.default.fileExists(atPath: url.appendingPathComponent("Contents/_MASReceipt").path))
+            }).filter { url in
+                let values = try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey])
+                return values?.volumeIsReadOnly != true && !offered.contains(url.standardizedFileURL.path)
+            }
+            guard !older.isEmpty else {
+                return
+            }
+            DispatchQueue.main.async {
+                let paths = older.map { $0.standardizedFileURL.path }
+                Logger.shared.log("OlderCopies", "found \(paths.count) copies below build \(legacyGuardFirstBuild)")
+                UserDefaults.standard.set(Array(offered) + paths, forKey: AppDelegate.offeredOlderCopiesKey)
+                guard runStartupAlert(title: L.appDelegate.olderCopies, info: L.appDelegate.olderCopiesInfo(paths.joined(separator: "\n")), buttons: [L.appDelegate.olderCopiesMove, L.appDelegate.olderCopiesKeep], usesAppTheme: true, activates: false) == 0 else {
+                    Logger.shared.log("OlderCopies", "kept")
+                    return
+                }
+                NSWorkspace.shared.recycle(older, completionHandler: { moved, error in
+                    Logger.shared.log("OlderCopies", "moved \(moved.count) of \(older.count) to the Trash\(error == nil ? "" : ", error \((error as NSError?)?.code ?? 0)")")
+                })
+            }
+        }
+        #endif
+    }
+
+    private var launchRevealWork: DispatchWorkItem?
+
+    private func hideWindowUntilLaunchContent() {
+        window.alphaValue = 0
+        let work = DispatchWorkItem { [weak self] in
+            self?.revealLaunchWindow()
+        }
+        launchRevealWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    private func revealLaunchWindow() {
+        guard let work = launchRevealWork else {
+            return
+        }
+        work.cancel()
+        launchRevealWork = nil
+        window.layoutIfNeeded()
+        window.displayIfNeeded()
+        CATransaction.flush()
+        window.alphaValue = 1
+        #if DEBUG || LOOM_BENCH
+        LaunchTimeline.mark("window.revealed")
+        #endif
+    }
+
     private func launchInterface() {
         initializeAccountManagement()
         
@@ -485,32 +565,162 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         
         System.updateScaleFactor(window.backingScaleFactor)
         window.minSize = NSMakeSize(400, 550)
-        
-        let appEncryption = AppEncryptionParameters(path: rootPath)
 
-        let accountManager = AccountManager<TelegramAccountManagerTypes>(basePath: containerUrl + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: makeAccountManagerAccessChallenge(basePath: containerUrl + "/accounts-metadata", isTemporary: false, isReadOnly: false))
-
-        if let crash = self.rustEngineCrash {
-            self.rustEngineCrash = nil
-            let _ = recordRustEngineCrash(accountManager: accountManager, appVersion: ApiEnvironment.version, crashedBundleVersion: crash.bundleVersion, timestamp: crash.timestamp).startStandalone()
+        var localWipe: LocalWipeResult = .failed
+        while localWipe == .failed {
+            guard let lock = waitForLocalWipeLock(rootPath: rootPath) else {
+                NSApp.terminate(nil)
+                return
+            }
+            localWipe = performPendingLocalWipe(rootPath: rootPath, holdingLock: true)
+            releaseLocalWipeLock(lock)
+            if localWipe == .failed {
+                Logger.shared.log("LocalWipe", "pending wipe at launch failed")
+                guard confirmLocalWipeRetry(rootPath: rootPath) else {
+                    NSApp.terminate(nil)
+                    return
+                }
+            }
+        }
+        if case .wiped = localWipe {
+            setupLogger(containerPath: rootPath)
+        }
+        if localWipe != .notPending {
+            Logger.shared.log("LocalWipe", "pending wipe at launch: \(localWipe)")
+        }
+        Queue.concurrentBackgroundQueue().async {
+            let remaining = removeLocalWipeLeftovers(rootPath: rootPath)
+            if remaining > 0 {
+                Logger.shared.log("LocalWipe", "\(remaining) wipe leftovers could not be removed yet")
+            }
         }
 
-        if let deviceSpecificEncryptionParameters = appEncryption.decrypt() {
-            let parameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: ValueBoxEncryptionParameters.Key(data: deviceSpecificEncryptionParameters.key)!, salt: ValueBoxEncryptionParameters.Salt(data: deviceSpecificEncryptionParameters.salt)!)
-            self.launchApp(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
-        } else {
+        configureDatabasePasscodeTransactions()
+        configureDatabaseDeviceKey()
+        MediaBox.encryptsNewMediaByDefault = true
+        #if DEBUG
+        if ApiEnvironment.isolatedTestProfile != nil, ProcessInfo.processInfo.environment["TG_MEDIA_ENCRYPTION_OFF"] == "1" {
+            MediaBox.encryptsNewMediaByDefault = false
+        }
+        if ApiEnvironment.isolatedTestProfile != nil, let delay = ProcessInfo.processInfo.environment["TG_MEDIA_MIGRATION_DELAY"].flatMap(Double.init) {
+            MediaBox.migrationDelay = delay
+        }
+        #endif
+        Queue.concurrentBackgroundQueue().async {
+            MediaBoxPlaintextLeaseStore.shared.removeAbandonedProcessDirectories()
+        }
+        let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in
+            #if DEBUG || LOOM_BENCH
+            LaunchTimeline.mark("coldStart.begin")
+            #endif
+            let appEncryption = AppEncryptionParameters(path: rootPath)
+
+            let accountsMetadataPath = rootPath + "/accounts-metadata"
+            var openedAccountManager: AccountManager<TelegramAccountManagerTypes>?
+            let openAccountManager: () -> AppEncryptionStatus = {
+                if openedAccountManager != nil {
+                    return .ok
+                }
+                let probe = probeAccountsMetadata(rootPath: rootPath, basePath: accountsMetadataPath, owner: true)
+                let access = accountsMetadataAccess(deviceKey: probe.deviceKey, database: probe.database, guardDatabase: probe.guardDatabase, owner: true, deviceKeyVerified: {
+                    return databaseEnvelopeVerifiesDeviceKey(rootPath: rootPath, status: appEncryption.status())
+                }, plaintextEnvelopeStatus: {
+                    return appEncryption.status()
+                })
+                Logger.shared.log("DatabaseKey", "accounts metadata: device key \(probe.deviceKey.rawValue), db \(probe.database), guard_db \(probe.guardDatabase), \(access)")
+                let encryptionParameters: ValueBoxEncryptionParameters?
+                switch access {
+                case .encrypted:
+                    guard let parameters = probe.encryptionParameters else {
+                        return .deviceKeyUnavailable
+                    }
+                    encryptionParameters = parameters
+                case .plaintext:
+                    encryptionParameters = nil
+                case let .blocked(status):
+                    return status
+                }
+                let accountManager = AccountManager<TelegramAccountManagerTypes>(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: makeAccountManagerAccessChallenge(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false), encryptionParameters: encryptionParameters)
+                openedAccountManager = accountManager
+                self.applyLeanSyncCoreDefault(accountManager: accountManager)
+                #if DEBUG || LOOM_BENCH
+                LaunchTimeline.mark("coldStart.accountManagerOpened")
+                #endif
+                let wallpapersPath = rootPath + "/Wallpapers"
+                let lottieCachePath = rootPath + "/lottie-animations"
+                let movedLegacyLottieCache = prepareLottieFrameCacheDirectory()
+                accountManager.mediaBox.protect(directory: wallpapersPath)
+                accountManager.mediaBox.protect(directory: lottieCachePath)
+                if accountManager.mediaBox.isEncryptionConfigured {
+                    let marker = lottieCachePath + "/.plain-caches-removed"
+                    if movedLegacyLottieCache || !FileManager.default.fileExists(atPath: marker) {
+                        let quarantine = quarantinePlainCacheDirectory(lottieCachePath, rootPath: rootPath)
+                        let _ = FileManager.default.createFile(atPath: marker, contents: Data())
+                        if quarantine == nil {
+                            let removed = removePlainCacheFiles(inDirectory: lottieCachePath)
+                            Logger.shared.log("MediaEncryption", "removed \(removed) plain animation cache files")
+                        }
+                    }
+                }
+                Queue.concurrentBackgroundQueue().async {
+                    let (restored, removed) = drainPlainCacheQuarantines(rootPath: rootPath, into: lottieCachePath)
+                    if restored > 0 || removed > 0 {
+                        Logger.shared.log("MediaEncryption", "removed \(removed) plain animation cache files, kept \(restored) protected ones")
+                    }
+                }
+                Queue.concurrentBackgroundQueue().after(30.0, {
+                    let unreadable = MediaBoxContent.removeUnreadableFiles(inDirectory: wallpapersPath) + MediaBoxContent.removeUnreadableFiles(inDirectory: lottieCachePath)
+                    let encrypted = MediaBoxContent.encryptPlainFiles(inDirectory: wallpapersPath)
+                    if encrypted > 0 || unreadable > 0 {
+                        Logger.shared.log("MediaEncryption", "encrypted \(encrypted) cached wallpapers, removed \(unreadable) cached files sealed with a previous key")
+                    }
+                })
+                DispatchQueue.main.async {
+                    if let crash = self.rustEngineCrash {
+                        self.rustEngineCrash = nil
+                        let _ = recordRustEngineCrash(accountManager: accountManager, appVersion: ApiEnvironment.version, crashedBundleVersion: crash.bundleVersion, timestamp: crash.timestamp).startStandalone()
+                    }
+                }
+                return .ok
+            }
+            let coldStart = ColdStartLaunchFlow(encryption: appEncryption, openAccountsMetadata: openAccountManager, launch: { unlocked in
+                guard let accountManager = openedAccountManager else {
+                    return .databaseUnavailable
+                }
+                return self.launchAfterUnlock(accountManager: accountManager, databaseKey: unlocked, appEncryption: appEncryption)
+            }, passcodeAccepted: { passcode in
+                _ = self.coldStartUnlockedWithPasscode.swap(true)
+                if #available(macOS 10.15, *) {
+                    Queue.concurrentDefaultQueue().async {
+                        syncPasscodeCredential(code: passcode, verified: appEncryption)
+                    }
+                }
+            })
+            if !coldStart.launchWithoutPasscode() {
+                let status = coldStart.initialStatus()
+                let passcode = coldStart.passcodeState()
+                Logger.shared.log("ColdStartLock", "launch needs the lock screen: status \(status.rawValue), passcode \(passcode.rawValue)")
+                subscriber.putNext((coldStart, status, passcode, openedAccountManager))
+            }
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(Queue(name: "AppDelegate.coldStart", qos: .userInitiated)) |> deliverOnMainQueue
+
+        _ = prepareColdStart.startStandalone(next: { coldStart, status, passcode, openedAccountManager in
             
             
-            let data = combineLatest(themeSettingsView(accountManager: accountManager) |> take(1), accountManager.transaction { transaction in
-                 transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
-            }) |> deliverOnMainQueue
+            let data: Signal<(ThemePaletteSettings, LocalizationSettings?), NoError>
+            if let accountManager = openedAccountManager {
+                data = combineLatest(themeSettingsView(accountManager: accountManager) |> take(1), accountManager.transaction { transaction in
+                     transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
+                }) |> deliverOnMainQueue
+            } else {
+                data = .single((ThemePaletteSettings.defaultTheme, nil))
+            }
             
             _ = data.startStandalone(next: { themeSettings, localization in
-                System.legacyMenu = themeSettings.legacyMenu
-
-                if let localization = localization {
-                    applyUILocalization(localization)
-                    UNUserNotifications.current?.registerCategories()
+                if openedAccountManager != nil {
+                    self.applyLaunchLocalization(localization, rootPath: rootPath)
                 }
                 
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
@@ -518,36 +728,80 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 self.window.makeKeyAndOrderFront(self)
                 NSApp.activate(ignoringOtherApps: true)
 
-                showModal(with: ColdStartPasslockController(checkNextValue: { passcode in
-                    appEncryption.applyPasscode(passcode)
-                    if let params = appEncryption.decrypt() {
-                        let parameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: ValueBoxEncryptionParameters.Key(data: params.key)!, salt: ValueBoxEncryptionParameters.Salt(data: params.salt)!)
-                        if #available(macOS 10.15, *) {
-                            Queue.concurrentDefaultQueue().async {
-                                syncPasscodeCredential(code: passcode, rootPath: rootPath)
-                            }
-                        }
-                        self.launchApp(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
-                        return true
-                    } else {
-                        return false
-                    }
+                let retryWithoutPasscode: () -> AppEncryptionStatus = {
+                    return coldStart.retry()
+                }
+
+                let coldStartLock = ColdStartPasslockController(status: status, passcode: passcode, checkNextValue: { passcode in
+                    return coldStart.check(passcode)
+                }, retry: retryWithoutPasscode, passcodeState: {
+                    return coldStart.passcodeState()
                 }, logoutImpl: {
-                    return Signal { subscriber in
-                        try? FileManager.default.removeItem(atPath: rootPath)
-                        subscriber.putCompletion()
+                    return Signal<Bool, NoError> { subscriber in
+                        let lock = acquireLocalWipeLock(rootPath: rootPath)
+                        guard writeLocalWipeMarker(rootPath: rootPath) else {
+                            releaseLocalWipeLock(lock)
+                            Logger.shared.log("LocalWipe", "cold start logout: marker could not be written, logout aborted")
+                            subscriber.putNext(false)
+                            subscriber.putCompletion()
+                            return EmptyDisposable
+                        }
+                        let shredded = shredLocalDatabaseKey(rootPath: rootPath)
+                        Logger.shared.log("LocalWipe", "cold start logout: marker written, key shredded: \(shredded)")
                         DispatchQueue.main.async {
-                            let appEncryption = AppEncryptionParameters(path: rootPath)
-                            let accountManager = AccountManager<TelegramAccountManagerTypes>(basePath: self.containerUrl + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: makeAccountManagerAccessChallenge(basePath: self.containerUrl + "/accounts-metadata", isTemporary: false, isReadOnly: false))
-                            if let params = appEncryption.decrypt() {
-                                let parameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: ValueBoxEncryptionParameters.Key(data: params.key)!, salt: ValueBoxEncryptionParameters.Salt(data: params.salt)!)
-                                self.launchApp(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
-                            }
+                            SharedNotificationManager.relaunchAfterLocalWipe()
                         }
                         return EmptyDisposable
                     } |> runOn(prepareQueue)
-                }), for: window)
+                })
+                if let coldStartLock {
+                    self.coldStartLock = coldStartLock
+                    showModal(with: coldStartLock, for: window)
+                } else {
+                    Logger.shared.log("ColdStartLock", "the lock screen could not be loaded")
+                }
+                self.revealLaunchWindow()
             })
+        })
+    }
+    
+    private func waitForLocalWipeLock(rootPath: String) -> Int32? {
+        let lock = openLocalWipeLock(rootPath: rootPath)
+        let deadline = Date().addingTimeInterval(1.0)
+        while !tryLocalWipeLock(lock) {
+            if Date() < deadline {
+                usleep(50_000)
+                continue
+            }
+            var acquired = false
+            let timer = Foundation.Timer(timeInterval: 0.1, repeats: true, block: { _ in
+                if tryLocalWipeLock(lock) {
+                    acquired = true
+                    NSApp.abortModal()
+                }
+            })
+            RunLoop.main.add(timer, forMode: .common)
+            runStartupAlert(title: L.appDelegate.waitingForLocalErasure, info: L.appDelegate.waitingForLocalErasureInfo, buttons: [L.appDelegate.quit])
+            timer.invalidate()
+            if acquired {
+                return lock
+            }
+            releaseLocalWipeLock(lock)
+            return nil
+        }
+        return lock
+    }
+    
+    private func confirmLocalWipeRetry(rootPath: String) -> Bool {
+        while true {
+            switch runStartupAlert(title: L.appDelegate.localErasureFailed, info: L.appDelegate.localErasureFailedInfo(rootPath), buttons: [L.appDelegate.tryAgain, L.appDelegate.quit, L.appDelegate.showFolder]) {
+            case 0:
+                return true
+            case 2:
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: rootPath)])
+            default:
+                return false
+            }
         }
     }
     
@@ -586,17 +840,132 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         self.supportAccountContextValue?.enumerateApplicationContext(f)
     }
     
-    private var terminated = false
-    
+    private var databaseKeyRotation: DatabaseKeyRotationFinisher?
+    private let databaseKeyRotationPasscodeLocked = Atomic<Bool>(value: true)
+    private let coldStartUnlockedWithPasscode = Atomic<Bool>(value: false)
+    private let databaseKeyRotationLockDisposable = MetaDisposable()
+
+    private func launchAfterUnlock(accountManager: AccountManager<TelegramAccountManagerTypes>, databaseKey unlocked: DeviceSpecificEncryptionParameters, appEncryption: AppEncryptionParameters) -> AppEncryptionStatus {
+        let rootPath = containerUrl!
+        let parameters: ValueBoxEncryptionParameters
+        switch prepareDatabaseKeyLaunch(rootPath: rootPath, unlocked: unlocked, rotate: { databaseKeyAfterUnlock(appEncryption, unlocked: $0) }) {
+        case let .blocked(status):
+            Logger.shared.log("DatabaseKey", "launch blocked: no account database opens with the unlocked key, \(status.rawValue)")
+            return status
+        case let .launch(launchParameters):
+            #if DEBUG || LOOM_BENCH
+            LaunchTimeline.mark("coldStart.databaseKeyReady")
+            #endif
+            DispatchQueue.main.async {
+                self.launchApp(accountManager: accountManager, encryptionParameters: launchParameters, appEncryption: appEncryption)
+            }
+            return .ok
+        case let .migrate(migrateParameters):
+            parameters = migrateParameters
+        }
+        let localization = accountManager.transaction { transaction in
+            return transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
+        } |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil)) |> take(1) |> deliverOnMainQueue
+        _ = localization.startStandalone(next: { localization in
+            self.applyLaunchLocalization(localization, rootPath: rootPath)
+            self.coldStartLock?.close()
+            let progressView = DatabaseUpgradeView(frame: self.window.bounds)
+            progressView.setProgress(0)
+            self.window.contentView?.addSubview(progressView)
+            self.window.makeKeyAndOrderFront(self)
+            self.revealLaunchWindow()
+            Queue.concurrentDefaultQueue().async {
+                let report = migrateDatabaseKeyDatabases(rootPath: rootPath, encryptionParameters: parameters, progress: { value in
+                    DispatchQueue.main.async {
+                        progressView.setProgress(value)
+                    }
+                })
+                Logger.shared.log("DatabaseKey", "launch migration complete: \(report.complete), \(report.results), skipped \(report.skipped)")
+                DispatchQueue.main.async {
+                    self.launchApp(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
+                }
+            }
+        })
+        return .ok
+    }
+
+    private func startDatabaseKeyRotationFinisher(encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
+        guard encryptionParameters.previous != nil, self.databaseKeyRotation == nil else {
+            return
+        }
+        let rootPath = containerUrl!
+        let rootDirectory = URL(fileURLWithPath: rootPath)
+        let passcodeLocked = self.databaseKeyRotationPasscodeLocked
+        self.databaseKeyRotationLockDisposable.set(self.isPasscodeLocked.start(next: { locked in
+            let _ = passcodeLocked.swap(locked)
+        }))
+        let finisher = DatabaseKeyRotationFinisher(rootPath: rootPath, encryptionParameters: encryptionParameters, environment: DatabaseKeyRotationFinisher.Environment(isLocked: {
+            return passcodeLocked.with { $0 } || AIAssistantEncryptedStorage.isLocked
+        }, assistantComplete: {
+            return AIAssistantEncryptedStorage.isPreviousKeyMigrationComplete(rootDirectory: rootDirectory)
+        }, finishRotation: {
+            return appEncryption.finishRotation()
+        }, log: { message in
+            Logger.shared.log("DatabaseKey", message)
+        }), finished: { [weak self] in
+            DispatchQueue.main.async {
+                AIAssistantEncryptedStorage.configure(rootDirectory: rootDirectory, key: encryptionParameters.key.data)
+                self?.databaseKeyRotation?.stop()
+                self?.databaseKeyRotationLockDisposable.set(nil)
+            }
+        })
+        self.databaseKeyRotation = finisher
+        finisher.start(retryingOn: AIAssistantEncryptedStorage.previousKeyMigrationDidFinish)
+    }
+
+    private var coldStartStringsApplied = false
+    private weak var coldStartLock: ModalViewController?
+    private let coldStartStringsQueue = Queue(name: "AppDelegate.coldStartStrings", qos: .utility)
+
+    private func applyColdStartStrings(rootPath: String) {
+        coldStartStringsApplied = ColdStartStrings.applyStored(in: URL(fileURLWithPath: rootPath))
+    }
+
+    private func applyLaunchLocalization(_ settings: LocalizationSettings?, rootPath: String) {
+        if let settings {
+            applyUILocalization(settings)
+            UNUserNotifications.current?.registerCategories()
+        } else if coldStartStringsApplied {
+            applyUILocalization(ColdStartStrings.englishLocalizationSettings)
+        }
+        coldStartStringsApplied = false
+        let directory = URL(fileURLWithPath: rootPath)
+        coldStartStringsQueue.async {
+            ColdStartStrings.store(settings.flatMap(ColdStartStrings.init(settings:)), in: directory)
+        }
+    }
+
     private func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
-        
+        #if DEBUG || LOOM_BENCH
+        LaunchTimeline.mark("launchApp.begin")
+        #endif
         armCrashMarker(folder: containerUrl)
+        if let rootPath = containerUrl {
+            Queue.concurrentBackgroundQueue().async {
+                if !recordProfileDataFormat(rootPath: rootPath) {
+                    Logger.shared.log("ProfileFormat", "could not record data format \(ProfileDataFormat.current)")
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: { [weak self] in
+            self?.offerToRemoveOlderCopies()
+        })
+        if let rootPath = containerUrl {
+            HiddenChatsCoordinator.shared.install(rootPath: rootPath, accountManager: accountManager, isPasscodeLocked: self.isPasscodeLocked)
+        }
         
-        FontCacheKey.initializeCache()
         
         clearUserDefaultsObject(forKeyPrefix: "dice_")
         
         self.appEncryption = appEncryption
+        AIAssistantEncryptedStorage.configure(rootDirectory: URL(fileURLWithPath: containerUrl), key: encryptionParameters.key.data, previousKey: encryptionParameters.previous?.key.data)
+        AIAssistantEncryptedStorage.setLocked(LocalAgentScreenLock.isCurrentSessionLocked)
+        self.startDatabaseKeyRotationFinisher(encryptionParameters: encryptionParameters, appEncryption: appEncryption)
         
         let rootPath = containerUrl!
         let window = self.window!
@@ -620,12 +989,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         
         let displayUpgrade:(Float?) -> Void = { progress in
             if let progress = progress {
-                let view = ObjcUtils.findElements(byClass: "Telegram.OpmizeDatabaseView", in: self.window.contentView!).first as? OpmizeDatabaseView ?? OpmizeDatabaseView(frame: self.window.bounds)
+                let existing = DatabaseUpgradeView.existing(in: self.window.contentView)
+                let view = existing.flatMap { $0.isDismissing ? nil : $0 } ?? DatabaseUpgradeView(frame: self.window.bounds)
                 view.setProgress(progress)
                 self.window.contentView?.addSubview(view, positioned: .below, relativeTo: self.window.contentView?.subviews.first)
                 self.window.makeKeyAndOrderFront(self)
+                self.revealLaunchWindow()
             } else {
-                ObjcUtils.findElements(byClass: "Telegram.OpmizeDatabaseView", in: self.window.contentView!).first?.removeFromSuperview()
+                DatabaseUpgradeView.existing(in: self.window.contentView)?.dismiss()
             }
         }
         
@@ -637,6 +1008,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 displayUpgrade(nil)
             }
         }, completed: {
+            #if DEBUG || LOOM_BENCH
+            LaunchTimeline.mark("launchApp.upgradeChecked")
+            #endif
             armCrashMarker(folder: rootPath)
             
             
@@ -644,28 +1018,35 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 $0.getAccessChallengeData()
             }, themeSettingsView(accountManager: accountManager) |> take(1), accountManager.transaction { transaction in
                 return transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
-            }) |> deliverOnMainQueue
-            
-            _ = data.start(next: { passcode, themeSettings, localization in
-                switch passcode {
-                case let .numericalPassword(value), let .plaintextPassword(value):
-                    if !value.isEmpty {
-                        appEncryption.change(value)
-                        _ = accountManager.transaction {
-                            $0.setAccessChallengeData(.plaintextPassword(value: ""))
-                        }.start()
+            }) |> deliverOn(Queue(name: "LaunchPasscodeMigration")) |> map { passcode, themeSettings, localization in
+                let migratedPasscode = migrateLegacyAccountPasscode(passcode, encryption: appEncryption, migrated: { code in
+                    if #available(macOS 10.15, *) {
+                        Queue.concurrentDefaultQueue().async {
+                            syncPasscodeCredential(code: code, verified: appEncryption)
+                        }
                     }
-                default:
-                    break
+                })
+                return (passcode, themeSettings, localization, migratedPasscode)
+            } |> deliverOnMainQueue
+
+            _ = data.start(next: { passcode, themeSettings, localization, migratedPasscode in
+                #if DEBUG || LOOM_BENCH
+                LaunchTimeline.mark("launchApp.settingsLoaded")
+                #endif
+                if migratedPasscode {
+                    _ = accountManager.transaction {
+                        if $0.getAccessChallengeData() == passcode {
+                            $0.setAccessChallengeData(.plaintextPassword(value: ""))
+                        }
+                    }.start()
                 }
                 
-                if let localization = localization {
-                    applyUILocalization(localization)
-                    UNUserNotifications.current?.registerCategories()
-                }
+                self.applyLaunchLocalization(localization, rootPath: rootPath)
                             
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
-
+                #if DEBUG || LOOM_BENCH
+                LaunchTimeline.mark("launchApp.themeApplied")
+                #endif
                 
                 let basicTheme = Atomic<ThemePaletteSettings?>(value: themeSettings.withUpdatedPalette(theme.colors))
                 let viewDidChangedAppearance: ValuePromise<Bool> = ValuePromise(true)
@@ -673,32 +1054,32 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 
                 
                 let previousBackingScale: Atomic<CGFloat> = Atomic(value: System.backingScale)
-                let signal: Signal<(theme: TelegramPresentationTheme, animated: Bool)?, NoError> = combineLatest(queue: .mainQueue(), themeSettingsView(accountManager: accountManager), backingProperties.get(), systemThemeColorsSignal()) |> map { settings, backingScale, systemColors in
-                    System.legacyMenu = settings.legacyMenu
+                let signal: Signal<(theme: TelegramPresentationTheme, animated: Bool, chatStyleChanged: Bool)?, NoError> = combineLatest(queue: .mainQueue(), themeSettingsView(accountManager: accountManager), backingProperties.get(), systemThemeColorsSignal()) |> map { settings, backingScale, systemColors in
                     let resolved = settings.palette.name == systemPalette.name ? settings.withUpdatedPalette(systemColors) : settings
                     return (resolved, backingScale)
                 } |> deliverOn(resourcesQueue) |> map { settings, backingScale in
                     let previous = basicTheme.swap(settings)
                     let previousScale = previousBackingScale.swap(backingScale)
-                    if previous?.palette != settings.palette || previous?.bubbled != settings.bubbled || previous?.wallpaper != settings.wallpaper || previous?.fontSize != settings.fontSize || previous?.cloudTheme != settings.cloudTheme || previousScale != backingScale  {
-                        let animated = (previous?.fontSize == settings.fontSize && previous?.palette != settings.palette) || previous?.bubbled != settings.bubbled || previous?.cloudTheme?.id != settings.cloudTheme?.id || previous?.palette.isDark != settings.palette.isDark
-                        return (theme: updateTheme(with: settings, animated: animated, resolvedSystemPalette: settings.palette, scaleFactor: backingScale), animated: animated)
+                    let chatStyleChanged = previous?.bubbled != settings.bubbled
+                    if previous?.palette != settings.palette || chatStyleChanged || previous?.wallpaper != settings.wallpaper || previous?.fontSize != settings.fontSize || previous?.cloudTheme != settings.cloudTheme || previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily || previousScale != backingScale  {
+                        let animated = (previous?.fontSize == settings.fontSize && previous?.palette != settings.palette) || chatStyleChanged || previous?.cloudTheme?.id != settings.cloudTheme?.id || previous?.palette.isDark != settings.palette.isDark || (previous != nil && (previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily))
+                        return (theme: updateTheme(with: settings, animated: animated, resolvedSystemPalette: settings.palette, scaleFactor: backingScale), animated: animated, chatStyleChanged: chatStyleChanged)
                     } else {
                         return nil
                     }
                 } |> deliverOnMainQueue
                 
                 _ = signal.start(next: { updated in
-                    if let (theme, animated) = updated {
+                    if let (theme, animated, chatStyleChanged) = updated {
                         if self.contextValue == nil {
-                            telegramUpdateTheme(theme, window: window, animated: animated)
+                            telegramUpdateTheme(theme, window: window, animated: animated, chatStyleChanged: chatStyleChanged)
                         } else {
                             self.enumerateApplicationContexts({ context in
-                                telegramUpdateTheme(theme, window: context.context.window, animated: animated)
+                                telegramUpdateTheme(theme, window: context.context.window, animated: animated, chatStyleChanged: chatStyleChanged)
                                 context.applyNewTheme()
                             })
                             self.enumerateExternalChatContexts({ context in
-                                telegramUpdateTheme(theme, window: context.window, animated: animated)
+                                telegramUpdateTheme(theme, window: context.window, animated: animated, chatStyleChanged: chatStyleChanged)
                                 context.window.applyChrome(.compact)
                             })
                         }
@@ -800,13 +1181,19 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 })
                 
                 
-                let basicLocalization = Atomic<LocalizationSettings?>(value: localization)
-                _ = (accountManager.sharedData(keys: [SharedDataKeys.localizationSettings]) |> deliverOnMainQueue).start(next: { view in
-                    if let settings = view.entries[SharedDataKeys.localizationSettings]?.get(LocalizationSettings.self) {
-                        if basicLocalization.swap(settings) != settings {
-                            applyUILocalization(settings)
-                            UNUserNotifications.current?.registerCategories()
-                        }
+                let appliedLocalization = Atomic<AppliedLocalization>(value: .launch(localization))
+                let storedLocalization = accountManager.sharedData(keys: [SharedDataKeys.localizationSettings]) |> map { view -> (PreferencesEntry, LocalizationEntryFingerprint)? in
+                    guard let entry = view.entries[SharedDataKeys.localizationSettings] else {
+                        return nil
+                    }
+                    return (entry, LocalizationEntryFingerprint(entry))
+                }
+                _ = (storedLocalization |> deliverOnMainQueue).start(next: { value in
+                    guard let (entry, fingerprint) = value, !appliedLocalization.with({ $0.isStored(fingerprint) }), let settings = entry.get(LocalizationSettings.self) else {
+                        return
+                    }
+                    if appliedLocalization.swap(.stored(fingerprint)).differs(from: settings) {
+                        self.applyLaunchLocalization(settings, rootPath: rootPath)
                     }
                 })
                 
@@ -838,6 +1225,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 
                 let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption, displayUpgradeProgress: displayUpgrade)
                 
+                #if DEBUG || LOOM_BENCH
+                LaunchTimeline.mark("sharedContext.created")
+                #endif
                 self.hangKeybind(sharedContext)
                 
                 let deviceModel: Signal<String, NoError> = Signal { subscriber in
@@ -850,6 +1240,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     }
                 }
                 _ = combineLatest(sharedContext.activeAccounts, deviceModel).start(next: { accounts, deviceModel in
+                    #if DEBUG || LOOM_BENCH
+                    LaunchTimeline.mark("sharedContext.activeAccounts")
+                    #endif
                     for (_, account, _) in accounts.accounts {
                         updateDeviceModel(account.network, deviceModel)
                     }
@@ -879,10 +1272,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             if controller.chatInteraction.peerId == peerId {
                                 controller.scrollup()
                             } else {
-                                navigation.push(ChatAdditionController(context: contextValue, chatLocation: .peer(peerId)))
+                                confirmLockdownChat(context: contextValue, peerId: peerId) {
+                                    navigation.push(ChatAdditionController(context: contextValue, chatLocation: .peer(peerId)))
+                                }
                             }
                         } else {
-                            navigation.push(ChatController(context: contextValue, chatLocation: .peer(peerId)))
+                            confirmLockdownChat(context: contextValue, peerId: peerId) {
+                                navigation.push(ChatController(context: contextValue, chatLocation: .peer(peerId)))
+                            }
                         }
                         NSApp.activate(ignoringOtherApps: true)
                         contextValue.window.deminiaturize(nil)
@@ -894,14 +1291,16 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 }, navigateToThread: { account, threadId, fromId, threadData in
                     if let contextValue =  self.accountContext(for: account.id) {
                         let pushController: (ChatLocation, ChatMode, MessageId?, Atomic<ChatLocationContextHolder?>, Bool) -> Void = { chatLocation, mode, messageId, contextHolder, addition in
-                            let navigation = contextValue.bindings.rootNavigation()
-                            let controller: ChatController
-                            if addition {
-                                controller = ChatAdditionController(context: contextValue, chatLocation: chatLocation, mode: mode, focusTarget: .init(messageId: messageId), initialAction: nil, chatLocationContextHolder: contextHolder)
-                            } else {
-                                controller = ChatController(context: contextValue, chatLocation: chatLocation, mode: mode, focusTarget: .init(messageId: messageId), initialAction: nil, chatLocationContextHolder: contextHolder)
+                            confirmLockdownChatNavigation(context: contextValue, peerId: chatLocation.peerId) {
+                                let navigation = contextValue.bindings.rootNavigation()
+                                let controller: ChatController
+                                if addition {
+                                    controller = ChatAdditionController(context: contextValue, chatLocation: chatLocation, mode: mode, focusTarget: .init(messageId: messageId), initialAction: nil, chatLocationContextHolder: contextHolder)
+                                } else {
+                                    controller = ChatController(context: contextValue, chatLocation: chatLocation, mode: mode, focusTarget: .init(messageId: messageId), initialAction: nil, chatLocationContextHolder: contextHolder)
+                                }
+                                navigation.push(controller)
                             }
-                            navigation.push(controller)
                         }
                         
                         let navigation = contextValue.bindings.rootNavigation()
@@ -954,10 +1353,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         NSApp.activate(ignoringOtherApps: true)
                         window.deminiaturize(nil)
                     }
-                }, updateCurrectController: {
-                    if let contextValue = self.contextValue {
-                        contextValue.context.bindings.rootNavigation().controller.updateController()
-                    }
                 }, applyMaxReadIndexInteractively: { index in
                     if let context = self.contextValue?.context {
                         _ = context.engine.messages.applyMaxReadIndexInteractively(index: index).start()
@@ -965,7 +1360,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
                 })
                 
-                let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, appEncryption: appEncryption, accountManager: accountManager, bindings: notificationsBindings)
+                let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, accountManager: accountManager, bindings: notificationsBindings)
                 let sharedWakeupManager = SharedWakeupManager(sharedContext: sharedContext, inForeground: self.presentAccountStatus.get())
                 let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, sharedWakeupManager: sharedWakeupManager)
                 
@@ -1001,35 +1396,45 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                                 }
                                 return true
                             })
-                            |> mapToSignal { (account, _) -> Signal<(Account?, LaunchSettings?), NoError> in
+                            |> mapToSignal { (account, _) -> Signal<(Account?, LaunchSettings?, AccountContextInitialData?), NoError> in
                                 if let account = account {
-                                    if let action = sharedContext.getLaunchActionOnce(for: account.id) {
-                                        return .single((account, LaunchSettings(applyText: nil, previousText: nil, navigation: action)))
-                                    } else {
-                                        return account.postbox.transaction { transaction in
-                                            return transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self)
-                                        } |> map {
-                                            return (account, $0)
+                                    let action = sharedContext.getLaunchActionOnce(for: account.id)
+                                    return account.postbox.transaction { transaction -> (Account?, LaunchSettings?, AccountContextInitialData?) in
+                                        let settings: LaunchSettings?
+                                        if let action = action {
+                                            settings = LaunchSettings(applyText: nil, previousText: nil, navigation: action)
+                                        } else {
+                                            settings = transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self)
                                         }
+                                        return (account, settings, AccountContextInitialData.read(transaction, peerId: account.peerId))
                                     }
                                 } else {
-                                    return .single((nil, nil))
+                                    return .single((nil, nil, nil))
                                 }
-                            } |> mapToSignal { (account, settings) -> Signal<(Account?, LaunchSettings?, ChatListFolders?), NoError> in
+                            } |> mapToSignal { (account, settings, initialData) -> Signal<(Account?, LaunchSettings?, ChatListFolders?, AccountContextInitialData?), NoError> in
                                 if let account = account {
                                     return chatListFilterPreferences(engine: TelegramEngine(account: account)) |> take(1) |> map {
-                                        (account, settings, $0)
+                                        (account, settings, $0, initialData)
                                     }
                                 } else {
-                                    return .single((account, settings, nil))
+                                    return .single((account, settings, nil, initialData))
                                 }
                                 
                             } |> deliverOnMainQueue
-                            |> map { account, settings, folders in
+                            |> map { account, settings, folders, initialData in
                                 if let account = account {
-                                                                    
-                                    let context = AccountContext(sharedContext: sharedApplicationContext.sharedContext, window: window, account: account)
-                                    return AuthorizedApplicationContext(window: window, context: context, launchSettings: settings ?? LaunchSettings.defaultSettings, callSession: sharedContext.getCrossAccountCallSession(), groupCallContext: sharedContext.getCrossAccountGroupCall(), inlinePlayerContext: sharedContext.getCrossInlinePlayer(), folders: folders)
+                                    #if DEBUG || LOOM_BENCH
+                                    LaunchTimeline.mark("context.creating")
+                                    #endif
+                                    let context = AccountContext(sharedContext: sharedApplicationContext.sharedContext, window: window, account: account, initialData: initialData)
+                                    #if DEBUG || LOOM_BENCH
+                                    LaunchTimeline.mark("context.accountContextCreated")
+                                    #endif
+                                    let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: settings ?? LaunchSettings.defaultSettings, callSession: sharedContext.getCrossAccountCallSession(), groupCallContext: sharedContext.getCrossAccountGroupCall(), inlinePlayerContext: sharedContext.getCrossInlinePlayer(), folders: folders)
+                                    #if DEBUG || LOOM_BENCH
+                                    LaunchTimeline.mark("context.created")
+                                    #endif
+                                    return applicationContext
                                     
                                 } else {
                                     return nil
@@ -1093,6 +1498,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             |> deliverOnMainQueue
                             |> mapToSignal { accountAndSettings -> Signal<UnauthorizedApplicationContext?, NoError> in
                                 if let accountAndSettings = accountAndSettings {
+                                    #if DEBUG
+                                    LoomParityLab.startMediaImagesSceneIfRequested(postbox: accountAndSettings.0.postbox)
+                                    #endif
                                     return .single(UnauthorizedApplicationContext(window: window, sharedContext: sharedApplicationContext.sharedContext, account: accountAndSettings.0, otherAccountPhoneNumbers: accountAndSettings.1))
                                 } else {
                                     return .single(nil)
@@ -1114,40 +1522,56 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     
                     } |> deliverOnMainQueue).start(next: { context in
                         assert(Queue.mainQueue().isCurrent())
+                        #if DEBUG || LOOM_BENCH
+                        LaunchTimeline.mark("context.ready")
+                        #endif
                         
                         if let contextValue = self.contextValue {
+                            LocalAgentActionService.shared.stop()
                             contextValue.context.isCurrent = false
                             contextValue.rootView.removeFromSuperview()
                         }
                         
-                        ObjcUtils.findElements(byClass: "Telegram.OpmizeDatabaseView", in: self.window.contentView!).first?.removeFromSuperview()
+                        DatabaseUpgradeView.existing(in: self.window.contentView)?.dismiss()
                         
-                        closeModal(ColdStartPasslockController.self)
+                        self.coldStartLock?.close()
                         closeAllPopovers(for: window)
                         
                         self.contextValue = context
+                        if context == nil {
+                            deactivateFloatingAssistant()
+                        }
                                                 
                         if let context = context {
                             context.context.isCurrent = true
+                            LocalAgentActionService.shared.start(context: context.context)
+                            activateAIAssistant(context: context.context)
                             context.applyNewTheme()
                             self.window.contentView?.addSubview(context.rootView, positioned: .below, relativeTo: self.window.contentView?.subviews.first)
-                            
+                            #if DEBUG || LOOM_BENCH
+                            LaunchTimeline.mark("context.rootViewAdded")
+                            #endif
                             context.runLaunchAction()
                             #if DEBUG
-                            EmojiPanelLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             GifPanelLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             ScreenCaptureLab.startIfRequested(outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             CallVideoLab.startIfRequested(outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             PeerCallLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             VideoPlayerLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            GalleryReleaseLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             ChatNavigationLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
-                            PeerMediaLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
-                            UniqueGiftLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            ChatReadingMotionLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            MediaUtilsGoldenLab.startIfRequested(outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            MessageTextGoldenLab.startIfRequested(account: context.context.account, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            ChatMessageTextGoldenLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            LoomParityLab.startAccountSceneIfRequested(context: context.context)
                             PerfLabViewCensusLab.startIfRequested(window: self.window, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"), screens: [
                                 .init("chats", open: { context.context.bindings.mainViewController.showChatList() }),
                                 .init("settings", open: { context.context.bindings.mainViewController.showPreferences() }),
                                 .init("calls", open: { context.context.bindings.mainViewController.showCalls() }),
-                                .init("edit-profile", open: { EditAccountInfoController(context: context.context, f: { context.context.bindings.rootNavigation().push($0) }) }),
+                                .init("edit-profile", open: {
+                                    LoomScreens.open("settings.editAccountInfo", context: context.context, presentation: .push)
+                                }),
                                 .init("peer-info", open: {
                                     let accountContext = context.context
                                     _ = (accountContext.account.postbox.loadedPeerWithId(accountContext.peerId) |> deliverOnMainQueue).start(next: { peer in
@@ -1169,6 +1593,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             NetworkLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             StoryMorphLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             ChatListStoriesLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            SessionSoakLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            ActiveUseLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             #endif
                             if let executeUrlAfterLogin = self.executeUrlAfterLogin {
                                 self.executeUrlAfterLogin = nil
@@ -1198,8 +1624,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             }))
                             #endif
                             
+                            let unlockedWithPasscode = self.coldStartUnlockedWithPasscode.swap(false)
                             if let url = AppDelegate.eventProcessed {
-                                self.processURL(url)
+                                self.processURL(url, receivedWhileLocked: unlockedWithPasscode)
                             }
                             if let action = AppDelegate.spotlightAction {
                                 self.processSpotlightAction(action)
@@ -1210,6 +1637,12 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             }
                             self.window.deminiaturize(self)
                             NSApp.activate(ignoringOtherApps: true)
+                            DispatchQueue.main.async {
+                                self.revealLaunchWindow()
+                            }
+                            #if DEBUG || LOOM_BENCH
+                            LaunchTimeline.mark("context.applied")
+                            #endif
                              
                             
                         }
@@ -1223,7 +1656,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 _ = (self.authContext.get()
                     |> deliverOnMainQueue).start(next: { context in
                         
-                        ObjcUtils.findElements(byClass: "Telegram.OpmizeDatabaseView", in: self.window.contentView!).first?.removeFromSuperview()
+                        DatabaseUpgradeView.existing(in: self.window.contentView)?.dismiss()
                         
                         if let authContextValue = self.authContextValue {
                             authContextValue.account.shouldBeServiceTaskMaster.set(.single(.never))
@@ -1239,6 +1672,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                                     
                                     window.makeKeyAndOrderFront(nil)
                                     showModal(with: context.modal, for: window, animated: presentAuthAnimated)
+                                    self.revealLaunchWindow()
                                     
                                     #if !APP_STORE
                                     networkDisposable.set((context.account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> delay(5.0, queue: Queue.mainQueue()) |> deliverOnMainQueue).start(next: { settings in
@@ -1350,7 +1784,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
     @IBAction func checkForUpdates(_ sender: Any) {
         #if !APP_STORE
-            showModal(with: InputDataModalController(AppUpdateViewController()), for: window)
+            if let controller = AppUpdateViewController(modal: true) as? ModalViewController {
+                showModal(with: controller, for: window)
+            }
             #if STABLE
                 if let context = self.contextValue?.context {
                     updater_resetWithUpdaterSource(.internal(context: context))
@@ -1376,8 +1812,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         guard NSApp.servicesMenu == nil, let menu = NSApp.mainMenu?.item(at: 0)?.submenu, let index = menu.items.firstIndex(where: { $0.action == #selector(showQuickSwitcher(_:)) }) else {
             return
         }
-        let servicesMenu = NSMenu(title: strings().appMenuServices)
-        let servicesItem = NSMenuItem(title: strings().appMenuServices, action: nil, keyEquivalent: "")
+        let servicesMenu = NSMenu(title: L.app.menuServices)
+        let servicesItem = NSMenuItem(title: L.app.menuServices, action: nil, keyEquivalent: "")
         servicesItem.submenu = servicesMenu
         menu.insertItem(servicesItem, at: index)
         menu.insertItem(.separator(), at: index + 1)
@@ -1387,7 +1823,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     
     @objc func checkUpdates() {
         #if !APP_STORE
-        showModal(with: InputDataModalController(AppUpdateViewController()), for: window)
+        if let controller = AppUpdateViewController(modal: true) as? ModalViewController {
+            showModal(with: controller, for: window)
+        }
         #endif
     }
     
@@ -1407,10 +1845,26 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         #endif
         
         Logger.setSharedLogger(logger)
+        #if DEBUG
+        LaunchTimelineRecorder.loggerReady = true
+        #endif
+        isolatedServiceLoggerReady()
     }
     
+    static private(set) var previousRunCrashed = false
+
+    private func applyLeanSyncCoreDefault(accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        let marker = "leanSyncCoreDefaultApplied"
+        guard !UserDefaults.standard.bool(forKey: marker) else { return }
+        UserDefaults.standard.set(true, forKey: marker)
+        _ = updateLeanSyncCoreSettings(accountManager: accountManager, { current in
+            current.useLeanSyncCore == nil ? LeanSyncCoreSettings(useLeanSyncCore: true) : current
+        }).startStandalone()
+    }
+
     private func recoverFromCrashOnLaunchIfNeeded(containerPath: String) {
         let marker = readCrashMarker(folder: containerPath)
+        AppDelegate.previousRunCrashed = marker != nil
         self.rustEngineCrash = marker?.crashedRun(onThread: rustEngineOwnsThread(named:), orQueue: rustEngineOwnsQueue(label:))
         clearCrashMarker(folder: containerPath)
         guard let marker = marker else {
@@ -1451,30 +1905,52 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         processURL(url)
     }
     
-    private func processURL(_ url: String?) {
+    private func deferUntilPasscodeUnlock(_ action: @escaping () -> Void) -> Bool {
+        return self.sharedApplicationContextValue?.notificationManager.deferUntilPasscodeUnlock(action) ?? false
+    }
+
+    private func processURL(_ url: String?, receivedWhileLocked: Bool = false) {
         AppDelegate.eventProcessed = url
         
         if let url = AppDelegate.eventProcessed {
             NSApp.activate(ignoringOtherApps: true)
             self.window.deminiaturize(self)
+            if self.deferUntilPasscodeUnlock({ [weak self] in self?.processURL(url, receivedWhileLocked: true) }) {
+                AppDelegate.eventProcessed = nil
+                return
+            }
             if let context = self.contextValue?.context {
                 AppDelegate.eventProcessed = nil
+                if TelegramLoomPlugins.link(url, context: context) { return }
                 if context.appConfiguration.getGeneralValue("dev", orElse: 0) == 1,
                    let components = URLComponents(string: url), components.scheme == "tg", components.host == "voxelclash",
                    let gameLink = components.queryItems?.first(where: { $0.name == "url" })?.value,
                    let gameURL = URL(string: gameLink), gameURL.scheme == "https", gameURL.host == "voxel-clash-production.up.railway.app",
                    let chat = HTMLDemoCatalog.chat("html-voxel-clash") {
-                    let contents = HTMLDemoChatContents.reusing(chat: chat, accountPeerId: context.peerId, accountName: (context.myPeer as? TelegramUser)?.firstName ?? "You")
-                    contents.openGameLink(gameLink)
-                    contents.openExternalLink = { link in
-                        if let url = URL(string: link), url.scheme == "https" { NSWorkspace.shared.open(url) }
+                    confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: L.lockdown.confirmOpenGameTitle, information: gameLink, action: L.lockdown.confirmOpenGame, blockedInformation: L.lockdown.blockedMiniApps) { confirmed in
+                        guard confirmed else { return }
+                        let contents = HTMLDemoChatContents.reusing(chat: chat, accountPeerId: context.peerId, accountName: (context.myPeer as? TelegramUser)?.firstName ?? "You")
+                        contents.openGameLink(gameLink)
+                        contents.openExternalLink = { link in
+                            guard let url = URL(string: link), url.scheme == "https" else { return }
+                            confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
+                                if confirmed { NSWorkspace.shared.open(url) }
+                            }
+                        }
+                        context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: contents)), true)
                     }
-                    context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: contents)), true)
                     return
                 }
                 
                 let link = inApp(for: url as NSString, context: context, openInfo: { (peerId, isChat, postId, action) in
-                    context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: postId), initialAction:action), true)
+                    var action = action
+                    if receivedWhileLocked, case let .start(parameter, _)? = action {
+                        action = .start(parameter: parameter, behavior: .interactive)
+                    }
+                    let initialAction = action
+                    confirmLockdownChat(context: context, peerId: peerId) {
+                        context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: postId), initialAction: initialAction), true)
+                    }
                 }, applyProxy: { proxy in
                     applyExternalProxy(proxy, accountManager: context.sharedContext.accountManager)
                 })
@@ -1493,7 +1969,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 }
                 
                 if url.range(of: legacyPassportUsername) != nil || url.range(of: "tg://passport") != nil {
-                    alert(for: mainWindow, info: strings().secureIdLoginText)
+                    alert(for: mainWindow, info: L.secureId.loginText)
                     self.executeUrlAfterLogin = url
                 }
             }
@@ -1545,10 +2021,15 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         var result: String?
         self.enumerateAccountContexts { context in
             if context.window == NSApp.keyWindow {
-                let config = context.appConfiguration
-                if let value = AutologinToken.with(appConfiguration: config, autologinToken: context.autologinToken) {
-                    result = value.applyTo(url, isTestServer: contextValue?.context.account.testingEnvironment ?? false)
-                }
+                let hiddenChats = HiddenChatsContext.context(for: context.account)
+                result = HiddenChatsAutologinGuard.apply(to: url, isProtected: {
+                    return HiddenChatsAutologinGuard.isProtected(hiddenChats.currentIfLoaded)
+                }, token: {
+                    return context.autologinToken
+                }, inject: { link, token in
+                    let config = context.appConfiguration
+                    return AutologinToken.with(appConfiguration: config, autologinToken: token)?.applyTo(link, isTestServer: contextValue?.context.account.testingEnvironment ?? false)
+                })
             }
         }
         return result
@@ -1573,7 +2054,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     
     private func updateDisplayColorSpace() {
         let screen = self.window?.screen ?? NSScreen.main
-        setDisplayColorSpace(screen?.colorSpace?.cgColorSpace)
+        let screenColorSpace = screen?.colorSpace?.cgColorSpace
+        let windowColorSpace = WindowColorSpace.usesSRGB ? WindowColorSpace.sRGB : screenColorSpace
+        setDisplayColorSpace(windowColorSpace)
+        setDisplayColorSpace(screenColorSpace, target: .viewer)
+        TelegramIconsDisplay.setColorSpace(windowColorSpace)
     }
     
     private func updateRenderingVisibility() {
@@ -1587,7 +2072,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !self.window.isVisible {
+        if !self.window.isVisible || (viewer == nil && (NSApp.mainWindow.map { $0.level.rawValue > NSWindow.Level.normal.rawValue } ?? true)) {
             self.window.makeKeyAndOrderFront(self)
             self.window.orderFrontRegardless()
         }
@@ -1666,31 +2151,35 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applicationWillTerminate(_ notification: Notification) {
-        self.terminated = true
+        TelegramLoomPlugins.shutdown()
+        MediaBoxPlaintextLeaseStore.shared.purgeAll()
         disarmCrashMarker()
-        if let containerUrl = self.containerUrl {
+        if let containerUrl = self.containerUrl, !refusedProfile {
             clearCrashMarker(folder: containerUrl)
         }
         
-        #if !APP_STORE
-            updateAppIfNeeded()
-        #endif
-        
-        holdPostboxQueueUntilExit()
+        DatabaseKeyMigrationExitGuard.shared.applicationWillTerminate()
+        holdDatabaseQueuesUntilExit()
         
         if let sharedContext = self.sharedApplicationContextValue?.sharedContext, sharedContext.getCrossAccountCallSession() != nil || sharedContext.getCrossAccountGroupCall() != nil {
             _exit(0)
         }
     }
     
-    private func holdPostboxQueueUntilExit() {
+    private func holdDatabaseQueuesUntilExit() {
+        let queues = [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue]
         let held = DispatchSemaphore(value: 0)
-        Postbox.sharedQueue.async {
-            held.signal()
-            DispatchSemaphore(value: 0).wait()
+        for queue in queues {
+            queue.async {
+                held.signal()
+                DispatchSemaphore(value: 0).wait()
+            }
         }
-        if held.wait(timeout: .now() + 2.0) == .timedOut {
-            _exit(0)
+        let deadline = DispatchTime.now() + 2.0
+        for _ in queues {
+            if held.wait(timeout: deadline) == .timedOut {
+                _exit(0)
+            }
         }
     }
     
@@ -1701,6 +2190,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             (navigation.controller as? ChatController)?.chatInteraction.saveState(sync: true)
         }
         
+        #if !APP_STORE
+        if updateAppIfNeeded(completion: { sender.reply(toApplicationShouldTerminate: true) }) {
+            return .terminateLater
+        }
+        #endif
         return .terminateNow
     }
     
@@ -1720,7 +2214,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     @IBAction func aboutAction(_ sender: Any) {
-        showModal(with: AboutModalController(), for: window)
+        if let modal = LoomScreens.modal("settings.about", environment: telegramLoomUI) {
+            showModal(with: modal, for: window)
+        }
         window.makeKeyAndOrderFront(sender)
     }
     @IBAction func preferencesAction(_ sender: Any) {
@@ -1758,23 +2254,23 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
         return false
     }
+
+    func isPasscodeLockedValue() -> Bool {
+        sharedApplicationContextValue?.notificationManager._lockedValue.passcodeLock ?? false
+    }
     
     func showSavedPathSuccess(_ path: String) {
         if let context = contextValue?.context {
             
-            let text: String = strings().savedAsModalOk
+            let text: String = L.savedAs.modalOk
             
             let attributedText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .bold(15), textColor: .white), bold: MarkdownAttributeSet(font: .bold(15), textColor: .white), link: MarkdownAttributeSet(font: .bold(15), textColor: .link), linkAttribute: { contents in
                 return (NSAttributedString.Key.link.rawValue, inAppLink.callback(contents, { _ in }))
-            })).mutableCopy() as! NSMutableAttributedString
-            
-            let layout = TextViewLayout(attributedText, alignment: .center, lineSpacing: 5.0, alwaysStaticItems: true)
-            layout.interactions = TextViewInteractions(processURL: { _ in
+            }))
+
+            _ = showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, text: attributedText, onReveal: {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            })
-            layout.measure(width: 160)
-            
-            _ = showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, text: layout, delay: 3.0).start()
+            }, delay: 3.0).start()
         }
     }
     
@@ -1791,6 +2287,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
         
     private func processSpotlightAction(_ identifier: SpotlightIdentifier) {
+        if self.deferUntilPasscodeUnlock({ [weak self] in self?.processSpotlightAction(identifier) }) {
+            AppDelegate.spotlightAction = nil
+            return
+        }
         if let context = contextValue?.context {
             AppDelegate.spotlightAction = nil
             if context.account.id == identifier.recordId {
@@ -1817,7 +2317,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     self.enumerateApplicationContexts { applicationContext in
                         if applicationContext.context.window.isKeyWindow {
                             if !hasModals(applicationContext.context.window) {
-                                showModal(with: QuickSwitcherModalController(applicationContext.context), for: applicationContext.context.window)
+                                if let controller = QuickSwitcherModalController(applicationContext.context) {
+                                    showModal(with: controller, for: applicationContext.context.window)
+                                }
                                 applicationContext.context.window.makeKeyAndOrderFront(sender)
                             }
                         }
@@ -1829,13 +2331,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applyExternalLoginCode(_ code: String) {
-        if let modal = findModal(ModalController.self) {
-            let controller = modal.controller.controller as? PhoneNumberCodeConfirmController
-            if let controller = controller {
-                controller.applyExternalLoginCode(code)
-                return
-            }
-        }
         self.authContextValue?.applyExternalLoginCode(code)
     }
 }
@@ -1852,5 +2347,110 @@ private func updateDeviceModel(_ network: Network, _ deviceModel: String) {
         copy.setValue(deviceModel, forKey: "deviceModelName")
         let updated = copy.withUpdatedLangPackCode(copy.langPackCode)
         return updated.deviceModel == deviceModel ? updated : nil
+    }
+}
+
+private let plainCacheQuarantinePrefix = "lottie-animations-plain-"
+
+private func quarantinePlainCacheDirectory(_ directory: String, rootPath: String) -> String? {
+    let quarantine = rootPath + "/" + plainCacheQuarantinePrefix + UUID().uuidString
+    guard rename(directory, quarantine) == 0 else {
+        return nil
+    }
+    guard (try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: nil)) != nil else {
+        return nil
+    }
+    return quarantine
+}
+
+private func drainPlainCacheQuarantines(rootPath: String, into directory: String) -> (restored: Int, removed: Int) {
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: rootPath) else {
+        return (0, 0)
+    }
+    var restored = 0
+    var removed = 0
+    for name in names where name.hasPrefix(plainCacheQuarantinePrefix) {
+        let quarantine = rootPath + "/" + name
+        for file in (try? FileManager.default.contentsOfDirectory(atPath: quarantine)) ?? [] where !file.hasPrefix(".") {
+            let path = quarantine + "/" + file
+            var info = stat()
+            guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+                continue
+            }
+            if MediaBoxContent.isProtected(path: path), renamex_np(path, directory + "/" + file, UInt32(RENAME_EXCL)) == 0 {
+                restored += 1
+            } else if unlink(path) == 0 {
+                removed += 1
+            }
+        }
+        try? FileManager.default.removeItem(atPath: quarantine)
+    }
+    return (restored, removed)
+}
+
+private func removePlainCacheFiles(inDirectory directory: String) -> Int {
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else {
+        return 0
+    }
+    var removed = 0
+    for name in names where !name.hasPrefix(".") {
+        let path = directory + "/" + name
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, !MediaBoxContent.isProtected(path: path) else {
+            continue
+        }
+        if unlink(path) == 0 {
+            removed += 1
+        }
+    }
+    return removed
+}
+
+extension AppDelegate {
+    var currentApplicationContext: AuthorizedApplicationContext? {
+        return self.contextValue
+    }
+}
+
+extension ColdStartStrings {
+    static func applyStored(in directory: URL) -> Bool {
+        guard let snapshot = ColdStartStrings.load(from: directory) else {
+            return false
+        }
+        applyUILocalization(snapshot.localizationSettings)
+        return true
+    }
+
+    static let englishLocalizationSettings = LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: Localization(version: 0, entries: []), customPluralizationCode: nil), secondaryComponent: nil)
+
+    static func flatten(_ localization: Localization) -> [String: String] {
+        var result: [String: String] = [:]
+        for entry in localization.entries {
+            switch entry {
+            case let .string(key, value):
+                result[key] = value
+            case let .pluralizedString(key, zero, one, two, few, many, other):
+                result[key + "_zero"] = zero
+                result[key + "_one"] = one
+                result[key + "_two"] = two
+                result[key + "_few"] = few
+                result[key + "_many"] = many
+                result[key + "_other"] = other
+            }
+        }
+        return result
+    }
+
+    init?(settings: LocalizationSettings) {
+        let primary = settings.primaryComponent
+        let secondary = settings.secondaryComponent
+        self.init(primary: Language(code: primary.languageCode, customPluralizationCode: primary.customPluralizationCode), secondary: secondary.map { Language(code: $0.languageCode, customPluralizationCode: $0.customPluralizationCode) }, localizedName: primary.localizedName, primaryStrings: ColdStartStrings.flatten(primary.localization), secondaryStrings: secondary.map { ColdStartStrings.flatten($0.localization) } ?? [:])
+    }
+
+    var localizationSettings: LocalizationSettings {
+        let entries = strings.keys.sorted().map { LocalizationEntry.string(key: $0, value: strings[$0]!) }
+        let primaryComponent = LocalizationComponent(languageCode: primary.code, localizedName: localizedName, localization: Localization(version: 0, entries: entries), customPluralizationCode: primary.customPluralizationCode)
+        let secondaryComponent = secondary.map { LocalizationComponent(languageCode: $0.code, localizedName: localizedName, localization: Localization(version: 0, entries: []), customPluralizationCode: $0.customPluralizationCode) }
+        return LocalizationSettings(primaryComponent: primaryComponent, secondaryComponent: secondaryComponent)
     }
 }

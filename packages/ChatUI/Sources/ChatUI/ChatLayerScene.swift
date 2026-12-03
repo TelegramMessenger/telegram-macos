@@ -35,13 +35,9 @@ class ChatLayerNode {
         }
     }
     var isEnabled = true { didSet { scene?.validateInput() } }
-    var acceptsKeyboardFocus = false { didSet { scene?.validateInput() } }
     var cursor: NSCursor?
     var hitRegion: ((NSPoint) -> Bool)? { didSet { scene?.invalidateHitIndex() } }
     var onPointer: ((ChatLayerPointerEvent) -> Bool)?
-    var onCommand: ((Selector) -> Bool)?
-    var onKeyDown: ((NSEvent) -> Bool)?
-    var onFocusChanged: ((Bool) -> Void)?
     var onWindowKeyChanged: ((Bool) -> Void)?
     var menu: ((ChatLayerPointerEvent) -> NSMenu?)?
     var onAccessibilityPress: (() -> Bool)?
@@ -56,7 +52,7 @@ class ChatLayerNode {
             guard layer.frame != frame else { return }
             layer.frame = frame
             scene?.invalidateHitIndex()
-            scene?.needsLayout = true
+            scene?.nodeGeometryDidChange()
         }
     }
     func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
@@ -64,16 +60,16 @@ class ChatLayerNode {
         guard self.frame != frame else { return }
         transition.updateFrame(layer: layer, frame: frame)
         scene?.invalidateHitIndex()
-        scene?.needsLayout = true
+        scene?.nodeGeometryDidChange()
     }
 
     var transform: CATransform3D {
         get { layer.transform }
-        set { layer.transform = newValue; scene?.invalidateHitIndex(); scene?.needsLayout = true }
+        set { layer.transform = newValue; scene?.invalidateHitIndex(); scene?.nodeGeometryDidChange() }
     }
     var sublayerTransform: CATransform3D {
         get { layer.sublayerTransform }
-        set { layer.sublayerTransform = newValue; scene?.invalidateHitIndex(); scene?.needsLayout = true }
+        set { layer.sublayerTransform = newValue; scene?.invalidateHitIndex(); scene?.nodeGeometryDidChange() }
     }
     var isHidden: Bool {
         get { layer.isHidden }
@@ -234,6 +230,16 @@ class ChatLayerNode {
         return accessibilityElement
     }
 
+    func accessibilityLinkChildren() -> [Any] {
+        return []
+    }
+
+    func accessibilityContainer() -> Any? {
+        guard accessibilityRole != nil else { return nil }
+        if accessibilityElement == nil { accessibilityElement = ChatLayerAccessibilityElement(node: self) }
+        return accessibilityElement
+    }
+
     fileprivate func accessibleChildren() -> [ChatLayerAccessibilityElement] {
         guard isVisible else { return [] }
         return orderedChildren.flatMap { node -> [ChatLayerAccessibilityElement] in
@@ -251,9 +257,7 @@ class ChatLayerSceneView: View {
     private final class State {
         let root: ChatLayerNode
         let canRelease: Bool
-        var selectableTextNodeIds: [AnyHashable] = []
         var geometryVersion: UInt64 = 0
-        weak var focusedNode: ChatLayerNode?
         var nodes: [AnyHashable: ChatLayerNode] = [:]
         var hitIndex: [(node: ChatLayerNode, frame: NSRect)] = []
         var hitIndexIsValid: Bool = false
@@ -284,24 +288,9 @@ class ChatLayerSceneView: View {
         }
         return state.root
     }
-    var selectableTextNodeIds: [AnyHashable] {
-        get { storedState?.selectableTextNodeIds ?? [] }
-        set {
-            if storedState == nil && newValue.isEmpty { return }
-            _ = root
-            let current = state
-            if current.selectableTextNodeIds != newValue { clearBubbleSelection() }
-            guard storedState === current else { return }
-            current.selectableTextNodeIds = newValue
-        }
-    }
     private(set) var geometryVersion: UInt64 {
         get { storedState?.geometryVersion ?? 0 }
         set { state.geometryVersion = newValue }
-    }
-    private(set) var focusedNode: ChatLayerNode? {
-        get { storedState?.focusedNode }
-        set { state.focusedNode = newValue }
     }
     private var nodes: [AnyHashable: ChatLayerNode] {
         _read { yield state.nodes }
@@ -368,22 +357,42 @@ class ChatLayerSceneView: View {
         if !deferred { _ = root }
     }
 
+    func hostRootLayer(_ rootLayer: CALayer) {
+        layer?.addSublayer(rootLayer)
+    }
+
+    var rootLayerFrame: NSRect { bounds }
+
+    var sceneBounds: NSRect { bounds }
+
+    func scenePoint(fromWindow point: NSPoint) -> NSPoint {
+        convert(point, from: nil)
+    }
+
+    func windowRect(fromScene rect: NSRect) -> NSRect {
+        convert(rect, to: nil)
+    }
+
+    func toolTipRect(fromScene rect: NSRect) -> NSRect? {
+        rect
+    }
+
     private func installRoot() {
         let root = state.root
-        layer?.addSublayer(root.layer)
+        hostRootLayer(root.layer)
         root.attach(to: self)
         treeDidChange()
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     @discardableResult
     func releaseEmptyLayerContent() -> Bool {
         guard let previous = storedState, previous.canRelease, previous.root.children.isEmpty,
-              previous.root.layer.sublayers?.isEmpty != false, previous.selectableTextNodeIds.isEmpty else { return false }
+              previous.root.layer.sublayers?.isEmpty != false else { return false }
         cancelInput()
         guard storedState === previous, previous.root.children.isEmpty,
-              previous.root.layer.sublayers?.isEmpty != false, previous.selectableTextNodeIds.isEmpty else { return false }
+              previous.root.layer.sublayers?.isEmpty != false else { return false }
         if let area = previous.pointerArea { removeTrackingArea(area) }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
@@ -398,8 +407,8 @@ class ChatLayerSceneView: View {
     override func layout() {
         super.layout()
         guard let current = storedState else { return }
-        if current.root.layer.frame != bounds {
-            current.root.layer.frame = bounds
+        if current.root.layer.frame != rootLayerFrame {
+            current.root.layer.frame = rootLayerFrame
             invalidateHitIndex()
         }
         toolTipNodes?.forEach { $0.synchronizeLinkToolTips(force: false) }
@@ -455,7 +464,7 @@ class ChatLayerSceneView: View {
     @objc private func windowKeyChanged() {
         guard let current = storedState else { return }
         let isKey = window?.isKeyWindow ?? false
-        if !isKey { cancelInput(preservingFocus: true) }
+        if !isKey { cancelInput() }
         guard storedState === current else { return }
         for node in nodes.values {
             guard storedState === current else { return }
@@ -504,6 +513,15 @@ class ChatLayerSceneView: View {
         storedState?.nodeIndexIsValid = false
     }
 
+    func nodeGeometryDidChange() {
+        needsLayout = true
+    }
+
+    var layoutFollowsNodes: Bool {
+        guard let current = storedState else { return false }
+        return current.lastPointer != nil || current.toolTipNodes?.isEmpty == false || current.root.layer.frame != rootLayerFrame
+    }
+
     fileprivate func treeDidChange(rebuildNodeIndex: Bool = true) {
         guard let current = storedState else { return }
         invalidateHitIndex()
@@ -518,7 +536,7 @@ class ChatLayerSceneView: View {
             current.nodeIndexIsValid = true
         }
         validateInput()
-        needsLayout = true
+        nodeGeometryDidChange()
     }
 
     fileprivate func validateInput() {
@@ -530,46 +548,20 @@ class ChatLayerSceneView: View {
             _ = node.onPointer?(event(.cancelled, node: nil, point: lastPointer ?? .zero, button: button))
             guard storedState === current else { return }
         }
-        if let node = focusedNode, node.scene !== self || !node.isVisible || !node.isEffectivelyEnabled || !node.acceptsKeyboardFocus {
-            focus(nil)
-            guard storedState === current else { return }
-        }
         if let point = lastPointer { updateHover(at: point) }
     }
 
-    var hasActiveInput: Bool { hasLayerContent && (!captures.isEmpty || focusedNode != nil || lastPointer != nil || !hovered.isEmpty) }
-
-    func cancelInput(preservingFocus: Bool = false) {
+    func cancelInput() {
         guard let current = storedState else { return }
         let previous = captures
         captures.removeAll()
         blockedButtons.formUnion(previous.keys)
         lastPointer = nil
-        if !preservingFocus { focus(nil) }
-        guard storedState === current else { return }
         for (button, node) in previous {
             _ = node.onPointer?(event(.cancelled, node: nil, point: .zero, button: button))
             guard storedState === current else { return }
         }
         updateHover(at: nil)
-    }
-
-    func focus(_ node: ChatLayerNode?) {
-        guard let current = storedState else { return }
-        guard focusedNode !== node else { return }
-        if let node {
-            guard node.scene === self, node.isVisible, node.isEffectivelyEnabled, node.acceptsKeyboardFocus else { return }
-        }
-        let previous = focusedNode
-        focusedNode = node
-        previous?.onFocusChanged?(false)
-        guard storedState === current else { return }
-        if focusedNode === node { node?.onFocusChanged?(true) }
-    }
-
-    override func resignFirstResponder() -> Bool {
-        focus(nil)
-        return super.resignFirstResponder()
     }
 
     private func prepareHitIndex() {
@@ -587,14 +579,14 @@ class ChatLayerSceneView: View {
     }
 
     func mayHitNode(at point: NSPoint) -> Bool {
-        guard hasLayerContent, !isHiddenOrHasHiddenAncestor, bounds.contains(point) else { return false }
+        guard hasLayerContent, !isHiddenOrHasHiddenAncestor, sceneBounds.contains(point) else { return false }
         prepareHitIndex()
         return hitIndex.contains { ($0.node.hitRegion != nil || $0.frame.contains(point)) && $0.node.isVisible }
     }
 
     func hitNode(at point: NSPoint) -> ChatLayerNode? {
         guard let current = storedState else { return nil }
-        guard !isHiddenOrHasHiddenAncestor, bounds.contains(point) else { return nil }
+        guard !isHiddenOrHasHiddenAncestor, sceneBounds.contains(point) else { return nil }
         prepareHitIndex()
         for entry in hitIndex.reversed() where entry.node.hitRegion != nil || entry.frame.contains(point) {
             let matches = entry.node.allowsHit(at: point, from: current.root.layer)
@@ -725,11 +717,6 @@ class ChatLayerSceneView: View {
                 if kind == .down {
                     if node.scene === self && node.isVisible && node.isEffectivelyEnabled {
                         captures[button] = node
-                        if node.acceptsKeyboardFocus, button == 0, native?.modifierFlags.contains(.control) != true {
-                            focus(node)
-                            guard storedState === current, focusedNode === node else { return true }
-                            window?.makeFirstResponder(self)
-                        }
                     } else {
                         blockedButtons.insert(button)
                         _ = node.onPointer?(event(.cancelled, node: nil, point: point, button: button, native: native))
@@ -741,54 +728,9 @@ class ChatLayerSceneView: View {
         return false
     }
 
-    private var focusCandidates: [ChatLayerNode] {
-        guard hasLayerContent else { return [] }
-        guard !isHiddenOrHasHiddenAncestor else { return [] }
-        var candidates: [ChatLayerNode] = []
-        func visit(_ node: ChatLayerNode) {
-            guard node.isVisible, node.isEffectivelyEnabled else { return }
-            if node.acceptsKeyboardFocus { candidates.append(node) }
-            for child in node.orderedChildren { visit(child) }
-        }
-        visit(root)
-        return candidates
-    }
-
-    @discardableResult func moveFocus(backward: Bool) -> Bool {
-        let candidates = focusCandidates
-        guard !candidates.isEmpty else { return false }
-        let index = focusedNode.flatMap { current in candidates.firstIndex { $0 === current } }
-        let next = index.map { $0 + (backward ? -1 : 1) } ?? (backward ? candidates.count - 1 : 0)
-        guard candidates.indices.contains(next) else { return false }
-        let target = candidates[next]
-        focus(target)
-        guard focusedNode === target, target.scene === self else { return true }
-        window?.makeFirstResponder(self)
-        return true
-    }
-
-    private var keyboardTarget: ChatLayerNode? {
-        guard !isHiddenOrHasHiddenAncestor, let node = focusedNode, node.scene === self, node.isVisible, node.isEffectivelyEnabled else { return nil }
-        return node
-    }
-
-    @objc func copy(_ sender: Any?) { _ = keyboardTarget?.onCommand?(#selector(copy(_:))) }
-    @objc override func selectAll(_ sender: Any?) { _ = keyboardTarget?.onCommand?(#selector(selectAll(_:))) }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection([.command, .option, .control]) == .command {
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "c": if keyboardTarget?.onCommand?(#selector(copy(_:))) == true { return true }
-            case "a": if keyboardTarget?.onCommand?(#selector(selectAll(_:))) == true { return true }
-            default: break
-            }
-        }
-        return super.performKeyEquivalent(with: event)
-    }
-
     override func menu(for native: NSEvent) -> NSMenu? {
         guard let current = storedState else { return super.menu(for: native) }
-        let point = convert(native.locationInWindow, from: nil)
+        let point = scenePoint(fromWindow: native.locationInWindow)
         guard let target = hitNode(at: point), target.isEffectivelyEnabled else { return super.menu(for: native) }
         for node in path(to: target).reversed() {
             guard storedState === current, node.scene === self else { return nil }
@@ -799,53 +741,36 @@ class ChatLayerSceneView: View {
         return super.menu(for: native)
     }
 
-    override var acceptsFirstResponder: Bool { !focusCandidates.isEmpty }
-    override var canBecomeKeyView: Bool { acceptsFirstResponder }
-    override func becomeFirstResponder() -> Bool {
-        if focusedNode == nil { focus(focusCandidates.first) }
-        return super.becomeFirstResponder()
-    }
-    override func keyDown(with event: NSEvent) {
-        guard hasLayerContent else { super.keyDown(with: event); return }
-        if event.keyCode == 48 {
-            let backward = event.modifierFlags.contains(.shift)
-            if moveFocus(backward: backward) { return }
-            if backward { window?.selectPreviousKeyView(self) }
-            else { window?.selectNextKeyView(self) }
-            return
-        }
-        if keyboardTarget?.onKeyDown?(event) != true { super.keyDown(with: event) }
-    }
     override func mouseDown(with event: NSEvent) {
-        if !handlePointer(.down, at: convert(event.locationInWindow, from: nil), native: event) { super.mouseDown(with: event) }
+        if !handlePointer(.down, at: scenePoint(fromWindow: event.locationInWindow), native: event) { super.mouseDown(with: event) }
     }
     override func mouseDragged(with event: NSEvent) {
-        if !handlePointer(.dragged, at: convert(event.locationInWindow, from: nil), native: event) { super.mouseDragged(with: event) }
+        if !handlePointer(.dragged, at: scenePoint(fromWindow: event.locationInWindow), native: event) { super.mouseDragged(with: event) }
     }
     override func mouseUp(with event: NSEvent) {
-        if !handlePointer(.up, at: convert(event.locationInWindow, from: nil), native: event) { super.mouseUp(with: event) }
+        if !handlePointer(.up, at: scenePoint(fromWindow: event.locationInWindow), native: event) { super.mouseUp(with: event) }
     }
     override func rightMouseDown(with event: NSEvent) {
-        if !handlePointer(.down, at: convert(event.locationInWindow, from: nil), button: 1, native: event) { super.rightMouseDown(with: event) }
+        if !handlePointer(.down, at: scenePoint(fromWindow: event.locationInWindow), button: 1, native: event) { super.rightMouseDown(with: event) }
     }
     override func rightMouseDragged(with event: NSEvent) {
-        if !handlePointer(.dragged, at: convert(event.locationInWindow, from: nil), button: 1, native: event) { super.rightMouseDragged(with: event) }
+        if !handlePointer(.dragged, at: scenePoint(fromWindow: event.locationInWindow), button: 1, native: event) { super.rightMouseDragged(with: event) }
     }
     override func otherMouseDown(with event: NSEvent) {
-        if !handlePointer(.down, at: convert(event.locationInWindow, from: nil), button: event.buttonNumber, native: event) { super.otherMouseDown(with: event) }
+        if !handlePointer(.down, at: scenePoint(fromWindow: event.locationInWindow), button: event.buttonNumber, native: event) { super.otherMouseDown(with: event) }
     }
     override func otherMouseDragged(with event: NSEvent) {
-        if !handlePointer(.dragged, at: convert(event.locationInWindow, from: nil), button: event.buttonNumber, native: event) { super.otherMouseDragged(with: event) }
+        if !handlePointer(.dragged, at: scenePoint(fromWindow: event.locationInWindow), button: event.buttonNumber, native: event) { super.otherMouseDragged(with: event) }
     }
     override func otherMouseUp(with event: NSEvent) {
-        if !handlePointer(.up, at: convert(event.locationInWindow, from: nil), button: event.buttonNumber, native: event) { super.otherMouseUp(with: event) }
+        if !handlePointer(.up, at: scenePoint(fromWindow: event.locationInWindow), button: event.buttonNumber, native: event) { super.otherMouseUp(with: event) }
     }
     override func rightMouseUp(with event: NSEvent) {
-        if !handlePointer(.up, at: convert(event.locationInWindow, from: nil), button: 1, native: event) { super.rightMouseUp(with: event) }
+        if !handlePointer(.up, at: scenePoint(fromWindow: event.locationInWindow), button: 1, native: event) { super.rightMouseUp(with: event) }
     }
     override func mouseMoved(with event: NSEvent) {
         guard hasLayerContent else { super.mouseMoved(with: event); return }
-        _ = handlePointer(.moved, at: convert(event.locationInWindow, from: nil), native: event)
+        _ = handlePointer(.moved, at: scenePoint(fromWindow: event.locationInWindow), native: event)
     }
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
     override func mouseExited(with event: NSEvent) {
@@ -864,12 +789,12 @@ class ChatLayerSceneView: View {
     override func accessibilityChildren() -> [Any]? {
         guard hasLayerContent else { return super.accessibilityChildren() }
         guard TGUIKitAccessibility.isEnabled, !isHiddenOrHasHiddenAncestor else { return nil }
-        return root.accessibleChildren() + (super.accessibilityChildren() ?? [])
+        return TGUIKitAccessibility.inReadingOrder(root.accessibleChildren() + (super.accessibilityChildren() ?? []))
     }
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         guard let window else { return super.accessibilityHitTest(point) }
-        let local = convert(window.convertPoint(fromScreen: point), from: nil)
-        if hasLayerContent, TGUIKitAccessibility.isEnabled, !isHiddenOrHasHiddenAncestor, bounds.contains(local), let result = root.accessibilityHit(at: local, from: root.layer) { return result }
+        let local = scenePoint(fromWindow: window.convertPoint(fromScreen: point))
+        if hasLayerContent, TGUIKitAccessibility.isEnabled, !isHiddenOrHasHiddenAncestor, sceneBounds.contains(local), let result = root.accessibilityHit(at: local, from: root.layer) { return result }
         return super.accessibilityHitTest(point)
     }
 }
@@ -885,7 +810,10 @@ fileprivate final class ChatLayerAccessibilityElement: NSAccessibilityElement {
     override func accessibilityLabel() -> String? { node?.accessibilityLabel }
     override func accessibilityValue() -> Any? { node?.accessibilityValue }
     override func isAccessibilityEnabled() -> Bool { node?.isEffectivelyEnabled ?? false }
-    override func accessibilityChildren() -> [Any]? { node?.accessibleChildren() }
+    override func accessibilityChildren() -> [Any]? {
+        guard let node else { return nil }
+        return TGUIKitAccessibility.inReadingOrder(node.accessibleChildren()) + node.accessibilityLinkChildren()
+    }
     override func accessibilityParent() -> Any? {
         guard let node, let scene = node.scene else { return nil }
         var parent = node.parent
@@ -901,7 +829,7 @@ fileprivate final class ChatLayerAccessibilityElement: NSAccessibilityElement {
     override func accessibilityFrame() -> NSRect {
         guard let node, let scene = node.scene, let window = scene.window else { return .zero }
         let local = node.layer.convert(node.layer.bounds, to: scene.root.layer)
-        return window.convertToScreen(scene.convert(local, to: nil))
+        return window.convertToScreen(scene.windowRect(fromScene: local))
     }
     override func accessibilityPerformPress() -> Bool {
         guard isAccessibilityElement(), isAccessibilityEnabled() else { return false }

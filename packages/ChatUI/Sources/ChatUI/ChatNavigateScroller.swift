@@ -1,4 +1,5 @@
 import Cocoa
+import InputDataUI
 import TGUIKit
 import TelegramCore
 
@@ -16,7 +17,7 @@ public class ChatNavigationScroller: ImageButton {
         case pollVotes
         case scroller
         case scrollerUp
-        public var image: CGImage {
+        public func image(_ theme: TelegramPresentationTheme) -> CGImage {
             switch self {
             case .mentions:
                 return theme.icons.chatMention
@@ -32,7 +33,7 @@ public class ChatNavigationScroller: ImageButton {
                 return theme.icons.chatScrollDown
             }
         }
-        public var active: CGImage {
+        public func active(_ theme: TelegramPresentationTheme) -> CGImage {
             switch self {
             case .mentions:
                 return theme.icons.chatMentionActive
@@ -50,16 +51,17 @@ public class ChatNavigationScroller: ImageButton {
         }
     }
 
-    private var badge:BadgeNode?
-    private var badgeView:View = View()
+    private var chatTheme: TelegramPresentationTheme?
+    private var resolvedTheme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
     private let source: Source
     private var count: Int32 = 0
     public init(_ source: Source) {
         self.source = source
         super.init()
         autohighlight = false
-        set(image: source.image, for: .Normal)
-        set(image: source.active, for: .Highlight)
+        imageView.isHidden = true
         self.setFrameSize(64,64)
 
         self.layer?.masksToBounds = false
@@ -67,24 +69,43 @@ public class ChatNavigationScroller: ImageButton {
         setGlassEffect(size: NSMakeSize(40, 40))
     }
 
-    public func updateCount(_ count: Int32) {
-        self.count = count
-        if count > 0 {
-            badge = BadgeNode(.initialize(string: Int(count).prettyNumber, color: theme.colors.underSelectedColor, font: .bold(.small)), theme.colors.accent)
-            badgeView.setFrameSize(badge!.size)
-            badge!.view = badgeView
-            addSubview(badgeView)
-            badgeView.needsDisplay = true
-        } else {
-            badgeView.removeFromSuperview()
-        }
+    private var loom: ChatNavigateLoomContent?
+
+    public func attachLoom(environment: LoomUIEnvironment) {
+        guard let content = ChatNavigateLoomContent(environment: environment, frame: bounds, icon: source.image(resolvedTheme), active: source.active(resolvedTheme), pressed: controlState == .Highlight, count: count) else { return }
+        loom?.screen.view.removeFromSuperview()
+        loom = content
+        addSubview(content.screen.view)
         needsLayout = true
     }
 
-    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        set(image: source.image, for: .Normal)
-        set(image: source.active, for: .Highlight)
+    private func syncLoom() {
+        loom?.update(icon: source.image(resolvedTheme), active: source.active(resolvedTheme), pressed: controlState == .Highlight, count: count)
+    }
+
+    public override func stateDidUpdate(_ state: ControlState) {
+        super.stateDidUpdate(state)
+        syncLoom()
+    }
+
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        if let view = loom?.screen.view, hit === view || hit.isDescendant(of: view) {
+            return isEventLess ? nil : self
+        }
+        return hit
+    }
+
+    public func updateCount(_ count: Int32) {
+        self.count = count
+        syncLoom()
+    }
+
+    public override func updateLocalizationAndTheme(theme presentation: PresentationTheme) {
+        self.chatTheme = presentation as? TelegramPresentationTheme
+        super.updateLocalizationAndTheme(theme: presentation)
+        loom?.screen.presentationOverride = chatTheme === theme ? nil : chatTheme
+        syncLoom()
     }
 
     public override func scrollWheel(with event: NSEvent) {
@@ -94,17 +115,17 @@ public class ChatNavigationScroller: ImageButton {
     public override var accessibilityDefaultLabel: String? {
         switch source {
         case .mentions:
-            return strings().voiceOverCommonMentions
+            return L.voiceOver.commonMentions
         case .failed:
-            return strings().voiceOverChatFailed
+            return L.voiceOver.chatFailed
         case .reactions:
-            return strings().voiceOverCommonUnreadReactions
+            return L.voiceOver.commonUnreadReactions
         case .pollVotes:
-            return strings().voiceOverChatPollVotes
+            return L.voiceOver.chatPollVotes
         case .scroller:
-            return strings().voiceOverCommonScrollToBottom
+            return L.voiceOver.commonScrollToBottom
         case .scrollerUp:
-            return strings().voiceOverCommonScrollUp
+            return L.voiceOver.commonScrollUp
         }
     }
 
@@ -114,7 +135,7 @@ public class ChatNavigationScroller: ImageButton {
         }
         switch source {
         case .scroller:
-            return count == 1 ? strings().voiceOverChatUnreadMessagesOne(Int(count)) : strings().voiceOverChatUnreadMessagesOther(Int(count))
+            return count == 1 ? L.voiceOver.chatUnreadMessagesOne(Int(count)) : L.voiceOver.chatUnreadMessages(Int(count))
         default:
             return Int(count).prettyNumber
         }
@@ -126,11 +147,11 @@ public class ChatNavigationScroller: ImageButton {
 
     public override func layout() {
         super.layout()
-        badgeView.centerX(y:0)
+        loom?.renderIfNeeded()
     }
 
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

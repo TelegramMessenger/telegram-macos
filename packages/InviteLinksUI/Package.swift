@@ -1,27 +1,15 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("TGUIKit", "../TGUIKit"),
-    ("GeneralRows", "../GeneralRows"),
+    ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("Localization", "../Localization"),
     ("TelegramContext", "../TelegramContext"),
-    ("AvatarUI", "../AvatarUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("AlertsUI", "../AlertsUI"),
-    ("DateUtils", "../DateUtils"),
-    ("InAppSettings", "../InAppSettings"),
-    ("ColorPalette", "../ColorPalette"),
-    ("FoundationUtils", "../FoundationUtils"),
-    ("TelegramIconsTheme", "../TelegramIconsTheme"),
-    ("InputView", "../InputView"),
     ("InputTextView", "../InputTextView"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("AppAnalytics", "../AppAnalytics"),
     ("TelegramMedia", "../TelegramMedia"),
     ("QRCodeUtils", "../QRCodeUtils"),
@@ -36,18 +24,18 @@ let package = Package(
         .library(name: "InviteLinksUI", targets: ["InviteLinksUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "InviteLinksUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/InviteLinksUI"),
+            path: "Sources/InviteLinksUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     ]
 )

@@ -19,7 +19,7 @@ public class ChatStickerContentView: ChatMediaContentView {
     private let statusDisposable = MetaDisposable()
     private var image:TransformImageView = TransformImageView()
     private var placeholderView: StickerShimmerEffectView?
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -39,7 +39,7 @@ public class ChatStickerContentView: ChatMediaContentView {
     }
     
     public override func previewMediaIfPossible() -> Bool {
-        if let table = table, let context = context, let window = window as? Window {
+        if let table = mediaHistorySource, let context = context, let window = window as? Window {
             startModalPreviewHandle(table, window: window, context: context)
         }
         return true
@@ -56,12 +56,14 @@ public class ChatStickerContentView: ChatMediaContentView {
     public override func executeInteraction(_ isControl: Bool) {
         if let window = window as? Window {
             if let context = context, let peerId = parent?.id.peerId, let media = media as? TelegramMediaFile, let reference = media.stickerReference {
-                showModal(with:ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [ .stickers(reference)]), for:window)
+                if let preview = ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [ .stickers(reference)]) {
+                    showModal(with: preview, for: window)
+                }
             }
         }
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent:Message?, table:TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent:Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
       
         let previous = self.parent
         
@@ -70,7 +72,7 @@ public class ChatStickerContentView: ChatMediaContentView {
         let updated = self.media != nil ? !file.isSemanticallyEqual(to: self.media!) : true
 
         
-        super.update(with: media, size: size, context: context, parent:parent,table:table, parameters:parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent:parent, parameters:parameters, animated: animated, positionFlags: positionFlags)
         
         if let file = media as? TelegramMediaFile, updated {
             

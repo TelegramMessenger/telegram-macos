@@ -2,7 +2,7 @@ import Foundation
 import ObjectiveC
 import TelegramCore
 import Postbox
-import TGUIKit
+import LoomAppKit
 
 public final class Analytics {
     public typealias Sink = (_ type: String, _ data: JSON) -> Void
@@ -161,7 +161,7 @@ public final class AnalyticsScreenTracker {
         }
     }
 
-    public static func screen(for controller: ViewController) -> AnalyticsScreen? {
+    public static func screen(for controller: LoomController) -> AnalyticsScreen? {
         if let id = controller.analyticsScreenId {
             return AnalyticsScreen(rawValue: id)
         }
@@ -172,7 +172,7 @@ public final class AnalyticsScreenTracker {
         return AnalyticsCoverage.screenForClass[name]
     }
 
-    public func willAppear(_ controller: ViewController) {
+    public func willAppear(_ controller: LoomController) {
         guard let analytics = analytics else { return }
         analytics.policy.sync {
             prepareContext(controller)
@@ -180,7 +180,7 @@ public final class AnalyticsScreenTracker {
         }
     }
 
-    func contextChanged(_ controller: ViewController) {
+    func contextChanged(_ controller: LoomController) {
         guard let analytics = analytics else { return }
         analytics.policy.sync {
             let id = ObjectIdentifier(controller)
@@ -191,7 +191,7 @@ public final class AnalyticsScreenTracker {
         }
     }
 
-    private func prepareContext(_ controller: ViewController) {
+    private func prepareContext(_ controller: LoomController) {
         guard let analytics = analytics else { return }
         if controller.analyticsContext == nil, controller.analyticsScope == nil, analytics.policy.hasExclusions {
             controller.analyticsContext = analytics.excludedContext()
@@ -203,7 +203,7 @@ public final class AnalyticsScreenTracker {
         analytics.policy.setExcluded(excluded || controller.analyticsPeer == .secretChat || Self.screen(for: controller)?.isAnalyticsExcluded == true, owner: id)
     }
 
-    public func didAppear(_ controller: ViewController) {
+    public func didAppear(_ controller: LoomController) {
         willAppear(controller)
         let peerType = controller.analyticsPeerType.flatMap(AnalyticsValues.PeerType.init(rawValue:))
         if peerType == .secretChat {
@@ -214,7 +214,7 @@ public final class AnalyticsScreenTracker {
         show(ObjectIdentifier(controller), screen: screen, peerType: peerType, scope: controller.analyticsScope, context: controller.analyticsContext)
     }
 
-    public func didDisappear(_ controller: ViewController) {
+    public func didDisappear(_ controller: LoomController) {
         hide(ObjectIdentifier(controller))
     }
 
@@ -312,7 +312,7 @@ extension AnalyticsScreen {
 
 private var analyticsScopeKey: UInt8 = 0
 
-public extension ViewController {
+public extension LoomController {
     var analyticsScope: AnalyticsScope? {
         get { objc_getAssociatedObject(self, &analyticsScopeKey) as? AnalyticsScope }
         set { objc_setAssociatedObject(self, &analyticsScopeKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }

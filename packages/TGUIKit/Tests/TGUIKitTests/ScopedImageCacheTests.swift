@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class ManualClock {
     var now: CFAbsoluteTime = 1000

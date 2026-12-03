@@ -6,13 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCallsCore
 import TelegramTheme
-import GeneralRows
-
-public protocol GroupCallAvatarData {
-    var peer: Peer { get }
-    var state: GroupCallParticipantsContext.Participant? { get }
-    var isSpeaking: Bool { get }
-}
+import LoomCore
 
 public enum GroupCallJoinResult {
     case success(any GroupCallContextProtocol)
@@ -20,44 +14,22 @@ public enum GroupCallJoinResult {
     case samePeer(any GroupCallContextProtocol)
 }
 
-public struct GroupCallUIHooks {
-    public let groupCallThemeMembersColor: () -> NSColor
-    public let groupCallThemeGrayStatusColor: () -> NSColor
-    public let groupCallThemeSpeakInactiveColor: () -> NSColor
-    public let groupCallThemeSpeakLockedColor: () -> NSColor
-    public let groupCallThemeSpeakDisabledColor: () -> NSColor
-    public let groupCallThemeCustomTheme: () -> GeneralRowItem.Theme
-    public let groupCallThemeInviteIcon: () -> CGImage
-    public let groupCallThemeShareIcon: () -> CGImage
-    public let requestOrJoinConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<GroupCallJoinResult, NoError>
-    public let applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void
-    public let makeRTMPStartController: (any AccountContextProtocol, PeerId, Date?, @escaping (PeerId, Date?, Bool) -> Void) -> ModalViewController
-    public let makeShareLinkModal: (any AccountContextProtocol, String, TelegramPresentationTheme, Set<PeerId>) -> ModalViewController
+public extension AppAction where Input == (GroupCallInfo, InternalGroupCallReference), Output == Signal<GroupCallJoinResult, NoError> {
+    static var callsRequestOrJoinConferenceCall: Self { .init("calls.requestOrJoinConferenceCall") }
+}
 
-    public init(groupCallThemeMembersColor: @escaping () -> NSColor,
-                groupCallThemeGrayStatusColor: @escaping () -> NSColor,
-                groupCallThemeSpeakInactiveColor: @escaping () -> NSColor,
-                groupCallThemeSpeakLockedColor: @escaping () -> NSColor,
-                groupCallThemeSpeakDisabledColor: @escaping () -> NSColor,
-                groupCallThemeCustomTheme: @escaping () -> GeneralRowItem.Theme,
-                groupCallThemeInviteIcon: @escaping () -> CGImage,
-                groupCallThemeShareIcon: @escaping () -> CGImage,
-                requestOrJoinConferenceCall: @escaping (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<GroupCallJoinResult, NoError>,
-                applyGroupCallResult: @escaping (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void,
-                makeRTMPStartController: @escaping (any AccountContextProtocol, PeerId, Date?, @escaping (PeerId, Date?, Bool) -> Void) -> ModalViewController,
-                makeShareLinkModal: @escaping (any AccountContextProtocol, String, TelegramPresentationTheme, Set<PeerId>) -> ModalViewController) {
-        self.groupCallThemeMembersColor = groupCallThemeMembersColor
-        self.groupCallThemeGrayStatusColor = groupCallThemeGrayStatusColor
-        self.groupCallThemeSpeakInactiveColor = groupCallThemeSpeakInactiveColor
-        self.groupCallThemeSpeakLockedColor = groupCallThemeSpeakLockedColor
-        self.groupCallThemeSpeakDisabledColor = groupCallThemeSpeakDisabledColor
-        self.groupCallThemeCustomTheme = groupCallThemeCustomTheme
-        self.groupCallThemeInviteIcon = groupCallThemeInviteIcon
-        self.groupCallThemeShareIcon = groupCallThemeShareIcon
-        self.requestOrJoinConferenceCall = requestOrJoinConferenceCall
+public extension AppAction where Input == (String, TelegramPresentationTheme, Set<PeerId>), Output == ModalViewController? {
+    static var callsMakeShareLinkModal: Self { .init("calls.makeShareLinkModal") }
+}
+
+public struct GroupCallUIHooks {
+    public let applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void
+    public let implementDateSelectorFunctions: (LoomLibraries, (any AccountContextProtocol)?, Int, Bool) -> Void
+
+    public init(applyGroupCallResult: @escaping (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void,
+                implementDateSelectorFunctions: @escaping (LoomLibraries, (any AccountContextProtocol)?, Int, Bool) -> Void = { _, _, _, _ in }) {
         self.applyGroupCallResult = applyGroupCallResult
-        self.makeRTMPStartController = makeRTMPStartController
-        self.makeShareLinkModal = makeShareLinkModal
+        self.implementDateSelectorFunctions = implementDateSelectorFunctions
     }
 
     private static var _shared: GroupCallUIHooks?
@@ -79,32 +51,6 @@ public struct GroupCallUIHooks {
         _shared = hooks
     }
 
-    public static let placeholder = GroupCallUIHooks(groupCallThemeMembersColor: {
-        NSColor.clear
-    }, groupCallThemeGrayStatusColor: {
-        NSColor.clear
-    }, groupCallThemeSpeakInactiveColor: {
-        NSColor.clear
-    }, groupCallThemeSpeakLockedColor: {
-        NSColor.clear
-    }, groupCallThemeSpeakDisabledColor: {
-        NSColor.clear
-    }, groupCallThemeCustomTheme: {
-        GeneralRowItem.Theme()
-    }, groupCallThemeInviteIcon: {
-        generateImage(NSMakeSize(1, 1), rotatedContext: { size, ctx in
-            ctx.clear(NSMakeRect(0, 0, size.width, size.height))
-        })!
-    }, groupCallThemeShareIcon: {
-        generateImage(NSMakeSize(1, 1), rotatedContext: { size, ctx in
-            ctx.clear(NSMakeRect(0, 0, size.width, size.height))
-        })!
-    }, requestOrJoinConferenceCall: { _, _, _ in
-        .single(.fail)
-    }, applyGroupCallResult: { _, _ in
-    }, makeRTMPStartController: { _, _, _, _ in
-        ModalViewController()
-    }, makeShareLinkModal: { _, _, _, _ in
-        ModalViewController()
+    public static let placeholder = GroupCallUIHooks(applyGroupCallResult: { _, _ in
     })
 }

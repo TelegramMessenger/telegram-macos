@@ -1,0 +1,127 @@
+meta presentation = "modal"
+meta width = 340
+meta height = 300
+meta background = "card"
+meta modalBackground = "card"
+meta ready = "recipients"
+meta analytics = "affiliate.link"
+
+import affiliateLink
+import format
+import navigate
+import ui
+
+state bot = ""
+state commission = 0
+state months = 0
+state link = nil
+state recipients = nil from affiliateLink.recipients()
+state selected = nil
+state connecting = false
+
+func recipient() = selected ?? recipients.initial
+func canPickRecipient() = any(recipients.choices, id => id != recipient().id)
+func commissionText() = format.percent(commission / 1000.0, 1)
+func subtitleTemplate() = months == 2147483647 ? l10n("AffiliateProgram.LinkSubtitleLifetime") :
+    (months == 1 ? l10n("AffiliateProgram.LinkSubtitleMonths_1") :
+    (months == 12 ? l10n("AffiliateProgram.LinkSubtitleYears_1") :
+    (months < 12 || months % 12 != 0 ? l10n("AffiliateProgram.LinkSubtitleMonths_any", months) :
+    l10n("AffiliateProgram.LinkSubtitleYears_any", floor(months / 12)))))
+func openedText(n) = n == 0 ? l10n("AffiliateProgram.UserCountFooter_ZeroValueHolder", bot) :
+    (n == 1 ? affiliateLink.linkText(l10n("AffiliateProgram.UserCountFooter_1"), "", bot) :
+    l10n("AffiliateProgram.UserCountFooter_other", n, bot))
+
+on openRecipientMenu() {
+    if !connecting && canPickRecipient() {
+        affiliateLink.recipientMenu("recipientPicked", recipient().id)
+    }
+}
+on recipientPicked(id) {
+    if !connecting && id != recipient().id && contains(recipients.choices, id) {
+        connecting = true
+        affiliateLink.connect("recipientConnected", id)
+    }
+}
+on recipientConnected(peer, newLink) {
+    connecting = false
+    if peer != nil && newLink != nil && newLink.url != "" {
+        selected = peer
+        link = newLink
+    } else {
+        ui.info(l10n("UnknownError"))
+    }
+}
+on copy() {
+    if !connecting && link != nil && link.url != "" {
+        affiliateLink.copyLink(link.url)
+        ui.toast(l10n("AffiliateProgram.ToastLinkCopied.Text", commissionText(), bot), l10n("AffiliateProgram.ToastLinkCopied.Title"))
+        ui.done()
+    }
+}
+
+component RecipientPill(peer, selectable) {
+    HStack(spacing: 0) {
+        Image(peer.avatar).frame(width: 26, height: 26).accessibility(role: "none")
+        Text(peer.title).font(size: 14).lineLimit(1).color(selectable ? .accent : .text)
+            .padding(leading: 10, top: 1, bottom: 1).offsetY(-1)
+        if selectable {
+            HStack(spacing: 0) {
+                Image("icon.affiliateExpand").accessibility(role: "none")
+                Spacer()
+            }.frame(width: 16, height: 26).padding(leading: 4).pixelCenter("round")
+        }
+        Spacer().frame(width: 10)
+    }.frame(height: 26).pixelCenter("round").background(selectable ? color(.accent, opacity: 0.2) : .track)
+        .cornerRadius(12.5, curve: "continuous")
+}
+
+FillScreen {
+    ZStack(alignment: .topLeading) {
+        if recipient() != nil && link != nil {
+            VStack(spacing: 0, alignment: .center) {
+                ZStack(alignment: .top) {
+                    Media("lottie:affiliate_link").frame(width: 80, height: 80)
+                        .background(.accent).cornerRadius(40, curve: "continuous").clip()
+                    if link.participants > 0 {
+                        HStack(spacing: 4) {
+                            Image("icon.affiliatePersonSmall").accessibility(role: "none")
+                            Text(str(link.participants)).font(size: 13, weight: .medium).color(.accentText).padding(top: 1, bottom: 1)
+                        }.padding(h: 6).frame(height: 20).pixelCenter("round").background(.green)
+                            .cornerRadius(10, curve: "continuous").border(.card, 2).offsetY(70).id("participants")
+                    }
+                }.padding(top: 20)
+                Text(l10n("AffiliateProgram.LinkTitle")).font(size: 15, weight: .medium).lineLimit(1)
+                    .textAlign(.center).padding(h: 40, top: 20, bottom: 1)
+                Text(affiliateLink.linkText(subtitleTemplate(), commissionText(), bot)).font(.body).markdown("medium")
+                    .textAlign(.center).padding(h: 40, top: 11, bottom: 1)
+                VStack(spacing: 0) {
+                    if canPickRecipient() {
+                        RecipientPill(peer: recipient(), selectable: true).id("recipient")
+                            .pressScale(1.03).tapOnPress()
+                            .onTap { emit("openRecipientMenu") }.onMenu { emit("openRecipientMenu") }
+                    } else {
+                        RecipientPill(peer: recipient(), selectable: false).id("recipient")
+                    }
+                }.padding(top: 10)
+            }.fillWidth().pixelCenter("round")
+        }
+        ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+            .glass(radius: 18).margin(top: 10, leading: 10).id("dismiss")
+            .accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }
+    }.fillWidth()
+    if recipient() != nil && link != nil {
+        SectionGap()
+        Card(trailing: 0) {
+            VStack(spacing: 0) {
+                Text(affiliateLink.displayLink(link.url)).font(.body).selectable().padding(top: 1, bottom: 1).id("url")
+            }.padding(h: 14, top: 11, bottom: 12).fillWidth().pixelCenter("round").background(.track)
+        }
+        SectionGap()
+        TextButton(title: l10n("AffiliateProgram.ActionCopyLink"), size: 13, weight: "medium", color: "accentText",
+                   radius: 20, height: 40, scale: 1.03, enabled: !connecting && link.url != "")
+            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
+            .margin(h: 20, v: 10).id("copy").onTap { emit("copy") }
+        Text(openedText(link.participants)).font(.caption).color(.listGray).markdown().textAlign(.center)
+            .onLink { navigate.link(url) }.padding(h: 20, top: 3, bottom: 4).fillWidth().id("opened")
+    }
+}.background(.card)

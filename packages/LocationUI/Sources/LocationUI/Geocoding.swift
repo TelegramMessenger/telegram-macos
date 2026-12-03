@@ -40,6 +40,8 @@ public struct ReverseGeocodedPlacemark : Equatable {
     public let street: String?
     public let city: String?
     public let country: String?
+    public let countryCode: String?
+    public let state: String?
     
     public var fullAddress: String {
         var components: [String] = []
@@ -62,7 +64,7 @@ public func reverseGeocodeLocation(latitude: Double, longitude: Double) -> Signa
         let geocoder = CLGeocoder()
         geocoder.reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude), completionHandler: { placemarks, _ in
             if let placemarks = placemarks, let placemark = placemarks.first {
-                let result = ReverseGeocodedPlacemark(street: placemark.thoroughfare, city: placemark.locality, country: placemark.country)
+                let result = ReverseGeocodedPlacemark(street: placemark.thoroughfare, city: placemark.locality, country: placemark.country, countryCode: placemark.isoCountryCode, state: placemark.administrativeArea)
                 subscriber.putNext(result)
                 subscriber.putCompletion()
             } else {

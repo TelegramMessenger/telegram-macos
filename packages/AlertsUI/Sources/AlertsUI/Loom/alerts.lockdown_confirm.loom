@@ -1,0 +1,92 @@
+meta presentation = "modal"
+meta width = 370
+meta header = false
+meta modalBackground = "card"
+meta background = "card"
+meta closable = "open"
+meta returnKey = "press"
+
+import ui
+import lockdownConfirm
+
+state title = ""
+state information = ""
+state informationHeight = 24
+state hasWarning = true
+state destroying = false
+state finished = false
+state open = true
+
+on confirmed() {
+    if !destroying && !finished {
+        destroying = true
+        open = false
+        lockdownConfirm.dissolve("dissolved")
+    }
+}
+
+on dissolved() {
+    if !finished {
+        finished = true
+        ui.done(true)
+    }
+}
+
+on close() {
+    if !destroying && !finished {
+        finished = true
+        ui.done(false)
+    }
+}
+
+on press() {
+    if !destroying && !finished {
+        lockdownConfirm.press()
+    }
+}
+
+ScrollView {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 0, alignment: .center) {
+            if hasWarning {
+                Media("lockdownConfirm:warning")
+                    .frame(width: 104, height: 104)
+                    .margin(top: 20, bottom: 10)
+                    .id("warning")
+            } else {
+                Spacer().frame(height: 56)
+            }
+            Text(title)
+                .font(size: 17, weight: .bold)
+                .color(.text)
+                .textAlign(.center)
+                .frame(width: 330)
+                .id("title")
+            ScrollView {
+                Text(information)
+                    .font(size: 13)
+                    .color(.text)
+                    .textAlign(.center)
+                    .selectable()
+                    .frame(width: 330, minHeight: 24, alignment: .top)
+                    .id("information")
+            }
+            .frame(width: 330, height: informationHeight)
+            .margin(top: 9)
+            .id("informationViewport")
+            Media("lockdownConfirm:slider")
+                .frame(width: 330, height: 46)
+                .margin(top: 20, bottom: 20)
+                .id("slider")
+                .onChange { emit("confirmed") }
+        }
+            .fillWidth()
+        ImageButton(image: "icon.modalClose", width: 36, height: 36, scale: 1.03)
+            .glass(radius: 18, interactive: true)
+            .margin(leading: 10, top: 10)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .id("close")
+            .onTap { emit("close") }
+    }
+        .fillWidth()
+}

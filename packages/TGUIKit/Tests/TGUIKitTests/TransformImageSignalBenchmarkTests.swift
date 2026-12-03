@@ -2,6 +2,7 @@ import Cocoa
 import XCTest
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TransformImageSignalBenchmarkTests: XCTestCase {
     func testSignalDeliveryCosts() throws {
@@ -60,7 +61,7 @@ final class TransformImageSignalBenchmarkTests: XCTestCase {
             }
             let deliveries = 100 + 9 * iterations
             XCTAssertEqual(notifications, scenario.hasPrefix("cached") ? [deliveries, deliveries] : [0, 0])
-            XCTAssertEqual(cached, scenario.hasPrefix("transform") ? [deliveries, deliveries] : [0, 0])
+            XCTAssertEqual(cached, scenario.hasPrefix("transform") ? [deliveries, 0] : [0, 0])
             XCTAssertEqual(baseline.image, candidate.image)
             results[scenario] = samples
             baseline.dispose(); candidate.dispose()

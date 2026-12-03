@@ -2,22 +2,12 @@ import Cocoa
 import XCTest
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ContextMenuItemsTests: XCTestCase {
-    private var previousLegacyMenu = true
-
     override func setUp() {
+        super.setUp()
         TGUIKitTestBootstrap.install()
-        previousLegacyMenu = System.legacyMenu
-        System.legacyMenu = false
-    }
-
-    override func tearDown() {
-        System.legacyMenu = previousLegacyMenu
-    }
-
-    private func menuView(_ window: NSWindow?) -> MenuView? {
-        window?.contentView?.subviews.first as? MenuView
     }
 
     private func makeItems(_ count: Int) -> [ContextMenuItem] {
@@ -134,61 +124,52 @@ final class ContextMenuItemsTests: XCTestCase {
         assertNativeItems(menu, are: items)
     }
 
-    func testAsyncItemsProviderLoadsImmediatelyForNativeMenus() {
-        System.legacyMenu = true
-        let menu = ContextMenu()
-        var calls = 0
-
-        menu.asyncItemsProvider = { _ in
-            calls += 1
-            return EmptyDisposable
+    func testAppMenuShowRoutesThroughExternalPresenterAndAppMenuAdapter() throws {
+        let previousExternal = AppMenu.externalPresenter
+        let previousPresenter = AppMenu.presenter
+        defer {
+            AppMenu.externalPresenter = previousExternal
+            AppMenu.presenter = previousPresenter
         }
 
-        XCTAssertEqual(calls, 1)
-        XCTAssertNil(menu.asyncItemsProvider)
-    }
-
-    func testPressingLoadingSubmenuRowWhileSiblingSubmenuIsOpenPresentsItWhenLoaded() throws {
-        let window = Window(contentRect: NSMakeRect(0, 0, 200, 200), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let anchor = NSView(frame: NSMakeRect(0, 0, 100, 100))
-        window.contentView?.addSubview(anchor)
-
-        let open = ContextMenuItem("Open")
-        let openSubmenu = ContextMenu()
-        openSubmenu.addItem(ContextMenuItem("Nested"))
-        open.submenu = openSubmenu
-        let loading = ContextMenuItem("Loading")
-        let loadingSubmenu = ContextMenu()
-        var complete: (([NSMenuItem]) -> Void)?
-        loadingSubmenu.asyncItemsProvider = { completion in
-            complete = completion
-            return EmptyDisposable
+        var externalCalls: [ContextMenu] = []
+        var legacyCalls: [(ContextMenu, AppMenu.AppearMode)] = []
+        AppMenu.externalPresenter = { menu, _, _ in
+            externalCalls.append(menu)
+            return true
         }
-        loading.submenu = loadingSubmenu
-        let menu = ContextMenu()
-        [open, loading].forEach(menu.addItem)
+        AppMenu.presenter = (
+            activeMenu: { nil },
+            present: { menu, _, _, mode in legacyCalls.append((menu, mode)) },
+            closeAll: {},
+            keepOpen: {}
+        )
 
-        let controller = AppMenuController(menu, presentation: .current(PresentationTheme.current.colors), holder: AppMenu(menu: menu), betterInside: false, appearMode: .click, parentView: anchor)
-        defer { controller.close() }
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSMakePoint(5, 5), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
-        controller.present(event: event, view: anchor)
+        let view = NSView(frame: NSMakeRect(0, 0, 40, 40))
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSMakePoint(5, 5), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
 
-        let root = try XCTUnwrap(NSApp.windows.compactMap(menuView).first { $0.controller === controller })
-        root.layoutSubtreeIfNeeded()
-        let openRow = try XCTUnwrap(root.item(for: open.id))
-        let loadingRow = try XCTUnwrap(root.item(for: loading.id))
+        let clickMenu = ContextMenu()
+        clickMenu.addItem(ContextMenuItem("Copy"))
+        AppMenu.show(menu: clickMenu, event: event, for: view, appearMode: .click)
+        XCTAssertEqual(externalCalls.count, 1)
+        XCTAssertTrue(externalCalls[0] === clickMenu)
+        XCTAssertTrue(legacyCalls.isEmpty)
 
-        XCTAssertTrue(openRow.accessibilityPerformPress())
-        XCTAssertEqual(menuView(root.childView)?.submenuId, open.id)
+        let hoverMenu = ContextMenu()
+        hoverMenu.addItem(ContextMenuItem("Hover"))
+        AppMenu.show(menu: hoverMenu, event: event, for: view, appearMode: .hover)
+        XCTAssertEqual(externalCalls.count, 1)
+        XCTAssertEqual(legacyCalls.count, 1)
+        XCTAssertTrue(legacyCalls[0].0 === hoverMenu)
+        XCTAssertEqual(legacyCalls[0].1, .hover)
 
-        XCTAssertTrue(loadingRow.accessibilityPerformPress())
-        XCTAssertNil(root.childView)
-        XCTAssertTrue(loadingRow.isSelected)
-
-        complete?([ContextMenuItem("Topic")])
-        XCTAssertEqual(menuView(root.childView)?.submenuId, loading.id)
+        AppMenu.externalPresenter = { _, _, _ in false }
+        let fallbackMenu = ContextMenu()
+        fallbackMenu.addItem(ContextMenuItem("Fallback"))
+        AppMenu.show(menu: fallbackMenu, event: event, for: view, appearMode: .click)
+        XCTAssertEqual(legacyCalls.count, 2)
+        XCTAssertTrue(legacyCalls[1].0 === fallbackMenu)
+        XCTAssertEqual(legacyCalls[1].1, .click)
     }
 
     func testAsyncItemsLoadingIsDisposedWithMenu() {

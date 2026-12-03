@@ -1,0 +1,31 @@
+title "Contacts"
+state count = 10000
+state selected = -1
+state query = ""
+
+VStack(spacing: 0) {
+    HStack {
+        Text("Contacts").font(.title)
+        Spacer()
+        Text("\(count) people").color(.secondary)
+    }.padding(h: 16, v: 12)
+    Divider()
+    ScrollView {
+        List {
+            for i in range(count) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().frame(width: 36, height: 36).fill(i % 3 == 0 ? .accent : (i % 3 == 1 ? .orange : .green))
+                        Text("\(i % 26 == 0 ? "A" : "U")").font(size: 14, weight: .semibold).color(.white)
+                    }
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Contact number \(i)").font(.headline)
+                        Text(i % 2 == 0 ? "online" : "last seen recently").color(i % 2 == 0 ? .accent : .secondary)
+                    }
+                    Spacer()
+                    if selected == i { Image("checkmark.circle.fill").frame(width: 20, height: 20).color(.accent) }
+                }.padding(h: 14, v: 7).onTap { selected = i }.background(selected == i ? .surface : .clear)
+            }
+        }
+    }.fillHeight()
+}

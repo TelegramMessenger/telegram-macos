@@ -20,11 +20,17 @@ public struct ChatHistoryLocationInput: Equatable {
     public var id: Int32
     public var tag: HistoryViewInputTag?
     public var chatLocation: ChatLocation
-    public init(content: ChatHistoryLocation, chatLocation: ChatLocation, tag: HistoryViewInputTag?, id: Int32) {
+    public var keptMessageIds: Set<MessageId>
+    public init(content: ChatHistoryLocation, chatLocation: ChatLocation, tag: HistoryViewInputTag?, id: Int32, keptMessageIds: Set<MessageId> = []) {
         self.content = content
         self.chatLocation = chatLocation
         self.id = id
         self.tag = tag
+        self.keptMessageIds = keptMessageIds
+    }
+
+    public static func ==(lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id && lhs.content == rhs.content && lhs.tag == rhs.tag && lhs.chatLocation == rhs.chatLocation
     }
 }
 
@@ -106,7 +112,6 @@ public struct ChatHistoryCombinedInitialData {
     public var buttonKeyboardMessage: Message? = nil
     public var cachedData: CachedPeerData? = nil
     public var cachedDataMessages:[MessageId: [Message]]? = nil
-    public var readStateData: [PeerId: ChatHistoryCombinedInitialReadStateData]? = nil
     public var limitsConfiguration: LimitsConfiguration = .defaultValue
     public var autoplayMedia: AutoplayMediaPreferences = .defaultSettings
     public var autodownloadSettings: AutomaticMediaDownloadSettings = .defaultSettings
@@ -117,12 +122,6 @@ public enum ChatHistoryViewUpdateType : Equatable {
     case Generic(type: ViewUpdateType)
 }
 
-public struct ChatHistoryCombinedInitialReadStateData {
-    public let unreadCount: Int32
-    public let totalUnreadCount: Int32
-    public let notificationSettings: PeerNotificationSettings?
-}
-
 
 
 public enum ChatHistoryViewUpdate {
@@ -131,7 +130,11 @@ public enum ChatHistoryViewUpdate {
 }
 
 
-public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context: any AccountContextProtocol, chatLocation _chatLocation: ChatLocation, fixedCombinedReadStates: (()->MessageHistoryViewReadState?)?, tag: HistoryViewInputTag?, mode: ChatMode = .history, additionalData: [AdditionalMessageHistoryViewData] = [], orderStatistics: MessageHistoryViewOrderStatistics = [], chatLocationContextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), chatLocationInput: ChatLocationInput? = nil) -> Signal<ChatHistoryViewUpdate, NoError> {
+public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context: any AccountContextProtocol, chatLocation _chatLocation: ChatLocation, fixedCombinedReadStates: (()->MessageHistoryViewReadState?)?, tag: HistoryViewInputTag?, mode: ChatMode = .history, additionalData: [AdditionalMessageHistoryViewData] = [], orderStatistics: MessageHistoryViewOrderStatistics = [], chatLocationContextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), chatLocationInput: ChatLocationInput? = nil, keptMessageIds: Set<MessageId> = []) -> Signal<ChatHistoryViewUpdate, NoError> {
+    chatHistoryViewForLocation(location, context: context, chatLocation: _chatLocation, fixedCombinedReadStates: fixedCombinedReadStates, tag: tag, mode: mode, additionalData: additionalData, orderStatistics: orderStatistics, chatLocationContextHolder: chatLocationContextHolder, chatLocationInput: chatLocationInput, keptMessageIds: keptMessageIds, initialThreadView: nil)
+}
+
+public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context: any AccountContextProtocol, chatLocation _chatLocation: ChatLocation, fixedCombinedReadStates: (()->MessageHistoryViewReadState?)?, tag: HistoryViewInputTag?, mode: ChatMode = .history, additionalData: [AdditionalMessageHistoryViewData] = [], orderStatistics: MessageHistoryViewOrderStatistics = [], chatLocationContextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), chatLocationInput: ChatLocationInput? = nil, keptMessageIds: Set<MessageId> = [], initialThreadView: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>?) -> Signal<ChatHistoryViewUpdate, NoError> {
     
     
     let account = context.account
@@ -165,6 +168,8 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         case .history, .thread, .pinned, .customChatContents, .preview:
             if let tag = tag {
                 signal = account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: .upperBound, anchorIndex: .upperBound, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: nil, tag: tag, orderStatistics: orderStatistics)
+            } else if let initialThreadView, case .thread = _chatLocation {
+                signal = initialThreadView
             } else {
                 signal = account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(chatLocationInput, count: count, tag: tag, orderStatistics: orderStatistics, additionalData: additionalData)
             }
@@ -184,8 +189,8 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         return combineLatest(signal, isPeerHiddenByCollapsedCommunity) |> map { viewData, isPeerHiddenByCollapsedCommunity -> ChatHistoryViewUpdate in
             let (view, updateType, initialData) = viewData
             let effectiveIsAddedToChatList = view.isAddedToChatList || isPeerHiddenByCollapsedCommunity
-            let (cachedData, cachedDataMessages, readStateData, limitsConfiguration, autoplayMedia, autodownloadSettings) = extractAdditionalData(view: view, chatLocation: _chatLocation)
-            let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, readStateData: readStateData, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
+            let (cachedData, cachedDataMessages, limitsConfiguration, autoplayMedia, autodownloadSettings) = extractAdditionalData(view: view, chatLocation: _chatLocation)
+            let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
 
             
             if preloaded {
@@ -306,13 +311,22 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         
         
         return signal |> map { view, updateType, initialData -> ChatHistoryViewUpdate in
-            let (cachedData, cachedDataMessages, readStateData, limitsConfiguration, autoplayMedia, autodownloadSettings) = extractAdditionalData(view: view, chatLocation: _chatLocation)
-            let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, readStateData: readStateData, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
+            let (cachedData, cachedDataMessages, limitsConfiguration, autoplayMedia, autodownloadSettings) = extractAdditionalData(view: view, chatLocation: _chatLocation)
+            let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
             let reportedGenericType: ChatHistoryViewUpdateType = pinnedCachedAnchor ? .Generic(type: .Generic) : .Generic(type: updateType)
 
-            if cachedAnchor, view.isAnchorOnlyWhileLoading, case let .message(anchorIndex) = view.anchorIndex {
+            let anchorIndex = view.anchorIndex
+            let targetIndex = preloaded ? 0 : (view.entries.firstIndex { anchorIndex.isLessOrEqual(to: $0.index) } ?? 0)
+            let waitsForHistory = !preloaded && (
+                (view.holeEarlier && targetIndex <= count / 2) ||
+                (view.holeLater && view.entries.count - targetIndex <= count / 2)
+            )
+
+            if cachedAnchor, view.isAnchorOnlyWhileLoading || waitsForHistory,
+               let anchorView = view.isAnchorOnlyWhileLoading ? view : view.anchorOnlyWhileLoading(),
+               case let .message(anchorIndex) = anchorView.anchorIndex {
                 if pinnedCachedAnchor {
-                    return .HistoryView(view: view, type: reportedGenericType, scrollPosition: nil, initialData: combinedInitialData)
+                    return .HistoryView(view: anchorView, type: reportedGenericType, scrollPosition: nil, initialData: combinedInitialData)
                 }
                 pinnedCachedAnchor = true
                 let focus: TableScrollFocus
@@ -322,7 +336,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
                 case let .index(index, string, range):
                     focus = .init(focus: anchorIndex == index, string: string, range: range)
                 }
-                return .HistoryView(view: view, type: .Initial(fadeIn: false), scrollPosition: .index(index: .message(anchorIndex), position: .center(id: 0, innerId: nil, animated: false, focus: focus, inset: 0), directionHint: .Down, animated: false), initialData: combinedInitialData)
+                return .HistoryView(view: anchorView, type: .Initial(fadeIn: false), scrollPosition: .index(index: .message(anchorIndex), position: .center(id: 0, innerId: nil, animated: false, focus: focus, inset: 0), directionHint: .Down, animated: false), initialData: combinedInitialData)
             }
 
             if cachedAnchor, pinnedCachedAnchor, view.isLoading, view.entries.isEmpty {
@@ -332,31 +346,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
             if preloaded {
                 return .HistoryView(view: view, type: .Generic(type: updateType), scrollPosition: nil, initialData: combinedInitialData)
             } else {
-                let anchorIndex = view.anchorIndex
-                
-                var targetIndex = 0
-                for i in 0 ..< view.entries.count {
-                    //if view.entries[i].index >= anchorIndex
-                    if anchorIndex.isLessOrEqual(to: view.entries[i].index) {
-                        targetIndex = i
-                        break
-                    }
-                }
-                
-                
-                
-                if !view.entries.isEmpty {
-                    let minIndex = max(0, targetIndex - count / 2)
-                    let maxIndex = min(view.entries.count, targetIndex + count / 2)
-                    if minIndex == 0 && view.holeEarlier {
-                        fadeIn = true
-                        return .Loading(initialData: combinedInitialData, type: reportedGenericType)
-                    }
-                    if maxIndex == view.entries.count && view.holeLater {
-                        fadeIn = true
-                        return .Loading(initialData: combinedInitialData, type: reportedGenericType)
-                    }
-                } else if view.holeEarlier || view.holeLater {
+                if waitsForHistory {
                     fadeIn = true
                     return .Loading(initialData: combinedInitialData, type: reportedGenericType)
                 }
@@ -409,7 +399,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         let signal:Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
         switch mode {
         case .history, .thread, .pinned, .customChatContents, .preview:
-            signal = account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: index, anchorIndex: anchorIndex, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: fixedCombinedReadStates?(), tag: tag, orderStatistics: orderStatistics, additionalData: additionalData)
+            signal = account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: index, anchorIndex: anchorIndex, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: fixedCombinedReadStates?(), tag: tag, orderStatistics: orderStatistics, additionalData: additionalData, keepingMessageIdsUnderHoles: keptMessageIds)
         case .scheduled:
             signal = account.viewTracker.scheduledMessagesViewForLocation(chatLocationInput)
         case .customLink:
@@ -418,8 +408,8 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         
         return signal |> map { view, updateType, initialData -> ChatHistoryViewUpdate in
             
-            let (cachedData, cachedDataMessages, readStateData, limitsConfiguration, autoplayMedia, autodownloadSettings) = extractAdditionalData(view: view, chatLocation: _chatLocation)
-            let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, readStateData: readStateData, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
+            let (cachedData, cachedDataMessages, limitsConfiguration, autoplayMedia, autodownloadSettings) = extractAdditionalData(view: view, chatLocation: _chatLocation)
+            let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
             
             let genericType: ViewUpdateType
             if first {
@@ -446,8 +436,8 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         }
         
         return signal |> map { view, updateType, initialData -> ChatHistoryViewUpdate in
-            let (cachedData, cachedDataMessages, readStateData, limitsConfiguration, autoplayMedia, autodownloadSettings) = extractAdditionalData(view: view, chatLocation: _chatLocation)
-            let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, readStateData: readStateData, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
+            let (cachedData, cachedDataMessages, limitsConfiguration, autoplayMedia, autodownloadSettings) = extractAdditionalData(view: view, chatLocation: _chatLocation)
+            let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
 
             if view.isLoading || (view.entries.isEmpty && (view.holeEarlier || view.holeLater)) {
                 return .Loading(initialData: combinedInitialData, type: .Generic(type: updateType))
@@ -469,32 +459,18 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
 private func extractAdditionalData(view: MessageHistoryView, chatLocation: ChatLocation) -> (
     cachedData: CachedPeerData?,
     cachedDataMessages: [MessageId: [Message]]?,
-    readStateData: [PeerId: ChatHistoryCombinedInitialReadStateData]?,
     limitsConfiguration: LimitsConfiguration,
     autoplayMedia: AutoplayMediaPreferences,
     autodownloadSettings: AutomaticMediaDownloadSettings
     ) {
         var cachedData: CachedPeerData?
         var cachedDataMessages: [MessageId: [Message]]?
-        var readStateData: [PeerId: ChatHistoryCombinedInitialReadStateData] = [:]
-        var notificationSettings: PeerNotificationSettings?
         var limitsConfiguration: LimitsConfiguration = LimitsConfiguration.defaultValue
         var autoplayMedia: AutoplayMediaPreferences = AutoplayMediaPreferences.defaultSettings
         var autodownloadSettings: AutomaticMediaDownloadSettings = AutomaticMediaDownloadSettings.defaultSettings
-        loop: for data in view.additionalData {
-            switch data {
-            case let .peerNotificationSettings(value):
-                notificationSettings = value
-                break loop
-            default:
-                break
-            }
-        }
         
         for data in view.additionalData {
             switch data {
-            case let .peerNotificationSettings(value):
-                notificationSettings = value
             case let .cachedPeerData(peerIdValue, value):
                 if case .peer(peerIdValue) = chatLocation {
                     cachedData = value
@@ -517,12 +493,6 @@ private func extractAdditionalData(view: MessageHistoryView, chatLocation: ChatL
                 if key == ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings {
                     autodownloadSettings = value?.get(AutomaticMediaDownloadSettings.self) ?? .defaultSettings
                 }
-            case .totalUnreadState(_):
-                if let combinedReadStates = view.fixedReadStates {
-                    if case let .peer(peerId) = chatLocation, case let .peer(readStates) = combinedReadStates, let readState = readStates[peerId] {
-                        readStateData[peerId] = ChatHistoryCombinedInitialReadStateData(unreadCount: readState.count, totalUnreadCount: 0, notificationSettings: notificationSettings)
-                    }
-                }
             default:
                 break
             }
@@ -531,7 +501,7 @@ private func extractAdditionalData(view: MessageHistoryView, chatLocation: ChatL
         autoplayMedia = autoplayMedia.withUpdatedAutoplayPreloadVideos(autoplayMedia.preloadVideos && autodownloadSettings.automaticDownload && (autodownloadSettings.categories.video.fileSize ?? 0) >= 5 * 1024 * 1024)
 
         
-        return (cachedData, cachedDataMessages, readStateData, limitsConfiguration, autoplayMedia, autodownloadSettings)
+        return (cachedData, cachedDataMessages, limitsConfiguration, autoplayMedia, autodownloadSettings)
 }
 
 

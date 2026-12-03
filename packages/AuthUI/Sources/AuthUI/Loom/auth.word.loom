@@ -1,0 +1,65 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta ready = "data"
+meta analytics = "auth.word"
+
+import ui
+import authWord
+
+state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0, "kind": "word", "startsWith": "", "number": ""] from authWord.state()
+state lastErrorRevision = 0
+state lastError = ""
+
+func errorText(kind) = kind == "flood" ? l10n("Login.FloodWait") : kind == "invalid" ? l10n("Login.WrongPhraseError") : kind == "expired" ? l10n("PHONE_CODE_EXPIRED") : ""
+func phrase() = data.kind == "phrase"
+func info() = data.startsWith != "" ? l10n(phrase() ? "Login.EnterPhraseBeginningText" : "Login.EnterWordBeginningText", data.startsWith, data.number) : l10n(phrase() ? "Login.EnterPhraseText" : "Login.EnterWordText", data.number)
+
+on change(name) {
+    if name == "data" {
+        if data.error != "" {
+            lastError = data.error
+            if data.errorRevision != lastErrorRevision {
+                ui.shakeWhole("wordBox")
+            }
+        }
+        lastErrorRevision = data.errorRevision
+    }
+}
+
+on fieldKey(name, id, send) {
+    if name == "return" && id == "word" {
+        authWord.submit()
+    } else {
+        ui.pass()
+    }
+}
+
+VStack(spacing: 0) {
+    if data.ready {
+        Media("lottie:login_word:once").frame(width: 100, height: 100).accessibility(role: "none")
+        Text(l10n(phrase() ? "Login.EnterPhraseTitle" : "Login.EnterWordTitle")).font(size: 22, weight: .medium).color(.text).padding(top: 20)
+        Text(info()).font(size: 13.5).color(.secondary).markdown("medium").textAlign(.center).padding(top: 10).id("info")
+        ZStack(alignment: .topLeading) {
+            TextField(l10n(phrase() ? "Login.EnterPhrasePlaceholder" : "Login.EnterWordPlaceholder"))
+                .rich(["plainGrowing": true]).secretField("authWord.word").fillHeight()
+                .fillWidth().disabled(data.locked).id("word")
+                .onChange { authWord.edited() }
+            Rect().background(data.error != "" ? .red : .separator).frame(height: 1).fillWidth().alignSelf(.bottomLeading).aboveNatives().id("underline")
+        }.frame(height: 40).fillWidth().padding(h: 20).margin(top: 20).id("wordBox")
+        ZStack(alignment: .top) {
+            ErrorLabel(text: errorText(lastError), shown: data.error != "")
+        }.padding(top: 10).frame(height: 40).fillWidth()
+        Button {
+            Text(l10n("Login.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
+        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(data.locked ? .secondary : .accent)
+            .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(data.locked).id("next")
+            .onTap { authWord.submit() }
+        Spacer().frame(height: 20)
+        ZStack(alignment: .top) {
+            Text {
+                Span(l10n("Login.SendSmsIfNotReceivedAppCode")).link("resend").color(.link)
+            }.font(size: 14).id("resend")
+                .onLink { authWord.resend() }
+        }.pixelCenter("round").padding(h: 20, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
+    }
+}.pixelCenter("round").fillWidth().fillHeight()

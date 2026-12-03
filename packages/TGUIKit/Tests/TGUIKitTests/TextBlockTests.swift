@@ -1,6 +1,7 @@
 import Cocoa
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class BlockCountingString: NSAttributedString {
     let value: NSAttributedString
@@ -15,7 +16,7 @@ private final class BlockCountingString: NSAttributedString {
         return value.attributedSubstring(from: range)
     }
     init(_ value: NSAttributedString) { self.value = value; super.init() }
-    required init?(coder: NSCoder) { fatalError() }
+    required convenience init?(coder: NSCoder) { fatalError() }
     required init?(pasteboardPropertyList propertyList: Any, ofType type: NSPasteboard.PasteboardType) { fatalError() }
 }
 

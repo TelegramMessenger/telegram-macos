@@ -1,0 +1,96 @@
+title "CancelResetAccount.Title"
+meta presentation = "modal"
+meta button = "Modal.Send"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 340
+meta height = 300
+meta analytics = "settings.account.reset_cancellation"
+
+import ui
+import accountReset
+import time
+
+state phone = ""
+state info = ["length": 0, "type": "other", "next": "", "timeout": -1, "countdownStart": 0] from accountReset.code()
+state elapsed = 0 from time.tick(1000, max(0, info.timeout), info.countdownStart, info.timeout > 0)
+state requested = 0
+state codeLength = 0
+state lastLength = 0
+state error = ""
+state checking = false
+
+func left() = info.timeout < 0 ? -1 : max(0, info.timeout - elapsed)
+func limit() = info.length > 0 ? info.length : 255
+func clock(key) = l10n(key, floor(left() / 60), padStart(str(left() % 60), 2, "0"))
+func fallback() = info.type == "otherSession" ? l10n("Login.SendSmsIfNotReceivedAppCode") : ""
+func option() = info.next == "" ? ""
+    : left() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode")
+    : left() > 0 ? (info.next == "call" ? clock("Login.willCall") : info.next == "sms" ? clock("Login.willSendSms") : fallback())
+    : info.next == "call" ? l10n("Login.PhoneDialed") : fallback()
+func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", phone) : l10n("CancelResetAccount.TextSMS", phone) + "\n\n" + option()
+func message(e) = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "limitExceeded" ? l10n("TwoStepAuth.FloodError") : l10n("TwoStepAuth.GenericError")
+
+on change(name) {
+    if info.next != "" && info.timeout >= 0 && requested != info.countdownStart {
+        if (name == "info" && info.timeout == 0) || (name == "elapsed" && info.timeout > 0 && elapsed >= info.timeout) {
+            requested = info.countdownStart
+            accountReset.requestNext()
+        }
+    }
+}
+
+on input(id, length) {
+    codeLength = length
+    error = ""
+    if codeLength != lastLength {
+        lastLength = codeLength
+        if codeLength == limit() { emit("primary") }
+    }
+}
+
+on fieldKey(name, id, send) {
+    if name == "return" && id == "code" {
+        if send { emit("primary") }
+    } else {
+        ui.pass()
+    }
+}
+
+on primary() {
+    if !checking {
+        checking = true
+        accountReset.cancel("checked")
+    }
+}
+
+on checked(e) {
+    checking = false
+    if e == "" {
+        ui.done()
+        ui.info(l10n("CancelResetAccount.Success", phone))
+    } else {
+        error = message(e)
+        ui.shake("code")
+    }
+}
+
+component CodeInputRow(secret, id, length, placeholder, limit, counter) {
+    ZStack(alignment: .bottomTrailing) {
+        HStack(spacing: 0) {
+            TextField(placeholder).secretField(secret).allow("[0-9]").limit(counter ? 0 : limit).id(id).fillWidth().onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
+        }.padding(trailing: counter ? 20 : 0).fillWidth()
+        if counter {
+            if length >= floor(limit / 3) * 2 && length != limit {
+                Text(str(limit - length)).font(size: 11).color(length > limit ? "red" : "secondary").padding(trailing: 2)
+            }
+        }
+    }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card { CodeInputRow(secret: "accountReset.code", id: "code", length: codeLength, placeholder: l10n("TwoStepAuth.RecoveryCode"), limit: limit(), counter: limit() > 30) }
+    if error != "" { InputError(text: error) }
+    Footer(text: footer())
+}

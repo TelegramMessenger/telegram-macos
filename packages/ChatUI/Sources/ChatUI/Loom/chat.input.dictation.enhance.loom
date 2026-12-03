@@ -1,0 +1,16 @@
+import ui
+import "./chat.input.dictation.enhance.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state e = ["pill": true, "w": 0, "h": 28, "tint": nil, "accent": "accent", "icon": "", "iy": 6, "label": "", "fg": "white", "lx": 33, "ly": 6, "dx": 0, "dy": 7, "dw": 1, "dc": "clear", "chevron": "", "cx": 0, "cy": 9, "cw": 7, "ch": 10, "split": 0, "band": 46, "sheen": ["clear", "clear", "clear"], "rim": ["clear", "clear", "clear"], "sx": [0, 0], "st": [0, 1], "sd": 1, "ox": [0, 0], "ot": [0, 1], "od": 1, "sr": 0, "working": false, "o": 1, "fd": 0, "as": [1, 1], "at": [0, 1], "ay": [0, 0], "ar": 0, "shrink": false, "a11y": "", "flow": ["on": false]]
+
+on update(value) {
+    e = value
+}
+
+ChatInputDictationEnhancePart(key: "", st: ["e": e])

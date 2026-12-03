@@ -4,7 +4,7 @@ import WidgetSandbox
 import Postbox
 @testable import HTMLBubbles
 
-final class WidgetWalletHostTests: XCTestCase {
+final class WidgetWalletHostTests: NovaTestCase {
     private final class Space: WidgetFeedSpace {
         var slots: [WidgetFeedSlot] = []
         var feedViewport: CGRect { CGRect(x: 0, y: 0, width: 240, height: 100) }

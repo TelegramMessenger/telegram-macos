@@ -5,12 +5,16 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramMediaUtils
+import TelegramTheme
+import InputDataUI
 
 public struct CallSettingsHooks {
     public let devicesContext: (any SharedAccountContextProtocol) -> DevicesContext
+    public let loomEnvironment: (TelegramPresentationTheme) -> LoomUIEnvironment?
 
-    public init(devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext) {
+    public init(devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext, loomEnvironment: @escaping (TelegramPresentationTheme) -> LoomUIEnvironment?) {
         self.devicesContext = devicesContext
+        self.loomEnvironment = loomEnvironment
     }
 
     private static var value: CallSettingsHooks?
@@ -25,8 +29,4 @@ public struct CallSettingsHooks {
     public static func install(_ hooks: CallSettingsHooks) {
         self.value = hooks
     }
-}
-
-public func installCallSettingsHooks(_ hooks: CallSettingsHooks) {
-    CallSettingsHooks.install(hooks)
 }

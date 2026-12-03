@@ -1,6 +1,6 @@
 import Foundation
 import AppKit
-import TGUIKit
+import LoomNative
 import ColorPalette
 import Localization
 
@@ -89,28 +89,21 @@ public protocol ChatInputTextViewDelegate: AnyObject {
     func chatInputTextViewDidFinishEditing()
         
     func chatInputTextView(shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool
-    func chatInputTextViewShouldCopy() -> Bool
-    func chatInputTextViewShouldPaste() -> Bool
     
     func inputTextCanTransform() -> Bool
     func inputTextSimpleTransform() -> Bool
     func inputApplyTransform(_ reason: InputViewTransformReason)
-    func inputMaximumHeight() -> CGFloat
-    func inputMaximumLenght() -> Int
     
     func inputViewIsEnabled(_ event: NSEvent) -> Bool
     func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool
     func inputViewMaybeClosed() -> Bool
     
-    func inputViewSupportsContinuityCamera() -> Bool
     func inputViewProcessPastepoard(_ pboard: NSPasteboard) -> Bool
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool
     
     func inputViewRevealSpoilers()
 
     func inputViewResponderDidUpdate()
-
-    func inputApplyDateEdit(range: NSRange, currentDate: Int32)
 
     func inputTextCanTranslate() -> Bool
     func inputTextTranslateLockIcon() -> NSImage?
@@ -142,7 +135,7 @@ private final class EmojiProviderView: View {
         isEventLess = true
     }
     
-    required init(coder: NSCoder) {
+    required convenience init(coder: NSCoder) {
         preconditionFailure()
     }
     
@@ -197,14 +190,47 @@ private final class EmojiProviderView: View {
 }
 
 
+private final class InputContentUndoManager: UndoManager {
+    var allowsMutation: (() -> Bool)?
+
+    override init() {
+        super.init()
+        levelsOfUndo = 50
+    }
+
+    override var canUndo: Bool { allowsMutation?() != false && super.canUndo }
+    override var canRedo: Bool { allowsMutation?() != false && super.canRedo }
+
+    override func undo() {
+        if allowsMutation?() != false { super.undo() }
+    }
+
+    override func redo() {
+        if allowsMutation?() != false { super.redo() }
+    }
+
+    override func undoNestedGroup() {
+        if allowsMutation?() != false { super.undoNestedGroup() }
+    }
+}
+
 open class ChatInputTextView: ScrollView, NSTextViewDelegate {
-    
-    private let _undo: UndoManager = .init()
+
+    private let _undo = InputContentUndoManager()
+
+    public var allowsUndoMutation: (() -> Bool)? {
+        get { _undo.allowsMutation }
+        set { _undo.allowsMutation = newValue }
+    }
     private var selectionObserver: NSObjectProtocol?
 
     
     public func undoManager(for view: NSTextView) -> UndoManager? {
         return _undo
+    }
+
+    public func removeAllUndoActions() {
+        _undo.removeAllActions()
     }
     
     public weak var delegate: ChatInputTextViewDelegate? {
@@ -218,7 +244,7 @@ open class ChatInputTextView: ScrollView, NSTextViewDelegate {
     
     public let textView: InputTextView
     
-    private var placeholder: TextView? = nil
+    private var placeholder: (NSView & ChatInputTextLabel)? = nil
     public var placeholderMaxLines: Int32 = 1 {
         didSet {
             if placeholderMaxLines != oldValue {
@@ -354,7 +380,7 @@ open class ChatInputTextView: ScrollView, NSTextViewDelegate {
         NotificationCenter.default.removeObserver(self)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -397,6 +423,7 @@ open class ChatInputTextView: ScrollView, NSTextViewDelegate {
             return
         }
         self.selectionChangedForEditedText = false
+        self.textView.updateTokenSelection()
         
         DispatchQueue.main.async { [weak self] in
             guard let `self` = self else {
@@ -413,11 +440,19 @@ open class ChatInputTextView: ScrollView, NSTextViewDelegate {
         return delegate.chatInputTextView(shouldChangeTextIn: range, replacementText: text)
     }
     
+    @objc public func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange oldSelectedCharRange: NSRange, toCharacterRange newSelectedCharRange: NSRange) -> NSRange {
+        guard let tokens = self.textView.tokens, textView.markedRange().length == 0 else {
+            return newSelectedCharRange
+        }
+        return InputTextTokenRanges.selection(newSelectedCharRange, from: oldSelectedCharRange, tokens: tokens.ranges(in: textView.string))
+    }
+    
     open override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
     }
     
     public var textAnchorHeight: CGFloat?
+    public var animatesTextPlacement = false
 
     static func textFrame(in size: CGSize, textHeight: CGFloat, anchor: CGFloat?) -> NSRect {
         guard textHeight < size.height else {
@@ -429,16 +464,31 @@ open class ChatInputTextView: ScrollView, NSTextViewDelegate {
         return size.bounds.focus(NSMakeSize(size.width, textHeight))
     }
 
+    static func place(_ view: NSView, at frame: NSRect, transition: ContainedViewLayoutTransition) {
+        if view.frame.size != frame.size {
+            view.setFrameSize(frame.size)
+        }
+        switch transition {
+        case let .animated(duration, curve) where view.window != nil:
+            view._change(pos: frame.origin, animated: true, duration: duration, timingFunction: curve.timingFunction)
+        default:
+            if view.frame.origin != frame.origin {
+                view.layer?.removeAnimation(forKey: "position")
+                view.setFrameOrigin(frame.origin)
+            }
+        }
+    }
+
     public func updateLayout(size: CGSize, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
-        
+
         let immediate = ContainedViewLayoutTransition.immediate
         let contentRect = CGRect(origin: .zero, size: NSMakeSize(size.width, max(textHeight, size.height)))
         immediate.updateFrame(view: self.containerView, frame: contentRect)
         
         let textRect = ChatInputTextView.textFrame(in: size, textHeight: textHeight, anchor: textAnchorHeight)
-        immediate.updateFrame(view: self.textView, frame: textRect)
-
-        immediate.updateFrame(view: emojiContent, frame: textRect)
+        let placement = animatesTextPlacement ? transition : .immediate
+        ChatInputTextView.place(self.textView, at: textRect, transition: placement)
+        ChatInputTextView.place(emojiContent, at: textRect, transition: placement)
 
         if let placeholder = self.placeholder {
             placeholder.resize(size.width)
@@ -458,22 +508,18 @@ open class ChatInputTextView: ScrollView, NSTextViewDelegate {
     
     private func updatePlaceholder(animated: Bool) {
         if let placeholderString = placeholderString, self.attributedText.string.isEmpty {
-            let current: TextView
+            let current: NSView & ChatInputTextLabel
             let isNew: Bool
             if let view = self.placeholder {
                 current = view
                 isNew = false
             } else {
-                current = TextView()
-                current.userInteractionEnabled = false
-                current.isSelectable = false
+                current = ChatInputTextLabels.make()
                 self.placeholder = current
                 containerView.addSubview(current, positioned: .below, relativeTo: containerView.subviews.first)
                 isNew = true
             }
-            let layout = TextViewLayout(placeholderString, maximumNumberOfLines: placeholderMaxLines)
-            layout.measure(width: frame.width)
-            current.update(layout)
+            current.update(placeholderString, width: frame.width, lineLimit: Int(placeholderMaxLines))
             if placeholderMaxLines == 1 || current.frame.height < frame.height {
                 current.centerY(x: 0)
             } else {
@@ -518,7 +564,7 @@ private final class ChatInputTextContainer: NSTextContainer {
         super.init(size: size)
     }
     
-    required init(coder: NSCoder) {
+    required convenience init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -577,10 +623,79 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     
     private var initialTypingForegroundColor: Any?
     private var capturedInitialTypingForegroundColor: Bool = false
+    private var isReplacingContent: Bool = false
     
     public override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        let length = self.customTextStorage.length
+        if affectedCharRange.location != NSNotFound, affectedCharRange.location > length || affectedCharRange.length > length - affectedCharRange.location {
+            return false
+        }
+        if let replacementString, let tokens = self.tokens, self.markedRange().length == 0 {
+            let adjusted = InputTextTokenRanges.edit(affectedCharRange, tokens: tokens.ranges(in: self.string))
+            if adjusted != affectedCharRange {
+                let replaced = (self.string as NSString).substring(with: adjusted)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, NSMaxRange(adjusted) <= self.customTextStorage.length, (self.string as NSString).substring(with: adjusted) == replaced else {
+                        return
+                    }
+                    self.replaceTokenRange(adjusted, with: NSAttributedString(string: replacementString, attributes: self.typingAttributes))
+                }
+                return false
+            }
+        }
         self.updateTypingForegroundColor()
         return super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+    }
+
+    public var tokens: InputTextTokens? {
+        didSet {
+            self.updateTextElements()
+        }
+    }
+
+    private func replaceTokenRange(_ range: NSRange, with string: NSAttributedString) {
+        guard NSMaxRange(range) <= self.customTextStorage.length else {
+            return
+        }
+        self.breakUndoCoalescing()
+        if self.shouldChangeText(in: range, replacementString: string.string) {
+            self.customTextStorage.replaceCharacters(in: range, with: string)
+            self.setSelectedRange(NSMakeRange(range.location + string.length, 0))
+            self.didChangeText()
+        }
+        self.breakUndoCoalescing()
+    }
+
+    private func expandToken(_ range: NSRange, token: String) {
+        guard let tokens = self.tokens, NSMaxRange(range) <= self.customTextStorage.length, (self.string as NSString).substring(with: range) == token, let text = tokens.expanded(token) else {
+            return
+        }
+        var attributes = self.customTextStorage.attributes(at: range.location, effectiveRange: nil)
+        attributes.removeValue(forKey: TextInputAttributes.quote)
+        let string = self.string as NSString
+        let lead = range.location > 0 && string.character(at: range.location - 1) != 10
+        let trail = NSMaxRange(range) < string.length && string.character(at: NSMaxRange(range)) != 10
+        let body = text.trimmingCharacters(in: .newlines)
+        let result = NSMutableAttributedString(string: (lead ? "\n" : "") + body + (trail ? "\n" : ""), attributes: attributes)
+        result.addAttribute(TextInputAttributes.quote, value: TextInputTextQuoteAttribute(collapsed: false, pasted: true), range: NSMakeRange(lead ? 1 : 0, (body as NSString).length))
+        self.replaceTokenRange(range, with: result)
+    }
+
+    private func collapsePasted(_ range: NSRange) -> Bool {
+        guard let tokens = self.tokens, NSMaxRange(range) <= self.customTextStorage.length, let token = tokens.collapse((self.string as NSString).substring(with: range)) else {
+            return false
+        }
+        var attributes = self.customTextStorage.attributes(at: range.location, effectiveRange: nil)
+        attributes.removeValue(forKey: TextInputAttributes.quote)
+        self.replaceTokenRange(range, with: NSAttributedString(string: token, attributes: attributes))
+        return true
+    }
+
+    func updateTokenSelection() {
+        let selected = self.selectedRange()
+        for view in self.tokenViews.values {
+            view.tokenSelected = NSIntersectionRange(selected, view.range).length > 0
+        }
     }
     
     private func updateTypingForegroundColor() {
@@ -620,7 +735,6 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     }
     
     
-    var onRedraw:(()->Void)? = nil
     var shouldUpdateLayout:(()->Void)? = nil
     
     private let customTextContainer: ChatInputTextContainer
@@ -629,12 +743,19 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     
     private let measurementTextContainer: ChatInputTextContainer
     private let measurementTextStorage: NSTextStorage
+    private struct LayoutMeasurement {
+        let width: CGFloat
+        let textHeight: CGFloat
+        var lineCount: Int?
+    }
+    private var loomMeasurement: LayoutMeasurement?
     private let measurementLayoutManager: NSLayoutManager
     private let writingDirectionSelection = WritingDirectionSelection()
     
     private var blockQuotes: [Int: QuoteBackgroundView] = [:]
     private var collapseQuotes: [Int : Control] = [:]
     private var spoilers: [Int: SpoilerView] = [:]
+    private var tokenViews: [Int: InputTokenView] = [:]
     
     fileprivate var updateEmojies:(([(CGRect, TextInputTextCustomEmojiAttribute)], InputViewTheme)->Void)?
 
@@ -663,7 +784,8 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         
         self.textContainerInset = NSMakeSize(0, 0)
         
-        self.drawsBackground = true
+        self.drawsBackground = false
+        self.wantsLayer = true
         self.backgroundColor = NSColor.red.withAlphaComponent(0.01)
         self.isRichText = false
         self.font = .normal(.text)
@@ -693,7 +815,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         self.updateTextElements()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
    
@@ -759,6 +881,9 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         guard editedMask.contains(.editedCharacters) || editedMask.contains(.editedAttributes) else {
             return
         }
+        if textStorage === customTextStorage {
+            loomMeasurement = nil
+        }
         textStorage.alignParagraphsByWritingDirection(around: editedRange)
     }
 
@@ -796,6 +921,11 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     }
     
     public func textHeightForWidth(_ width: CGFloat) -> CGFloat {
+        prepareMeasurement(for: width)
+        return measuredTextHeight + insets.top + insets.bottom + self.textContainerOrigin.y * 2
+    }
+
+    private func prepareMeasurement(for width: CGFloat) {
         let measureSize = CGSize(width: width, height: 1000000.0)
         
         if self.measurementTextStorage != self.attributedString() || self.measurementTextContainer.size != measureSize {
@@ -804,27 +934,46 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
             self.measurementLayoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: self.measurementTextStorage.length), actualCharacterRange: nil)
             self.measurementLayoutManager.ensureLayout(for: self.measurementTextContainer)
         }
-        
+    }
+
+    private var measuredTextHeight: CGFloat {
         var textSize = self.measurementLayoutManager.usedRect(for: self.measurementTextContainer).size
         
         if string.isEmpty {
             textSize.height += 2
         }
-        return textSize.height + insets.top + insets.bottom + self.textContainerOrigin.y * 2
+        return textSize.height
+    }
+
+    public func loomLayoutMeasurement(forWidth width: CGFloat, countLines: Bool) -> (height: CGFloat, lineCount: Int) {
+        let canReuse = customTextStorage.editedMask.isEmpty
+        var measurement: LayoutMeasurement
+        if canReuse, let cached = loomMeasurement, cached.width == width {
+            measurement = cached
+            if countLines && measurement.lineCount == nil {
+                prepareMeasurement(for: width)
+                measurement.lineCount = measuredLineCount
+            }
+        } else {
+            prepareMeasurement(for: width)
+            measurement = LayoutMeasurement(width: width, textHeight: measuredTextHeight, lineCount: countLines ? measuredLineCount : nil)
+        }
+        if canReuse {
+            loomMeasurement = measurement
+        }
+        let insets = self.insets
+        let height = measurement.textHeight + insets.top + insets.bottom + textContainerOrigin.y * 2
+        return (height, measurement.lineCount ?? 0)
     }
 
     /// Number of VISUAL lines the current text occupies at `width` (wrapping included), measured through
     /// the same off-screen layout manager `textHeightForWidth` uses. 0 for empty text.
     public func numberOfLines(forWidth width: CGFloat) -> Int {
-        let measureSize = CGSize(width: width, height: 1000000.0)
+        prepareMeasurement(for: width)
+        return measuredLineCount
+    }
 
-        if self.measurementTextStorage != self.attributedString() || self.measurementTextContainer.size != measureSize {
-            self.measurementTextStorage.setAttributedString(self.attributedString())
-            self.measurementTextContainer.size = measureSize
-            self.measurementLayoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: self.measurementTextStorage.length), actualCharacterRange: nil)
-            self.measurementLayoutManager.ensureLayout(for: self.measurementTextContainer)
-        }
-
+    private var measuredLineCount: Int {
         let glyphRange = self.measurementLayoutManager.glyphRange(for: self.measurementTextContainer)
         guard glyphRange.length > 0 else { return 0 }
         var count = 0
@@ -860,8 +1009,55 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         self.validateBlockQuotes()
         self.validateSpoilers()
         self.validateEmojies()
+        self.validateTokens()
     }
     
+    private func validateTokens() {
+        let textStorage = self.customTextStorage
+        if self.tokens != nil || !self.tokenViews.isEmpty {
+            self.customLayoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: textStorage.length))
+        }
+        var valid: [Int] = []
+        if let tokens = self.tokens {
+            let string = textStorage.string as NSString
+            let selected = self.selectedRange()
+            for (index, range) in tokens.ranges(in: textStorage.string).enumerated() {
+                let glyphRange = self.customLayoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                guard self.customLayoutManager.isValidGlyphIndex(glyphRange.location) && self.customLayoutManager.isValidGlyphIndex(glyphRange.location + glyphRange.length - 1) else {
+                    continue
+                }
+                let token = string.substring(with: range)
+                guard let title = tokens.title(token) else {
+                    continue
+                }
+                self.customLayoutManager.addTemporaryAttribute(.foregroundColor, value: NSColor.clear, forCharacterRange: range)
+
+                let view: InputTokenView
+                if let current = self.tokenViews[index] {
+                    view = current
+                } else {
+                    view = InputTokenView(frame: .zero)
+                    self.tokenViews[index] = view
+                    self.addSubview(view)
+                }
+                var rect = self.customLayoutManager.boundingRect(forGlyphRange: glyphRange, in: self.customTextContainer)
+                rect.origin.x += self.textContainerOrigin.x
+                rect.origin.y += self.textContainerOrigin.y
+                view.frame = rect.insetBy(dx: 1, dy: 1)
+                view.update(title: title, accessibilityLabel: tokens.accessibilityLabel(token) ?? title, theme: theme, range: range, selected: NSIntersectionRange(selected, range).length > 0)
+                view.removeAllHandlers()
+                view.set(handler: { [weak self] _ in
+                    self?.expandToken(range, token: token)
+                }, for: .Click)
+                valid.append(index)
+            }
+        }
+        for (id, view) in self.tokenViews where !valid.contains(id) {
+            view.removeFromSuperview()
+            self.tokenViews.removeValue(forKey: id)
+        }
+    }
+
     
     
     private func validateEmojies() {
@@ -1063,7 +1259,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
 
 
                 let lineRect = highlightRect(forRange: NSMakeRange(range.location, 1), whole: true)
-                blockQuote.collapsable = lineRect.height * 3 + 8 < boundingRect.height
+                blockQuote.collapsable = value.pasted || lineRect.height * 3 + 8 < boundingRect.height
                 blockQuote.collapsed = value.collapsed
                 
                 blockQuote.update(size: boundingRect.size, theme: theme.quote)
@@ -1071,10 +1267,13 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
                 collapseQuote.setFrameOrigin(NSMakePoint(boundingRect.maxX - collapseQuote.frame.width, boundingRect.minY))
                 
                 collapseQuote.userInteractionEnabled = blockQuote.collapsable
-                collapseQuote.setAccessibilityLabel(value.collapsed ? strings().voiceOverCommonExpand : strings().voiceOverCommonCollapse)
+                collapseQuote.setAccessibilityLabel(value.collapsed ? L.voiceOver.commonExpand : L.voiceOver.commonCollapse)
                 
                 collapseQuote.removeAllHandlers()
                 collapseQuote.set(handler: { [weak self] _ in
+                    if value.pasted, self?.collapsePasted(range) == true {
+                        return
+                    }
                     self?.customDelegate?.inputApplyTransform(.toggleQuote(value, range))
                 }, for: .Click)
                 
@@ -1320,8 +1519,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         if !(self.undoManager?.isUndoing ?? false) {
             self.undoManager?.setActionName(NSLocalizedString("actions.add-item", comment: "Add Item"))
         }
-        self.textStorage?.setAttributedString(item.be)
-        self.setSelectedRange(item.beRange)
+        self.replaceContent(item.be, selectedRange: item.beRange)
         self.shouldUpdateLayout?()
         self.updateTextContainerInset()
     }
@@ -1331,12 +1529,25 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         if !(self.undoManager?.isUndoing ?? false) {
             self.undoManager?.setActionName(NSLocalizedString("actions.remove-item", comment: "Remove Item"))
         }
-        self.textStorage?.setAttributedString(item.was)
-        self.setSelectedRange(item.wasRange)
+        self.replaceContent(item.was, selectedRange: item.wasRange)
         self.shouldUpdateLayout?()
         self.updateTextContainerInset()
     }
+
+    private func replaceContent(_ content: NSAttributedString, selectedRange: NSRange) {
+        let wasReplacingContent = self.isReplacingContent
+        self.isReplacingContent = true
+        defer { self.isReplacingContent = wasReplacingContent }
+        self.textStorage?.setAttributedString(content)
+        self.setSelectedRange(selectedRange)
+    }
     
+    public override var backgroundColor: NSColor {
+        didSet {
+            self.layer?.backgroundColor = self.backgroundColor.cgColor
+        }
+    }
+
     public override func draw(_ dirtyRect: NSRect) {
         
         guard let ctx = NSGraphicsContext.current?.cgContext else {
@@ -1353,7 +1564,6 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         ctx.setShouldSmoothFonts(backingScaleFactor == 1.0)
         
         super.draw(dirtyRect)
-        onRedraw?()
     }
 
     public override func keyDown(with theEvent: NSEvent) {
@@ -1434,6 +1644,9 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     }
 
     public override func insertText(_ string: Any, replacementRange: NSRange) {
+        if self.isReplacingContent {
+            return
+        }
         if let quoteContinuation = self.quoteContinuation {
             self.quoteContinuation = nil
             if self.selectedRange() == NSMakeRange(quoteContinuation.location, 0) {
@@ -1561,16 +1774,21 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     }
     
     public override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
-        guard let delegate = self.customDelegate else {
-            return nil
-        }
-        if delegate.inputViewSupportsContinuityCamera(), let returnType = returnType, NSImage.imageTypes.contains(returnType.rawValue) {
-            return self
-        }
         return nil
     }
     
+    private func processExternalRichText(_ pasteboard: NSPasteboard) -> Bool {
+        guard pasteboard.availableType(from: [.rtf, .rtfd, .html]) != nil else { return false }
+        if customDelegate?.inputViewProcessPastepoard(pasteboard) != true {
+            if let text = pasteboard.string(forType: .string) {
+                insertText(String(decoding: text.utf16.prefix(400_000), as: UTF16.self), replacementRange: selectedRange())
+            }
+        }
+        return true
+    }
+
     public override func readSelection(from pboard: NSPasteboard) -> Bool {
+        if processExternalRichText(pboard) { return true }
         guard let delegate = self.customDelegate else {
             return super.readSelection(from: pboard)
         }
@@ -1583,6 +1801,14 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     
     
     @objc override public func copy(_ sender: Any?) {
+        if let tokens = self.tokens, tokens.ranges(in: self.string).contains(where: { NSIntersectionRange($0, self.selectedRange()).length > 0 }) {
+            let copied = tokens.expandedText(self.attributedString().attributedSubstring(from: self.selectedRange()))
+            if self.customDelegate?.inputViewCopyAttributedString(copied) != true {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(copied.string, forType: .string)
+            }
+            return
+        }
         guard let delegate = self.customDelegate else {
             return super.copy(sender)
         }
@@ -1590,8 +1816,18 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
             super.copy(sender)
         }
     }
+
+    @objc override public func cut(_ sender: Any?) {
+        if let tokens = self.tokens, tokens.ranges(in: self.string).contains(where: { NSIntersectionRange($0, self.selectedRange()).length > 0 }) {
+            self.copy(sender)
+            self.delete(sender)
+            return
+        }
+        super.cut(sender)
+    }
     
     @objc override public func paste(_ sender: Any?) {
+        if processExternalRichText(NSPasteboard.general) { return }
         guard let delegate = self.customDelegate else {
             return super.paste(sender)
         }
@@ -1756,7 +1992,7 @@ private final class QuoteBackgroundView: View {
         
         
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -1814,7 +2050,7 @@ private final class QuoteBackgroundView: View {
        // self.clipsToBounds = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1876,7 +2112,7 @@ private final class SpoilerView: Control {
         self.delegate = delegate
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     func update(size: CGSize, theme: InputViewTheme, wordRects: [NSRect]) {
@@ -1886,4 +2122,77 @@ private final class SpoilerView: Control {
     }
     
     
+}
+
+private final class InputTokenView: Control {
+    private let iconView = ImageView()
+    private let textView = ChatInputTextLabels.make()
+    private var title: String = ""
+    private var theme: InputViewTheme?
+    fileprivate var range = NSRange()
+    fileprivate var tokenSelected: Bool = false {
+        didSet {
+            if oldValue != tokenSelected {
+                self.updateColors()
+            }
+        }
+    }
+
+    required init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        self.layer?.cornerRadius = 5
+        self.iconView.isEventLess = true
+        self.addSubview(self.iconView)
+        self.addSubview(self.textView)
+        self.scaleOnClick = true
+        self.set(cursor: NSCursor.pointingHand, for: .Hover)
+        self.setAccessibilityElement(true)
+        self.setAccessibilityRole(.button)
+    }
+
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(title: String, accessibilityLabel: String, theme: InputViewTheme, range: NSRange, selected: Bool) {
+        self.range = range
+        self.setAccessibilityLabel(accessibilityLabel)
+        if self.title != title || self.theme != theme {
+            self.title = title
+            self.theme = theme
+            if #available(macOS 11.0, *), let icon = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: max(9, theme.fontSize - 3), weight: .medium)) {
+                self.iconView.image = icon.precomposed(theme.accentColor)
+                self.iconView.sizeToFit()
+            } else {
+                self.iconView.image = nil
+                self.iconView.setFrameSize(.zero)
+            }
+        }
+        self.tokenSelected = selected
+        self.updateColors()
+        self.needsLayout = true
+    }
+
+    private func updateColors() {
+        guard let theme = self.theme else {
+            return
+        }
+        self.backgroundColor = self.tokenSelected ? theme.accentColor.withAlphaComponent(0.2) : .clear
+    }
+
+    override func layout() {
+        super.layout()
+        guard let theme = self.theme else {
+            return
+        }
+        let inset: CGFloat = 5
+        let iconWidth = self.iconView.frame.width
+        let spacing: CGFloat = iconWidth > 0 ? 3 : 0
+        self.textView.update(.initialize(string: self.title, color: theme.accentColor, font: .medium(max(10, theme.fontSize - 1))), width: max(10, self.frame.width - inset * 2 - iconWidth - spacing), lineLimit: 1)
+        let layoutSize = self.textView.frame.size
+        let contentWidth = iconWidth + spacing + layoutSize.width
+        let x = max(inset, floor((self.frame.width - contentWidth) / 2))
+        self.iconView.setFrameOrigin(NSMakePoint(x, floor((self.frame.height - self.iconView.frame.height) / 2)))
+        self.textView.setFrameOrigin(NSMakePoint(x + iconWidth + spacing, floor((self.frame.height - layoutSize.height) / 2)))
+    }
 }

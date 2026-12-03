@@ -71,13 +71,6 @@ public extension String {
         return [english.joined()]
     }
     
-    func fromSuffix(_ by:Int) -> String {
-        if let index = index(startIndex, offsetBy: by, limitedBy: endIndex) {
-            return String(self[index..<self.endIndex])
-        }
-        return String(stringLiteral: self)
-    }
-    
     static func durationTransformed(elapsed:Int) -> String {
         let h = elapsed / 3600
         let m = (elapsed / 60) % 60

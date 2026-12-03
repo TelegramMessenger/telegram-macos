@@ -1,0 +1,20 @@
+title "Shared SVG gradient"
+// Port of tools/perflab/TwidgetLab/widgets/svg-shared-gradient.html with native Svg (E-068).
+// HTML shares one gradient between three <svg>s and reaches it through an attribute, a CSS class and a CSS variable; Loom has no CSS,
+// so each drawing carries its own copy (stored once per colour: identical drawings are deduplicated) and the class and variable rows use style="fill:…".
+state green = false
+
+VStack(spacing: 0, alignment: .leading) {
+    Text("Shared SVG gradient").font(size: 22, weight: .bold).color("#ffffff")
+    Text("Toggle red / green").color("#ffffff").padding(10).background("#376bad").cornerRadius(8).margin(top: 16).onTap { green.toggle() }
+    Text(green ? "Start color: green" : "Start color: red").color("#ffffff").padding(v: 14)
+    VStack(spacing: 8, alignment: .leading) {
+        Text("Presentation attribute").color("#ffffff")
+        if green { Svg("""<svg width="300" height="70" viewBox="0 0 300 70"><defs><linearGradient id="paint"><stop stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="300" height="70" fill="URL(#paint)"/></svg>""") } else { Svg("""<svg width="300" height="70" viewBox="0 0 300 70"><defs><linearGradient id="paint"><stop stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="300" height="70" fill="URL(#paint)"/></svg>""") }
+        Text("CSS class").color("#ffffff").padding(top: 8)
+        if green { Svg("""<svg width="300" height="70" viewBox="0 0 300 70"><defs><linearGradient id="paint"><stop stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="300" height="70" style="fill:url(#paint)"/></svg>""") } else { Svg("""<svg width="300" height="70" viewBox="0 0 300 70"><defs><linearGradient id="paint"><stop stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="300" height="70" style="fill:url(#paint)"/></svg>""") }
+        Text("CSS variable").color("#ffffff").padding(top: 8)
+        if green { Svg("""<svg width="300" height="70" viewBox="0 0 300 70"><defs><linearGradient id="paint"><stop stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="300" height="70" style="fill: url(#paint)"/></svg>""") } else { Svg("""<svg width="300" height="70" viewBox="0 0 300 70"><defs><linearGradient id="paint"><stop stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="300" height="70" style="fill: url(#paint)"/></svg>""") }
+    }
+    Spacer()
+}.padding(16).fillWidth().fillHeight().background("#17191f")

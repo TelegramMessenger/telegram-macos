@@ -1,0 +1,53 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 350
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "app.value_picker"
+
+import ui
+
+state values = []
+state query = ""
+state done = false
+
+func searchable() = count(values) > 10
+func matches(v) = query == "" || any(v.words, w => substring(w, 0, utf16(query)) == lower(query))
+
+on search(id, text) { query = text }
+
+on pick(index) {
+    if !done {
+        done = true
+        ui.done(index)
+    }
+}
+
+on primary() {
+    if !done {
+        done = true
+        ui.done()
+    }
+}
+
+VStack(spacing: 0) {
+    if searchable() {
+        SearchRow(text: $query, id: "search")
+        Divider()
+    }
+    ScrollView {
+        VStack(spacing: 0) {
+            for v, index in values key index {
+                if matches(v) {
+                    HStack(spacing: 0) {
+                        Text(v.title).font(.row).color(.text).lineLimit(1)
+                        Spacer()
+                    }.pixelCenter("round").padding(h: 20).frame(height: 40).fillWidth().border(.separator, bottom: 1)
+                        .pressColor(.highlight).accessibility(v.title, role: "button").id("value-" + index)
+                        .onTap { emit("pick", index) }
+                }
+            }
+            Spacer().frame(height: 20)
+        }.fillWidth()
+    }.grow()
+}.background(.card).fillHeight()

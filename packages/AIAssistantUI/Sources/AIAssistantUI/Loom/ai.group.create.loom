@@ -1,0 +1,124 @@
+title "AIAssistant.GroupController.NewGroup"
+meta presentation = "modal"
+meta button = "AIAssistant.GroupController.Create"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 380
+
+import ai
+import ui
+
+state name = ""
+state maximum = 0
+state members = []
+state agents = nil
+state loadError = nil
+state agentRevision = 0
+state addedAgents = []
+state agentList = nil from ai.groupAgents(agentRevision)
+state saving = false
+
+func nameLimit() = 60
+
+on change(slot) {
+    if slot == "agentList" && agentList.revision == agentRevision {
+        loadError = agentList.error
+        if loadError == nil {
+            agents = agentList.items
+            let available = map(agents, "id")
+            let selected = filter(members, id => contains(available, id))
+            members = reduce(addedAgents, selected, (picked, id) => count(picked) < maximum && contains(available, id) && !contains(picked, id) ? picked + [id] : picked)
+        } else if agents == nil {
+            agents = []
+        }
+        addedAgents = []
+    }
+}
+
+on toggleMember(id) {
+    let index = findIndex(members, member => member == id)
+    if index >= 0 {
+        members.remove(at: index)
+    } else if count(members) < maximum && any(agents, agent => agent.id == id) {
+        members.append(id)
+    }
+}
+
+on open(id) {
+    if id == "newAgent" && !saving { ai.openAgentCreator("agentCreated") }
+}
+
+on agentCreated(id) {
+    addedAgents.append(id)
+    agentRevision += 1
+}
+
+on submit(id) {
+    if id == "name" { emit("primary") }
+}
+
+on primary() {
+    if !saving {
+        let title = trim(name)
+        if title == "" || utf16(name) > nameLimit() {
+            ui.shake("name")
+        } else if count(members) == 0 || count(members) > maximum {
+            ui.info(l10n("AIAssistant.GroupController.AgentRequired"))
+        } else {
+            saving = true
+            ai.createGroup("groupCreated", title, members)
+        }
+    }
+}
+
+on groupCreated(error) {
+    if saving {
+        saving = false
+        if error == nil { ui.done() } else { ui.info(error) }
+    }
+}
+
+on close() {
+    saving = false
+    ui.done()
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Header(text: l10n("AIAssistant.GroupController.Name"))
+    Card {
+        InputRow(text: $name, id: "name", placeholder: l10n("AIAssistant.GroupController.NamePlaceholder"), limit: nameLimit(), counter: true)
+    }
+    SectionGap()
+    Header(text: l10n("AIAssistant.GroupController.Members"))
+    if agents == nil {
+        Footer(text: l10n("AIAssistant.GroupController.LoadingAgents"))
+    } else {
+        Card {
+            for agent in agents key agent.id {
+                let selected = contains(members, agent.id)
+                let lead = members[0] == agent.id
+                Row(id: "member.\(agent.id)", height: lead ? 48 : 40) {
+                    HStack(spacing: 0) { Checkbox(selected: selected).offset(y: 1); Spacer() }.frame(width: 38)
+                    if lead {
+                        let label = l10n("AIAssistant.GroupController.Lead")
+                        VStack(spacing: 3, alignment: .leading) {
+                            RowTitle(text: agent.name).lineLimit(1)
+                            Text(label).font(.body).color(.text).padding(bottom: 1)
+                        }.justify(.spaceBetween).padding(top: 5, bottom: 3, trailing: 2).fillHeight().accessibility(agent.name, help: label)
+                    } else {
+                        RowTitle(text: agent.name).lineLimit(1).padding(trailing: 2)
+                    }
+                    Spacer()
+                }.onTap { emit("toggleMember", agent.id) }
+                RowSeparator(inset: 38)
+            }
+            Row(id: "newAgent", enabled: !saving) {
+                RowIcon(name: "icon.peerInfoAddMember")
+                RowTitle(text: l10n("AIAssistant.GroupController.NewAgent"), color: "accent", enabled: !saving).lineLimit(1)
+                Spacer()
+            }
+        }
+        Footer(text: loadError ?? (count(agents) == 0 ? l10n("AIAssistant.GroupController.FirstAgentInfo") : l10n("AIAssistant.GroupController.GroupMembersLimit_other", maximum))).markdown(false)
+    }
+}

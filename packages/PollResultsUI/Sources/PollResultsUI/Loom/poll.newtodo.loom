@@ -1,0 +1,269 @@
+title "NewTodo.Title.Create"
+meta presentation = "modal"
+meta closeButton = true
+meta button = "NewTodo.Action.Send"
+meta titleState = "titleKey"
+meta buttonState = "button"
+meta returnKey = "returnPressed"
+meta ready = "data"
+meta analytics = "chat.checklist_create"
+
+import newTodo
+import newPoll
+import ui
+
+state data = ["ready": false] from newTodo.initialData()
+state titleKey = "NewTodo.Title.Create"
+state button = ["title": "NewTodo.Action.Send", "enabled": false]
+state checklistTitle = ""
+state titleEntities = []
+state tasks = []
+state nextTaskId = 1
+state othersCanComplete = false
+state othersCanAdd = false
+state pendingRewrite = nil
+state saving = false
+
+func appending() = data.mode == "append"
+func canAddTask() = count(tasks) < data.taskLimit
+func emptyTask(id) = ["id": id, "text": "", "entities": [], "enabled": true, "taskId": nil]
+func invalid(text, limit) = trim(text) == "" || utf16(trim(text)) > limit
+func invalidFields() = (invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(tasks, task => invalid(task.text, data.taskTextLimit)), "id")
+func canSave() = data.ready && any(tasks, task => task.enabled) && count(invalidFields()) == 0
+func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": tasks, "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
+func rewriteDraft() = ["title": trim(checklistTitle), "titleEntities": titleEntities, "tasks": map(tasks, task => ["text": trim(task.text), "entities": task.entities])]
+
+on change(name) {
+    if name == "data" && data.ready {
+        checklistTitle = data.title
+        titleEntities = data.titleEntities
+        tasks = data.tasks
+        nextTaskId = count(tasks) + 1
+        othersCanComplete = data.othersCanComplete
+        othersCanAdd = data.othersCanAdd
+        titleKey = appending() ? "NewTodo.Title.AddTask" : (data.mode == "edit" ? "NewTodo.Title.Edit" : "NewTodo.Title.Create")
+        button.title = appending() ? "NewTodo.Action.Add" : (data.mode == "edit" ? "NewTodo.Action.Edit" : "NewTodo.Action.Send")
+        button.enabled = canSave()
+    }
+}
+
+on appear() {
+    if data.focus != nil {
+        ui.reveal(data.focus, false)
+        ui.focus(data.focus)
+    }
+}
+
+on input(id, text, entities) {
+    if id == "title" && !appending() {
+        let filtered = newPoll.filterText("question", text, entities)
+        checklistTitle = filtered.text
+        titleEntities = filtered.entities
+    } else {
+        let idx = findIndex(tasks, task => task.id == id && task.enabled)
+        if idx >= 0 {
+            let filtered = newPoll.filterText("task", text, entities)
+            tasks[idx].text = filtered.text
+            tasks[idx].entities = filtered.entities
+        }
+    }
+    button.enabled = canSave()
+}
+
+on addTask() {
+    if canAddTask() {
+        let id = "task." + str(nextTaskId)
+        nextTaskId += 1
+        tasks = tasks + [emptyTask(id)]
+        button.enabled = canSave()
+        ui.reveal(id, false)
+        ui.focus(id)
+    }
+}
+
+on removeTask(id) {
+    let idx = findIndex(tasks, task => task.id == id && task.enabled)
+    if idx >= 0 {
+        tasks = slice(tasks, 0, idx) + slice(tasks, idx + 1, count(tasks))
+        button.enabled = canSave()
+        let before = filter(slice(tasks, 0, idx), task => task.enabled)
+        let next = find(slice(tasks, idx, count(tasks)), task => task.enabled)
+        let target = count(before) > 0 ? before[count(before) - 1].id : (next != nil ? next.id : (!appending() ? "title" : ""))
+        if target != "" {
+            ui.focus(target)
+        }
+    }
+}
+
+on toggle(id) {
+    if id == "othersCanComplete" { othersCanComplete = !othersCanComplete }
+    if id == "othersCanAdd" { othersCanAdd = !othersCanAdd }
+}
+
+on shakeFields(ids) {
+    if count(ids) > 0 {
+        ui.shake(ids[0])
+        emit("shakeFields", slice(ids, 1, count(ids)))
+    }
+}
+
+on returnPressed() {
+    if canSave() {
+        emit("primary")
+    } else if data.ready {
+        let fields = filter(invalidFields(), id => !appending() || any(tasks, task => task.id == id && task.enabled))
+        if count(fields) > 0 {
+            emit("shakeFields", fields)
+            ui.reveal(fields[0], false)
+            ui.focus(fields[0])
+        } else if !any(tasks, task => task.enabled) {
+            emit("addTask")
+        }
+    }
+}
+
+on submit(id) {
+    emit("returnPressed")
+}
+
+on fieldKey(name, id, send) {
+    let idx = findIndex(tasks, task => task.id == id && task.enabled)
+    if name == "delete" && idx >= 0 && tasks[idx].text == "" {
+        emit("removeTask", id)
+    } else if name == "return" && !send && id == "title" && count(tasks) == 0 {
+        emit("addTask")
+    } else if name == "return" && !send && idx >= 0 {
+        if idx == count(tasks) - 1 {
+            emit("addTask")
+        } else {
+            ui.focus(tasks[idx + 1].id)
+        }
+    } else {
+        ui.pass()
+    }
+}
+
+on paste(id, text) {
+    let idx = findIndex(tasks, task => task.id == id)
+    var lines = []
+    if idx >= 0 && idx == count(tasks) - 1 && tasks[idx].enabled && tasks[idx].text == "" {
+        lines = newTodo.pasteTasks(text, data.taskLimit - count(tasks) + 1, data.taskTextLimit)
+    }
+    if count(lines) > 0 {
+        tasks[idx].text = lines[0]
+        tasks[idx].entities = []
+        tasks = tasks + map(slice(lines, 1, count(lines)), (line, i) => ["id": "task." + str(nextTaskId + i), "text": line, "entities": [], "enabled": true, "taskId": nil])
+        nextTaskId += count(lines) - 1
+        button.enabled = canSave()
+    } else {
+        ui.pass()
+    }
+}
+
+on primary() {
+    if canSave() && !saving {
+        if pendingRewrite != nil {
+            newTodo.cancelRewrite()
+            pendingRewrite = nil
+            emit("saveDraft", nil)
+        } else if data.mode == "create" {
+            pendingRewrite = rewriteDraft()
+            newTodo.rewrite("rewriteFinished", draft())
+        } else {
+            emit("saveDraft", nil)
+        }
+    }
+}
+
+on rewriteFinished(replacement) {
+    let requested = pendingRewrite
+    pendingRewrite = nil
+    if requested != nil && requested == rewriteDraft() && canSave() {
+        emit("saveDraft", replacement)
+    }
+}
+
+on saveDraft(replacement) {
+    saving = true
+    newTodo.save("saved", draft(), replacement)
+}
+
+on saved() {
+    ui.done()
+}
+
+on close() {
+    newTodo.cancelRewrite()
+    ui.done()
+}
+
+component TaskInput(task) {
+    let trail = 47 + (data.premium ? 24 : 0)
+    ZStack(alignment: .topTrailing) {
+        HStack(spacing: 0) {
+            TextField(l10n("NewTodo.Input.Task.Placeholder"))
+                .text(task.text)
+                .rich(["entities": task.entities, "transforms": false, "counter": task.enabled, "emoji": task.enabled && data.premium])
+                .limit(data.taskTextLimit).id(task.id).fillWidth()
+                .disabled(!task.enabled).opacity(task.enabled ? 1 : 0.5)
+                .onChange { emit("input", task.id, newValue.text, newValue.entities ?? task.entities) }
+                .onTap { emit("submit", task.id) }
+        }.padding(leading: 14, top: 12, bottom: 12, trailing: trail).fillWidth()
+        if task.enabled {
+            ImageButton(image: "icon.recentDismiss", width: 24, height: 24)
+                .id("remove." + task.id)
+                .onTap { emit("removeTask", task.id) }
+                .accessibility(l10n("VoiceOver.Common.Options"))
+                .margin(top: 7, trailing: 14)
+        }
+    }.fillWidth()
+}
+
+Screen {
+    if data.ready {
+        SectionGap().frame(height: 10)
+        Card(trailing: 0) {
+            if appending() {
+                HStack(spacing: 0) {
+                    TextField(l10n("NewTodo.Input.Title.Placeholder"))
+                        .text(checklistTitle)
+                        .rich(["entities": titleEntities, "transforms": false])
+                        .limit(data.titleLimit).id("title").fillWidth().disabled(true).opacity(0.5)
+                }.padding(leading: 14, top: 12, bottom: 12, trailing: data.premium ? 42 : 18).fillWidth()
+            } else {
+                RichInputRow(text: $checklistTitle, id: "title", entities: titleEntities, placeholder: l10n("NewTodo.Input.Title.Placeholder"), limit: data.titleLimit, counter: true, transforms: false, emoji: data.premium)
+            }
+        }.id("titleCard")
+
+        SectionGap()
+        Header(text: l10n("NewTodo.Section.Checklist"))
+        if count(tasks) > 0 || canAddTask() {
+            Card(trailing: canAddTask() ? 1 : 0) {
+                for task, i in tasks key task.id {
+                    TaskInput(task: task)
+                    if i < count(tasks) - 1 || canAddTask() {
+                        RowSeparator().margin(top: -1)
+                    }
+                }
+                if canAddTask() {
+                    Row(id: "addTask") {
+                        RowIcon(name: "icon.pollAddOption")
+                        RowTitle(text: l10n("NewTodo.Option.Add"), color: "accent")
+                        Spacer()
+                    }.onTap { emit("addTask") }
+                }
+            }
+        }
+
+        if !appending() {
+            SectionGap()
+            Card {
+                SwitchRow(title: l10n("NewTodo.Toggle.OthersCanComplete"), on: othersCanComplete, id: "othersCanComplete")
+                if othersCanComplete {
+                    RowSeparator()
+                    SwitchRow(title: l10n("NewTodo.Toggle.OthersCanAppend"), on: othersCanAdd, id: "othersCanAdd")
+                }
+            }
+        }
+    }
+}

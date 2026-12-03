@@ -2,7 +2,7 @@ import XCTest
 @testable import WidgetSandbox
 @testable import HTMLBubbles
 
-final class WidgetHarnessInputTests: XCTestCase {
+final class WidgetHarnessInputTests: NovaTestCase {
     func testHarnessClicksCountAsPointerActivation() throws {
         let message = #"{"type":"event","trusted":true,"ev":{"type":"click","targetId":5,"button":0}}"#
         let original = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any])

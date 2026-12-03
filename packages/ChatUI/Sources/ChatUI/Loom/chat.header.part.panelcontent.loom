@@ -1,0 +1,108 @@
+import chatHeader
+import "./chat.header.part.common.loom"
+
+func panelPinnedReserved(p) = 40 + (p.button != "" ? p.buttonWidth : (p.showDismiss || p.tasks ? 30 : 0))
+func panelPinnedWidth(width, p) = max(0, width - panelPinnedReserved(p))
+func panelPromoWidth(width) = max(0, width - 70)
+func panelBotAdMediaY(p) = floor((p.height - 40) / 2)
+func panelBotAdTextY(p) = p.textY ?? (10 + p.adHeight + 4 + p.headerHeight + 4)
+
+component PinnedParticles(q, ns) {
+    ZStack(alignment: .topLeading) {
+        Image(partImage(ns, q.list)).frame(width: 2, height: q.listH).offset(y: q.listY)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: q.duration)
+        Image(partImage(ns, q.dot)).frame(width: 2, height: q.dotH).offset(y: q.dotY)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: q.duration)
+    }.frame(width: 2, height: 30).clip()
+}
+
+component PinnedThumb(it, ns) {
+    Group {
+        if it.thumbImage != nil && it.thumbImage != "" {
+            Image(partImage(ns, it.thumbImage)).frame(width: 30, height: 30).cornerRadius(it.thumbR).margin(leading: it.thumbX, top: it.thumbY)
+        }
+    }
+}
+
+component PinnedContent(p, width, ns) {
+    Group {
+        if p.drawn == true {
+            PinnedParticles(q: p.particles, ns: ns).margin(leading: 22, top: 5)
+        } else {
+            Media("pinned:particles").frame(width: 2, height: 30).margin(leading: 22, top: 5)
+        }
+        if p.preview {
+            ZStack(alignment: .topLeading) {
+                for it in p.items key it.key {
+                    ZStack(alignment: .topLeading) {
+                        PinnedThumb(it: it, ns: ns)
+                        Text(spans: it.header).font(size: 13).lineLimit(1).frame(maxWidth: it.headerW).margin(leading: it.headerX, top: it.headerY).disabled(true)
+                        if it.poll != "" {
+                            Image(partImage(ns, it.poll)).frame(width: it.pollW, height: it.pollH).margin(leading: it.pollX, top: it.pollY)
+                        }
+                        Text(spans: it.message).font(size: 13).lineLimit(1).frame(maxWidth: it.messageW).margin(leading: it.messageX, top: it.messageY).disabled(true)
+                    }.frame(width: panelPinnedWidth(width, p), height: it.height)
+                        .offset(y: it.y)
+                        .opacity(it.opacity)
+                        .transition(it.motion)
+                        .animation(duration: 0.2, curve: "easeInOut")
+                }
+            }.frame(width: panelPinnedWidth(width, p), height: 40).clip().preventsCapture(p.protect == true).margin(leading: 24)
+        } else {
+            Media("pinned:content").frame(width: panelPinnedWidth(width, p), height: 40).margin(leading: 24)
+        }
+        if p.tasks {
+            Media("pinned:tasks").frame(width: 34, height: 34).margin(leading: width - 7 - 34, top: 3)
+        }
+    }
+}
+
+component PromoContent(p, width, ns) {
+    Group {
+        if p.drawn == true {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Image(partImage(ns, p.line)).frame(width: 3, height: p.boxH)
+                    Text(spans: p.header).font(size: 13).lineLimit(1).frame(maxWidth: p.headerW).margin(leading: p.headerX, top: p.headerY).disabled(true)
+                    Text(spans: p.message).font(size: 13).lineLimit(1).frame(maxWidth: p.messageW).margin(leading: p.messageX, top: p.messageY).disabled(true)
+                }.frame(width: p.boxW, height: p.boxH).background(p.bg).cornerRadius(5).clip().offset(y: p.boxY)
+            }.frame(width: panelPromoWidth(width), height: 36).clip().margin(leading: 20)
+        } else {
+            Media("promo:content").frame(width: panelPromoWidth(width), height: 36).margin(leading: 20)
+        }
+    }
+}
+
+component BotAdText(p, ns) {
+    Group {
+        if p.drawn == true {
+            Text(spans: p.text).font(size: 13).frame(maxWidth: p.textMax).margin(leading: 20, top: panelBotAdTextY(p)).disabled(true)
+        } else {
+            Media("ad:text").frame(width: p.textWidth, height: p.textHeight).margin(leading: 20, top: panelBotAdTextY(p))
+        }
+    }
+}
+
+component BotAdMedia(p, width, ns) {
+    Group {
+        if p.drawn == true && p.photo != "" {
+            ZStack(alignment: .topLeading) {
+                Image(partImage(ns, p.photo)).frame(width: 40, height: 40).cornerRadius(5)
+                if p.progress != "" {
+                    RadialProgress(p.progress, progress: p.progressValue, animated: p.progressAnimated)
+                        .background(p.progressBg)
+                        .color("white")
+                        .frame(width: 40, height: 40)
+                        .transition("|fade")
+                        .animation(duration: 0.2, curve: "easeOut")
+                }
+            }.frame(width: 40, height: 40).cornerRadius(4).clip()
+                .margin(leading: width - 60, top: panelBotAdMediaY(p))
+                .pressOpacity(1)
+                .id(ns + "media")
+                .onTap { chatHeader.openBotAdMedia(ns) }
+        } else {
+            Media("ad:media").frame(width: 40, height: 40).cornerRadius(4).margin(leading: width - 60, top: panelBotAdMediaY(p))
+        }
+    }
+}

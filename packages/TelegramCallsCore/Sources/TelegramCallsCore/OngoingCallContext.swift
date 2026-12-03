@@ -5,7 +5,7 @@ import TelegramCore
 import InAppSettings
 import Postbox
 import TgVoipWebrtc
-import TGUIKit
+import LoomNative
 import TelegramVoip
 import Localization
 import ColorPalette
@@ -55,22 +55,6 @@ private func callConnectionDescriptionsWebrtc(_ connection: CallSessionConnectio
  }*/
 
 private let callLogsLimit = 20
-
-public func callLogNameForId(id: Int64, account: Account) -> String? {
-    let path = callLogsPath(account: account)
-    let namePrefix = "\(id)_"
-    
-    if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: path), includingPropertiesForKeys: [], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
-        for url in enumerator {
-            if let url = url as? URL {
-                if url.lastPathComponent.hasPrefix(namePrefix) {
-                    return url.lastPathComponent
-                }
-            }
-        }
-    }
-    return nil
-}
 
 public func callLogsPath(account: Account) -> String {
     return account.basePath + "/calls"
@@ -252,7 +236,6 @@ private protocol OngoingCallThreadLocalContextProtocol: AnyObject {
     func nativeSetRequestedVideoAspect(_ aspect: Float)
     func nativeDisableVideo()
     func nativeStop(_ completion: @escaping (String?, Int64, Int64, Int64, Int64) -> Void)
-    func nativeBeginTermination()
     func nativeDebugInfo() -> String
     func nativeVersion() -> String
     func nativeGetDerivedState() -> Data
@@ -276,10 +259,6 @@ extension OngoingCallThreadLocalContextWebrtc: OngoingCallThreadLocalContextProt
     
     public func nativeStop(_ completion: @escaping (String?, Int64, Int64, Int64, Int64) -> Void) {
         self.stop(completion)
-    }
-    
-    public func nativeBeginTermination() {
-        self.beginTermination()
     }
     
     public func nativeSetIsMuted(_ value: Bool) {
@@ -357,27 +336,8 @@ private extension OngoingCallContextState.State {
  }*/
 
 public final class OngoingCallContext {
-    public struct AuxiliaryServer {
-        public enum Connection {
-            case stun
-            case turn(username: String, password: String)
-        }
-        
-        public let host: String
-        public let port: Int
-        public let connection: Connection
-        
-        public init(
-            host: String,
-            port: Int,
-            connection: Connection
-            ) {
-            self.host = host
-            self.port = port
-            self.connection = connection
-        }
-    }
-    
+    public static let supportsOpusDred = true
+
     public let internalId: CallSessionInternalId
     
     private let queue = Queue()
@@ -408,7 +368,6 @@ public final class OngoingCallContext {
        }
 
     
-    private let audioSessionDisposable = MetaDisposable()
     private var networkTypeDisposable: Disposable?
     
     private let tempLogFile: TempBoxFile
@@ -419,7 +378,7 @@ public final class OngoingCallContext {
         return OngoingCallThreadLocalContextWebrtc.maxLayer()
     }
     
-    static let referenceImplementationVersions: Set<String> = ["10.0.0", "11.0.0"]
+    static let referenceImplementationVersions: Set<String> = ["10.0.0", "11.0.0", "14.0.0"]
     
     public static func ignoresInitialAudioDevices(version: String) -> Bool {
         return referenceImplementationVersions.contains(version)
@@ -435,7 +394,7 @@ public final class OngoingCallContext {
 
 
     
-    public init(account: Account, callSessionManager: CallSessionManager, internalId: CallSessionInternalId, proxyServer: ProxyServerSettings?, initialNetworkType: NetworkType, updatedNetworkType: Signal<NetworkType, NoError>, serializedData: String?, dataSaving: VoiceCallDataSaving, derivedState: VoipDerivedState, key: Data, isOutgoing: Bool, video: OngoingCallVideoCapturer?, connections: CallSessionConnectionSet, maxLayer: Int32, version: String, allowP2P: Bool, enableTCP: Bool, enableStunMarking: Bool, logName: String, preferredVideoCodec: String?, inputDeviceId: String?, outputDeviceId: String?) {
+    public init(account: Account, callSessionManager: CallSessionManager, internalId: CallSessionInternalId, proxyServer: ProxyServerSettings?, initialNetworkType: NetworkType, updatedNetworkType: Signal<NetworkType, NoError>, serializedData: String?, dataSaving: VoiceCallDataSaving, derivedState: VoipDerivedState, key: Data, isOutgoing: Bool, video: OngoingCallVideoCapturer?, connections: CallSessionConnectionSet, maxLayer: Int32, version: String, customParameters: String?, opusDnnWeights: Data?, allowP2P: Bool, enableTCP: Bool, enableStunMarking: Bool, logName: String, preferredVideoCodec: String?, inputDeviceId: String?, outputDeviceId: String?) {
         let _ = setupLogs
         OngoingCallThreadLocalContextWebrtc.applyServerConfig(serializedData)
         
@@ -508,7 +467,7 @@ public final class OngoingCallContext {
 
             let context = OngoingCallThreadLocalContextWebrtc(version: version, queue: OngoingCallThreadLocalContextQueueImpl(queue: queue), proxy: voipProxyServer, networkType: ongoingNetworkTypeForTypeWebrtc(initialNetworkType), dataSaving: ongoingDataSavingForTypeWebrtc(dataSaving), derivedState: derivedState.data, key: key, isOutgoing: isOutgoing, connections: filteredConnections, maxLayer: maxLayer, allowP2P: allowP2P, allowTCP: enableTCP, enableStunMarking: enableStunMarking, logPath: tempLogPath, statsLogPath: tempStatsLogPath, sendSignalingData: { [weak callSessionManager] data in
                 callSessionManager?.sendSignalingData(internalId: internalId, data: data)
-            }, videoCapturer: video?.impl, preferredVideoCodec: preferredVideoCodec, inputDeviceId: inputDeviceId ?? "", outputDeviceId: outputDeviceId ?? "")
+            }, videoCapturer: video?.impl, preferredVideoCodec: preferredVideoCodec, inputDeviceId: inputDeviceId ?? "", outputDeviceId: outputDeviceId ?? "", customParameters: customParameters, opusDnnWeights: opusDnnWeights)
             
             
             self.contextRef = Unmanaged.passRetained(OngoingCallThreadLocalContextHolder(context))
@@ -605,8 +564,6 @@ public final class OngoingCallContext {
             contextRef?.release()
         }
         self.signalingDataDisposable?.dispose()
-        
-        self.audioSessionDisposable.dispose()
         self.networkTypeDisposable?.dispose()
     }
     
@@ -632,6 +589,13 @@ public final class OngoingCallContext {
     }
 
     
+    func setCaptionAudioHandler(_ handler: CallIncomingAudioHandler?) {
+        let nativeHandler = makeNativeIncomingAudioHandler(handler)
+        self.withContext { context in
+            (context as? OngoingCallThreadLocalContextWebrtc)?.setIncomingAudioHandler(nativeHandler)
+        }
+    }
+
     public func stop(callId: CallId? = nil, sendDebugLogs: Bool = false, debugLogValue: Promise<String?>) {
         let account = self.account
         let logPath = self.logPath

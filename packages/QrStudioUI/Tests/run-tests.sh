@@ -12,5 +12,12 @@ do
         flags+=("$library")
     done
 done
+plugin_flags=(-skipPackagePluginValidation)
+for argument in "$@"; do
+    if [[ "$argument" = "-skipPackagePluginValidation" ]]; then
+        plugin_flags=()
+        break
+    fi
+done
 cd "$repo_root"
-exec xcodebuild test -workspace Telegram-Mac.xcworkspace -scheme QrStudioUITests -destination 'platform=macOS,arch=arm64' "OTHER_LDFLAGS=\$(inherited) ${flags[*]}" "$@"
+exec xcodebuild test ${plugin_flags[@]+"${plugin_flags[@]}"} -workspace Telegram-Mac.xcworkspace -scheme QrStudioUITests -destination 'platform=macOS,arch=arm64' "OTHER_LDFLAGS=\$(inherited) ${flags[*]}" "$@"

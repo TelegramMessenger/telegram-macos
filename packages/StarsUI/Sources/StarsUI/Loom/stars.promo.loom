@@ -1,0 +1,45 @@
+meta presentation = "modal"
+meta button = "Fragment.AdsInfo.OK"
+meta width = 370
+meta modalBackground = "card"
+meta analytics = "stars.about"
+
+import stars
+import ui
+
+on primary() { ui.done() }
+
+component PromoOption(id, icon, title, info, hasLink = false) {
+    HStack(spacing: 0, alignment: .top) {
+        ZStack(alignment: .topLeading) {
+            Image(icon).accessibility(role: "none")
+        }.frame(width: 40)
+        VStack(spacing: 5, alignment: .leading) {
+            Text(title).font(.headline).color(.text)
+            if hasLink {
+                Text(spans: stars.promoAppSpans(info)).font(.headline).color(.secondary)
+                    .selectable().onLink { stars.openAppExamples() }.id("examples")
+            } else {
+                Text(info).font(.body).color(.secondary)
+            }
+        }.fillWidth()
+    }.id(id)
+}
+
+FillScreen(bottom: 30) {
+    SectionGap()
+    Media("scene:goldenStar").frame(height: 150).fillWidth()
+    VStack(spacing: 20) {
+        Text {
+            Span(l10n("Stars.Promo.Header"))
+            Span("\n\n").font(size: 13, weight: .regular)
+            Span(l10n("Stars.Promo.HeaderInfo")).font(size: 13, weight: .regular).color(.secondary)
+        }.font(.title2).color(.text).textAlign(.center)
+        VStack(spacing: 20, alignment: .leading) {
+            PromoOption(id: "gifts", icon: "icon.starInfoGift", title: l10n("Stars.Promo.Option1.Title"), info: l10n("Stars.Promo.Option1.Info"))
+            PromoOption(id: "miniApps", icon: "icon.starInfoBot", title: l10n("Stars.Promo.Option2.Title"), info: l10n("Stars.Promo.Option2.Info"), hasLink: true)
+            PromoOption(id: "paidContent", icon: "icon.starInfoLock", title: l10n("Stars.Promo.Option3.Title"), info: l10n("Stars.Promo.Option3.Info"))
+            PromoOption(id: "reactions", icon: "icon.starInfoCash", title: l10n("Stars.Promo.Option4.Title"), info: l10n("Stars.Promo.Option4.Info"))
+        }.fillWidth()
+    }.pixelCenter().padding(h: 20).fillWidth()
+}.background(.card)

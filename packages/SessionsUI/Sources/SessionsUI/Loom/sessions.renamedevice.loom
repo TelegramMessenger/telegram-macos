@@ -1,0 +1,27 @@
+title "RenameDevice.Controller.Title"
+meta presentation = "modal"
+meta headerContentInset = 56
+meta button = "Modal.Save"
+meta closeButton = true
+meta returnKey = "primary"
+
+import device
+import ui
+
+state name = ""
+state limit = 32
+state systemName = "" from device.systemName()
+
+on submit(id) {
+    if utf16(name) > limit { ui.shake("name") } else { device.rename(name); ui.done() }
+}
+on primary() {
+    if utf16(name) > limit { ui.shake("name") } else { device.rename(name); ui.done() }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Header(text: l10n("RenameDevice.Controller.DeviceNameHeader"))
+    Card { InputRow(text: $name, id: "name", placeholder: systemName, limit: limit, counter: true) }
+    Footer(text: l10n("RenameDevice.Controller.DeviceNameInfo"))
+}

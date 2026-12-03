@@ -1,0 +1,20 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state chip = ["shown": false, "hot": false, "full": 48, "textW": 0, "textH": 0, "textY": 0, "label": "", "iconIdle": "", "iconHot": ""]
+state content = []
+state smoothText = false
+
+func chipWidth() = chip.hot ? chip.full : 48
+func iconX() = chip.hot ? 16 : 12
+
+ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        Image(chip.hot ? chip.iconHot : chip.iconIdle).frame(width: 24, height: 24).margin(leading: iconX(), top: 12).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
+        Text(spans: content).lineLimit(1).smoothFonts(smoothText).frame(width: chip.textW, height: chip.textH).margin(leading: iconX() + 30, top: chip.textY)
+            .opacity(chip.hot ? 1 : 0).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
+    }.frame(width: chipWidth(), height: 48).glass(radius: 24, tint: chip.hot ? "red" : nil)
+        .margin(leading: (chip.full - chipWidth()) / 2).animation(duration: 0.2, curve: "easeOut")
+}.frame(width: chip.full, height: 48).opacity(chip.shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+    .accessibility(chip.hot ? chip.label : "", role: chip.hot ? "text" : "none").id("trash")

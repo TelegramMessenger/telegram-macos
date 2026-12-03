@@ -1,0 +1,136 @@
+title "Passkeys.Title"
+meta presentation = "modal"
+meta headerContentInset = 56
+meta closeButton = true
+meta button = "Passkeys.CreatePasskey"
+meta buttonEnabled = "createEnabled"
+meta returnKey = "primary"
+meta width = 340
+meta height = 300
+meta ready = "initial"
+
+import passkeys
+import ui
+
+state initial = nil from passkeys.initial()
+state items = []
+state createEnabled = true
+state createAttempt = 0
+state creation = nil from passkeys.create(createAttempt)
+state deleteCandidate = ""
+state deleteAttempt = 0
+state deleteRequest = nil
+state deletion = nil from passkeys.delete(deleteRequest)
+state closed = false
+
+on primary() {
+    if createEnabled && !closed && initial != nil {
+        let limit = passkeys.limit()
+        if count(items) >= limit {
+            ui.info(l10n("Passkeys.MaxLimitReached", limit))
+        } else {
+            createEnabled = false
+            createAttempt += 1
+        }
+    }
+}
+
+on deletePicked(id) {
+    if !closed && deleteRequest == nil && find(items, item => item.id == id) != nil {
+        deleteCandidate = id
+        ui.confirm("deleteConfirmed", l10n("Passkeys.DeleteTitle"), l10n("Passkeys.DeleteConfirmation"), l10n("Passkeys.Delete"), false, l10n("Modal.Cancel"))
+    }
+}
+
+on deleteConfirmed() {
+    let id = deleteCandidate
+    deleteCandidate = ""
+    if !closed && deleteRequest == nil && find(items, item => item.id == id) != nil {
+        deleteAttempt += 1
+        deleteRequest = ["id": id, "attempt": deleteAttempt]
+    }
+}
+
+on change(name) {
+    if !closed {
+        if name == "initial" { items = initial }
+        if name == "creation" && creation != nil && creation.attempt == createAttempt && !createEnabled {
+            if creation.status == "created" {
+                items = [creation.passkey] + filter(items, item => item.id != creation.passkey.id)
+            }
+            createEnabled = true
+            if creation.status == "failed" { ui.info(l10n("UnknownError")) }
+        }
+        if name == "deletion" && deleteRequest != nil && deletion != nil && deletion.request == deleteRequest {
+            let id = deleteRequest.id
+            deleteRequest = nil
+            if deletion.status == "deleted" {
+                items = filter(items, item => item.id != id)
+            }
+            if deletion.status == "failed" { ui.info(l10n("UnknownError")) }
+        }
+    }
+}
+
+on close() {
+    closed = true
+    createAttempt = 0
+    deleteRequest = nil
+    ui.done()
+}
+
+component PasskeyRow(item, separator) {
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 10) {
+            if item.emoji != "" {
+                Media(item.emoji).frame(width: 30, height: 30).accessibility(role: "none")
+            } else {
+                Spacer().frame(width: 30, height: 30)
+            }
+            VStack(spacing: 2, alignment: .leading) {
+                Text(item.name).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                Text(item.date).font(size: 12).color(.secondary).lineLimit(1)
+            }.fillWidth()
+        }.pixelCenter().padding(h: 14).frame(height: 50).fillWidth()
+        if separator { RowSeparator() }
+    }.fillWidth().id(item.id)
+        .accessibility(item.name, role: "staticText", value: item.date)
+        .onMenu { ui.menu("deletePicked", [["title": l10n("Passkeys.Delete"), "id": item.id, "destructive": true, "icon": "menu_delete"]]) }
+}
+
+FillScreen {
+    VStack(spacing: 0, alignment: .leading) {
+        if initial != nil {
+            if count(items) == 0 {
+                VStack(spacing: 20, alignment: .center) {
+                    Media("lottie:keychain").frame(width: 100, height: 100).accessibility(role: "none")
+                    Text {
+                        Span(l10n("Passkeys.ProtectAccount") + "\n")
+                        Span(l10n("Passkeys.Description")).font(size: 13, weight: .regular).color(.secondary)
+                    }.font(size: 15, weight: .medium).color(.text).textAlign(.center)
+                    OptionsList(options: [
+                        ["image": "icon.auctionTopBidders", "title": l10n("Passkeys.CreateOption.Title"), "text": l10n("Passkeys.CreateOption.Text")],
+                        ["image": "icon.auctionBidCarryover", "title": l10n("Passkeys.TouchIDOption.Title"), "text": l10n("Passkeys.TouchIDOption.Text")],
+                        ["image": "icon.auctionMissedBidders", "title": l10n("Passkeys.KeychainOption.Title"), "text": l10n("Passkeys.KeychainOption.Text")]
+                    ])
+                }.pixelCenter("round").padding(h: 20, bottom: 20).fillWidth()
+            } else {
+                StickerHeaderContent(source: "lottie:keychain", size: 80, bottom: 10) {
+                    Text {
+                        Span(l10n("Passkeys.Title") + "\n")
+                        Span(l10n("Passkeys.Description")).font(size: 13, weight: .regular).color(.listGray)
+                    }.font(size: 18, weight: .medium).color(.text).textAlign(.center).padding(top: 10)
+                }.pixelCenter("round")
+
+                SectionGap().frame(height: 10)
+                Card(trailing: 0) {
+                    List(spacing: 0) {
+                        for item, index in items key item.id {
+                            PasskeyRow(item: item, separator: index < count(items) - 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

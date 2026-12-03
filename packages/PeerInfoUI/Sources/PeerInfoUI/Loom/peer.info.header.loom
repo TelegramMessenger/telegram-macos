@@ -1,0 +1,293 @@
+import peerActions
+import peerIdentity
+import "./peer.info.pill.content.loom"
+
+component ActionColumn(b) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Image(b.icon).frame(width: b.iconW, height: b.iconH).margin(leading: b.iconX, top: b.iconY)
+        }.frame(width: 54, height: 54)
+            .glass(radius: 27, tint: b.tint == "" ? nil : b.tint, tintAlpha: b.tint == "" ? nil : b.tintAlpha, shadow: true, border: true, interactive: true)
+            .margin(leading: b.circleX, top: 0)
+            .id("peerHeader:action:" + b.id + ":shape")
+        if b.titleSpans == nil {
+            Text(b.title).font(.body).color(b.ink).lineLimit(1).padding(leading: b.textX - floor(b.textX)).frame(width: b.textW + b.textX - floor(b.textX), height: b.textH).margin(leading: floor(b.textX), top: b.textY)
+        }
+    }.frame(width: b.w, height: b.h).pressOpacity(1).accessibility(b.label, role: "button")
+}
+
+component ActionTile(b) {
+    ZStack(alignment: .topLeading) {
+        Image(b.icon).frame(width: b.iconW, height: b.iconH).margin(leading: b.iconX, top: b.iconY)
+        Text(b.title).font("peerActionTile").color(b.ink).textAlign(.center).frame(width: b.textW, height: b.textH).margin(leading: round((b.w - b.textW) / 2), top: b.textY)
+    }.frame(width: b.w, height: b.h).background(b.fill).cornerRadius(20, curve: "continuous").clip().accessibility(b.label, role: "button").id("peerHeader:action:" + b.id + ":shape")
+}
+
+component ActionButton(b) {
+    ZStack(alignment: .topLeading) {
+        if b.tile == true {
+            ActionTile(b: b)
+        } else {
+            ActionColumn(b: b)
+        }
+    }.background(b.tile == true ? "clear" : nil)
+}
+
+component HeaderActions(d, visible) {
+    ZStack(alignment: .topLeading) {
+        HeaderActionButtons(d: d).frame(width: d.w, height: d.h).opacity(visible ? 1 : 0)
+            .animation(duration: visible ? 0.2 : 0, curve: "easeOut")
+    }.frame(width: d.w, height: d.h).disabled(!visible).id("peerHeader:actions")
+}
+
+component HeaderActionButtons(d) {
+    ZStack(alignment: .topLeading) {
+        for b in d.buttons key b.id {
+            if b.menu == [] {
+                ActionButton(b: b).margin(leading: b.x)
+                    .pressOpacity(b.tile == true ? 0.8 : 1)
+                    .onTap { peerActions.tap(b.index) }.id("peerHeader:action:" + b.id)
+            } else {
+                ActionButton(b: b).margin(leading: b.x)
+                    .pressOpacity(b.tile == true ? 0.8 : 1)
+                    .onTap { emit("headerMore", b.index) }
+                    .onMenu { emit("headerMore", b.index) }
+                    .onLongPress { emit("headerMore", b.index) }
+                    .id("peerHeader:action:" + b.id)
+            }
+            if b.titleSpans != nil {
+                Text(spans: b.titleSpans).padding(h: 2, v: 3).frame(width: b.textW + 4, height: b.textH + 6)
+                    .margin(leading: floor(b.x) + b.textX - 2, top: b.textY - 3)
+                    .offset(x: b.x - floor(b.x), y: 0).accessibility(role: "none")
+            }
+        }
+    }.id("peerHeader:actions:buttons")
+}
+
+component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays) {
+    let d = row.actions
+    ZStack(alignment: .topLeading) {
+        if topicBackdrop != nil {
+            TopicHeaderBackdrop(d: topicBackdrop)
+        }
+        if avatar != nil && avatar.ring.story && avatar.ring.ringVisible {
+            HeaderStoryRing(d: avatar)
+        }
+        Media(row.media).frame(height: row.height).fillWidth().id(row.media)
+        ZStack(alignment: .topLeading) {
+            if avatar != nil && avatar.photo.size > 0 {
+                HeaderPhotoEdit(d: avatar)
+            }
+            if pills != [] {
+                ZStack(alignment: .topLeading) {
+                    for pill in pills key pill.key {
+                        ProfilePill(data: pill.data, key: pill.key)
+                            .margin(leading: pill.x, top: pill.y)
+                    }
+                }.fillWidth().frame(height: row.height).opacity(overlays ? 1 : 0).disabled(!overlays)
+                    .animation(duration: overlays ? 0.2 : 0, curve: "easeOut")
+            }
+            if d != nil && d.buttons != [] {
+                let x = floor(((row.width - row.blockWidth) / 2) * row.scale) / row.scale
+                        + round((row.blockWidth - d.w) / 2)
+                let top = row.top + (row.profile ? row.actionsY : row.bodyHeight - d.h - row.topicBottom)
+                HeaderActions(d: d, visible: overlays).margin(leading: x, top: top)
+            }
+            if tooltip != nil { HeaderGiftTooltip(data: tooltip) }
+        }.frame(height: row.height).fillWidth().aboveNatives().id("peerHeader:controls")
+    }.frame(height: row.height).fillWidth().id("peerHeader")
+}
+
+func headerPixel(value, scale) = floor(value * scale) / scale
+
+component HeaderIdentityText(t, x, y, id, selectable, alpha = 1) {
+    Text(spans: t.spans).padding(h: 2, v: 3).frame(width: t.w + 4, height: t.h + 6)
+        .margin(leading: x - 2, top: y - 3).selectable(selectable).opacity(alpha).accessibility(t.label).id(id)
+}
+
+component HeaderBadge(id, x, y, w, h) {
+    Media("peerHeader:identity:" + id).frame(width: w, height: h).margin(leading: x, top: y).id("peerHeader:identity:" + id)
+}
+
+component HeaderBadgeImage(art, w, h, scale) {
+    ZStack(alignment: .topLeading) {
+        Image(art.image).frame(width: art.w * scale, height: art.h * scale).margin(top: art.y * scale)
+    }.frame(width: w * scale, height: h * scale)
+}
+
+func headerIdentityGeometry(d) {
+    let inlineTop = d.top + d.nameY - d.inlineNameH / 2
+    let pinnedTop = d.navY + headerPixel((d.navH - d.navTitleH - (d.inlineStatusH > 0 ? d.inlineStatusH + 2 : 0)) / 2, d.scale)
+    let progress = d.navH <= 0 ? 0 : 1 - min(1, max(0, inlineTop - pinnedTop) / 36)
+    let nameTop = d.navH > 0 ? max(inlineTop, pinnedTop) : inlineTop
+    let badgeScale = (d.hugeFont + (d.titleFont - d.hugeFont) * progress) / d.hugeFont
+    let leftInset = d.leftW > 0 ? (d.leftW + 2) * badgeScale : 0
+    let rightInset = d.rightW > 0 ? (d.rightW + 5) * badgeScale : 0
+    let nameW = progress > 0 ? (d.name.w ?? 0) + leftInset + rightInset : d.inlineNameW
+    let nameH = progress > 0 ? max(d.name.h ?? 0, d.inlineNameH * (1 - progress) + d.navTitleH * progress) : d.inlineNameH
+    let nameX = headerPixel(d.cx - nameW / 2, d.scale)
+    let statusW = d.status.w ?? 0
+    let statusH = d.status.h ?? 0
+    let ratingFraction = 1 - progress
+    let ratingInset = d.ratingW > 0 ? (d.ratingW + 3) * ratingFraction : 0
+    let showInset = d.show == nil ? 0 : d.show.w + 4
+    let lineH = max(statusH, d.show.h ?? 0)
+    let statusRowH = lineH + max(0, d.ratingH - lineH) * ratingFraction
+    let statusRowX = headerPixel(d.cx - (statusW + ratingInset + showInset) / 2, d.scale)
+    let inlineStatusTop = d.top + d.statusY - statusRowH / 2
+    let statusInset = round((statusRowH - statusH) / 2)
+    let compactStatusTop = nameTop + d.navTitleH + 2 - statusInset
+    let statusTop = inlineStatusTop + (compactStatusTop - inlineStatusTop) * progress
+    let statusX = statusRowX + ratingInset
+    return [
+        "badgeScale": badgeScale, "ratingFraction": ratingFraction,
+        "leftX": nameX, "leftY": nameTop + headerPixel((nameH - d.leftH * badgeScale) / 2, d.scale) - 1,
+        "nameX": nameX + leftInset, "nameY": nameTop + round((nameH - (d.name.h ?? 0)) / 2),
+        "rightX": nameX + leftInset + (d.name.w ?? 0) + 5 * badgeScale,
+        "rightY": nameTop + headerPixel((nameH - d.rightH * badgeScale) / 2, d.scale) - 1,
+        "ratingX": statusX - (d.ratingW + 3) * ratingFraction, "ratingY": statusTop + (statusRowH - d.ratingH * ratingFraction) / 2,
+        "statusX": statusX, "statusY": statusTop + statusInset + d.subtitleOffset,
+        "oldX": headerPixel(d.cx - (d.slide.old.w ?? 0) / 2, d.scale) - 2,
+        "oldY": statusTop + round((statusRowH - (d.slide.old.h ?? 0)) / 2) - 3,
+        "showX": statusX + statusW + 4, "showY": statusTop + round((statusRowH - (d.show.h ?? 0)) / 2),
+    ]
+}
+
+component HeaderIdentity(d, width, height, visible = true) {
+    let g = headerIdentityGeometry(d)
+    ZStack(alignment: .topLeading) {
+        if d.leftW > 0 {
+            HeaderBadge(id: "left", x: g.leftX, y: g.leftY, w: d.leftW * g.badgeScale, h: d.leftH * g.badgeScale)
+        }
+        if d.name != nil {
+            HeaderIdentityText(t: d.name, x: g.nameX, y: g.nameY, id: "peerHeader:identity:name", selectable: true).onLink {}
+        }
+        if d.rightW > 0 {
+            if d.rightArt != nil {
+                if d.rightArt.tappable {
+                    HeaderBadgeImage(art: d.rightArt, w: d.rightW, h: d.rightH, scale: g.badgeScale)
+                        .margin(leading: g.rightX, top: g.rightY).pressScale(1.03).onTap { peerIdentity.perform("badge") }
+                        .accessibility(d.rightArt.label, role: "button").id("peerHeader:identity:right")
+                } else {
+                    HeaderBadgeImage(art: d.rightArt, w: d.rightW, h: d.rightH, scale: g.badgeScale)
+                        .margin(leading: g.rightX, top: g.rightY).accessibility(d.rightArt.label, role: "image").id("peerHeader:identity:right")
+                }
+            } else {
+                HeaderBadge(id: "right", x: g.rightX, y: g.rightY, w: d.rightW * g.badgeScale, h: d.rightH * g.badgeScale)
+            }
+        }
+        if d.ratingW > 0 && g.ratingFraction > 0 {
+            HeaderBadge(id: "rating", x: g.ratingX, y: g.ratingY, w: d.ratingW * g.ratingFraction, h: d.ratingH * g.ratingFraction)
+                .opacity(g.ratingFraction)
+        }
+        if d.status != nil {
+            if d.topicTap {
+                HeaderIdentityText(t: d.status, x: g.statusX, y: g.statusY, id: "peerHeader:identity:status", selectable: false, alpha: d.subtitleAlpha)
+                    .pressScale(1.03).onTap { peerIdentity.perform("topics") }
+            } else {
+                ZStack(alignment: .topLeading) {
+                    HeaderIdentityText(t: d.status, x: 2, y: 3, id: "peerHeader:identity:status", selectable: d.selectStatus, alpha: d.subtitleAlpha)
+                        .keyframes(opacity: d.slide == nil ? [] : [0, 1], duration: 0.3, curve: "easeInEaseOut", restart: d.slide.serial ?? 0)
+                }.frame(width: d.status.w + 4, height: d.status.h + 6).margin(leading: g.statusX - 2, top: g.statusY - 3)
+                    .keyframes(x: d.slide == nil ? [] : [d.slide.direction * 100, 0], duration: 0.4, curve: cubicBezier(0.380, 0.700, 0.125, 1), restart: d.slide.serial ?? 0)
+            }
+        }
+        if d.slide != nil && d.slide.old != nil {
+            let old = d.slide.old
+            ZStack(alignment: .topLeading) {
+                if d.slide.snapshot != nil {
+                    Image(d.slide.snapshot).frame(width: old.w + 4, height: old.h + 6).opacity(0).accessibility(role: "none")
+                        .keyframes(opacity: [1, 0], duration: 0.3, curve: "easeInEaseOut", restart: d.slide.serial)
+                } else {
+                    HeaderIdentityText(t: old, x: 2, y: 3, id: "peerHeader:identity:previousStatus", selectable: false, alpha: 0)
+                        .accessibility(role: "none")
+                        .keyframes(opacity: [1, 0], duration: 0.3, curve: "easeInEaseOut", restart: d.slide.serial)
+                }
+            }.frame(width: old.w + 4, height: old.h + 6).margin(leading: g.oldX, top: g.oldY)
+                .keyframes(x: [0, 0 - d.slide.direction * 100], duration: 0.4, curve: cubicBezier(0.380, 0.700, 0.125, 1), restart: d.slide.serial)
+        }
+        if d.show != nil {
+            ZStack(alignment: .center) {
+                Text(d.show.title).font(size: d.show.font, weight: .medium).color(d.show.color).lineLimit(1)
+            }.frame(width: d.show.w, height: d.show.h).background(d.show.fill).cornerRadius(d.show.h / 2)
+                .margin(leading: g.showX, top: g.showY)
+                .pressScale(1.03).opacity(d.subtitleAlpha).disabled(d.subtitleAlpha != 1)
+                .onTap { peerIdentity.perform("show") }.accessibility(d.show.title, role: "button").id("peerHeader:identity:show")
+        }
+    }.frame(width: width, height: height).opacity(visible ? 1 : 0).disabled(!visible).id("peerHeader:identity")
+}
+
+component HeaderStoryRing(d) {
+    let ring = d.ring
+    ZStack(alignment: .center) {
+        StoryRing(count: ring.count, unseen: ring.unseen, active: ring.active, close: ring.close, live: ring.live,
+                  rounded: ring.rounded, colors: ring.colors, closeColors: ring.closeColors, liveColors: ring.liveColors,
+                  seen: ring.seen, lineWidth: ring.lineWidth, seenWidth: ring.seenWidth, loading: ring.loading)
+            .frame(width: ring.ring, height: ring.ring)
+            .transition(ring.animated ? "softGrow/0.2|fade" : "")
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("peerHeader:storyRing")
+    }.frame(width: d.w, height: d.h).scale(d.scale).margin(leading: d.x, top: d.y)
+}
+
+component HeaderPhotoEdit(d) {
+    let photo = d.photo
+    ZStack(alignment: .center) {
+        EditablePhoto(image: "", size: photo.size, radius: photo.radius, progress: photo.progress, upload: photo.upload,
+                      id: "peerHeader:photo", label: l10n("VoiceOver.Common.ProfilePhoto"))
+    }.frame(width: d.w, height: d.h).scale(d.scale).margin(leading: d.x, top: d.y)
+}
+
+component ProfileViewportBackdrop(d) {
+    ZStack(alignment: .topLeading) {
+        if !d.nativeLighting {
+            let height = max(437, d.h)
+            Rect().frame(width: d.w, height: height)
+                .gradient(colors: [d.colors[0], d.colors[1], d.colors[2], d.colors[2]],
+                    stops: [0, 306 / height, 437 / height, 1], start: [0.5, 0], end: [0.5, 1])
+                .id("peerHeader:profileGradient")
+        }
+        if d.pattern {
+            Media("peerHeader:profilePattern").frame(width: d.w, height: d.h).id("peerHeader:profilePattern")
+        }
+    }.frame(width: d.w, height: d.h).offset(x: 0 - d.x, y: 0 - d.y)
+}
+
+component ProfileNavigationBackdrop(d) {
+    Media("peerHeader:navigationBackdrop").frame(width: d.w, height: d.h)
+        .margin(leading: d.x, top: d.y).id("peerHeader:navigationBackdrop")
+}
+
+component TopicHeaderBackdrop(d) {
+    let gleam = ["#ffffff33", "#ffffff21", "#ffffff12", "#ffffff08", "#ffffff02", "#ffffff00"]
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: d.w, height: d.h)
+            .gradient(colors: d.colors, type: "radial", start: [0.5, 0], end: [0.5, 1])
+        Rect().frame(width: 300, height: 300)
+            .gradient(colors: gleam, type: "radial", start: [0.5, 0.5], end: [1, 0])
+            .margin(leading: round((d.w - 300) / 2), top: round((d.h - 300) / 2))
+    }.frame(width: d.w, height: d.h).offset(x: d.x, y: d.y).id("peerHeader:topicBackdrop")
+}
+
+component HeaderGiftTooltip(data) {
+    ZStack(alignment: .topLeading) {
+        if data.w > 0 {
+            Path(data.path).frame(width: data.w, height: data.h).fill(data.fill)
+            ZStack(alignment: .topLeading) {
+                Rect().frame(width: data.band, height: data.h)
+                    .gradient(colors: ["#ffffff00", "#ffffff66", "#ffffff00"], angle: 0)
+                    .keyframes(x: [0 - data.band, data.w], duration: 2.2, repeat: true, curve: "linear")
+            }.frame(width: data.w, height: data.h).mask {
+                Image(data.mask).contentMode("stretch").frame(width: data.w, height: data.h)
+            }
+            if data.text != nil {
+                Text(spans: data.text.spans).font(size: data.text.size, weight: data.text.weight).lineLimit(1)
+                    .padding(leading: data.text.x - floor(data.text.x)).frame(width: data.text.w + data.text.x - floor(data.text.x), height: data.text.h)
+                    .margin(leading: floor(data.text.x), top: data.text.y).accessibility(data.text.label)
+            }
+        }
+    }.frame(width: data.w, height: data.h)
+        .margin(leading: data.x, top: data.y).anchor(x: data.ax, y: 1)
+        .animation(duration: 0.2, curve: "easeOut").transition("softGrow@0.01/0.4|softShrink")
+        .id("peerHeader:giftTooltip")
+}

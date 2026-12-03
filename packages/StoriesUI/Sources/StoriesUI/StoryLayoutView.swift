@@ -134,7 +134,7 @@ public class StoryLayoutView : Control {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -176,9 +176,6 @@ public class StoryLayoutView : Control {
         }))
     }
     
-    func getStatus(_ status: MediaResourceStatus) -> MediaResourceStatus {
-        return status
-    }
     private let delayDisposable = MetaDisposable()
     
     fileprivate func updateStatus(_ status: MediaResourceStatus, animated: Bool) {
@@ -373,6 +370,9 @@ public class StoryLayoutView : Control {
 class StoryLiveStreamView: StoryLayoutView {
         
     private var video: PresentationCallVideoView?
+    private weak var videoCall: (any PresentationGroupCall)?
+    private var videoEndpoint: String?
+    private var videoRequestId = 0
     private let backgroundView = TransformImageView()
     private let avatarFetchDisposable = MetaDisposable()
     
@@ -395,7 +395,7 @@ class StoryLiveStreamView: StoryLayoutView {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -410,9 +410,9 @@ class StoryLiveStreamView: StoryLayoutView {
             self.imageDimension = dimension
             
             let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: dimension, boundingSize: frame.size, intrinsicInsets: NSEdgeInsets(), resizeMode: .blurBackground)
-            self.backgroundView.setSignal(signal: cachedMedia(media: media, arguments: arguments, scale: self.backingScaleFactor), clearInstantly: false)
+            self.backgroundView.setSignal(signal: cachedStoryMedia(media: media, arguments: arguments, scale: self.backingScaleFactor), clearInstantly: false)
             self.backgroundView.setSignal(chatMessagePhoto(account: context.account, imageReference: ImageMediaReference.standalone(media: media), peer: peer, scale: self.backingScaleFactor), clearInstantly: false, animate: true, cacheImage: { result in
-                cacheMedia(result, media: media, arguments: arguments, scale: System.backingScale)
+                cacheStoryMedia(result, media: media, arguments: arguments, scale: System.backingScale)
             })
             self.backgroundView.set(arguments: arguments)
             
@@ -426,33 +426,75 @@ class StoryLiveStreamView: StoryLayoutView {
         
         updateStatus(.Remote(progress: 0), animated: false)
                 
-        if let mediaStreamCall = arguments?.interaction.presentation.mediaCall?.call {
-            let network = mediaStreamCall.stateVersion
-            |> filter { $0 > 0 }
-            |> take(1)
-            |> deliverOnMainQueue
-            
-            initializing.set(network.start(next: { [weak self, weak mediaStreamCall] _ in
-                mediaStreamCall?.makeVideoView(endpointId: DominantVideo.streamEndpoint, videoMode: .video, completion: { [weak self] view in
-                    if let view {
-                        self?.applyVideo(view)
-                    }
-                })
+        guard let call = arguments?.interaction.presentation.mediaCall?.call, case let .liveStream(stream) = story.media else {
+            self.disappear()
+            return
+        }
+        guard self.videoCall !== call else {
+            return
+        }
+        self.disappear()
+        self.videoCall = call
+        let ready = call.stateVersion |> filter { $0 > 0 } |> take(1)
+        switch stream.kind {
+        case .rtmp:
+            self.initializing.set((ready |> deliverOnMainQueue).start(next: { [weak self, weak call] _ in
+                guard let call else { return }
+                self?.requestVideo(endpointId: DominantVideo.streamEndpoint, call: call)
+            }))
+        case .rtc:
+            self.initializing.set((combineLatest(ready, call.members) |> deliverOnMainQueue).start(next: { [weak self, weak call] _, members in
+                guard let self, let call, self.videoCall === call else { return }
+                let channel = members?.participants.lazy.compactMap {
+                    $0.requestedVideoChannel(minQuality: .full, maxQuality: .full)
+                    ?? $0.requestedPresentationVideoChannel(minQuality: .full, maxQuality: .full)
+                }.first
+                call.setRequestedVideoList(items: channel.map { [$0] } ?? [])
+                self.requestVideo(endpointId: channel?.endpointId, call: call)
             }))
         }
     }
-    
-    func applyVideo(_ video: PresentationCallVideoView) {
-        let view = video.view
-        view.frame = self.bounds
-        self.addSubview(view)
-        video.setVideoContentMode(.resizeAspectFill)
-        self.video = video
+
+    private func requestVideo(endpointId: String?, call: any PresentationGroupCall) {
+        guard self.videoCall === call, self.videoEndpoint != endpointId else {
+            return
+        }
+        self.videoEndpoint = endpointId
+        self.videoRequestId += 1
+        let requestId = self.videoRequestId
+        self.removeVideo()
+        if let endpointId {
+            call.makeVideoView(endpointId: endpointId, videoMode: .video, completion: { [weak self, weak call] video in
+                guard let self, let call, self.videoCall === call, self.videoRequestId == requestId else {
+                    return
+                }
+                guard let video else {
+                    self.videoEndpoint = nil
+                    return
+                }
+                video.view.frame = self.bounds
+                self.addSubview(video.view, positioned: .below, relativeTo: self.overlay)
+                video.setVideoContentMode(.resizeAspectFill)
+                self.video = video
+            })
+        }
     }
-    
+
+    private func removeVideo() {
+        if let view = self.video?.view, view.superview === self {
+            view.removeFromSuperview()
+        }
+        self.video = nil
+    }
+
     override func disappear() {
+        self.initializing.set(nil)
+        self.videoCall = nil
+        self.videoEndpoint = nil
+        self.videoRequestId += 1
+        self.removeVideo()
     }
-    
+
     override func play() {
         self.updateState(.stream)
     }
@@ -477,7 +519,7 @@ class StoryLiveStreamView: StoryLayoutView {
 
 
 class StoryUnsupportedView : StoryLayoutView {
-    private let textView = TextView()
+    private let textView = StoryUnsupportedMessageView(frame: .zero)
     private let bgView = View()
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -485,7 +527,7 @@ class StoryUnsupportedView : StoryLayoutView {
         addSubview(textView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -494,12 +536,9 @@ class StoryUnsupportedView : StoryLayoutView {
         
         bgView.backgroundColor = darkAppearance.colors.listBackground
         let attr = NSMutableAttributedString()
-        _ = attr.append(string: strings().storyMediaUnsupported, color: darkAppearance.colors.text, font: .italic(.text))
+        _ = attr.append(string: L.story.mediaUnsupported, color: darkAppearance.colors.text, font: .italic(.text))
         ChatHistoryLink.detectLinks(attr, type: [.Links], context: context)
-        let layout = TextViewLayout(attr)
-        layout.measure(width: frame.width - 40)
-        layout.interactions = LinkHooks.shared.globalLinkExecutor()
-        textView.update(layout)
+        textView.update(attr, interactions: LinkHooks.shared.globalLinkExecutor(), width: frame.width - 40)
         
         ready.set(true)
         needsLayout = true
@@ -508,7 +547,7 @@ class StoryUnsupportedView : StoryLayoutView {
     override func layout() {
         super.layout()
         bgView.frame = bounds
-        textView.resize(frame.width - 40)
+        textView.resize(to: frame.width - 40)
         textView.center()
     }
 }
@@ -527,7 +566,7 @@ class StoryImageView : StoryLayoutView {
         awaitingDisposable.dispose()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -570,14 +609,14 @@ class StoryImageView : StoryLayoutView {
             resource = nil
         }
         
-        self.imageView.setSignal(signal: cachedMedia(media: media, arguments: arguments, scale: backingScaleFactor, positionFlags: nil), clearInstantly: false)
+        self.imageView.setSignal(signal: cachedStoryMedia(media: media, arguments: arguments, scale: backingScaleFactor), clearInstantly: false)
 
         self.awaitPlaying = !imageView.isFullyLoaded
         
         if let updateImageSignal = updateImageSignal, !self.imageView.isFullyLoaded {
             self.imageView.setSignal(updateImageSignal, animate: true, cacheImage: { [weak media, weak self] result in
                 if let media = media {
-                    cacheMedia(result, media: media, arguments: arguments, scale: System.backingScale, positionFlags: nil)
+                    cacheStoryMedia(result, media: media, arguments: arguments, scale: System.backingScale)
                 }
                 if result.image != nil {
                     self?.ready.set(true)
@@ -779,7 +818,7 @@ class StoryVideoView : StoryImageView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

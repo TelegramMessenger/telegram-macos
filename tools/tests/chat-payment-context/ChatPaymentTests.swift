@@ -38,7 +38,6 @@ final class Window {}
 final class Account { let postbox = Postbox() }
 final class Engine { let owner: Int; let payments = Payments(); init(_ owner: Int) { self.owner = owner } }
 struct Peer: Equatable { let id: PeerId }
-struct PeerEquatable: Equatable { let peer: Peer; init(_ peer: Peer) { self.peer = peer } }
 struct BotPaymentReceipt: Equatable { let botPaymentId: PeerId }
 enum PaymentError: Error { case generic }
 struct TelegramMediaInvoice: Equatable { var currency = XTR; var receiptMessageId: MessageId? }
@@ -57,36 +56,21 @@ final class Postbox {
     var result: Signal<Peer?, NoError>?
     func transaction(_ callback: (Transaction) -> Peer?) -> Signal<Peer?, NoError> { let value = callback(Transaction()); return result ?? .single(value) }
 }
-__STATE__
-func entries(_ state: State, arguments: Arguments) -> [Int] { UI.receiptState = state; UI.onEntries?(); return [] }
-struct InputDataSignalValue { let entries: [Int] }
 func deliverOnPrepareQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> { signal }
-enum Screen { case paymentsReceipt }
-enum Validation { case none }
-struct ModalHeaderData { let image: Int; let handler: () -> Void }
-struct ModalInteractions { let acceptTitle: String; let accept: () -> Void; let singleButton: Bool }
-let theme = Theme()
-struct Theme { let icons = Icons() }
-struct Icons { let modalClose = 0 }
 class ViewController {
     var analyticsContext: AnalyticsContext?, onDeinit: (() -> Void)?
     deinit { onDeinit?() }
 }
-final class InputDataController: ViewController {
-    var analyticsScreen: Screen?
-    var validateData: ((Int) -> Validation)?
-    var leftModalHeader: ModalHeaderData?
-    let subscription: Disposable
-    init(dataSignal: Signal<InputDataSignalValue, NoError>, title: String) { subscription = dataSignal.start(next: { _ in }); super.init() }
-    func returnKeyAction() -> Validation { validateData?(0) ?? .none }
-    deinit { subscription.dispose() }
+final class LoomScreenController: ViewController {
+    var onPrimary: (() -> Void)?
+    func handlePrimary() { onPrimary?() }
 }
 final class NativeModal { func close() {} }
-final class InputDataModalController: ViewController {
-    let current: InputDataController
+final class LoomModalController: ViewController {
+    let screen: LoomScreenController
     let closeHandler: (@escaping () -> Void) -> Void
     let modal: NativeModal? = NativeModal()
-    init(_ current: InputDataController, modalInteractions: ModalInteractions?, closeHandler: @escaping (@escaping () -> Void) -> Void = { $0() }) { self.current = current; self.closeHandler = closeHandler; super.init() }
+    init(_ screen: LoomScreenController, closeHandler: @escaping (@escaping () -> Void) -> Void = { $0() }) { self.screen = screen; self.closeHandler = closeHandler; super.init() }
     func close() { closeHandler { self.modal?.close() } }
 }
 final class TelegramMediaImage {}
@@ -95,18 +79,18 @@ enum StarPurchaseType {
     struct PaidMediaCount { let photoCount: Int; let videoCount: Int }
     case bot, paidMedia(TelegramMediaImage, PaidMediaCount)
 }
-func Star_PurschaseInApp(context: any AccountContextProtocol, invoice: TelegramMediaInvoice?, source: BotPaymentInvoiceSource, type: StarPurchaseType = .bot, analyticsContext: AnalyticsContext?) -> InputDataModalController {
+func Star_PurschaseInApp(context: any AccountContextProtocol, invoice: TelegramMediaInvoice?, source: BotPaymentInvoiceSource, type: StarPurchaseType = .bot, analyticsContext: AnalyticsContext?) -> LoomModalController? {
     UI.starContexts.append(analyticsContext); UI.starSources.append(source); UI.starTypes.append(type); UI.onStar?()
-    let controller = InputDataModalController(InputDataController(dataSignal: .complete(), title: ""), modalInteractions: nil)
-    controller.analyticsContext = analyticsContext; controller.current.analyticsContext = analyticsContext
+    let controller = LoomModalController(LoomScreenController())
+    controller.analyticsContext = analyticsContext; controller.screen.analyticsContext = analyticsContext
     controller.onDeinit = { UI.onStarDeinit?() }
     return controller
 }
-func PaymentsCheckoutController(context: any AccountContextProtocol, source: BotPaymentInvoiceSource, invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext? = nil) -> InputDataModalController {
+func PaymentsCheckoutController(context: any AccountContextProtocol, source: BotPaymentInvoiceSource, invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext? = nil) -> LoomModalController? {
     UI.checkoutContexts.append(analyticsContext); UI.onCheckout?()
-    return InputDataModalController(InputDataController(dataSignal: .complete(), title: ""), modalInteractions: nil)
+    return LoomModalController(LoomScreenController())
 }
-func showModal(with controller: InputDataModalController, for window: Window) { UI.shown.append(controller); UI.onShow?() }
+func showModal(with controller: LoomModalController, for window: Window) { UI.shown.append(controller); UI.onShow?() }
 func showModalProgress<T, E>(signal: Signal<T, E>, for window: Window) -> Signal<T, E> { UI.onProgress?(); return signal }
 func showModalText(for window: Window, text: String) { UI.texts.append(text); UI.onText?() }
 struct Strings { let paymentsInvoiceNotExists = "missing", checkoutReceiptTitle = "receipt", modalDone = "done" }
@@ -121,7 +105,23 @@ __INSTALL__
     ChatNavigationHooks.shared = hooks
 }
 __ACTION__
-__RECEIPT__
+enum PaymentsReceiptLoomLibrary {
+__RECEIPT_LOAD__
+}
+func PaymentsReceiptController(context: any AccountContextProtocol, messageId: MessageId, invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext? = nil) -> LoomModalController? {
+    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
+    let screen = LoomScreenController()
+    let cancel = PaymentsReceiptLoomLibrary.loadReceipt(context: context, messageId: messageId, origin: origin) { receipt, peer in
+        UI.receiptState = (receipt, peer)
+        UI.onEntries?()
+    }
+    let modal = LoomModalController(screen, closeHandler: { close in cancel(); close() })
+    modal.onDeinit = cancel
+    screen.onPrimary = { [weak modal] in modal?.close() }
+    modal.analyticsContext = origin
+    screen.analyticsContext = origin
+    return modal
+}
 final class Interaction {
     var origin: AnalyticsContext
     var captures: [PeerId?] = []
@@ -147,11 +147,11 @@ __KEYBOARD__
 enum UI {
     static var exclusions = 0
     static var onInvoice: (() -> Void)?, onReceipt: (() -> Void)?, onPeer: (() -> Void)?, onEntries: (() -> Void)?, onStar: (() -> Void)?, onStarDeinit: (() -> Void)?, onCheckout: (() -> Void)?, onShow: (() -> Void)?, onProgress: (() -> Void)?, onText: (() -> Void)?
-    static var shown: [InputDataModalController] = []
+    static var shown: [LoomModalController] = []
     static var starContexts: [AnalyticsContext?] = [], checkoutContexts: [AnalyticsContext?] = []
     static var starSources: [BotPaymentInvoiceSource] = [], starTypes: [StarPurchaseType] = []
     static var texts: [String] = [], peerIds: [PeerId] = []
-    static var receiptState: State?
+    static var receiptState: (receipt: BotPaymentReceipt, botPeer: Peer?)?
     static func reset() {
         shown = []; starContexts = []; checkoutContexts = []; starSources = []; starTypes = []; texts = []; peerIds = []; receiptState = nil
         onInvoice = nil; onReceipt = nil; onPeer = nil; onEntries = nil; onStar = nil; onStarDeinit = nil; onCheckout = nil; onShow = nil; onProgress = nil; onText = nil
@@ -247,37 +247,37 @@ final class ChatPaymentTests: XCTestCase {
         openChatMessagePayment(context: context, messageId: .init(peerId: 5), invoice: .init(receiptMessageId: .init(peerId: 6)), analyticsContext: AnalyticsContext())
         XCTAssertEqual(calls, 2)
     }
-    func testReceiptLegacyEntryScopesNetworkPeerAndEntryDelivery() {
+    func testReceiptSourceScopesNetworkPeerAndDelivery() throws {
         let context = Context(); var receipt: Subscriber<BotPaymentReceipt, PaymentError>?
         context.engine.payments.receipt = Signal { receipt = $0; XCTAssertGreaterThan(UI.exclusions, 0); return EmptyDisposable }
         UI.onReceipt = { XCTAssertGreaterThan(UI.exclusions, 0) }; UI.onPeer = UI.onReceipt; UI.onEntries = UI.onReceipt
-        let modal = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init())
-        XCTAssertTrue(modal.analyticsContext?.isExcluded == true); XCTAssertTrue(modal.current.analyticsContext === modal.analyticsContext)
+        let modal = try XCTUnwrap(PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init()))
+        XCTAssertTrue(modal.analyticsContext?.isExcluded == true); XCTAssertTrue(modal.screen.analyticsContext === modal.analyticsContext)
         receipt?.putNext(.init(botPaymentId: 8)); receipt?.putNext(.init(botPaymentId: 9)); receipt = nil
-        XCTAssertEqual(UI.peerIds, [8]); XCTAssertEqual(UI.receiptState?.receipt?.botPaymentId, 8)
+        XCTAssertEqual(UI.peerIds, [8]); XCTAssertEqual(UI.receiptState?.receipt.botPaymentId, 8)
     }
-    func testReceiptCloseDisposesRequestAndLateResultCannotLoadPeer() {
+    func testReceiptCloseDisposesRequestAndLateResultCannotLoadPeer() throws {
         let context = Context(); var receipt: Subscriber<BotPaymentReceipt, PaymentError>?, disposed = false
         context.engine.payments.receipt = Signal { receipt = $0; return ActionDisposable { disposed = true; XCTAssertGreaterThan(UI.exclusions, 0) } }
-        let modal = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init())
+        let modal = try XCTUnwrap(PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init()))
         modal.close(); XCTAssertTrue(disposed)
         receipt?.putNext(.init(botPaymentId: 8)); receipt = nil; XCTAssertTrue(UI.peerIds.isEmpty)
     }
-    func testReceiptCloseDuringPeerLoadingDisposesAndSuppressesUpdate() {
+    func testReceiptCloseDuringPeerLoadingDisposesAndSuppressesUpdate() throws {
         let context = Context(); context.engine.payments.receipt = .single(.init(botPaymentId: 8))
         var peer: Subscriber<Peer?, NoError>?, disposed = false
         context.account.postbox.result = Signal { peer = $0; return ActionDisposable { disposed = true; XCTAssertGreaterThan(UI.exclusions, 0) } }
-        let modal = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init())
-        _ = modal.current.returnKeyAction(); XCTAssertTrue(disposed)
+        let modal = try XCTUnwrap(PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init()))
+        modal.screen.handlePrimary(); XCTAssertTrue(disposed)
         peer?.putNext(Peer(id: 8)); peer = nil; XCTAssertNil(UI.receiptState?.receipt)
     }
     func testReceiptErrorAndMissingPeerDoNotInventContent() {
         let context = Context(); context.engine.payments.receipt = .fail(.generic)
-        var modal: InputDataModalController? = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init())
+        var modal: LoomModalController? = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init())
         XCTAssertNil(UI.receiptState?.receipt); modal = nil
         context.engine.payments.receipt = .single(.init(botPaymentId: 8)); context.account.postbox.result = .single(nil)
         modal = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init())
-        XCTAssertEqual(UI.receiptState?.receipt?.botPaymentId, 8); XCTAssertNil(UI.receiptState?.botPeer); modal = nil
+        XCTAssertEqual(UI.receiptState?.receipt.botPaymentId, 8); XCTAssertNil(UI.receiptState?.botPeer); modal = nil
     }
 }
 
@@ -295,22 +295,22 @@ extension ChatPaymentTests {
         XCTAssertEqual(id.peerId, 5); XCTAssertEqual(count.photoCount, 1); XCTAssertEqual(count.videoCount, 1)
         XCTAssertEqual(UI.exclusions, 0)
     }
-    func testReceiptRetainsOrdinaryGrantAndReentersRevokedContextForLateDelivery() {
+    func testReceiptRetainsOrdinaryGrantAndReentersRevokedContextForLateDelivery() throws {
         let context = Context(); let origin = AnalyticsContext()
         var receipt: Subscriber<BotPaymentReceipt, PaymentError>?
         context.engine.payments.receipt = Signal { receipt = $0; return EmptyDisposable }
-        let modal = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init(), analyticsContext: origin)
+        let modal = try XCTUnwrap(PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init(), analyticsContext: origin))
         XCTAssertTrue(modal.analyticsContext?.scope === origin.scope)
         origin.scope?.valid = false
         UI.onPeer = { XCTAssertGreaterThan(UI.exclusions, 0) }; UI.onEntries = UI.onPeer
         receipt?.putNext(.init(botPaymentId: 8)); receipt = nil
-        XCTAssertEqual(UI.receiptState?.receipt?.botPaymentId, 8)
+        XCTAssertEqual(UI.receiptState?.receipt.botPaymentId, 8)
         modal.close()
     }
     func testReceiptOwnerReleaseDisposesBeforeLateResponse() {
         let context = Context(); var receipt: Subscriber<BotPaymentReceipt, PaymentError>?, disposed = false
         context.engine.payments.receipt = Signal { receipt = $0; return ActionDisposable { disposed = true } }
-        var modal: InputDataModalController? = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init())
+        var modal: LoomModalController? = PaymentsReceiptController(context: context, messageId: .init(peerId: 5), invoice: .init())
         weak var weakModal = modal; modal = nil
         XCTAssertNil(weakModal); XCTAssertTrue(disposed)
         receipt?.putNext(.init(botPaymentId: 8)); receipt = nil; XCTAssertTrue(UI.peerIds.isEmpty)

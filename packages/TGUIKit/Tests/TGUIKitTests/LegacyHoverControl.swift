@@ -2,6 +2,7 @@ import Cocoa
 import SwiftSignalKit
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 
 
@@ -653,7 +654,7 @@ open class LegacyHoverControl: View {
     }
 
     open func showContextMenu() {
-        if let menu = self.contextMenu?(), let event = NSApp.currentEvent {
+        if let menu = self.contextMenu?(), let event = Control.currentInteractionEvent {
             AppMenu.show(menu: menu, event: event, for: self)
         }
     }
@@ -837,7 +838,7 @@ open class LegacyHoverControl: View {
         //self.layer?.isOpaque = true
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -869,13 +870,5 @@ open class LegacyHoverControl: View {
     public var forceMouseDownCanMoveWindow: Bool = false
     open override var mouseDownCanMoveWindow: Bool {
         return !self.userInteractionEnabled || forceMouseDownCanMoveWindow
-    }
-}
-
-public extension LegacyHoverControl {
-    func setStateChangeHandler(_ handler: @escaping () -> Void) {
-        set(handler: { _ in handler() }, for: .Highlight)
-        set(handler: { _ in handler() }, for: .Normal)
-        set(handler: { _ in handler() }, for: .Hover)
     }
 }

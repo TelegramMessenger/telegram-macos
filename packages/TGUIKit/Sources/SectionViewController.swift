@@ -26,7 +26,7 @@ public class SectionControllerView : View {
         onLayout?()
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -74,10 +74,13 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
 
     public var selectionUpdateHandler:((Int)->Void)?
     public var selectorPositionHandler:((CGFloat, Bool)->Void)?
+    public var pagingEnabled: (() -> Bool)?
+    public var reusesAdjacentPage = false
 
     private let disposable = MetaDisposable()
     private var appearances: [Appearance]
     private var attached: Set<Int> = []
+    private var prewarmed: Set<Int> = []
     private var parkedIndex: Int?
     private var pendingIndex: Int?
     private var offset: CGFloat = 0
@@ -116,15 +119,91 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
         guard index != selectedIndex else {
             return
         }
-        let controller = sections[index].controller
-        controller._frameRect = NSMakeRect(0, 0, frame.width, frame.height)
-        controller.loadViewIfNeeded()
+        let controller = preparePage(index)
         pendingIndex = index
         setAppearance(index, .appearing, animated: animated)
         disposable.set((controller.ready.get() |> filter { $0 } |> take(1)).start(next: { [weak self] _ in
             self?.pendingIndex = nil
             self?.performSelect(index, animated: animated)
         }))
+    }
+
+    public final func prewarmPage(_ index: Int) {
+        guard sections.indices.contains(index), !attached.contains(index), !prewarmed.contains(index) else { return }
+        let controller = preparePage(index)
+        let view = controller.view
+        view.frame = genericView.bounds
+        view.isHidden = true
+        prewarmed.insert(index)
+        genericView.addSubview(view, positioned: .below, relativeTo: selectedSection.controller.view)
+    }
+
+    private func preparePage(_ index: Int) -> ViewController {
+        let controller = sections[index].controller
+        let needsLoad = !controller.isLoaded()
+        if needsLoad {
+            controller._frameRect = genericView.bounds
+        }
+        if !NSEdgeInsetsEqual(controller.containerContentInsets, containerContentInsets) {
+            controller.updateContainerContentInsets(containerContentInsets, transition: .immediate)
+        }
+        if needsLoad {
+            controller.loadViewIfNeeded()
+        }
+        return controller
+    }
+
+    public func update(sections newSections: [SectionControllerItem], selected: Int) {
+        guard !newSections.isEmpty else {
+            return
+        }
+        cancelPendingSelect()
+        discardPrewarmedPages()
+        gesture = nil
+        swallowsMomentum = false
+        catchSettle()
+        offset = 0
+        let current = sections[selectedIndex].controller
+        let keptIndex = newSections.firstIndex(where: { $0.controller === current })
+        for index in attached where sections[index].controller !== current {
+            detach(index)
+        }
+        if keptIndex == nil {
+            detach(selectedIndex)
+        }
+        var updatedAppearances: [Appearance] = []
+        for item in newSections {
+            if let old = sections.firstIndex(where: { $0.controller === item.controller }) {
+                updatedAppearances.append(appearances[old])
+            } else {
+                updatedAppearances.append(.disappeared)
+            }
+        }
+        let target = max(0, min(selected, newSections.count - 1))
+        sections = newSections
+        appearances = updatedAppearances
+        if let keptIndex {
+            attached = [keptIndex]
+            selectedIndex = keptIndex
+            layoutPages()
+            if target != keptIndex {
+                select(target, false)
+            } else {
+                selectorPositionHandler?(CGFloat(keptIndex), false)
+            }
+        } else {
+            attached = []
+            selectedIndex = target
+            if isLoaded() {
+                attach(target)
+                layoutPages()
+                if isVisible {
+                    setAppearance(target, .appeared, animated: false)
+                }
+            }
+            selectorPositionHandler?(CGFloat(target), false)
+            selectionUpdateHandler?(target)
+        }
     }
 
     private func cancelPendingSelect() {
@@ -164,6 +243,7 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
         window?.remove(object: self, for: .Tab)
         window?.removeAllHandlers(for: genericView)
         cancelPendingSelect()
+        discardPrewarmedPages()
         isVisible = false
         gesture = nil
         swallowsMomentum = false
@@ -190,13 +270,18 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
         guard index != selectedIndex else {
             return
         }
+        let animatesPage = animated && (!reusesAdjacentPage || (window?.screen != nil && window?.occlusionState.contains(.visible) == true))
         gesture = nil
-        catchSettle()
-        for attachedIndex in attached where attachedIndex != selectedIndex && attachedIndex != index {
-            detach(attachedIndex)
+        let prewarmedOrigin = reusesAdjacentPage && animatesPage && prewarmed.contains(index) && attached.count == 1 && offset == 0
+            ? pageFrame(index).origin : nil
+        if attached.count > 1 || offset != 0 {
+            catchSettle()
+            for attachedIndex in attached where attachedIndex != selectedIndex && attachedIndex != index {
+                detach(attachedIndex)
+            }
         }
-        attach(index)
-        settle(to: index, animated: animated)
+        attach(index, atRest: prewarmedOrigin != nil)
+        settle(to: index, animated: animatesPage, incomingOrigin: prewarmedOrigin)
     }
 
     private func pageFrame(_ index: Int) -> NSRect {
@@ -208,35 +293,57 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
     private func layoutPages() {
         for index in attached where index != parkedIndex {
             let view = sections[index].controller.view
-            view.alphaValue = 1
+            if view.alphaValue != 1 {
+                view.alphaValue = 1
+            }
             let frame = pageFrame(index)
             if view.frame != frame {
                 view.frame = frame
             }
         }
+        for index in prewarmed {
+            let view = sections[index].controller.view
+            if view.frame != genericView.bounds {
+                view.frame = genericView.bounds
+            }
+        }
     }
 
-    private func attach(_ index: Int, parked: Bool = false) {
+    private func attach(_ index: Int, parked: Bool = false, atRest: Bool = false) {
         guard !attached.contains(index) else {
             return
         }
-        let controller = sections[index].controller
-        controller._frameRect = genericView.bounds
-        controller.loadViewIfNeeded()
-        controller.updateContainerContentInsets(containerContentInsets, transition: .immediate)
-        controller.view.frame = parked ? genericView.bounds : pageFrame(index)
+        let controller = preparePage(index)
+        let frame = parked || atRest ? genericView.bounds : pageFrame(index)
+        if controller.view.frame != frame {
+            controller.view.frame = frame
+        }
         controller.view.alphaValue = parked ? 0 : 1
+        let wasPrewarmed = prewarmed.remove(index) != nil
         attached.insert(index)
         if parked {
             parkedIndex = index
         }
         setAppearance(index, .appearing, animated: true)
+        if wasPrewarmed {
+            controller.view.isHidden = false
+            return
+        }
         let selectedView = selectedSection.controller.view
         if index != selectedIndex, selectedView.superview === genericView {
             genericView.addSubview(controller.view, positioned: .below, relativeTo: selectedView)
         } else {
             genericView.addSubview(controller.view)
         }
+    }
+
+    private func discardPrewarmedPages() {
+        for index in prewarmed {
+            let view = sections[index].controller.view
+            view.removeFromSuperview()
+            view.isHidden = false
+        }
+        prewarmed.removeAll()
     }
 
     open override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
@@ -311,16 +418,23 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
         layoutPages()
     }
 
-    private func settle(to target: Int, animated: Bool) {
+    private func settle(to target: Int, animated: Bool, incomingOrigin: NSPoint? = nil) {
         settleGeneration += 1
         let generation = settleGeneration
-        parkedIndex = nil
-        layoutPages()
+        let previous = selectedIndex
+        if parkedIndex != nil {
+            parkedIndex = nil
+            layoutPages()
+        }
         if target != selectedIndex {
-            setAppearance(selectedIndex, .disappearing, animated: animated)
+            setAppearance(previous, .disappearing, animated: animated)
             selectedIndex = target
             attach(target)
             selectionUpdateHandler?(target)
+            if isVisible, reusesAdjacentPage {
+                setAppearance(target, .appeared, animated: animated)
+                setAppearance(previous, .disappeared, animated: animated)
+            }
         }
         offset = 0
         selectorPositionHandler?(CGFloat(target), animated)
@@ -331,36 +445,54 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
             return
         }
         let duration = SectionViewController.settleDuration
-        for index in attached where index != target {
-            sections[index].controller.view._change(pos: pageFrame(index).origin, animated: true, duration: duration, timingFunction: .spring)
-        }
-        sections[target].controller.view._change(pos: pageFrame(target).origin, animated: true, duration: duration, timingFunction: .spring, completion: { [weak self] completed in
-            guard let `self` = self, completed, self.settleGeneration == generation else {
-                return
-            }
+        let completionIndex = incomingOrigin != nil ? previous : target
+        let complete: (Bool) -> Void = { [weak self] completed in
+            guard let self, completed, self.settleGeneration == generation else { return }
             self.finishSettle()
-        })
+        }
+        for index in attached where index != target {
+            sections[index].controller.view._change(pos: pageFrame(index).origin, animated: true, duration: duration, timingFunction: .spring, completion: index == completionIndex ? complete : nil)
+        }
+        let incoming = sections[target].controller.view
+        let destination = pageFrame(target).origin
+        if let incomingOrigin {
+            incoming.layer?.animatePosition(from: incomingOrigin, to: destination, duration: duration, timingFunction: .spring)
+        } else {
+            incoming._change(pos: destination, animated: true, duration: duration, timingFunction: .spring, completion: complete)
+        }
     }
 
     private func finishSettle() {
+        let reusablePage = reusesAdjacentPage ? attached.first { abs($0 - selectedIndex) == 1 } : nil
+        if reusesAdjacentPage {
+            discardPrewarmedPages()
+        }
         for index in attached where index != selectedIndex {
-            detach(index)
+            if index == reusablePage {
+                let view = sections[index].controller.view
+                attached.remove(index)
+                setAppearance(index, .disappeared, animated: true)
+                view.isHidden = true
+                view.layer?.removeAnimation(forKey: "position")
+                prewarmed.insert(index)
+            } else {
+                detach(index)
+            }
         }
         if isVisible {
             setAppearance(selectedIndex, .appeared, animated: true)
         }
     }
 
-    private func canBeginPaging(towards delta: CGFloat) -> Bool {
-        guard isVisible, let window = self.window, let contentView = window.contentView else {
+    private func canBeginPaging(towards delta: CGFloat, at point: NSPoint) -> Bool {
+        guard isVisible, pagingEnabled?() != false, let contentView = window?.contentView else {
             return false
         }
         let neighbor = delta > 0 ? selectedIndex - 1 : selectedIndex + 1
         guard sections.indices.contains(neighbor) else {
             return false
         }
-        let point = window.mouseLocationOutsideOfEventStream
-        guard let hit = contentView.hitTest(point), hit.isDescendant(of: genericView) else {
+        guard let hit = contentView.hitTest(contentView.convert(point, from: nil)), hit.isDescendant(of: genericView) else {
             return false
         }
         if hit.enclosingHorizontalScrollConsumer(atWindowPoint: point) != nil {
@@ -368,7 +500,7 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
         }
         var view: NSView? = hit
         while let current = view, current !== genericView {
-            if current is HorizontalTableView || current is HorizontalScrollView {
+            if current is HorizontalScrollView {
                 return false
             }
             view = current.superview
@@ -419,7 +551,7 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
                 gesture = current
                 return .rejected
             }
-            if abs(deltaX) > abs(deltaY), canBeginPaging(towards: fingerDelta(event)) {
+            if abs(deltaX) > abs(deltaY), canBeginPaging(towards: fingerDelta(event), at: event.locationInWindow) {
                 current.axis = .horizontal
                 cancelPendingSelect()
                 catchSettle()
@@ -439,7 +571,11 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
             if isEnd {
                 gesture = nil
                 swallowsMomentum = true
-                release(at: event.timestamp, samples: current.samples)
+                if phase.contains(.cancelled) {
+                    settle(to: selectedIndex, animated: true)
+                } else {
+                    release(at: event.timestamp, samples: current.samples)
+                }
                 return current.beganPassedThrough ? .rejected : .invoked
             }
             track(event, gesture: &current)
@@ -489,6 +625,10 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
                 target = neighbor
             }
         }
-        settle(to: target, animated: true)
+        if target == selectedIndex {
+            settle(to: target, animated: true)
+        } else {
+            select(target, true)
+        }
     }
 }

@@ -16,7 +16,7 @@ public class FWDNavigationAction: NavigationModalAction {
     public init(messages:[Message], displayName:String) {
         self.messages = messages
         
-        super.init(reason: strings().forwardModalActionTitleOther(messages.count), desc: strings().forwardModalActionDescriptionOther(messages.count, displayName))
+        super.init(reason: L.forwardModalAction.title(messages.count), desc: L.forwardModalAction.description(messages.count, displayName))
     }
     
     public override func isInvokable(for value:Any) -> Bool {
@@ -28,7 +28,7 @@ public class FWDNavigationAction: NavigationModalAction {
     
     public override func alertError(for value:Any, with window:Window) -> Void {
         if let _ = value as? Peer {
-            alert(for: window, info: strings().alertForwardError)
+            alert(for: window, info: L.alert.forwardError)
         }
     }
     

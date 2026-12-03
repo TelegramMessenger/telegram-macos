@@ -41,7 +41,15 @@ def labelled(text, name, kind):
     ]
     if kind in ("TextButton", "TitleButton"):
         patterns.append(rf"\b{name}\??\.set\(text:")
-    return any(re.search(p, text) for p in patterns)
+    if any(re.search(p, text) for p in patterns):
+        return True
+    for loop in re.finditer(r"\bfor\s+\(?\s*([A-Za-z_][A-Za-z0-9_]*)[^\n]*?\bin\s*\[([^\n]*)\]\s*(?:\.[A-Za-z_]+\([^\n]*\))?\s*\{", text):
+        loop_var, items = loop.group(1), loop.group(2)
+        if loop_var != name and re.search(rf"\b{name}\b", items):
+            body = text[loop.end(): loop.end() + 1500]
+            if labelled(body, loop_var, kind):
+                return True
+    return False
 
 
 def strip_comments(text):
@@ -57,6 +65,7 @@ def module_of(rel):
 ROW_BASES = {"TableRowItem"}
 ROW_DECL = re.compile(r"\bclass\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^{]*?>)?\s*:\s*([A-Za-z_][A-Za-z0-9_.]*)")
 ROW_OVERRIDE = re.compile(r"override\s+var\s+(accessibilityLabel|accessibilityIsSpacer)\b")
+SELF_LABELLED_VIEWS = re.compile(r"override\s+(?:func\s+accessibility(?:Label|Children)\(\)|var\s+accessibilityDefaultLabel\b)")
 
 
 def row_findings(repo, sources, package):
@@ -75,7 +84,7 @@ def row_findings(repo, sources, package):
                         end = i
                         break
             body = text[start:end]
-            own = False
+            own = bool(SELF_LABELLED_VIEWS.search(text))
             for o in ROW_OVERRIDE.finditer(body):
                 own = "exact" if re.match(r"[^{]*\{[^}]*type\(of:\s*self\)\s*==", body[o.end():o.end() + 300], re.S) and own is not True else True
             classes.setdefault(name, []).append((base, rel, module, text.count("\n", 0, m.start()) + 1, own))
@@ -198,6 +207,32 @@ def scan(repo, package=None):
     return sorted(unique.values(), key=lambda f: (f["module"], f["path"], f["line"]))
 
 
+RAW_TEXT_GETTER = re.compile(r"override (?:var|func) accessibility(?:Label|Value|DefaultLabel|Title|Help)\b")
+RAW_TEXT_SETTER = re.compile(r"setAccessibility(?:Label|Value|Title|Help)\(")
+RAW_TEXT = re.compile(r"attributedString\??\.string\b")
+
+
+def raw_text_findings(sources, package):
+    findings = []
+    for rel, module, text in sources:
+        if package and module != package:
+            continue
+        depth = None
+        opened = False
+        for number, line in enumerate(text.split("\n"), 1):
+            inside = depth is not None
+            if depth is None and RAW_TEXT_GETTER.search(line):
+                depth, opened, inside = 0, False, True
+            if (inside or RAW_TEXT_SETTER.search(line)) and RAW_TEXT.search(line):
+                findings.append(f"{rel}:{number}: accessibility text built from attributedString.string; use TGUIKitAccessibility.spokenText so custom emoji placeholders are not read")
+            if depth is not None:
+                depth += line.count("{") - line.count("}")
+                opened = opened or "{" in line
+                if opened and depth <= 0:
+                    depth = None
+    return findings
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", default=DEFAULT_REPO)
@@ -211,6 +246,17 @@ def main():
             print(f"{rel}: '{name}' overrides an accessibility label and is subclassed in {', '.join(outside)}")
         return
     findings = scan(args.repo, args.package)
+    sources = []
+    for top in SCAN_DIRS:
+        for root, dirs, files in os.walk(os.path.join(args.repo, top)):
+            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.endswith("Tests"))
+            for name in sorted(files):
+                if name.endswith(".swift") and not SKIP_FILE.search(name):
+                    path = os.path.join(root, name)
+                    rel = os.path.relpath(path, args.repo)
+                    with open(path, encoding="utf-8", errors="replace") as f:
+                        sources.append((rel, module_of(rel), strip_comments(f.read())))
+    raw_text = raw_text_findings(sources, args.package)
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(findings, f, indent=1)
@@ -226,8 +272,10 @@ def main():
                 print(f"{f['path']}:{f['line']}: row item '{f['name']}' has no accessibilityLabel override (or accessibilityIsSpacer)")
             else:
                 print(f"{f['path']}:{f['line']}: {f['kind']} '{f['name']}' has no accessibility label or decorative mark")
-    print(f"a11y lint: {len(findings)} unlabeled creation site(s)")
-    sys.exit(1 if findings else 0)
+    for line in raw_text:
+        print(line)
+    print(f"a11y lint: {len(findings)} unlabeled creation site(s), {len(raw_text)} raw text site(s)")
+    sys.exit(1 if findings or raw_text else 0)
 
 
 if __name__ == "__main__":

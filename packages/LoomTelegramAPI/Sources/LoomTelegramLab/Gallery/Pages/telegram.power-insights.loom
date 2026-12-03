@@ -1,0 +1,117 @@
+import telegram
+import store
+
+title "Power Insights: Reactions, Identity & AI"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selectedPeer = "peer:2:42"
+state targetMessage = "message:2:42:0:7"
+state targetLang = "es"
+
+state reactors = "__loading__" from telegram.messages.reactors(messageId: targetMessage, reaction: nil, count: 20, cursor: nil)
+state receipts = "__loading__" from telegram.messages.readReceipts(messageId: targetMessage)
+state similarity = "__loading__" from telegram.profile.similarity(peerId: selectedPeer, count: 10)
+state usernames = "__loading__" from telegram.profile.usernames(peerId: selectedPeer)
+state collectible = "__loading__" from telegram.profile.collectibleUsername(username: "loomui")
+state boosts = "__loading__" from telegram.chats.boostsAndPremium(peerId: selectedPeer)
+state translated = "__loading__" from telegram.messages.translate(messageId: targetMessage, toLang: targetLang, tone: "neutral")
+state summarized = "__loading__" from telegram.messages.summarize(messageId: targetMessage, toLang: targetLang)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selectedPeer = savedPeer
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 14, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Power Insights: Reactions, Identity & AI").font(.title)
+            Text("Who reacted, read receipts, peer similarity, collectible usernames, boosts, translation & summary").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Who Reacted & Read Receipts", note: targetMessage) {
+            if reactors == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading reactors and read receipts…")
+            } else if reactors == nil {
+                StateBanner(kind: "empty", message: "Reactor list unavailable.")
+            } else {
+                Text("Reactors: \(reactors.totalCount) · Items: \(count(reactors.items ?? []))").font(.caption).bold()
+                if receipts != "__loading__" && receipts != nil {
+                    Text("Read receipts: \(receipts.totalReadCount) read · \(receipts.reactionCount) reactions").font(.caption).color(.secondary)
+                }
+            }
+        }
+
+        PanelBox(heading: "Identity, Collectibles & Boosts", note: selectedPeer) {
+            if usernames != "__loading__" && usernames != nil {
+                Text("Primary: @\(usernames.primaryUsername ?? "—") · \(count(usernames.usernames ?? [])) usernames").font(.caption).bold()
+            }
+            if collectible != "__loading__" && collectible != nil {
+                Text("Fragment @\(collectible.username): \(collectible.currency) \(collectible.amount) (\(collectible.cryptoCurrency))").font(.caption).color(.secondary)
+            }
+            if boosts != "__loading__" && boosts != nil {
+                Text("Boost level \(boosts.boostLevel) · \(boosts.boosts) boosts · premium: \(boosts.isPremium == true ? "yes" : "no")").font(.caption).color(.secondary)
+            }
+            if similarity != "__loading__" && similarity != nil {
+                Text("Similar peers: \(count(similarity.similarPeers ?? [])) · Common chats: \(count(similarity.commonChats ?? []))").font(.caption).color(.secondary)
+            }
+        }
+
+        PanelBox(heading: "Translation & Summarization", note: "lang: \(targetLang)") {
+            Segments(titles: ["Spanish", "French", "German"], selected: targetLang == "es" ? 0 : (targetLang == "fr" ? 1 : 2), compact: true)
+                .frame(width: 240, height: 30)
+                .onChange {
+                    targetLang = newValue == 0 ? "es" : (newValue == 1 ? "fr" : "de")
+                }
+                .id("insights-lang")
+            if translated != "__loading__" && translated != nil {
+                Text(translated.translatedText ?? "Unavailable").font(.body).color(.text).fillWidth()
+            }
+            if summarized != "__loading__" && summarized != nil {
+                Text(summarized.summaryText ?? "Unavailable").font(.caption).color(.secondary).fillWidth()
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.messages.reactors (once)",
+            "telegram.messages.readReceipts (once)",
+            "telegram.profile.similarity (once)",
+            "telegram.profile.usernames (live)",
+            "telegram.profile.collectibleUsername (once)",
+            "telegram.chats.boostsAndPremium (live)",
+            "telegram.messages.translate (once)",
+            "telegram.messages.summarize (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

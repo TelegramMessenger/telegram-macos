@@ -60,22 +60,6 @@ private extension NSDecimalNumber {
                                    raiseOnUnderflow: false,
                                    raiseOnDivideByZero: false))
     }
-    
-    func prettyPrice() -> NSDecimalNumber {
-        return self.multiplying(by: NSDecimalNumber(value: 2))
-            .rounding(accordingToBehavior:
-                NSDecimalNumberHandler(
-                    roundingMode: .plain,
-                    scale: Int16(0),
-                    raiseOnExactness: false,
-                    raiseOnOverflow: false,
-                    raiseOnUnderflow: false,
-                    raiseOnDivideByZero: false
-                )
-            )
-            .dividing(by: NSDecimalNumber(value: 2))
-            .subtracting(NSDecimalNumber(value: 0.01))
-    }
 }
 
 public final class InAppPurchaseManager: NSObject {
@@ -243,19 +227,6 @@ public final class InAppPurchaseManager: NSObject {
         }
         return signal
     }
-    
-    public struct ReceiptPurchase: Equatable {
-        public let productId: String
-        public let transactionId: String
-        public let expirationDate: Date
-    }
-    
-    public func getReceiptPurchases() -> [ReceiptPurchase] {
-        guard let data = self.environment.receiptData(), let receipt = parseReceipt(data) else {
-            return []
-        }
-        return receipt.purchases.map { ReceiptPurchase(productId: $0.productId, transactionId: $0.transactionId, expirationDate: $0.expirationDate) }
-    }
 }
 
 extension InAppPurchaseManager: SKProductsRequestDelegate {
@@ -308,14 +279,16 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
                 let transactionState: TransactionState?
                 switch transaction.transactionState {
                     case .purchased:
-                        transactionState = .purchased(transactionId: transaction.transactionIdentifier)
                         switch self.assignments.status(of: transaction.transactionIdentifier) {
                         case .new:
+                            transactionState = .purchased(transactionId: transaction.transactionIdentifier)
                             Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? ""), original transaction \(transaction.original?.transactionIdentifier ?? "none") purchased")
                             transactionsToAssign.append(transaction)
                         case .inProgress:
+                            transactionState = nil
                             Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") is already being assigned")
                         case .finished:
+                            transactionState = nil
                             Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") was already assigned, finishing")
                             queue.finishTransaction(transaction)
                         }

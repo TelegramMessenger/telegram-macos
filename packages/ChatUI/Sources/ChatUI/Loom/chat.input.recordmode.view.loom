@@ -1,0 +1,35 @@
+component ChatInputMicrophoneGlyph(color) {
+    ZStack(alignment: .topLeading) {
+        Svg("""<svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 6 C12.116 6 10.674 6 9.562 6.536 C8.458 7.068 7.568 7.958 7.036 9.062 C6.5 10.174 6.5 11.616 6.5 14.5 C6.5 16.493 7.165 17.995 7.795 19.052 C8.425 20.109 9.585 21.137 10.414 21.672 C11.243 22.207 12.542 23 15 23 C17.458 23 18.821 22.154 19.614 21.672 C20.407 21.19 21.839 19.679 22.19 19.052 C22.541 18.425 23.5 16.93 23.5 14.5 C23.5 11.616 23.5 10.174 22.964 9.062 C22.432 7.958 21.542 7.068 20.438 6.536 C19.326 6 17.884 6 15 6 Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>""")
+            .stroke(start: 0.2533, end: 0.7463)
+            .rasterize(false)
+            .color(color)
+        Svg("""<svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 4 L15 4 C17.4853 4 19.5 6.0147 19.5 8.5 L19.5 14.5 C19.5 16.9853 17.4853 19 15 19 L15 19 C12.5147 19 10.5 16.9853 10.5 14.5 L10.5 8.5 C10.5 6.0147 12.5147 4 15 4 Z M15 27 L15 23" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>""")
+            .rasterize(false)
+            .color(color)
+    }
+}
+
+component ChatInputRecordModePart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack(alignment: .topLeading) {
+        ChatInputMicrophoneGlyph(color: s.color)
+            .frame(width: 30, height: 30)
+            .scale(s.video ? 0.5 : 1)
+            .opacity(s.video ? 0 : 1)
+            .blur(s.video ? 5 : 0)
+            .animation(stiffness: 555.027, damping: 47.118, mass: 1)
+            .id(idp + "voice")
+        Svg("""<svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 4 C11.268 4 9.402 4 7.963 4.693 C6.534 5.381 5.381 6.534 4.693 7.963 C4 9.402 4 11.268 4 15 C4 18.732 4 20.598 4.693 22.037 C5.381 23.466 6.534 24.619 7.963 25.307 C9.402 26 11.268 26 15 26 C18.732 26 20.598 26 22.037 25.307 C23.466 24.619 24.619 23.466 25.307 22.037 C26 20.598 26 18.732 26 15 C26 11.268 26 9.402 25.307 7.963 C24.619 6.534 23.466 5.381 22.037 4.693 C20.598 4 18.732 4 15 4 Z M20 15 C20 17.7614 17.7614 20 15 20 C12.2386 20 10 17.7614 10 15 C10 12.2386 12.2386 10 15 10 C17.7614 10 20 12.2386 20 15 Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>""")
+            .rasterize(false)
+            .color(s.color)
+            .scale(s.video ? 1 : 0.5)
+            .opacity(s.video ? 1 : 0)
+            .blur(s.video ? 0 : 5)
+            .animation(stiffness: 555.027, damping: 47.118, mass: 1)
+            .id(idp + "video")
+    }
+        .frame(width: 30, height: 30)
+        .accessibility(role: "none")
+}

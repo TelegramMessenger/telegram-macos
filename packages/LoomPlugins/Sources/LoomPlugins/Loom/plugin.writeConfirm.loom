@@ -1,0 +1,43 @@
+state heading = ""
+state pluginName = ""
+state permission = ""
+state primary = ""
+state target = ""
+state preview = ""
+state fields = []
+state undoNote = ""
+state destructive = false
+
+VStack(spacing: 14, alignment: .leading) {
+    VStack(spacing: 4, alignment: .leading) {
+        Text(heading).font(size: 19, weight: .semibold).color(.text)
+        Text(permission == "" ? pluginName : "\(pluginName) · \(permission)").font(size: 12).color(.secondary).fillWidth()
+    }.fillWidth()
+    ScrollView {
+        VStack(spacing: 8, alignment: .leading) {
+            if target != "" {
+                Text(target).font(size: 14, weight: .semibold).color(.text).fillWidth()
+            }
+            if preview != "" {
+                VStack(spacing: 6, alignment: .leading) {
+                    Text(l10n("Plugins.ActionPreview")).font(size: 12, weight: .semibold).color(.secondary)
+                    Text(preview).font(size: 13).color(.text).fillWidth()
+                }.padding(12).fillWidth().background(.highlight).cornerRadius(8)
+            }
+            for field in fields key field.id {
+                VStack(spacing: 4, alignment: .leading) {
+                    Text(field.label).font(size: 12, weight: .semibold).color(.secondary).fillWidth()
+                    Text(field.value).font(size: 12).color(.text).fillWidth()
+                }.padding(8).fillWidth().background(.highlight).cornerRadius(6)
+            }
+        }.fillWidth()
+    }.grow(1)
+    if undoNote != "" {
+        Text(undoNote).font(size: 12).color(destructive ? .text : .secondary).fillWidth()
+    }
+    HStack(spacing: 14) {
+        Spacer()
+        Button(l10n("Plugins.Cancel")) { emit("cancel") }.id("cancel")
+        Button(primary != "" ? primary : (destructive ? l10n("Plugins.Confirm") : l10n("Plugins.ApproveAndRun"))) { emit("confirm") }.id("confirm")
+    }.fillWidth()
+}.padding(20).fillWidth().fillHeight().background(.background)

@@ -1,18 +1,15 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
     ("AlertsUI", "../AlertsUI"),
-    ("ColorPalette", "../ColorPalette"),
-    ("GeneralRows", "../GeneralRows"),
+    ("SharedCore", "../SharedCore"),
+    ("HiddenChats", "../HiddenChats"),
     ("InputDataUI", "../InputDataUI"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("Localization", "../Localization"),
+    ("PremiumStatusUI", "../PremiumStatusUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("TGUIKit", "../TGUIKit"),
     ("TelegramContext", "../TelegramContext"),
-    ("TelegramIconsTheme", "../TelegramIconsTheme"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
 ]
@@ -24,18 +21,32 @@ let package = Package(
         .library(name: "SelectPeersUI", targets: ["SelectPeersUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "SelectPeersUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/SelectPeersUI"),
+            path: "Sources/SelectPeersUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "SelectPeersUITests",
+            dependencies: [
+                "SelectPeersUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "rnoise", package: "rnoise"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomCompiler", package: "Loom"),
+            ]),
     ]
 )

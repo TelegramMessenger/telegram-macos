@@ -1,0 +1,20 @@
+state title = ""
+state author = ""
+state pinned = false
+state collapsed = false
+state docked = false
+
+HStack(spacing: 12, alignment: .center) {
+    VStack(spacing: 3, alignment: .leading) {
+        Text(title).font(size: 13, weight: .semibold).lineLimit(1)
+        Text(author).font(size: 11).color(.secondary).lineLimit(1)
+    }.grow(1)
+    if !docked {
+        Button(pinned ? l10n("Plugins.Panel.Unpin") : l10n("Plugins.Panel.Pin")) { emit("pin") }.id("pin")
+        Button(collapsed ? l10n("Plugins.Panel.Expand") : l10n("Plugins.Panel.Collapse")) { emit("collapse") }.id("collapse")
+    }
+    Button(docked ? l10n("Plugins.Panel.Undock") : l10n("Plugins.Panel.Dock")) { emit("dock") }.id("dock")
+    if docked {
+        Button(l10n("Plugins.Close")) { emit("close") }.id("close")
+    }
+}.padding(h: 14).frame(height: 50).fillWidth().background(.highlight)

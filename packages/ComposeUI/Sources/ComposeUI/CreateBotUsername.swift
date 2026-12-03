@@ -164,23 +164,23 @@ func createBotUsernameEndingsList(_ endings: [String]) -> String {
     if items.count == 1 {
         return last
     }
-    return strings().createBotUsernameEndingsOr(items.dropLast().joined(separator: ", "), last)
+    return L.createBot.usernameEndingsOr(items.dropLast().joined(separator: ", "), last)
 }
 
 func createBotUsernamePremiumHint(endings: CreateBotUsernameEndings, premiumLink: Bool) -> String? {
     if endings.premium.isEmpty {
         return nil
     }
-    let premium = premiumLink ? strings().createBotUsernamePremiumLink : strings().createBotUsernamePremium
-    return strings().createBotUsernamePremiumHint(createBotUsernameEndingsList([CreateBotUsernameEndings.freeEnding]), createBotUsernameEndingsList(endings.premium), premium)
+    let premium = premiumLink ? L.createBot.usernamePremiumLink : L.createBot.usernamePremium
+    return L.createBot.usernamePremiumHint(createBotUsernameEndingsList([CreateBotUsernameEndings.freeEnding]), createBotUsernameEndingsList(endings.premium), premium)
 }
 
 func createBotUsernamePremiumRequiredText(ending: String) -> String {
-    return strings().createBotUsernamePremiumRequired(createBotUsernameEndingsList([ending]))
+    return L.createBot.usernamePremiumRequired(createBotUsernameEndingsList([ending]))
 }
 
 func createBotUsernameSuffixLimitText(limit: Int32?, endings: CreateBotUsernameEndings) -> String {
     let value = limit ?? CreateBotUsername.defaultSuffixLimit
-    let count = strings().createBotUsernameCountOther(Int(value))
-    return strings().createBotUsernameSuffixLimit(count, createBotUsernameEndingsList(endings.premium))
+    let count = L.createBot.usernameCount(Int(value))
+    return L.createBot.usernameSuffixLimit(count, createBotUsernameEndingsList(endings.premium))
 }

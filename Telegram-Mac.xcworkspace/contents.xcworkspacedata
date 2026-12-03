@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Workspace
    version = "1.0">
-   <FileRef
-      location = "group:submodules/CodeSyntax/CodeSyntax/CodeSyntax.xcodeproj">
-   </FileRef>
-   <FileRef
-      location = "group:submodules/Sparkle/Sparkle.xcodeproj">
-   </FileRef>
+   <Group location = "container:" name = "Sparkle 2">
+      <FileRef location = "group:core-xprojects/Sparkle2/Sparkle.xcodeproj">
+      </FileRef>
+   </Group>
    <FileRef
       location = "group:Telegram.xcodeproj">
    </FileRef>

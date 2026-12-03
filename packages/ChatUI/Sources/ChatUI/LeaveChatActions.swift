@@ -78,17 +78,17 @@ private func showDeleteForAllDialog<Context: AccountContextProtocol>(context: Co
     let okTitle: String
     let option: String
     if let channel = peer as? TelegramChannel, case .broadcast = channel.info {
-        text = strings().peerInfoConfirmLeaveChannel
-        okTitle = strings().alertOK
-        option = strings().leaveChatActionsDeleteForAllSubscribers
+        text = L.peerInfo.confirmLeaveChannel
+        okTitle = L.alert.ok
+        option = L.leaveChat.actionsDeleteForAllSubscribers
     } else if peer is TelegramChannel {
-        text = strings().confirmLeaveGroup
-        okTitle = strings().peerInfoConfirmLeave
-        option = strings().deleteChatDeleteGroupForAll
+        text = L.confirm.leaveGroup
+        okTitle = L.peerInfo.confirmLeave
+        option = L.deleteChat.deleteGroupForAll
     } else {
-        text = strings().peerInfoConfirmDeleteChat(peer.displayTitle)
-        okTitle = strings().confirmDelete
-        option = strings().deleteChatDeleteGroupForAll
+        text = L.peerInfo.confirmDeleteChat(peer.displayTitle)
+        okTitle = L.confirm.delete
+        option = L.deleteChat.deleteGroupForAll
     }
 
     return verifyAlertSignal(for: context.window, information: text, ok: okTitle, option: option, optionIsSelected: false, completeWhenDismissed: true)
@@ -113,12 +113,15 @@ private func removeConfirmedChat(context: any AccountContextProtocol, peer: Peer
     return context.globalPeerHandler.get()
         |> take(1)
         |> deliverOnMainQueue
-        |> map { location -> Bool in
-            scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
-            if location?.peerId == peerId {
-                context.bindings.rootNavigation().close()
+        |> mapToSignal { location -> Signal<Bool, NoError> in
+            return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: L.confirm.delete, information: peer.compactDisplayTitle, action: L.confirm.delete) |> map { confirmed in
+                guard confirmed else { return false }
+                scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
+                if location?.peerId == peerId {
+                    context.bindings.rootNavigation().close()
+                }
+                return true
             }
-            return true
         }
 }
 
@@ -135,46 +138,44 @@ private func scheduleChatRemoval(context: any AccountContextProtocol, peer: Peer
 private func pendingChatRemovalText(peer: Peer, peerId: PeerId, deleteGloballyIfPossible: Bool) -> String {
     if let channel = peer as? TelegramChannel {
         if channel.isMonoForum {
-            return strings().leaveChatActionsRemovedFromChatList
+            return L.leaveChat.actionsRemovedFromChatList
         }
         switch channel.info {
         case .broadcast:
-            return deleteGloballyIfPossible ? strings().leaveChatActionsDeletedChannel : strings().leaveChatActionsLeftChannel
+            return deleteGloballyIfPossible ? L.leaveChat.actionsDeletedChannel : L.leaveChat.actionsLeftChannel
         case .group:
-            return deleteGloballyIfPossible ? strings().leaveChatActionsDeletedGroup : strings().leaveChatActionsLeftGroup
+            return deleteGloballyIfPossible ? L.leaveChat.actionsDeletedGroup : L.leaveChat.actionsLeftGroup
         }
     } else if peer is TelegramGroup {
-        return deleteGloballyIfPossible ? strings().leaveChatActionsDeletedGroup : strings().leaveChatActionsLeftGroup
+        return deleteGloballyIfPossible ? L.leaveChat.actionsDeletedGroup : L.leaveChat.actionsLeftGroup
     } else if peerId.namespace == Namespaces.Peer.SecretChat {
-        return strings().leaveChatActionsSecretChatDeleted
+        return L.leaveChat.actionsSecretChatDeleted
     } else if deleteGloballyIfPossible && !peer.isBot {
-        return strings().leaveChatActionsChatDeletedForBothSides
+        return L.leaveChat.actionsChatDeletedForBothSides
     } else {
-        return strings().leaveChatActionsChatDeleted
+        return L.leaveChat.actionsChatDeleted
     }
 }
 
 private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: Context, peer: TelegramChannel, myPeer: Peer, futureCreator: Peer, hasOtherAdmins: Bool) -> Signal<Bool, NoError> {
-    let title = strings().groupLeaveTitle(peer.title)
+    let title = L.group.leaveTitle(peer.title)
     let info: String
     let optionTitle: String
     let selectTitle: String
 
     if hasOtherAdmins {
-        info = strings().groupLeaveInfoOwner(futureCreator.displayTitle, peer.title)
-        optionTitle = strings().groupAppointAnotherOwner
-        selectTitle = strings().groupAppointAnotherOwner
+        info = L.group.leaveInfoOwner(futureCreator.displayTitle, peer.title)
+        optionTitle = L.group.appointAnotherOwner
+        selectTitle = L.group.appointAnotherOwner
     } else {
-        info = strings().groupLeaveInfoAdmin(futureCreator.displayTitle, peer.title)
-        optionTitle = strings().groupAppointAnotherAdmin
-        selectTitle = strings().groupAppointAnotherAdmin
+        info = L.group.leaveInfoAdmin(futureCreator.displayTitle, peer.title)
+        optionTitle = L.group.appointAnotherAdmin
+        selectTitle = L.group.appointAnotherAdmin
     }
 
-    let header = ModalAlertData.Header(id: "avatar_header") { initialSize, stableId, _ in
-        return ChangePeerRowItem(initialSize, stableId: stableId, context: context, fromPeer: .init(myPeer), toPeer: .init(futureCreator))
-    }
+    let header = ModalAlertData.Header(id: "avatar_header", context: context, fromPeer: myPeer, toPeer: futureCreator)
 
-    return verifyAlertSignal(for: context.window, header: title, information: info, ok: strings().groupLeaveButton, option: optionTitle, optionIsSelected: false, headerItem: header, completeWhenDismissed: true)
+    return verifyAlertSignal(for: context.window, header: title, information: info, ok: L.group.leaveButton, option: optionTitle, optionIsSelected: false, headerItem: header, completeWhenDismissed: true)
         |> mapToSignal { result -> Signal<Bool, NoError> in
             switch result {
             case .thrid:
@@ -188,14 +189,18 @@ private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: 
                         if hasOtherAdmins {
                             return transferOwnership(context: context, peerId: peer.id, memberId: selectedPeerId, isGroup: true)
                         } else {
-                            showModal(with: ChatUIHooks.shared.makeChannelAdminModal(context, peer.id, selectedPeerId, participant), for: context.window)
+                            var native: [String: Any] = ["peerId": peer.id, "adminId": selectedPeerId]
+                            if let participant {
+                                native["initialParticipant"] = participant
+                            }
+                            if let controller = LoomScreens.modal("channel.admin", context: context, native: native) {
+                                showModal(with: controller, for: context.window)
+                            }
                             return .single(false)
                         }
                     }
             case .basic:
-                scheduleChatRemoval(context: context, peer: peer, peerId: peer.id, deleteGloballyIfPossible: false)
-                context.bindings.rootNavigation().close()
-                return .single(true)
+                return removeConfirmedChat(context: context, peer: peer, peerId: peer.id, deleteGloballyIfPossible: false)
             case .none:
                 return .single(false)
             }
@@ -210,15 +215,15 @@ private func transferOwnership<Context: AccountContextProtocol>(context: Context
             let header: String
             let text: String
             if peer.isChannel {
-                header = strings().channelAdminTransferOwnershipConfirmChannelTitle
-                text = strings().channelAdminTransferOwnershipConfirmChannelText(peer.displayTitle, member.displayTitle)
+                header = L.channel.adminTransferOwnershipConfirmChannelTitle
+                text = L.channel.adminTransferOwnershipConfirmChannelText(peer.displayTitle, member.displayTitle)
             } else {
-                header = strings().channelAdminTransferOwnershipConfirmGroupTitle
-                text = strings().channelAdminTransferOwnershipConfirmGroupText(peer.displayTitle, member.displayTitle)
+                header = L.channel.adminTransferOwnershipConfirmGroupTitle
+                text = L.channel.adminTransferOwnershipConfirmGroupText(peer.displayTitle, member.displayTitle)
             }
 
             return Signal { subscriber in
-                verifyAlert_button(for: context.window, header: header, information: text, ok: strings().channelAdminTransferOwnershipConfirmOK, successHandler: { _ in
+                verifyAlert_button(for: context.window, header: header, information: text, ok: L.channel.adminTransferOwnershipConfirmOK, successHandler: { _ in
                     _ = showModalProgress(signal: context.engine.peers.checkOwnershipTranfserAvailability(memberId: memberId), for: context.window).start(error: { error in
                         let errorText = getOwnershipTransferErrorText(error, isGroup: isGroup)
                         var install2Fa = false
@@ -227,10 +232,10 @@ private func transferOwnership<Context: AccountContextProtocol>(context: Context
                         }
 
                         if let errorText = errorText {
-                            verifyAlert_button(for: context.window, header: strings().channelTransferOwnerErrorTitle, information: errorText, ok: strings().modalOK, cancel: strings().modalCancel, option: install2Fa ? strings().channelTransferOwnerErrorEnable2FA : nil, successHandler: { result in
+                            verifyAlert_button(for: context.window, header: L.channel.transferOwnerErrorTitle, information: errorText, ok: L.modal.ok, cancel: L.modal.cancel, option: install2Fa ? L.channel.transferOwnerErrorEnable2FA : nil, successHandler: { result in
                                 if case .thrid = result {
                                     context.bindings.rootNavigation().removeUntil(ChatHistoryUIHooks.shared.emptyChatControllerType())
-                                    ChatNavigationHooks.shared.pushTwoStepVerificationUnlock(context, { (controller, isRoot, animated) in
+                                    let presentController: (ViewController, Bool, Bool) -> Void = { controller, isRoot, animated in
                                         let navigation = context.bindings.rootNavigation()
                                         if isRoot {
                                             navigation.removeUntil(ChatHistoryUIHooks.shared.emptyChatControllerType())
@@ -240,11 +245,12 @@ private func transferOwnership<Context: AccountContextProtocol>(context: Context
                                         } else {
                                             navigation.push(controller)
                                         }
-                                    })
+                                    }
+                                    LoomScreens.open("settings.twostep", context: context, native: ["presentController": presentController], presentation: .push)
                                 }
                             })
                         } else {
-                            showModal(with: InputPasswordController(context: context, title: strings().channelAdminTransferOwnershipPasswordTitle, desc: strings().channelAdminTransferOwnershipPasswordDesc, checker: { pwd in
+                            let password = InputPasswordController(context: context, title: L.channel.adminTransferOwnershipPasswordTitle, desc: L.channel.adminTransferOwnershipPasswordDesc, checker: { pwd in
                                 return context.peerChannelMemberCategoriesContextsManager.transferOwnership(peerId: peerId, memberId: memberId, password: pwd)
                                     |> deliverOnMainQueue
                                     |> ignoreValues
@@ -265,7 +271,10 @@ private func transferOwnership<Context: AccountContextProtocol>(context: Context
                                         subscriber.putNext(true)
                                         subscriber.putCompletion()
                                     }
-                            }), for: context.window)
+                            })
+                            if let password {
+                                showModal(with: password, for: context.window)
+                            }
                         }
                         subscriber.putNext(false)
                         subscriber.putCompletion()
@@ -283,23 +292,23 @@ private func transferOwnership<Context: AccountContextProtocol>(context: Context
 private func getOwnershipTransferErrorText(_ error: ChatOwnershipTransferError, isGroup: Bool) -> String? {
     switch error {
     case .generic:
-        return strings().unknownError
+        return L.unscoped.unknownError
     case .tooMuchJoined:
-        return strings().inviteChannelsTooMuch
+        return L.invite.channelsTooMuch
     case .authSessionTooFresh, .twoStepAuthMissing, .twoStepAuthTooFresh:
-        return strings().channelTransferOwnerErrorText
+        return L.channel.transferOwnerErrorText
     case .invalidPassword, .requestPassword:
         return nil
     case .restricted, .userBlocked:
-        return isGroup ? strings().groupTransferOwnerErrorPrivacyRestricted : strings().channelTransferOwnerErrorPrivacyRestricted
+        return isGroup ? L.group.transferOwnerErrorPrivacyRestricted : L.channel.transferOwnerErrorPrivacyRestricted
     case .adminsTooMuch:
-        return isGroup ? strings().groupTransferOwnerErrorAdminsTooMuch : strings().channelTransferOwnerErrorAdminsTooMuch
+        return isGroup ? L.group.transferOwnerErrorAdminsTooMuch : L.channel.transferOwnerErrorAdminsTooMuch
     case .userPublicChannelsTooMuch:
-        return strings().channelTransferOwnerErrorPublicChannelsTooMuch
+        return L.channel.transferOwnerErrorPublicChannelsTooMuch
     case .limitExceeded:
-        return strings().loginFloodWait
+        return L.login.floodWait
     case .userLocatedGroupsTooMuch:
-        return strings().groupOwnershipTransferErrorLocatedGroupsTooMuch
+        return L.group.ownershipTransferErrorLocatedGroupsTooMuch
     }
 }
 
@@ -311,41 +320,41 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
             var canRemoveGlobally: Bool = false
 
             if let _ = threadId {
-                okTitle = strings().confirmDelete
+                okTitle = L.confirm.delete
                 if context.peerId == peerId {
-                    text = strings().chatContextDeleteSaved
+                    text = L.chat.contextDeleteSaved
                 } else {
-                    text = strings().chatContextDeleteTopic
+                    text = L.chat.contextDeleteTopic
                 }
             } else {
                 if let peer = peer as? TelegramChannel {
                     switch peer.info {
                     case .broadcast:
                         if peer.flags.contains(.isCreator) && deleteGroup {
-                            text = strings().confirmDeleteAdminedChannel
-                            okTitle = strings().confirmDelete
+                            text = L.confirm.deleteAdminedChannel
+                            okTitle = L.confirm.delete
                         } else {
-                            text = strings().peerInfoConfirmLeaveChannel
+                            text = L.peerInfo.confirmLeaveChannel
                         }
                     case .group:
                         if deleteGroup && peer.flags.contains(.isCreator) {
-                            text = strings().peerInfoConfirmDeleteGroupConfirmation
-                            okTitle = strings().confirmDelete
+                            text = L.peerInfo.confirmDeleteGroupConfirmation
+                            okTitle = L.confirm.delete
                         } else {
-                            text = strings().confirmLeaveGroup
-                            okTitle = strings().peerInfoConfirmLeave
+                            text = L.confirm.leaveGroup
+                            okTitle = L.peerInfo.confirmLeave
                         }
                     }
                 } else if let peer = peer as? TelegramGroup {
                     if deleteGroup && peer.groupAccess.isCreator {
-                        text = strings().peerInfoConfirmDeleteGroupConfirmation
+                        text = L.peerInfo.confirmDeleteGroupConfirmation
                     } else {
-                        text = strings().peerInfoConfirmDeleteChat(peer.title)
+                        text = L.peerInfo.confirmDeleteChat(peer.title)
                     }
-                    okTitle = strings().confirmDelete
+                    okTitle = L.confirm.delete
                 } else {
-                    text = strings().peerInfoConfirmDeleteUserChat
-                    okTitle = strings().confirmDelete
+                    text = L.peerInfo.confirmDeleteUserChat
+                    okTitle = L.confirm.delete
                 }
 
                 if peerId.namespace == Namespaces.Peer.CloudUser && peerId != context.account.peerId && !peer.isBot {
@@ -358,14 +367,14 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
                 }
 
                 if canRemoveGlobally {
-                    thridTitle = strings().chatMessageDeleteForMeAndPerson(peer.displayTitle)
+                    thridTitle = L.chat.messageDeleteForMeAndPerson(peer.displayTitle)
                 } else if peer.isBot {
-                    thridTitle = strings().peerInfoStopBot
+                    thridTitle = L.peerInfo.stopBot
                 }
 
                 if peer.groupAccess.isCreator, deleteGroup {
                     canRemoveGlobally = true
-                    thridTitle = strings().deleteChatDeleteGroupForAll
+                    thridTitle = L.deleteChat.deleteGroupForAll
                 }
             }
 
@@ -375,42 +384,45 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
             }
 
 
-            let verify = verifyAlertSignal(for: context.window, information: text, ok: okTitle ?? strings().alertOK, option: thridTitle, optionIsSelected: false, completeWhenDismissed: true) |> filter { $0 != nil }
+            let verify = verifyAlertSignal(for: context.window, information: text, ok: okTitle ?? L.alert.ok, option: thridTitle, optionIsSelected: false, completeWhenDismissed: true) |> filter { $0 != nil }
 
-            return combineLatest(verify, context.globalPeerHandler.get() |> take(1)) |> deliverOnMainQueue |> map { result, location -> Bool in
+            return combineLatest(verify, context.globalPeerHandler.get() |> take(1)) |> deliverOnMainQueue |> mapToSignal { result, location -> Signal<Bool, NoError> in
+                return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: okTitle ?? L.confirm.delete, information: peer.compactDisplayTitle + "\n\n" + text, action: okTitle ?? L.confirm.delete) |> map { confirmed in
+                    guard confirmed else { return false }
 
-                if let threadId = threadId {
-                    _ = context.engine.peers.removeForumChannelThread(id: peerId, threadId: threadId).start()
-                } else {
-                    scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: result == .thrid || forceRemoveGlobally, blockBot: peer.isBot && result == .thrid)
-                }
+                    if let threadId = threadId {
+                        _ = context.engine.peers.removeForumChannelThread(id: peerId, threadId: threadId).start()
+                    } else {
+                        scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: result == .thrid || forceRemoveGlobally, blockBot: peer.isBot && result == .thrid)
+                    }
 
-                if let threadId = threadId, peerId == context.peerId {
-                    SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: peerId, threadId: threadId)
+                    if let threadId = threadId, peerId == context.peerId {
+                        SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: peerId, threadId: threadId)
+                        return true
+                    }
+
+                    switch location {
+                    case let .peer(id):
+                        if id == peerId {
+                            if threadId == nil {
+                                context.bindings.rootNavigation().close()
+                            }
+                        }
+                    case let .thread(data):
+                        if threadId == nil {
+                            if data.peerId == peerId {
+                                context.bindings.rootNavigation().close()
+                            }
+                        } else {
+                            if data.threadId == threadId {
+                                context.bindings.rootNavigation().close()
+                            }
+                        }
+                    case .none:
+                        break
+                    }
+
                     return true
                 }
-
-                switch location {
-                case let .peer(id):
-                    if id == peerId {
-                        if threadId == nil {
-                            context.bindings.rootNavigation().close()
-                        }
-                    }
-                case let .thread(data):
-                    if threadId == nil {
-                        if data.peerId == peerId {
-                            context.bindings.rootNavigation().close()
-                        }
-                    } else {
-                        if data.threadId == threadId {
-                            context.bindings.rootNavigation().close()
-                        }
-                    }
-                case .none:
-                    break
-                }
-
-                return true
             }
 }

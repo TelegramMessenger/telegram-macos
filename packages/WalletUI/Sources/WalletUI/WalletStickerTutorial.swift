@@ -4,6 +4,9 @@ import TGUIKit
 import TelegramContext
 import Localization
 import WalletContext
+import InputDataUI
+import LoomCore
+import LoomUI
 
 @available(macOS 10.15, *)
 final class WalletStickerTutorial {
@@ -74,7 +77,7 @@ final class WalletStickerTutorial {
     func finish() {
         guard sticker != nil else { return }
         end()
-        let text = strings().walletStickerTutorialDone
+        let text = L.wallet.stickerTutorialDone
         environment.showModalText(for: context.window, text: text)
     }
 
@@ -92,9 +95,9 @@ final class WalletStickerTutorial {
     }
 
     private func showTip(onCard: Bool) {
-        let text = onCard ? strings().walletStickerTutorialCard : strings().walletStickerTutorialTile
+        let text = onCard ? L.wallet.stickerTutorialCard : L.wallet.stickerTutorialTile
         tip?.removeFromSuperview()
-        let tip = WalletStickerTutorialTip(text: text)
+        let tip = WalletStickerTutorialTip(text: text, context: context)
         self.tip = tip
         card?.window?.contentView?.addSubview(tip)
         positionTip()
@@ -113,7 +116,6 @@ final class WalletStickerTutorial {
         let x = max(12, min(parent.bounds.width - tip.frame.width - 12, target.midX - tip.frame.width / 2))
         tip.setFrameOrigin(NSMakePoint(x, max(12, target.minY - tip.frame.height - 6)))
         tip.arrowX = target.midX - x
-        tip.needsLayout = true
     }
 
     private func tick() {
@@ -139,44 +141,91 @@ final class WalletStickerTutorial {
     }
 }
 
-private final class WalletStickerTutorialTip: View {
-    private let body = View()
-    private let textView = TextView()
-    private let arrow = CAShapeLayer()
-    var arrowX: CGFloat = 0
+@available(macOS 10.15, *)
+private final class WalletStickerTutorialTip: NSView {
+    private static let maxTextWidth: CGFloat = 240
+    private static let padding: CGFloat = 24
 
-    init(text: String) {
-        let layout = TextViewLayout(.initialize(string: text, color: .white, font: .medium(.text)), alignment: .center)
-        layout.measure(width: 240)
-        super.init(frame: NSMakeRect(0, 0, layout.layoutSize.width + 24, layout.layoutSize.height + 24))
-        isEventLess = true
-        body.isEventLess = true
-        body.backgroundColor = NSColor.black.withAlphaComponent(0.9)
-        body.layer?.cornerRadius = 12
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        textView.update(layout)
-        body.addSubview(textView)
-        addSubview(body)
-        arrow.fillColor = NSColor.black.withAlphaComponent(0.9).cgColor
-        layer?.addSublayer(arrow)
+    private let hostText: LoomHostText
+    private let loom: LoomView?
+    private let text: String
+    private let textSize: CGSize
+    private let spans: [Value]
+
+    var arrowX: CGFloat = 0 {
+        didSet {
+            if arrowX != oldValue {
+                publish()
+            }
+        }
     }
 
-    required init(frame frameRect: NSRect) { fatalError("init(frame:) has not been implemented") }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    init(text: String, context: any AccountContextProtocol) {
+        let attributed = NSAttributedString(string: text, attributes: [.font: NSFont.medium(.text), .foregroundColor: NSColor.white])
+        let layout = TextSystem.shapeAttributedText(attributed, maxWidth: WalletStickerTutorialTip.maxTextWidth, alignment: .center)
+        let hostText = LoomHostText(limit: 1, keepsTextForRegistration: true)
+        let loom = WalletStickerChrome.makeLoom(id: "wallet.sticker-tip", context: context, hostText: hostText)
+        var spans: [Value] = []
+        if let layout, let loom {
+            let generation = hostText.register("label", layout.withPaletteIdentity(loom.theme.identity))
+            spans = [.record(["text": .string(text), "host": .string("label"), "gen": .int(Int(generation))])]
+        }
+        self.hostText = hostText
+        self.loom = loom
+        self.text = text
+        self.textSize = layout?.size ?? .zero
+        self.spans = spans
+        let padding = WalletStickerTutorialTip.padding
+        super.init(frame: NSMakeRect(0, 0, (layout?.size.width ?? 0) + padding, (layout?.size.height ?? 0) + padding))
+        wantsLayer = true
+        layer?.masksToBounds = false
+        if let loom {
+            addSubview(loom)
+        }
+        publish()
+    }
 
-    override func layout() {
-        super.layout()
-        body.frame = bounds.insetBy(dx: 0, dy: 0)
-        body.setFrameSize(NSMakeSize(bounds.width, bounds.height - 6))
-        textView.setFrameOrigin(NSMakePoint(12, 9))
-        let x = min(bounds.width - 16, max(16, arrowX))
-        let path = CGMutablePath()
-        path.move(to: NSMakePoint(x - 6, bounds.height - 6))
-        path.addLine(to: NSMakePoint(x, bounds.height))
-        path.addLine(to: NSMakePoint(x + 6, bounds.height - 6))
-        path.closeSubpath()
-        arrow.path = path
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            publish()
+        }
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        publish()
+    }
+
+    private func publish() {
+        guard let loom else {
+            return
+        }
+        let tip: Value = .record([
+            "w": .double(Double(bounds.width)),
+            "h": .double(Double(bounds.height)),
+            "textW": .double(Double(textSize.width)),
+            "textH": .double(Double(textSize.height)),
+            "arrowX": .double(Double(arrowX)),
+            "label": .string(text),
+        ])
+        loom.performPresentationUpdate {
+            if loom.frame != bounds {
+                loom.frame = bounds
+            }
+            loom.runtime.set("smoothText", .bool(WalletStickerChrome.smoothsText(in: window)))
+            loom.runtime.set("content", .list(spans))
+            loom.runtime.set("tip", tip)
+        }
+        loom.updateNow()
     }
 }
 

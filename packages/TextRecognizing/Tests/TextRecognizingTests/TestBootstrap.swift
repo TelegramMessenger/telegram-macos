@@ -1,5 +1,23 @@
 import AppKit
-import TGUIKit
+import LoomNative
+import DocumentXPC
+import DocumentServer
+@testable import TextRecognizing
+
+enum RecognitionServiceBootstrap {
+    static let service = DocumentService(requiresSandbox: false)
+    static let listener: NSXPCListener = {
+        let listener = NSXPCListener.anonymous()
+        listener.delegate = service
+        listener.resume()
+        return listener
+    }()
+    static let installed: Void = {
+        TextRecognizing.documentClient = DocumentClient {
+            NSXPCConnection(listenerEndpoint: listener.endpoint)
+        }
+    }()
+}
 
 enum TestBootstrap {
     private static var retained: [NSImage] = []

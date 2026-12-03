@@ -1,0 +1,66 @@
+title "InputFormatter.URL.Header"
+meta presentation = "modal"
+meta button = "Modal.OK"
+meta closeButton = true
+meta width = 320
+meta height = 300
+meta analytics = "app.link_input"
+meta returnKey = "primary"
+
+import inputURL
+import ui
+
+state text = ""
+state url = ""
+state defaultURL = nil
+state decodedDefaultURL = nil
+state hosts = []
+
+on appear() {
+    decodedDefaultURL = inputURL.decode(defaultURL)
+    if decodedDefaultURL == nil {
+        inputURL.readClipboard("clipboard")
+    } else {
+        url = decodedDefaultURL
+    }
+}
+
+on clipboard(value) { if url == "" { url = value ?? "" } }
+
+on submit(id) { emit("primary") }
+
+on primary() {
+    let candidate = trim(url)
+    var link = nil
+    if candidate != "" {
+        if url == decodedDefaultURL && url != defaultURL {
+            link = inputURL.inspect(trim(defaultURL))
+        }
+        if link.url == nil {
+            link = inputURL.inspect(candidate)
+        }
+    }
+    if count(hosts) > 0 && candidate != "" && !any(hosts, host => lower(host) == link.host) {
+        ui.alert(l10n("URL.Link.OnlyAllowed", join(hosts, ", ")))
+        ui.shake("url")
+    } else if text == "" {
+        ui.shake("text")
+    } else if candidate != "" && link.url == nil {
+        ui.shake("url")
+    } else {
+        ui.done(["text": text, "url": link.url])
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Header(text: l10n("InputFormatter.Text.Header"))
+    Card() {
+        InputRow(text: $text, id: "text", placeholder: l10n("InputFormatter.Text.Placeholder"), limit: 10000, counter: true)
+    }
+    SectionGap()
+    Header(text: l10n("InputFormatter.URL.Header"))
+    Card() {
+        InputRow(text: $url, id: "url", placeholder: l10n("InputFormatter.URL.Placeholder"), limit: 10000, counter: true)
+    }
+}

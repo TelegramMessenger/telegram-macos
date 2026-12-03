@@ -1,0 +1,151 @@
+import mainTabBar
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta tabGroup = "tabs"
+meta tabGroupState = "group"
+
+state viewport = ["width": 0, "height": 0, "hidden": false, "empty": true]
+state loomCapsule = false
+state tabs = []
+state scale = 2
+state group = ["selected": 0, "reorder": false, "hidden": false]
+state preview = -1
+
+func capsuleWidth() = max(0, min(500, viewport.width - 40))
+func capsuleTop() = max(0, viewport.height - 64)
+func fadeTop() = max(0, capsuleTop() - 24)
+func fadeHeight() = viewport.height - fadeTop()
+func fadeSolid() = 1 - min(60, fadeHeight()) / max(1, fadeHeight())
+func fadeAlpha(t) = 0.6 * (1 - t * t * t * (t * (6 * t - 15) + 10))
+func fadeColors() = [color(.background, opacity: 0.6), color(.background, opacity: 0.6)] + map(range(0, 33), step => color(.background, opacity: fadeAlpha(step / 32.0)))
+func fadeStops() = [0, fadeSolid()] + map(range(0, 33), step => fadeSolid() + (1 - fadeSolid()) * step / 32.0)
+
+func px(v) = floor(v * scale) / scale
+func slotLeft(i) = px(4 + (capsuleWidth() - 8) * i / max(1, count(tabs)))
+func slotWidth(i) = slotLeft(i + 1) - slotLeft(i)
+func commonWidth() = reduce(range(0, count(tabs)), 100000, (acc, i) => min(acc, slotWidth(i)))
+func itemWidth(i) = group.reorder ? commonWidth() : slotWidth(i)
+func itemLeft(i) = group.reorder ? slotLeft(i) + slotWidth(i) / 2 - commonWidth() / 2 : slotLeft(i)
+func itemPixelOffset(i) = itemLeft(i) - round(itemLeft(i) * scale) / scale
+func iconLeft(i, w) = round((itemWidth(i) - w) / 2)
+func iconTop(h) = round((40 - h) / 2)
+func shown() = preview >= 0 ? preview : group.selected
+func movedIndex(i, from, to) = i == from ? to : (from < i && i <= to ? i - 1 : (to <= i && i < from ? i + 1 : i))
+func without(list, index) = slice(list, 0, index) + slice(list, index + 1)
+func moved(list, from, to) = slice(without(list, from), 0, to) + [list[from]] + slice(without(list, from), to)
+func withSelected(index) = ["selected": index, "reorder": group.reorder, "hidden": group.hidden]
+func lottieOf(index) = index >= 0 && index < count(tabs) ? (tabs[index].lottie ?? "") : ""
+
+on layout(width, height, hidden, empty) {
+    viewport = ["width": width, "height": height, "hidden": hidden, "empty": empty]
+    group = ["selected": group.selected, "reorder": group.reorder, "hidden": hidden]
+}
+
+on tabs(items, selected, reorder, hidden, backingScale) {
+    loomCapsule = true
+    tabs = items
+    scale = backingScale
+    group = ["selected": selected, "reorder": reorder, "hidden": hidden]
+}
+
+on select(index, tabCount, selectedIndex, currentMatches) {
+    if index >= 0 && index < tabCount && (index != selectedIndex || !currentMatches) {
+        if loomCapsule {
+            group = withSelected(index)
+            emit("play", lottieOf(index))
+        }
+        mainTabBar.select(index)
+    }
+}
+
+on tabPreview(index, animated) {
+    preview = index
+    if animated && index != group.selected {
+        emit("play", lottieOf(index))
+    }
+}
+
+on tabSelect(index, dragged) {
+    preview = -1
+    group = withSelected(index)
+    if dragged {
+        emit("play", lottieOf(index))
+    }
+    mainTabBar.select(index)
+}
+
+on tabRepeat(index) {
+    emit("repeatTab", index)
+}
+
+on tabReorder(from, to) {
+    group = withSelected(movedIndex(group.selected, from, to))
+    tabs = moved(tabs, from, to)
+    emit("moveTab", from, to)
+}
+
+on menu(items) {
+    ui.menu("menuPick", items, "menuHover")
+}
+
+on menuPick(id) {
+    mainTabBar.menuPick(id)
+}
+
+on menuHover(id) {
+    mainTabBar.menuHover(id)
+}
+
+ZStack(alignment: .top) {
+    if !viewport.hidden && !viewport.empty && fadeHeight() > 0 {
+        VStack(spacing: 0) {
+            Rect().id("fade").fillWidth().frame(height: fadeHeight())
+                .gradient(colors: fadeColors(), angle: 270, stops: fadeStops())
+        }.padding(top: fadeTop())
+    }
+    if !loomCapsule {
+        HStack(spacing: 0) {
+            Media("main-tab-bar").id("legacyTabs").frame(width: capsuleWidth(), height: 48)
+        }.fillWidth().pixelCenter().padding(top: capsuleTop())
+    } else if !viewport.hidden {
+        HStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    for i in range(count(tabs)) key tabs[i].key {
+                        ZStack(alignment: .topLeading) {
+                            ZStack(alignment: .topLeading) {
+                                if tabs[i].icon == "lottie" {
+                                    Media(tabs[i].lottie).frame(width: 48, height: 48).margin(leading: iconLeft(i, 48), top: iconTop(48)).color(i == shown() ? "accentIcon" : "text")
+                                } else if tabs[i].icon == "avatar" {
+                                    ZStack {
+                                        Rect().frame(width: 30, height: 30).cornerRadius(15).border(.accentIcon, 1.33)
+                                            .opacity(i == shown() ? 1 : 0).scale(i == shown() ? 1 : 0.5).animation(duration: 0.4, curve: "spring")
+                                        Image(tabs[i].avatar).frame(width: 30, height: 30).cornerRadius(15)
+                                            .scale(i == shown() ? 0.8 : 1).animation(duration: 0.3, curve: "spring")
+                                    }.frame(width: 30, height: 30).margin(leading: iconLeft(i, 30), top: iconTop(30))
+                                } else {
+                                    Image(i == shown() ? tabs[i].selectedImage : tabs[i].image).frame(width: tabs[i].iconWidth, height: tabs[i].iconHeight)
+                                        .margin(leading: iconLeft(i, tabs[i].iconWidth), top: iconTop(tabs[i].iconHeight))
+                                }
+                            }.frame(width: itemWidth(i), height: 40)
+                            if tabs[i].badge != "" {
+                                HStack(spacing: 0) {
+                                    Text(tabs[i].badge).font(size: 11, weight: .bold).color(tabs[i].badgeInk).lineLimit(1)
+                                }.pixelCenter().padding(h: 4).frame(minWidth: 20, height: 20).background(tabs[i].badgeFill).cornerRadius(10)
+                                    .margin(leading: floor(itemWidth(i) / 2), top: 4).id("tabs.badge." + tabs[i].key)
+                            }
+                        }.frame(width: itemWidth(i), height: 40).margin(leading: itemLeft(i), top: 4).offset(x: itemPixelOffset(i)).background("#00000000").id("tabs.item." + tabs[i].key)
+                            .tooltip(tabs[i].title)
+                            .onHover { emit("hoverTab", i, hovering) }
+                            .onMenu { emit("longHoverTab", i) }
+                            .accessibility(tabs[i].title, role: "radioButton", value: i == group.selected)
+                    }
+                }.id("tabs.items").frame(width: capsuleWidth(), height: 48).background("#00000000")
+            }.id("tabs").frame(width: capsuleWidth(), height: 48).glass(radius: 24, tintAlpha: 0.15)
+                .accessibility(l10n("VoiceOver.Common.Tabs"), role: "tabGroup")
+        }.fillWidth().pixelCenter().padding(top: capsuleTop())
+    }
+}.fillWidth().fillHeight()

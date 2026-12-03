@@ -8,18 +8,28 @@ import TelegramCore
 public protocol InputInlineAvatarLayer: SimpleLayer {
 }
 
-public struct InputTextViewHooks {
-    public let checkSendingAbility: (NSEvent) -> Bool
-    public let showDateSelector: (any AccountContextProtocol, Window, Date, @escaping (Date) -> Void) -> Void
-    public let showPremiumBoarding: (any AccountContextProtocol, Window) -> Void
-    public let showTranslate: (any AccountContextProtocol, Window, String?, ChatTextInputState, @escaping (NSAttributedString) -> Void) -> Void
-    public let showURLFormatter: (Window, String, String?, [String], @escaping (String, String?) -> Void) -> Void
-    public let makeInlineAvatarLayer: (any AccountContextProtocol, NSRect, EnginePeer) -> any InputInlineAvatarLayer
+public extension AppAction where Input == (Window, Date, (Date) -> Void), Output == Void {
+    static var inputTextViewShowDateSelector: Self { .init("inputTextView.showDateSelector") }
+}
 
-    public var showTranslateWithContext: ((any AccountContextProtocol, Window, String?, ChatTextInputState, AnalyticsContext, @escaping (NSAttributedString) -> Void) -> Void)?
-    public var showPremiumBoardingWithContext: ((any AccountContextProtocol, Window, AnalyticsContext) -> Void)?
+public extension AppAction where Input == (Window, AnalyticsContext), Output == Void {
+    static var inputTextViewShowPremiumBoarding: Self { .init("inputTextView.showPremiumBoarding") }
+}
 
-    public func showTranslateObserved(_ context: any AccountContextProtocol, _ window: Window, _ from: String?, _ draft: ChatTextInputState, analyticsContext: AnalyticsContext, onUse: @escaping (NSAttributedString) -> Void) {
+public extension AppAction where Input == (Window, String?, ChatTextInputState, AnalyticsContext, (NSAttributedString) -> Void), Output == Void {
+    static var inputTextViewShowTranslate: Self { .init("inputTextView.showTranslate") }
+}
+
+public extension AppAction where Input == (NSRect, EnginePeer), Output == any InputInlineAvatarLayer {
+    static var inputTextViewMakeInlineAvatarLayer: Self { .init("inputTextView.makeInlineAvatarLayer") }
+}
+
+public extension AppAction where Input == ((NSAttributedString) -> Void), Output == ViewController? {
+    static var inputTextViewMakeEmojiPicker: Self { .init("inputTextView.makeEmojiPicker") }
+}
+
+public enum InputTextViewAppActions {
+    public static func showTranslateObserved(_ context: any AccountContextProtocol, _ window: Window, _ from: String?, _ draft: ChatTextInputState, analyticsContext: AnalyticsContext, onUse: @escaping (NSAttributedString) -> Void) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -29,36 +39,22 @@ public struct InputTextViewHooks {
             defer { presentation.end() }
             onUse(currentOrigin.isExcluded || currentOrigin.scope?.isValid != true ? chatInputTextExcludingAnalytics(translated) : translated)
         }
-        if let showTranslateWithContext {
-            showTranslateWithContext(context, window, from, draft, origin, completion)
-        } else {
-            showTranslate(context, window, from, draft, completion)
-        }
+        AppActions.perform(.inputTextViewShowTranslate, context, (window, from, draft, origin, completion))
     }
 
-    public func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: Window, analyticsContext: AnalyticsContext) {
+    public static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: Window, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let showPremiumBoardingWithContext {
-            showPremiumBoardingWithContext(context, window, origin)
-        } else {
-            showPremiumBoarding(context, window)
-        }
+        AppActions.perform(.inputTextViewShowPremiumBoarding, context, (window, origin))
     }
+}
 
-    public init(checkSendingAbility: @escaping (NSEvent) -> Bool,
-                showDateSelector: @escaping (any AccountContextProtocol, Window, Date, @escaping (Date) -> Void) -> Void,
-                showPremiumBoarding: @escaping (any AccountContextProtocol, Window) -> Void,
-                showTranslate: @escaping (any AccountContextProtocol, Window, String?, ChatTextInputState, @escaping (NSAttributedString) -> Void) -> Void,
-                showURLFormatter: @escaping (Window, String, String?, [String], @escaping (String, String?) -> Void) -> Void,
-                makeInlineAvatarLayer: @escaping (any AccountContextProtocol, NSRect, EnginePeer) -> any InputInlineAvatarLayer) {
+public struct InputTextViewHooks {
+    public let checkSendingAbility: (NSEvent) -> Bool
+
+    public init(checkSendingAbility: @escaping (NSEvent) -> Bool) {
         self.checkSendingAbility = checkSendingAbility
-        self.showDateSelector = showDateSelector
-        self.showPremiumBoarding = showPremiumBoarding
-        self.showTranslate = showTranslate
-        self.showURLFormatter = showURLFormatter
-        self.makeInlineAvatarLayer = makeInlineAvatarLayer
     }
 
     private static var installed: InputTextViewHooks?

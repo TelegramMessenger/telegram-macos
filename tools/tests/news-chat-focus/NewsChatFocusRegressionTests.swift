@@ -25,6 +25,14 @@ struct MessageHistoryView {
     var holeEarlier = false
     var holeLater = false
     var topTaggedMessages: [Message] = []
+
+    func anchorOnlyWhileLoading() -> MessageHistoryView? {
+        guard case let .message(anchor) = anchorIndex,
+              let entry = entries.first(where: { $0.index == anchor }) else {
+            return nil
+        }
+        return MessageHistoryView(entries: [entry], anchorIndex: anchorIndex, isAnchorOnlyWhileLoading: true, isLoading: true, holeEarlier: true, holeLater: true)
+    }
 }
 enum ViewUpdateType: Equatable { case Generic, FillHole, UpdateVisible }
 enum ChatHistoryViewUpdateType: Equatable {
@@ -142,6 +150,33 @@ final class NewsChatFocusRegressionTests: XCTestCase {
         guard case let .HistoryView(_, type, .keepInPlace(messageId), _)? = output else { return XCTFail("Expected anchor preservation") }
         XCTAssertEqual(messageId, 50)
         XCTAssertEqual(type, .Generic(type: .Generic))
+    }
+
+    func testNewsPostAlreadyStoredBesideAHoleStaysVisibleUntilItsSurroundingsLoad() {
+        let pipe = ValuePipe<(MessageHistoryView, ViewUpdateType, Int?)>()
+        var output: ChatHistoryViewUpdate?
+        let disposable = initialSearchUpdates(signal: pipe.signal(), cachedAnchor: true, searchLocation: .id(50, nil, nil)).start(next: { output = $0 })
+        defer { disposable.dispose() }
+        var incomplete = view([40, 50])
+        incomplete.holeLater = true
+        pipe.putNext((incomplete, .FillHole, nil))
+        assertCentered(output, highlighted: true)
+        guard case let .HistoryView(partial, _, _, _)? = output else { return XCTFail("Expected the stored post while the window loads") }
+        XCTAssertTrue(partial.isAnchorOnlyWhileLoading)
+        XCTAssertEqual(partial.entries.map { $0.message.id }, [50])
+        pipe.putNext((view([40, 50, 60]), .FillHole, nil))
+        guard case .HistoryView(_, .Generic(type: .Generic), .keepInPlace(messageId: 50), _)? = output else {
+            return XCTFail("Surrounding history must arrive without moving the post")
+        }
+    }
+
+    func testOrdinarySearchWaitsForIncompleteHistory() {
+        var incomplete = view([40, 50])
+        incomplete.holeLater = true
+        var output: ChatHistoryViewUpdate?
+        let disposable = initialSearchUpdates(signal: .single((incomplete, .Generic, nil)), cachedAnchor: false, searchLocation: .id(50, nil, nil)).start(next: { output = $0 })
+        defer { disposable.dispose() }
+        guard case .Loading? = output else { return XCTFail("Ordinary search must wait for the surrounding history") }
     }
 
     func testAlreadyLoadedNewsMessageStillHighlights() {

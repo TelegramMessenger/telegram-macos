@@ -31,6 +31,7 @@ extension DocumentCanvasView {
         recomputeDocumentHasSpoilers()                   // model may have changed: refresh the fast-path gate
         scheduleSyntaxHighlightPass()                    // debounced; a burst of keystrokes fires one pass
         invalidateIntrinsicContentSize(); needsLayout = true; needsDisplay = true
+        postAccessibilityValueChanged()
         // Scroll-follow the caret only when this edit actually MOVED the selection (typing, structural
         // edits). A format-only edit on an untouched selection must not yank the viewport back to an
         // off-screen caret.
@@ -673,13 +674,6 @@ extension DocumentCanvasView {
             for r in box.leafRegions() where pos >= r.globalStart && pos <= r.globalStart + r.length { return true }
         }
         return false
-    }
-
-    func placeGapCursorBeforeFirstImage() {
-        guard let img = boxes.first(where: { $0 is ImageBlockBox }) else { return }
-        window?.makeFirstResponder(self)
-        anchor = img.nodeStart; head = img.nodeStart
-        needsDisplay = true; notifySelectionChanged()
     }
 
     // MARK: - Text commit entry point (was UIKeyInput.insertText)

@@ -1,6 +1,6 @@
 import Cocoa
 import TGUIKit
-import CoreImage
+import Accelerate
 
 private let markerBrushImage: CGImage? = {
     return NSImage(resource: .iconEditImageMarkerBrush).cgImage(forProposedRect: nil, context: nil, hints: nil)
@@ -10,7 +10,11 @@ func editImageCanvasBlurredImage(_ image: CGImage) -> CGImage? {
     let fitted = image.size.fitted(NSMakeSize(256, 256))
     let width = max(1, Int(fitted.width))
     let height = max(1, Int(fitted.height))
-    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+    let colorSpace = image.colorSpace?.model == .rgb ? image.colorSpace! : CGColorSpace(name: CGColorSpace.displayP3)!
+    let floatingPoint = image.bitmapInfo.contains(.floatComponents)
+    let bitsPerComponent = image.bitsPerComponent > 8 ? 16 : 8
+    let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | (bitsPerComponent == 16 ? CGBitmapInfo.byteOrder16Little.rawValue : 0) | (floatingPoint ? CGBitmapInfo.floatComponents.rawValue : 0)
+    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: bitsPerComponent, bytesPerRow: 0, space: colorSpace, bitmapInfo: bitmapInfo) else {
         return nil
     }
     context.interpolationQuality = .medium
@@ -20,17 +24,41 @@ func editImageCanvasBlurredImage(_ image: CGImage) -> CGImage? {
     guard let small = context.makeImage() else {
         return nil
     }
-    let input = CIImage(cgImage: small)
-    guard let filter = CIFilter(name: "CIGaussianBlur") else {
-        return small
+    let rowBytes = width * 16
+    let floatInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+    guard let linear = CGColorSpace(name: CGColorSpace.extendedLinearSRGB), let canvas = CGContext(data: nil, width: width, height: height, bitsPerComponent: 32, bytesPerRow: rowBytes, space: linear, bitmapInfo: floatInfo), let data = canvas.data else {
+        return nil
     }
-    filter.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
-    filter.setValue(8.0, forKey: kCIInputRadiusKey)
-    guard let output = filter.outputImage?.cropped(to: input.extent) else {
-        return small
+    let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+    canvas.setBlendMode(.copy)
+    canvas.draw(small, in: bounds)
+    guard editImageCanvasGaussianBlur(data, width: width, height: height, rowBytes: rowBytes, sigma: 8), let blurred = canvas.makeImage() else {
+        return nil
     }
-    let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-    return ciContext.createCGImage(output, from: input.extent)
+    context.setBlendMode(.copy)
+    context.draw(blurred, in: bounds)
+    return context.makeImage()
+}
+
+private func editImageCanvasGaussianBlur(_ data: UnsafeMutableRawPointer, width: Int, height: Int, rowBytes: Int, sigma: Double) -> Bool {
+    let radius = max(1, Int(ceil(sigma * 3)))
+    var kernel = (-radius ... radius).map { Float(exp(-Double($0 * $0) / (2 * sigma * sigma))) }
+    let total = kernel.reduce(0, +)
+    kernel = kernel.map { $0 / total }
+    guard let scratch = malloc(rowBytes * height) else {
+        return false
+    }
+    defer {
+        free(scratch)
+    }
+    var source = vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
+    var target = vImage_Buffer(data: scratch, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
+    let flags = vImage_Flags(kvImageEdgeExtend)
+    let background: [Float] = [0, 0, 0, 0]
+    guard vImageConvolve_ARGBFFFF(&source, &target, nil, 0, 0, kernel, 1, UInt32(kernel.count), background, flags) == kvImageNoError else {
+        return false
+    }
+    return vImageConvolve_ARGBFFFF(&target, &source, nil, 0, 0, kernel, UInt32(kernel.count), 1, background, flags) == kvImageNoError
 }
 
 func editImageCanvasDrawUpright(_ image: CGImage, in rect: CGRect, context: CGContext) {
@@ -762,6 +790,14 @@ private func drawEntity(_ entity: EditImageCanvasEntity, in context: CGContext, 
     case let .text(text):
         let layout = cache?.layout(for: entity.id, text: text, referenceSize: referenceSize) ?? EditImageCanvasTextLayout(text: text, referenceSize: referenceSize)
         layout.draw(in: context, origin: CGPoint(x: -layout.boxSize.width / 2.0, y: -layout.boxSize.height / 2.0))
+    case let .location(location):
+        location.draw(in: context, referenceSize: referenceSize)
+    case let .link(link):
+        link.draw(in: context, referenceSize: referenceSize)
+    case let .reaction(reaction):
+        reaction.draw(in: context, size: EditImageCanvasReaction.size(in: referenceSize), mirrored: entity.mirrored)
+    case let .weather(weather):
+        weather.draw(in: context, referenceSize: referenceSize, stickerFrame: stickerFrame)
     case let .sticker(sticker):
         let rect = CGRect(x: -sticker.baseSize.width / 2.0, y: -sticker.baseSize.height / 2.0, width: sticker.baseSize.width, height: sticker.baseSize.height)
         context.interpolationQuality = .high
@@ -808,7 +844,7 @@ private func drawEntity(_ entity: EditImageCanvasEntity, in context: CGContext, 
     }
 }
 
-func editImageCanvasEmojiImage(_ emoji: String) -> CGImage? {
+public func editImageCanvasEmojiImage(_ emoji: String) -> CGImage? {
     let size = NSMakeSize(256, 256)
     return generateImage(size, contextGenerator: { size, context in
         context.clear(size.bounds)

@@ -20,6 +20,9 @@ framework_source_roots() {
         OpenSSL)
             echo "$1/submodules/telegram-ios/submodules/openssl"
             ;;
+        libopus)
+            echo "$1/submodules/telegram-ios/third-party/opus/opus-1.6.1.tar.gz"
+            ;;
         mozjpeg)
             echo "$1/submodules/telegram-ios/third-party/mozjpeg/mozjpeg"
             ;;
@@ -41,6 +44,9 @@ framework_source_roots() {
         mtproto-engine)
             echo "$1/submodules/telegram-ios/third-party/mtproto-engine"
             ;;
+        nova-engine)
+            echo "$1/submodules/nova"
+            ;;
         *)
             ;;
     esac
@@ -54,7 +60,7 @@ framework_inputs() {
 framework_dependencies() {
     case "$1" in
         ffmpeg) echo "libopus libvpx dav1d" ;;
-        webrtc) echo "OpenH264 OpenSSL mozjpeg libopus libvpx ffmpeg" ;;
+        webrtc) echo "OpenH264 OpenSSL mozjpeg libopus libvpx dav1d ffmpeg" ;;
         tde2e) echo "OpenSSL" ;;
         *) echo "" ;;
     esac
@@ -62,7 +68,7 @@ framework_dependencies() {
 
 framework_extra_fingerprint() {
     case "$1" in
-        wallet-engine|mtproto-engine)
+        wallet-engine|mtproto-engine|nova-engine)
             CARGO_BIN=""
             if [ -n "${CARGO:-}" ]; then
                 CARGO_BIN="$CARGO"
@@ -90,6 +96,11 @@ framework_reset_outputs() {
         mtproto-engine)
             rm -rf "$1/submodules/telegram-ios/submodules/MTProtoRustEngine/MTProtoEngineFFI.xcframework"
             ;;
+        nova-engine)
+            rm -rf "$1/third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework" \
+                "$1/third-party/widget-sandbox/packages/nova-engine/manifest.sha256" \
+                "$1/third-party/widget-sandbox/packages/nova-engine/BUILD_INFO"
+            ;;
         *)
             ;;
     esac
@@ -99,6 +110,9 @@ framework_outputs_consistent() {
     case "$2" in
         wallet-engine)
             sh "$1/scripts/check-wallet-engine-bindings.sh" "$1"
+            ;;
+        nova-engine)
+            (cd "$1/third-party/widget-sandbox/packages/nova-engine" && shasum -a 256 -s -c manifest.sha256)
             ;;
         *)
             ;;
@@ -115,7 +129,7 @@ framework_required_outputs() {
             printf '%s\n' "$BUILD_DIR/openssl/lib/libcrypto.a" "$BUILD_DIR/openssl/lib/libssl.a" "$BUILD_DIR/openssl/include/openssl/ssl.h"
             ;;
         libopus)
-            printf '%s\n' "$BUILD_DIR/libopus/lib/libopus.a" "$BUILD_DIR/libopus/include/opus/opus.h"
+            printf '%s\n' "$BUILD_DIR/libopus/lib/libopus.a" "$BUILD_DIR/libopus/include/opus/opus.h" "$BUILD_DIR/libopus/webrtc/third_party/opus/src/include/opus.h"
             ;;
         libvpx)
             printf '%s\n' "$BUILD_DIR/libvpx/lib/libvpx.a" "$BUILD_DIR/libvpx/include/vpx/vpx_codec.h"
@@ -149,6 +163,13 @@ framework_required_outputs() {
             printf '%s\n' "$BUILD_DIR/libmtproto_engine_ffi.a" "$XCFRAMEWORK/Info.plist" \
                 "$XCFRAMEWORK/macos-arm64_x86_64/libmtproto_engine_ffi.a" \
                 "$XCFRAMEWORK/macos-arm64_x86_64/Headers/MTProtoEngineFFI/"{mtproto_engine.h,module.modulemap}
+            ;;
+        nova-engine)
+            local PACKAGE_DIR="$1/third-party/widget-sandbox/packages/nova-engine"
+            local XCFRAMEWORK="$PACKAGE_DIR/NovaEngineFFI.xcframework"
+            printf '%s\n' "$BUILD_DIR/libnova_embed_ffi.a" "$PACKAGE_DIR/manifest.sha256" "$PACKAGE_DIR/BUILD_INFO" \
+                "$XCFRAMEWORK/Info.plist" "$XCFRAMEWORK/macos-arm64_x86_64/libnova_embed_ffi.a" \
+                "$XCFRAMEWORK/macos-arm64_x86_64/Headers/NovaEngineFFI/"{nova_engine.h,module.modulemap}
             ;;
         *) return 1 ;;
     esac

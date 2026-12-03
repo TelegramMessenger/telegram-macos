@@ -1,4 +1,5 @@
 import Cocoa
+import InputDataUI
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -6,7 +7,6 @@ import ColorPalette
 import SwiftSignalKit
 import InstantPageUI
 import Localization
-import PremiumUI
 import Strings
 import TelegramContext
 import TelegramLinks
@@ -14,7 +14,6 @@ import TelegramMediaUtils
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
-import StarsUI
 
 
 public struct WPLayoutPresentation {
@@ -27,12 +26,22 @@ public struct WPLayoutPresentation {
     public let pattern: Int64?
 }
 
+extension AdMessageAttribute {
+    var previewButtonText: String? {
+        buttonText.trimmed.isEmpty ? nil : buttonText
+    }
+}
+
 public class WPLayout: Equatable {
     public let content:TelegramMediaWebpageLoadedContent
     public let parent:Message
     public let context: any AccountContextProtocol
     public let fontSize:CGFloat
-    public weak var table:TableView?
+    weak var historyModel: ChatLoomHistoryModel?
+
+    var historySource: (ModalPreviewProtocol & InteractionContentViewProtocol)? {
+        return historyModel
+    }
     
     private var _siteNameAttr:NSAttributedString?
     
@@ -110,9 +119,9 @@ public class WPLayout: Equatable {
             let siteName: String
             switch content.type {
             case "telegram_background":
-                siteName = strings().chatWPBackgroundTitle
+                siteName = L.chat.wpBackgroundTitle
             case "telegram_voicechat":
-                siteName = strings().chatWPVoiceChatTitle
+                siteName = L.chat.wpVoiceChatTitle
             default:
                 siteName = websiteName
             }
@@ -146,7 +155,7 @@ public class WPLayout: Equatable {
             switch attr {
             case let .giftAuction(auction):
                 if let auctionStartDate = auction.gift.generic?.auctionStartDate, auctionStartDate > context.timestamp {
-                    title = strings().chatWPAuctionUpcoming
+                    title = L.chat.wpAuctionUpcoming
                 }
             default:
                 break
@@ -165,7 +174,7 @@ public class WPLayout: Equatable {
             
             let entitites = entities ?? []
 
-            let attributed = ChatMessageItem.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entitites)], for: text, message: nil, context: context, fontSize: fontSize, openInfo: chatInteraction.openInfo, textColor: presentation.text, linkColor: presentation.link, monospacedPre: presentation.text, monospacedCode: presentation.text, isDark: false, bubbled: false).mutableCopy() as! NSMutableAttributedString
+            let attributed = ChatMessageEntities.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entitites)], for: text, message: nil, context: context, fontSize: fontSize, openInfo: chatInteraction.openInfo, textColor: presentation.text, linkColor: presentation.link, monospacedPre: presentation.text, monospacedCode: presentation.text, isDark: false, bubbled: false).mutableCopy() as! NSMutableAttributedString
 
             InlineStickerItem.apply(to: attributed, associatedMedia: parent.associatedMedia, entities: entitites, isPremium: true, offset: 0)
 
@@ -183,7 +192,7 @@ public class WPLayout: Equatable {
             }
 
             
-            textLayout = TextViewLayout(attributedText, maximumNumberOfLines:10, truncationType: .end, cutout: nil, selectText: presentation.selectText, strokeLinks: presentation.renderType == .bubble, alwaysStaticItems: true, mayItems: mayCopyText)
+            textLayout = TextViewLayout(attributedText, maximumNumberOfLines:10, truncationType: .end, cutout: nil, selectText: presentation.selectText, strokeLinks: presentation.renderType == .bubble || presentation.link == presentation.text, alwaysStaticItems: true, mayItems: mayCopyText)
             
             
             let interactions = LinkHooks.shared.globalLinkExecutor()
@@ -241,7 +250,11 @@ public class WPLayout: Equatable {
                     if let adAttribute = adAttribute {
                         chatInteraction.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
                     }
-                    ChatHistoryLink.execute(inapp: link)
+                    if adAttribute == nil {
+                        chatInteraction.processMessageLink(link, messageId: parent.id)
+                    } else {
+                        ChatHistoryLink.execute(inapp: link)
+                    }
                 }
             }
             
@@ -290,23 +303,6 @@ public class WPLayout: Equatable {
         return content.file?.mimeType == "application/x-tgwallpattern"
     }
     
-    public var wallpaperReference: WallpaperReference? {
-        if let wallpaper = wallpaper {
-            switch wallpaper.chatHistoryInAppLink {
-            case let .wallpaper(_, _, preview):
-                inner: switch preview {
-                case let .slug(slug, _):
-                    return .slug(slug)
-                default:
-                    break inner
-                }
-            default:
-                break
-            }
-        }
-        return nil
-    }
-    
     public var themeLink: ChatHistoryInAppLinkValue? {
         if content.type == "telegram_theme" {
             return ChatHistoryLink.inApp(for: content.url as NSString, context: context)
@@ -334,9 +330,6 @@ public class WPLayout: Equatable {
         return nil
     }
     
-    public func viewClass() -> AnyClass {
-        return WPArticleContentView.self
-    }
     public private(set) var oldWidth:CGFloat = 0
     
     public func measure(width: CGFloat)  {
@@ -362,29 +355,29 @@ public class WPLayout: Equatable {
     
     public var action_text:String? {
         
-        if let adAtribute = parent.adAttribute {
-            return adAtribute.buttonText
+        if let ad = parent.adAttribute {
+            return ad.previewButtonText
         }
         
         for attribute in content.attributes {
             switch attribute {
             case .starGift:
-                return strings().chatViewCollectible
+                return L.chat.viewCollectible
             case .giftAuction:
-                return strings().chatJoinAuction
+                return L.chat.joinAuction
             default:
                 break
             }
         }
         
         if self.content.type == "telegram_call" {
-            return strings().chatJoinGroupCall
+            return L.chat.joinGroupCall
         }
         
         if self.isProxyConfig {
-            return strings().chatApplyProxy
+            return L.chat.applyProxy
         } else if hasInstantPage {
-            return strings().chatInstantView
+            return L.chat.instantView
         }
         if !self.hasInstantPage {
             let content = self.content
@@ -399,65 +392,77 @@ public class WPLayout: Equatable {
                     inner: switch action {
                     case let .joinVoiceChat(hash):
                         if hash != nil {
-                            return strings().chatMessageJoinVoiceChatAsSpeaker
+                            return L.chat.messageJoinVoiceChatAsSpeaker
                         } else {
-                            return strings().chatMessageJoinVoiceChatAsListener
+                            return L.chat.messageJoinVoiceChatAsListener
                         }
                     case .makeWebview:
-                        return strings().chatMessageOpenApp
+                        return L.chatMessage.openApp
                     default:
                         break inner
                     }
                 } else {
                     switch content.type {
                     case "telegram_channel":
-                        return strings().chatMessageViewChannel
+                        return L.chat.messageViewChannel
                     case "telegram_group":
-                        return strings().chatMessageViewGroup
+                        return L.chat.messageViewGroup
                     case "telegram_megagroup":
-                        return strings().chatMessageViewGroup
+                        return L.chat.messageViewGroup
                     case "telegram_gigagroup":
-                        return strings().chatMessageViewGroup
+                        return L.chat.messageViewGroup
                     case "telegram_user":
-                        return strings().chatMessageSendMessage
+                        return L.chat.messageSendMessage
                     default:
                         break
                     }
                 }
                 if let postId = postId, postId > 0 {
-                    return strings().chatMessageActionShowMessage
+                    return L.chat.messageActionShowMessage
                 }
             case .folder:
-                return strings().chatMessageViewChatList
+                return L.chatMessage.viewChatList
             case .story:
-                return strings().chatMessageOpenStory
+                return L.chat.messageOpenStory
             case .boost:
-                return strings().chatMessageBoostChannel
+                return L.chatMessage.boostChannel
             case .comments:
-                return strings().chatMessageActionShowMessage
+                return L.chat.messageActionShowMessage
+            case .botInvite where content.type == "telegram_botinvite":
+                return L.wp.layoutViewBotInvitation
             case .joinchat:
-                return strings().chatMessageActionRequestToJoin
+                return L.chat.messageActionRequestToJoin
             default:
                 break
             }
             if self.wallpaper != nil {
-                return strings().chatViewBackground
+                return L.chat.viewBackground
             }
             if self.isTheme {
-                return strings().chatActionViewTheme
+                return L.chat.actionViewTheme
             }
         }
         return nil
     }
     
     public func premiumBoarding() {
-        if context.isPremium, let opaqueId = self.adAttribute?.opaqueId {
+        Self.hideAd(adAttribute, context: context, chatInteraction: chatInteraction)
+    }
+
+    static func hideAd(_ adAttribute: AdMessageAttribute?, context: any AccountContextProtocol, chatInteraction: ChatInteraction) {
+        if context.isPremium, let opaqueId = adAttribute?.opaqueId {
             _ = context.engine.accountData.updateAdMessagesEnabled(enabled: false).startStandalone()
             chatInteraction.removeAd(opaqueId)
-            showModalText(for: context.window, text: strings().chatDisableAdTooltip)
+            showModalText(for: context.window, text: L.chat.disableAdTooltip)
         } else {
-            prem(with: PremiumBoardingController(context: context, source: .no_ads, openFeatures: true), for: context.window)
+            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .noAds, true, nil, nil))
         }
+    }
+
+    static func openAd(_ adAttribute: AdMessageAttribute, context: any AccountContextProtocol, chatInteraction: ChatInteraction) {
+        let link: ChatHistoryInAppLinkValue = ChatHistoryLink.inApp(for: adAttribute.url.nsstring, context: context, openInfo: chatInteraction.openInfo)
+        ChatHistoryLink.execute(inapp: link)
+        chatInteraction.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
     }
     
     public var isLeadingMedia: Bool {
@@ -470,13 +475,13 @@ public class WPLayout: Equatable {
         }
         let context = self.context
         _ = showModalProgress(signal: context.engine.payments.getUniqueStarGift(slug: uniqueGift.slug), for: context.window).start(next: { gift in
-            showModal(with: StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .quickLook(nil, gift), transaction: nil), for: context.window, morphSource: morphSource)
+            ChatNavigationHooks.shared.showCollectibleGift(context, gift, nil, nil, false, morphSource)
         }, error: { error in
             switch error {
             case .alreadyBurned:
-                showModalText(for: context.window, text: strings().chatServiceGiftUsedForCrafting)
+                showModalText(for: context.window, text: L.chatService.giftUsedForCrafting)
             default:
-                showModalText(for: context.window, text: strings().unknownError)
+                showModalText(for: context.window, text: L.unscoped.unknownError)
             }
         })
         return true
@@ -487,17 +492,18 @@ public class WPLayout: Equatable {
             return
         }
         if self.hasInstantPage {
+            self.chatInteraction.reportFeedEvent?(self.parent.id, .openInstantView)
             ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil))
            // showInstantPage(InstantPageViewController(context, webPage: , message: parent.text))
         } else if let proxyConfig = self.proxyConfig {
             ChatNavigationHooks.shared.applyExternalProxy(proxyConfig, context.sharedContext.accountManager)
         } else if let adAttribute = parent.adAttribute {
-            let link: ChatHistoryInAppLinkValue = ChatHistoryLink.inApp(for: adAttribute.url.nsstring, context: context, openInfo: chatInteraction.openInfo)
-            ChatHistoryLink.execute(inapp: link)
-            chatInteraction.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
+            Self.openAd(adAttribute, context: context, chatInteraction: chatInteraction)
         } else {
             let link = ChatHistoryLink.inApp(for: self.content.url.nsstring, context: context, messageId: parent.id, openInfo: chatInteraction.openInfo)
-            ChatHistoryLink.execute(inapp: link, morphSource: morphSource)
+            ModalMorphContextSource.withSource(morphSource) {
+                self.chatInteraction.processMessageLink(link, messageId: self.parent.id)
+            }
         }
     }
     

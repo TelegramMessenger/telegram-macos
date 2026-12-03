@@ -40,15 +40,6 @@ public func decodeTinyThumbnail(data: Data) -> Data? {
     return resultData
 }
 
-
-
-
-public func extractImageExtraScans(_ data: Data) -> [Int] {
-    return extractJPEGDataScans(data).map { item in
-        return item.intValue
-    }
-}
-
 public func compressImageToJPEG(_ cgImage: CGImage, quality: Float) -> Data? {
     if let result = compressJPEGData(cgImage, Int32(quality * 100.0)) {
         return result
@@ -70,10 +61,4 @@ public func compressImageToJPEG(_ cgImage: CGImage, quality: Float) -> Data? {
     }
     
     return data as Data
-}
-
-
-
-public func compressImageMiniThumbnail(_ image: CGImage) -> Data? {
-    return compressMiniThumbnail(image)
 }

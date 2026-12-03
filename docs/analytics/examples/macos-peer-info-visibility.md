@@ -2,7 +2,7 @@
 
 The screen where a group or channel owner chooses public or private, edits usernames and links, and sets who can write and whether content can be saved. On macOS it is `ChannelVisibilityController` in `packages/ChannelSettingsUI`.
 
-This example shows the required scoped recorder API. Its UI entry point must supply a scope inherited from an eligible task under [../PLAN.md](../PLAN.md); the existing controller still needs that migration. `init(engine:scope:)` verifies the account and is inert without a valid scope. Apply and test the remaining privacy foundation before enabling collection or expanding this pattern.
+This example shows the required scoped recorder API. Its UI entry point must supply a scope inherited from an eligible task; the existing controller still needs that migration. `init(engine:scope:)` verifies the account and is inert without a valid scope. Apply and test the remaining privacy foundation before enabling collection or expanding this pattern.
 
 ## Registry entry
 

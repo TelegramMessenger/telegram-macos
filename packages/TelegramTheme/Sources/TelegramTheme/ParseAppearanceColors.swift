@@ -214,90 +214,6 @@ private let adjectives = [
     "Winsome"
 ]
 
-private let subjectives = [
-    "Ambrosia",
-    "Attack",
-    "Avalanche",
-    "Blast",
-    "Bliss",
-    "Blossom",
-    "Blush",
-    "Burst",
-    "Butter",
-    "Candy",
-    "Carnival",
-    "Charm",
-    "Chiffon",
-    "Cloud",
-    "Comet",
-    "Delight",
-    "Dream",
-    "Dust",
-    "Fantasy",
-    "Flame",
-    "Flash",
-    "Fire",
-    "Freeze",
-    "Frost",
-    "Glade",
-    "Glaze",
-    "Gleam",
-    "Glimmer",
-    "Glitter",
-    "Glow",
-    "Grande",
-    "Haze",
-    "Highlight",
-    "Ice",
-    "Illusion",
-    "Intrigue",
-    "Jewel",
-    "Jubilee",
-    "Kiss",
-    "Lights",
-    "Lollypop",
-    "Love",
-    "Luster",
-    "Madness",
-    "Matte",
-    "Mirage",
-    "Mist",
-    "Moon",
-    "Muse",
-    "Myth",
-    "Nectar",
-    "Nova",
-    "Parfait",
-    "Passion",
-    "Pop",
-    "Rain",
-    "Reflection",
-    "Rhapsody",
-    "Romance",
-    "Satin",
-    "Sensation",
-    "Silk",
-    "Shine",
-    "Shadow",
-    "Shimmer",
-    "Sky",
-    "Spice",
-    "Star",
-    "Sugar",
-    "Sunrise",
-    "Sunset",
-    "Sun",
-    "Twist",
-    "Unbound",
-    "Velvet",
-    "Vibrant",
-    "Waters",
-    "Wine",
-    "Wink",
-    "Wonder",
-    "Zone"
-]
-
 private extension NSColor {
     var colorComponents: (r: Int32, g: Int32, b: Int32) {
         var r: CGFloat = 0.0
@@ -341,7 +257,14 @@ private func generateThemeName(_ accentColor: NSColor) -> String {
 
 
 public func importPalette(_ path: String) -> ColorPalette? {
-    if let fs = fs(path), fs <= 30 * 1014 * 1024, let data = try? String(contentsOf: URL(fileURLWithPath: path)) {
+    guard let fs = fs(path), fs <= 30 * 1014 * 1024, let data = try? String(contentsOf: URL(fileURLWithPath: path)) else {
+        return nil
+    }
+    return importPalette(contents: data)
+}
+
+public func importPalette(contents data: String) -> ColorPalette? {
+    if data.utf8.count <= 30 * 1014 * 1024 {
         let lines = data.components(separatedBy: "\n").filter({!$0.isEmpty})
         
         var isDark: Bool = false

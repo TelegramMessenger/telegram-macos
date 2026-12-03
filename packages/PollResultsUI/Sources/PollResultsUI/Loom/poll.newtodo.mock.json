@@ -1,0 +1,86 @@
+{
+  "width": 400,
+  "height": 720,
+  "libraries": {
+    "newTodo.initialData": {
+      "value": {
+        "ready": true,
+        "mode": "create",
+        "title": "",
+        "titleEntities": [],
+        "tasks": [
+          {
+            "id": "task.1",
+            "text": "",
+            "entities": [],
+            "enabled": true,
+            "taskId": null
+          }
+        ],
+        "titleLimit": 32,
+        "taskTextLimit": 64,
+        "taskLimit": 30,
+        "othersCanComplete": true,
+        "othersCanAdd": true,
+        "premium": true,
+        "focus": null
+      }
+    }
+  },
+  "scenarios": {
+    "multi": {
+      "actions": [
+        {
+          "tap": "addTask"
+        },
+        {
+          "type": [
+            "task.1",
+            "Buy milk"
+          ]
+        },
+        {
+          "type": [
+            "task.2",
+            "A very long task text that should wrap or truncate when it is longer than the row width"
+          ]
+        }
+      ]
+    },
+    "append": {
+      "libraries": {
+        "newTodo.initialData": {
+          "value": {
+            "ready": true,
+            "mode": "append",
+            "title": "Groceries",
+            "titleEntities": [],
+            "tasks": [
+              {
+                "id": "task.1",
+                "text": "Old task",
+                "entities": [],
+                "enabled": false,
+                "taskId": 1
+              },
+              {
+                "id": "task.2",
+                "text": "",
+                "entities": [],
+                "enabled": true,
+                "taskId": null
+              }
+            ],
+            "titleLimit": 32,
+            "taskTextLimit": 64,
+            "taskLimit": 30,
+            "othersCanComplete": true,
+            "othersCanAdd": true,
+            "premium": true,
+            "focus": null
+          }
+        }
+      }
+    }
+  }
+}

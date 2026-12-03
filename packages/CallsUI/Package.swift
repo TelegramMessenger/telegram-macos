@@ -1,37 +1,29 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
-    ("TGUIKit", "../TGUIKit"),
-    ("ColorPalette", "../ColorPalette"),
-    ("Localization", "../Localization"),
-    ("InAppSettings", "../InAppSettings"),
+    ("SharedCore", "../SharedCore"),
+    ("HiddenChats", "../HiddenChats"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("TelegramIconsTheme", "../TelegramIconsTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("TelegramCallsCore", "../TelegramCallsCore"),
+    ("CallCaptions", "../CallCaptions"),
     ("PrivateCallScreen", "../PrivateCallScreen"),
     ("CallVideoLayer", "../CallVideoLayer"),
-    ("AvatarUI", "../AvatarUI"),
     ("AlertsUI", "../AlertsUI"),
     ("SystemPermissions", "../SystemPermissions"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("ObjcUtils", "../ObjcUtils"),
-    ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
-    ("ChatModeTypes", "../ChatModeTypes"),
-    ("DateUtils", "../DateUtils"),
+    ("LocalAnimations", "../LocalAnimations"),
     ("SelectPeersUI", "../SelectPeersUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
+    ("PremiumStatusUI", "../PremiumStatusUI"),
     ("MessageUtils", "../MessageUtils"),
-    ("DateSelectorUI", "../DateSelectorUI"),
     ("TgVoipWebrtc", "../../submodules/tgcalls"),
-    ("PushToTalk", "../PushToTalk"),
     ("PerfLab", "../PerfLab"),
     ("SceneEffects", "../SceneEffects"),
 ]
@@ -43,23 +35,31 @@ let package = Package(
         .library(name: "CallsUI", targets: ["CallsUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
-        .package(name: "Emoji", path: "../../submodules/telegram-ios/submodules/Emoji"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "CallsUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
-                .product(name: "Emoji", package: "Emoji", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/CallsUI",
-            swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])]),
+            exclude: ["Loom"],
+            swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "CallsUITests",
+            dependencies: [
+                "CallsUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "rnoise", package: "rnoise"),
+            ]),
     ]
 )

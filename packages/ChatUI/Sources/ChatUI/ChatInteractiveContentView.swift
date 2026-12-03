@@ -34,6 +34,7 @@ public protocol ChatVideoAutoplayPlayer: AnyObject {
     func setVolume(_ volume: Float)
     func getVolume(_ completion: @escaping (Float) -> Void)
     func attachPlayerView(_ node: MediaPlayerView)
+    func attachPlayerSurface(_ surface: MediaPlayerSurface)
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd)
 }
 
@@ -47,7 +48,11 @@ final class ChatVideoChunkedAutoplayPlayer: ChatVideoAutoplayPlayer {
     private let player: ChunkMediaPlayerV2
     private var volume: Float
 
-    init(postbox: Postbox, fileReference: FileMediaReference, volume: Float, view: MediaPlayerView) {
+    convenience init(postbox: Postbox, fileReference: FileMediaReference, volume: Float, view: MediaPlayerView) {
+        self.init(postbox: postbox, fileReference: fileReference, volume: volume, surface: view.surface)
+    }
+
+    init(postbox: Postbox, fileReference: FileMediaReference, volume: Float, surface: MediaPlayerSurface) {
         self.volume = volume
         self.player = ChunkMediaPlayerV2(
             params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true),
@@ -63,7 +68,7 @@ final class ChatVideoChunkedAutoplayPlayer: ChatVideoAutoplayPlayer {
             video: true,
             enableSound: false,
             volume: volume,
-            playerNode: view
+            playerSurface: surface
         )
     }
 
@@ -97,6 +102,9 @@ final class ChatVideoChunkedAutoplayPlayer: ChatVideoAutoplayPlayer {
     }
 
     func attachPlayerView(_ node: MediaPlayerView) {
+    }
+
+    func attachPlayerSurface(_ surface: MediaPlayerSurface) {
     }
 
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
@@ -216,7 +224,7 @@ private final class VideoTimestampView : View {
         self.layer = CornerMaskLayerSimple()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -231,23 +239,11 @@ final class ChatMediaImageHost {
     private(set) var view: TransformImageView?
     private(set) var layer: TransformImageLayer?
 
-    #if DEBUG
-    static var parityMutation: CGFloat = 0
-    #endif
-
     init(owner: NSView) {
         self.owner = owner
         let view = TransformImageView()
         self.view = view
         owner.addSubview(view)
-    }
-
-    private var layerShift: CGFloat {
-        #if DEBUG
-        return ChatMediaImageHost.parityMutation
-        #else
-        return 0
-        #endif
     }
 
     func setLayerHosted(_ hosted: Bool, keepingImage: Bool) {
@@ -257,7 +253,7 @@ final class ChatMediaImageHost {
         if hosted {
             let layer = TransformImageLayer()
             layer.zPosition = -1
-            layer.frame = frame.offsetBy(dx: layerShift, dy: 0)
+            layer.frame = frame
             layer.visibilityView = owner
             owner.layer?.addSublayer(layer)
             view?.removeFromSuperview()
@@ -283,7 +279,7 @@ final class ChatMediaImageHost {
             return view.frame
         }
         if let layer {
-            return layer.frame.offsetBy(dx: -layerShift, dy: 0)
+            return layer.frame
         }
         return .zero
     }
@@ -300,7 +296,7 @@ final class ChatMediaImageHost {
             transition.updateFrame(view: view, frame: frame)
         }
         if let layer {
-            transition.updateFrame(layer: layer, frame: frame.offsetBy(dx: layerShift, dy: 0))
+            transition.updateFrame(layer: layer, frame: frame)
         }
     }
 
@@ -469,12 +465,12 @@ public class ChatInteractiveContentView: ChatMediaContentView {
     }
     
     public override func previewMediaIfPossible() -> Bool {
-        guard let context = self.context, let window = self._window, let table = self.table, parent == nil || parent?.containsSecretMedia == false, fetchStatus == .Local else {return false}
+        guard let context = self.context, let window = self._window, let table = mediaHistorySource, parent == nil || parent?.containsSecretMedia == false, fetchStatus == .Local else {return false}
         startModalPreviewHandle(table, window: window, context: context)
         return true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -499,6 +495,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
             if isSpoiler {
                 parameters?.revealMedia(parent)
             } else {
+                self.reportMediaOpen()
                 parameters?.showMedia(parent)
                 autoplayVideoView?.toggleVolume(false, animated: false)
             }
@@ -746,7 +743,8 @@ public class ChatInteractiveContentView: ChatMediaContentView {
     private let animatableContentObserver = AnimatableContentObserver()
 
     public func updateListeners() {
-        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), contentView: table?.clipView, documentView: table?.view, options: [.contentBounds, .ownBounds, .documentFrame])
+        let history = mediaHistory
+        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), contentView: history?.clipObservable, documentView: history?.documentObservable, options: [.contentBounds, .ownBounds, .documentFrame])
     }
     public override func willRemove() {
         super.willRemove()
@@ -980,7 +978,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
     }
     private var previousIsSpoiler: Bool? = nil
 
-    public override func update(with media: Media, size:NSSize, context:any AccountContextProtocol, parent:Message?, table:TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size:NSSize, context:any AccountContextProtocol, parent:Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         
         if preloadedStreamableKey != streamablePreloadKey(media: media, parent: parent) {
             partDisposable.set(nil)
@@ -1042,7 +1040,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
             clearInstantly = false
         }
         
-        super.update(with: media, size: size, context: context, parent:parent, table: table, parameters:parameters, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent:parent, parameters:parameters, positionFlags: positionFlags)
         
         let isProtected = !isSpoiler && (parameters?.isProtected ?? false)
         
@@ -1057,7 +1055,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
         } else {
             hostableMedia = false
         }
-        let hostsImageLayer = !ChatRowView.usesLegacyRowChrome && !isProtected && !isSpoiler && parent?.containsSecretMedia != true && hostableMedia
+        let hostsImageLayer = !isProtected && !isSpoiler && parent?.containsSecretMedia != true && hostableMedia
         self.image.setLayerHosted(hostsImageLayer, keepingImage: !clearInstantly)
         self.image.preventsCapture = isProtected
 
@@ -1241,6 +1239,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
                 }, for: .Click)
                 
                 current.userInteractionEnabled = parameters?.canReveal ?? true
+                current.setAccessibilityLabel([self.accessibilityDefaultLabel, L.textView.transformSpoiler].compactMap { $0 }.joined(separator: ", "))
                 
                // self.image.layer?.opacity = 0
                 self.autoplayVideoView?.view.layer?.opacity = 0
@@ -1536,7 +1535,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
                 }
             }  else if let media = media as? TelegramMediaImage, !media.isLocalResource {
                 fetchDisposable.set(chatMessagePhotoInteractiveFetched(account: context.account, imageReference: parent != nil ? ImageMediaReference.message(message: MessageReference(parent!), media: media) : ImageMediaReference.standalone(media: media)).start())
-                if let video = media.video, let parent = parent, !parent.containsSecretMedia {
+                if let video = media.video, let parent = parent, !parent.containsSecretMedia, userInitiated || !LockdownContentPolicy.restrictsAutomaticMedia {
                     livePhotoFetchDisposable.set(messageMediaFileInteractiveFetched(context: context, messageId: parent.id, messageReference: .init(parent), file: video, userInitiated: userInitiated).start())
                 } else {
                     livePhotoFetchDisposable.set(nil)
@@ -1555,6 +1554,11 @@ public class ChatInteractiveContentView: ChatMediaContentView {
     }
 
     public override func preloadStreamblePart() {
+        guard !LockdownContentPolicy.restrictsAutomaticMedia else {
+            preloadedStreamableKey = nil
+            partDisposable.set(nil)
+            return
+        }
         let key = streamablePreloadKey(media: media, parent: parent)
         if let key, key == preloadedStreamableKey {
             return
@@ -1574,7 +1578,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
                 } else {
                     let reference = FileMediaReference.message(message: MessageReference(parent), media: media)
                                     
-                    let preload = preloadVideoResource(postbox: context.account.postbox, userLocation: .peer(parent.id.peerId), userContentType: .init(file: media), resourceReference: reference.resourceReference(media.resource), duration: 3.0)
+                    let preload = preloadVideoPrefix(postbox: context.account.postbox, userLocation: .peer(parent.id.peerId), userContentType: .init(file: media), resourceReference: reference.resourceReference(media.resource), duration: 3.0)
                     partDisposable.set(preload.start())
                 }
             }
@@ -1586,12 +1590,6 @@ public class ChatInteractiveContentView: ChatMediaContentView {
         return image.copy()
     }
 
-    #if DEBUG
-    var debugImageHost: (isPhoto: Bool, isVideo: Bool, layer: Bool) {
-        let file = media as? TelegramMediaFile
-        return (media is TelegramMediaImage, file.map { $0.isVideo || $0.isAnimated } == true, image.layer != nil)
-    }
-    #endif
     public override var contents: Any? {
         return image.contents
     }

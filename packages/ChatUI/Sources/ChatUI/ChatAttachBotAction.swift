@@ -70,13 +70,13 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
         _ = botOrigin.preservingPresentation(showModalProgress(signal: signal, for: context.window)).start(next: { attach in
             if attach.flags.contains(.showInSettingsDisclaimer) || attach.flags.contains(.notActivated) {
                 var options: [ModalAlertData.Option] = []
-                options.append(.init(string: strings().webBotAccountDisclaimerThird, isSelected: false, mandatory: true))
+                options.append(.init(string: L.webBot.accountDisclaimerThird, isSelected: false, mandatory: true))
                 var description: ModalAlertData.Description?
                 let installBot = !attach.flags.contains(.notActivated) && attach.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true && !attach.flags.contains(.showInAttachMenu)
                 if installBot {
-                    description = .init(string: strings().webBotAccountDesclaimerDesc(attach.shortName), onlyWhenEnabled: false)
+                    description = .init(string: L.webBot.accountDesclaimerDesc(attach.shortName), onlyWhenEnabled: false)
                 }
-                let data = ModalAlertData(title: strings().webBotAccountDisclaimerTitle, info: strings().webBotAccountDisclaimerText, description: description, ok: strings().webBotAccountDisclaimerOK, options: options)
+                let data = ModalAlertData(title: L.webBot.accountDisclaimerTitle, info: L.webBot.accountDisclaimerText, description: description, ok: L.webBot.accountDisclaimerOK, options: options)
                 let confirmation = ChatBotConfirmation(context: botOrigin)
                 showModalAlert(for: context.window, data: data, completion: { _ in
                     confirmation.resolve {
@@ -84,7 +84,7 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
                         ChatNavigationHooks.shared.installAttachMenuBotObserved(context, peer, analyticsContext: botOrigin, completion: { value in
                             guard value else { return }
                             open()
-                            showModalText(for: context.window, text: strings().webAppAttachSuccess(peer.displayTitle))
+                            showModalText(for: context.window, text: L.webApp.attachSuccess(peer.displayTitle))
                         })
                     }
                 }, cancel: {
@@ -107,12 +107,12 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
         if let peer {
             openAttach(peer)
         } else {
-            let signal = ChatInterfaceHooks.shared.resolveUsername(botname, context) |> take(1)
+            let signal = (AppActions.perform(.chatInterfaceResolveUsername, context, botname) ?? .single(nil)) |> take(1)
             _ = origin.preservingPresentation(showModalProgress(signal: signal, for: context.window)).start(next: { peer in
                 if let peer {
                     openAttach(peer)
                 } else {
-                    alert(for: context.window, info: strings().webAppAttachDoenstExist("@\(botname)"))
+                    alert(for: context.window, info: L.webApp.attachDoenstExist("@\(botname)"))
                 }
             })
         }
@@ -131,13 +131,13 @@ func chatOpenAttachMenuBot(_ bot: AttachMenuBot, context: any AccountContextProt
         ChatNavigationHooks.shared.openBrowserTabObserved(context, .webapp(bot: bot.peer, peerId: peerId, buttonText: "", url: nil, payload: nil, threadId: threadId, replyTo: replyId, fromMenu: false), analyticsContext: origin)
     }
     if bot.flags.contains(.showInSettingsDisclaimer) || bot.flags.contains(.notActivated) {
-        let options: [ModalAlertData.Option] = [.init(string: strings().webBotAccountDisclaimerThird, isSelected: false, mandatory: true)]
+        let options: [ModalAlertData.Option] = [.init(string: L.webBot.accountDisclaimerThird, isSelected: false, mandatory: true)]
         var description: ModalAlertData.Description?
         let installBot = !bot.flags.contains(.notActivated) && bot.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true && !bot.flags.contains(.showInAttachMenu)
         if installBot {
-            description = .init(string: strings().webBotAccountDesclaimerDesc(bot.shortName), onlyWhenEnabled: false)
+            description = .init(string: L.webBot.accountDesclaimerDesc(bot.shortName), onlyWhenEnabled: false)
         }
-        let data = ModalAlertData(title: strings().webBotAccountDisclaimerTitle, info: strings().webBotAccountDisclaimerText, description: description, ok: strings().webBotAccountDisclaimerOK, options: options)
+        let data = ModalAlertData(title: L.webBot.accountDisclaimerTitle, info: L.webBot.accountDisclaimerText, description: description, ok: L.webBot.accountDisclaimerOK, options: options)
         let confirmation = ChatBotConfirmation(context: origin)
         showModalAlert(for: context.window, data: data, completion: { _ in
             confirmation.resolve {
@@ -145,7 +145,7 @@ func chatOpenAttachMenuBot(_ bot: AttachMenuBot, context: any AccountContextProt
                 ChatNavigationHooks.shared.installAttachMenuBotObserved(context, bot.peer._asPeer(), analyticsContext: origin, completion: { value in
                     guard value else { return }
                     if installBot {
-                        showModalText(for: context.window, text: strings().webAppAttachSuccess(bot.peer._asPeer().displayTitle))
+                        showModalText(for: context.window, text: L.webApp.attachSuccess(bot.peer._asPeer().displayTitle))
                     }
                     open()
                 })

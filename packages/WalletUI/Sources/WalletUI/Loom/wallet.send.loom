@@ -1,0 +1,326 @@
+title "Wallet.SendController.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta buttonState = "button"
+meta rightButton = "more"
+meta modalBackground = "card"
+meta analytics = "wallet.transfer"
+meta ready = "data"
+meta returnKey = "primary"
+meta sensitive = true
+
+import ui
+import walletSend
+import motion
+
+state data = [
+    "ready": false,
+    "themeKey": "",
+    "isPeerMode": false,
+    "resolvingUnknown": false,
+    "presentationRevision": 0,
+    "buttonRevision": 0,
+    "ratePill": ["shown": false, "animates": false, "revision": 0, "text": "", "titleWidth": 0, "titleHeight": 0, "gram": false, "a11y": "", "key": "", "spinSince": 1],
+    "recipientHeight": nil,
+    "recipient": nil,
+    "hasAmountSection": false,
+    "amountText": "",
+    "amountRevision": 0,
+    "hasAmount": false,
+    "isInsufficient": false,
+    "showsBalance": false,
+    "showsInlineDeposit": false,
+    "balanceText": "",
+    "comment": "",
+    "hasComment": false,
+    "feeKind": "",
+    "feeText": "",
+    "canDeposit": false,
+    "canSend": false,
+    "isSending": false,
+    "buttonTitle": "Wallet.SendController.Continue",
+    "buttonSubtitle": ""
+] from walletSend.state()
+
+state amountText = ""
+state drawsFooter = true
+state reduce = false from motion.reduced()
+state recipientLive = []
+state recipientSince = 0
+state recipientFinish = ["since": -1, "times": [0, 1], "y": [0, 0], "scale": [1, 1]]
+state recipientTimes = [0, 1]
+state recipientY = [0, 0]
+state recipientScale = [1, 1]
+state recipientFlat = [0, 0]
+state recipientOne = [1, 1]
+state rateTimes = [0, 1]
+state rateLeft = [["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 1, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]]]
+state rateRight = [["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 1, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]]]
+state rateStretch = [1, 1]
+state rateFlat = [0, 0]
+state rateOne = [1, 1]
+state appliedRevision = -1
+state button = ["title": "Wallet.SendController.Continue", "enabled": false]
+state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
+
+on change(name) {
+    if name == "data" {
+        button = ["title": data.buttonTitle, "enabled": data.canSend]
+        if data.amountRevision != appliedRevision {
+            appliedRevision = data.amountRevision
+            amountText = data.amountText
+        }
+    }
+}
+
+on input(id, text) {
+    if id == "amount" {
+        amountText = text
+        walletSend.updateAmount(text)
+    }
+}
+
+on clamped(text) {
+    amountText = text
+    walletSend.shakeAmount()
+}
+
+on submit(id) {
+    if id == "amount" {
+        walletSend.submit()
+    }
+}
+
+on primary() {
+    walletSend.submit()
+}
+
+on rightButton() {
+    let depositItem = ["id": "deposit", "title": l10n("Wallet.SendController.DepositFunds"), "icon": "menu_plus"]
+    let commentItem = ["id": "comment", "title": l10n(data.comment != "" ? "Wallet.SendController.EditComment" : "Wallet.SendController.AddComment"), "icon": "menu_message"]
+    if data.canDeposit && data.isPeerMode {
+        ui.menu("moreAction", [depositItem, commentItem])
+    } else if data.canDeposit {
+        ui.menu("moreAction", [depositItem])
+    } else if data.isPeerMode {
+        ui.menu("moreAction", [commentItem])
+    }
+}
+
+on moreAction(id) {
+    if id == "deposit" { walletSend.deposit() }
+    if id == "comment" { walletSend.editComment() }
+}
+
+on willAppear() { walletSend.presentForm() }
+on willDisappear() { walletSend.dismissForm() }
+
+on back() {
+    ui.done("back")
+}
+
+on close() {
+    if data.isSending {
+        walletSend.cancelSend()
+        walletSend.close()
+    } else if data.hasAmount || amountText != "" || data.hasComment {
+        walletSend.confirmDiscard("discardConfirmed", "discardCancelled")
+    } else {
+        walletSend.close()
+    }
+}
+
+on discardConfirmed() {
+    walletSend.close()
+}
+
+on discardCancelled() {
+    walletSend.focusAmount()
+}
+
+component SendButton(d) {
+    ZStack(alignment: .bottom) {
+        ModalBarEdge(edge: "card", height: 70).accessibility(role: "none")
+        VStack(spacing: 0, alignment: .center) {
+            Button {
+                Media("walletSend:buttonTitle").value(d.buttonRevision).fillWidth().frame(height: 40).accessibility(role: "none")
+            }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!d.canSend).onTap { emit("primary") }
+                .glass(radius: 999, tint: .accent, interactive: true, clip: true)
+                .accessibility(d.buttonSubtitle != "" ? d.buttonTitle + ", " + d.buttonSubtitle : d.buttonTitle, role: "button")
+                .id("sendButton")
+        }.padding(leading: 20, trailing: 20, bottom: 20).frame(height: 60).fillWidth()
+    }.frame(height: 70).fillWidth()
+}
+
+component FundsStatusRow(isInsufficient, showsDeposit, height, id, buttonId) {
+    HStack(spacing: isInsufficient && showsDeposit ? 4 : 0) {
+        if isInsufficient {
+            Text(l10n("Wallet.SendController.InsufficientFunds")).font(.body).color(.red).lineLimit(1)
+        }
+        if showsDeposit {
+            TextButton(title: l10n("Wallet.SendController.DepositFundsLink"), size: 13, color: "accent", height: height, scale: 1.03).onTap { walletSend.deposit(buttonId) }.id(buttonId)
+        }
+    }.justify(.center).pixelCenter().frame(height: height).fillWidth().accessibility(isInsufficient ? l10n("Wallet.SendController.InsufficientFunds") : (showsDeposit ? l10n("Wallet.SendController.DepositFundsLink") : ""), role: !isInsufficient && !showsDeposit ? "none" : "group").id(id)
+}
+
+component CommentBubbleRow(comment, themeKey) {
+    HStack(spacing: 0) {
+        Button {
+            ZStack {
+                Image("walletSend:bubble:" + themeKey).fillWidth().fillHeight()
+                HStack(spacing: 0) {
+                    Text(comment).font(size: 14, weight: "medium").color(.secondary).lineLimit(1).frame(maxWidth: 240)
+                }.padding(leading: 14, top: 7, bottom: 7, trailing: 20).frame(minHeight: 34).pixelCenter()
+            }
+        }.spacing(0).pressScale(1.03).pressOpacity(1).offset(x: 3).onTap { walletSend.editComment() }.accessibility(comment, role: "button").id("comment_bubble")
+    }.justify(.center).pixelCenter().fillWidth()
+}
+
+component FeesRow(kind, text) {
+    if kind == "" {
+        Spacer().frame(height: 1).accessibility(role: "none").id("fees")
+    } else {
+        HStack(spacing: 3) {
+            Text(l10n("Wallet.SendController.NetworkFee")).font(.body).color(.secondary).lineLimit(1)
+            if kind == "value" {
+                Text(text).font(.body).color(.secondary).lineLimit(1)
+            } else if kind == "loading" {
+                Rect().background(.surface).cornerRadius(7).frame(width: 92, height: 14).mask("shimmer")
+            } else {
+                Text("0.00000 Grams").font(.body).lineLimit(1).opacity(0).accessibility(role: "none")
+            }
+        }.justify(.center).pixelCenter().frame(height: 24).fillWidth().accessibility(l10n("Wallet.SendController.NetworkFee"), role: "staticText", value: kind == "value" ? text : (kind == "loading" ? l10n("VoiceOver.Common.Loading") : "")).id("fees")
+    }
+}
+
+component RecipientText(spans, x, y, w, h) {
+    Text(spans: spans).frame(width: w, height: h).offset(x: x, y: y).accessibility(role: "none")
+}
+
+component RecipientCard(r, live, since, finish, times, ys, scales, flat, one) {
+    HStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            if r.hasPeer {
+                Button {
+                    Image(r.avatar).frame(width: 36, height: 36)
+                }.spacing(0).pressOpacity(1).disabled(!r.canOpenPeer).onTap { walletSend.openPeer() }.accessibility(l10n("VoiceOver.Common.ProfilePhoto"), role: r.canOpenPeer ? "button" : "none").offset(x: 16, y: r.avatarY).id("recipient_avatar")
+            } else {
+                Image("walletSend:ton").frame(width: 36, height: 36).cornerRadius(18).clip().offset(x: 16, y: r.avatarY).accessibility(role: "none")
+            }
+            RecipientText(spans: r.nameSpans, x: r.nameX, y: r.nameY, w: r.nameW, h: r.nameH)
+            if r.hasUsername {
+                RecipientText(spans: r.usernameSpans, x: r.usernameX, y: r.usernameY, w: r.usernameW, h: r.usernameH)
+            }
+            Button {
+                Text(spans: count(live) > 0 ? live : r.addressSpans).frame(width: r.addressW, height: r.addressH).accessibility(role: "none")
+            }.spacing(0).pressOpacity(1).disabled(!r.canInfo).onTap { walletSend.copyAddress() }.accessibility(l10n("VoiceOver.Common.Copy"), role: r.canInfo ? "button" : "none").offset(x: r.addressX, y: r.addressY).id("recipient_address")
+        }.fillWidth().fillHeight()
+        Button {
+            Image("walletSend:info").frame(width: 24, height: 24).accessibility(role: "none")
+        }.frame(width: 44, height: 44).spacing(0).pressScale(1.03).pressOpacity(1).disabled(!r.canInfo).onTap { walletSend.showRecipientInfo() }.accessibility(l10n("VoiceOver.Common.Info"), role: r.canInfo ? "button" : "none").margin(trailing: 6).id("recipient_info")
+    }.pixelCenter().frame(height: r.height).fillWidth().background(.surface).cornerRadius(r.height / 2).clip()
+        .offset(y: since == 0 ? 26 : 0).scale(since == 0 ? 0.93 : 1)
+        .keyframes(y: finish.since > 0 ? finish.y : (since > 0 ? ys : flat), scale: finish.since > 0 ? finish.scale : (since > 0 ? scales : one), times: finish.since > 0 ? finish.times : times, duration: finish.since > 0 ? 0.15 : 2.1, curve: "linear", since: finish.since > 0 ? finish.since : (since > 0 ? since : 1))
+        .accessibility(r.label, role: "group", value: r.value)
+}
+
+component RecipientRow(r, live, since, finish, times, ys, scales, flat, one) {
+    ZStack {
+        HStack(spacing: 0) {
+            RecipientCard(r: r, live: live, since: since, finish: finish, times: times, ys: ys, scales: scales, flat: flat, one: one)
+        }.padding(leading: 20, trailing: 20).fillWidth()
+        Media("walletSend:recipientIntro").value(r.revision).fillWidth().frame(height: r.height).accessibility(role: "none")
+    }.frame(height: r.height).fillWidth().id("linked_recipient")
+}
+
+component RatePillCopy(copy, reduce, times, stretch, flat, one, key, side, since) {
+    Image("walletSend:swap:" + side + ":" + key).frame(width: 9, height: 18).opacity(copy.rest)
+        .keyframes(y: reduce ? flat : copy.y, scaleY: reduce ? one : stretch, opacity: reduce ? copy.flatOpacity : copy.opacity, times: times, duration: reduce ? 0.15 : 0.46, curve: "linear", since: since)
+}
+
+component RatePillArrow(copies, reduce, times, stretch, flat, one, key, side, since) {
+    ZStack {
+        RatePillCopy(copy: copies[0], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
+        RatePillCopy(copy: copies[1], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
+        RatePillCopy(copy: copies[2], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
+        RatePillCopy(copy: copies[3], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
+        RatePillCopy(copy: copies[4], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
+    }.frame(width: 9, height: 18)
+}
+
+component RatePill(pill, seconds, reduce, times, left, right, stretch, flat, one) {
+    HStack(spacing: 0) {
+        Button {
+            ZStack {
+                HStack(spacing: 0) {
+                    Image("walletSend:pill:left:" + pill.key).frame(width: 26, height: 26).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+                    Image("walletSend:pill:mid:" + pill.key).frame(width: 0, height: 26).fillWidth().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+                    Image("walletSend:pill:right:" + pill.key).frame(width: 26, height: 26).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+                }.fillWidth().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+                HStack(spacing: 3) {
+                    if pill.gram {
+                        Image("walletSend:gram").frame(width: 16, height: 16).transition(pill.animates ? "fade" : "").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
+                    }
+                    Media("walletSend:rateTitle").value(pill.revision).frame(width: pill.titleWidth, height: pill.titleHeight).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
+                    HStack(spacing: 0) {
+                        RatePillArrow(copies: left, reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: pill.key, side: "left", since: pill.spinSince)
+                        RatePillArrow(copies: right, reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: pill.key, side: "right", since: pill.spinSince)
+                    }.frame(width: 18, height: 18).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
+                }.padding(leading: 8, trailing: 8).pixelCenter().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+            }.frame(height: 26).cornerRadius(13).clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+        }.spacing(0).pressScale(1.03).pressOpacity(1).disabled(!pill.shown).onTap { walletSend.toggleMode() }.accessibility(pill.a11y, role: pill.shown ? "button" : "none").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).id("rate_pill")
+    }.justify(.center).pixelCenter().padding(leading: 32, trailing: 32).fillWidth()
+}
+
+ZStack(alignment: .bottom) {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            SectionGap().frame(height: 14)
+            if data.resolvingUnknown {
+                Card {
+                    Row(id: "recipient") {
+                        RowTitle(text: l10n("Wallet.SendController.Resolving"))
+                        Spacer()
+                        RowLoading()
+                    }
+                }
+            } else if data.recipientHeight != nil {
+                RecipientRow(r: data.recipient, live: recipientLive, since: recipientSince, finish: recipientFinish, times: recipientTimes, ys: recipientY, scales: recipientScale, flat: recipientFlat, one: recipientOne)
+            }
+            if data.hasAmountSection {
+                SectionGap().frame(height: 36)
+                Media("walletSend:amount").value(data.presentationRevision).frame(height: 52).fillWidth().id("amount")
+                    .onChange { emit("input", "amount", newValue) }.onTap { emit("submit", "amount") }
+                ZStack {
+                    RatePill(pill: data.ratePill, seconds: data.ratePill.animates ? (reduce ? 0.15 : 0.46) : 0, reduce: reduce, times: rateTimes, left: rateLeft, right: rateRight, stretch: rateStretch, flat: rateFlat, one: rateOne)
+                        .opacity(data.ratePill.shown ? 1 : 0).scale(data.ratePill.shown ? 1 : 0.01).animation(duration: 0.2, curve: "easeInOut")
+                }.frame(height: 26).fillWidth().id("rate")
+                if data.comment == "" || data.isInsufficient {
+                    SectionGap().frame(height: 10)
+                    FundsStatusRow(isInsufficient: data.isInsufficient, showsDeposit: data.showsInlineDeposit, height: 22, id: "insufficient", buttonId: "insufficientDeposit")
+                }
+                if data.comment != "" {
+                    SectionGap().frame(height: data.isInsufficient ? 8 : 15)
+                    CommentBubbleRow(comment: data.comment, themeKey: data.themeKey)
+                    SectionGap().frame(height: 12)
+                }
+                if data.showsBalance {
+                    HStack(spacing: 0) {
+                        Text(data.balanceText).font(.body).color(.secondary).lineLimit(1).frame(maxWidth: 292)
+                    }.justify(.center).pixelCenter("round").frame(height: 24).fillWidth().id("balance")
+                } else {
+                    FundsStatusRow(isInsufficient: false, showsDeposit: true, height: 24, id: "deposit", buttonId: "depositButton")
+                }
+                FeesRow(kind: data.feeKind, text: data.feeText)
+            }
+            SectionGap().frame(height: 18)
+            if drawsFooter {
+                Spacer().frame(height: 60)
+            }
+        }
+    }.background(.card).fillHeight()
+    if drawsFooter {
+        SendButton(d: data).aboveNatives()
+    }
+}.fillWidth().fillHeight()

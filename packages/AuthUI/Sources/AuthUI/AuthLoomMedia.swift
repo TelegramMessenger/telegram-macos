@@ -1,0 +1,97 @@
+import Cocoa
+import TGUIKit
+import TelegramMedia
+import LocalAnimations
+import TelegramTheme
+import ColorPalette
+import LoomCore
+import LoomUI
+
+enum AuthLoomMedia {
+    static let layers: LoomHostedLayerFactory = { element in
+        let source = element.style.image
+        if source.hasPrefix(AuthAnimationLayer.lottiePrefix) {
+            return AuthAnimationLayer.lottie(source)
+        }
+        switch source {
+        case "auth:qr-matrix": return AuthAnimationLayer(sticker: .qrcode_matrix, policy: .loop, followsTheme: false, colors: { [LottieColor(keyPath: "", color: dayClassicPalette.text)] })
+        case "auth:qr-airplane": return AuthAnimationLayer(sticker: .login_airplane, policy: .loop, followsTheme: false, colors: { [] })
+        default: return nil
+        }
+    }
+}
+
+private final class AuthAnimationLayer: LoomHostedLayer {
+    static let lottiePrefix = "lottie:"
+
+    let layer = CALayer()
+    let playsMedia = true
+    private let sticker: LocalAnimatedSticker
+    private let policy: LottiePlayPolicy
+    private let followsTheme: Bool
+    private let colors: () -> [LottieColor]
+    private weak var appliedTheme: PresentationTheme?
+    private var context: AnimationPlayerContext?
+    private var size: CGSize = .zero
+    private var scale: CGFloat = 0
+    private var playable = false
+    private var playbackRevision = 0
+
+    init(sticker: LocalAnimatedSticker, policy: LottiePlayPolicy, followsTheme: Bool, colors: @escaping () -> [LottieColor]) {
+        self.sticker = sticker
+        self.policy = policy
+        self.followsTheme = followsTheme
+        self.colors = colors
+        layer.actions = ["contents": NSNull()]
+    }
+
+    static func lottie(_ source: String) -> AuthAnimationLayer? {
+        let parts = source.dropFirst(lottiePrefix.count).split(separator: ":")
+        guard let name = parts.first, let sticker = LocalAnimatedSticker(rawValue: String(name)) else { return nil }
+        let themed = sticker == .code_note
+        return AuthAnimationLayer(sticker: sticker, policy: parts.dropFirst().contains("once") ? .onceEnd : .loop, followsTheme: themed, colors: {
+            guard themed else { return [] }
+            let colors = presentation.colors
+            return [
+                LottieColor(keyPath: "Bubble.Group 1.Fill 1", color: colors.accent),
+                LottieColor(keyPath: "Note.Path.Fill 1", color: colors.grayText),
+                LottieColor(keyPath: "Note.Path-2.Stroke 1", color: colors.grayText),
+                LottieColor(keyPath: "Phone.Combined-Shape.Fill 1", color: colors.grayText),
+            ]
+        })
+    }
+
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        let themed = followsTheme && appliedTheme !== presentation
+        guard self.size != size || self.scale != scale || themed else { return }
+        self.size = size
+        self.scale = scale
+        if followsTheme {
+            appliedTheme = presentation
+        }
+        updatePlayback()
+    }
+
+    func setPlayable(_ playable: Bool) {
+        guard self.playable != playable else { return }
+        self.playable = playable
+        updatePlayback()
+    }
+
+    private func updatePlayback() {
+        playbackRevision += 1
+        guard playable, size.width > 0, size.height > 0, scale > 0, let data = sticker.data else {
+            context = nil
+            return
+        }
+        let revision = playbackRevision
+        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(sticker.rawValue), size: size, backingScale: Int(scale), fitzModifier: nil), playPolicy: policy, colors: colors())
+        context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
+            let image = frame.image
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.playbackRevision == revision else { return }
+                self.layer.contents = image
+            }
+        }, release: {}, updateState: { _ in })
+    }
+}

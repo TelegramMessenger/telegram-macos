@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import MetalEngine
 import AppKit
@@ -70,50 +70,78 @@ public class MetalCallVideoView : CallVideoView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     private var videoOnUpdatedListener: Disposable?
+    private var hasReceivedFrame = false
+    private var hasRenderedFrame = false
 
     public var video: VideoSource? {
         didSet {
-            if let video = video {
+            if oldValue !== self.video {
                 self.videoOnUpdatedListener?.dispose()
-                
-                
-                self.videoOnUpdatedListener = video.addOnUpdated { [weak self] in
-                    guard let self else {
-                        return
-                    }
-                    if let currentOutput = self.video?.currentOutput {
-                        self.updateRenderSpecs(output: currentOutput)
-                        self.videoLayer.video = currentOutput
-                        
-                        self.videoMetrics = VideoMetrics(resolution: currentOutput.resolution, rotationAngle: currentOutput.rotationAngle, followsDeviceOrientation: currentOutput.followsDeviceOrientation, sourceId: currentOutput.sourceId)
-
-                    } else {
-                        self.videoLayer.renderSpec = nil
-                        self.videoLayer.blurredRenderSpec = nil
-                        self.videoLayer.video = nil
-                        self.videoMetrics = nil
-                    }
-                    self.updateBlurVisibility()
-                    
-                    if self.firstFrameRendered != nil {
-                        self.firstFrameRendered?()
-                        self.firstFrameRendered = nil
-                    }
-
-                    self.setNeedsRenderIfVisible()
-                }
-            } else {
-                videoOnUpdatedListener?.dispose()
+                self.videoOnUpdatedListener = nil
+                self.hasReceivedFrame = false
+                self.hasRenderedFrame = false
+            }
+            if self.video == nil {
                 self.videoLayer.renderSpec = nil
                 self.videoLayer.blurredRenderSpec = nil
                 self.videoLayer.video = nil
-
             }
+            self.updateVideoSubscription()
+        }
+    }
+    
+    private var wantsFrames: Bool {
+        if !CallVideoTuning.isOptimized || !self.hasReceivedFrame {
+            return true
+        }
+        return self.window != nil && !self.isPaused
+    }
+    
+    private func updateVideoSubscription() {
+        guard let video = self.video, self.wantsFrames else {
+            self.videoOnUpdatedListener?.dispose()
+            self.videoOnUpdatedListener = nil
+            return
+        }
+        if self.videoOnUpdatedListener != nil {
+            return
+        }
+        self.videoOnUpdatedListener = video.addOnUpdated { [weak self] in
+            self?.applyCurrentOutput()
+        }
+        if video.currentOutput != nil {
+            self.applyCurrentOutput()
+        }
+    }
+    
+    private func applyCurrentOutput() {
+        if let currentOutput = self.video?.currentOutput {
+            self.updateRenderSpecs(output: currentOutput)
+            self.videoLayer.video = currentOutput
             
+            self.videoMetrics = VideoMetrics(resolution: currentOutput.resolution, rotationAngle: currentOutput.rotationAngle, followsDeviceOrientation: currentOutput.followsDeviceOrientation, sourceId: currentOutput.sourceId)
+            self.hasReceivedFrame = true
+        } else {
+            self.videoLayer.renderSpec = nil
+            self.videoLayer.blurredRenderSpec = nil
+            self.videoLayer.video = nil
+            self.videoMetrics = nil
+        }
+        self.updateBlurVisibility()
+        
+        if self.firstFrameRendered != nil {
+            self.firstFrameRendered?()
+            self.firstFrameRendered = nil
+        }
+
+        self.setNeedsRenderIfVisible()
+        if !self.wantsFrames {
+            self.videoOnUpdatedListener?.dispose()
+            self.videoOnUpdatedListener = nil
         }
     }
     
@@ -124,6 +152,7 @@ public class MetalCallVideoView : CallVideoView {
     public override var isPaused: Bool {
         didSet {
             if oldValue != self.isPaused {
+                self.updateVideoSubscription()
                 self.setNeedsRenderIfVisible()
             }
         }
@@ -150,13 +179,17 @@ public class MetalCallVideoView : CallVideoView {
     }
     
     private func setNeedsRenderIfVisible() {
-        if !CallVideoTuning.isOptimized || (!self.isPaused && self.window != nil) {
+        if !CallVideoTuning.isOptimized || (self.window != nil && (!self.isPaused || (!self.hasRenderedFrame && self.videoLayer.video != nil))) {
+            if self.videoLayer.video != nil {
+                self.hasRenderedFrame = true
+            }
             self.videoLayer.setNeedsUpdate()
         }
     }
     
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        self.updateVideoSubscription()
         self.setNeedsRenderIfVisible()
     }
     

@@ -8,8 +8,10 @@ import TelegramMedia
 import TelegramMediaUtils
 import ObjcUtils
 import Localization
-import TGVideoCameraMovie
 import AVFoundation
+import TelegramContext
+import InputDataUI
+import LoomUI
 
 private enum Metrics {
     public static let handleWidth: CGFloat = 16
@@ -20,7 +22,6 @@ private enum Metrics {
     public static let hitSlop: CGFloat = 9
     public static let dimAlpha: CGFloat = 0.5
     public static let cropInset: CGFloat = 0.15
-    public static let minAspect: CGFloat = 0.66
     public static let waveInset: CGFloat = handleWidth
     public static let sampleWidth: CGFloat = 2
     public static let sampleGap: CGFloat = 1
@@ -50,7 +51,7 @@ private final class TrimWaveformLayer: SimpleLayer {
         needsDisplayOnBoundsChange = true
     }
     public override init(layer: Any) { super.init(layer: layer) }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public override func draw(in ctx: CGContext) {
         guard let waveform, bounds.width.isFinite, bounds.height.isFinite, bounds.width > 0, bounds.height > 0 else { return }
@@ -86,6 +87,10 @@ private final class TrimWaveformLayer: SimpleLayer {
 private final class TrimWaveformView: View {
     private let content = TrimWaveformLayer()
 
+    var colors: (outside: NSColor, unplayed: NSColor, played: NSColor) {
+        return (content.outsideColor, content.unplayedColor, content.playedColor)
+    }
+
     public var waveform: AudioWaveform? {
         didSet {
             content.waveform = waveform
@@ -99,7 +104,7 @@ private final class TrimWaveformView: View {
         backgroundColor = .clear
         layer?.addSublayer(content)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public func set(outsideColor: NSColor, unplayedColor: NSColor, playedColor: NSColor) {
         content.outsideColor = outsideColor
@@ -137,6 +142,11 @@ private final class TrimHandle: Control {
             }
         }
     }
+    public var drawsContent = true {
+        didSet {
+            content.isHidden = !drawsContent
+        }
+    }
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -154,7 +164,7 @@ private final class TrimHandle: Control {
         set(cursor: .resizeLeftRight, for: .Highlight)
         updateLocalizationAndTheme(theme: theme)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
@@ -186,7 +196,7 @@ private final class TrimThumbnailsView: View {
         backgroundColor = .clear
         layer?.masksToBounds = true
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public func render(_ images: [CGImage]) {
         while subviews.count > images.count { subviews.removeLast() }
@@ -250,6 +260,40 @@ public final class RecordingTrimScrubberView: View {
     private var thumbnailsGeneration = UUID()
     private var drag: DragState?
     private let thumbnailsDisposable = MetaDisposable()
+    private var loomPill: ChatInputTrimPillLoomHost?
+    private var loomWave: ChatInputTrimWaveLoomHost?
+    private var loomTrim: ChatInputRecordingTrimLoomHost?
+    private var waveform: AudioWaveform?
+
+    func enableLoom(context: any AccountContextProtocol, size: NSSize) {
+        guard loomPill == nil, let host = ChatInputTrimPillLoomHost(context: context, icon: playIcon.image, size: playPill.frame.size) else { return }
+        loomPill = host
+        playIcon.removeFromSuperview()
+        durationView.removeFromSuperview()
+        playPill.addSubview(host.container)
+        if let trim = ChatInputRecordingTrimLoomHost(context: context, size: size) {
+            loomTrim = trim
+            dimClip.removeFromSuperview()
+            selection.removeFromSuperview()
+            waveformView.removeFromSuperview()
+            leftHandle.drawsContent = false
+            rightHandle.drawsContent = false
+            addSubview(trim.container, positioned: .above, relativeTo: thumbnails)
+        } else if let wave = ChatInputTrimWaveLoomHost(context: context, frame: Self.waveformFrame(size: size)) {
+            loomWave = wave
+            waveformView.removeFromSuperview()
+            addSubview(wave.container, positioned: .above, relativeTo: selection)
+        }
+        playPill.setAccessibilityLabel(isPlaying ? L.voiceOver.commonPause : L.voiceOver.commonPlay)
+        updateLayout(size: size, transition: .immediate)
+    }
+
+    private func syncLoomPill() {
+        guard let loomPill, let text = durationView.textLayout?.attributedString, text.length > 0,
+              let color = text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor else { return }
+        loomPill.update(icon: playIcon.image, iconFrame: playIcon.frame, text: durationText, textFrame: durationView.frame, showText: !durationView.isHidden, color: color, size: playPill.frame.size)
+        playPill.setAccessibilityValue(loomPill.accessibilityDuration)
+    }
 
     public var trimUpdated: ((Range<Double>, Bool, Bool) -> Void)?
     public var seek: ((Double) -> Void)?
@@ -281,8 +325,8 @@ public final class RecordingTrimScrubberView: View {
         }
         playIcon.isEventLess = true
         playIcon.isAccessibilityDecorative = true
-        playPill.setAccessibilityLabel(strings().voiceOverCommonPlay)
-        seekArea.setAccessibilityLabel(strings().voiceOverCommonPlaybackPosition)
+        playPill.setAccessibilityLabel(L.voiceOver.commonPlay)
+        seekArea.setAccessibilityLabel(L.voiceOver.commonPlaybackPosition)
         durationView.isEventLess = true
         durationView.isSelectable = false
         durationView.userInteractionEnabled = false
@@ -295,7 +339,7 @@ public final class RecordingTrimScrubberView: View {
         setupGestures()
         updateLocalizationAndTheme(theme: theme)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     deinit { thumbnailsDisposable.dispose() }
 
     private func setupGestures() {
@@ -337,16 +381,7 @@ public final class RecordingTrimScrubberView: View {
             drag = nil
             return
         }
-        let delta = Double((current.x - state.origin.x) / trackWidth(frame.width)) * duration
-        guard delta.isFinite else { return }
-        let range: Range<Double>
-        if isEnd {
-            let minimum = min(minimumTrimDuration, state.range.upperBound - state.range.lowerBound)
-            range = state.range.lowerBound ..< min(duration, max(state.range.lowerBound + minimum, state.range.upperBound + delta))
-        } else {
-            let minimum = min(minimumTrimDuration, state.range.upperBound - state.range.lowerBound)
-            range = max(0, min(state.range.upperBound - minimum, state.range.lowerBound + delta)) ..< state.range.upperBound
-        }
+        guard let range = RecordingTrimGeometry.dragged(state.range, dx: current.x - state.origin.x, isEnd: isEnd, duration: duration, width: frame.width) else { return }
         guard range != trimRange else { return }
         trimRange = range
         needsLayout = true
@@ -354,33 +389,21 @@ public final class RecordingTrimScrubberView: View {
     }
 
     private func trackWidth(_ width: CGFloat) -> CGFloat {
-        guard width.isFinite else { return 0 }
-        return max(0, width - Metrics.handleWidth * 2)
-    }
-    private var minimumTrimDuration: Double {
-        guard duration > 0, trackWidth(frame.width) > 0 else { return duration }
-        return min(duration, max(1, Double(Metrics.minTrimWidth / trackWidth(frame.width)) * duration))
-    }
-    private func clamp01(_ value: Double) -> Double { min(1, max(0, value)) }
-    private func snap(_ value: CGFloat) -> CGFloat { floorToScreenPixels(backingScaleFactor, value) }
-    private func handleOriginX(for value: Double, width: CGFloat) -> CGFloat {
-        guard duration > 0 else { return 0 }
-        return snap(trackWidth(width) * CGFloat(clamp01(value / duration)))
+        return RecordingTrimGeometry.trackWidth(width)
     }
     private func value(forX x: CGFloat) -> Double {
-        guard x.isFinite, trackWidth(frame.width) > 0 else { return trimRange.lowerBound }
-        if x <= Metrics.handleWidth + handleOriginX(for: trimRange.lowerBound, width: frame.width) {
-            return trimRange.lowerBound
-        }
-        if x >= Metrics.handleWidth + handleOriginX(for: trimRange.upperBound, width: frame.width) {
-            return trimRange.upperBound
-        }
-        let value = clamp01(Double((x - Metrics.handleWidth) / trackWidth(frame.width))) * duration
-        return min(trimRange.upperBound, max(trimRange.lowerBound, value))
+        return RecordingTrimGeometry.value(forX: x, range: trimRange, duration: duration, width: frame.width, scale: backingScaleFactor)
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
+        if loomTrim != nil {
+            needsLayout = true
+        }
+        if loomPill != nil {
+            playPill.setAccessibilityLabel(isPlaying ? L.voiceOver.commonPause : L.voiceOver.commonPlay)
+            needsLayout = true
+        }
         backgroundColor = .clear
         selection.backgroundColor = isVideo ? .clear : theme.colors.accent
         waveformView.set(outsideColor: theme.colors.grayIcon.withAlphaComponent(0.4), unplayedColor: theme.colors.underSelectedColor.withAlphaComponent(0.5), playedColor: theme.colors.underSelectedColor)
@@ -392,36 +415,19 @@ public final class RecordingTrimScrubberView: View {
     private func refreshPlayIcon() {
         playIcon.image = playImage()
         playIcon.sizeToFit()
+        syncLoomPill()
     }
 
     private func playImage() -> CGImage {
-        let color = theme.colors.text.withAlphaComponent(0.7)
-        let playing = isPlaying
-        return generateImage(CGSize(width: Metrics.iconSize, height: Metrics.iconSize), rotatedContext: { size, ctx in
-            ctx.clear(size.bounds)
-            ctx.setFillColor(color.cgColor)
-            if playing {
-                ctx.fill(CGRect(x: 1, y: 1, width: 4, height: 10))
-                ctx.fill(CGRect(x: 7, y: 1, width: 4, height: 10))
-            } else {
-                ctx.move(to: CGPoint(x: 1, y: 0))
-                ctx.addLine(to: CGPoint(x: 1, y: 12))
-                ctx.addLine(to: CGPoint(x: 11, y: 6))
-                ctx.closePath()
-                ctx.fillPath()
-            }
-        })!
+        return RecordingTrimGeometry.playIcon(color: theme.colors.text.withAlphaComponent(0.7), playing: isPlaying)
     }
 
     private func updateDurationText(force: Bool = false) {
-        let elapsed = isPlaying ? max(0, position - trimRange.lowerBound).rounded(.down) : max(0, trimRange.upperBound - trimRange.lowerBound).rounded()
-        let value = Int(exactly: elapsed) ?? 0
-        let text = String.durationTransformed(elapsed: value)
+        let text = RecordingTrimGeometry.durationText(position: position, range: trimRange, isPlaying: isPlaying)
         guard force || text != durationText else { return }
         durationText = text
-        let layout = TextViewLayout(.initialize(string: text, color: theme.colors.text.withAlphaComponent(0.7), font: .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)), maximumNumberOfLines: 1)
-        layout.measure(width: .greatestFiniteMagnitude)
-        durationView.update(layout)
+        durationView.update(RecordingTrimGeometry.durationLayout(text, color: theme.colors.text.withAlphaComponent(0.7)))
+        syncLoomPill()
     }
 
     public func update(duration: Double, waveform: AudioWaveform?, trimRange: Range<Double>, position: Double, isPlaying: Bool, isVideo: Bool) {
@@ -436,9 +442,12 @@ public final class RecordingTrimScrubberView: View {
         self.position = state.position(position)
         self.isPlaying = isPlaying
         self.isVideo = isVideo
-        playPill.setAccessibilityLabel(isPlaying ? strings().voiceOverCommonPause : strings().voiceOverCommonPlay)
+        playPill.setAccessibilityLabel(isPlaying ? L.voiceOver.commonPause : L.voiceOver.commonPlay)
         let canTrim = state.duration >= Metrics.trimmableDuration
-        waveformView.waveform = waveform
+        self.waveform = waveform
+        if loomWave == nil, loomTrim == nil {
+            waveformView.waveform = waveform
+        }
         waveformView.isHidden = waveform == nil
         thumbnails.isHidden = !isVideo
         dimClip.isHidden = !isVideo
@@ -513,57 +522,64 @@ public final class RecordingTrimScrubberView: View {
         updateLayout(size: frame.size, transition: .immediate)
     }
 
+    private static func waveformFrame(size: NSSize) -> CGRect {
+        CGRect(x: Metrics.waveInset, y: 0, width: max(0, size.width - Metrics.waveInset * 2), height: size.height)
+    }
+
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         guard size.width.isFinite, size.height.isFinite, size.width >= 0, size.height >= 0 else { return }
         let radius = size.height / 2
-        let handleWidth = min(Metrics.handleWidth, size.width / 2)
-        let leftX = handleOriginX(for: trimRange.lowerBound, width: size.width)
-        let rightX = handleWidth + max(leftX, handleOriginX(for: trimRange.upperBound, width: size.width))
-        let left = CGRect(x: leftX, y: 0, width: handleWidth, height: size.height)
-        let right = CGRect(x: rightX, y: 0, width: handleWidth, height: size.height)
+        let geometry = RecordingTrimGeometry.frames(size: size, range: trimRange, position: position, duration: duration, isVideo: isVideo, scale: backingScaleFactor)
+        let handleWidth = geometry.handleWidth
+        let left = geometry.left
+        let right = geometry.right
         transition.updateFrame(view: leftHandle, frame: left.insetBy(dx: -Metrics.hitSlop, dy: 0))
         transition.updateFrame(view: rightHandle, frame: right.insetBy(dx: -Metrics.hitSlop, dy: 0))
-        selectionFrame = CGRect(x: left.minX, y: 0, width: max(0, right.maxX - left.minX), height: size.height)
+        selectionFrame = geometry.selection
         transition.updateFrame(view: selection, frame: selectionFrame)
         selection.layer?.cornerRadius = radius
         transition.updateFrame(view: thumbnails, frame: size.bounds)
         thumbnails.layer?.cornerRadius = radius
         transition.updateFrame(view: dimClip, frame: size.bounds)
         dimClip.layer?.cornerRadius = radius
-        let dimL = isVideo ? left.maxX : selectionFrame.minX
-        let dimR = isVideo ? right.minX : selectionFrame.maxX
+        let dimL = geometry.dimLeft
+        let dimR = geometry.dimRight
         transition.updateFrame(view: dimLeft, frame: CGRect(x: 0, y: 0, width: max(0, dimL), height: size.height))
         transition.updateFrame(view: dimRight, frame: CGRect(x: dimR, y: 0, width: max(0, size.width - dimR), height: size.height))
-        transition.updateFrame(view: waveformView, frame: CGRect(x: Metrics.waveInset, y: 0, width: max(0, size.width - Metrics.waveInset * 2), height: size.height))
-        let played = handleWidth + handleOriginX(for: position, width: size.width)
-        waveformView.update(trimRange: left.maxX - Metrics.waveInset ..< right.minX - Metrics.waveInset, progressWidth: played - Metrics.waveInset)
-        let gap = max(0, right.minX - left.maxX)
+        let waveFrame = geometry.wave
+        transition.updateFrame(view: waveformView, frame: waveFrame)
+        let played = geometry.played
+        let waveTrim = geometry.waveTrim
+        if let loomTrim {
+            let colors = waveformView.colors
+            let trimLayout = ChatInputRecordingTrimLoomHost.Layout(size: size, isVideo: isVideo, showsHandles: !leftHandle.isHidden, handleWidth: handleWidth, left: left, right: right, selection: selectionFrame, dimLeft: dimL, dimRight: dimR, gripOffset: isVideo ? Metrics.gripVideoOffset : Metrics.gripOffset, gripY: geometry.gripY, waveFrame: waveFrame, trim: waveTrim)
+            let trimColors = ChatInputRecordingTrimLoomHost.Colors(accent: theme.colors.accent, grip: isVideo ? .white : theme.colors.underSelectedColor, dim: .black.withAlphaComponent(Metrics.dimAlpha), outside: colors.outside, unplayed: colors.unplayed, played: colors.played)
+            loomTrim.update(layout: trimLayout, waveform: waveform, progress: played - Metrics.waveInset, colors: trimColors, transition: transition)
+        } else if let loomWave {
+            let colors = waveformView.colors
+            loomWave.update(frame: waveFrame, waveform: waveform, trim: waveTrim, progress: played - Metrics.waveInset, outside: colors.outside, unplayed: colors.unplayed, played: colors.played)
+        } else {
+            waveformView.update(trimRange: waveTrim, progressWidth: played - Metrics.waveInset)
+        }
+        let gap = geometry.gap
         transition.updateFrame(view: seekArea, frame: CGRect(x: left.maxX, y: 0, width: gap, height: size.height))
         layoutPlayPill(gap: gap, leftX: left.maxX, height: size.height, transition: transition)
         updateThumbnails(size: size)
     }
 
     private func layoutPlayPill(gap: CGFloat, leftX: CGFloat, height: CGFloat, transition: ContainedViewLayoutTransition) {
-        let icon = playIcon.frame.size
-        let text = durationView.frame.size
-        let contentWidth = icon.width + Metrics.pillSpacing + text.width
-        let expandedWidth = max(Metrics.pillWidth, contentWidth + Metrics.pillPadding * 2)
-        let collapsed = gap < expandedWidth + Metrics.pillCollapsePadding
-        let pillWidth = collapsed ? Metrics.pillCollapsedWidth : expandedWidth
-        let frame = CGRect(x: leftX + snap((gap - pillWidth) / 2), y: snap((height - Metrics.pillHeight) / 2), width: pillWidth, height: Metrics.pillHeight)
+        let pill = RecordingTrimGeometry.pill(gap: gap, leftX: leftX, height: height, icon: playIcon.frame.size, text: durationView.frame.size, isVideo: isVideo, scale: backingScaleFactor)
+        let frame = pill.frame
         transition.updateFrame(view: playPill, frame: frame)
         transition.updateFrame(view: playPillGlass, frame: frame.size.bounds)
         playPillGlass.cornerRadius = Metrics.pillHeight / 2
         playPillGlass.updateLayout(size: frame.size, transition: transition)
-        playPill.isHidden = isVideo || gap < Metrics.pillCollapsedWidth
-        let iconY = snap((Metrics.pillHeight - icon.height) / 2)
-        if collapsed {
-            playIcon.frame = CGRect(x: snap((pillWidth - icon.width) / 2), y: iconY, width: icon.width, height: icon.height)
-        } else {
-            let contentX = snap((pillWidth - contentWidth) / 2)
-            playIcon.frame = CGRect(x: contentX, y: iconY, width: icon.width, height: icon.height)
-            durationView.frame = CGRect(x: contentX + icon.width + Metrics.pillSpacing, y: snap((Metrics.pillHeight - text.height) / 2), width: text.width, height: text.height)
+        playPill.isHidden = pill.hidden
+        playIcon.frame = pill.icon
+        if !pill.collapsed {
+            durationView.frame = pill.text
         }
-        durationView.isHidden = collapsed
+        durationView.isHidden = pill.collapsed
+        syncLoomPill()
     }
 }

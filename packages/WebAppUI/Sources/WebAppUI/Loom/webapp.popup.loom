@@ -1,0 +1,69 @@
+meta presentation = "modal"
+meta analytics = "bot.mini_app.popup"
+meta titleState = "title"
+meta returnKey = "primary"
+meta priority = "supreme"
+meta width = 280
+
+import ui
+
+state title = ""
+state popup = ["message": "", "stacked": false, "secondColor": "secondary", "buttons": []]
+state finished = false
+
+on pick(index) {
+    if !finished && index >= 0 && index < count(popup.buttons) {
+        finished = true
+        ui.done(["id": popup.buttons[index].id])
+    }
+}
+
+on primary() {
+    emit("pick", 0)
+}
+
+component PopupButton(btn, index) {
+    let isPrimary = index == 0
+    ModalWideButton(title: btn.title, color: isPrimary ? "accentText" : (btn.destructive ? "red" : popup.secondColor))
+        .glass(radius: 999, tint: isPrimary ? (btn.destructive ? "red" : "accent") : nil)
+        .onTap { emit("pick", index) }
+        .id("button-" + index)
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if popup.message != "" {
+            VStack(spacing: 0, alignment: .center) {
+                Text(popup.message)
+                    .font(.body)
+                    .color(.text)
+                    .textAlign(.center)
+                    .id("message")
+            }.pixelCenter("floor").padding(h: 20).fillWidth()
+            Spacer().frame(height: 20)
+        } else {
+            Spacer().frame(height: 1)
+        }
+
+        if popup.stacked {
+            VStack(spacing: 10) {
+                PopupButton(btn: popup.buttons[0], index: 0)
+                if count(popup.buttons) > 1 {
+                    PopupButton(btn: popup.buttons[1], index: 1)
+                }
+                if count(popup.buttons) > 2 {
+                    PopupButton(btn: popup.buttons[2], index: 2)
+                }
+            }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+        } else if count(popup.buttons) == 2 {
+            HStack(spacing: 10) {
+                PopupButton(btn: popup.buttons[1], index: 1).grow()
+                PopupButton(btn: popup.buttons[0], index: 0).grow()
+            }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+        } else {
+            VStack(spacing: 0) {
+                PopupButton(btn: popup.buttons[0], index: 0)
+            }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+        }
+    }
+}.background(.background).fillHeight()

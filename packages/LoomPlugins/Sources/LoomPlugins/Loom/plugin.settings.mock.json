@@ -1,0 +1,6 @@
+{
+  "state": {"plugins": [], "available": true, "busy": false},
+  "width": 560,
+  "height": 600,
+  "scenarios": {"dark": {"theme": "dark"}}
+}

@@ -1,0 +1,101 @@
+title "Star.Nft.Sell.Title"
+meta presentation = "modal"
+meta button = "Star.Nft.Sell.Button.Sell"
+meta buttonState = "button"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "gifts.sale"
+
+import starGiftSell
+import ui
+import text
+
+state amountText = ""
+state currency = "stars"
+state restrictsTrading = false
+state isUpdating = false
+state submitted = false
+state floorPrice = nil from starGiftSell.floorPrice()
+state button = ["title": "Star.Nft.Sell.Button.Sell", "enabled": true, "destructive": false]
+
+func buttonFor(updating) = [
+    "title": updating ? "Star.Nft.Sell.Button.Update" : "Star.Nft.Sell.Button.Sell",
+    "enabled": true,
+    "destructive": false
+]
+
+on appear() {
+    button = buttonFor(isUpdating)
+}
+
+on input(id, raw) {
+    if id == "amount" {
+        let filtered = currency == "ton" ? starGiftSell.filterTonInput(raw) : text.digits(raw)
+        if filtered != amountText {
+            amountText = filtered
+        }
+    }
+}
+
+on submit(id) {
+    if id == "amount" {
+        emit("primary")
+    }
+}
+
+on toggle(id) {
+    if id == "onlyTon" && !restrictsTrading {
+        let previous = currency
+        currency = previous == "ton" ? "stars" : "ton"
+        amountText = starGiftSell.convert(amountText, previous)
+    }
+}
+
+on primary() {
+    if !submitted {
+        let quote = starGiftSell.quote(amountText, currency)
+        if quote.amount == nil {
+            ui.shake("amount")
+        } else {
+            submitted = true
+            ui.done(["amount": quote.amount, "currency": currency])
+        }
+    }
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        let quote = starGiftSell.quote(amountText, currency)
+        Header(text: l10n("Star.Nft.Sell.Header"))
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 0, alignment: .center) {
+                HStack(spacing: 0, alignment: .center) {
+                    Media(currency == "ton" ? "starGiftSell:ton" : "starGiftSell:star").frame(width: 20, height: 20).id("currencyIcon")
+                }.padding(leading: 11, trailing: 8)
+                TextField(l10n("Fragment.Star.AmountPlaceholder"), text: $amountText)
+                    .color(quote.amount == nil ? "red" : "text")
+                    .id("amount").fillWidth()
+                    .onChange { emit("input", "amount", amountText) }
+                    .onTap { emit("submit", "amount") }
+                if quote.usd != "" {
+                    Text(quote.usd).font(.subheadline).color(.secondary).lineLimit(1).padding(leading: 8, trailing: 10).priority(1).id("usd")
+                }
+            }.pixelCenter("round").frame(height: 40).background(.card).cornerRadius(10, curve: "continuous").clip().fillWidth()
+        }.padding(h: 20).fillWidth().id("inputCard")
+        Footer(text: quote.receiveText).id("commission")
+        if !restrictsTrading {
+            SectionGap()
+            Card {
+                SwitchRow(title: l10n("Star.Sell.Ton.OnlyAccept"), on: currency == "ton", id: "onlyTon")
+            }
+            Footer(text: l10n("Star.Sell.Ton.Description")).id("tonDesc")
+        }
+        if floorPrice != nil {
+            SectionGap().frame(height: 10)
+            Footer(text: l10n("Star.Nft.Sell.Floor", l10n("Star.List.Item.Count_other", floorPrice))).id("floorPrice")
+        }
+        SectionGap()
+    }.fillWidth()
+}.background(.background).fillHeight()

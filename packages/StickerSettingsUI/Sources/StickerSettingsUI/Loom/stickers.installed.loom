@@ -1,0 +1,182 @@
+title "Telegram.InstalledStickerPacksController"
+meta analytics = "settings.stickers_emoji"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import installedStickers
+import ui
+
+state data = ["ready": false, "suggest": "all", "loop": false, "dynamicOrder": false, "featuredCount": 0, "featuredUnread": -1, "hasEmoji": false, "quick": "", "quickLoading": true, "quickLabel": "", "packs": []] from installedStickers.state()
+state focus = ""
+state removing = ""
+
+func suggestTitle(mode) = mode == "none" ? l10n("Stickers.SuggestNone") : mode == "installed" ? l10n("Stickers.SuggestAdded") : l10n("Stickers.SuggestAll")
+func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+
+on appear() {
+    if focus != "" { ui.reveal(focus) }
+}
+func suggestMenu() = [
+    ["title": l10n("Stickers.SuggestAll"), "id": "all", "icon": "menu_view_sticker_set"],
+    ["title": l10n("Stickers.SuggestAdded"), "id": "installed", "icon": "menu_open_profile"],
+    ["title": l10n("Stickers.SuggestNone"), "id": "none", "icon": "menu_clear_history"]
+]
+
+on suggestPicked(mode) { installedStickers.setSuggest(mode) }
+on removePack(id) {
+    removing = id
+    ui.confirm("removeConfirmed", nil, l10n("InstalledStickers.Remove.Description"), l10n("InstalledStickers.Remove.Delete"))
+}
+on removeConfirmed() {
+    if removing != "" {
+        installedStickers.removePack(removing)
+        removing = ""
+    }
+}
+on reorder(from, to) {
+    let items = data.packs
+    if from != to && from >= 0 && to >= 0 && from < count(items) && to < count(items) {
+        data["packs"] = moved(items, from, to)
+        installedStickers.movePack(items[from].id, items[to].id, from < to)
+    }
+}
+
+component IconRow(id, icon, title) {
+    Row(id: id) {
+        RowIcon(name: icon)
+        RowTitle(text: title)
+        Spacer()
+        content
+    }
+}
+
+component TableHeader(text) {
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+}
+
+component TableFooter(text) {
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 5, bottom: 0, trailing: 20)
+}
+
+component PackRow(pack) {
+    let subtitle = l10n("Stickers.Set.Count1_other", pack.count)
+    Row(id: "pack-" + pack.id, height: 50) {
+        if pack.thumbnail != "" {
+            Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
+        } else {
+            Spacer().frame(width: 35)
+        }
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(pack.title).font(.row).color(.text).lineLimit(1)
+            Spacer()
+            Text(subtitle).font(.body).color(.secondary).lineLimit(1)
+        }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
+        ImageButton(image: "icon.proxyDeleteListItem", width: 30, height: 30)
+            .id("remove-" + pack.id)
+            .accessibility(l10n("VoiceOver.Common.Remove") + ", " + pack.title, role: "button")
+            .onTap { emit("removePack", pack.id) }
+    }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
+        .accessibilityAction(l10n("VoiceOver.Common.Remove")) { emit("removePack", pack.id) }
+        .onTap { installedStickers.openPack(pack.shortName) }
+}
+
+component PackSkeletonRow(titleWidth, subtitleWidth, index) {
+    Row(id: "pack-skeleton-" + str(index), height: 50, enabled: false) {
+        ShimmerBlock(radius: 8).frame(width: 35, height: 35)
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            ShimmerBlock(radius: 6).frame(width: titleWidth, height: 13)
+            Spacer()
+            ShimmerBlock(radius: 5).frame(width: subtitleWidth, height: 11)
+        }.padding(v: 9).frame(height: 50).grow()
+        ZStack {
+            ShimmerBlock(radius: 6).frame(width: 20, height: 20)
+        }.frame(width: 30, height: 30)
+    }.pixelCenter("round").accessibility(role: "none")
+}
+
+SettingsScreen {
+    SectionGap()
+    Card {
+        Row(id: "suggest") {
+            RowIcon(name: "icon.installedStickersSuggest")
+            RowTitle(text: l10n("Stickers.SuggestStickers"))
+            Spacer()
+            RowValue(text: suggestTitle(data.suggest)).lineLimit(1).padding(leading: 16)
+        }.onTap { ui.menu("suggestPicked", suggestMenu()) }
+        RowSeparator(inset: 34)
+        IconRow(id: "loopAnimatedStickers", icon: "icon.installedStickersLoop", title: l10n("InstalledStickers.LoopAnimated")) {
+            RowSwitch(on: data.loop)
+        }.onTap { installedStickers.setLoop(!data.loop) }
+    }
+    SectionGap()
+    Card {
+        if !data.ready || data.featuredCount != 0 {
+            IconRow(id: "trending", icon: "icon.installedStickersTrending", title: l10n("InstalledStickers.Tranding")) {
+                if !data.ready || data.featuredUnread < 0 {
+                    ShimmerBlock(radius: 6).frame(width: 26, height: 14).margin(leading: 16).id("trendingLoading")
+                    RowNext()
+                } else {
+                    RowValue(text: data.featuredUnread > 0 ? str(data.featuredUnread) : "").lineLimit(1).padding(leading: 16)
+                    RowNext()
+                }
+            }.onTap { installedStickers.openFeatured() }
+            RowSeparator(inset: 34)
+        }
+        IconRow(id: "archived", icon: "icon.installedStickersArchive", title: l10n("InstalledStickers.Archived")) {
+            RowNext()
+        }.onTap { installedStickers.openArchived() }
+        if !data.ready || data.hasEmoji {
+            RowSeparator(inset: 34)
+            IconRow(id: "customEmoji", icon: "icon.installedStickersCustomEmoji", title: l10n("InstalledStickers.CustomEmoji")) {
+                RowNext()
+            }.onTap { installedStickers.openCustomEmoji() }
+        }
+        if !data.ready || data.quickLoading == true || data.quick != "" {
+            RowSeparator(inset: 34)
+            Row(id: "quickReaction", height: 42) {
+                RowIcon(name: "icon.installedStickersReactions")
+                RowTitle(text: l10n("Reaction.Settings.Quick.Title"))
+                Spacer()
+                if data.quick != "" {
+                    Media(data.quick).frame(width: 25, height: 25).id("quickReactionIcon").accessibility(l10n("VoiceOver.Common.Reactions"), role: "button", value: data.quickLabel)
+                } else {
+                    ShimmerBlock(radius: 12.5).frame(width: 25, height: 25).id("quickReactionLoading").accessibility(role: "none")
+                }
+            }.onTap { if data.quick != "" { installedStickers.setupQuickReaction("quickReactionIcon") } }
+        }
+    }
+    SectionGap()
+    Card {
+        IconRow(id: "dynamicPackOrder", icon: "icon.installedStickersDynamicOrder", title: l10n("InstalledStickers.DynamicPackOrder")) {
+            RowSwitch(on: data.dynamicOrder)
+        }.onTap { installedStickers.toggleDynamicOrder() }
+    }
+    TableFooter(text: l10n("InstalledStickers.DynamicPackOrderInfo"))
+    SectionGap().frame(height: 16)
+    TableHeader(text: l10n("InstalledStickers.PacksTitle"))
+    if !data.ready {
+        Card(trailing: 0) {
+            for row, i in [[148, 74], [184, 68], [132, 72], [168, 64], [140, 76]] key i {
+                ZStack(alignment: .bottom) {
+                    PackSkeletonRow(titleWidth: row[0], subtitleWidth: row[1], index: i)
+                    if i < 4 { RowSeparator(inset: 50) }
+                }
+            }
+        }
+    } else if count(data.packs) > 0 {
+        Card(trailing: 0) {
+            List(spacing: 0) {
+                for pack, i in data.packs key pack.id {
+                    ZStack(alignment: .bottom) {
+                        PackRow(pack: pack)
+                        if i < count(data.packs) - 1 { RowSeparator(inset: 50) }
+                    }
+                }.onMove { emit("reorder", from, to) }
+            }
+        }
+    }
+    TableFooter(text: l10n("InstalledStickers.Descrpiption"))
+    SectionGap()
+}

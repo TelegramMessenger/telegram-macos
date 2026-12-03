@@ -38,13 +38,8 @@ final class DocumentCanvasView: NSView {
     var mapper: AttributedStringMapper
     var imageProvider: (String) -> NSImage? = { _ in nil }
 
-    /// AppKit on macOS 27 attempts to synthesize an `NSTableViewCellMockElement` while resolving the
-    /// parent of a focused custom text-input view hosted in a table row, and can throw an uncaught
-    /// range exception while that table is transitioning. The app already uses this containment rule
-    /// for native text fields; keep it local to the editor's focused canvas.
-    override func accessibilityParent() -> Any? {
-        return nil
-    }
+    var explicitAccessibilityLabel: String?
+    var accessibilityParentResolver: (() -> Any?)?
 
     /// Injectable theming. Rebuilds the mapper (preserving the current `styleSheet`) and redraws so the
     /// canvas's draw-site colors and run attributes track the host's theme. Defaults reproduce the
@@ -82,7 +77,11 @@ final class DocumentCanvasView: NSView {
     // Selection as global UTF-16 positions; `anchor` fixed, `head` moving.
     var anchor = 0
     var head = 0
-    var markedTextState: (range: NSRange, attributes: [NSAttributedString.Key: Any])?
+    var markedTextState: (
+        range: NSRange,
+        attributes: [NSAttributedString.Key: Any],
+        original: (blocks: [CanvasModelBlock], anchor: Int, head: Int)
+    )?
     var isUpdatingTextInput = false
 
     // MARK: - Inline custom emoji (host NSViews pooled by instanceID, positioned + culled)
@@ -303,9 +302,7 @@ final class DocumentCanvasView: NSView {
     /// authored directly in the block's editable language line; kept so existing host wiring compiles.
     var onCodeHeaderClicked: (() -> Void)?
 
-    /// Host-supplied syntax highlighter: (language, text, completion). nil disables highlighting entirely.
-    /// The editor cannot call libprisma itself — see `RichTextSyntaxToken`.
-    var syntaxHighlighter: ((String, String, @escaping ([RichTextSyntaxToken]) -> Void) -> Void)?
+    var syntaxHighlighter: ((String, String, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void)?
     /// Answers, keyed by (normalized language, exact text), each stamped with the palette it was produced
     /// under. In-memory and per-canvas; nothing persists.
     var syntaxHighlightCache: [CodeHighlightSpec: CachedSyntaxHighlight] = [:]
@@ -406,7 +403,7 @@ final class DocumentCanvasView: NSView {
         wantsLayer = true
         layer?.backgroundColor = .clear   // the editor surface is always transparent (shows the host through)
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
     deinit {
         // Tear down any still-hosted media views so their injected content nodes release subscriptions
@@ -714,14 +711,6 @@ final class DocumentCanvasView: NSView {
         needsDisplay = true; notifySelectionChanged()
     }
 
-    /// Moves the selection anchor (keeps the head).
-    func setSelectionAnchor(global pos: Int) {
-        clearTableSelection()
-        pendingFormatToggles.removeAll()
-        anchor = pos
-        needsDisplay = true; notifySelectionChanged()
-    }
-
     // MARK: - Caret blink lifecycle + selection-change notification
 
     /// Replaces the old UITextInputDelegate bracketing. NSTextInputClient wants character-coordinate
@@ -739,6 +728,7 @@ final class DocumentCanvasView: NSView {
         updateMediaSelectionHighlight()                  // media inside the selection shows the select colour
         updateMediaGroupSelectionHighlight()             // …and collages/sliders inside the selection
         onSelectionOrFormatChange?()
+        postAccessibilitySelectionChanged()
         if caretMoved {
             autoScrollCaretTableIntoView()
             onCaretMoved?()
@@ -766,26 +756,6 @@ final class DocumentCanvasView: NSView {
         stopCaretBlink(); clearTableSelection(); draggingEndpoint = nil; draggingTableKnob = nil
         breakUndoCoalescing()   // losing focus ends any open typing/deleting run (matches native)
         return super.resignFirstResponder()
-    }
-
-    /// Demo helper: set a selection spanning the middle of two blocks by index.
-    func selectAcrossBlocks(firstIndex: Int, secondIndex: Int) {
-        guard boxes.indices.contains(firstIndex), boxes.indices.contains(secondIndex) else { return }
-        anchor = boxes[firstIndex].textStart + boxes[firstIndex].textLength / 2
-        head = boxes[secondIndex].textStart + boxes[secondIndex].textLength / 2
-        window?.makeFirstResponder(self)
-        needsDisplay = true; notifySelectionChanged()
-    }
-
-    /// Demo helper: set a selection spanning mid-way through two leaf regions by document-order index.
-    func selectAcrossLeafRegions(firstLeaf: Int, secondLeaf: Int) {
-        let regions = allLeafRegions()
-        guard regions.indices.contains(firstLeaf), regions.indices.contains(secondLeaf) else { return }
-        let r1 = regions[firstLeaf], r2 = regions[secondLeaf]
-        anchor = r1.globalStart + max(1, r1.length / 2)
-        head   = r2.globalStart + max(1, r2.length / 2)
-        window?.makeFirstResponder(self)
-        needsDisplay = true; notifySelectionChanged()
     }
 }
 #endif

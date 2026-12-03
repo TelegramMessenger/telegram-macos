@@ -1,0 +1,108 @@
+title "Tic-tac-toe"
+state cells = [["i": 0, "v": ""], ["i": 1, "v": ""], ["i": 2, "v": ""], ["i": 3, "v": ""], ["i": 4, "v": ""], ["i": 5, "v": ""], ["i": 6, "v": ""], ["i": 7, "v": ""], ["i": 8, "v": ""]]
+state L = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
+state over = false
+state status = "Your move"
+state win = 99
+state pick = 99
+state tw = 0
+state td = 0
+state tb = 0
+
+on checkLine(n) {
+    if win == 99 && cells[L[n][0]].v != "" && cells[L[n][0]].v == cells[L[n][1]].v && cells[L[n][0]].v == cells[L[n][2]].v { win = n }
+}
+on findWinner() {
+    win = 99
+    emit("checkLine", 0); emit("checkLine", 1); emit("checkLine", 2); emit("checkLine", 3)
+    emit("checkLine", 4); emit("checkLine", 5); emit("checkLine", 6); emit("checkLine", 7)
+}
+on threat(n, who) {
+    if cells[L[n][0]].v == "" && cells[L[n][1]].v == who && cells[L[n][2]].v == who { pick = min(pick, L[n][0]) }
+    if cells[L[n][1]].v == "" && cells[L[n][0]].v == who && cells[L[n][2]].v == who { pick = min(pick, L[n][1]) }
+    if cells[L[n][2]].v == "" && cells[L[n][0]].v == who && cells[L[n][1]].v == who { pick = min(pick, L[n][2]) }
+}
+on threats(who) {
+    emit("threat", 0, who); emit("threat", 1, who); emit("threat", 2, who); emit("threat", 3, who)
+    emit("threat", 4, who); emit("threat", 5, who); emit("threat", 6, who); emit("threat", 7, who)
+}
+on botMove() {
+    pick = 99
+    emit("threats", "O")
+    if pick == 99 { emit("threats", "X") }
+    if pick == 99 && cells[4].v == "" { pick = 4 }
+    if pick == 99 { pick = first(filterEq([cells[0], cells[2], cells[6], cells[8]], "v", "")).i ?? 99 }
+    if pick == 99 { pick = first(filterEq(cells, "v", "")).i }
+    cells[pick].v = "O"
+}
+on finish(who) {
+    emit("findWinner")
+    if win < 99 {
+        over = true
+        if who == "X" { tw += 1; status = "You win!" } else { tb += 1; status = "Bot wins." }
+    } else if count(filterEq(cells, "v", "")) == 0 {
+        over = true; td += 1; status = "Draw."
+    }
+}
+
+component Tally(value, label) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(str(value)).font(size: 18, weight: .bold)
+        Text(label).font(size: 11).color(.muted)
+    }.padding(v: 6).grow().background("#7f7f7f1f").cornerRadius(10)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Tic-tac-toe").font(size: 16, weight: .bold)
+            Spacer()
+            Text("you are X · bot is O").font(size: 11).color(.muted)
+        }
+        Spacer().frame(height: 15)
+        VStack(spacing: 6, alignment: .center) {
+            for r in range(3) key r {
+                HStack(spacing: 6) {
+                    for c in range(3) key c {
+                        ZStack {
+                            if cells[r * 3 + c].v == "X" {
+                                HStack(spacing: 10) {
+                                    Rect().frame(width: 10, height: 46).cornerRadius(5).background(.red)
+                                    Rect().frame(width: 10, height: 46).cornerRadius(5).background(.red)
+                                }
+                            } else if cells[r * 3 + c].v == "O" {
+                                Circle().frame(width: 50, height: 50).border(.blue, 9)
+                            }
+                        }.frame(width: 84, height: 84).cornerRadius(12)
+                            .background(win < 99 && contains(L[win], r * 3 + c) ? color(.green, opacity: 0.3) : "#7f7f7f1f")
+                            .onTap {
+                                if !over && cells[r * 3 + c].v == "" {
+                                    cells[r * 3 + c].v = "X"
+                                    emit("finish", "X")
+                                    if !over {
+                                        emit("botMove")
+                                        emit("finish", "O")
+                                        if !over { status = "Your move" }
+                                    }
+                                }
+                            }
+                    }
+                }
+            }
+        }.fillWidth()
+        Text(status).font(weight: .bold).textAlign(.center).fillWidth().frame(minHeight: 18).padding(top: 10)
+        HStack(spacing: 6) {
+            Tally(value: tw, label: "You")
+            Tally(value: td, label: "Draws")
+            Tally(value: tb, label: "Bot")
+        }.padding(top: 8)
+        Spacer().frame(height: 10)
+        HStack(spacing: 0) {
+            Spacer()
+            Text("New game").font(weight: .semibold).color(.white).padding(h: 14, v: 6).background(.blue).cornerRadius(9)
+                .onTap { cells = [["i": 0, "v": ""], ["i": 1, "v": ""], ["i": 2, "v": ""], ["i": 3, "v": ""], ["i": 4, "v": ""], ["i": 5, "v": ""], ["i": 6, "v": ""], ["i": 7, "v": ""], ["i": 8, "v": ""]]; over = false; win = 99; status = "Your move" }
+            Spacer()
+        }
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

@@ -3,6 +3,22 @@ import CoreGraphics
 @testable import ChatUI
 
 final class ChatHeaderInlineLayoutTests: XCTestCase {
+    func testStatusWidthChangeInvalidatesThePinnedSplitWhenTheAccessoryStillDoesNotFit() {
+        let available = CGRect(x: 12, y: 12, width: 555, height: 40)
+        func frames(for titleWidth: CGFloat) -> ChatHeaderInlineLayout.Frames {
+            .init(accessory: ChatHeaderInlineLayout.accessoryFrame(in: available, preferredTitleWidth: titleWidth, spacing: 10),
+                  pinned: ChatHeaderInlineLayout.pinnedFrame(in: available, preferredTitleWidth: titleWidth, spacing: 10))
+        }
+        let before = frames(for: 228)
+        let after = frames(for: 248)
+        XCTAssertNil(before.accessory)
+        XCTAssertNil(after.accessory)
+        XCTAssertEqual(before.pinned?.minX, 250)
+        XCTAssertEqual(after.pinned?.minX, 270)
+        XCTAssertNotEqual(before, after)
+        XCTAssertEqual(after, frames(for: 248))
+    }
+
     func testAccessoryUsesTheRemainingSpaceBesideTheTitle() throws {
         let available = CGRect(x: 62, y: 12, width: 900, height: 40)
         let frame = try XCTUnwrap(ChatHeaderInlineLayout.accessoryFrame(in: available, preferredTitleWidth: 220, spacing: 10))

@@ -434,6 +434,15 @@ typedef enum {
 				[self transitionToStatus:TGMovieRecorderStatusFinishingCommiting error:nil];
 			}
 
+            if (!_haveStartedSession)
+            {
+                [_assetWriter cancelWriting];
+                @synchronized (self)
+                {
+                    [self transitionToStatus:TGMovieRecorderStatusFinished error:nil];
+                }
+                return;
+            }
 			[_assetWriter finishWritingWithCompletionHandler:^
             {
 				@synchronized (self)

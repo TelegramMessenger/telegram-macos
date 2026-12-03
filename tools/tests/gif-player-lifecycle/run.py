@@ -14,7 +14,7 @@ source = args.source.read_text().replace('import TGUIKit\n', '').replace('import
 source = source.replace('fileprivate ', '').replace('private ', '').replace('public ', '').replace('open ', '')
 source = source.replace('TAVSampleBufferDisplayLayer : AVSampleBufferDisplayLayer', 'TAVSampleBufferDisplayLayer : ControlledSampleBufferDisplayLayer')
 source = source.replace('AVAssetReader(asset:', 'ControlledAssetReader(asset:')
-fixture = Path(__file__).with_name('RendererTests.swift').read_text().replace('__SOURCE__', source)
+fixture = Path(__file__).with_name('RendererTests.swift').read_text().replace('__SOURCE__', source).replace('__VIDEO_FIXTURE__', json.dumps(str(root / 'tools/tests/video-playback/fixtures/h264.mp4')))
 with tempfile.TemporaryDirectory(prefix='gif-player-lifecycle-') as directory:
     directory = Path(directory)
     dependency = json.dumps(str(root / 'submodules/telegram-ios/submodules/SSignalKit'))
@@ -24,7 +24,7 @@ let package = Package(name: "GifPlayerLifecycle", platforms: [.macOS(.v10_13)], 
 ''')
     (directory / 'Tests').mkdir()
     (directory / 'Tests/RendererTests.swift').write_text(fixture)
-    command = ['swift', 'test', '--package-path', str(directory), '--disable-sandbox', '--jobs', '4']
+    command = ['swift', 'test', '--build-system', 'native', '--package-path', str(directory), '--disable-sandbox', '--jobs', '4']
     if args.skip:
         command += ['--skip', args.skip]
     if args.filter:

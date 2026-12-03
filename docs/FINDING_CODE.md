@@ -1,0 +1,51 @@
+# Finding code
+
+Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"` does most of this in one command (bounded output, under a second); the manual commands are below it for when you need more.
+
+| You have | Run | You get |
+|---|---|---|
+| Visible text from a screenshot or bug report | `tgdocs where "Your Account is Frozen"` (or `loom find "<text>"`) | The string key, the `.loom` files that use it, the generated Swift accessor (`L.freezeAccount.title`) and its uses |
+| A string key | `tgdocs where FreezeAccount.Title` | The same, starting from the key |
+| A screen id | `tgdocs where passkeys.frozenaccount` | The `.loom` file, its fixtures, the registration and callers, the libraries it imports with their declarations and implementations, its flow tests |
+| A Loom library or function | `tgdocs where generalSettings` / `tgdocs where generalSettings.toggle` | The declaration in `TelegramLibraries.swift`, the Swift implementation, the documents that call it |
+| A type, function or property | `tgdocs where ChatLoomHistoryRowMotion` | Its declarations (app, Loom engine, Dictator, telegram-ios when checked out), the owning module and the tests that mention it |
+| A hook set or app action | `tgdocs where BoostHooks` / `tgdocs where chatList.crashReportCard` | The declaration and where `Telegram-Mac` installs or registers it |
+| A `Media("prefix:…")` element | `tgdocs where chathistory:` | The Swift factory that draws it and the documents that use it |
+| A file and line from a stack | `tgdocs where packages/ChatUI/Sources/ChatUI/ChatController.swift:120` | The lines around it and the owning module |
+| A package or target name | `tgdocs module ChatUI` / `tgdocs module LoomCore` | Purpose, dependencies, dependents, screens, libraries, hooks, entry points, tests and how to run them, labs |
+| A topic | `tgdocs search "<words>"` | Ranked doc sections, module cards and recipes with paths and lines |
+| An iOS feature, string key (`Conversation.Pin`, `strings.Conversation_Pin`) or type | `tgdocs ios "star gift upgrade"` / `tgdocs ios ChatMessageGiftBubbleContentNode` | The telegram-ios files, strings and guides, each iOS string mapped to our key, and the macOS screens, modules and types that match ([PORTING_FROM_IOS.md](PORTING_FROM_IOS.md)) |
+
+## By hand
+
+- **Text → key:** `iconv -f UTF-16 -t UTF-8 Telegram-Mac/en.lproj/Localizable.strings | grep -n '<text>'`. Keys built at run time or passed as host data don't grep as literals; search the key's prefix.
+- **Key → uses:** `git grep -n '"<Key>"' -- '*.loom'`; Swift uses the generated accessor, so grep the key in `Strings+<Target>.swift` to find the accessor name, then grep `L.<group>.<name>` in that target.
+- **Screen id → files:** the id is the file name: `git ls-files '*/<id>.loom'`. Registration: `git grep -n '"<id>"' -- '*.swift'`.
+- **Library function:** `git grep -n '"<lib>.<fn>"'` finds the implementation; the declaration is in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift`.
+- **Hooks:** `git grep -n 'struct <Name>Hooks'`; installers are in `Telegram-Mac/packages-integration/hooks/<Name>HooksInstall.swift`, app actions in `AppActionsInstall.swift`.
+- **Engine code:** `git -C packages/Loom grep -n '<symbol>'` (a submodule, so a plain `git grep` in Telegram skips it). Dictator: `git -C tools/agent-harness grep`.
+- **TelegramCore and Postbox:** in `submodules/telegram-ios` (read-only for us). In a worktree without it, link it with `agent-scratch/link-pins.sh <worktree>` and never commit the links.
+
+## In the running Debug app
+
+- `tools/tgdev/tgdev screens` lists the visible Loom screens; `tgdev tree` prints elements with ids, frames and text ([tools/dev-inspector.md](loom/tools/dev-inspector.md)).
+- ⌘⌥L opens the front Loom screen in the editor; Inspect (or ⌥-click) jumps from a pixel to its source ([tools/editor.md](loom/tools/editor.md)).
+- A `Media("chathistory:…")` node covering a whole row is a hosted native row; a drawn row has a Loom subtree ([START_HERE §2](START_HERE.md#2-chat-history-and-message-bubbles)).
+
+## Common destinations
+
+| Thing | Where |
+|---|---|
+| Chat history rows and bubbles | `packages/ChatUI`: `prepareEntries` in `ChatHistoryPipeline.swift`, `ChatCompact*Item`, `chat.history.list.drawn.loom`, `chat.history.drawn.*.loom` |
+| Chat list rows | `packages/ChatListUI`: `chatlist.list.loom` hosted by `ChatListLoomBody` |
+| Settings pages | `packages/SettingsUI/Sources/SettingsUI/Loom/settings.*.loom` with `*LoomLibrary.swift` next to them |
+| App-wide Loom functions (`ui`, `navigate`, `account`), colours, fonts, images | `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` |
+| Library declarations | `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift` |
+| Telegram components (`Card`, `Row`, …) | `packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom` and `prelude.md` |
+| Screen hosts | `packages/InputDataUI/Sources/InputDataUI/` (`LoomScreens`, `LoomScreenRegistry`, `LoomScreenController`, `LoomModalController`) |
+| Hook installers and app actions | `Telegram-Mac/packages-integration/hooks/` |
+| XPC services and clients | `Telegram-Mac/<Name>Service/`, `packages/<Name>XPC` |
+| Preferences | `packages/InAppSettings` (`FastSettings`) |
+| Strings | `Telegram-Mac/en.lproj/Localizable.strings` (UTF-16) |
+| Flow tests | `packages/LoomTelegram/Tests/LoomTelegramTests/<Screen>FlowTests.swift` |
+| Crash reports | [CRASH_REPORTS.md](CRASH_REPORTS.md) |

@@ -1,0 +1,47 @@
+meta ready = "data"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta analytics = "settings.data_storage.auto_download"
+
+import autoDownload
+
+state data = ["ready": false, "privateChats": false, "groupChats": false, "channels": false, "hasLimit": false, "steps": [], "sizeIndex": 0, "sizeLabel": "", "isVideo": false, "preloadEnabled": false, "preload": false, "limitMB": ""] from autoDownload.state()
+
+on toggle(id) {
+    if id == "preload" {
+        autoDownload.setPreload(!data.preload)
+    } else {
+        autoDownload.toggle(id)
+    }
+}
+on select(id, index) { autoDownload.setSize(index) }
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card {
+            SwitchRow(title: l10n("DataAndStorage.CategorySettings.PrivateChats"), on: data.privateChats, id: "privateChats")
+            RowSeparator()
+            SwitchRow(title: l10n("DataAndStorage.CategorySettings.GroupChats"), on: data.groupChats, id: "groupChats")
+            RowSeparator()
+            SwitchRow(title: l10n("DataAndStorage.CategorySettings.Channels"), on: data.channels, id: "channels")
+        }
+        if data.hasLimit {
+            SectionGap().frame(height: 16)
+            Text(l10n("DataAndStorage.CateroryFileSizeLimit.Header")).font(.caption).color(.listGray)
+                .padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+            Card(trailing: data.isVideo ? 1 : 0) {
+                ZStack(alignment: .top) {
+                    StepSliderRow(value: data.sizeIndex, steps: map(data.steps, s => ["title": "", "label": s]), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
+                    Text(data.sizeLabel).font(size: 12).color(.secondary).lineLimit(1).padding(top: 12)
+                }
+                if data.isVideo {
+                    SwitchRow(title: l10n("DataAndStorage.Category.PreloadLargeVideos"), on: data.preload, id: "preload", enabled: data.preloadEnabled)
+                }
+            }
+            if data.isVideo {
+                Footer(text: l10n("DataAndStorage.Category.PreloadLargeVideosDesc", data.limitMB), tight: true)
+            }
+        }
+    }
+}

@@ -1,0 +1,115 @@
+meta presentation = "modal"
+meta returnKey = "primary"
+meta ready = "data"
+meta width = 380
+meta height = 230
+meta analytics = "peer_info.stars_balance.withdraw"
+
+import starWithdraw
+import text
+import ui
+
+state data = ["ready": false, "balance": 0, "min": 1000, "max": 10000000] from starWithdraw.state()
+state amountText = ""
+state filled = false
+state submitted = false
+
+func amount() = text.number(amountText) ?? 0
+func inRange() = amount() >= data.min && amount() <= data.max
+func invalid() = !inRange() || amount() > data.balance
+
+func firstPrefixWithMarker(text, marker, low, high) =
+    low == high ? low : narrowPrefix(text, marker, low, high, floor((low + high) / 2))
+
+func narrowPrefix(text, marker, low, high, middle) =
+    contains(substring(text, 0, middle), marker)
+        ? firstPrefixWithMarker(text, marker, low, middle)
+        : firstPrefixWithMarker(text, marker, middle + 1, high)
+
+func markerIndex(text, marker) =
+    contains(text, marker) ? firstPrefixWithMarker(text, marker, count(marker), count(text)) - count(marker) : -1
+
+on change(name) {
+    if name == "data" && data.ready && !filled {
+        filled = true
+        amountText = str(data.balance)
+    }
+}
+
+on input(raw) {
+    let digits = text.digits(raw)
+    if (text.number(digits) ?? 0) > data.balance {
+        amountText = str(data.balance)
+        ui.shake("amount")
+    } else {
+        amountText = digits
+    }
+}
+
+on primary() {
+    if !submitted && (!inRange() || amount() > data.balance) {
+        ui.shake("amount")
+    } else if !submitted {
+        submitted = true
+        starWithdraw.withdraw(amount())
+        ui.done()
+    }
+}
+
+component StarLogo(size = 20) {
+    Media("lottie:star_currency_new:once").frame(width: size, height: size).accessibility(role: "none")
+}
+
+FillScreen(bottom: 0) {
+    if data.ready {
+        ZStack {
+            HStack(spacing: 0) {
+                ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999)
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
+                Spacer()
+                VStack(spacing: 0, alignment: .leading) {
+                    Text(trim(l10n("Star.Purchase.Balance", ""))).font(size: 13).color(.text).offset(x: 0, y: 2)
+                    ZStack(alignment: .leading) {
+                        Text {
+                            Span("🤡").emoji("slot")
+                            Span("  " + str(data.balance))
+                        }.font(size: 13).color(.text)
+                        StarLogo().offset(x: 1, y: 0)
+                    }.pixelCenter()
+                }.id("balance").accessibility(trim(l10n("Star.Purchase.Balance", "")), value: str(data.balance))
+            }.padding(h: 20).fillWidth().frame(height: 50).pixelCenter()
+            Text(l10n("Fragment.Star.Withdraw")).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+        }.fillWidth().frame(height: 50).pixelCenter().id("heading")
+        Header(text: l10n("Fragment.Star.WithdrawPlaceholder"))
+        VStack(spacing: 20) {
+            HStack(spacing: 10) {
+                StarLogo()
+                TextField(l10n("Fragment.Star.AmountPlaceholder"), text: $amountText)
+                    .id("amount").fillWidth()
+                    .color(invalid() ? "red" : "text")
+                    .onChange { emit("input", newValue) }.onTap { emit("primary") }
+            }.padding(h: 10).frame(height: 40).fillWidth().pixelCenter().background(.card).cornerRadius(10)
+                .accessibility(l10n("Fragment.Star.AmountPlaceholder"), value: amountText)
+            if inRange() {
+                Button {
+                    let title = l10n("Fragment.Star.WithdrawInput", "#" + str(amount()))
+                    let logo = markerIndex(title, "#")
+                    Text {
+                        Span(substring(title, 0, logo))
+                        Span("🤡").emoji("lottie:star_currency_new")
+                        Span(" " + substring(title, logo + 1))
+                    }.font(size: 13, weight: .medium).color(.accentText).lineLimit(1).accessibility(substring(title, 0, logo) + substring(title, logo + 1))
+                }.frame(height: 40).fillWidth().background(.accent).cornerRadius(20).pressScale(1.03)
+                    .onTap { emit("primary") }.id("withdraw").transition(.opacity)
+            } else {
+                HStack(spacing: 10) {
+                    StarLogo()
+                    Text(amount() < data.min ? l10n("Fragment.Stars.MinWithdraw", data.min) : l10n("Fragment.Stars.MaxWithdraw", data.max))
+                        .font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                    Spacer()
+                }.padding(h: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10).id("limit").transition(.opacity)
+            }
+        }.padding(h: 20).fillWidth()
+        SectionGap()
+    }
+}

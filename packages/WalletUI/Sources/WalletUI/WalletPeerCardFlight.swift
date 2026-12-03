@@ -5,7 +5,6 @@ struct WalletPeerCardFlight {
     let center: CGPoint
     let alpha: CGFloat
     let maskEdge: CGFloat?
-    let shutterScale: CGFloat
     let shutterAlpha: CGFloat
     let slotAlpha: CGFloat
     let buttonProgress: CGFloat
@@ -18,7 +17,7 @@ struct WalletPeerCardFlight {
     static func frame(progress: CGFloat, dismissing: Bool, source: CGRect, card: CGRect) -> WalletPeerCardFlight {
         let p = max(0, min(1, progress))
         if p == 1 {
-            return WalletPeerCardFlight(transform: CATransform3DIdentity, center: CGPoint(x: card.midX, y: card.midY), alpha: 1, maskEdge: nil, shutterScale: 0.5, shutterAlpha: 0, slotAlpha: 1, buttonProgress: 1)
+            return WalletPeerCardFlight(transform: CATransform3DIdentity, center: CGPoint(x: card.midX, y: card.midY), alpha: 1, maskEdge: nil, shutterAlpha: 0, slotAlpha: 1, buttonProgress: 1)
         }
         let impact: CGFloat = dismissing ? 1 : 0.5
         let tail = 1 - smooth((p - 0.88) / 0.12)
@@ -92,7 +91,6 @@ struct WalletPeerCardFlight {
         let shutterLift = smooth(p / (dismissing ? 0.42 : 0.16))
         return WalletPeerCardFlight(transform: current.transform, center: center, alpha: smooth(p / 0.045),
             maskEdge: clipped ? halfHeight + slotLine - center.y : nil,
-            shutterScale: 1 - shutterLift * 0.5,
             shutterAlpha: 1 - smooth((p - (dismissing ? 0.08 : 0.03)) / (dismissing ? 0.45 : 0.17)),
             slotAlpha: shutterLift,
             buttonProgress: flight(p - (dismissing ? 0 : 0.06), start: 2.4, arrival: 0.25))

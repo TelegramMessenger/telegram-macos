@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import SwiftUI
 @testable import TGUIKit
+@testable import LoomNative
 
 final class SwitchViewTests: XCTestCase {
     private var windows: [NSWindow] = []
@@ -300,6 +301,18 @@ final class SwitchViewTests: XCTestCase {
         view.mouseUp(with: up)
         XCTAssertTrue(view.isOn)
         XCTAssertEqual(calls, 1)
+    }
+
+    func testOnlyANeutralLightOnColorIsReplacedByAGrayTrack() {
+        func onColor(_ color: NSColor) -> UInt32 {
+            return SwitchViewAppearance(backgroundColor: .black, stateOnColor: color, stateOffColor: .red, disabledColor: .gray, borderColor: .clear).stateOnColor.argb
+        }
+        XCTAssertEqual(onColor(NSColor(0xffffff)), 0xff9a9a9a)
+        XCTAssertEqual(onColor(NSColor(0xf2f2f2)), 0xff9a9a9a)
+        XCTAssertEqual(onColor(NSColor(0xffd60a)), 0xffffd60a)
+        XCTAssertEqual(onColor(NSColor(0x2481cc)), 0xff2481cc)
+        XCTAssertEqual(onColor(NSColor(0x000000)), 0xff000000)
+        XCTAssertEqual(onColor(NSColor(0x8a8a8a)), 0xff8a8a8a)
     }
 
     func testThemePaletteAndDisabledColorArePreserved() {

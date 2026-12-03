@@ -1,0 +1,69 @@
+title "Dense dashboard"
+state run = 0
+state snaps = [
+    ["tiles": [["l": "Requests", "v": "1262k", "d": "-1.6%", "up": false], ["l": "Errors", "v": "0.50%", "d": "-5.5%", "up": false], ["l": "p50", "v": "72ms", "d": "+3.3%", "up": true], ["l": "p95", "v": "172ms", "d": "-4.4%", "up": false], ["l": "CPU", "v": "48%", "d": "+5.9%", "up": true], ["l": "Memory", "v": "14GB", "d": "+3.3%", "up": true], ["l": "Queue", "v": "171", "d": "+3.0%", "up": true], ["l": "Uptime", "v": "99.91%", "d": "+4.8%", "up": true]], "charts": [["t": "req/s", "c": "#007aff", "b": [40, 36, 69, 34, 67, 56, 41, 98, 72, 88, 41, 25, 43, 82, 90, 31, 72, 97, 49, 48, 56, 50, 68, 56]], ["t": "err %", "c": "#34c759", "b": [33, 83, 86, 49, 74, 82, 93, 23, 97, 90, 65, 75, 31, 32, 56, 44, 84, 70, 48, 94, 82, 88, 73, 86]], ["t": "p95 ms", "c": "#ff9500", "b": [66, 28, 59, 88, 21, 25, 60, 61, 27, 83, 60, 90, 15, 16, 21, 21, 26, 88, 82, 84, 39, 20, 40, 99]]], "services": [["n": "api", "p": 82, "c": "orange"], ["n": "auth", "p": 55, "c": "green"], ["n": "feed", "p": 38, "c": "green"], ["n": "media", "p": 40, "c": "green"], ["n": "search", "p": 28, "c": "green"], ["n": "push", "p": 83, "c": "orange"], ["n": "billing", "p": 75, "c": "orange"], ["n": "export", "p": 53, "c": "green"]], "deploys": [["i": 0, "s": "api", "r": "eu-west-1", "v": "2.14.0", "p": 75, "st": "ok"], ["i": 1, "s": "auth", "r": "eu-central-1", "v": "2.13.1", "p": 230, "st": "warn"], ["i": 2, "s": "feed", "r": "us-east-1", "v": "2.12.2", "p": 215, "st": "warn"], ["i": 3, "s": "media", "r": "us-west-2", "v": "2.14.3", "p": 72, "st": "ok"], ["i": 4, "s": "search", "r": "ap-northeast-1", "v": "2.13.4", "p": 314, "st": "bad"], ["i": 5, "s": "push", "r": "eu-west-1", "v": "2.12.5", "p": 226, "st": "warn"], ["i": 6, "s": "billing", "r": "eu-central-1", "v": "2.14.6", "p": 111, "st": "ok"], ["i": 7, "s": "export", "r": "us-east-1", "v": "2.13.7", "p": 67, "st": "ok"], ["i": 8, "s": "api", "r": "us-west-2", "v": "2.12.8", "p": 350, "st": "bad"], ["i": 9, "s": "auth", "r": "ap-northeast-1", "v": "2.14.0", "p": 173, "st": "ok"], ["i": 10, "s": "feed", "r": "eu-west-1", "v": "2.13.1", "p": 133, "st": "ok"], ["i": 11, "s": "media", "r": "eu-central-1", "v": "2.12.2", "p": 259, "st": "warn"], ["i": 12, "s": "search", "r": "us-east-1", "v": "2.14.3", "p": 311, "st": "bad"], ["i": 13, "s": "push", "r": "us-west-2", "v": "2.13.4", "p": 175, "st": "ok"], ["i": 14, "s": "billing", "r": "ap-northeast-1", "v": "2.12.5", "p": 304, "st": "bad"], ["i": 15, "s": "export", "r": "eu-west-1", "v": "2.14.6", "p": 67, "st": "ok"], ["i": 16, "s": "api", "r": "eu-central-1", "v": "2.13.7", "p": 322, "st": "bad"], ["i": 17, "s": "auth", "r": "us-east-1", "v": "2.12.8", "p": 259, "st": "warn"], ["i": 18, "s": "feed", "r": "us-west-2", "v": "2.14.0", "p": 140, "st": "ok"], ["i": 19, "s": "media", "r": "ap-northeast-1", "v": "2.13.1", "p": 278, "st": "warn"]]],
+    ["tiles": [["l": "Requests", "v": "1368k", "d": "-0.9%", "up": false], ["l": "Errors", "v": "1.11%", "d": "-3.3%", "up": false], ["l": "p50", "v": "61ms", "d": "-4.7%", "up": false], ["l": "p95", "v": "223ms", "d": "+2.4%", "up": true], ["l": "CPU", "v": "83%", "d": "-2.8%", "up": false], ["l": "Memory", "v": "24GB", "d": "+5.9%", "up": true], ["l": "Queue", "v": "201", "d": "+1.0%", "up": true], ["l": "Uptime", "v": "99.84%", "d": "+4.0%", "up": true]], "charts": [["t": "req/s", "c": "#007aff", "b": [79, 72, 91, 18, 88, 42, 23, 37, 81, 52, 20, 88, 22, 47, 78, 40, 88, 47, 35, 78, 29, 80, 73, 95]], ["t": "err %", "c": "#34c759", "b": [33, 55, 80, 19, 95, 98, 21, 39, 20, 79, 69, 50, 27, 81, 66, 83, 52, 27, 91, 43, 20, 46, 83, 74]], ["t": "p95 ms", "c": "#ff9500", "b": [83, 22, 85, 54, 22, 83, 88, 46, 88, 21, 83, 67, 76, 18, 70, 88, 58, 17, 84, 18, 98, 85, 17, 58]]], "services": [["n": "api", "p": 7, "c": "green"], ["n": "auth", "p": 65, "c": "green"], ["n": "feed", "p": 70, "c": "orange"], ["n": "media", "p": 83, "c": "orange"], ["n": "search", "p": 33, "c": "green"], ["n": "push", "p": 94, "c": "red"], ["n": "billing", "p": 56, "c": "green"], ["n": "export", "p": 68, "c": "orange"]], "deploys": [["i": 0, "s": "api", "r": "eu-west-1", "v": "2.14.0", "p": 303, "st": "bad"], ["i": 1, "s": "auth", "r": "eu-central-1", "v": "2.13.1", "p": 245, "st": "warn"], ["i": 2, "s": "feed", "r": "us-east-1", "v": "2.12.2", "p": 260, "st": "warn"], ["i": 3, "s": "media", "r": "us-west-2", "v": "2.14.3", "p": 74, "st": "ok"], ["i": 4, "s": "search", "r": "ap-northeast-1", "v": "2.13.4", "p": 142, "st": "ok"], ["i": 5, "s": "push", "r": "eu-west-1", "v": "2.12.5", "p": 124, "st": "ok"], ["i": 6, "s": "billing", "r": "eu-central-1", "v": "2.14.6", "p": 221, "st": "warn"], ["i": 7, "s": "export", "r": "us-east-1", "v": "2.13.7", "p": 139, "st": "ok"], ["i": 8, "s": "api", "r": "us-west-2", "v": "2.12.8", "p": 246, "st": "warn"], ["i": 9, "s": "auth", "r": "ap-northeast-1", "v": "2.14.0", "p": 324, "st": "bad"], ["i": 10, "s": "feed", "r": "eu-west-1", "v": "2.13.1", "p": 210, "st": "warn"], ["i": 11, "s": "media", "r": "eu-central-1", "v": "2.12.2", "p": 146, "st": "ok"], ["i": 12, "s": "search", "r": "us-east-1", "v": "2.14.3", "p": 104, "st": "ok"], ["i": 13, "s": "push", "r": "us-west-2", "v": "2.13.4", "p": 89, "st": "ok"], ["i": 14, "s": "billing", "r": "ap-northeast-1", "v": "2.12.5", "p": 66, "st": "ok"], ["i": 15, "s": "export", "r": "eu-west-1", "v": "2.14.6", "p": 262, "st": "warn"], ["i": 16, "s": "api", "r": "eu-central-1", "v": "2.13.7", "p": 203, "st": "warn"], ["i": 17, "s": "auth", "r": "us-east-1", "v": "2.12.8", "p": 127, "st": "ok"], ["i": 18, "s": "feed", "r": "us-west-2", "v": "2.14.0", "p": 250, "st": "warn"], ["i": 19, "s": "media", "r": "ap-northeast-1", "v": "2.13.1", "p": 359, "st": "bad"]]],
+    ["tiles": [["l": "Requests", "v": "1868k", "d": "+2.9%", "up": true], ["l": "Errors", "v": "0.41%", "d": "-5.5%", "up": false], ["l": "p50", "v": "45ms", "d": "+5.1%", "up": true], ["l": "p95", "v": "299ms", "d": "-1.4%", "up": false], ["l": "CPU", "v": "47%", "d": "-3.9%", "up": false], ["l": "Memory", "v": "16GB", "d": "+2.2%", "up": true], ["l": "Queue", "v": "35", "d": "+4.5%", "up": true], ["l": "Uptime", "v": "99.72%", "d": "+1.7%", "up": true]], "charts": [["t": "req/s", "c": "#007aff", "b": [64, 27, 33, 83, 16, 26, 70, 87, 95, 37, 31, 62, 99, 65, 83, 94, 89, 98, 48, 79, 54, 40, 77, 24]], ["t": "err %", "c": "#34c759", "b": [23, 96, 22, 38, 40, 95, 53, 58, 60, 31, 36, 94, 93, 97, 71, 31, 81, 93, 93, 25, 19, 33, 98, 40]], ["t": "p95 ms", "c": "#ff9500", "b": [35, 100, 84, 19, 52, 17, 85, 67, 60, 48, 63, 27, 42, 60, 53, 41, 15, 65, 66, 58, 33, 97, 74, 48]]], "services": [["n": "api", "p": 26, "c": "green"], ["n": "auth", "p": 26, "c": "green"], ["n": "feed", "p": 93, "c": "red"], ["n": "media", "p": 65, "c": "green"], ["n": "search", "p": 61, "c": "green"], ["n": "push", "p": 90, "c": "red"], ["n": "billing", "p": 44, "c": "green"], ["n": "export", "p": 46, "c": "green"]], "deploys": [["i": 0, "s": "api", "r": "eu-west-1", "v": "2.14.0", "p": 130, "st": "ok"], ["i": 1, "s": "auth", "r": "eu-central-1", "v": "2.13.1", "p": 243, "st": "warn"], ["i": 2, "s": "feed", "r": "us-east-1", "v": "2.12.2", "p": 171, "st": "ok"], ["i": 3, "s": "media", "r": "us-west-2", "v": "2.14.3", "p": 276, "st": "warn"], ["i": 4, "s": "search", "r": "ap-northeast-1", "v": "2.13.4", "p": 69, "st": "ok"], ["i": 5, "s": "push", "r": "eu-west-1", "v": "2.12.5", "p": 264, "st": "warn"], ["i": 6, "s": "billing", "r": "eu-central-1", "v": "2.14.6", "p": 311, "st": "bad"], ["i": 7, "s": "export", "r": "us-east-1", "v": "2.13.7", "p": 208, "st": "warn"], ["i": 8, "s": "api", "r": "us-west-2", "v": "2.12.8", "p": 103, "st": "ok"], ["i": 9, "s": "auth", "r": "ap-northeast-1", "v": "2.14.0", "p": 86, "st": "ok"], ["i": 10, "s": "feed", "r": "eu-west-1", "v": "2.13.1", "p": 195, "st": "ok"], ["i": 11, "s": "media", "r": "eu-central-1", "v": "2.12.2", "p": 322, "st": "bad"], ["i": 12, "s": "search", "r": "us-east-1", "v": "2.14.3", "p": 168, "st": "ok"], ["i": 13, "s": "push", "r": "us-west-2", "v": "2.13.4", "p": 300, "st": "bad"], ["i": 14, "s": "billing", "r": "ap-northeast-1", "v": "2.12.5", "p": 144, "st": "ok"], ["i": 15, "s": "export", "r": "eu-west-1", "v": "2.14.6", "p": 280, "st": "warn"], ["i": 16, "s": "api", "r": "eu-central-1", "v": "2.13.7", "p": 260, "st": "warn"], ["i": 17, "s": "auth", "r": "us-east-1", "v": "2.12.8", "p": 145, "st": "ok"], ["i": 18, "s": "feed", "r": "us-west-2", "v": "2.14.0", "p": 70, "st": "ok"], ["i": 19, "s": "media", "r": "ap-northeast-1", "v": "2.13.1", "p": 119, "st": "ok"]]]
+]
+
+component Caps(label) {
+    Text(upper(label)).font(size: 10, weight: .bold).color(.secondary).padding(top: 8)
+}
+
+component Pill(st) {
+    Text(st == "ok" ? "healthy" : (st == "warn" ? "slow" : "degraded")).font(size: 9, weight: .bold)
+        .color(st == "ok" ? .green : (st == "warn" ? .orange : .red))
+        .padding(h: 6).background(st == "ok" ? color(.green, opacity: 0.18) : (st == "warn" ? color(.orange, opacity: 0.2) : color(.red, opacity: 0.14))).cornerRadius(6)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack { Text("Ops overview").font(size: 16, weight: .bold); Spacer(); Text("Refresh").font(size: 12, weight: .semibold).padding(h: 10, v: 4).background(.surface).cornerRadius(9).onTap { run = (run + 1) % count(snaps) } }
+    Text("snapshot \(run + 1) · 8 tiles, 72 bars, 8 services, 20 rows").font(size: 11).color(.secondary)
+    Grid(columns: 4, spacing: 6) {
+        for t in snaps[run].tiles key t.l {
+            VStack(spacing: 0, alignment: .leading) {
+                Text(upper(t.l)).font(size: 9, weight: .bold).color(.secondary).lineLimit(1)
+                Text(t.v).font(size: 16, weight: .heavy).monospaced().lineLimit(1)
+                Text(t.d).font(size: 10, weight: .bold).color(t.up ? .green : .red)
+            }.padding(h: 8, v: 7).background(.surface).cornerRadius(10)
+        }
+    }.padding(top: 8)
+    Caps(label: "Last 24 h · requests / errors / latency")
+    HStack(spacing: 8, alignment: .top) {
+        for ch in snaps[run].charts key ch.t {
+            VStack(spacing: 2, alignment: .leading) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 2, alignment: .bottom) { for b, i in ch.b key i { Rect().frame(height: b / 2).fill(ch.c).cornerRadius(2).grow() } }.frame(height: 50).padding(h: 1)
+                    Divider()
+                }
+                Text(ch.t).font(size: 10).color(.secondary)
+            }.grow()
+        }
+    }
+    Caps(label: "Services")
+    for s in snaps[run].services key s.n {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                HStack(spacing: 0) { Circle().frame(width: 8, height: 8).fill(s.c) }.padding(trailing: 8)
+                Text(s.n).font(size: 12)
+                Progress(s.p / 100).tint(s.c).frame(height: 5).grow().padding(h: 8)
+                Text("\(s.p)%").font(size: 12).monospaced().textAlign(.trailing).frame(width: 40)
+            }.padding(v: 4)
+            Divider()
+        }
+    }
+    Caps(label: "Deployments")
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("SERVICE").frame(width: 70); Text("REGION").grow(); Text("VER").frame(width: 56); Text("P95").textAlign(.trailing).frame(width: 40); Text("STATE").frame(width: 70).padding(leading: 8)
+        }.font(size: 9, weight: .bold).color(.secondary).padding(v: 3)
+        Divider()
+        for d in snaps[run].deploys key d.i {
+            HStack(spacing: 0) {
+                Text(d.s).frame(width: 70); Text(d.r).grow(); Text(d.v).frame(width: 56); Text("\(d.p)").monospaced().textAlign(.trailing).frame(width: 40)
+                HStack(spacing: 0) { Pill(st: d.st) }.justify(.start).frame(width: 70).padding(leading: 8)
+            }.font(size: 11).padding(v: 3)
+            Divider()
+        }
+    }.padding(top: 4)
+}.font(size: 14).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

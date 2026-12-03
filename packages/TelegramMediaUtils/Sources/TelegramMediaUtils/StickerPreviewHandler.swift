@@ -1,8 +1,9 @@
 import Cocoa
+import InputDataUI
+import LoomUI
 import TelegramCore
 
 import TGUIKit
-import SwiftSignalKit
 import TelegramContext
 
 
@@ -52,20 +53,6 @@ public enum QuickPreviewMedia : Equatable {
     }
 }
 
-extension TableView : ModalPreviewProtocol {
-    public func fileAtLocationInWindow(_ point: NSPoint) ->(QuickPreviewMedia, NSView?)? {
-        let index = self.row(at: documentView!.convert(point, from: nil))
-        if index != -1 {
-            let item = self.item(at: index)
-            if let view = self.viewNecessary(at: item.index), let c = view as? ModalPreviewRowViewProtocol {
-                return c.fileAtPoint(view.convert(point, from: nil))
-            }
-        }
-       
-        return nil
-    }
-}
-
 public protocol ModalPreviewRowViewProtocol {
     func fileAtPoint(_ point:NSPoint) -> (QuickPreviewMedia, NSView?)?
 }
@@ -80,97 +67,19 @@ public protocol ModalPreviewControllerView : NSView {
     func getContentView() -> NSView
 }
 
-fileprivate var handler:ModalPreviewHandler?
-
-
-
-public func startModalPreviewHandle(_ global:ModalPreviewProtocol, window:Window, context: any AccountContextProtocol) {
-    handler = ModalPreviewHandler(global, window: window, context: context)
-    handler?.startHandler()
+public func startModalPreviewHandle(_ global: ModalPreviewProtocol, window: Window, context: any AccountContextProtocol) {
+    _ = StickerPreviewLoomLibrary.present(global, window: window, context: context)
 }
 
-class ModalPreviewHandler : NSObject {
-    private let global:ModalPreviewProtocol
-    private let context:any AccountContextProtocol
-    private let window:Window
-    private let modal:PreviewModalController
-    init(_ global:ModalPreviewProtocol, window:Window, context: any AccountContextProtocol) {
-        self.global = global
-        self.window = window
-        self.context = context
-        
-        self.modal = PreviewModalController(context)
-    }
-    
-    func startHandler() {
-        guard window.isKeyWindow else {
-            if handler === self {
-                handler = nil
-            }
-            return
-        }
-        let initial = global.fileAtLocationInWindow(window.mouseLocationOutsideOfEventStream)
-        if let initial = initial {
-            modal.update(with: initial.0)
-            let animation:ModalAnimationType
-            if let view = initial.1 {
-                var rect = view.convert(view.bounds, to: nil)
-                rect.origin.y = window.contentView!.frame.maxY - rect.maxY
-                animation = .scaleFrom(rect)
-            } else {
-                animation = .bottomToCenter
-            }
-            showModal(with: modal, for: window, animationType: animation)
-            
-            window.set(mouseHandler: { [weak self] (_) -> KeyHandlerResult in
-                if let strongSelf = self, let reference = strongSelf.global.fileAtLocationInWindow(strongSelf.window.mouseLocationOutsideOfEventStream) {
-                    strongSelf.modal.update(with: reference.0)
-                }
-                return .invoked
-            }, with: self, for: .leftMouseDragged, priority: .supreme)
-            
-            window.set(mouseHandler: { [weak self] (_) -> KeyHandlerResult in
-                self?.stopHandler()
-                return .invoked
-            }, with: self, for: .leftMouseUp, priority: .supreme)
-        } else if handler === self {
-            handler = nil
-        }
-       
-    }
-    
-    func stopHandler() {
-        window.removeAllHandlers(for: self)
-        if let view = self.global.fileAtLocationInWindow(self.window.mouseLocationOutsideOfEventStream)?.1 {
-            let content = modal.genericView.contentView?.getContentView() ?? modal.genericView
-            let rect = view.convert(view.bounds, to: modal.genericView.superview?.superview?.superview)
-            modal.close(animationType: .scaleToRect(rect, content))
-        } else {
-            modal.close()
-        }
-       
-        handler = nil
-    }
-    
-    deinit {
-        
-    }
+@discardableResult
+public func startModalPreviewHandle(_ source: ModalPreviewProtocol, window: Window, context: any AccountContextProtocol, initial: QuickPreviewMedia, anchor: NSView?, tracksPress: Bool = true) -> Bool {
+    StickerPreviewLoomLibrary.present(source, window: window, context: context, initial: (initial, anchor), tracksPress: tracksPress)
 }
 
-
-private final class PreviewModalView: View {
-    fileprivate var contentView: ModalPreviewControllerView?
+final class PreviewModalView: View {
+    private(set) var contentView: ModalPreviewControllerView?
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-    }
-    
-    deinit {
-        var bp:Int = 0
-        bp += 1
-    }
-    
-    override func layout() {
-        super.layout()
     }
     
     func update(with preview: QuickPreviewMedia, context: any AccountContextProtocol, animated: Bool) {
@@ -202,25 +111,45 @@ private final class PreviewModalView: View {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
 
-class PreviewModalController: ModalViewController {
-    fileprivate let context:any AccountContextProtocol
-    fileprivate var reference:QuickPreviewMedia?
-    init(_ context: any AccountContextProtocol) {
-        self.context = context
-        
-        super.init(frame: NSMakeRect(0, 0, min(context.window.frame.width - 50, 500), min(500, context.window.frame.height - 50)))
+final class PreviewModalController: ModalViewController, ModalSourceScalingPresentation {
+    private let loomContent: LoomScreenController
+    private let tracksPress: Bool
+    var stopTracking: (() -> Void)?
+
+    static func previewSize(in window: Window) -> NSSize {
+        NSMakeSize(min(window.frame.width - 50, 500), min(window.frame.height - 50, 500))
+    }
+
+    init(size: NSSize, loomContent: LoomScreenController, tracksPress: Bool) {
+        self.loomContent = loomContent
+        self.tracksPress = tracksPress
+        super.init(frame: NSRect(origin: .zero, size: size))
         bar = .init(height: 0)
     }
-    
-    override var hasOwnTouchbar: Bool {
-        return false
+
+    override func initializer() -> NSView {
+        loomContent._window = _window
+        loomContent.loadViewIfNeeded(_frameRect)
+        return loomContent.view
     }
-    
+
+    override func makeModalPresentationSurface(in parent: NSView, borderColor: NSColor?, inset: CGFloat) -> ModalPresentationSurface? {
+        let surface = LoomModalView.makeControllerSurface(
+            view, size: bounds.size, in: parent,
+            style: .init(dim: background.cgColor, background: containerBackground.cgColor, border: borderColor?.cgColor, cornerRadius: cornerRadius, inset: inset, closable: false)
+        )
+        surface.layer?.masksToBounds = true
+        if handleEvents {
+            surface.onBackgroundClick = { [weak self] in self?.modalBackgroundClick() }
+        }
+        return .init(rootView: surface, containerView: surface.containerView, clippedContainerView: surface.clippedContainerView, resize: surface.resizeControllerSurface)
+    }
+
     override var containerBackground: NSColor {
         return .clear
     }
@@ -230,37 +159,16 @@ class PreviewModalController: ModalViewController {
     }
     
     override var handleEvents:Bool {
-        return false
+        return !tracksPress
     }
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        if let reference = reference {
-            genericView.update(with: reference, context: context, animated: false)
-        }
         readyOnce()
     }
-    
-    func update(with reference:QuickPreviewMedia?) {
-        if self.reference != reference {
-            self.reference = reference
-            if isLoaded(), let reference = reference {
-                genericView.update(with: reference, context: context, animated: true)
-            }
-        }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        stopTracking?()
+        super.viewWillDisappear(animated)
     }
-    
-    fileprivate var genericView:PreviewModalView {
-        return view as! PreviewModalView
-    }
-    
-    override func viewClass() -> AnyClass {
-        return PreviewModalView.self
-    }
-    
-    deinit {
-        var bp:Int = 0
-        bp += 1
-    }
-    
 }

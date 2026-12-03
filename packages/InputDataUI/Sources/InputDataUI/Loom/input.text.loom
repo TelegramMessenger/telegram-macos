@@ -1,0 +1,20 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 300
+meta height = 300
+meta analytics = "app.text_input"
+
+import ui
+
+state text = ""
+state placeholder = ""
+state limit = 255
+state finished = false
+
+on submit(id) { if !finished { if utf16(text) > limit { ui.shake("text") } else { finished = true; ui.done(text) } } }
+on primary() { if !finished { if utf16(text) > limit { ui.shake("text") } else { finished = true; ui.done(text) } } }
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card { InputRow(text: $text, id: "text", placeholder: placeholder, limit: limit, counter: limit > 30) }
+}

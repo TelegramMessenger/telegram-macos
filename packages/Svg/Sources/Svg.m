@@ -1,7 +1,59 @@
-#import "Svg.h"
-#import <Cocoa/Cocoa.h>
+#import "SvgCore.h"
 #import "nanosvg.h"
-#import <QuartzCore/QuartzCore.h>
+
+extern void SvgSetNativeAllocationLimit(size_t bytes);
+extern bool SvgNativeAllocationLimitExceeded(void);
+static _Thread_local NSUInteger SvgMaximumStringLength = NSUIntegerMax;
+static _Thread_local bool SvgStringLimitExceeded = false;
+
+void SvgSetWorkingMemoryLimit(NSUInteger bytes) {
+    SvgMaximumStringLength = bytes == 0 ? NSUIntegerMax : bytes / 8;
+    SvgStringLimitExceeded = false;
+    SvgSetNativeAllocationLimit(bytes / 2);
+}
+
+bool SvgWorkingMemoryLimitExceeded(void) {
+    return SvgStringLimitExceeded || SvgNativeAllocationLimitExceeded();
+}
+
+static bool SvgValidStringLength(NSUInteger length) {
+    if (length <= SvgMaximumStringLength) return true;
+    SvgStringLimitExceeded = true;
+    return false;
+}
+
+static bool SvgApplyStyles(NSMutableString *xml, NSDictionary<NSString *, NSString *> *styles) {
+    if (!SvgValidStringLength(xml.length)) return false;
+    for (NSString *name in styles) {
+        NSString *source = [NSString stringWithFormat:@"class=\"%@\"", name];
+        NSString *target = [NSString stringWithFormat:@"style=\"%@\"", styles[name]];
+        if (SvgMaximumStringLength != NSUIntegerMax && target.length > source.length) {
+            NSUInteger growth = target.length - source.length;
+            NSUInteger offset = 0;
+            NSUInteger length = xml.length;
+            while (offset < xml.length) {
+                NSRange range = [xml rangeOfString:source options:0 range:NSMakeRange(offset, xml.length - offset)];
+                if (range.location == NSNotFound) break;
+                if (growth > SvgMaximumStringLength - length) { SvgStringLimitExceeded = true; return false; }
+                length += growth;
+                offset = NSMaxRange(range);
+            }
+        }
+        [xml replaceOccurrencesOfString:source withString:target options:0 range:NSMakeRange(0, xml.length)];
+    }
+    return true;
+}
+
+static NSVGimage *SvgParseXML(NSString *xml) {
+    if (!SvgValidStringLength(xml.length)) return NULL;
+    NSMutableData *buffer = [[xml dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+    if (buffer == nil) return NULL;
+    uint8_t terminator = 0;
+    [buffer appendBytes:&terminator length:1];
+    NSVGimage *image = nsvgParse(buffer.mutableBytes, "px", 96);
+    if (SvgWorkingMemoryLimitExceeded()) { nsvgDelete(image); return NULL; }
+    return image;
+}
 
 CGSize aspectFillSize(CGSize size, CGSize bounds) {
     CGFloat scale = MAX(bounds.width / MAX(1.0, size.width), bounds.height / MAX(1.0, size.height));
@@ -170,6 +222,11 @@ static inline double SvgParseDouble(NSString * _Nullable s) {
         if (_currentStyleString == nil) {
             _currentStyleString = [NSMutableString new];
         }
+        if (string.length > SvgMaximumStringLength - _currentStyleString.length) {
+            SvgStringLimitExceeded = true;
+            [parser abortParsing];
+            return;
+        }
         [_currentStyleString appendString:string ?: @""];
     }
 }
@@ -182,7 +239,7 @@ NSDictionary * _Nullable svgSlotsDataFromSVG(NSData * _Nonnull data, CGSize imag
     if (!parser) return nil;
     SvgXMLParsingDelegate *delegate = [[SvgXMLParsingDelegate alloc] init];
     parser.delegate = delegate;
-    [parser parse];
+    if (![parser parse] || SvgWorkingMemoryLimitExceeded()) return nil;
     
     if (delegate.slots.count == 0) {
         return nil;
@@ -208,7 +265,7 @@ NSDictionary * _Nullable svgSlotsDataFromSVG(NSData * _Nonnull data, CGSize imag
     NSUInteger neatSpot = (NSUInteger)candidate;
 
     
-    NSVGimage *img = nsvgParse(xmlString.UTF8String, "px", 96);
+    NSVGimage *img = SvgParseXML(xmlString);
     if (!img || img->width < 1.0f || img->height < 1.0f) {
         if (img) nsvgDelete(img);
         return nil;
@@ -277,20 +334,40 @@ NSDictionary * _Nullable svgSlotsDataFromSVG(NSData * _Nonnull data, CGSize imag
 }
 
 
-NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArray<NSDictionary *> * _Nullable slotItems) {
-    NSDate *startTime = [NSDate date];
+static CGContextRef SvgCreateContext(CGSize size, CGFloat scale) {
+    CGFloat width = ceil(size.width * scale), height = ceil(size.height * scale);
+    if (!isfinite(width) || !isfinite(height) || width < 1 || height < 1 || width > 16384 || height > 16384 || width * height > 16777216) return NULL;
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef context = CGBitmapContextCreate(NULL, width, height, 8, (size_t)width * 4, colorSpace, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(colorSpace);
+    if (context != NULL) CGContextScaleCTM(context, scale, scale);
+    return context;
+}
+
+static void SvgSetColor(CGContextRef context, CGColorRef color, CGFloat alpha, bool stroke) {
+    CGColorRef adjusted = color == NULL ? CGColorCreateGenericRGB(0, 0, 0, alpha) : CGColorCreateCopyWithAlpha(color, alpha);
+    if (stroke) CGContextSetStrokeColorWithColor(context, adjusted);
+    else CGContextSetFillColorWithColor(context, adjusted);
+    CGColorRelease(adjusted);
+}
+
+CGImageRef _Nullable createSvgImageNano(NSData * _Nonnull data, CGSize size, NSArray<NSDictionary *> * _Nullable slotItems) {
+    return createSvgImageNanoAtScale(data, size, slotItems, 1);
+}
+
+CGImageRef _Nullable createSvgImageNanoAtScale(NSData * _Nonnull data, CGSize size, NSArray<NSDictionary *> * _Nullable slotItems, CGFloat canvasScale) {
     
     NSXMLParser *parser = [[NSXMLParser alloc] initWithData:data];
     if (parser == nil) {
-        return nil;
+        return NULL;
     }
     SvgXMLParsingDelegate *delegate = [[SvgXMLParsingDelegate alloc] init];
     parser.delegate = delegate;
-    [parser parse];
+    if (![parser parse] || SvgWorkingMemoryLimitExceeded()) return NULL;
     
     NSMutableString *xmlString = [[NSMutableString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     if (xmlString == nil) {
-        return nil;
+        return NULL;
     }
     
     NSUInteger xmlHash = [xmlString hash];
@@ -322,54 +399,24 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
         }
     }
     
-    for (NSString *styleName in delegate.styles) {
-        NSString *styleValue = delegate.styles[styleName];
-        [xmlString replaceOccurrencesOfString:[NSString stringWithFormat:@"class=\"%@\"", styleName]
-                                   withString:[NSString stringWithFormat:@"style=\"%@\"", styleValue]
-                                      options:0
-                                        range:NSMakeRange(0, xmlString.length)];
-    }
+    if (!SvgApplyStyles(xmlString, delegate.styles)) return NULL;
     
-    char *zeroTerminatedData = xmlString.UTF8String;
-    
-    NSVGimage *image = nsvgParse(zeroTerminatedData, "px", 96);
+    NSVGimage *image = SvgParseXML(xmlString);
     if (image == nil || image->width < 1.0f || image->height < 1.0f) {
-        return nil;
+        nsvgDelete(image);
+        return NULL;
     }
     
-    double deltaTime = -1.0f * [startTime timeIntervalSinceNow];
-    printf("parseTime = %f\n", deltaTime);
-    
-    startTime = [NSDate date];
-    
-    NSColor *backgroundColor = [NSColor clearColor];
-    NSColor *foregroundColor = [NSColor blackColor];
-    
-    NSImage *result = [[NSImage alloc] initWithSize:size];
-    NSBitmapImageRep  *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nil
-                                                                     pixelsWide:size.width
-                                                                     pixelsHigh:size.height
-                                                                  bitsPerSample:8
-                                                                samplesPerPixel:4
-                                                                       hasAlpha:false
-                                                                       isPlanar:true
-                                                                 colorSpaceName:NSCalibratedRGBColorSpace
-                                                                    bytesPerRow:0
-                                                                   bitsPerPixel:0];
     
     
     
-    [result addRepresentation:rep];
-    
-    [result lockFocus];
-    CGContextRef context = [[NSGraphicsContext currentContext] graphicsPort];
+    CGContextRef context = SvgCreateContext(size, canvasScale);
+    if (context == NULL) { nsvgDelete(image); return NULL; }
     
     CGContextTranslateCTM(context, 0, size.height);
     CGContextScaleCTM(context, 1.0, -1.0);
     
     CGContextClearRect(context, CGRectMake(0.0f, 0.0f, size.width, size.height));
-//    CGContextSetFillColorWithColor(context, backgroundColor.CGColor);
-//    CGContextFillRect(context, CGRectMake(0.0f, 0.0f, size.width, size.height));
     
     CGSize svgSize = CGSizeMake(image->width, image->height);
     CGSize drawingSize = aspectFillSize(svgSize, size);
@@ -385,7 +432,7 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
         }
         
         if (shape->fill.type != NSVG_PAINT_NONE) {
-            CGContextSetFillColorWithColor(context, [foregroundColor colorWithAlphaComponent:shape->opacity].CGColor);
+            CGContextSetRGBFillColor(context, 0, 0, 0, shape->opacity);
             
             bool isFirst = true;
             bool hasStartPoint = false;
@@ -422,7 +469,7 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
         }
         
         if (shape->stroke.type != NSVG_PAINT_NONE) {
-            CGContextSetStrokeColorWithColor(context, [foregroundColor colorWithAlphaComponent:shape->opacity].CGColor);
+            CGContextSetRGBStrokeColor(context, 0, 0, 0, shape->opacity);
             CGContextSetMiterLimit(context, shape->miterLimit);
             CGContextSetLineWidth(context, shape->strokeWidth);
             switch (shape->strokeLineCap) {
@@ -466,7 +513,7 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
                 
                 if (![item isKindOfClass:[NSDictionary class]]) continue;
                 
-                NSImage *slotImage = item[@"image"];
+                CGImageRef slotImage = (__bridge CGImageRef)item[@"cgImage"];
                 NSNumber *patternNum = item[@"pattern"];
                 BOOL isPattern = patternNum.boolValue;
                 if (!slotImage) continue;
@@ -475,7 +522,7 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
                 GiftSlot slot = {0};
                 [delegate.slots[i] getValue:&slot];
                 
-                NSSize isz = slotImage.size;
+                CGSize isz = CGSizeMake(CGImageGetWidth(slotImage), CGImageGetHeight(slotImage));
                 if (isz.width < 1.0 || isz.height < 1.0) continue;
                 
                 // Aspect-fit rect inside the slot
@@ -489,9 +536,7 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
                     drawSize.width, drawSize.height
                 );
                 
-                CGImageRef cgImg = [slotImage CGImageForProposedRect:NULL
-                                                             context:[NSGraphicsContext currentContext]
-                                                               hints:nil];
+                CGImageRef cgImg = slotImage;
                 if (!cgImg) continue;
                                 
                 CGFloat angleDeg = ((int32_t)arc4random_uniform(6001) - 3000) / 100.0f;
@@ -522,7 +567,7 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
                 if (isPattern) {
                     // Apply tint in the same rotated space so it matches the image
                     CGContextSetBlendMode(context, kCGBlendModeSourceAtop);
-                    CGContextSetFillColorWithColor(context, [foregroundColor colorWithAlphaComponent:1.0].CGColor);
+                    CGContextSetRGBFillColor(context, 0, 0, 0, 1);
                     CGContextFillRect(context, drawRect);
                     CGContextSetBlendMode(context, kCGBlendModeNormal);
                 }
@@ -534,10 +579,9 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
     }
     
     
-    [result unlockFocus];
+    CGImageRef result = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
     
-    deltaTime = -1.0f * [startTime timeIntervalSinceNow];
-    printf("drawingTime = %f\n", deltaTime);
     
     nsvgDelete(image);
     
@@ -671,10 +715,8 @@ NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArra
 @end
 
 
-NSImage * _Nullable renderPreparedImage(NSData * _Nonnull data, CGSize size, NSColor *backgroundColor, CGFloat scale) {
-    NSDate *startTime = [NSDate date];
+CGImageRef _Nullable createPreparedSvgImage(NSData * _Nonnull data, CGSize size, CGColorRef backgroundColor, CGFloat scale) {
     
-    NSColor *foregroundColor = [NSColor whiteColor];
     
     
     int32_t ptr = 0;
@@ -682,7 +724,7 @@ NSImage * _Nullable renderPreparedImage(NSData * _Nonnull data, CGSize size, NSC
     int32_t height;
     
     if (data.length < 4 * 2) {
-        return nil;
+        return NULL;
     }
     
     [data getBytes:&width range:NSMakeRange(ptr, sizeof(width))];
@@ -694,22 +736,13 @@ NSImage * _Nullable renderPreparedImage(NSData * _Nonnull data, CGSize size, NSC
         size = CGSizeMake(width, height);
     }
     
-    NSImage *result = [[NSImage alloc] initWithSize:size];
-    
-    NSBitmapImageRep  *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nil pixelsWide: size.width pixelsHigh: size.height bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: false isPlanar: true  colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
-    [result addRepresentation:rep];
-    
-    [result lockFocus];
+    CGContextRef context = SvgCreateContext(size, scale);
+    if (context == NULL) { return NULL; }
 
-    
-    bool isTransparent = [backgroundColor isEqual:[NSColor clearColor]];
-    
-    CGContextRef context = [[NSGraphicsContext currentContext] graphicsPort];
-
-    if (isTransparent) {
+    if (backgroundColor == NULL || CGColorGetAlpha(backgroundColor) == 0) {
         CGContextClearRect(context, CGRectMake(0.0f, 0.0f, size.width, size.height));
     } else {
-        CGContextSetFillColorWithColor(context, backgroundColor.CGColor);
+        CGContextSetFillColorWithColor(context, backgroundColor);
         CGContextFillRect(context, CGRectMake(0.0f, 0.0f, size.width, size.height));
     }
     
@@ -732,7 +765,7 @@ NSImage * _Nullable renderPreparedImage(NSData * _Nonnull data, CGSize size, NSC
                 uint8_t opacity;
                 [data getBytes:&opacity range:NSMakeRange(ptr, sizeof(opacity))];
                 ptr += sizeof(opacity);
-                CGContextSetFillColorWithColor(context, [foregroundColor colorWithAlphaComponent:opacity / 255.0].CGColor);
+                CGContextSetRGBFillColor(context, 1, 1, 1, opacity / 255.0);
             }
                 break;
                 
@@ -741,7 +774,7 @@ NSImage * _Nullable renderPreparedImage(NSData * _Nonnull data, CGSize size, NSC
                 uint8_t opacity;
                 [data getBytes:&opacity range:NSMakeRange(ptr, sizeof(opacity))];
                 ptr += sizeof(opacity);
-                CGContextSetStrokeColorWithColor(context, [foregroundColor colorWithAlphaComponent:opacity / 255.0].CGColor);
+                CGContextSetRGBStrokeColor(context, 1, 1, 1, opacity / 255.0);
                 
                 float mitterLimit;
                 [data getBytes:&mitterLimit range:NSMakeRange(ptr, sizeof(mitterLimit))];
@@ -858,10 +891,9 @@ NSImage * _Nullable renderPreparedImage(NSData * _Nonnull data, CGSize size, NSC
         }
     }
     
-    [result unlockFocus];
+    CGImageRef result = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
         
-    double deltaTime = -1.0f * [startTime timeIntervalSinceNow];
-    printf("drawingTime %fx%f = %f\n", size.width, size.height, deltaTime);
     
     return result;
 }
@@ -875,22 +907,18 @@ NSData * _Nullable prepareSvgImage(NSData * _Nonnull data) {
     }
     SvgXMLParsingDelegate *delegate = [[SvgXMLParsingDelegate alloc] init];
     parser.delegate = delegate;
-    [parser parse];
+    if (![parser parse] || SvgWorkingMemoryLimitExceeded()) return nil;
     
     NSMutableString *xmlString = [[NSMutableString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     if (xmlString == nil) {
         return nil;
     }
     
-    for (NSString *styleName in delegate.styles) {
-        NSString *styleValue = delegate.styles[styleName];
-        [xmlString replaceOccurrencesOfString:[NSString stringWithFormat:@"class=\"%@\"", styleName] withString:[NSString stringWithFormat:@"style=\"%@\"", styleValue] options:0 range:NSMakeRange(0, xmlString.length)];
-    }
+    if (!SvgApplyStyles(xmlString, delegate.styles)) return nil;
     
-    const char *zeroTerminatedData = xmlString.UTF8String;
-    
-    NSVGimage *image = nsvgParse((char *)zeroTerminatedData, "px", 96);
+    NSVGimage *image = SvgParseXML(xmlString);
     if (image == nil || image->width < 1.0f || image->height < 1.0f) {
+        nsvgDelete(image);
         return nil;
     }
     
@@ -998,31 +1026,27 @@ NSData * _Nullable prepareSvgImage(NSData * _Nonnull data) {
 
 
 
-NSImage * _Nullable drawSvgImage(NSData * _Nonnull data, CGSize size, NSColor *backgroundColor, NSColor *foregroundColor, CGFloat canvasScale, bool opaque) {
+CGImageRef _Nullable createSvgImage(NSData * _Nonnull data, CGSize size, CGColorRef backgroundColor, CGColorRef foregroundColor, CGFloat canvasScale, bool opaque) {
     
     NSXMLParser *parser = [[NSXMLParser alloc] initWithData:data];
     if (parser == nil) {
-        return nil;
+        return NULL;
     }
     SvgXMLParsingDelegate *delegate = [[SvgXMLParsingDelegate alloc] init];
     parser.delegate = delegate;
-    [parser parse];
+    if (![parser parse] || SvgWorkingMemoryLimitExceeded()) return NULL;
     
     NSMutableString *xmlString = [[NSMutableString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     if (xmlString == nil) {
-        return nil;
+        return NULL;
     }
     
-    for (NSString *styleName in delegate.styles) {
-        NSString *styleValue = delegate.styles[styleName];
-        [xmlString replaceOccurrencesOfString:[NSString stringWithFormat:@"class=\"%@\"", styleName] withString:[NSString stringWithFormat:@"style=\"%@\"", styleValue] options:0 range:NSMakeRange(0, xmlString.length)];
-    }
+    if (!SvgApplyStyles(xmlString, delegate.styles)) return NULL;
     
-    const char *zeroTerminatedData = xmlString.UTF8String;
-    
-    NSVGimage *image = nsvgParse((char *)zeroTerminatedData, "px", 96);
+    NSVGimage *image = SvgParseXML(xmlString);
     if (image == nil || image->width < 1.0f || image->height < 1.0f) {
-        return nil;
+        nsvgDelete(image);
+        return NULL;
     }
     
     if (CGSizeEqualToSize(size, CGSizeZero)) {
@@ -1030,19 +1054,13 @@ NSImage * _Nullable drawSvgImage(NSData * _Nonnull data, CGSize size, NSColor *b
     }
 
     
-    NSImage *result = [[NSImage alloc] initWithSize:size];
-    
-    NSBitmapImageRep  *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nil pixelsWide: size.width pixelsHigh: size.height bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: false isPlanar: true  colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
-    [result addRepresentation:rep];
-    
-    [result lockFocus];
-    
-    CGContextRef context = [[NSGraphicsContext currentContext] graphicsPort];
+    CGContextRef context = SvgCreateContext(size, canvasScale);
+    if (context == NULL) { nsvgDelete(image); return NULL; }
 
     
     
     if (backgroundColor != nil) {
-        CGContextSetFillColorWithColor(context, backgroundColor.CGColor);
+        CGContextSetFillColorWithColor(context, backgroundColor);
         CGContextFillRect(context, CGRectMake(0.0f, 0.0f, size.width, size.height));
     }
     
@@ -1060,7 +1078,7 @@ NSImage * _Nullable drawSvgImage(NSData * _Nonnull data, CGSize size, NSColor *b
         }
         
         if (shape->fill.type != NSVG_PAINT_NONE) {
-            CGContextSetFillColorWithColor(context, [foregroundColor colorWithAlphaComponent:shape->opacity].CGColor);
+            SvgSetColor(context, foregroundColor, shape->opacity, false);
 
             bool isFirst = true;
             bool hasStartPoint = false;
@@ -1097,7 +1115,7 @@ NSImage * _Nullable drawSvgImage(NSData * _Nonnull data, CGSize size, NSColor *b
         }
         
         if (shape->stroke.type != NSVG_PAINT_NONE) {
-            CGContextSetStrokeColorWithColor(context, [foregroundColor colorWithAlphaComponent:shape->opacity].CGColor);
+            SvgSetColor(context, foregroundColor, shape->opacity, true);
             CGContextSetMiterLimit(context, shape->miterLimit);
             
             CGContextSetLineWidth(context, shape->strokeWidth);
@@ -1144,10 +1162,10 @@ NSImage * _Nullable drawSvgImage(NSData * _Nonnull data, CGSize size, NSColor *b
         }
     }
     
-    [result unlockFocus];
+    CGImageRef result = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
     
     nsvgDelete(image);
     
     return result;
 }
-

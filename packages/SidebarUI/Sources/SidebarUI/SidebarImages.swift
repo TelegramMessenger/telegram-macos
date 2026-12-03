@@ -1,13 +1,5 @@
 import Cocoa
-import TGUIKit
 import TelegramTheme
-import GeneralRows
-
-extension ChatListFilterVisibilityItem {
-    public convenience init(_ initialSize: NSSize, stableId: AnyHashable, sidebar: Bool, viewType: GeneralViewType, source: Source = .folders, toggle: @escaping (Bool) -> Void) {
-        self.init(initialSize, images: sidebarImage, stableId: stableId, sidebar: sidebar, viewType: viewType, source: source, toggle: toggle)
-    }
-}
 
 public func sidebarImage(_ image: SidebarImage) -> NSImage {
     switch image {

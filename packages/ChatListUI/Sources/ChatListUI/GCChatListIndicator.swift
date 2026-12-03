@@ -21,7 +21,7 @@ public final class GCChatListIndicator : View {
         self.layer = SimpleShapeLayer()
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -43,10 +43,13 @@ public final class GCChatListIndicator : View {
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
 
+        keyObserver.observe(window)
         if window == nil || TelegramUtilsHooks.shared.isLite(.animations) {
             stopAnimation()
+            updatePlayback()
             keyDispose.set(nil)
         } else {
+            updatePlayback()
             startAnimation()
             if let window = window as? Window {
                 keyDispose.set(window.visibility.start(next: { [weak self] value in
@@ -58,8 +61,6 @@ public final class GCChatListIndicator : View {
                 }))
             }
         }
-        keyObserver.observe(window)
-        updatePlayback()
     }
 
     public override func layout() {
@@ -73,15 +74,16 @@ public final class GCChatListIndicator : View {
         guard let layer = self.layer as? CAShapeLayer else {
             return
         }
+        if layer.animation(forKey: "path") != nil, animatedBounds == bounds {
+            isAnimating = true
+            return
+        }
+        let phase = currentPhase()
         isAnimating = true
         animatedBounds = bounds
-        let animation = CAKeyframeAnimation(keyPath: "path")
-        animation.values = (0 ... 8).map { genPath(stage: $0 % 8, progress: 0) }
-        animation.keyTimes = (0 ... 8).map { NSNumber(value: Double($0) / 8.0) }
-        animation.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeOut), count: 8)
-        animation.duration = 0.4 * 8
-        animation.repeatCount = .infinity
-        animation.isRemovedOnCompletion = false
+        animationStartTime = layer.convertTime(mediaTime(), from: nil)
+        let animation = Self.waveformAnimation(in: bounds)
+        animation.timeOffset = phase
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.path = genPath(stage: 0, progress: 0)
@@ -89,7 +91,22 @@ public final class GCChatListIndicator : View {
         CATransaction.commit()
     }
 
+    private static let loopDuration: CFTimeInterval = 0.4 * 8
+    private var savedPhase: CFTimeInterval = 0
+    private var animationStartTime: CFTimeInterval = 0
+    var mediaTime: () -> CFTimeInterval = CACurrentMediaTime
+
+    private func currentPhase() -> CFTimeInterval {
+        guard let layer = self.layer, let animation = layer.animation(forKey: "path") else {
+            return savedPhase
+        }
+        let elapsed = layer.convertTime(mediaTime(), from: nil) - animationStartTime + animation.timeOffset
+        let phase = elapsed.truncatingRemainder(dividingBy: GCChatListIndicator.loopDuration)
+        return phase.isFinite && phase >= 0 ? phase : 0
+    }
+
     public func stopAnimation() {
+        savedPhase = currentPhase()
         isAnimating = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -106,8 +123,22 @@ public final class GCChatListIndicator : View {
         self.layer?.setTimelineFrozen(!WindowKeyObserver.isKey(window))
     }
     
-    func genPath(stage progressStage: Int, progress innerProgress: CGFloat) -> CGPath {
-        let rect = self.bounds
+    static func waveformAnimation(in bounds: CGRect) -> CAKeyframeAnimation {
+        let animation = CAKeyframeAnimation(keyPath: "path")
+        animation.values = (0 ... 8).map { waveformPath(in: bounds, stage: $0 % 8, progress: 0) }
+        animation.keyTimes = (0 ... 8).map { NSNumber(value: Double($0) / 8.0) }
+        animation.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeOut), count: 8)
+        animation.duration = 0.4 * 8
+        animation.repeatCount = .infinity
+        animation.isRemovedOnCompletion = false
+        return animation
+    }
+
+    func genPath(stage: Int, progress: CGFloat) -> CGPath {
+        Self.waveformPath(in: bounds, stage: stage, progress: progress)
+    }
+
+    static func waveformPath(in rect: CGRect, stage progressStage: Int, progress innerProgress: CGFloat) -> CGPath {
 
         var size1: CGFloat = 0;
         var size2: CGFloat = 0;

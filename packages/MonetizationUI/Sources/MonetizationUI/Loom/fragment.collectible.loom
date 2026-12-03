@@ -1,0 +1,84 @@
+title ""
+meta presentation = "modal"
+meta button = "CollectibleItemInfo.ButtonOpenInfo"
+meta returnKey = "primary"
+meta width = 340
+meta height = 300
+meta modalBackground = "card"
+meta background = "card"
+meta analytics = "peer_info.collectible"
+meta ready = "info"
+
+import collectible
+import navigate
+import ui
+
+state info = [
+    "ready": false,
+    "kind": "",
+    "subject": "",
+    "titleSubject": "",
+    "date": "",
+    "crypto": "",
+    "fiat": "",
+    "url": "",
+    "hasPeer": false,
+    "peerTitle": "",
+    "peerAvatar": ""
+] from collectible.info()
+state submitted = false
+
+on primary() {
+    if !submitted && info.ready {
+        submitted = true
+        if info.url != "" { navigate.link(info.url) }
+        ui.done()
+    }
+}
+
+func findAt(from, offset) = offset < 0 ? -1 : from + offset
+func indexOf(s, ch, from) = from >= count(s) ? -1 : findAt(from, findIndex(range(count(s) - from), k => substring(s, from + k, from + k + 1) == ch))
+func linkSpanEnd(t, open, close, end) = end < 0 ? [["text": t]] : (open > 0 ? [["text": substring(t, 0, open)]] : []) + (close > open + 1 ? [["text": substring(t, open + 1, close), "size": 14, "weight": "medium", "link": "copy"]] : []) + linkSpans(substring(t, end + 1))
+func linkSpanAt(t, open, close) = close < 0 || substring(t, close + 1, close + 2) != "(" ? [["text": substring(t, 0, open + 1)]] + linkSpans(substring(t, open + 1)) : linkSpanEnd(t, open, close, indexOf(t, ")", close + 2))
+func linkSpanOpen(t, open) = open < 0 ? (t == "" ? [] : [["text": t]]) : linkSpanAt(t, open, indexOf(t, "]", open + 1))
+func linkSpans(t) = linkSpanOpen(t, indexOf(t, "[", 0))
+func infoSpanAt(t, icon) = icon < 0 ? linkSpans(t) : (icon > 0 ? linkSpans(substring(t, 0, icon)) : []) + [["text": "🤡", "emoji": "brilliant_static"]] + infoSpans(substring(t, icon + 1))
+func infoSpans(t) = infoSpanAt(t, indexOf(t, "🤡", 0))
+
+ScrollView { VStack(spacing: 0, alignment: .leading) {
+    Spacer().frame(height: 20)
+    if info.hasPeer {
+        let isPhone = info.kind == "phoneNumber"
+        let headerText = isPhone
+            ? l10n("CollectibleItemInfo.PhoneTitle", info.titleSubject)
+            : l10n("CollectibleItemInfo.UsernameTitle", info.titleSubject)
+        let infoText = isPhone
+            ? l10n("CollectibleItemInfo.PhoneText", info.subject, info.date, "🤡", info.crypto, info.fiat)
+            : l10n("CollectibleItemInfo.UsernameText", info.subject, info.date, "🤡", info.crypto, info.fiat)
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 20, alignment: .center) {
+                ZStack(alignment: .topLeading) {
+                    Media("lottie:fragment:tint").frame(width: 60, height: 60).color(.accentText)
+                }.padding(leading: 5, top: 7).frame(width: 70, height: 70).background(.accent).cornerRadius(35).accessibility("", role: "none")
+                Text(headerText).font(size: 13, weight: .medium).color(.text).markdown("bold").textAlign(.center).margin(top: -3).onLink {
+                    if info.titleSubject != "" {
+                        collectible.copy(info.titleSubject)
+                        ui.toast(l10n("Share.Link.Copied"))
+                    }
+                }.id("header")
+                HStack(spacing: 10, alignment: .center) {
+                    Image(info.peerAvatar).frame(width: 30, height: 30).cornerRadius(15).clip().accessibility("", role: "none")
+                    Text(info.peerTitle).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: 250)
+                }.padding(trailing: 10).frame(height: 30).background(.background).cornerRadius(15).clip().pixelCenter("round").id("peer")
+                Text(spans: infoSpans(infoText)).font(size: 13).color(.text).markdown("medium").textAlign(.center).onLink {
+                    if info.titleSubject != "" {
+                        collectible.copy(info.titleSubject)
+                        ui.toast(l10n("Share.Link.Copied"))
+                    }
+                }.id("info")
+            }.pixelCenter("round").fillWidth()
+            ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999).accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
+        }.padding(h: 20).fillWidth().id("collectible")
+    }
+    Spacer().frame(height: 14)
+} }.background(.card).fillHeight()

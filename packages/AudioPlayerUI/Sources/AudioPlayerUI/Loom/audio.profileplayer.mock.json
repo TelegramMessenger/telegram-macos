@@ -1,0 +1,365 @@
+{
+  "width": 380,
+  "height": 636,
+  "libraries": {
+    "audioPlaylist.tracks": {
+      "value": {
+        "items": [
+          {
+            "id": "t0",
+            "index": 0,
+            "saveId": "100",
+            "title": "Midnight City",
+            "artist": "M83",
+            "subtitle": "M83",
+            "artwork": "",
+            "length": "03:00"
+          },
+          {
+            "id": "t1",
+            "index": 1,
+            "saveId": "101",
+            "title": "Teardrop",
+            "artist": "Massive Attack",
+            "subtitle": "Massive Attack",
+            "artwork": "",
+            "length": "04:17"
+          },
+          {
+            "id": "t2",
+            "index": 2,
+            "saveId": "102",
+            "title": "Holocene",
+            "artist": "Bon Iver",
+            "subtitle": "Bon Iver",
+            "artwork": "",
+            "length": "05:34"
+          },
+          {
+            "id": "t3",
+            "index": 3,
+            "saveId": "103",
+            "title": "Intro",
+            "artist": "The xx",
+            "subtitle": "The xx",
+            "artwork": "",
+            "length": "03:51"
+          },
+          {
+            "id": "t4",
+            "index": 4,
+            "saveId": "104",
+            "title": "Bloodbuzz Ohio",
+            "artist": "The National",
+            "subtitle": "The National",
+            "artwork": "",
+            "length": "04:08"
+          },
+          {
+            "id": "t5",
+            "index": 5,
+            "saveId": "105",
+            "title": "Retrograde",
+            "artist": "James Blake",
+            "subtitle": "James Blake",
+            "artwork": "",
+            "length": "05:25"
+          },
+          {
+            "id": "t6",
+            "index": 6,
+            "saveId": "106",
+            "title": "Night Owl",
+            "artist": "Galimatias",
+            "subtitle": "Galimatias",
+            "artwork": "",
+            "length": "03:42"
+          },
+          {
+            "id": "t7",
+            "index": 7,
+            "saveId": "107",
+            "title": "Breathe",
+            "artist": "Télépopmusik",
+            "subtitle": "Télépopmusik",
+            "artwork": "",
+            "length": "04:59"
+          },
+          {
+            "id": "t8",
+            "index": 8,
+            "saveId": "108",
+            "title": "Sunset Lover",
+            "artist": "Petit Biscuit",
+            "subtitle": "Petit Biscuit",
+            "artwork": "",
+            "length": "05:16"
+          },
+          {
+            "id": "t9",
+            "index": 9,
+            "saveId": "109",
+            "title": "Ocean Eyes",
+            "artist": "Billie Eilish",
+            "subtitle": "Billie Eilish",
+            "artwork": "",
+            "length": "03:33"
+          },
+          {
+            "id": "t10",
+            "index": 10,
+            "saveId": "110",
+            "title": "Youth",
+            "artist": "Daughter",
+            "subtitle": "Daughter",
+            "artwork": "",
+            "length": "04:50"
+          },
+          {
+            "id": "t11",
+            "index": 11,
+            "saveId": "111",
+            "title": "Motion Picture Soundtrack",
+            "artist": "Radiohead",
+            "subtitle": "Radiohead",
+            "artwork": "",
+            "length": "05:07"
+          },
+          {
+            "id": "t12",
+            "index": 12,
+            "saveId": "112",
+            "title": "Re: Stacks",
+            "artist": "Bon Iver",
+            "subtitle": "Bon Iver",
+            "artwork": "",
+            "length": "03:24"
+          },
+          {
+            "id": "t13",
+            "index": 13,
+            "saveId": "113",
+            "title": "Two Weeks",
+            "artist": "Grizzly Bear",
+            "subtitle": "Grizzly Bear",
+            "artwork": "",
+            "length": "04:41"
+          },
+          {
+            "id": "t14",
+            "index": 14,
+            "saveId": "114",
+            "title": "Myth",
+            "artist": "Beach House",
+            "subtitle": "Beach House",
+            "artwork": "",
+            "length": "05:58"
+          },
+          {
+            "id": "t15",
+            "index": 15,
+            "saveId": "115",
+            "title": "Skinny Love",
+            "artist": "Bon Iver",
+            "subtitle": "Bon Iver",
+            "artwork": "",
+            "length": "03:15"
+          }
+        ],
+        "mode": "profile",
+        "title": "Taylor",
+        "anchor": "",
+        "anchorIndex": null,
+        "movable": false,
+        "hasEarlier": false,
+        "hasLater": false
+      }
+    },
+    "audioPlaylist.playback": {
+      "value": {
+        "trackId": "t0",
+        "playing": true,
+        "hasBars": true,
+        "title": "Midnight City",
+        "artist": "M83",
+        "clock": null,
+        "cover": "",
+        "saveId": "100",
+        "progress": 0.38,
+        "ranges": [],
+        "played": "01:32",
+        "remaining": "-02:31",
+        "canPause": true,
+        "previous": true,
+        "next": true,
+        "order": "normal",
+        "repeat": "none",
+        "volume": 0.7
+      }
+    },
+    "audioPlaylist.savedIds": {
+      "value": [
+        "101"
+      ]
+    }
+  },
+  "scenarios": {
+    "half": {
+      "actions": [
+        {
+          "scroll": 172
+        }
+      ]
+    },
+    "collapsed": {
+      "actions": [
+        {
+          "scroll": 420
+        }
+      ]
+    },
+    "profile": {
+      "state": {
+        "palette": {
+          "top": "#8764e7",
+          "bottom": "#374581",
+          "control": "#f2eeff",
+          "pattern": ""
+        }
+      }
+    },
+    "profileHalf": {
+      "state": {
+        "palette": {
+          "top": "#8764e7",
+          "bottom": "#374581",
+          "control": "#f2eeff",
+          "pattern": ""
+        }
+      },
+      "actions": [
+        {
+          "scroll": 172
+        }
+      ]
+    },
+    "profileCollapsed": {
+      "state": {
+        "palette": {
+          "top": "#8764e7",
+          "bottom": "#374581",
+          "control": "#f2eeff",
+          "pattern": ""
+        }
+      },
+      "actions": [
+        {
+          "scroll": 420
+        }
+      ]
+    },
+    "longTitle": {
+      "libraries": {
+        "audioPlaylist.playback": {
+          "value": {
+            "trackId": "t0",
+            "playing": true,
+            "hasBars": true,
+            "title": "Motion Picture Soundtrack (Live at the Royal Albert Hall, 2019 Remaster)",
+            "artist": "Radiohead, Thom Yorke and the London Contemporary Orchestra",
+            "clock": null,
+            "cover": "",
+            "saveId": "100",
+            "progress": 0.38,
+            "ranges": [],
+            "played": "01:32",
+            "remaining": "-02:31",
+            "canPause": true,
+            "previous": true,
+            "next": true,
+            "order": "normal",
+            "repeat": "none",
+            "volume": 0.7
+          }
+        }
+      },
+      "actions": [
+        {
+          "scroll": 344
+        }
+      ]
+    },
+    "fiveTracks": {
+      "libraries": {
+        "audioPlaylist.tracks": {
+          "value": {
+            "items": [
+              {
+                "id": "t0",
+                "index": 0,
+                "saveId": "100",
+                "title": "Midnight City",
+                "artist": "M83",
+                "subtitle": "M83",
+                "artwork": "",
+                "length": "03:00"
+              },
+              {
+                "id": "t1",
+                "index": 1,
+                "saveId": "101",
+                "title": "Teardrop",
+                "artist": "Massive Attack",
+                "subtitle": "Massive Attack",
+                "artwork": "",
+                "length": "04:17"
+              },
+              {
+                "id": "t2",
+                "index": 2,
+                "saveId": "102",
+                "title": "Holocene",
+                "artist": "Bon Iver",
+                "subtitle": "Bon Iver",
+                "artwork": "",
+                "length": "05:34"
+              },
+              {
+                "id": "t3",
+                "index": 3,
+                "saveId": "103",
+                "title": "Intro",
+                "artist": "The xx",
+                "subtitle": "The xx",
+                "artwork": "",
+                "length": "03:51"
+              },
+              {
+                "id": "t4",
+                "index": 4,
+                "saveId": "104",
+                "title": "Bloodbuzz Ohio",
+                "artist": "The National",
+                "subtitle": "The National",
+                "artwork": "",
+                "length": "04:08"
+              }
+            ],
+            "mode": "profile",
+            "title": "Taylor",
+            "anchor": "",
+            "anchorIndex": null,
+            "movable": false,
+            "hasEarlier": false,
+            "hasLater": false
+          }
+        }
+      },
+      "actions": [
+        {
+          "scroll": 1000
+        }
+      ]
+    }
+  }
+}

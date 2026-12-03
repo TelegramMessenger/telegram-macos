@@ -1,0 +1,145 @@
+title "Nested tree"
+state exts = ["ts": "blue", "swift": "red", "kt": "purple", "md": "teal", "html": "green"]
+state nodes = [
+    ["id": 1, "n": "src", "d": 0, "dir": true, "cnt": "32 items", "ext": "", "sz": "", "a": [-1, -1, -1, -1, -1, -1]],
+    ["id": 2, "n": "host", "d": 1, "dir": true, "cnt": "11 items", "ext": "", "sz": "", "a": [0, -1, -1, -1, -1, -1]],
+    ["id": 3, "n": "validator.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "18 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 4, "n": "allowlist.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "6 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 5, "n": "css-sanitizer.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "11 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 6, "n": "url-policy.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "3 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 7, "n": "widget-host.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "14 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 8, "n": "renderer.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "2 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 9, "n": "iframe-renderer.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "9 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 10, "n": "blitz-renderer.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "8 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 11, "n": "litehtml-renderer.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "8 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 12, "n": "cpu-budget.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "2 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 13, "n": "loader.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "5 KB", "a": [0, 1, -1, -1, -1, -1]],
+    ["id": 14, "n": "sandbox", "d": 1, "dir": true, "cnt": "14 items", "ext": "", "sz": "", "a": [0, -1, -1, -1, -1, -1]],
+    ["id": 15, "n": "dom", "d": 2, "dir": true, "cnt": "8 items", "ext": "", "sz": "", "a": [0, 13, -1, -1, -1, -1]],
+    ["id": 16, "n": "element.ts", "d": 3, "dir": false, "cnt": "", "ext": "ts", "sz": "22 KB", "a": [0, 13, 14, -1, -1, -1]],
+    ["id": 17, "n": "node.ts", "d": 3, "dir": false, "cnt": "", "ext": "ts", "sz": "9 KB", "a": [0, 13, 14, -1, -1, -1]],
+    ["id": 18, "n": "document.ts", "d": 3, "dir": false, "cnt": "", "ext": "ts", "sz": "12 KB", "a": [0, 13, 14, -1, -1, -1]],
+    ["id": 19, "n": "events", "d": 3, "dir": true, "cnt": "3 items", "ext": "", "sz": "", "a": [0, 13, 14, -1, -1, -1]],
+    ["id": 20, "n": "event.ts", "d": 4, "dir": false, "cnt": "", "ext": "ts", "sz": "4 KB", "a": [0, 13, 14, 18, -1, -1]],
+    ["id": 21, "n": "target.ts", "d": 4, "dir": false, "cnt": "", "ext": "ts", "sz": "5 KB", "a": [0, 13, 14, 18, -1, -1]],
+    ["id": 22, "n": "dispatch.ts", "d": 4, "dir": false, "cnt": "", "ext": "ts", "sz": "3 KB", "a": [0, 13, 14, 18, -1, -1]],
+    ["id": 23, "n": "style.ts", "d": 3, "dir": false, "cnt": "", "ext": "ts", "sz": "7 KB", "a": [0, 13, 14, -1, -1, -1]],
+    ["id": 24, "n": "classlist.ts", "d": 3, "dir": false, "cnt": "", "ext": "ts", "sz": "2 KB", "a": [0, 13, 14, -1, -1, -1]],
+    ["id": 25, "n": "timers.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "4 KB", "a": [0, 13, -1, -1, -1, -1]],
+    ["id": 26, "n": "raf.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "2 KB", "a": [0, 13, -1, -1, -1, -1]],
+    ["id": 27, "n": "network-stubs.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "1 KB", "a": [0, 13, -1, -1, -1, -1]],
+    ["id": 28, "n": "storage.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "2 KB", "a": [0, 13, -1, -1, -1, -1]],
+    ["id": 29, "n": "bridge.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "3 KB", "a": [0, 13, -1, -1, -1, -1]],
+    ["id": 30, "n": "index.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "6 KB", "a": [0, 13, -1, -1, -1, -1]],
+    ["id": 31, "n": "renderer", "d": 1, "dir": true, "cnt": "3 items", "ext": "", "sz": "", "a": [0, -1, -1, -1, -1, -1]],
+    ["id": 32, "n": "apply-ops.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "10 KB", "a": [0, 30, -1, -1, -1, -1]],
+    ["id": 33, "n": "hit-test.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "4 KB", "a": [0, 30, -1, -1, -1, -1]],
+    ["id": 34, "n": "index.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "3 KB", "a": [0, 30, -1, -1, -1, -1]],
+    ["id": 35, "n": "shared", "d": 1, "dir": true, "cnt": "2 items", "ext": "", "sz": "", "a": [0, -1, -1, -1, -1, -1]],
+    ["id": 36, "n": "protocol.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "5 KB", "a": [0, 34, -1, -1, -1, -1]],
+    ["id": 37, "n": "schema.ts", "d": 2, "dir": false, "cnt": "", "ext": "ts", "sz": "7 KB", "a": [0, 34, -1, -1, -1, -1]],
+    ["id": 38, "n": "main.ts", "d": 1, "dir": false, "cnt": "", "ext": "ts", "sz": "12 KB", "a": [0, -1, -1, -1, -1, -1]],
+    ["id": 39, "n": "style.css", "d": 1, "dir": false, "cnt": "", "ext": "css", "sz": "4 KB", "a": [0, -1, -1, -1, -1, -1]],
+    ["id": 40, "n": "ios", "d": 0, "dir": true, "cnt": "23 items", "ext": "", "sz": "", "a": [-1, -1, -1, -1, -1, -1]],
+    ["id": 41, "n": "Sources", "d": 1, "dir": true, "cnt": "11 items", "ext": "", "sz": "", "a": [39, -1, -1, -1, -1, -1]],
+    ["id": 42, "n": "WidgetSandbox", "d": 2, "dir": true, "cnt": "9 items", "ext": "", "sz": "", "a": [39, 40, -1, -1, -1, -1]],
+    ["id": 43, "n": "WidgetHost.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "16 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 44, "n": "SandboxEngine.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "14 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 45, "n": "TrustedValidator.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "9 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 46, "n": "RendererWebView.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "11 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 47, "n": "CpuBudget.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "2 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 48, "n": "JSThread.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "3 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 49, "n": "QuickJS.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "8 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 50, "n": "Platform.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "2 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 51, "n": "WidgetView.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "6 KB", "a": [39, 40, 41, -1, -1, -1]],
+    ["id": 52, "n": "CQuickJS", "d": 2, "dir": true, "cnt": "2 items", "ext": "", "sz": "", "a": [39, 40, -1, -1, -1, -1]],
+    ["id": 53, "n": "shim", "d": 3, "dir": true, "cnt": "1 items", "ext": "", "sz": "", "a": [39, 40, 51, -1, -1, -1]],
+    ["id": 54, "n": "qjs_shim.c", "d": 4, "dir": false, "cnt": "", "ext": "c", "sz": "5 KB", "a": [39, 40, 51, 52, -1, -1]],
+    ["id": 55, "n": "include", "d": 3, "dir": true, "cnt": "1 items", "ext": "", "sz": "", "a": [39, 40, 51, -1, -1, -1]],
+    ["id": 56, "n": "qjs_shim.h", "d": 4, "dir": false, "cnt": "", "ext": "h", "sz": "1 KB", "a": [39, 40, 51, 54, -1, -1]],
+    ["id": 57, "n": "DemoApp", "d": 1, "dir": true, "cnt": "9 items", "ext": "", "sz": "", "a": [39, -1, -1, -1, -1, -1]],
+    ["id": 58, "n": "Sources", "d": 2, "dir": true, "cnt": "8 items", "ext": "", "sz": "", "a": [39, 56, -1, -1, -1, -1]],
+    ["id": 59, "n": "ContentView.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "7 KB", "a": [39, 56, 57, -1, -1, -1]],
+    ["id": 60, "n": "Corpus.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "1 KB", "a": [39, 56, 57, -1, -1, -1]],
+    ["id": 61, "n": "NativeRenderer.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "9 KB", "a": [39, 56, 57, -1, -1, -1]],
+    ["id": 62, "n": "BlitzRenderer.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "1 KB", "a": [39, 56, 57, -1, -1, -1]],
+    ["id": 63, "n": "LitehtmlRenderer.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "1 KB", "a": [39, 56, 57, -1, -1, -1]],
+    ["id": 64, "n": "ChatFeed", "d": 3, "dir": true, "cnt": "3 items", "ext": "", "sz": "", "a": [39, 56, 57, -1, -1, -1]],
+    ["id": 65, "n": "FeedModel.swift", "d": 4, "dir": false, "cnt": "", "ext": "swift", "sz": "10 KB", "a": [39, 56, 57, 63, -1, -1]],
+    ["id": 66, "n": "FeedConfig.swift", "d": 4, "dir": false, "cnt": "", "ext": "swift", "sz": "3 KB", "a": [39, 56, 57, 63, -1, -1]],
+    ["id": 67, "n": "ChatFeedView.swift", "d": 4, "dir": false, "cnt": "", "ext": "swift", "sz": "8 KB", "a": [39, 56, 57, 63, -1, -1]],
+    ["id": 68, "n": "project.yml", "d": 2, "dir": false, "cnt": "", "ext": "yml", "sz": "2 KB", "a": [39, 56, -1, -1, -1, -1]],
+    ["id": 69, "n": "Tests", "d": 1, "dir": true, "cnt": "3 items", "ext": "", "sz": "", "a": [39, -1, -1, -1, -1, -1]],
+    ["id": 70, "n": "WidgetSandboxTests", "d": 2, "dir": true, "cnt": "3 items", "ext": "", "sz": "", "a": [39, 68, -1, -1, -1, -1]],
+    ["id": 71, "n": "EngineTests.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "9 KB", "a": [39, 68, 69, -1, -1, -1]],
+    ["id": 72, "n": "ValidatorTests.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "6 KB", "a": [39, 68, 69, -1, -1, -1]],
+    ["id": 73, "n": "PauseTests.swift", "d": 3, "dir": false, "cnt": "", "ext": "swift", "sz": "3 KB", "a": [39, 68, 69, -1, -1, -1]],
+    ["id": 74, "n": "android", "d": 0, "dir": true, "cnt": "10 items", "ext": "", "sz": "", "a": [-1, -1, -1, -1, -1, -1]],
+    ["id": 75, "n": "widget-sandbox", "d": 1, "dir": true, "cnt": "7 items", "ext": "", "sz": "", "a": [73, -1, -1, -1, -1, -1]],
+    ["id": 76, "n": "src", "d": 2, "dir": true, "cnt": "7 items", "ext": "", "sz": "", "a": [73, 74, -1, -1, -1, -1]],
+    ["id": 77, "n": "main", "d": 3, "dir": true, "cnt": "7 items", "ext": "", "sz": "", "a": [73, 74, 75, -1, -1, -1]],
+    ["id": 78, "n": "java", "d": 4, "dir": true, "cnt": "6 items", "ext": "", "sz": "", "a": [73, 74, 75, 76, -1, -1]],
+    ["id": 79, "n": "SandboxEngine.kt", "d": 5, "dir": false, "cnt": "", "ext": "kt", "sz": "13 KB", "a": [73, 74, 75, 76, 77, -1]],
+    ["id": 80, "n": "WidgetHost.kt", "d": 5, "dir": false, "cnt": "", "ext": "kt", "sz": "12 KB", "a": [73, 74, 75, 76, 77, -1]],
+    ["id": 81, "n": "TrustedValidator.kt", "d": 5, "dir": false, "cnt": "", "ext": "kt", "sz": "8 KB", "a": [73, 74, 75, 76, 77, -1]],
+    ["id": 82, "n": "RendererWebView.kt", "d": 5, "dir": false, "cnt": "", "ext": "kt", "sz": "10 KB", "a": [73, 74, 75, 76, 77, -1]],
+    ["id": 83, "n": "CpuBudget.kt", "d": 5, "dir": false, "cnt": "", "ext": "kt", "sz": "2 KB", "a": [73, 74, 75, 76, 77, -1]],
+    ["id": 84, "n": "JSThread.kt", "d": 5, "dir": false, "cnt": "", "ext": "kt", "sz": "2 KB", "a": [73, 74, 75, 76, 77, -1]],
+    ["id": 85, "n": "cpp", "d": 4, "dir": true, "cnt": "1 items", "ext": "", "sz": "", "a": [73, 74, 75, 76, -1, -1]],
+    ["id": 86, "n": "quickjs_jni.c", "d": 5, "dir": false, "cnt": "", "ext": "c", "sz": "7 KB", "a": [73, 74, 75, 76, 84, -1]],
+    ["id": 87, "n": "demo", "d": 1, "dir": true, "cnt": "3 items", "ext": "", "sz": "", "a": [73, -1, -1, -1, -1, -1]],
+    ["id": 88, "n": "MainActivity.kt", "d": 2, "dir": false, "cnt": "", "ext": "kt", "sz": "6 KB", "a": [73, 86, -1, -1, -1, -1]],
+    ["id": 89, "n": "Bench.kt", "d": 2, "dir": false, "cnt": "", "ext": "kt", "sz": "7 KB", "a": [73, 86, -1, -1, -1, -1]],
+    ["id": 90, "n": "Corpus.kt", "d": 2, "dir": false, "cnt": "", "ext": "kt", "sz": "1 KB", "a": [73, 86, -1, -1, -1, -1]],
+    ["id": 91, "n": "docs", "d": 0, "dir": true, "cnt": "7 items", "ext": "", "sz": "", "a": [-1, -1, -1, -1, -1, -1]],
+    ["id": 92, "n": "overview.md", "d": 1, "dir": false, "cnt": "", "ext": "md", "sz": "9 KB", "a": [90, -1, -1, -1, -1, -1]],
+    ["id": 93, "n": "decisions.md", "d": 1, "dir": false, "cnt": "", "ext": "md", "sz": "14 KB", "a": [90, -1, -1, -1, -1, -1]],
+    ["id": 94, "n": "protocol.md", "d": 1, "dir": false, "cnt": "", "ext": "md", "sz": "11 KB", "a": [90, -1, -1, -1, -1, -1]],
+    ["id": 95, "n": "native-port-notes.md", "d": 1, "dir": false, "cnt": "", "ext": "md", "sz": "16 KB", "a": [90, -1, -1, -1, -1, -1]],
+    ["id": 96, "n": "blitz-experiment.md", "d": 1, "dir": false, "cnt": "", "ext": "md", "sz": "21 KB", "a": [90, -1, -1, -1, -1, -1]],
+    ["id": 97, "n": "litehtml-renderer.md", "d": 1, "dir": false, "cnt": "", "ext": "md", "sz": "13 KB", "a": [90, -1, -1, -1, -1, -1]],
+    ["id": 98, "n": "widget-runtime-profile.md", "d": 1, "dir": false, "cnt": "", "ext": "md", "sz": "6 KB", "a": [90, -1, -1, -1, -1, -1]],
+    ["id": 99, "n": "corpus", "d": 0, "dir": true, "cnt": "6 items", "ext": "", "sz": "", "a": [-1, -1, -1, -1, -1, -1]],
+    ["id": 100, "n": "compat", "d": 1, "dir": true, "cnt": "3 items", "ext": "", "sz": "", "a": [98, -1, -1, -1, -1, -1]],
+    ["id": 101, "n": "calculator.html", "d": 2, "dir": false, "cnt": "", "ext": "html", "sz": "2 KB", "a": [98, 99, -1, -1, -1, -1]],
+    ["id": 102, "n": "tabs.html", "d": 2, "dir": false, "cnt": "", "ext": "html", "sz": "2 KB", "a": [98, 99, -1, -1, -1, -1]],
+    ["id": 103, "n": "chart.html", "d": 2, "dir": false, "cnt": "", "ext": "html", "sz": "3 KB", "a": [98, 99, -1, -1, -1, -1]],
+    ["id": 104, "n": "common", "d": 1, "dir": true, "cnt": "2 items", "ext": "", "sz": "", "a": [98, -1, -1, -1, -1, -1]],
+    ["id": 105, "n": "cards", "d": 2, "dir": true, "cnt": "1 items", "ext": "", "sz": "", "a": [98, 103, -1, -1, -1, -1]],
+    ["id": 106, "n": "01-profile-card.html", "d": 3, "dir": false, "cnt": "", "ext": "html", "sz": "5 KB", "a": [98, 103, 104, -1, -1, -1]],
+    ["id": 107, "n": "heavy", "d": 2, "dir": true, "cnt": "1 items", "ext": "", "sz": "", "a": [98, 103, -1, -1, -1, -1]],
+    ["id": 108, "n": "03-nested-tree.html", "d": 3, "dir": false, "cnt": "", "ext": "html", "sz": "6 KB", "a": [98, 103, 106, -1, -1, -1]],
+    ["id": 109, "n": "README.md", "d": 1, "dir": false, "cnt": "", "ext": "md", "sz": "3 KB", "a": [98, -1, -1, -1, -1, -1]],
+    ["id": 110, "n": "package.json", "d": 0, "dir": false, "cnt": "", "ext": "json", "sz": "1 KB", "a": [-1, -1, -1, -1, -1, -1]],
+    ["id": 111, "n": "CLAUDE.md", "d": 0, "dir": false, "cnt": "", "ext": "md", "sz": "8 KB", "a": [-1, -1, -1, -1, -1, -1]]
+]
+state note = "80 files · 31 folders"
+state flags = [["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": false], ["c": true], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false]]
+state allOpen = [["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false]]
+state allClosed = [["c": true], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": false], ["c": true], ["c": false], ["c": true], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": true], ["c": true], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": false], ["c": false], ["c": false], ["c": true], ["c": true], ["c": false], ["c": true], ["c": false], ["c": false], ["c": false], ["c": false]]
+
+component Node(r) {
+    HStack(spacing: 0) {
+        for d in range(r.d) { HStack(spacing: 0) { Rect().frame(width: 1, height: 22).fill(.separator) }.frame(width: 24).padding(leading: 7) }
+        Rect().frame(width: 14, height: 14).fill(r.dir ? (flags[r.id - 1].c ? .track : .orange) : (exts[r.ext] ?? .track)).cornerRadius(3)
+        Text(r.n).font(size: 13, weight: r.dir ? .semibold : .regular).lineLimit(1).padding(leading: 7)
+        if r.dir { Text(r.cnt).font(size: 10).color(.secondary).padding(leading: 6) }
+        Spacer()
+        if !r.dir { Text(r.sz).font(size: 11).monospaced().color(.secondary) }
+    }.frame(height: 22)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack { Text("twidget/").font(size: 16, weight: .bold); Spacer(); Text(note).font(size: 11).color(.secondary) }
+    VStack(spacing: 0, alignment: .leading) {
+        for r in nodes key r.id {
+            if !(flags[r.a[0]].c || flags[r.a[1]].c || flags[r.a[2]].c || flags[r.a[3]].c || flags[r.a[4]].c || flags[r.a[5]].c) {
+                Node(r: r).onTap { if r.dir { flags[r.id - 1].c = !flags[r.id - 1].c } }
+            }
+        }
+    }.padding(top: 8)
+    HStack(spacing: 6) {
+        Text("Expand all").font(size: 12, weight: .semibold).padding(h: 10, v: 4).background(.surface).cornerRadius(9).onTap { flags = allOpen }
+        Text("Collapse all").font(size: 12, weight: .semibold).padding(h: 10, v: 4).background(.surface).cornerRadius(9).onTap { flags = allClosed }
+    }.padding(top: 8)
+}.font(size: 14).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

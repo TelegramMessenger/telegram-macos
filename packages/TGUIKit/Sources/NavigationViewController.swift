@@ -1,6 +1,7 @@
 import Cocoa
 import SwiftSignalKit
 import AppKit
+import LoomNavigation
 
 public enum ViewControllerStyle {
     case push
@@ -40,7 +41,7 @@ open class NavigationHeaderView : View {
         fatalError("init(frame:) has not been implemented")
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -111,6 +112,7 @@ open class NavigationHeader {
         view.frame = NSMakeRect(slotInset, -realHeight, hWidth, realHeight)
         disposable.set((view.ready.get() |> filter {$0} |> take(1)).start(next: { [weak navigation, weak self, weak view] (ready) in
             if let navigation = navigation, let view = view {
+                if let self, navigation.showLoomHeader(self, view: view, animated: animated) { return }
                 self?.needShown = true
 
                 let activeContainer = navigation.containerOf(navigation.controller)
@@ -154,6 +156,7 @@ open class NavigationHeader {
 
         if let navigation = navigation, let view = _view {
             _view = nil
+            if navigation.hideLoomHeader(view, height: realHeight, animated: animated) { return }
             let slot = navigation.slotLeadingInset
             performSubviewPosRemoval(view, pos: NSMakePoint(slot, -realHeight), animated: animated, duration: 0.2, timingFunction: .easeOut)
 
@@ -186,6 +189,7 @@ public class CallNavigationHeader : NavigationHeader {
 
         disposable.set((view.ready.get() |> take(1)).start(next: { [weak navigation, weak view, weak self] (ready) in
             if let navigation = navigation, let view = view {
+                if let self, navigation.showLoomHeader(self, view: view, animated: animated) { return }
                 self?.needShown = true
 
                 let activeContainer = navigation.containerOf(navigation.controller)
@@ -232,6 +236,7 @@ public class CallNavigationHeader : NavigationHeader {
             let slot = navigation.slotLeadingInset
             
             _view = nil
+            if navigation.hideLoomHeader(view, height: realHeight, animated: animated) { return }
             performSubviewPosRemoval(view, pos: NSMakePoint(slot, -realHeight), animated: animated, duration: 0.2, timingFunction: .easeOut)
 
             let transition: ContainedViewLayoutTransition
@@ -263,6 +268,7 @@ public class AdditionalNavigationHeader : NavigationHeader {
 
         disposable.set((view.ready.get() |> filter { $0 } |> take(1)).start(next: { [weak navigation, weak view, weak self] (ready) in
             if let navigation = navigation, let view = view {
+                if let self, navigation.showLoomHeader(self, view: view, animated: animated) { return }
                 self?.needShown = true
 
                 let activeContainer = navigation.containerOf(navigation.controller)
@@ -285,12 +291,27 @@ public class AdditionalNavigationHeader : NavigationHeader {
     }
 }
 
+public protocol NavigationBackBehavior: AnyObject {
+    var commandBackKeyPassThrough: Bool { get }
+    var swipeBackUsesDistanceThreshold: Bool { get }
+    var committedSwipeBackBypassesBackHandler: Bool { get }
+}
+
+public extension NavigationBackBehavior {
+    var committedSwipeBackBypassesBackHandler: Bool { false }
+}
+
 open class NavigationViewController: ViewController, CALayerDelegate,CAAnimationDelegate {
 
     public var applyAppearOnLoad: Bool = true
-    public var canAddControllers: Bool = true
     public private(set) var modalAction:NavigationModalAction?
-    var stack:[ViewController] = [ViewController]()
+    let loomNavigation: LoomNavigationController<ViewController>
+
+    var stack: [ViewController] {
+        get { loomNavigation.screens }
+        set { loomNavigation.screens = newValue }
+        _modify { yield &loomNavigation.screens }
+    }
 
     public var controllerDidChange:(()->Void)? = nil
 
@@ -302,11 +323,6 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             bp += 1
         }
     }
-
-    /// No-op flags kept for backwards compatibility — the navigation no longer
-    /// renders left/right borders or a vertical shadow during transitions.
-    public var hasBarRightBorder: Bool = false
-    public var hasBarLeftBorder: Bool = false
         
     open override var window: Window? {
         return _window ?? view.window as? Window
@@ -325,6 +341,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             if prev == oldValue {
                 show(empty, .none)
             } else if !self.stack.contains(where: { $0 === oldValue }) {
+                loomNavigation.forgetFocus(for: oldValue)
                 discardContainer(for: oldValue)
             }
         }
@@ -334,6 +351,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         return lock
     }
     
+    open override var agentScreen: AgentScreen {
+        return controller === self ? super.agentScreen : controller.agentScreen
+    }
+
     public private(set) var controller:ViewController {
         didSet {
             currentControllerDidChange()
@@ -352,13 +373,44 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
 
     let pushDisposable:MetaDisposable = MetaDisposable()
-    let popDisposable:MetaDisposable = MetaDisposable()
     
     private(set) public var header:NavigationHeader?
     private(set) public var callHeader:CallNavigationHeader?
     private(set) public var additionalHeader:NavigationHeader?
 
-    var containerView:View = View(frame: NSZeroRect)
+    let containerView: NSView
+
+    final class NavigationClippingView: View {
+        override func accessibilityChildren() -> [Any]? {
+            guard TGUIKitAccessibility.isEnabled else {
+                return super.accessibilityChildren()
+            }
+            let bars = subviews.filter { $0 is NavigationBarView }
+            let barElements = NSAccessibility.unignoredChildren(from: bars)
+            var content = NSAccessibility.unignoredChildren(from: subviews.filter { !($0 is NavigationBarView) })
+            guard let bar = bars.first(where: { !$0.isHidden }), let window = bar.window, !barElements.isEmpty else {
+                return barElements + content
+            }
+            let row = window.convertToScreen(bar.convert(bar.bounds, to: nil))
+            let inRow = content.filter { child in
+                guard let element = child as? NSAccessibilityProtocol else {
+                    return false
+                }
+                let frame = element.accessibilityFrame()
+                return frame.height > 0 && frame.height <= row.height + 4 && frame.midY >= row.minY && frame.midY <= row.maxY
+            }
+            guard !inRow.isEmpty else {
+                return barElements + content
+            }
+            content.removeAll { child in inRow.contains { $0 as AnyObject === child as AnyObject } }
+            let merged = (barElements + inRow).enumerated().sorted { lhs, rhs in
+                let left = (lhs.element as? NSAccessibilityProtocol)?.accessibilityFrame().minX ?? 0
+                let right = (rhs.element as? NSAccessibilityProtocol)?.accessibilityFrame().minX ?? 0
+                return left == right ? lhs.offset < rhs.offset : left < right
+            }.map(\.element)
+            return merged + content
+        }
+    }
 
     /// Per-controller wrapper view added inside `containerView`. Each pushed
     /// controller owns its own `ControllerContainer`, with its own
@@ -380,7 +432,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         var trailingContentInset: CGFloat?
         public let backdropView: BackgroundView
         public let navigationEdgeBlur: EdgeEffectView
-        private let clippingView: View
+        private let clippingView: NavigationClippingView
+        private weak var customBackdrop: NSView?
+
+        func installBackdrop(_ view: NSView) {
+            customBackdrop = view
+            view.frame = backdropView.bounds
+            backdropView.addSubview(view, positioned: .above, relativeTo: nil)
+        }
         private var glassView: LiquidGlassView?
         private var edgeBlurLayout: (rect: NSRect, hasBar: Bool, barIsReal: Bool) = (rect: .zero, hasBar: false, barIsReal: false)
 
@@ -388,7 +447,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             self.navigationBar = NavigationBarView(frame: .zero)
             self.contentView = View(frame: .zero)
             self.trailingContentView = View(frame: .zero)
-            self.clippingView = View(frame: .zero)
+            self.clippingView = NavigationClippingView(frame: .zero)
             self.backdropView = BackgroundView(frame: .zero)
             self.navigationEdgeBlur = EdgeEffectView(frame: .zero)
             super.init(frame: frameRect)
@@ -447,7 +506,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             self.glassView = glass
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -472,6 +531,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             transition.updateFrame(view: clippingView, frame: rect)
             let backdropFrame = CGRect(origin: .zero, size: rect.size).insetBy(dx: 0, dy: -inset/2).offsetBy(dx: 0, dy: -inset/2)
             transition.updateFrame(view: backdropView, frame: backdropFrame)
+            if let customBackdrop {
+                transition.updateFrame(view: customBackdrop, frame: CGRect(origin: .zero, size: backdropFrame.size))
+            }
             transition.updateFrame(view: navigationBar, frame: NSMakeRect(slotLeadingInset, barOffset, max(0, rect.width - slotLeadingInset - slotTrailingInset), barHeight))
             navigationBar.isHidden = barHeight == 0
             transition.updateFrame(view: contentView, frame: NSMakeRect(0, contentTop, rect.width, max(0, rect.height - contentTop)))
@@ -547,6 +609,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         if controller.wantsContainerGlass && radius > 0 {
             container.installGlass(cornerRadius: radius)
         }
+        if let backdrop = controller.navigationBackdrop {
+            container.installBackdrop(backdrop)
+        }
 
         container.navigationBar.navigation = self
         controller.navigationController = self
@@ -605,15 +670,34 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         updateHeaderFrames(transition: transition)
 
         let activeContainer = containerOf(controller)
-        let trailingInset = self.trailingInset(for: activeContainer)
-        let newFrame = controllerFrame(for: controller)
-        transition.updateFrame(view: activeContainer, frame: newFrame)
-        let chromeOffset = barOffset(for: controller)
-        activeContainer.updateInternalLayout(barHeight: barHeight, slotLeadingInset: slotLeadingInset, slotTrailingInset: trailingInset, inset: newFrame.minY, barOffset: chromeOffset, transition: transition)
-        let contentBounds = activeContainer.contentView.bounds
+        updateControllerLayout(controller, in: activeContainer, barHeight: barHeight, transition: transition)
+        for case let page as ControllerContainer in loomNavigation.stage.subviews where page !== activeContainer {
+            if let owner = page.controller {
+                updateControllerLayout(owner, in: page, barHeight: owner.barHeight, transition: transition)
+            }
+        }
+    }
+
+    private func updateControllerLayout(_ owner: ViewController, in page: ControllerContainer, barHeight: CGFloat, transition: ContainedViewLayoutTransition) {
+        let trailingInset = trailingInset(for: page)
+        var newFrame = controllerFrame(for: owner)
+        newFrame.origin.x = page.frame.minX
+        newFrame.size.width = page.frame.width
+        let stake = owner.stake
+        let keepTop = frame.width == stake.keepLeft ? 0 : stake.keepTop()
+        newFrame.origin.y += keepTop
+        newFrame.size.height = max(0, newFrame.height - keepTop)
+        if transition.isAnimated {
+            transition.updateFrame(view: page, frame: newFrame)
+        } else {
+            loomNavigation.stage.setPageFrame(newFrame, for: page, animated: false)
+        }
+        let chromeOffset = barOffset(for: owner)
+        page.updateInternalLayout(barHeight: barHeight, slotLeadingInset: slotLeadingInset, slotTrailingInset: trailingInset, inset: newFrame.minY, barOffset: chromeOffset, transition: transition)
+        let contentBounds = page.contentView.bounds
         let inset = slotLeadingInset
-        controller.updateFrame(NSMakeRect(inset, 0, max(0, contentBounds.width - inset - trailingInset), contentBounds.height), inset: newFrame.minY, transition: transition)
-        controller.updateNavigationHeaderOverflow(chromeOffset, transition: transition)
+        owner.updateFrame(NSMakeRect(inset, 0, max(0, contentBounds.width - inset - trailingInset), contentBounds.height), inset: newFrame.minY, transition: transition)
+        owner.updateNavigationHeaderOverflow(chromeOffset, transition: transition)
     }
 
     private(set) var headerOverflow: CGFloat = 0
@@ -622,37 +706,58 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         return controller.absorbsNavigationHeaderOverflow ? headerOverflow : 0
     }
 
+    private func headerInset(for controller: ViewController) -> CGFloat {
+        return controller.extendsBehindNavigationHeaders ? 0 : barInset + contentOverflow(for: controller)
+    }
+
     private func barOffset(for controller: ViewController) -> CGFloat {
+        if controller.extendsBehindNavigationHeaders {
+            return barInset + headerOverflow
+        }
         return controller.absorbsNavigationHeaderOverflow ? 0 : headerOverflow
     }
 
-    func updateHeaderFrames(transition: ContainedViewLayoutTransition) {
-        let headerX = slotLeadingInset
-        let headerWidth = max(0, containerView.frame.width - slotLeadingInset - slotTrailingInset)
-        var reserved: CGFloat = 0
-        var visualBottom: CGFloat = 0
-
-        let headers: [NavigationHeader?] = [callHeader, header, additionalHeader]
-        for header in headers.compactMap({ $0 }) where header.needShown && header._view != nil {
-            let top = max(reserved, visualBottom)
-            transition.updateFrame(view: header.view, frame: NSMakeRect(headerX, top, headerWidth, header.realHeight))
-            visualBottom = top + header.realHeight
-            reserved += header.height
+    private var loomHeaders: [LoomNavigationStage.Header] {
+        [callHeader, header, additionalHeader].compactMap { header in
+            guard let header, header.needShown, let view = header._view else { return nil }
+            return .init(view: view, height: header.height, realHeight: header.realHeight)
         }
-        headerOverflow = max(0, visualBottom - reserved)
+    }
+
+    fileprivate func showLoomHeader(_ header: NavigationHeader, view: NavigationHeaderView, animated: Bool) -> Bool {
+        guard header._view === view, header.isShown else { return true }
+        header.needShown = true
+        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
+        updateActiveControllerLayout(barHeight: controller.barHeight, transition: transition)
+        loomNavigation.stage.raiseHeaders(loomHeaders)
+        return true
+    }
+
+    fileprivate func hideLoomHeader(_ view: NavigationHeaderView, height: CGFloat, animated: Bool) -> Bool {
+        performSubviewPosRemoval(view, pos: NSPoint(x: view.frame.minX, y: -height), animated: animated, duration: 0.2, timingFunction: .easeOut)
+        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
+        updateActiveControllerLayout(barHeight: controller.barHeight, transition: transition)
+        return true
+    }
+
+    func updateHeaderFrames(transition: ContainedViewLayoutTransition) {
+        layoutLoomHeaders(for: controller, transition: transition)
+    }
+
+    private func layoutLoomHeaders(for controller: ViewController, transition: ContainedViewLayoutTransition) {
+        let width = containerView.bounds.width
+        let keepLeft = width == controller.stake.keepLeft ? 0 : controller.stake.keepLeft
+        headerOverflow = loomNavigation.stage.layoutHeaders(
+            loomHeaders,
+            x: keepLeft + slotLeadingInset,
+            width: max(0, width - keepLeft - slotLeadingInset - slotTrailingInset),
+            place: { transition.updateFrame(view: $0, frame: $1) }
+        )
     }
 
     func updateHeaderOverflow(animated: Bool) {
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
-        updateHeaderFrames(transition: transition)
-
-        if controller.absorbsNavigationHeaderOverflow {
-            updateActiveControllerLayout(barHeight: controller.barHeight, transition: transition)
-        } else {
-            let activeContainer = containerOf(controller)
-            activeContainer.updateInternalLayout(barHeight: controller.barHeight, slotLeadingInset: slotLeadingInset, slotTrailingInset: trailingInset(for: activeContainer), inset: activeContainer.frame.minY, barOffset: headerOverflow, transition: transition)
-            controller.updateNavigationHeaderOverflow(headerOverflow, transition: transition)
-        }
+        updateActiveControllerLayout(barHeight: controller.barHeight, transition: transition)
     }
 
     /// Forgets a controller's container (called when the controller is removed
@@ -677,11 +782,16 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             return
         }
         container.isHidden = true
+        var pending: (container: ControllerContainer, controller: ViewController)? = (container, controller)
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 2000001, { _, _ in
             autoreleasepool {
-                container.removeFromSuperview()
-                if controller.isLoaded(), controller.view.superview === container.contentView {
-                    controller.view.removeFromSuperview()
+                guard let discarded = pending else {
+                    return
+                }
+                pending = nil
+                discarded.container.removeFromSuperview()
+                if discarded.controller.isLoaded(), discarded.controller.view.superview === discarded.container.contentView {
+                    discarded.controller.view.removeFromSuperview()
                 }
             }
         })
@@ -692,6 +802,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     /// container, then notifies the controller. Use this in any path that drops
     /// a controller from the stack so its retained subviews can be released.
     fileprivate func removeFromStack(_ controller: ViewController) {
+        loomNavigation.forgetFocus(for: controller)
         discardContainer(for: controller)
         controller.didRemovedFromStack()
     }
@@ -762,7 +873,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     }
     
-    var barInset: CGFloat {
+    public var barInset: CGFloat {
         var barInset: CGFloat = 0
         if let header = header, header.needShown {
             barInset += header.height
@@ -796,11 +907,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     internal func controllerFrame(for controller: ViewController, baseX: CGFloat = 0, width: CGFloat? = nil) -> NSRect {
         let insets = controller.insets
         let baseWidth = width ?? containerView.frame.width
-        let overflow = contentOverflow(for: controller)
         let x = baseX + insets.left
-        let y = barInset + overflow + insets.top
+        let y = headerInset(for: controller) + insets.top
         let w = max(0, baseWidth - insets.left - insets.right)
-        let h = max(0, containerView.frame.height - barInset - overflow - insets.top - insets.bottom)
+        let h = max(0, containerView.frame.height - y - insets.bottom)
         return NSMakeRect(x, y, w, h)
     }
     
@@ -815,10 +925,6 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         if let rightView = rightView {
             navigationBar.switchRightView(rightView, animation: animation)
         }
-    }
-    
-    var containerSize: NSSize {
-        return frame.size
     }
     
     open override func viewDidResized(_ size: NSSize) {
@@ -838,17 +944,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         let width = containerSize.width - keepLeft
         let point = NSMakePoint(keepLeft, 0)
 
-        let headerWidth = max(0, width - slotLeadingInset - slotTrailingInset)
-        let headerX = point.x + slotLeadingInset
-        if let header = callHeader, header.needShown {
-            header.view.frame = NSMakeRect(headerX, header.view.frame.minY, headerWidth, header.realHeight)
-        }
-        if let header = header, header.needShown {
-            header.view.frame = NSMakeRect(headerX, header.view.frame.minY, headerWidth, header.realHeight)
-        }
-        if let header = additionalHeader, header.needShown {
-            header.view.frame = NSMakeRect(headerX, additionalHeaderInset, headerWidth, header.realHeight)
-        }
+        layoutLoomHeaders(for: controller, transition: .immediate)
 
         if controller.isLoaded() {
             var frame = controllerFrame(for: controller, baseX: point.x, width: width)
@@ -893,10 +989,12 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         }
     }
     
-    public init(_ empty:ViewController, _ window: Window?) {
+    public init(_ empty: ViewController, _ window: Window?) {
         self.empty = empty
         self.controller = empty
-        self.stack.append(controller)
+        let navigation = LoomNavigationController(root: empty)
+        self.loomNavigation = navigation
+        self.containerView = navigation.stage
 
         super.init()
         self._window = window
@@ -910,7 +1008,6 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
     
     deinit {
-        self.popDisposable.dispose()
         self.pushDisposable.dispose()
         if cleanupAfterDeinit {
             while !stack.isEmpty {
@@ -926,18 +1023,17 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         controller.loadViewIfNeeded(self.bounds)
         stack.insert(controller, at: at)
     }
+
+    func appendNavigationController(_ controller: ViewController) {
+        loomNavigation.push(controller)
+    }
+
+    func removeNavigationTop() {
+        loomNavigation.pop()
+    }
     
     open func push(_ controller:ViewController, _ animated:Bool = true, style: ViewControllerStyle? = nil, clearStack: Bool = false) -> Void {
-        
-//        if isLocked {
-//            return
-//        }
-        
-        if !self.canAddControllers {
-            return
-        }
-        
-        if controller.abolishWhenNavigationSame, controller.className == self.controller.className {
+        if controller.abolishWhenNavigationSame, controller.navigationIdentity == self.controller.navigationIdentity {
             return
         }
 
@@ -948,11 +1044,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             if let strongSelf = self {
                 controller.navigationController = strongSelf
                 
-                if let index = strongSelf.stack.firstIndex(of: controller) {
-                    strongSelf.stack.remove(at: index)
-                }
-                
-                strongSelf.stack.append(controller)
+                strongSelf.appendNavigationController(controller)
                 
                 let newStyle:ViewControllerStyle
                 if let style = style {
@@ -966,13 +1058,18 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
     
     
-    func show(_ controller:ViewController,_ style:ViewControllerStyle) -> Void {
+    private var transitionGeneration = 0
+
+    func show(_ controller: ViewController, _ requestedStyle: ViewControllerStyle) {
         lock = true
+        transitionGeneration &+= 1
+        let generation = transitionGeneration
 
-
-        guard let window = self.window else {return}
-        if style == .none {
+        let window = self.window
+        let style = window == nil ? .none : requestedStyle
+        if let window, style == .none || (style == .push && window.inLiveSwiping) {
             window.abortSwiping()
+            lock = true
         }
 
         let keepLeft = frame.width == controller.stake.keepLeft ? 0 : controller.stake.keepLeft
@@ -980,6 +1077,13 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         
         let previous:ViewController = self.controller;
         controller.navigationController = self
+        if let window, previous !== controller, stack.contains(where: { $0 === previous }) {
+            if previous.restoresFocusAfterNavigation {
+                loomNavigation.rememberFocus(for: previous, in: containerOf(previous), window: window)
+            } else {
+                loomNavigation.forgetFocus(for: previous)
+            }
+        }
 
 
 
@@ -1012,36 +1116,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         
         
 
-        var barInset: CGFloat = 0
-        var visualBottom: CGFloat = 0
-        let headerX = point.x + slotLeadingInset
-        let headerWidth = max(0, size.width - slotLeadingInset - slotTrailingInset)
-        if let header = callHeader, header.needShown {
-            header.view.frame = NSMakeRect(headerX, 0, headerWidth, header.realHeight)
-            visualBottom = header.realHeight
-            contentInset += header.height
-            barInset += header.height
-        }
+        layoutLoomHeaders(for: controller, transition: .immediate)
 
-        if let header = header, header.needShown {
-            let top = max(barInset, visualBottom)
-            header.view.frame = NSMakeRect(headerX, top, headerWidth, header.realHeight)
-            containerView.addSubview(header.view, positioned: .above, relativeTo: containerOf(controller))
-            visualBottom = top + header.realHeight
-            contentInset += header.height
-            barInset += header.height
-        }
 
-        if let header = additionalHeader, header.needShown {
-            let top = max(barInset, visualBottom)
-            header.view.frame = NSMakeRect(headerX, top, headerWidth, header.realHeight)
-            containerView.addSubview(header.view, positioned: .above, relativeTo: containerOf(controller))
-            visualBottom = top + header.realHeight
-            contentInset += header.height
-            barInset += header.height
-        }
 
-        headerOverflow = max(0, visualBottom - barInset)
 
         // Each container has its own bar; no shared-bar position animation needed.
 
@@ -1057,27 +1135,18 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         
        // controller.view.removeFromSuperview()
         
-        let popInteractiveInset: CGFloat? = window.inLiveSwiping ? containerOf(controller).frame.minX : nil
+        let popInteractiveInset: CGFloat? = window?.inLiveSwiping == true ? containerOf(controller).frame.minX : nil
 
         do {
             let insets = controller.insets
-            let overflow = contentOverflow(for: controller)
-            setControllerFrame(controller, frame: NSMakeRect(point.x + insets.left, barInset + overflow + keepTop + insets.top, max(0, size.width - insets.left - insets.right), max(0, containerView.frame.height - barInset - overflow - keepTop - insets.top - insets.bottom)))
+            let y = headerInset(for: controller) + keepTop + insets.top
+            setControllerFrame(controller, frame: NSMakeRect(point.x + insets.left, y, max(0, size.width - insets.left - insets.right), max(0, containerView.frame.height - y - insets.bottom)))
         }
        
         
         let reloadHeaders = { [weak self] in
             guard let self else { return }
-            let container = self.containerOf(controller)
-            if let header = self.callHeader, header.needShown {
-                self.containerView.addSubview(header.view, positioned: .above, relativeTo: container)
-            }
-            if let header = self.header, header.needShown {
-                self.containerView.addSubview(header.view, positioned: .above, relativeTo: container)
-            }
-            if let header = self.additionalHeader, header.needShown {
-                self.containerView.addSubview(header.view, positioned: .above, relativeTo: container)
-            }
+            loomNavigation.stage.raiseHeaders(self.loomHeaders)
         }
         
         var pfrom:CGFloat = 0, pto:CGFloat = 0, nto:CGFloat = 0, nfrom:CGFloat = 0;
@@ -1094,8 +1163,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             if let index = stack.firstIndex(of: previous) {
                 if previous.removeAfterDisapper {
                     self.stack.remove(at: index)
+                    loomNavigation.forgetFocus(for: previous)
                 } else if previous.stake.keepLeft > 0 {
                     self.stack.remove(at: index)
+                    loomNavigation.forgetFocus(for: previous)
                 }
             }
 
@@ -1108,7 +1179,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             controller.viewWillAppear(false);
             previous.viewDidDisappear(false);
             controller.viewDidAppear(false);
-            _ = controller.becomeFirstResponder();
+            restoreNavigationFocus(for: controller, in: controllerContainer)
             lock = false
 
             reloadHeaders()
@@ -1135,10 +1206,8 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 pto = frame.maxX
             } else if keepLeft > 0 {
                 pto = 0
-            } else if controller.fullSlideAnimation {
-                pto = -(self.frame.width - slotLeadingInset - slotTrailingInset)
             } else {
-                pto = -round((self.frame.width - slotLeadingInset - slotTrailingInset)/3.0)
+                pto = LoomNavigationStage.retreat(width: frame.width - slotLeadingInset - slotTrailingInset, fullSlide: controller.fullSlideAnimation)
             }
 
 
@@ -1161,10 +1230,8 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 nfrom = popInteractiveInset
             } else if previous.stake.keepLeft > 0 && previous.stake.keepLeft != frame.width {
                 nfrom = 0
-            } else if previous.fullSlideAnimation {
-                nfrom = -(frame.width - slotLeadingInset - slotTrailingInset)
             } else {
-                nfrom = -round((frame.width - slotLeadingInset - slotTrailingInset)/3.0)
+                nfrom = LoomNavigationStage.retreat(width: frame.width - slotLeadingInset - slotTrailingInset, fullSlide: previous.fullSlideAnimation)
             }
 
             nto = controller.insets.left
@@ -1186,14 +1253,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         self.controller = controller
 
 
-        let prevBackgroundView: NSView = View(frame: containerView.frame)
-        let nextBackgroundView: NSView = View(frame: containerView.frame)
+        let prevBackgroundView: NSView? = !previous.isOpaque ? View(frame: containerView.frame) : nil
+        let nextBackgroundView: NSView? = !controller.isOpaque ? View(frame: containerView.frame) : nil
 
-        if !controller.isOpaque {
+        if !controller.isOpaque, let nextBackgroundView {
             controllerContainer.addSubview(nextBackgroundView, positioned: .below, relativeTo: controllerContainer.subviews.first)
             nextBackgroundView.setFrameOrigin(NSMakePoint(nextBackgroundView.frame.minX, -controllerContainer.frame.minY))
         }
-        if !previous.isOpaque {
+        if !previous.isOpaque, let prevBackgroundView {
             previousContainer.addSubview(prevBackgroundView, positioned: .below, relativeTo: previousContainer.subviews.first)
             prevBackgroundView.setFrameOrigin(NSMakePoint(prevBackgroundView.frame.minX, -previousContainer.frame.minY))
         }
@@ -1202,16 +1269,19 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         if let index = stack.firstIndex(of: previous) {
             if previous.removeAfterDisapper {
                 self.stack.remove(at: index)
+                loomNavigation.forgetFocus(for: previous)
             } else if previous.stake.keepLeft > 0 {
                 self.stack.remove(at: index)
+                loomNavigation.forgetFocus(for: previous)
             }
         }
 
 
-        let revealController = prepareLayerAnimation([controllerContainer]) {
-            containerView.addSubview(controllerContainer, positioned: style == .push ? .above : .below, relativeTo: previousContainer)
-            reloadHeaders()
+        let parkBeforeAttach = style == .push && controllerContainer.superview == nil
+        if parkBeforeAttach {
+            controllerContainer.setFrameOrigin(NSMakePoint(nfrom, controllerContainer.frame.minY))
         }
+        let revealController = loomNavigation.stage.prepareTransition(to: controllerContainer, from: previousContainer, isPush: style == .push, updateHeaders: reloadHeaders)
 
         CATransaction.begin()
         defer {
@@ -1219,7 +1289,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             CATransaction.commit()
         }
         previousContainer.setFrameOrigin(NSMakePoint(pfrom, previousContainer.frame.minY))
-        controllerContainer.setFrameOrigin(NSMakePoint(nfrom, controllerContainer.frame.minY))
+        if !parkBeforeAttach {
+            controllerContainer.setFrameOrigin(NSMakePoint(nfrom, controllerContainer.frame.minY))
+        }
 
         // Each container has its own bar with its own items already installed at
         // creation; nothing to switch here.
@@ -1227,11 +1299,12 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         
         
         let scaledDuration = self.scaledAnimationDuration(controller.animationStyle.duration)
+        let backdropCurve: CAMediaTimingFunctionName = .spring
         if style == .push {
-            controllerContainer.backdropView._change(opacity: 1, animated: true, duration: scaledDuration / 3, timingFunction: .spring)
+            fadeNavigationView(controllerContainer.backdropView, to: 1, duration: scaledDuration / 3, curve: backdropCurve)
         }
 
-        previousContainer._change(pos: NSMakePoint(pto, previousContainer.frame.minY), animated: true, duration: scaledDuration, timingFunction: .spring, completion: { [weak prevBackgroundView, weak self, weak previousContainer] _ in
+        moveNavigationView(previousContainer, to: pto, duration: scaledDuration, completion: { [weak prevBackgroundView, weak self, weak previousContainer] _ in
             // After the animation finishes (or is interrupted), tear down the
             // previous container's stage state so it doesn't waste render memory.
             // - In normal mode (`keepLeft == 0` or `previous.stake.keepLeft > 0`)
@@ -1243,6 +1316,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             //   controller can be deinited.
             prevBackgroundView?.removeFromSuperview()
             guard let self = self else { return }
+            if self.controller === previous { return }
 
             let stillInStack = self.stack.contains(where: { $0 === previous })
             let removeFromStage = (keepLeft == 0) || (previous.stake.keepLeft > 0)
@@ -1251,28 +1325,47 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 self.discardContainer(for: previous)
                 previous.viewDidDisappear(true)
             } else if removeFromStage {
+                previousContainer?.layer?.opacity = 1
                 previousContainer?.removeFromSuperview()
                 previous.viewDidDisappear(true)
             }
         });
 
 
-        controllerContainer._change(pos: NSMakePoint(nto, controllerContainer.frame.minY), animated: true, duration: scaledDuration, timingFunction: .spring, completion: { [weak nextBackgroundView, weak self] completed in
+        moveNavigationView(controllerContainer, to: nto, duration: scaledDuration, completion: { [weak nextBackgroundView, weak controllerContainer, weak self] completed in
             guard let `self` = self else { return }
-            if completed {
+            nextBackgroundView?.removeFromSuperview()
+            let isCurrent = self.controller === controller && self.transitionGeneration == generation
+            if isCurrent {
                 controller.viewDidAppear(true);
-                _ = controller.becomeFirstResponder()
+                if let controllerContainer {
+                    self.restoreNavigationFocus(for: controller, in: controllerContainer)
+                }
                 nextBackgroundView?.removeFromSuperview()
             }
-            self.lock = false
+            if isCurrent { self.lock = false }
             controller.view.restoreHierarchyDynamicContent()
 
         })
 
         if style == .pop {
-            previousContainer.backdropView._change(opacity: 0, animated: true, duration: scaledDuration / 3, timingFunction: .spring)
+            fadeNavigationView(previousContainer.backdropView, to: 0, duration: scaledDuration / 3, curve: backdropCurve)
         }
 
+    }
+
+    private func restoreNavigationFocus(for controller: ViewController, in page: NSView) {
+        guard let window, !navigationIsCovered(in: window) else { return }
+        _ = controller.becomeFirstResponder()
+        loomNavigation.restoreFocus(for: controller, in: page, window: window)
+    }
+
+    private func moveNavigationView(_ view: NSView, to x: CGFloat, duration: Double, animated: Bool = true, curve: CAMediaTimingFunctionName = .spring, completion: ((Bool) -> Void)? = nil) {
+        LoomNavigationStage.move(view, to: x, duration: duration, animated: animated, curve: curve == .spring ? nil : curve, completion: completion)
+    }
+
+    private func fadeNavigationView(_ view: NSView, to opacity: CGFloat, duration: Double, animated: Bool = true, curve: CAMediaTimingFunctionName = .easeOut) {
+        LoomNavigationStage.fade(view, to: Float(opacity), duration: duration, animated: animated, curve: curve == .spring ? nil : curve)
     }
     
     public func first(_ f:(ViewController)->Bool) -> ViewController? {
@@ -1314,7 +1407,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         if !isLocked, let last = stack.last, !checkLock || last.invokeNavigationBack() {
             if stackCount > 1 {
                 let controller = stack[stackCount - 2]
-                stack.removeLast()
+                removeNavigationTop()
                 last.didRemovedFromStack()
                 show(controller, animated || forceAnimated ? animationStyle : .none)
             } else {
@@ -1351,27 +1444,26 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     public func gotoEmpty(_ animated:Bool = true) -> Void {
         if controller != empty {
-            for controller in stack {
-                controller.viewWillDisappear(false)
-                removeFromStack(controller)
-                controller.viewDidDisappear(false)
-            }
-            while stack.count != 1 {
-                stack.removeLast()
-            }
-            show(empty, animated ? .pop : .none)
+            popLoomToRoot(animated)
         }
     }
 
     public func close(animated:Bool = true) ->Void {
         if stackCount > 1 && !isLocked {
-            let controller = stack[0]
-            while stack.last != self.empty {
-                let last = stack.removeLast()
-                removeFromStack(last)
-            }
-            show(controller, animated ? .pop : .none)
+            popLoomToRoot(animated)
         }
+    }
+
+    private func popLoomToRoot(_ animated: Bool) {
+        if stack.first !== empty { stack.insert(empty, at: 0) }
+        for removed in loomNavigation.popToRoot().reversed() {
+            if removed === controller {
+                removed.didRemovedFromStack()
+            } else {
+                removeFromStack(removed)
+            }
+        }
+        show(empty, animated ? .pop : .none)
     }
     
     public func set(modalAction:NavigationModalAction, _ showView:Bool = true) {
@@ -1404,18 +1496,6 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         return self.stack.firstIndex(of: controller)
     }
     
-    private let depencyReadyDisposable = MetaDisposable()
-    
-    public func removeImmediately(_ controller: ViewController, depencyReady: ViewController) {
-        let ready = depencyReady.ready.get() |> take(1) |> deliverOnMainQueue
-        depencyReadyDisposable.set(ready.start(completed: { [weak controller, weak self] in
-            guard let controller = controller else {
-                return
-            }
-            self?.removeImmediately(controller)
-        }))
-    }
-    
     public func removeUntil(_ controllerType: ViewController.Type) {
         let index = stack.firstIndex(where: { current in
             return current.className == NSStringFromClass(controllerType)
@@ -1435,6 +1515,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     public func removeAll() {
         for controller in stack {
+            loomNavigation.forgetFocus(for: controller)
             discardContainer(for: controller)
         }
         stack.removeAll()
@@ -1471,31 +1552,59 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     open var canSwipeBack: Bool {
         return self.stackCount > 1 // (self.genericView.state == .single || self.stackCount > 2)
     }
+
+    func navigationIsCovered(in window: Window) -> Bool {
+        if !window.sheets.isEmpty || hasPopover(window) || contextMenuOnScreen() { return true }
+        if modal != nil, let wrapper = activeModalControllers(for: window).last as? ModalController, wrapper.controller === self {
+            return false
+        }
+        return hasModals(window)
+    }
     
     
     open override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
 
+        window?.set(handler: { [weak self] _ in
+            guard let self, let window = self.window, self.view.window === window,
+                  !self.view.isHiddenOrHasHiddenAncestor, !self.navigationIsCovered(in: window) else { return .rejected }
+            if (self.controller as? NavigationBackBehavior)?.commandBackKeyPassThrough == true { return .invokeNext }
+            if self is MajorNavigationController { return self.backKeyAction() }
+            return self.invokeEmbeddedBack(self.controller.backKeyAction())
+        }, with: self, for: .LeftBracket, priority: responderPriority, modifierFlags: [.command])
+
+        if !(self is MajorNavigationController) {
+            window?.set(handler: { [weak self] _ in
+                guard let self, let window = self.window, self.view.window === window,
+                      !self.view.isHiddenOrHasHiddenAncestor, !self.navigationIsCovered(in: window) else { return .rejected }
+                return self.invokeEmbeddedBack(self.controller.escapeKeyAction())
+            }, with: self, for: .Escape, priority: responderPriority)
+        }
+
         self.window?.add(swipe: { [weak self] direction, animated -> SwipeHandlerResult in
 
-            guard let `self` = self, self.containerOf(self.controller).layer?.animationKeys() == nil, let window = self.window else {
+            guard let `self` = self, let window = self.window else {
                 return .failed
             }
 
-            let mouseInWindow = window.mouseLocationOutsideOfEventStream
-            if let hit = window.contentView?.hitTest(window.contentView!.convert(mouseInWindow, from: nil)),
-               hit.enclosingHorizontalScrollConsumer(atWindowPoint: mouseInWindow) != nil {
-                return .failed
+            let isStart: Bool
+            switch direction {
+            case .left(.start): isStart = true
+            default: isStart = false
             }
-            if let view = window.contentView!.hitTest(window.contentView!.convert(mouseInWindow, from: nil))?.superview {
-                if view is HorizontalRowView || view.superview is HorizontalRowView {
-                    return .failed
-                } else if view.enclosingScrollView is HorizontalScrollView || view.enclosingScrollView is HorizontalTableView {
+            if isStart {
+                guard self.containerOf(self.controller).layer?.animationKeys() == nil else { return .failed }
+                if self.navigationIsCovered(in: window) {
                     return .failed
                 }
-            }
-            if hasPopover(window) {
-                return .failed
+                let mouseInWindow = window.mouseLocationOutsideOfEventStream
+                let hit = window.contentView.flatMap { $0.hitTest($0.convert(mouseInWindow, from: nil)) }
+                if hit?.enclosingHorizontalScrollConsumer(atWindowPoint: mouseInWindow) != nil {
+                    return .failed
+                }
+                if let view = hit?.superview, view.enclosingScrollView is HorizontalScrollView {
+                    return .failed
+                }
             }
 
 
@@ -1510,6 +1619,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
                     guard let previous = self.previousController, self.controller.supportSwipes, self.stackCount > 1 && !self.isLocked, self.canSwipeBack else {return .failed}
 
+                    if let stage = self.containerView as? LoomNavigationStage {
+                        stage.swipeBackUsesDistanceThreshold = (self.controller as? NavigationBackBehavior)?.swipeBackUsesDistanceThreshold == true
+                    }
                     let previousContainer = self.containerOf(previous)
                     let activeContainer = self.containerOf(self.controller)
 
@@ -1518,7 +1630,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     
                     self.setControllerFrame(previous, frame: self.controllerFrame(for: previous, baseX: fullSlide ? -self.frame.width : 0))
 
-                    self.containerView.addSubview(previousContainer, positioned: .below, relativeTo: self.navigationBar)
+                    self.containerView.addSubview(previousContainer, positioned: .below, relativeTo: activeContainer)
 
 
                     let prevBackgroundView: NSView = View(frame: self.containerView.frame)
@@ -1549,26 +1661,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let previousContainer = self.containerOf(previous)
 
                     let activeRestX = keepLeft + activeInsetLeft
-                    let nPosition = min(max(activeRestX, delta + activeRestX), self.containerView.frame.width)
-                    activeContainer._change(pos: NSMakePoint(nPosition, activeContainer.frame.minY), animated: false)
+                    let width = self.containerView.frame.width
                     let fullSlide = self.controller.fullSlideAnimation
-                    let previousStart: CGFloat
-                    if keepLeft > 0 {
-                        previousStart = 0
-                    } else if fullSlide {
-                        previousStart = -(self.containerView.frame.width - slotLeadingInset - slotTrailingInset)
-                    } else {
-                        previousStart = -round((self.containerView.frame.width - slotLeadingInset - slotTrailingInset)/3.0)
-                    }
-                    let parallaxDivisor: CGFloat = fullSlide ? 1.0 : 3.0
-
-                    previousContainer._change(pos: NSMakePoint(min(previousStart + max(delta, 0) / parallaxDivisor + previousInsetLeft, previousInsetLeft), previousContainer.frame.minY), animated: false)
-
-                    let progress = min(1, max(0, delta / self.containerView.frame.width))
-                    let opacityProgress = min(1, progress * (fullSlide ? 1 : 2))
-                    activeContainer.layer?.opacity = Float(1 - opacityProgress)
-
-                    return .deltaUpdated(available: nPosition - activeRestX)
+                    let previousStart = keepLeft > 0 ? 0 : LoomNavigationStage.retreat(width: width - self.slotLeadingInset - self.slotTrailingInset, fullSlide: fullSlide)
+                    let swipe = LoomNavigationStage.swipePosition(delta: delta, width: width, activeX: activeRestX, previousX: previousStart, fullSlide: fullSlide)
+                    activeContainer.setFrameOrigin(NSPoint(x: swipe.position, y: activeContainer.frame.minY))
+                    previousContainer.setFrameOrigin(NSPoint(x: swipe.previous + previousInsetLeft, y: previousContainer.frame.minY))
+                    activeContainer.layer?.opacity = swipe.opacity
+                    return .deltaUpdated(available: swipe.position - activeRestX)
 
                 case let .success(_, controller):
                     self.lock = false
@@ -1576,7 +1676,18 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     controller.removeBackgroundCap()
                     self.controller.removeBackgroundCap()
 
-                    self.back(forceAnimated: true)
+                    guard !self.navigationIsCovered(in: window) else {
+                        window.abortSwiping()
+                        return .failed
+                    }
+                    let active = self.controller
+                    if (active as? NavigationBackBehavior)?.committedSwipeBackBypassesBackHandler == true {
+                        self.invokeBack(forceAnimated: true, checkLock: false)
+                    } else {
+                        self.back(forceAnimated: true)
+                    }
+                    if self.controller === active { window.abortSwiping() }
+                    self.removeSwipeBackgroundViews()
                 case let .failed(_, previous):
                     //   CATransaction.begin()
                     let animationStyle = previous.animationStyle
@@ -1590,7 +1701,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let previousContainer = self.containerOf(previous)
 
                     let scaledDuration = self.scaledAnimationDuration(animationStyle.duration)
-                    activeContainer._change(pos: NSMakePoint(keepLeft + activeInsetLeft, activeContainer.frame.minY), animated: animated, duration: scaledDuration, timingFunction: animationStyle.function)
+                    self.moveNavigationView(activeContainer, to: keepLeft + activeInsetLeft, duration: scaledDuration, animated: animated, curve: animationStyle.function)
 
                     let previousStart: CGFloat
                     if keepLeft > 0 {
@@ -1601,103 +1712,20 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                         previousStart = -round((self.containerView.frame.width - slotLeadingInset - slotTrailingInset)/3.0)
                     }
 
-                    activeContainer._change(opacity: 1, animated: animated, duration: scaledDuration / 2, timingFunction: animationStyle.function)
-                    previousContainer._change(pos: NSMakePoint(previousStart + previousInsetLeft, previousContainer.frame.minY), animated: animated, duration: scaledDuration, timingFunction: animationStyle.function, completion: { [weak self, weak previous] completed in
+                    self.fadeNavigationView(activeContainer, to: 1, duration: scaledDuration / 2, animated: animated, curve: .easeOut)
+                    self.moveNavigationView(previousContainer, to: previousStart + previousInsetLeft, duration: scaledDuration, animated: animated, curve: animationStyle.function, completion: { [weak self, weak previous, weak previousContainer] completed in
                         if completed {
                             self?.removeSwipeBackgroundViews()
                         }
                         if completed, keepLeft == 0 {
                             if let previous {
-                                self?.discardContainer(for: previous)
+                                if self?.controller !== previous { previousContainer?.removeFromSuperview() }
                                 previous.removeBackgroundCap()
                             }
                             self?.controller.removeBackgroundCap()
                         }
                     })
                     self.lock = false
-                    //  CATransaction.commit()
-                }
-            case let .right(state):
-
-                self.controller.updateSwipingState(state, controller: self.controller, isPrevious: false)
-                self.previousController?.updateSwipingState(state, controller: self.controller, isPrevious: true)
-
-                switch state {
-                case .start:
-                    guard let new = self.controller.rightSwipeController, !self.isLocked else {return .failed}
-                    new._frameRect = self.containerView.bounds
-                    let newContainer = self.containerOf(new)
-                    let activeContainer = self.containerOf(self.controller)
-                    self.setControllerFrame(new, frame: NSMakeRect(self.containerView.frame.width, activeContainer.frame.minY, self.containerView.frame.width, self.containerView.frame.height))
-
-
-                    let prevBackgroundView: NSView = View(frame: self.containerView.frame)
-                    let nextBackgroundView: NSView = View(frame: self.containerView.frame)
-
-                    self.removeSwipeBackgroundViews()
-                    if !new.isOpaque {
-                        newContainer.addSubview(prevBackgroundView, positioned: .below, relativeTo: newContainer.subviews.first)
-                        prevBackgroundView.setFrameOrigin(NSMakePoint(prevBackgroundView.frame.minX, -newContainer.frame.minY))
-                        self.swipeBackgroundViews.append(WeakReference(value: prevBackgroundView))
-                    }
-                    if !self.controller.isOpaque {
-                        activeContainer.addSubview(nextBackgroundView, positioned: .below, relativeTo: activeContainer.subviews.first)
-                        nextBackgroundView.setFrameOrigin(NSMakePoint(nextBackgroundView.frame.minX, -activeContainer.frame.minY))
-                        self.swipeBackgroundViews.append(WeakReference(value: nextBackgroundView))
-                    }
-
-                    newContainer.backdropView.layer?.opacity = 0
-
-                    self.containerView.addSubview(newContainer, positioned: .above, relativeTo: activeContainer)
-                    self.lock = true
-                    return .success(new)
-                case let .swiping(delta, new):
-                    let delta = min(max(0, delta), self.containerView.frame.width)
-                    let activeInsetLeft = self.controller.insets.left
-
-                    let nPosition = self.containerView.frame.width - delta
-                    let newContainer = self.containerOf(new)
-                    let activeContainer = self.containerOf(self.controller)
-                    newContainer._change(pos: NSMakePoint(nPosition, newContainer.frame.minY), animated: false)
-
-                    activeContainer._change(pos: NSMakePoint(min(-delta / 3.0 + activeInsetLeft, activeInsetLeft), activeContainer.frame.minY), animated: false)
-
-                    let progress = min(1, max(0, delta / self.containerView.frame.width))
-                    let fullSlide = self.controller.fullSlideAnimation
-
-                    let opacityProgress = min(1, progress * (fullSlide ? 1 : 2))
-                    newContainer.backdropView.layer?.opacity = Float(opacityProgress)
-
-                    return .deltaUpdated(available: delta)
-                case let .success(_, controller):
-                    self.lock = false
-
-                    controller.removeBackgroundCap()
-                    self.controller.removeBackgroundCap()
-
-                    self.push(controller, true, style: .push)
-                case let .failed(_, new):
-                    // CATransaction.begin()
-                    let animationStyle = new.animationStyle
-                    let activeInsetLeft = self.controller.insets.left
-                    var _new:ViewController? = new
-                    let newContainer = self.containerOf(new)
-                    let activeContainer = self.containerOf(self.controller)
-
-
-                    let scaledDuration = self.scaledAnimationDuration(animationStyle.duration)
-                    newContainer._change(pos: NSMakePoint(self.containerView.frame.width, newContainer.frame.minY), animated: animated, duration: scaledDuration, timingFunction: animationStyle.function)
-                    newContainer.backdropView._change(opacity: 0, animated: animated, duration: scaledDuration / 3, timingFunction: animationStyle.function)
-                    activeContainer._change(pos: NSMakePoint(activeInsetLeft, activeContainer.frame.minY), animated: animated, duration: scaledDuration, timingFunction: animationStyle.function, completion: { [weak self, weak new] completed in
-                        self?.removeSwipeBackgroundViews()
-                        self?.controller.removeBackgroundCap()
-                        if let new {
-                            self?.discardContainer(for: new)
-                        }
-                        _new = nil
-                    })
-                    self.lock = false
-                    // CATransaction.commit()
                 }
             default:
                 break
@@ -1710,6 +1738,13 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             controller.viewDidAppear(animated)
         }
     }
+
+    private func invokeEmbeddedBack(_ result: KeyHandlerResult) -> KeyHandlerResult {
+        guard result == .rejected, stackCount > 1 else { return result }
+        back()
+        return .invoked
+    }
+
     open override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         self.window?.removeAllHandlers(for: self)

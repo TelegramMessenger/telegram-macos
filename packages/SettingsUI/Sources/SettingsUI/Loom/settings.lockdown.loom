@@ -1,0 +1,36 @@
+title "Lockdown.SettingsController.IntroTitle"
+
+import lockdown
+meta backKeyPassThrough = true
+meta priority = "medium"
+
+state lockdown = ["enabled": false, "rules": []] from lockdown.state()
+state privacy = ["loaded": false, "contactsOnly": false] from lockdown.privacy()
+
+on select(id, index) { lockdown.setRule(id, first(lockdown.rules, c => c.id == id).supported[index]) }
+
+SettingsScreen {
+    SectionGap()
+    Card { SwitchRow(title: l10n("Lockdown.SettingsController.IntroTitle"), on: lockdown.enabled, id: "enabled").onTap { lockdown.setEnabled(!lockdown.enabled) } }
+    Footer(text: l10n("Lockdown.Settings.Footer"))
+    if lockdown.enabled {
+        SectionGap()
+        Header(text: l10n("Lockdown.Settings.Rules"))
+        Card {
+            for c, i in lockdown.rules key c.id {
+                if i > 0 { RowSeparator() }
+                SegmentRow(title: l10n("Lockdown.Settings.Category." + c.id), subtitle: l10n("Lockdown.Settings.Category." + c.id + ".Subtitle"), titles: map(c.supported, r => l10n("Lockdown.Settings.Rule." + r)), selected: c.selected, id: c.id)
+            }
+        }
+        Footer(text: l10n("Lockdown.Settings.RulesFooter"))
+        SectionGap()
+        Card {
+            if privacy.loaded {
+                SwitchRow(title: l10n("Lockdown.SettingsController.ContactsTitle"), on: privacy.contactsOnly, id: "contactsOnly").onTap { lockdown.setContactsOnly(!privacy.contactsOnly) }
+            } else {
+                Row(id: "contactsOnly", enabled: false) { RowTitle(text: l10n("Lockdown.SettingsController.ContactsTitle"), enabled: false); Spacer(); RowLoading() }
+            }
+        }
+        Footer(text: l10n("Lockdown.SettingsController.ContactsText"))
+    }
+}

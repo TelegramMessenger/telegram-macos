@@ -2,6 +2,7 @@ import Foundation
 import TelegramContext
 import Localization
 import TelegramTheme
+import TelegramUtils
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
@@ -17,17 +18,17 @@ public enum NetworkConnectingStatus: Equatable {
     public var text: String {
         switch self {
         case .connected:
-            return strings().connectionStatusConnected
+            return L.connectionStatus.connected
         case .updated:
-            return strings().connectionStatusUpdated
+            return L.connectionStatus.updated
         case let .core(status):
             switch status {
             case let .connecting(proxyAddress, _):
-                return proxyAddress != nil ? strings().connectionStatusConnectingToProxy : strings().connectionStatusConnecting
+                return proxyAddress != nil ? L.connectionStatus.connectingToProxy : L.connectionStatus.connecting
             case .waitingForNetwork:
-                return strings().connectionStatusWaitingForNetwork
+                return L.connectionStatus.waitingForNetwork
             case .updating:
-                return strings().connectionStatusUpdating
+                return L.connectionStatus.updating
             case .online:
                 return ""
             }
@@ -51,7 +52,6 @@ public enum NetworkConnectingStatus: Equatable {
 
 public final class NetworkStatusManager {
     private let account: Account
-    private let sharedContext: any SharedAccountContextProtocol
     private let window: Window
     private let disposable = MetaDisposable()
 
@@ -60,12 +60,9 @@ public final class NetworkStatusManager {
         return statusPromise.get()
     }
 
-    private var peer: EnginePeer?
-
-    public init(account: Account, window: Window, sharedContext: any SharedAccountContextProtocol) {
+    public init(account: Account, window: Window) {
         self.account = account
         self.window = window
-        self.sharedContext = sharedContext
         initialize()
     }
 
@@ -126,17 +123,20 @@ public final class NetworkStatusManager {
     }
 
     private func apply(status: NetworkConnectingStatus?, peer: EnginePeer?) {
-        self.peer = peer
         statusPromise.set(.single(status))
 
-        if status == nil {
-            if let peer {
-                window.title = appName + " @ " + peer._asPeer().compactDisplayTitle
-            } else {
-                window.title = appName
-            }
+        let title: String
+        if let peer {
+            title = appName + " @ " + peer._asPeer().compactDisplayTitle
         } else {
+            title = appName
+        }
+        if let status {
             window.title = ""
+            window.setAccessibilityTitle(status.text.isEmpty ? title : "\(title), \(status.text)")
+        } else {
+            window.title = title
+            window.setAccessibilityTitle(nil)
         }
     }
 

@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class SelectingControlTests: XCTestCase {
     override func setUp() {
@@ -235,6 +236,20 @@ final class SelectingControlTests: XCTestCase {
         control.isEnabled = false
         XCTAssertFalse(control.accessibilityPerformPress())
         XCTAssertTrue(control.isSelected)
+    }
+
+    func testAccessibilityPressHookWorksWithoutMouseInteraction() {
+        let (normal, selected) = icons()
+        let control = SelectingControl(unselectedImage: normal, selectedImage: selected)
+        XCTAssertFalse(control.userInteractionEnabled)
+        XCTAssertFalse(control.accessibilityPerformPress())
+        var pressed = 0
+        control.accessibilityPress = {
+            pressed += 1
+            return true
+        }
+        XCTAssertTrue(control.accessibilityPerformPress())
+        XCTAssertEqual(pressed, 1)
     }
 
     func testRepeatedToggleDoesNotRetainRemovedLayers() {

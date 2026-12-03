@@ -1,0 +1,163 @@
+import "./chat.history.drawn.interaction.loom"
+import "./chat.history.drawn.chrome.loom"
+import "./chat.history.drawn.markup.loom"
+component VisualBackdrop(d, m = null) {
+    if d.direct {
+        Image(d.fill).contentMode(d.fm).frame(width: d.w, height: d.h).animation(m)
+            .mask(image: d.mask, slice: d.slice, assetScale: d.assetScale, flipOwner: true).offset(x: d.x, y: d.y)
+    } else {
+        ZStack(alignment: .topLeading) {
+            Image(d.fill).contentMode(d.fm).frame(width: d.w, height: d.h).animation(m)
+        }.frame(width: d.w, height: d.h).mask {
+            Image(d.mask).contentMode(d.slice).frame(width: d.w, height: d.h).animation(m)
+        }.offset(x: d.x, y: d.y).animation(m)
+    }
+}
+
+component VisualBox(x, m = null) {
+    if x.bi {
+        ZStack(alignment: .topLeading) {
+            Image(x.bi).contentMode("stretch").frame(width: x.bw, height: x.bh).offset(x: x.bx, y: x.by).animation(m)
+        }.frame(width: x.w, height: x.h).background(x.c).cornerRadius(x.r, curve: "continuous").clip().offset(x: x.x, y: x.y).animation(m)
+    } else {
+        Rect().background(x.c).frame(width: x.w, height: x.h).cornerRadius(x.r, curve: "continuous").offset(x: x.x, y: x.y).animation(m)
+    }
+}
+
+component VisualAccessory(a) {
+    ZStack(alignment: .topLeading) {
+        if a.blur {
+            Rect().frame(width: a.w, height: a.h).backdrop(material: "window", tint: a.c).cornerRadius(a.r)
+        } else {
+            Rect().background(a.c).frame(width: a.w, height: a.h).cornerRadius(a.r)
+        }
+        if a.di {
+            Image(a.di).frame(width: a.dw, height: a.dh).offset(x: a.dx, y: a.dy)
+        }
+        if a.ring {
+            Circle().border("#ffffff4d", 2).frame(width: 20, height: 20).offset(x: a.rx + 2, y: a.ry + 2)
+            RadialProgress("fetching", progress: a.rp, cancelIcon: a.cancel, animated: false).color("#ffffff").frame(width: 24, height: 24).offset(x: a.rx, y: a.ry)
+        }
+        if a.bf {
+            InfiniteProgress(nil).color("#ffffff").frame(width: 10, height: 10).offset(x: a.bx, y: a.by)
+        }
+    }.frame(width: a.w, height: a.h).offset(x: a.x, y: a.y)
+}
+
+component VisualSensitive(t) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: t.w, height: t.h).backdrop(material: "ultraDark").cornerRadius(t.h / 2)
+        Image(t.n).frame(width: t.iw, height: t.ih).offset(x: t.ix, y: t.iy)
+    }.frame(width: t.w, height: t.h).offset(x: t.x, y: t.y)
+}
+
+component VisualTimer(t) {
+    ZStack(alignment: .topLeading) {
+        Circle().background(t.bg).frame(width: t.w, height: t.w)
+        if t.bw > 0 {
+            Circle().border(t.fg, t.bw).frame(width: t.w, height: t.w)
+        }
+        Path("M50 0 C22.386 0 0 22.386 0 50 C0 77.614 22.386 100 50 100 C77.614 100 100 77.614 100 50 C100 22.386 77.614 0 50 0")
+            .border(t.fg, t.lw).lineCap("butt").stroke(start: 0, end: t.f).animation(duration: t.d, curve: "linear")
+            .frame(width: t.pw, height: t.pw).offset(x: t.po, y: t.po)
+    }.frame(width: t.w, height: t.w).offset(x: t.x, y: t.y)
+}
+
+component VisualPlate(p) {
+    if p.ultra {
+        Rect().frame(width: p.w, height: p.h).backdrop(material: "ultraDark").cornerRadius(p.r).offset(x: p.x, y: p.y)
+    } else {
+        Rect().frame(width: p.w, height: p.h).backdrop(material: "window", tint: p.c).cornerRadius(p.r).offset(x: p.x, y: p.y)
+    }
+}
+
+component VisualCell(c, ins = 0, m = null) {
+    ZStack(alignment: .topLeading) {
+        Image(c.img).contentMode("stretch").frame(width: c.iw, height: c.ih).offset(x: c.ix, y: c.iy).preventsCapture(c.pc)
+        if c.player || c.sp || c.sens || c.live || c.pin || c.tm || c.acc || c.ps != "" {
+            if c.player {
+                Media(c.player.s).frame(width: c.player.w, height: c.player.h).offset(x: c.player.x, y: c.player.y)
+            }
+            if c.sp {
+                Image(c.img).contentMode("stretch").frame(width: c.iw, height: c.ih).offset(x: c.ix, y: c.iy).preventsCapture(c.pc)
+                    .transition(ins ? "|fade/0.2" : "fade/0.2|fade/0.2").animation(m)
+                Rect().frame(width: c.w, height: c.h).particles(style: "spoiler", revealed: false)
+                    .transition(ins ? "|fade/0.2" : "fade/0.2|fade/0.2").animation(m)
+            }
+            if c.sens {
+                VisualSensitive(t: c.sens)
+            }
+            if c.live {
+                Media(c.live.s).frame(width: c.live.w, height: c.live.h).offset(x: c.live.x, y: c.live.y)
+            }
+            if c.pin {
+                Image(c.pin.n).frame(width: c.pin.w, height: c.pin.h).offset(x: c.pin.x, y: c.pin.y)
+            }
+            if c.tm {
+                VisualTimer(t: c.tm)
+            }
+            if c.acc {
+                VisualAccessory(a: c.acc)
+            }
+            if c.ps != "" {
+                RadialProgress(c.ps, progress: c.pp, image: c.pi).background(c.pb).color("#ffffff")
+                    .frame(width: c.pd, height: c.pd).offset(x: c.px, y: c.py).transition(.fade)
+            }
+        }
+    }.frame(width: c.w, height: c.h)
+        .cornerRadius(topLeading: c.tl, topTrailing: c.tr, bottomLeading: c.bl, bottomTrailing: c.br).clip()
+        .offset(x: c.x, y: c.y).animation(m)
+}
+
+component VisualPill(p) {
+    if p.blur {
+        Rect().frame(width: p.w, height: p.h).backdrop(material: "window", tint: p.c).cornerRadius(p.r).offset(x: p.x, y: p.y)
+    } else {
+        Rect().background(p.c).frame(width: p.w, height: p.h).cornerRadius(p.r).offset(x: p.x, y: p.y)
+    }
+}
+
+component VisualBubble(b, hovered = false, x = null, ins = 0, upd = null) {
+    ZStack(alignment: .topLeading) {
+        if b.bd {
+            VisualBackdrop(d: b.bd, m: upd)
+        }
+        for x, i in b.boxes key i {
+            VisualBox(x: x, m: upd)
+        }
+        for c in b.cells key (c.k ?? c.img) {
+            if c.still {
+                Image(c.img).contentMode("stretch").frame(width: c.w, height: c.h).offset(x: c.x, y: c.y).animation(upd)
+            } else {
+                VisualCell(c: c, ins: ins, m: upd)
+            }
+        }
+        if b.pill {
+            VisualPill(p: b.pill)
+        }
+        for p, pos in b.plates key pos {
+            VisualPlate(p: p)
+        }
+        for t, pos in b.timers key pos {
+            VisualTimer(t: t)
+        }
+        if x && (x.qh || x.sp) {
+            DrawnSelection(x: x)
+        }
+        for m, i in (b.chrome ? b.chrome.um : nil) ?? [] key i {
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
+        }
+        for p in b.parts key p.k {
+            Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph")
+        }
+        for m, i in b.marks key i {
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
+        }
+        if b.chrome {
+            DrawnRowChrome(c: b.chrome, hovered: hovered, ins: ins, upd: upd)
+        }
+        for e in b.mk ?? [] key e.i {
+            RichMarkupButton(e: e, t: b.mkt)
+        }
+    }
+}

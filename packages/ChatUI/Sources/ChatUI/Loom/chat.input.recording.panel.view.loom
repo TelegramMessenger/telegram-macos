@@ -1,0 +1,137 @@
+import chatInputRecording
+import "./chat.input.recording.view.loom"
+import "./chat.input.recording.trim.view.loom"
+import "./chat.input.trimpill.view.loom"
+
+component ChatInputRecordingPanelDelete(key, s, d) {
+    let idp = key == "" ? "" : key + "."
+    Button {
+        ZStack(alignment: .topLeading) {
+            Image(d.icon)
+                .frame(width: d.iw, height: d.ih)
+                .margin(leading: d.ix, top: d.iy)
+                .accessibility(role: "none")
+        }.frame(width: d.w, height: d.h)
+    }
+    .spacing(0)
+    .frame(width: d.w, height: d.h)
+    .margin(leading: d.x, top: d.y)
+    .pressScale(1.03)
+    .pressOpacity(1)
+    .tooltip(d.tip)
+    .keyframes(opacity: [d.a0, 1], scale: [d.s0, 1], duration: d.ad, curve: d.ac, restart: d.appear)
+    .animation(s.m)
+    .accessibility(d.label, role: "button")
+    .onTap { chatInputRecording.delete() }
+    .id(idp + "rec.delete")
+}
+
+component ChatInputRecordingPanelThumbs(key, r) {
+    let idp = key == "" ? "" : key + "."
+    ZStack(alignment: .topLeading) {
+        for th, i in r.thumbs key i {
+            ZStack(alignment: .topLeading) {
+                Image(th.name).frame(width: th.w, height: r.h)
+                Rect().frame(width: th.sep, height: r.h).background(r.sepColor).margin(leading: th.w - th.sep)
+            }
+                .frame(width: th.w, height: r.h)
+                .clip()
+                .margin(leading: th.x)
+                .accessibility(role: "none")
+                .id(idp + "rec.thumb\(i)")
+        }
+    }
+        .frame(width: r.w, height: r.h)
+        .cornerRadius(r.h / 2)
+        .clip()
+        .id(idp + "rec.thumbs")
+}
+
+component ChatInputRecordingPanelTrim(key, s, r, progress) {
+    let idp = key == "" ? "" : key + "."
+    ZStack(alignment: .topLeading) {
+        if r.t.video {
+            ChatInputRecordingPanelThumbs(key: key, r: r)
+        }
+        ChatInputRecordingTrimPart(key: key, st: ["t": r.t, "progress": progress, "m": s.m])
+        ZStack {}
+            .frame(width: max(0, r.seekW), height: r.h)
+            .margin(leading: r.seekX)
+            .disabled(!r.enabled)
+            .tapOnPress()
+            .accessibility(r.seekLabel, role: "slider")
+            .onTap { chatInputRecording.seek() }
+            .onDrag { chatInputRecording.seek() }
+            .animation(s.m)
+            .id(idp + "rec.seek")
+        if r.t.handles {
+            ZStack {}
+                .frame(width: r.hw + r.slop * 2, height: r.h)
+                .margin(leading: r.lx - r.slop)
+                .cursor("resizeLeftRight")
+                .disabled(!r.enabled)
+                .onTap { chatInputRecording.trimCommit(false) }
+                .onDrag { chatInputRecording.trimDrag(false, dx, ended) }
+                .animation(s.m)
+                .accessibility(role: "none")
+                .id(idp + "rec.handle.left")
+            ZStack {}
+                .frame(width: r.hw + r.slop * 2, height: r.h)
+                .margin(leading: r.rx - r.slop)
+                .cursor("resizeLeftRight")
+                .disabled(!r.enabled)
+                .onTap { chatInputRecording.trimCommit(true) }
+                .onDrag { chatInputRecording.trimDrag(true, dx, ended) }
+                .animation(s.m)
+                .accessibility(role: "none")
+                .id(idp + "rec.handle.right")
+        }
+        if r.pill.on {
+            Button {
+                ZStack(alignment: .topLeading) {
+                    ChatInputTrimPillPart(key: key, st: ["s": r.pill.s])
+                }.frame(width: r.pill.w, height: r.pill.h)
+            }
+            .spacing(0)
+            .frame(width: r.pill.w, height: r.pill.h)
+            .glass(radius: r.pill.h / 2, tintAlpha: 0.5, shadow: true, border: true)
+            .margin(leading: r.pill.x, top: r.pill.y)
+            .disabled(!r.enabled)
+            .pressScale(1.03)
+            .pressOpacity(1)
+            .animation(s.m)
+            .accessibility(r.pill.label, role: "button", value: r.pill.value)
+            .onTap { chatInputRecording.play() }
+            .id(idp + "rec.pill")
+        }
+    }
+        .frame(width: r.w, height: r.h)
+        .margin(leading: r.x, top: r.y)
+        .animation(s.m)
+        .id(idp + "rec.trim")
+}
+
+component ChatInputRecordingPanelPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack(alignment: .topLeading) {
+        if s.bar.on {
+            ZStack(alignment: .topLeading) {
+                ChatInputRecordingPart(key: key, st: ["s": s.bar.s, "timer": st.timer, "blink": st.blink])
+            }
+                .frame(width: s.bar.w, height: 40)
+                .margin(leading: s.bar.x, top: s.bar.y)
+                .animation(s.m)
+                .id(idp + "rec.bar")
+        }
+        if s.trim.on {
+            ChatInputRecordingPanelTrim(key: key, s: s, r: s.trim, progress: st.progress)
+        }
+        if s.del.on {
+            ChatInputRecordingPanelDelete(key: key, s: s, d: s.del)
+        }
+    }
+        .frame(width: s.w, height: s.h)
+        .accessibility(role: "none")
+        .id(idp + "rec.root")
+}

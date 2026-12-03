@@ -1,0 +1,105 @@
+title "InstalledStickers.CustomEmoji"
+meta analytics = "settings.stickers_emoji.custom_emoji"
+meta ready = "packs"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import customEmoji
+import stickerPreview
+import ui
+
+state packs = ["ready": false, "items": []] from customEmoji.packs()
+state suggest = false from customEmoji.suggestion()
+state visible = false
+state removing = ""
+
+func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+
+on willAppear() {
+    visible = true
+    emit("checkEmptyPacks")
+}
+on willDisappear() {
+    visible = false
+}
+on change(name) {
+    if name == "packs" { emit("checkEmptyPacks") }
+}
+on checkEmptyPacks() {
+    if visible && packs.ready && count(packs.items) == 0 {
+        debounce("emptyPacks", 0) {
+            if visible && packs.ready && count(packs.items) == 0 { ui.done() }
+        }
+    }
+}
+on toggle(id) {
+    if id == "suggest" {
+        suggest = !suggest
+        customEmoji.setSuggestion(suggest)
+    }
+}
+on link(url) { stickerPreview.openBot() }
+on removePack(id) {
+    removing = id
+    ui.confirm("removeConfirmed", nil, l10n("InstalledStickers.Remove.Description"), l10n("InstalledStickers.Remove.Delete"))
+}
+on removeConfirmed() {
+    if removing != "" {
+        customEmoji.removePack(removing)
+        removing = ""
+    }
+}
+on reorder(from, to) {
+    let items = packs.items
+    if from != to && from >= 0 && to >= 0 && from < count(items) && to < count(items) {
+        packs["items"] = moved(items, from, to)
+        customEmoji.movePack(items[from].id, items[to].id, from < to)
+    }
+}
+
+component PackRow(pack) {
+    let subtitle = l10n("Stickers.Set.Count1_other", pack.count)
+    Row(id: "pack-" + pack.id, height: 50) {
+        if pack.thumbnail != "" {
+            Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
+        } else {
+            Spacer().frame(width: 35)
+        }
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(pack.title).font(.row).color(.text).lineLimit(1)
+            Spacer()
+            Text(subtitle).font(.body).color(.secondary).lineLimit(1)
+        }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
+        ImageButton(image: "icon.proxyDeleteListItem", width: 30, height: 30)
+            .id("remove-" + pack.id)
+            .accessibility(l10n("VoiceOver.Common.Remove") + ", " + pack.title, role: "button")
+            .onTap { emit("removePack", pack.id) }
+    }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
+        .accessibilityAction(l10n("VoiceOver.Common.Remove")) { emit("removePack", pack.id) }
+        .onTap { customEmoji.openPack(pack.shortName) }
+}
+
+SettingsScreen {
+    if packs.ready {
+        SectionGap()
+        Card {
+            SwitchRow(title: l10n("CustomEmoji.Suggest"), on: suggest, id: "suggest")
+        }
+        SectionGap()
+        if count(packs.items) > 0 {
+            Card(trailing: 0) {
+                List(spacing: 0) {
+                    for pack, i in packs.items key pack.id {
+                        ZStack(alignment: .bottom) {
+                            PackRow(pack: pack)
+                            if i < count(packs.items) - 1 { RowSeparator(inset: 50) }
+                        }
+                    }.onMove { emit("reorder", from, to) }
+                }
+            }
+        }
+        Footer(text: l10n("CustomEmoji.Info")).id("pack-info")
+    }
+}

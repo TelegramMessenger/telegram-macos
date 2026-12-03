@@ -1,0 +1,37 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state arrows = ["prev": false, "next": false, "showPrev": false, "showNext": false, "animated": false, "prevWidth": 0, "prevHeight": 0, "nextWidth": 0, "nextHeight": 0]
+
+HStack(spacing: 0, alignment: .top) {
+    ZStack {
+        if arrows.prev {
+            Image("galleryNavigation:prev").frame(width: arrows.prevWidth, height: arrows.prevHeight)
+                .opacity(arrows.showPrev ? 1 : 0)
+                .animation(duration: arrows.animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
+                .id("navigationPrevImage")
+        }
+    }
+    .frame(width: 60).fillHeight()
+    .hitThrough()
+    .onTap { emit("prev") }
+    .accessibility(arrows.prev ? l10n("VoiceOver.Common.Previous") : "", role: arrows.prev ? "button" : "none")
+    .id("navigationPrev")
+    Spacer()
+    ZStack {
+        if arrows.next {
+            Image("galleryNavigation:next").frame(width: arrows.nextWidth, height: arrows.nextHeight)
+                .opacity(arrows.showNext ? 1 : 0)
+                .animation(duration: arrows.animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
+                .id("navigationNextImage")
+        }
+    }
+    .frame(width: 60).fillHeight()
+    .hitThrough()
+    .onTap { emit("next") }
+    .accessibility(arrows.next ? l10n("VoiceOver.Common.Next") : "", role: arrows.next ? "button" : "none")
+    .id("navigationNext")
+}
+.fillWidth().fillHeight()
+.id("navigation")

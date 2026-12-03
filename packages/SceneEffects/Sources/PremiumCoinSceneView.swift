@@ -1,11 +1,8 @@
 import Cocoa
 import Foundation
-import TGUIKit
+import LoomNative
 import SceneKit
 import SwiftSignalKit
-
-private let sceneVersion: Int = 0
-
 
 public final class PremiumCoinSceneView: View, SCNSceneRendererDelegate, PremiumSceneView {
    
@@ -20,6 +17,7 @@ public final class PremiumCoinSceneView: View, SCNSceneRendererDelegate, Premium
     
     
     private let tapDelay = MetaDisposable()
+    private let sceneDisposable = MetaDisposable()
     private let appearanceDelay = MetaDisposable()
     
     public var sceneBackground: NSColor = .clear {
@@ -31,6 +29,7 @@ public final class PremiumCoinSceneView: View, SCNSceneRendererDelegate, Premium
     deinit {
         appearanceDelay.dispose()
         tapDelay.dispose()
+        sceneDisposable.dispose()
     }
 
     public required init(frame: CGRect) {
@@ -54,7 +53,7 @@ public final class PremiumCoinSceneView: View, SCNSceneRendererDelegate, Premium
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -164,12 +163,12 @@ public final class PremiumCoinSceneView: View, SCNSceneRendererDelegate, Premium
     }
     
     private func setup() {
-        guard let url = Bundle.main.url(forResource: "coin", withExtension: "scn") else {
-            return
-        }
-        guard let scene = try? SCNScene(url: url, options: nil) else {
-            return
-        }
+        self.sceneDisposable.set(BundledScene.load("coin", apply: { [weak self] scene in
+            self?.apply(scene)
+        }))
+    }
+
+    private func apply(_ scene: SCNScene) {
         
 //        self.sceneView.col = .bgra8Unorm_srgb
         self.sceneView.backgroundColor = .clear

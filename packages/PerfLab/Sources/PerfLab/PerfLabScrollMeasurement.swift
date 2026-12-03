@@ -4,7 +4,7 @@ import AppKit
 public final class PerfLabScrollMeasurement {
     private let clock: PerfLabFrameClock
     private let driver: PerfLabScrollDriver
-    private let scrollView: NSScrollView
+    private let offset: () -> CGFloat
     private let processMonitor: PerfLabProcessMonitor
     private let sampleInterval: Int
     private let sampler: (() -> [String: Double])?
@@ -18,10 +18,14 @@ public final class PerfLabScrollMeasurement {
     private var maxOffset: CGFloat = 0
     private var startUnixTime: Double = 0
 
-    public init(view: NSView, scrollView: NSScrollView, segments: [PerfLabScrollSegment], wheelSign: Double, processMonitor: PerfLabProcessMonitor, sampleInterval: Int = 6, sampler: (() -> [String: Double])? = nil, eventTarget: (() -> NSResponder?)? = nil) {
+    public convenience init(view: NSView, scrollView: NSScrollView, segments: [PerfLabScrollSegment], wheelSign: Double, processMonitor: PerfLabProcessMonitor, sampleInterval: Int = 6, sampler: (() -> [String: Double])? = nil, eventTarget: (() -> NSResponder?)? = nil) {
+        self.init(view: view, wheel: { scrollView.scrollWheel(with: $0) }, offset: { scrollView.contentView.bounds.minY }, segments: segments, wheelSign: wheelSign, processMonitor: processMonitor, sampleInterval: sampleInterval, sampler: sampler, eventTarget: eventTarget)
+    }
+
+    public init(view: NSView, wheel: @escaping (NSEvent) -> Void, offset: @escaping () -> CGFloat, segments: [PerfLabScrollSegment], wheelSign: Double, processMonitor: PerfLabProcessMonitor, sampleInterval: Int = 6, sampler: (() -> [String: Double])? = nil, eventTarget: (() -> NSResponder?)? = nil) {
         self.clock = PerfLabFrameClock(view: view)
-        self.driver = PerfLabScrollDriver(scrollView: scrollView, segments: segments, wheelSign: wheelSign, eventTarget: eventTarget)
-        self.scrollView = scrollView
+        self.driver = PerfLabScrollDriver(wheel: wheel, segments: segments, wheelSign: wheelSign, eventTarget: eventTarget)
+        self.offset = offset
         self.processMonitor = processMonitor
         self.sampleInterval = sampleInterval
         self.sampler = sampler
@@ -31,7 +35,7 @@ public final class PerfLabScrollMeasurement {
         self.completion = completion
         self.startSnapshot = self.processMonitor.snapshot()
         self.startUnixTime = Date().timeIntervalSince1970
-        self.startOffset = self.scrollView.contentView.bounds.minY
+        self.startOffset = self.offset()
         self.minOffset = self.startOffset
         self.maxOffset = self.startOffset
         self.clock.onFrame = { [weak self] timestamp in
@@ -41,7 +45,7 @@ public final class PerfLabScrollMeasurement {
     }
 
     private func frame(timestamp: Double) {
-        let offset = self.scrollView.contentView.bounds.minY
+        let offset = self.offset()
         self.minOffset = min(self.minOffset, offset)
         self.maxOffset = max(self.maxOffset, offset)
         self.frameIndex += 1
@@ -82,7 +86,7 @@ public final class PerfLabScrollMeasurement {
             "footprintEndMB": Double(endSnapshot.footprint) / 1048576.0,
             "requestedScrollDistance": self.driver.requestedDistance,
             "scrolledRange": Double(self.maxOffset - self.minOffset),
-            "endOffsetDelta": Double(self.scrollView.contentView.bounds.minY - self.startOffset),
+            "endOffsetDelta": Double(self.offset() - self.startOffset),
             "startUnixTime": self.startUnixTime,
             "endUnixTime": Date().timeIntervalSince1970
         ]

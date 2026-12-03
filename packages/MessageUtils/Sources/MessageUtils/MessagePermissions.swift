@@ -10,7 +10,7 @@ import ChatModeTypes
 import InAppSettings
 import TelegramTheme
 
-public func canDeleteMessage(_ message:Message, account:Account, chatLocation: ChatLocation, mode: ChatMode, ranks: CachedChannelAdminRanks? = nil) -> Bool {
+public func canDeleteMessage(_ message:Message, account:Account, chatLocation: ChatLocation, mode: ChatMode) -> Bool {
 
     if case .searchHashtag = mode.customChatContents?.kind {
         return false
@@ -40,12 +40,6 @@ public func canDeleteMessage(_ message:Message, account:Account, chatLocation: C
             }
             if channel.flags.contains(.isCreator) {
                 return true
-            }
-            if message.author?.id == channel.id {
-                return false
-            }
-            if let authorId = message.author?.id, let rank = ranks?.ranks[authorId], case .owner = rank {
-                return false
             }
             if channel.hasPermission(.deleteAllMessages) {
                 return true
@@ -77,6 +71,9 @@ public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any Mes
     }
     
     if let customChatContents = chatInteraction.permissionMode.customChatContents {
+        if customChatContents.canForwardMessages {
+            return !message.flags.contains(.Failed) && !message.flags.contains(.Unsent)
+        }
         if case .searchHashtag = customChatContents.kind {
         } else {
             return false
@@ -131,22 +128,6 @@ public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any Mes
     return true
 }
 
-public struct ChatAvailableMessageActionOptions: OptionSet {
-    public var rawValue: Int32
-    
-    public init(rawValue: Int32) {
-        self.rawValue = rawValue
-    }
-    
-    public init() {
-        self.rawValue = 0
-    }
-    
-    public static let deleteLocally = ChatAvailableMessageActionOptions(rawValue: 1 << 0)
-    public static let deleteGlobally = ChatAvailableMessageActionOptions(rawValue: 1 << 1)
-    public static let unsendPersonal = ChatAvailableMessageActionOptions(rawValue: 1 << 7)
-}
-
 public func canDeleteForEveryoneMessage(_ message:Message, context: any AccountContextProtocol) -> Bool {
     if message.peers[message.id.peerId] is TelegramChannel || message.peers[message.id.peerId] is TelegramSecretChat {
         return false
@@ -199,6 +180,9 @@ public func canReplyMessage(_ message: Message, peerId: PeerId, chatLocation: Ch
     if let peer = coreMessageMainPeer(message) {
         if message.isScheduledMessage {
             return false
+        }
+        if let contents = mode.customChatContents, contents.allowsReplies {
+            return !message.flags.contains(.Unsent) && !message.flags.contains(.Failed)
         }
         if mode.customChatContents != nil, message.id.namespace == Namespaces.Message.Local {
             return false
@@ -255,6 +239,10 @@ public func canEditMessage(_ message:Message, chatInteraction: any MessagePermis
         return message.id.namespace == Namespaces.Message.WelcomeMessageCloud
             && !message.flags.contains(.Unsent)
             && !message.flags.contains(.Failed)
+    }
+
+    if chatInteraction.permissionMode.customChatContents?.kind.isAIAssistant == true {
+        return !message.flags.contains(.Incoming) && message.author?.id == context.peerId && message.media.isEmpty
     }
 
     if chatInteraction.permissionMode.customChatContents != nil {
@@ -431,7 +419,7 @@ public func mustManageDeleteMessages(_ messages:[Message], for peer:Peer, accoun
     if let peer = peer as? TelegramChannel, peer.isSupergroup, peer.hasPermission(.deleteAllMessages) {
         for message in messages {
             let peerId:PeerId? = message.effectiveAuthor?.id
-            if account.peerId != peerId {
+            if account.peerId != peerId && peer.id != peerId {
                 if !message.flags.contains(.Incoming) {
                     return false
                 }

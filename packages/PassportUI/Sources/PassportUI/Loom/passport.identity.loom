@@ -1,0 +1,420 @@
+meta done = "Navigation.Done"
+meta analytics = "passport.identity"
+meta ready = "data"
+
+import navigate
+import passport
+import ui
+
+state data = ["ready": false, "mrzVersion": 0, "hasPrimary": false, "hasRelative": false, "hasBackside": false, "hasSelfie": false, "hasTranslation": false, "isMainNotFront": true, "idTitle": "", "idPlaceholder": "", "frontUploadDesc": "", "backUploadDesc": "", "frontUploadIcon": "icon.passportPassport", "showNativeName": false, "nativeTitle": "", "nativeDesc": "", "canDelete": false, "deleteTitle": "", "deleteConfirm": "", "deleteOption": "", "firstName": "", "middleName": "", "lastName": "", "firstNameNative": "", "middleNameNative": "", "lastNameNative": "", "gender": "", "genderLabel": "", "birthDay": "", "birthMonth": "", "birthYear": "", "citizenship": "", "citizenshipName": "", "residence": "", "residenceName": "", "identifier": "", "expiryDay": "", "expiryMonth": "", "expiryYear": "", "errors": [:], "frontDoc": nil, "backDoc": nil, "selfieDoc": nil, "translations": [], "canAddTranslation": true] from passport.identityState()
+state firstName = ""
+state middleName = ""
+state lastName = ""
+state firstNameNative = ""
+state middleNameNative = ""
+state lastNameNative = ""
+state gender = ""
+state genderLabel = ""
+state birthDay = ""
+state birthMonth = ""
+state birthYear = ""
+state citizenship = ""
+state citizenshipName = ""
+state residence = ""
+state residenceName = ""
+state identifier = ""
+state expiryDay = ""
+state expiryMonth = ""
+state expiryYear = ""
+state latinErrors = [:]
+state seeded = false
+state appliedMrz = 0
+state pendingRemoveFrontId = ""
+state loaded = [:]
+state cleared = [:]
+
+func draft() = ["firstName": firstName, "middleName": middleName, "lastName": lastName, "firstNameNative": firstNameNative, "middleNameNative": middleNameNative, "lastNameNative": lastNameNative, "gender": gender, "birthday": birthDay + "." + birthMonth + "." + birthYear, "citizenship": citizenship, "residence": residence, "identifier": identifier, "expiryDate": expiryDay + "." + expiryMonth + "." + expiryYear]
+func fieldError(id) = latinErrors[id] == true ? l10n("SecureId.InputError.LatinOnly") : (cleared[id] == true ? "" : (data.errors[id] ?? ""))
+
+on change(name) {
+    if name == "data" && data.ready {
+        if !seeded || data.mrzVersion != appliedMrz {
+            seeded = true
+            appliedMrz = data.mrzVersion
+            firstName = data.firstName
+            middleName = data.middleName
+            lastName = data.lastName
+            firstNameNative = data.firstNameNative
+            middleNameNative = data.middleNameNative
+            lastNameNative = data.lastNameNative
+            gender = data.gender
+            genderLabel = data.genderLabel
+            birthDay = data.birthDay
+            birthMonth = data.birthMonth
+            birthYear = data.birthYear
+            citizenship = data.citizenship
+            citizenshipName = data.citizenshipName
+            residence = data.residence
+            residenceName = data.residenceName
+            identifier = data.identifier
+            expiryDay = data.expiryDay
+            expiryMonth = data.expiryMonth
+            expiryYear = data.expiryYear
+            if count(loaded) == 0 { loaded = draft() } else { emit("edited") }
+        }
+    }
+}
+
+on edited() {
+    let d = draft()
+    if d.firstName != loaded.firstName { cleared["firstName"] = true }
+    if d.middleName != loaded.middleName { cleared["middleName"] = true }
+    if d.lastName != loaded.lastName { cleared["lastName"] = true }
+    if d.firstNameNative != loaded.firstNameNative { cleared["firstNameNative"] = true }
+    if d.middleNameNative != loaded.middleNameNative { cleared["middleNameNative"] = true }
+    if d.lastNameNative != loaded.lastNameNative { cleared["lastNameNative"] = true }
+    if d.gender != loaded.gender { cleared["gender"] = true }
+    if d.birthday != loaded.birthday { cleared["birthday"] = true }
+    if d.citizenship != loaded.citizenship { cleared["citizenship"] = true }
+    if d.residence != loaded.residence { cleared["residence"] = true }
+    if d.identifier != loaded.identifier { cleared["identifier"] = true }
+    if d.expiryDate != loaded.expiryDate { cleared["expiryDate"] = true }
+}
+
+on back() {
+    if count(loaded) > 0 && draft() != loaded {
+        ui.confirm("discard", l10n("SecureId.DiscardChanges.Header"), l10n("SecureId.DiscardChanges.Text"), l10n("Alert.Confirm.Discard"))
+    } else {
+        navigate.back()
+    }
+}
+
+on discard() { navigate.back() }
+
+on input(id, raw) {
+    if id == "firstName" {
+        let r = passport.filterLatin(raw, false)
+        firstName = r.text
+        latinErrors["firstName"] = r.invalid
+    }
+    if id == "middleName" {
+        let r = passport.filterLatin(raw, false)
+        middleName = r.text
+        latinErrors["middleName"] = r.invalid
+    }
+    if id == "lastName" {
+        let r = passport.filterLatin(raw, false)
+        lastName = r.text
+        latinErrors["lastName"] = r.invalid
+    }
+    if id == "identifier" {
+        let r = passport.filterLatin(raw, true)
+        identifier = r.text
+        latinErrors["identifier"] = r.invalid
+    }
+    if id == "birthDay" || id == "birthMonth" || id == "birthYear" {
+        let d = passport.clampDate(birthDay, birthMonth, birthYear)
+        birthDay = d.day
+        birthMonth = d.month
+        birthYear = d.year
+        if id == "birthDay" && utf16(birthDay) == 2 { ui.focus("birthMonth") }
+        if id == "birthMonth" && utf16(birthMonth) == 2 { ui.focus("birthYear") }
+    }
+    if id == "expiryDay" || id == "expiryMonth" || id == "expiryYear" {
+        let d = passport.clampDate(expiryDay, expiryMonth, expiryYear)
+        expiryDay = d.day
+        expiryMonth = d.month
+        expiryYear = d.year
+        if id == "expiryDay" && utf16(expiryDay) == 2 { ui.focus("expiryMonth") }
+        if id == "expiryMonth" && utf16(expiryMonth) == 2 { ui.focus("expiryYear") }
+    }
+    emit("edited")
+}
+
+on pick(id) {
+    if id == "gender" { passport.pickGender("genderPicked", gender) }
+    if id == "citizenship" { passport.pickCountry("citizenshipPicked", l10n("SecureId.Identity.Placeholder.Citizenship"), citizenship) }
+    if id == "residence" { passport.pickCountry("residencePicked", l10n("SecureId.Identity.Placeholder.Residence"), residence) }
+}
+
+on genderPicked(code, label) {
+    gender = code
+    genderLabel = label
+    emit("edited")
+}
+
+on citizenshipPicked(code, name) {
+    citizenship = code
+    citizenshipName = name
+    emit("edited")
+}
+
+on residencePicked(code, name) {
+    residence = code
+    residenceName = name
+    passport.setResidence(code)
+    emit("edited")
+}
+
+on removeFrontTap(docId) {
+    pendingRemoveFrontId = docId
+    ui.confirm("removeFrontConfirmed", nil, l10n("SecureId.Confirm.DeleteDocument"))
+}
+
+on removeFrontConfirmed() {
+    if pendingRemoveFrontId != "" {
+        passport.removeDocument("front", pendingRemoveFrontId)
+        pendingRemoveFrontId = ""
+    }
+}
+
+on done() {
+    var failed = false
+    let birth = passport.clampDate(birthDay, birthMonth, birthYear)
+    let expiry = passport.clampDate(expiryDay, expiryMonth, expiryYear)
+    if data.hasPrimary {
+        if firstName == "" { ui.shake("firstName"); failed = true }
+        if lastName == "" { ui.shake("lastName"); failed = true }
+        if citizenship == "" { ui.shake("citizenship"); failed = true }
+        if residence == "" { ui.shake("residence"); failed = true }
+        if gender == "" { ui.shake("gender"); failed = true }
+        if !birth.valid { ui.shake("birthDay"); failed = true }
+        if data.showNativeName {
+            if firstNameNative == "" { ui.shake("firstNameNative"); failed = true }
+            if lastNameNative == "" { ui.shake("lastNameNative"); failed = true }
+        }
+    }
+    if data.hasRelative {
+        if identifier == "" { ui.shake("identifier"); failed = true }
+        if data.frontDoc == nil {
+            ui.shake("uploadFront"); failed = true
+        } else if data.frontDoc.uploading {
+            ui.shake(data.frontDoc.id); failed = true
+        }
+        if data.hasBackside {
+            if data.backDoc == nil {
+                ui.shake("uploadBack"); failed = true
+            } else if data.backDoc.uploading {
+                ui.shake(data.backDoc.id); failed = true
+            }
+        }
+        if data.selfieDoc != nil && data.selfieDoc.uploading {
+            ui.shake(data.selfieDoc.id); failed = true
+        }
+        let uploadingTr = find(data.translations, d => d.uploading)
+        if uploadingTr != nil { ui.shake(uploadingTr.id); failed = true }
+    }
+    if !failed {
+        passport.saveIdentity("identitySaved", [
+            "firstName": firstName, "middleName": middleName, "lastName": lastName,
+            "firstNameNative": firstNameNative, "middleNameNative": middleNameNative, "lastNameNative": lastNameNative,
+            "gender": gender, "birthDay": birth.day, "birthMonth": birth.month, "birthYear": birth.year,
+            "citizenship": citizenship, "residence": residence, "identifier": identifier,
+            "expiryDay": expiry.valid ? expiry.day : "", "expiryMonth": expiry.valid ? expiry.month : "", "expiryYear": expiry.valid ? expiry.year : ""
+        ])
+    }
+}
+
+on identitySaved(ok, failedIds) {
+    if ok {
+        ui.done()
+    } else {
+        if count(failedIds) > 0 { ui.shake(failedIds[0]) }
+        if count(failedIds) > 1 { ui.shake(failedIds[1]) }
+        if count(failedIds) > 2 { ui.shake(failedIds[2]) }
+        if count(failedIds) > 3 { ui.shake(failedIds[3]) }
+    }
+}
+
+on deleteTap() {
+    if data.deleteOption != "" {
+        ui.confirmOption("deleteConfirmed", data.deleteConfirm, l10n("Alert.OK"), data.deleteOption, l10n("Telegram.PassportController"), true)
+    } else {
+        ui.confirm("deleteConfirmedSingle", l10n("Telegram.PassportController"), data.deleteConfirm)
+    }
+}
+
+on deleteConfirmed(includePrimary) {
+    passport.deleteIdentity("deleted", includePrimary)
+}
+
+on deleteConfirmedSingle() {
+    passport.deleteIdentity("deleted", !data.hasRelative)
+}
+
+on deleted(ok) {
+    if ok { ui.done() }
+}
+
+on removed() {
+    passport.clearIdentityIntermediate()
+}
+
+component LegacyField(label, text, id, placeholder, limit = 255, error = "") {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text(label).font(.body).color(.text).lineLimit(1).frame(width: 102)
+            TextField(placeholder, text: text).limit(limit).id(id).fillWidth().onChange { emit("input", id, text) }
+        }.pixelCenter().padding(h: 20, v: 11).frame(minHeight: 42).fillWidth()
+        if error != "" {
+            Text(error).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
+        }
+        Divider().padding(h: 20)
+    }.fillWidth()
+}
+
+component LegacySelector(label, value, id, error = "") {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text(label).font(.body).color(.text).lineLimit(1).frame(width: 104)
+            Text(value != "" ? value : label).font(.body).color(value != "" ? "text" : "secondary").lineLimit(1).fillWidth()
+        }.pixelCenter().padding(h: 20).frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("pick", id) }.id(id)
+        if error != "" {
+            Text(error).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
+        }
+        Divider().padding(h: 20)
+    }.fillWidth()
+}
+
+component DateRow(label, day, month, year, dayId, monthId, yearId, error = "") {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text(label).font(.body).color(.text).lineLimit(1).frame(width: 100)
+            TextField(l10n("InputData.Date.Day.Placeholder1"), text: day).limit(2).allow("[0-9]").id(dayId).frame(width: 36).onChange { emit("input", dayId, day) }
+            Text("/").font(size: 13, weight: "medium").color(.text).padding(h: 4)
+            TextField(l10n("InputData.Date.Month.Placeholder1"), text: month).limit(2).allow("[0-9]").id(monthId).frame(width: 38).onChange { emit("input", monthId, month) }
+            Text("/").font(size: 13, weight: "medium").color(.text).padding(h: 4)
+            TextField(l10n("InputData.Date.Year.Placeholder1"), text: year).limit(4).allow("[0-9]").id(yearId).frame(width: 54).onChange { emit("input", yearId, year) }
+            Spacer()
+        }.pixelCenter().padding(h: 20).frame(height: 44).fillWidth()
+        if error != "" {
+            Text(error).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
+        }
+        Divider().padding(h: 20)
+    }.fillWidth()
+}
+
+component DocumentRow(doc, slot, confirmDelete = false) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            ZStack {
+                Image(doc.thumb).frame(width: 60, height: 50).cornerRadius(4).id(doc.id).onTap { passport.openGallery(doc.id) }
+                if doc.uploading {
+                    RadialProgress("fetching", progress: doc.progress).frame(width: 36, height: 36).onTap { if confirmDelete { emit("removeFrontTap", doc.id) } else { passport.removeDocument(slot, doc.id) } }
+                }
+            }.frame(width: 60, height: 50).margin(trailing: 10)
+            VStack(spacing: 4, alignment: .leading) {
+                Text(doc.header).font(.body).color(.text).lineLimit(1)
+                Text(doc.status).font(.body).color(doc.isError ? "red" : "secondary").lineLimit(1)
+            }.fillWidth()
+            ImageButton(image: "icon.stickerPackDelete", scale: 1.03).onTap { if confirmDelete { emit("removeFrontTap", doc.id) } else { passport.removeDocument(slot, doc.id) } }.id("delete_" + doc.id).accessibility(l10n("VoiceOver.Common.Delete")).padding(leading: 10)
+        }.pixelCenter().padding(h: 20).frame(height: 60).fillWidth().id("row_" + doc.id)
+        Divider().padding(leading: 90, trailing: 20)
+    }.fillWidth()
+}
+
+component UploadSideRow(id, icon, title, desc, slot) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Image(icon).padding(trailing: 10)
+            VStack(spacing: 3, alignment: .leading) {
+                Text(title).font(.row).color(.accent).lineLimit(1)
+                Text(desc).font(.body).color(.secondary).lineLimit(2)
+            }.padding(top: 8, bottom: 8).fillWidth()
+        }.pixelCenter().padding(h: 20).frame(minHeight: 56).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments(slot) }.id(id)
+        Divider().padding(h: 20)
+    }.fillWidth()
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if data.ready {
+            SectionGap()
+            Text(l10n("SecureId.Identity.DocumentDetailsHeader")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 7, trailing: 20).fillWidth()
+            if data.hasPrimary {
+                Text(l10n("SecureId.Identity.NameInLatine")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 7, trailing: 20).fillWidth()
+                LegacyField(label: l10n("SecureId.Identity.Placeholder.FirstName"), text: $firstName, id: "firstName", placeholder: l10n("SecureId.Identity.InputPlaceholder.FirstName"), error: fieldError("firstName"))
+                LegacyField(label: l10n("SecureId.Identity.Placeholder.MiddleName"), text: $middleName, id: "middleName", placeholder: l10n("SecureId.Identity.InputPlaceholder.MiddleName"), error: fieldError("middleName"))
+                LegacyField(label: l10n("SecureId.Identity.Placeholder.LastName"), text: $lastName, id: "lastName", placeholder: l10n("SecureId.Identity.InputPlaceholder.LastName"), error: fieldError("lastName"))
+                LegacySelector(label: l10n("SecureId.Identity.Placeholder.Gender"), value: genderLabel, id: "gender", error: fieldError("gender"))
+                DateRow(label: l10n("SecureId.Identity.Placeholder.Birthday"), day: $birthDay, month: $birthMonth, year: $birthYear, dayId: "birthDay", monthId: "birthMonth", yearId: "birthYear", error: fieldError("birthday"))
+                LegacySelector(label: l10n("SecureId.Identity.Placeholder.Citizenship"), value: citizenshipName, id: "citizenship", error: fieldError("citizenship"))
+                LegacySelector(label: l10n("SecureId.Identity.Placeholder.Residence"), value: residenceName, id: "residence", error: fieldError("residence"))
+                if data.hasRelative {
+                    LegacyField(label: data.idTitle, text: $identifier, id: "identifier", placeholder: data.idPlaceholder, limit: 20, error: fieldError("identifier"))
+                    DateRow(label: l10n("SecureId.Identity.Placeholder.ExpiryDate"), day: $expiryDay, month: $expiryMonth, year: $expiryYear, dayId: "expiryDay", monthId: "expiryMonth", yearId: "expiryYear", error: fieldError("expiryDate"))
+                }
+                if data.showNativeName {
+                    SectionGap()
+                    Text(data.nativeTitle).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 7, trailing: 20).fillWidth()
+                    LegacyField(label: l10n("SecureId.Identity.Placeholder.FirstName"), text: $firstNameNative, id: "firstNameNative", placeholder: l10n("SecureId.Identity.InputPlaceholder.FirstName"), error: fieldError("firstNameNative"))
+                    LegacyField(label: l10n("SecureId.Identity.Placeholder.MiddleName"), text: $middleNameNative, id: "middleNameNative", placeholder: l10n("SecureId.Identity.InputPlaceholder.MiddleName"), error: fieldError("middleNameNative"))
+                    LegacyField(label: l10n("SecureId.Identity.Placeholder.LastName"), text: $lastNameNative, id: "lastNameNative", placeholder: l10n("SecureId.Identity.InputPlaceholder.LastName"), error: fieldError("lastNameNative"))
+                    Text(data.nativeDesc).font(.caption).color(.listGray).padding(leading: 20, top: 9, bottom: 2, trailing: 20).fillWidth()
+                }
+            }
+            if data.hasRelative {
+                if !data.hasPrimary {
+                    LegacyField(label: data.idTitle, text: $identifier, id: "identifier", placeholder: data.idPlaceholder, limit: 20, error: fieldError("identifier"))
+                    DateRow(label: l10n("SecureId.Identity.Placeholder.ExpiryDate"), day: $expiryDay, month: $expiryMonth, year: $expiryYear, dayId: "expiryDay", monthId: "expiryMonth", yearId: "expiryYear", error: fieldError("expiryDate"))
+                }
+                SectionGap()
+                Text(l10n("SecureId.Scans.Header")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 7, trailing: 20).fillWidth()
+                if fieldError("scan") != "" {
+                    Text(fieldError("scan")).font(.body).color(.red).padding(leading: 20, top: 2, bottom: 4, trailing: 20).fillWidth()
+                }
+                if data.frontDoc != nil {
+                    DocumentRow(doc: data.frontDoc, slot: "front", confirmDelete: true)
+                } else {
+                    UploadSideRow(id: "uploadFront", icon: data.frontUploadIcon, title: data.isMainNotFront ? l10n("SecureId.Upload.Title.MainPage") : l10n("SecureId.Upload.Title.FrontSide"), desc: data.frontUploadDesc, slot: "front")
+                }
+                if data.hasBackside {
+                    if data.backDoc != nil {
+                        DocumentRow(doc: data.backDoc, slot: "back")
+                    } else {
+                        UploadSideRow(id: "uploadBack", icon: "icon.passportIdCardReverse", title: l10n("SecureId.Upload.Title.ReverseSide"), desc: data.backUploadDesc, slot: "back")
+                    }
+                }
+                if data.hasSelfie {
+                    if data.selfieDoc != nil {
+                        DocumentRow(doc: data.selfieDoc, slot: "selfie")
+                    } else {
+                        UploadSideRow(id: "uploadSelfie", icon: "icon.passportSelfie", title: l10n("SecureId.Identity.Selfie"), desc: l10n("SecureId.Upload.Selfie"), slot: "selfie")
+                    }
+                }
+                if data.hasTranslation {
+                    SectionGap()
+                    Text(l10n("SecureId.Translation.Header")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 7, trailing: 20).fillWidth()
+                    if fieldError("translation") != "" {
+                        Text(fieldError("translation")).font(.body).color(.red).padding(leading: 20, top: 2, bottom: 4, trailing: 20).fillWidth()
+                    }
+                    for doc in data.translations key doc.id {
+                        DocumentRow(doc: doc, slot: "translation")
+                    }
+                    if data.canAddTranslation {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 0) {
+                                RowTitle(text: count(data.translations) > 0 ? l10n("SecureId.UploadAdditionalScan") : l10n("SecureId.UploadScan"), color: "accent")
+                                Spacer()
+                            }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("translation") }.id("uploadTranslation")
+                            Divider().padding(h: 20)
+                        }.fillWidth()
+                    }
+                    Text(l10n("SecureId.Translation.Desc")).font(.caption).color(.listGray).padding(leading: 20, top: 9, bottom: 2, trailing: 20).fillWidth()
+                }
+            }
+            SectionGap()
+            if data.canDelete {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        RowTitle(text: data.deleteTitle, color: "red")
+                        Spacer()
+                    }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("deleteTap") }.id("delete")
+                    Divider().padding(h: 20)
+                }.fillWidth()
+                SectionGap()
+            }
+            Spacer().frame(height: 20)
+        }
+    }
+}.background(.card).fillHeight()

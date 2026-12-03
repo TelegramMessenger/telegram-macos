@@ -1,0 +1,166 @@
+import telegram
+import store
+
+title "Channels, Discovery & Feed"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selected = "peer:2:42"
+state lookupChannelId = "42"
+state feedQuery = "swift"
+
+state adminedChannels = "__loading__" from telegram.chats.administeredPublicChannels()
+state canCreatePublic = "__loading__" from telegram.chats.canCreatePublicChannel(location: false)
+state discussionGroups = "__loading__" from telegram.chats.discussionGroups()
+state inactiveChannels = "__loading__" from telegram.chats.inactiveChannels()
+state localChannelIds = "__loading__" from telegram.chats.localChannelIds(count: 30)
+state recommendedChannelIds = "__loading__" from telegram.chats.recommendedChannelIds(peerId: selected)
+state similarChannels = "__loading__" from telegram.chats.recommendedChannels(peerId: selected)
+state usernameSlot = "__loading__" from telegram.chats.usernameAssignment(peerId: selected)
+state foundChannel = "__loading__" from telegram.profile.findChannel(channelId: lookupChannelId)
+state interests = "__loading__" from telegram.feed.interests()
+state feedResults = "__loading__" from telegram.feed.search(query: feedQuery, limit: 15)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selected = savedPeer
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Channels, Discovery & Feed").font(.title)
+            Text("Administered channels, recommendations, username quotas, channel ID lookup, and feed discovery").font(.caption).color(.secondary)
+        }
+
+        HStack(spacing: 10) {
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Local Channels").font(.caption).color(.secondary)
+                Text("\(localChannelIds != "__loading__" && localChannelIds != nil ? count(localChannelIds) : 0)").font(.title).bold().color(.accent)
+            }.padding(10).background(.card).cornerRadius(12).grow()
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Can Create Public").font(.caption).color(.secondary)
+                Text(canCreatePublic == true ? "Yes" : (canCreatePublic == false ? "Limit" : "—")).font(.title).bold()
+            }.padding(10).background(.card).cornerRadius(12).grow()
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Username Slot").font(.caption).color(.secondary)
+                Text(usernameSlot != "__loading__" && usernameSlot != nil ? str(usernameSlot) : "—").font(.headline)
+            }.padding(10).background(.card).cornerRadius(12).grow()
+        }
+
+        PanelBox(heading: "Administered & Discussion Channels", note: "Inactive: \(inactiveChannels != "__loading__" && inactiveChannels != nil ? count(inactiveChannels) : 0)") {
+            if adminedChannels == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading administered public channels…").id("channels-loading")
+            } else if adminedChannels == nil {
+                StateBanner(kind: "error", message: "Channels unavailable.").id("channels-error")
+            } else if count(adminedChannels) == 0 {
+                StateBanner(kind: "empty", message: "No administered public channels.").id("channels-empty")
+            } else {
+                ScrollView {
+                    List(spacing: 6) {
+                        for ch in adminedChannels key ch.peer.id {
+                            HStack {
+                                Text(ch.peer.title ?? ch.peer.id).font(.body).bold()
+                                Spacer()
+                                Text("\(ch.subscriberCount ?? 0) subscribers").font(.caption).color(.secondary)
+                            }.padding(8).background(.surface).cornerRadius(8).fillWidth().onTap {
+                                selected = ch.peer.id
+                                store.set("telegram.demo.peerId", ch.peer.id)
+                            }
+                        }
+                    }
+                }.frame(height: 120)
+            }
+            HStack(spacing: 12) {
+                Text("Discussion groups: \(discussionGroups != "__loading__" && discussionGroups != nil ? count(discussionGroups) : 0)").font(.caption).color(.secondary)
+                Text("Recommended IDs: \(recommendedChannelIds != "__loading__" && recommendedChannelIds != nil ? count(recommendedChannelIds) : 0)").font(.caption).color(.secondary)
+            }
+            if similarChannels != "__loading__" && similarChannels != nil {
+                for item in slice(similarChannels.channels ?? [], 0, 10) key item.peer.id {
+                    HStack {
+                        Text(item.peer.title ?? item.peer.id).font(.body)
+                        Spacer()
+                        Text("\(item.subscribers ?? 0) subscribers").font(.caption).color(.secondary)
+                    }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                }
+            }
+            HStack(spacing: 8) {
+                TextField("Channel numeric ID", text: $lookupChannelId).frame(width: 150).id("channel-id-input")
+                Text(foundChannel != "__loading__" && foundChannel != nil ? "Found: \(foundChannel.title ?? foundChannel.id)" : "No channel match").font(.caption).color(.secondary)
+            }
+        }
+
+        PanelBox(heading: "Feed Interests & Post Discovery", note: feedQuery) {
+            if interests != "__loading__" && interests != nil && count(interests.items ?? []) > 0 {
+                Wrap(spacing: 6) {
+                    for cat in slice(interests.items ?? [], 0, 50) key cat.id {
+                        Text("\(cat.emoji ?? "•") \(cat.title ?? cat.id)").font(.caption).padding(h: 9, v: 4).background(.surface).cornerRadius(10).onTap {
+                            feedQuery = cat.title ?? feedQuery
+                            feedResults = "__loading__"
+                        }
+                    }
+                }
+            }
+            SearchField("Search For You posts", text: $feedQuery).id("feed-search-input")
+            if feedResults == "__loading__" {
+                StateBanner(kind: "loading", message: "Searching feed posts…")
+            } else if feedResults == nil {
+                StateBanner(kind: "error", message: "Feed search unavailable.")
+            } else if count(feedResults) == 0 {
+                StateBanner(kind: "empty", message: "No feed entries for \"\(feedQuery)\".")
+            } else {
+                for entry, i in slice(feedResults, 0, 50) key i {
+                    HStack {
+                        Text(entry.peerId ?? "").font(.caption).monospaced()
+                        Spacer()
+                        Text("\(count(entry.messageIds ?? [])) posts").font(.caption).color(.secondary)
+                    }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.chats.administeredPublicChannels (once)",
+            "telegram.chats.canCreatePublicChannel (once)",
+            "telegram.chats.discussionGroups (once)",
+            "telegram.chats.inactiveChannels (once)",
+            "telegram.chats.localChannelIds (live)",
+            "telegram.chats.recommendedChannelIds (live)",
+            "telegram.chats.recommendedChannels (live)",
+            "telegram.chats.usernameAssignment (once)",
+            "telegram.profile.findChannel (once)",
+            "telegram.feed.interests (once)",
+            "telegram.feed.search (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

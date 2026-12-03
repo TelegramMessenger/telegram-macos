@@ -1,0 +1,221 @@
+import telegram
+import store
+import plugin
+import time
+import ui from "./chrome.loom"
+import sched from "./schedule.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state storedConfig = nil from store.watch("config", nil)
+state events = [] from store.watch("events", [])
+state now = 1795350000 from time.now(1000)
+
+state tab: sched.FocusTab = .schedule
+state sessionSeconds = 0
+state ticker = nil
+state feedback = ""
+state errorMsg = ""
+
+state chats = "__loading__" from telegram.chats.list(folder: "root", count: 20)
+
+async func requestAccess(perm: string) {
+    errorMsg = ""
+    try {
+        let ok = await plugin.request(perm)
+        if !ok { errorMsg = l10n("GrantDeclined", perm) }
+    } catch err {
+        errorMsg = l10n("GrantError", err)
+    }
+}
+
+async func applyFocusConfirmed(nextEnabled: bool) {
+    let cfg = sched.resolvedConfig(store.get("config"))
+    let peers = cfg.mutedPeers ?? []
+    let peerCount = count(peers)
+    let startMin = (cfg.startHour ?? 9) * 60 + (cfg.startMin ?? 0)
+    let endMin = (cfg.endHour ?? 17) * 60 + (cfg.endMin ?? 30)
+    errorMsg = ""
+    var ok = false
+    if nextEnabled && contains(grants, "chats.mute.scheduled") && peerCount > 0 {
+        try {
+            ok = await plugin.authorizeMuteSchedule(peers, startMin, endMin)
+        } catch err {
+            ok = false
+        }
+    }
+    if !ok {
+        try {
+            ok = await plugin.confirm(
+                nextEnabled ? l10n("ConfirmEnableTitle") : l10n("ConfirmDisableTitle"),
+                nextEnabled ? l10nPlural("ConfirmEnableBody", peerCount) : l10nPlural("ConfirmDisableBody", peerCount),
+                nextEnabled ? l10n("EnableAction") : l10n("DisableAction"),
+                false
+            )
+        } catch err {
+            errorMsg = l10n("ConfirmError", err)
+            return
+        }
+    }
+    if ok {
+        store.set("config", { ...cfg, enabled: nextEnabled })
+        let prevLog = store.get("events") ?? []
+        let ev = ["id": uuid("plan:" + str(round(now))), "kind": nextEnabled ? "policyEnabled" : "policyPaused", "peers": peerCount, "at": round(now)]
+        store.set("events", slice([ev] + prevLog, 0, 20))
+        feedback = nextEnabled ? l10n("EnabledNotice") : l10n("DisabledNotice")
+    }
+}
+
+on invoke(input) {
+    ticker.cancel()
+    ticker = every(1) { sessionSeconds += 1 }
+}
+
+on storeError(reason, key) { errorMsg = l10n("StoreError", reason) }
+exclusive on grantChats() { await requestAccess("chats.read") }
+exclusive on grantStore() { await requestAccess("store") }
+exclusive on toggleFocus(nextVal) { await applyFocusConfirmed(nextVal) }
+exclusive on applyMute(peerId, unmute) {
+    try {
+        if unmute {
+            let result = await telegram.write.unmute(peerId)
+        } else {
+            let result = await telegram.write.mute(peerId, 3600)
+        }
+    } catch err {
+        errorMsg = l10n("ConfirmError", err.code ?? "confirmation")
+    }
+}
+
+ScrollView {
+    let hasChats = contains(grants, "chats.read")
+    let hasStore = contains(grants, "store")
+    let cfg = sched.resolvedConfig(storedConfig)
+    let isEnabled = cfg.enabled ?? false
+    let inWindow = isEnabled && sched.isInWindow(now, cfg.startHour ?? 9, cfg.startMin ?? 0, cfg.endHour ?? 17, cfg.endMin ?? 30)
+    let mutedPeers = cfg.mutedPeers ?? []
+    let startTime = ["hours": cfg.startHour ?? 9, "minutes": cfg.startMin ?? 0, "seconds": nil]
+    let endTime = ["hours": cfg.endHour ?? 17, "minutes": cfg.endMin ?? 30, "seconds": nil]
+
+    VStack(spacing: 12, alignment: .leading) {
+        ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
+            slot trailing {
+                Text(inWindow ? l10n("StatusActive") : (isEnabled ? l10n("StatusScheduled") : l10n("StatusPaused")))
+                    .font(size: 11, weight: .semibold)
+                    .padding(h: 8, v: 4)
+                    .background(inWindow ? color(.purple, opacity: 0.18) : .surface)
+                    .color(inWindow ? .purple : .secondary)
+                    .cornerRadius(10)
+                    .id("focus-status-pill")
+            }
+        }
+
+        if !hasChats || !hasStore {
+            ui.StateCard(kind: "denied", title: l10n("PermissionDeniedTitle"), detail: l10n("PermissionDeniedBody")) {
+                HStack(spacing: 8) {
+                    if !hasChats { Button(l10n("GrantChats")) { emit("grantChats") }.id("grant-chats") }
+                    if !hasStore { Button(l10n("GrantStore")) { emit("grantStore") }.id("grant-store") }
+                }
+            }.id("permission-denied")
+        } else {
+            HStack(spacing: 8) {
+                VStack(spacing: 2, alignment: .leading) {
+                    Text(l10n("WindowLabel")).font(size: 10).color(.secondary).lineLimit(1)
+                    Text(sched.formatClock(cfg.startHour ?? 9, cfg.startMin ?? 0) + "–" + sched.formatClock(cfg.endHour ?? 17, cfg.endMin ?? 30)).font(size: 13, weight: .bold).monospaced("digits").lineLimit(1)
+                }.padding(10).grow(1).background(.card).cornerRadius(10)
+                VStack(spacing: 2, alignment: .leading) {
+                    Text(l10n("ChosenChatsLabel")).font(size: 10).color(.secondary).lineLimit(1)
+                    Text(str(count(mutedPeers))).font(size: 13, weight: .bold).color(.accent).monospaced("digits").lineLimit(1)
+                }.padding(10).grow(1).background(.card).cornerRadius(10)
+            }.fillWidth()
+
+            Segments(titles: [l10n("TabSchedule"), l10n("TabChats"), l10n("TabLog")], selected: tab == .schedule ? 0 : (tab == .chats ? 1 : 2), compact: true)
+                .frame(height: 30).fillWidth()
+                .onChange { tab = newValue == 0 ? .schedule : (newValue == 1 ? .chats : .log) }
+                .id("focus-tabs")
+
+            if tab == .schedule {
+                VStack(spacing: 10, alignment: .leading) {
+                    HStack {
+                        Text(l10n("StartTime")).font(size: 12, weight: .medium)
+                        Spacer()
+                        TimePicker(time: startTime).frame(width: 112, height: 28).onChange {
+                            store.set("config", { ...cfg, startHour: newValue.hours, startMin: newValue.minutes })
+                        }.id("start-picker")
+                    }.fillWidth()
+                    HStack {
+                        Text(l10n("EndTime")).font(size: 12, weight: .medium)
+                        Spacer()
+                        TimePicker(time: endTime).frame(width: 112, height: 28).onChange {
+                            store.set("config", { ...cfg, endHour: newValue.hours, endMin: newValue.minutes })
+                        }.id("end-picker")
+                    }.fillWidth()
+                    HStack(spacing: 8) {
+                        Button(isEnabled ? l10n("PauseFocusAction") : l10n("ApplyFocusAction")) {
+                            emit("toggleFocus", !isEnabled)
+                        }.id("toggle-focus")
+                        Spacer()
+                        Text(l10n("TimerUptime", formatDuration(sessionSeconds))).font(size: 11).color(.secondary).monospaced("digits")
+                    }.fillWidth()
+                    Text(l10n("WriteBrokerHint")).font(size: 11).color(.secondary).fillWidth()
+                }.padding(12).fillWidth().background(.card).cornerRadius(12)
+            }
+
+            if tab == .chats {
+                if chats == "__loading__" {
+                    ui.StateCard(kind: "loading", title: l10n("LoadingChats"), detail: l10n("LoadingDetail")).id("chats-loading")
+                } else if chats == nil {
+                    ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorChatsBody")) {
+                        Button(l10n("Retry")) { chats = "__loading__" }
+                    }.id("chats-error")
+                } else if count(chats.items ?? []) == 0 {
+                    ui.StateCard(kind: "empty", title: l10n("EmptyChatsTitle"), detail: l10n("EmptyChatsBody")).id("chats-empty")
+                } else {
+                    VStack(spacing: 6, alignment: .leading) {
+                        for chat in chats.items ?? [] key chat.id {
+                            let chosen = contains(mutedPeers, chat.peerId)
+                            HStack(spacing: 8) {
+                                Image(chat.peerId).frame(width: 28, height: 28).cornerRadius(14)
+                                VStack(spacing: 2, alignment: .leading) {
+                                    Text(chat.title ?? chat.peer.title ?? chat.peerId).font(size: 13, weight: .semibold).lineLimit(1)
+                                    Text((chat.isMuted ?? false) ? l10n("ServerMuted") : l10n("ServerUnmuted")).font(size: 11).color(.secondary)
+                                }.grow(1)
+                                Button(chosen ? l10n("Selected") : l10n("Include")) {
+                                    store.set("config", { ...cfg, mutedPeers: sched.togglePeer(mutedPeers, chat.peerId) })
+                                }.id("pick-" + chat.peerId)
+                                if chosen && isEnabled && contains(grants, "chats.mute.scheduled") && (inWindow || chat.isMuted == true) {
+                                    Button(chat.isMuted == true ? l10n("UnmuteAction") : l10n("MuteAction")) {
+                                        emit("applyMute", chat.peerId, chat.isMuted == true)
+                                    }.id("mute-" + chat.peerId)
+                                }
+                            }.padding(10).fillWidth().background(.card).cornerRadius(10)
+                        }
+                    }
+                }
+            }
+
+            if tab == .log {
+                if count(events ?? []) == 0 {
+                    ui.StateCard(kind: "empty", title: l10n("EmptyLogTitle"), detail: l10n("EmptyLogBody")).id("log-empty")
+                } else {
+                    VStack(spacing: 6, alignment: .leading) {
+                        for ev in events ?? [] key ev.id {
+                            HStack {
+                                Text(l10n("Event_" + (ev.kind ?? "muted"))).font(size: 12, weight: .semibold)
+                                Spacer()
+                                Text(formatDate(ev.at ?? 0, "time") ?? "").font(size: 11).color(.secondary)
+                            }.padding(10).fillWidth().background(.card).cornerRadius(10)
+                        }
+                    }
+                }
+            }
+        }
+
+        if errorMsg != "" {
+            Text(errorMsg).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8)
+        }
+        if feedback != "" {
+            Text(feedback).font(size: 11).color(.accent).padding(8).fillWidth().background(color(.accent, opacity: 0.12)).cornerRadius(8).id("focus-feedback")
+        }
+    }.padding(14).fillWidth()
+}.fillWidth().fillHeight().background(.groupedBackground)

@@ -1,0 +1,6 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state content = []
+
+Text(spans: content).padding(h: 2, v: 3).accessibility(role: "none").onLink {}

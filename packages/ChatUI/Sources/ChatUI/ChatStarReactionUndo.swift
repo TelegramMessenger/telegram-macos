@@ -31,7 +31,7 @@ final class ChatStarReactionUndoView : Control {
         addSubview(infoView)
         addSubview(undo)
         
-        visualEffect.material = .ultraDark
+        visualEffect.material = NSVisualEffectView.Material(rawValue: 9) ?? .titlebar
         visualEffect.blendingMode = .withinWindow
         visualEffect.state = .active
         
@@ -46,7 +46,7 @@ final class ChatStarReactionUndoView : Control {
         self.undo.userInteractionEnabled = false
         self.undo.isSelectable = false
         
-        let undo: TextViewLayout = .init(.initialize(string: strings().chatReactionUndo, color: TelegramThemeHooks.shared.darkAppearance().colors.accent, font: .medium(.title)), maximumNumberOfLines: 1)
+        let undo: TextViewLayout = .init(.initialize(string: L.chatReaction.undo, color: TelegramThemeHooks.shared.darkAppearance().colors.accent, font: .medium(.title)), maximumNumberOfLines: 1)
         undo.measure(width: .greatestFiniteMagnitude)
         
         
@@ -55,7 +55,7 @@ final class ChatStarReactionUndoView : Control {
         scaleOnClick = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -67,7 +67,7 @@ final class ChatStarReactionUndoView : Control {
         
         
         
-        self.animationView.update(with: LocalAnimatedSticker.star_currency_new.file, size: NSMakeSize(30, 30), context: context, table: nil, animated: animated)
+        self.animationView.update(with: LocalAnimatedSticker.star_currency_new.file, size: NSMakeSize(30, 30), context: context, animated: animated)
 
         self.timerAnimationView?.removeFromSuperview()
         self.timerAnimationView = .init(account: context.account, file: LocalAnimatedSticker.countdown5s.file, size: NSMakeSize(30, 30), getColors: { _ in
@@ -95,8 +95,8 @@ final class ChatStarReactionUndoView : Control {
             self?.timer?.invalidate()
         }, for: .Click)
         
-        let title: TextViewLayout = .init(.initialize(string: strings().chatReactionUndoStarsSent, color: .white, font: .medium(.text)), maximumNumberOfLines: 1)
-        let info: TextViewLayout = .init(.initialize(string: strings().chatReactionUndoReactedOther(Int(self.count)), color: NSColor.white.withAlphaComponent(0.7), font: .normal(.text)), maximumNumberOfLines: 1)
+        let title: TextViewLayout = .init(.initialize(string: L.chatReaction.undoStarsSent, color: .white, font: .medium(.text)), maximumNumberOfLines: 1)
+        let info: TextViewLayout = .init(.initialize(string: L.chatReaction.undoReacted(Int(self.count)), color: NSColor.white.withAlphaComponent(0.7), font: .normal(.text)), maximumNumberOfLines: 1)
         
         title.measure(width: .greatestFiniteMagnitude)
         info.measure(width: .greatestFiniteMagnitude)

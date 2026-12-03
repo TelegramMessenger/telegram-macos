@@ -1,0 +1,38 @@
+meta ready = "data"
+
+import desktopCapture
+
+state data = ["ready": false, "tiles": [], "selected": "", "accent": "#ffffff", "secondary": "#ffffff"] from desktopCapture.state()
+state hovered = ""
+
+component Tile(t) {
+    let on = t.id == data.selected
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if t.available {
+                Media("desktopCapture:\(t.id)").fillWidth().fillHeight().accessibility(role: "none")
+            } else {
+                Rect().background("#000000e6").fillWidth().fillHeight()
+                Rect().gradient(colors: ["#00000000", "#00000099", "#00000099"], start: [0, 0], end: [0, 1], stops: [0, 0.7, 1]).fillWidth().fillHeight()
+                VStack(spacing: 0, alignment: .center) {
+                    Spacer()
+                    Text(t.title).font(size: 12).color("white").lineLimit(1).lineBreak(.middle).frame(maxWidth: 115).padding(bottom: 8)
+                }.fillWidth().fillHeight().pixelCenter("round")
+            }
+        }.frame(width: 127, height: 82).cornerRadius(6).clip().margin(leading: 4, top: 4)
+        Rect().frame(width: 135, height: 90).border(on ? data.accent : data.secondary, 2.5).cornerRadius(10)
+            .opacity(on || hovered == t.id ? 1 : 0).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
+    }.frame(width: 135, height: 90).cornerRadius(10).margin(leading: 5, trailing: 5)
+        .accessibility(t.title, role: "radioButton", value: on)
+        .id(t.id)
+        .onHover { hovered = hovering ? t.id : (hovered == t.id ? "" : hovered) }
+        .onTap { desktopCapture.select(t.id) }
+}
+
+ScrollView(.horizontal) {
+    HList(spacing: 0) {
+        Spacer().frame(width: 15)
+        for t in data.tiles key t.id { Tile(t: t) }
+        Spacer().frame(width: 15)
+    }
+}.fillWidth().fillHeight().background("clear")

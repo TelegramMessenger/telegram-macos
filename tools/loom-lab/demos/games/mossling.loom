@@ -1,0 +1,231 @@
+// Loom3D game: Mossling Post. Mossling, a moss sprite with a maple-leaf hat, carries the valley's mail
+// uphill through the autumn lanes: ochre meadows with maples, plum cobble roads where pumpkin carts roll,
+// teal canals crossed only on drifting reed rafts, and brass tram lines whose lantern posts blink before a tram.
+// Arrows or WASD hop, Space or R starts the next round. One row is one point; every fifth row is a mailbox (+3).
+title "Mossling Post"
+import g3d
+
+voxels mossling(palette: ["g": "#6dbb5a", "G": "#4a8f3e", "f": "#3c6e33", "k": "#1d2321", "b": "#b5562f", "e": "#f6efe0", "l": "#e8a531", "s": "#7a4a24"], size: [5, 7, 5], data: """
+..... .f.f. ..... .f.f. .....
+.ggg. ggggg ggggg ggggg .ggg.
+.ggg. ggggg ggggg ggggg .beb.
+gkgkg ggggg ggggg ggggg .beb.
+.ggg. ggggg ggggg ggggg .ggg.
+..... .GGG. .GGG. .GGG. .....
+..... ..s.. .lll. ..l.. .....
+""", scale: 0.15)
+
+voxels cart(palette: ["r": "#9c3b52", "d": "#5e2b3a", "w": "#2b2b33", "p": "#e8762c", "q": "#3f7a3a"], size: [8, 5, 5], data: """
+.ww..ww. ........ ........ ........ .ww..ww.
+.ww..ww. dddddddd dddddddd dddddddd .ww..ww.
+rrrrrrrr rrrrrrrr rrrrrrrr rrrrrrrr rrrrrrrr
+rrrrrrrr rpp.pp.r r.pp.ppr rpp.pp.r rrrrrrrr
+........ ..q..q.. ...p.... .....q.. ........
+""", scale: 0.2)
+
+voxels raft(palette: ["t": "#c9b26b", "T": "#9d8644", "o": "#6b4a2b"], size: [8, 2, 4], data: """
+tTtTtTtT TtTtTtTt tTtTtTtT TtTtTtTt
+o......o ........ ........ o......o
+""", scale: 0.25)
+
+voxels tram(palette: ["a": "#2f7f7a", "A": "#1f5754", "g": "#cfe8e2", "y": "#d4a72c", "w": "#2b2b33"], size: [16, 8, 5], data: """
+..ww........ww.. ................ ................ ................ ..ww........ww..
+AAAAAAAAAAAAAAAA AAAAAAAAAAAAAAAA AAAAAAAAAAAAAAAA AAAAAAAAAAAAAAAA AAAAAAAAAAAAAAAA
+aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa
+aggaggaggaggagga aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa aggaggaggaggagga
+aggaggaggaggagga aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa aggaggaggaggagga
+yyyyyyyyyyyyyyyy aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaa yyyyyyyyyyyyyyyy
+.AAAAAAAAAAAAAA. .AAAAAAAAAAAAAA. .AAAAAAAAAAAAAA. .AAAAAAAAAAAAAA. .AAAAAAAAAAAAAA.
+................ ................ ......yyyy...... ................ ................
+""", scale: 0.25)
+
+voxels maple(palette: ["n": "#6b4423", "o": "#e07a2f", "r": "#c4452c", "y": "#f0b542"], size: [5, 8, 5], data: """
+..... ..... ..n.. ..... .....
+..... ..... ..n.. ..... .....
+..... .ooo. .oro. .ooo. .....
+.ooo. oroyo ooroo oyoro .ooo.
+.oro. ooyoo rooor ooyoo .oro.
+.ooo. oyoro ooroo oroyo .ooo.
+..... .oyo. .ooo. .oro. .....
+..... ..... ..y.. ..... .....
+""", scale: 0.18)
+
+voxels mailbox(palette: ["p": "#5a4636", "m": "#d9473b", "M": "#a8332b", "f": "#f2c14e"], size: [3, 6, 3], data: """
+... .p. ...
+... .p. ...
+... .p. ...
+mmm mmm mmm
+MmM mmm MmM
+.f. .f. ...
+""", scale: 0.16)
+
+func kindOf(r, s) = r < 3 ? "meadow" : pick(random(r * 31 + s * 977, 100))
+func pick(n) = n < 34 ? "meadow" : (n < 63 ? "road" : (n < 85 ? "canal" : "rail"))
+func dirOf(r, s) = random(r * 17 + s * 131, 2) == 0 ? -1 : 1
+func speedOf(k, r, s) = k == "road" ? 1.4 + random(r * 13 + s * 7) * 1.8 : (k == "canal" ? 0.8 + random(r * 7 + s * 3) * 0.8 : (k == "rail" ? 16 : 0))
+func itemsOf(k, r, s) = k == "road" ? [-7 + random(r * 3 + s, 3), -1 + random(r * 5 + s, 3), 5 + random(r * 11 + s, 3)] : (k == "canal" ? [-8 + random(r * 3 + s, 2), -3 + random(r * 5 + s, 2), 2 + random(r * 11 + s, 2), 7] : (k == "rail" ? [random(r * 19 + s, 60) - 30] : []))
+func treesOf(k, r, s) = k == "meadow" ? (r < 0 ? [-7, -6, -5, -3, 0, 2, 4, 6, 7] : (r < 3 ? [-7, -6, 6, 7] : [-7, -6, 6, 7, random(r * 23 + s, 11) - 5, random(r * 29 + s, 11) - 5])) : []
+func lane(r, s) = ["row": r, "kind": kindOf(r, s), "speed": speedOf(kindOf(r, s), r, s) * dirOf(r, s), "items": itemsOf(kindOf(r, s), r, s), "trees": filter(treesOf(kindOf(r, s), r, s), t => r > 0 || t != 0)]
+func ground(k, r) = k == "road" ? "#6e4a63" : (k == "canal" ? "#2f6f75" : (k == "rail" ? "#8b8076" : (r % 2 == 0 ? "#d9b45a" : "#cfa94f")))
+func wrapAt(x, lo, hi) = lo + (x - lo) - floor((x - lo) / (hi - lo)) * (hi - lo)
+func warn(l, t) = l.kind == "rail" && abs(wrapAt(l.items[0] + l.speed * t, -30, 30)) < 13
+
+state seed = 1
+state lanes = map(range(30), r => lane(r - 6, 1))
+state hero = [0, 0, 0]
+state squash = [1, 1, 1]
+state face = 0
+state col = 0
+state row = 0
+state fromX = 0
+state fromZ = 0
+state toX = 0
+state toZ = 0
+state hopT = 1.0
+state score = 0
+state best = 0
+state mail = 0
+state dead = false
+state reason = ""
+state now = 0.0
+
+on key(code) {
+    if dead {
+        if code == "space" || code == "return" || code == "r" {
+            seed += 1
+            lanes = map(range(30), r => lane(r - 6, seed))
+            hero = [0, 0, 0]
+            squash = [1, 1, 1]
+            face = 0
+            col = 0
+            row = 0
+            hopT = 1.0
+            score = 0
+            mail = 0
+            dead = false
+            reason = ""
+        }
+    } else if hopT >= 1 {
+        var dx = 0
+        var dz = 0
+        if code == "up" || code == "w" { dz = 1 }
+        if code == "down" || code == "s" { dz = -1 }
+        if code == "left" || code == "a" { dx = -1 }
+        if code == "right" || code == "d" { dx = 1 }
+        if dx != 0 || dz != 0 {
+            let tx = round(col) + dx
+            let tz = row + dz
+            let target = first(lanes, l => l.row == tz)
+            let blocked = target == nil || tz < 0 || abs(tx) > 5 || any(target.trees, t => t == tx)
+            face = dx > 0 ? -90 : (dx < 0 ? 90 : (dz > 0 ? 0 : 180))
+            if !blocked {
+                fromX = col
+                fromZ = row
+                toX = tx
+                toZ = tz
+                hopT = 0.0
+            }
+        }
+    }
+}
+
+on tick(dt) {
+    now = g3d.time()
+    if !dead {
+        var cause = ""
+        var splash = false
+        if hopT < 1 {
+            hopT = min(1, hopT + dt / 0.14)
+            let p = hopT
+            hero = [fromX + (toX - fromX) * p, sin(p * 3.14159) * 0.5, 0 - (fromZ + (toZ - fromZ) * p)]
+            squash = p < 0.2 ? [1.18, 0.78, 1.18] : (p < 0.85 ? [0.9, 1.14, 0.9] : [1.12, 0.86, 1.12])
+            if hopT >= 1 {
+                col = toX
+                row = toZ
+                hero = [col, 0, 0 - row]
+                if row > score {
+                    score = row
+                    if row % 5 == 0 { mail += 1 }
+                }
+                let last = lanes[count(lanes) - 1].row
+                if row > lanes[0].row + 8 {
+                    lanes.remove(at: 0)
+                    lanes.append(lane(last + 1, seed))
+                }
+            }
+        } else {
+            squash = [1, 1, 1]
+            let here = first(lanes, l => l.row == row)
+            if here.kind == "canal" {
+                if g3d.hit("hero", "raft", 0.22) == nil {
+                    cause = "Splash! Mossling can't swim."
+                    splash = true
+                } else {
+                    col = col + here.speed * dt
+                    hero = [col, 0, 0 - row]
+                    if abs(col) > 6 { cause = "Drifted out of the valley." }
+                }
+            }
+        }
+        if g3d.hit("hero", "cart", 0.14) != nil { cause = "Flattened by a pumpkin cart." }
+        if g3d.hit("hero", "tram", 0.1) != nil { cause = "The tram doesn't stop for moss." }
+        if cause != "" {
+            dead = true
+            reason = cause
+            best = max(best, score + mail * 3)
+            squash = splash ? [1, 1, 1] : [1.5, 0.22, 1.5]
+            hero = splash ? [hero[0], -0.7, hero[2]] : [hero[0], 0, hero[2]]
+        }
+    }
+}
+
+ZStack(alignment: .top) {
+    Scene3D(camera: .follow("hero", offset: [2.5, 13, 9], target: [0, 0, -2.5], smoothing: 0.18, fov: 34), background: "#f3d9b1", fog: [16, 30]) {
+        Light(.ambient, color: "#fff1dc", intensity: 0.55)
+        Light(.directional, color: "#fff4e0", intensity: 0.85, direction: [-0.55, -1, -0.35])
+        Voxels("mossling").position(hero).rotation([0, face, 0]).scale(squash).id("hero")
+        for l in lanes key l.row {
+            Group {
+                Mesh(.box).size([30, 1, 1]).position([0, l.kind == "canal" ? -0.85 : -0.5, 0]).color(ground(l.kind, l.row)).castShadow(false)
+                if l.kind == "meadow" {
+                    for t in l.trees key t { Voxels("maple").position([t, 0, 0]).rotation([0, t * 37, 0]) }
+                    if l.row % 5 == 0 && l.row > 0 { Voxels("mailbox").position([4, 0, 0]) }
+                }
+                if l.kind == "road" {
+                    for i in range(8) key i { Mesh(.box).size([0.55, 0.02, 0.07]).position([i * 2 - 7, 0.01, 0.5]).color("#e9d8b0").castShadow(false) }
+                    for x in l.items key x { Voxels("cart").position([x, 0, 0]).rotation([0, l.speed > 0 ? 0 : 180, 0]).move([l.speed, 0, 0], wrap: [-10, 10]).tag("cart") }
+                }
+                if l.kind == "canal" {
+                    for x in l.items key x { Voxels("raft").position([x, -0.45, 0]).move([l.speed, 0, 0], wrap: [-10, 10]).tag("raft") }
+                }
+                if l.kind == "rail" {
+                    Mesh(.box).size([30, 0.08, 0.08]).position([0, 0.04, -0.25]).material(.pbr("#b08d57", roughness: 0.35, metalness: 0.8)).castShadow(false)
+                    Mesh(.box).size([30, 0.08, 0.08]).position([0, 0.04, 0.25]).material(.pbr("#b08d57", roughness: 0.35, metalness: 0.8)).castShadow(false)
+                    for i in range(10) key i { Mesh(.box).size([0.18, 0.04, 0.8]).position([i * 1.5 - 7, 0.01, 0]).color("#5b4636").castShadow(false) }
+                    Mesh(.cylinder).size([0.1, 1.1, 0.1]).position([-5.6, 0.55, 0.45]).color("#3b3b44")
+                    Mesh(.sphere).size(0.32).position([-5.6, 1.2, 0.45]).material(.unlit(warn(l, now) && floor(now * 5) % 2 == 0 ? "#ff4a3d" : "#5a2a26"))
+                    Voxels("tram").position([l.items[0], 0, 0]).move([l.speed, 0, 0], wrap: [-30, 30]).tag("tram")
+                }
+            }.position([0, 0, 0 - l.row])
+        }
+    }.frame(height: 640)
+    VStack(spacing: 6) {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(score + mail * 3)").font(size: 34, weight: "heavy").color("#3d2a1e")
+                Text("Mossling Post").font(size: 12, weight: "semibold").color("#7a5a3a")
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("best \(best)").font(size: 15, weight: "bold").color("#3d2a1e")
+                Text("\(mail) letters").font(size: 12, weight: "semibold").color("#7a5a3a")
+            }
+        }.padding(h: 18).padding(top: 14)
+        if dead {
+            VStack(spacing: 6) {
+                Text(reason).font(size: 17, weight: "bold").color("#fff8ec")
+                Text("Space for the next round").font(size: 13).color("#f3d9b1")
+            }.padding(16).background("#3d2a1ee6").cornerRadius(14).padding(top: 180)
+        }
+    }
+}.frame(width: 392, height: 640)

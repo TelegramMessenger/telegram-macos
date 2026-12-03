@@ -1,6 +1,6 @@
 import Foundation
 import Cocoa
-import TGUIKit
+import LoomNative
 import MetalEngine
 
 private final class LiquidGlassNullActionDelegate: NSObject, CALayerDelegate {

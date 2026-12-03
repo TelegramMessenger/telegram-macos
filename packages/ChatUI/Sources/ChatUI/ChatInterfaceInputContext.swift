@@ -1,22 +1,18 @@
-import Cocoa
-import TelegramCore
-
-import Postbox
-import FoundationUtils
-import TelegramUtils
+import Foundation
 import InputView
+import Strings
 
 public struct PossibleContextQueryTypes: OptionSet {
     public var rawValue: Int32
-    
+
     public init() {
         self.rawValue = 0
     }
-    
+
     public init(rawValue: Int32) {
         self.rawValue = rawValue
     }
-    
+
     public static let hashtag = PossibleContextQueryTypes(rawValue: (1 << 0))
     public static let mention = PossibleContextQueryTypes(rawValue: (1 << 1))
     public static let command = PossibleContextQueryTypes(rawValue: (1 << 2))
@@ -27,269 +23,258 @@ public struct PossibleContextQueryTypes: OptionSet {
     public static let swapEmoji = PossibleContextQueryTypes(rawValue: (1 << 7))
 }
 
-private func makeScalar(_ c: Character) -> Character {
-    return c
-    //return c.utf16[c.utf16.startIndex]
-}
-
-private let spaceScalar = makeScalar(" ")
-private let newlineScalar = makeScalar("\n")
-private let hashScalar = makeScalar("#")
-private let atScalar = makeScalar("@")
-private let slashScalar = makeScalar("/")
-private let emojiScalar = makeScalar(":")
 private let contextQueryCharacterSet: CharacterSet = {
     var characterSet = CharacterSet.alphanumerics
-    characterSet.insert(hashScalar.unicodeScalars.first!)
-    characterSet.insert(atScalar.unicodeScalars.first!)
-    characterSet.insert(slashScalar.unicodeScalars.first!)
-    characterSet.insert(emojiScalar.unicodeScalars.first!)
+    characterSet.insert(charactersIn: "#@/:")
     return characterSet
 }()
-private let alphanumerics = CharacterSet.alphanumerics
 
-public func textInputStateContextQueryRangeAndType(_ inputState: ChatTextInputState, includeContext: Bool = true) -> (Range<String.Index>, PossibleContextQueryTypes, Range<String.Index>?)? {
-    let inputText = inputState.inputText
-    if !inputText.isEmpty {
-        if inputText.hasPrefix("@") && inputText != "@" {
-            let startIndex = inputText.index(after: inputText.startIndex)
-            var index = startIndex
-            var contextAddressRange: Range<String.Index>?
-            
-            while true {
-                if index == inputText.endIndex {
-                    break
-                }
-                let c = inputText[index]
-                
-                if c == " " {
-                    if index != startIndex {
-                        contextAddressRange = startIndex ..< index
-                        index = inputText.index(after: index)
-                    }
-                    break
-                } else {
-                    if !((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c == "_") {
-                        break
-                    }
-                }
-                
-                if index == inputText.endIndex {
-                    break
-                } else {
-                    index = inputText.index(after: index)
-                }
+private let alphanumericCharacterSet = CharacterSet.alphanumerics
+private let letterCharacterSet = CharacterSet.letters
+
+private func isContextAddressCharacter(_ character: Character) -> Bool {
+    if let ascii = character.asciiValue {
+        return (ascii >= 0x61 && ascii <= 0x7A)
+            || (ascii >= 0x41 && ascii <= 0x5A)
+            || (ascii >= 0x30 && ascii <= 0x39)
+            || ascii == 0x5F
+    }
+    return (character >= "a" && character <= "z")
+        || (character >= "A" && character <= "Z")
+        || (character >= "0" && character <= "9")
+        || character == "_"
+}
+
+private func contextRequestRanges(in text: String) -> (address: Range<String.Index>, query: Range<String.Index>)? {
+    guard text.hasPrefix("@"), text != "@" else {
+        return nil
+    }
+    let startIndex = text.index(after: text.startIndex)
+    var index = startIndex
+    while index < text.endIndex {
+        let character = text[index]
+        if character == " " {
+            guard index != startIndex else {
+                return nil
             }
-            
-            if let contextAddressRange = contextAddressRange, includeContext {
-                return (contextAddressRange, [.contextRequest], index ..< inputText.endIndex)
-            }
+            let queryStart = text.index(after: index)
+            return (startIndex ..< index, queryStart ..< text.endIndex)
         }
-        
-        
-        let maxUtfIndex = inputText.utf16.index(inputText.utf16.startIndex, offsetBy: min(inputState.selectionRange.lowerBound, inputText.utf16.count))
-        guard let maxIndex = maxUtfIndex.samePosition(in: inputText) else {
+        guard isContextAddressCharacter(character) else {
             return nil
         }
-        if maxIndex == inputText.startIndex {
-            return nil
-        }
-        if let commandQueryRange = TelegramCommandAutocomplete.queryRange(in: inputText, cursorUTF16Offset: inputState.selectionRange.lowerBound) {
-            return (commandQueryRange, [.command], nil)
-        }
-        var index = inputText.index(before: maxIndex)
-        
-//        if inputText.length <= 7, inputText.isSingleEmoji {
-//            var inputText = inputText
-//            if inputText.canHaveSkinToneModifier {
-//                inputText = inputText.emojiUnmodified
-//            }
-//            return (inputText.startIndex ..< maxIndex, [.stickers], nil)
-//        }
-        
-       
-        
-        var possibleQueryRange: Range<String.Index>?
-        
-        var possibleTypes = PossibleContextQueryTypes([.command, .mention, .emoji, .hashtag, .emojiFast])
-        //var possibleTypes = PossibleContextQueryTypes([.command, .mention])
-
-
-        
-        func check() {
-            if inputText.startIndex != inputText.index(before: index) {
-                let prev = inputText.index(before: inputText.index(before: index))
-                let scalars:CharacterSet = CharacterSet.alphanumerics
-                if let scalar = inputText[prev].unicodeScalars.first, scalars.contains(scalar) && inputText[prev] != newlineScalar {
-                    possibleTypes = []
-                }
-                switch possibleTypes {
-                case .emoji:
-                    if index != inputText.endIndex {
-                        if let scalar = inputText[index].unicodeScalars.first {
-                            if !scalars.contains(scalar) {
-                                possibleTypes = []
-                            }
-                        } else {
-                            possibleTypes = []
-                        }
-                    } else {
-                        // possibleTypes = []
-                    }
-                    
-                default:
-                    break
-                }
-            } else if maxIndex < inputText.endIndex {
-                let char = inputText[maxIndex]
-                if !char.isWhitespace {
-                    possibleTypes = []
-                }
-            }
-        }
-        
-        var definedType = false
-        
-        let characterSet = contextQueryCharacterSet
-        
-        let lowerUtfIndex = inputText.utf16.index(inputText.utf16.startIndex, offsetBy: inputState.selectionRange.lowerBound)
-        let upperUtfIndex = inputText.utf16.index(inputText.utf16.startIndex, offsetBy: inputState.selectionRange.upperBound)
-
-        let lowerIndex = lowerUtfIndex.samePosition(in: inputText)
-        let upperIndex = upperUtfIndex.samePosition(in: inputText)
-
-        
-        
-        if let lowerIndex = lowerIndex, let upperIndex = upperIndex {
-            let text = String(inputText[lowerIndex ..< upperIndex])
-            if text.isSingleEmoji {
-                return (lowerIndex ..< upperIndex, [.swapEmoji], nil)
-            }
-        }
-        
-        for _ in 0 ..< 20 {
-            let c = inputText[index]
-                    
-            let f = inputText[index ..< maxIndex]
-            
-            if String(f).containsOnlyEmoji {
-                if index == inputText.startIndex {
-                    possibleTypes = [.swapEmoji, .stickers]
-                } else {
-                    possibleTypes = [.swapEmoji]
-                }
-                definedType = true
-                possibleQueryRange = index ..< maxIndex
-
-                break
-            } else if !characterSet.contains(c.unicodeScalars.first!) {
-                possibleTypes = []
-            } else if c == hashScalar {
-                possibleTypes = possibleTypes.intersection([.hashtag])
-                definedType = true
-                index = inputText.index(after: index)
-                possibleQueryRange = index ..< maxIndex
-                
-                check()
-                
-                break
-            } else if c == atScalar {
-                possibleTypes = possibleTypes.intersection([.mention])
-                definedType = true
-                index = inputText.index(after: index)
-                possibleQueryRange = index ..< maxIndex
-                
-                check()
-                
-                break
-            } else if c == slashScalar, inputText.startIndex == index {
-                possibleTypes = possibleTypes.intersection([.command])
-                definedType = true
-                index = inputText.index(after: index)
-                possibleQueryRange = index ..< maxIndex
-                
-                check()
-                
-                break
-            } else if c == emojiScalar {
-                possibleTypes = possibleTypes.intersection([.emoji])
-                definedType = true
-                index = inputText.index(after: index)
-                possibleQueryRange = index ..< maxIndex
-                
-                check()
-                
-                break
-            }
-            if index == inputText.startIndex {
-                break
-            } else {
-                index = inputText.index(before: index)
-                possibleQueryRange = index ..< maxIndex
-            }
-        }
-        
-        if inputText.trimmingCharacters(in: CharacterSet.letters).isEmpty, !inputText.isEmpty  {
-            possibleTypes = possibleTypes.intersection([.emojiFast])
-            definedType = true
-            possibleQueryRange = index ..< maxIndex
-        }
-        
-        
-        if let possibleQueryRange = possibleQueryRange, definedType && !possibleTypes.isEmpty {
-            return (possibleQueryRange, possibleTypes, nil)
-        }
+        index = text.index(after: index)
     }
     return nil
 }
 
-public func inputContextQueryForChatPresentationIntefaceState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, includeContext: Bool) -> ChatPresentationInputQuery {
-    let inputState = chatPresentationInterfaceState.effectiveInput
-    if let (possibleQueryRange, possibleTypes, additionalStringRange) = textInputStateContextQueryRangeAndType(inputState, includeContext: includeContext) {
-        
-        if chatPresentationInterfaceState.state == .editing && (possibleTypes != [.contextRequest] && possibleTypes != [.mention] && possibleTypes != [.emoji]) {
-            return .none
-        }
-        
-        let possibleQueryRange = possibleQueryRange
-
-        if chatPresentationInterfaceState.botMenu?.revealed == true {
-            return .command("")
-        }
-        
-        let value = inputState.inputText[possibleQueryRange]
-        
-        _ = NSRange(string: inputState.inputText, range: possibleQueryRange)
-        
-
-        let query = String(value) 
-        if possibleTypes == [.hashtag] {
-            return .hashtag(query)
-        } else if possibleTypes == [.mention] {
-            return .mention(query: query, includeRecent: inputState.inputText.startIndex == inputState.inputText.index(before: possibleQueryRange.lowerBound) && chatPresentationInterfaceState.state == .normal)
-        } else if possibleTypes == [.command] {
-            return .command(query)
-        } else if possibleTypes == [.contextRequest], let additionalStringRange = additionalStringRange {
-            let additionalString = String(inputState.inputText[additionalStringRange])
-            return .contextRequest(addressName: query, query: additionalString)
-        } else if possibleTypes.contains(.stickers) {
-            if !inputState.isFirstAnimatedEmoji(query) {
-                return .stickers(query.basicEmoji.0)
-            } else {
-                return .none
+private func substringContainsOnlyEmoji(_ slice: Substring) -> Bool {
+    guard !slice.isEmpty else {
+        return false
+    }
+    var nextShouldBeVariationSelector = false
+    for scalar in slice.unicodeScalars {
+        if nextShouldBeVariationSelector {
+            if scalar == UnicodeScalar.VariationSelector {
+                nextShouldBeVariationSelector = false
+                continue
             }
-        } else if possibleTypes == [.emoji] {
-            return .emoji(query, firstWord: !query.trimmingCharacters(in: CharacterSet.letters).isEmpty)
-        } else if possibleTypes == [.emojiFast] {
-            return .emoji(query, firstWord: true)
+            return false
         }
-        return .none
-
-    } else {
-        if chatPresentationInterfaceState.botMenu?.revealed == true {
-            return .command("")
-        } else {
-            return .none
+        if !scalar.isEmoji && scalar.maybeEmoji {
+            nextShouldBeVariationSelector = true
+        } else if !scalar.isEmoji && scalar != UnicodeScalar.ZeroWidthJoiner {
+            return false
         }
     }
+    return !nextShouldBeVariationSelector
+}
+
+private func isSingleEmojiSelection(_ slice: Substring) -> Bool {
+    guard !slice.isEmpty, slice.unicodeScalars.contains(where: \.isEmoji) else {
+        return false
+    }
+    return String(slice).isSingleEmoji
+}
+
+private func hasNonLetterCharacter(_ text: String) -> Bool {
+    for byte in text.utf8 {
+        if byte >= 0x80 {
+            return !text.trimmingCharacters(in: letterCharacterSet).isEmpty
+        }
+        let isASCIILetter = (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
+        if !isASCIILetter {
+            return true
+        }
+    }
+    return false
+}
+
+private func triggerType(for character: Character, at index: String.Index, startIndex: String.Index) -> PossibleContextQueryTypes? {
+    switch character {
+    case "#":
+        return .hashtag
+    case "@":
+        return .mention
+    case "/" where index == startIndex:
+        return .command
+    case ":":
+        return .emoji
+    default:
+        return nil
+    }
+}
+
+private func isTriggerValid(
+    in text: String,
+    triggerIndex: String.Index,
+    queryStart: String.Index,
+    maxIndex: String.Index,
+    type: PossibleContextQueryTypes
+) -> Bool {
+    if triggerIndex != text.startIndex {
+        let previousIndex = text.index(before: triggerIndex)
+        if let scalar = text[previousIndex].unicodeScalars.first,
+           alphanumericCharacterSet.contains(scalar),
+           text[previousIndex] != "\n" {
+            return false
+        }
+        if type == .emoji, queryStart != text.endIndex {
+            guard let scalar = text[queryStart].unicodeScalars.first,
+                  alphanumericCharacterSet.contains(scalar) else {
+                return false
+            }
+        }
+        return true
+    }
+    if maxIndex < text.endIndex {
+        return text[maxIndex].isWhitespace
+    }
+    return true
+}
+
+public func textInputStateContextQueryRangeAndType(
+    _ inputState: ChatTextInputState,
+    includeContext: Bool = true
+) -> (Range<String.Index>, PossibleContextQueryTypes, Range<String.Index>?)? {
+    let inputText = inputState.inputText
+    guard !inputText.isEmpty else {
+        return nil
+    }
+
+    if includeContext, let request = contextRequestRanges(in: inputText) {
+        return (request.address, [.contextRequest], request.query)
+    }
+
+    let utf16 = inputText.utf16
+    let utf16Count = utf16.count
+    let clampedLower = min(max(0, inputState.selectionRange.lowerBound), utf16Count)
+    let clampedUpper = min(max(0, inputState.selectionRange.upperBound), utf16Count)
+    let maxUtfIndex = utf16.index(utf16.startIndex, offsetBy: clampedLower)
+    guard let maxIndex = maxUtfIndex.samePosition(in: inputText), maxIndex != inputText.startIndex else {
+        return nil
+    }
+
+    if let commandQueryRange = TelegramCommandAutocomplete.queryRange(in: inputText, cursorUTF16Offset: inputState.selectionRange.lowerBound) {
+        return (commandQueryRange, [.command], nil)
+    }
+
+    if clampedLower < clampedUpper {
+        let upperUtfIndex = utf16.index(utf16.startIndex, offsetBy: clampedUpper)
+        if let upperIndex = upperUtfIndex.samePosition(in: inputText),
+           isSingleEmojiSelection(inputText[maxIndex ..< upperIndex]) {
+            return (maxIndex ..< upperIndex, [.swapEmoji], nil)
+        }
+    }
+
+    var index = inputText.index(before: maxIndex)
+    if substringContainsOnlyEmoji(inputText[index ..< maxIndex]) {
+        let types: PossibleContextQueryTypes = index == inputText.startIndex ? [.swapEmoji, .stickers] : [.swapEmoji]
+        return (index ..< maxIndex, types, nil)
+    }
+
+    var possibleQueryRange: Range<String.Index>?
+    var possibleTypes: PossibleContextQueryTypes = [.command, .mention, .emoji, .hashtag, .emojiFast]
+    var definedType = false
+
+    for _ in 0 ..< 20 {
+        let character = inputText[index]
+        if let firstScalar = character.unicodeScalars.first, !contextQueryCharacterSet.contains(firstScalar) {
+            possibleTypes = []
+        } else if let trigger = triggerType(for: character, at: index, startIndex: inputText.startIndex) {
+            let triggerIndex = index
+            possibleTypes = possibleTypes.intersection([trigger])
+            definedType = true
+            index = inputText.index(after: triggerIndex)
+            possibleQueryRange = index ..< maxIndex
+            if !possibleTypes.isEmpty,
+               !isTriggerValid(in: inputText, triggerIndex: triggerIndex, queryStart: index, maxIndex: maxIndex, type: possibleTypes) {
+                possibleTypes = []
+            }
+            break
+        }
+
+        if index == inputText.startIndex {
+            break
+        }
+        index = inputText.index(before: index)
+        possibleQueryRange = index ..< maxIndex
+    }
+
+    if !hasNonLetterCharacter(inputText) {
+        possibleTypes = possibleTypes.intersection([.emojiFast])
+        definedType = true
+        possibleQueryRange = index ..< maxIndex
+    }
+
+    if let possibleQueryRange, definedType, !possibleTypes.isEmpty {
+        return (possibleQueryRange, possibleTypes, nil)
+    }
+    return nil
+}
+
+public func inputContextQueryForChatPresentationIntefaceState(
+    _ chatPresentationInterfaceState: ChatPresentationInterfaceState,
+    includeContext: Bool
+) -> ChatPresentationInputQuery {
+    let inputState = chatPresentationInterfaceState.effectiveInput
+    guard let (possibleQueryRange, possibleTypes, additionalStringRange) = textInputStateContextQueryRangeAndType(inputState, includeContext: includeContext) else {
+        return chatPresentationInterfaceState.botMenu?.revealed == true ? .command("") : .none
+    }
+
+    if chatPresentationInterfaceState.state == .editing,
+       possibleTypes != [.contextRequest],
+       possibleTypes != [.mention],
+       possibleTypes != [.emoji] {
+        return .none
+    }
+
+    if chatPresentationInterfaceState.botMenu?.revealed == true {
+        return .command("")
+    }
+
+    let query = String(inputState.inputText[possibleQueryRange])
+    if possibleTypes == [.hashtag] {
+        return .hashtag(query)
+    }
+    if possibleTypes == [.mention] {
+        let isAtStart = inputState.inputText.startIndex == inputState.inputText.index(before: possibleQueryRange.lowerBound)
+        return .mention(query: query, includeRecent: isAtStart && chatPresentationInterfaceState.state == .normal)
+    }
+    if possibleTypes == [.command] {
+        return .command(query)
+    }
+    if possibleTypes == [.contextRequest], let additionalStringRange {
+        return .contextRequest(addressName: query, query: String(inputState.inputText[additionalStringRange]))
+    }
+    if possibleTypes.contains(.stickers) {
+        return inputState.isFirstAnimatedEmoji(query) ? .none : .stickers(query.basicEmoji.0)
+    }
+    if possibleTypes == [.emoji] {
+        return .emoji(query, firstWord: hasNonLetterCharacter(query))
+    }
+    if possibleTypes == [.emojiFast] {
+        return .emoji(query, firstWord: true)
+    }
+    return .none
 }

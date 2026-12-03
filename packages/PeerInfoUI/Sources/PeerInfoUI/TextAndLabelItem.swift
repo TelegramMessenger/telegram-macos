@@ -1,4 +1,5 @@
 import Cocoa
+import CoreText
 import TGUIKit
 import TelegramCore
 import Translate
@@ -7,23 +8,53 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import LocalAnimations
 import Localization
 import ChatUI
-import ProxyUI
 import ChatModeTypes
 import InlineStickerLayer
 import ColorPalette
+import LoomUI
+import InputTextView
 
-public class TextAndLabelItem: GeneralRowItem {
+private let launchAppButtonHeight: CGFloat = 40
+private let launchAppButtonInset: CGFloat = 10
+
+class TextAndLabelItem: PeerInfoRowItem {
+    typealias CodeHeader = (frame: CGRect, text: String)
 
 
     
-    private var label:NSAttributedString
+    let label: NSAttributedString
+    private let valueText: NSAttributedString
+    private let profileShowsCopyButton: Bool
+    private var profileAppearance: PeerInfoCardAppearance?
+
+    var showsCopyButton: Bool {
+        return gift != nil || (profileShowsCopyButton && _copyToClipboard != nil)
+    }
+    let profileStyle: Bool
+
+    var accessibilityFieldName: String {
+        return label.string.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     
-    var labelLayout:(TextNodeLayout, TextNode)?
-    var textLayout:TextViewLayout
+    let usesBirthdayTextSystem: Bool
+    private let detectsLinks: Bool
+    private let linkInteractions: TextViewInteractions
+    private let wholeWordCopyText: String?
+    private(set) var labelLayout: LoomHostTextLayout?
+    private(set) var valueLayout: LoomHostTextLayout?
+    private(set) var valueLayoutSource = NSAttributedString(string: "")
+    private(set) var visibleValueText = NSAttributedString(string: "")
+    private(set) var valueLinks: [Any] = []
+    private(set) var codeHeaders: [CodeHeader] = []
+    private(set) var moreLayout: LoomHostTextLayout?
+    private(set) var moreLayoutSource = NSAttributedString(string: "")
+    private(set) var moreLeadingInset: CGFloat = 10
+    private(set) var descriptionLayout: LoomHostTextLayout?
+    private(set) var measuredLabelHeight: CGFloat = 0
+    var selectsWholeText: Bool { usesBirthdayTextSystem || !detectsLinks }
     let isTextSelectable:Bool
     let callback:()->Void
     let canCopy: Bool
@@ -32,13 +63,11 @@ public class TextAndLabelItem: GeneralRowItem {
     var hasMore: Bool? = true {
         didSet {
             if hasMore == nil {
-                textLayout.maximumNumberOfLines = 0
-                textLayout.cutout = nil
                 _ = makeSize(width, oldWidth: 0)
                 
-                if let table = self.table {
+                if let table = self.scrollHost {
                     table.enumerateItems { item -> Bool in
-                        item.table?.reloadData(row: item.index, animated: true)
+                        item.scrollHost?.peerInfoReload(row: item.index, animated: true)
                         return true
                     }
                 }
@@ -47,8 +76,8 @@ public class TextAndLabelItem: GeneralRowItem {
         }
     }
     
-    let moreLayout: TextViewLayout
-    let descriptionLayout: TextViewLayout?
+    private let moreText: NSAttributedString
+    private let descriptionText: NSAttributedString?
     let copyMenuText: String
     let _copyToClipboard:(()->Void)?
     let accentColor: NSColor
@@ -58,13 +87,21 @@ public class TextAndLabelItem: GeneralRowItem {
     let gift: (()->Void)?
     let qrCode: ((Control)->Void)?
     let launchApp: (()->Void)?
+    let launchAppTitle: String?
     let canTranslate: Bool
     let context: (any AccountContextProtocol)?
     private let added_contextItems: [ContextMenuItem]
-    public init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, labelColor: NSColor = theme.colors.accent, textColor: NSColor = theme.colors.text, backgroundColor: NSColor = theme.colors.background, text:String, context: (any AccountContextProtocol)?, viewType: GeneralViewType = .legacy, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: NSFont = .normal(.title), hideText: Bool? = nil, toggleHide: (()->Void)? = nil, accentColor: NSColor = theme.colors.accent, borderColor: NSColor = theme.colors.border, linkInteractions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((Control)->Void)? = nil) {
+    public init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, labelColor: NSColor = theme.colors.accent, textColor: NSColor = theme.colors.text, backgroundColor: NSColor = theme.colors.background, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: NSFont = .normal(.title), hideText: Bool? = nil, toggleHide: (()->Void)? = nil, accentColor: NSColor = theme.colors.accent, borderColor: NSColor = theme.colors.border, linkInteractions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((Control)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
+        self.usesBirthdayTextSystem = usesBirthdayTextSystem
+        self.detectsLinks = detectLinks
+        self.linkInteractions = linkInteractions
+        self.wholeWordCopyText = selectFullWord ? text : nil
+        self.profileStyle = profileStyle
+        self.profileShowsCopyButton = profileShowsCopyButton
         self.callback = callback
         self.qrCode = qrCode
         self.launchApp = launchApp
+        self.launchAppTitle = launchAppTitle
         self.accentColor = accentColor
         self.hideText = hideText
         self.added_contextItems = contextItems
@@ -75,10 +112,11 @@ public class TextAndLabelItem: GeneralRowItem {
         self.canTranslate = canTranslate
         self.context = context
         self.gift = gift
-        self.label = NSAttributedString.initialize(string: label, color: labelColor, font: .normal(FontSize.text))
+        let profileLabelColor = labelColor == theme.colors.accent || labelColor == theme.colors.text ? theme.colors.grayText : labelColor
+        self.label = NSAttributedString.initialize(string: profileStyle ? label.localizedLowercase : label, color: profileStyle ? profileLabelColor : labelColor, font: .normal(.text))
         var attr = NSMutableAttributedString()
         if !entities.isEmpty, let context, let openInfo {
-            attr = ChatMessageItem.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entities)], for: text, message: nil, context: context, fontSize: 13, openInfo: openInfo, isDark: theme.colors.isDark, bubbled: false).mutableCopy() as! NSMutableAttributedString
+            attr = ChatMessageEntities.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entities)], for: text, message: nil, context: context, fontSize: 13, openInfo: openInfo, isDark: theme.colors.isDark, bubbled: false).mutableCopy() as! NSMutableAttributedString
             InlineStickerItem.apply(to: attr, associatedMedia: [:], entities: entities, isPremium: context.isPremium)
         } else {
             var text = text.trimmed.fullTrimmed
@@ -86,7 +124,7 @@ public class TextAndLabelItem: GeneralRowItem {
             _ = attr.append(string: text, color: textColor, font: textFont)
             if detectLinks, let context = context {
                 ChatHistoryLink.detectLinks(attr, type: [.Links, .Hashtags, .Mentions, .Ton], onlyInApp: onlyInApp, context: context, color: theme.colors.link, openInfo: openInfo, hashtag: hashtag, applyProxy: { settings in
-                    applyExternalProxy(settings, accountManager: context.sharedContext.accountManager)
+                    AppActions.perform(.peerInfoApplyExternalProxy, context, settings)
                 })
             }
         }
@@ -98,36 +136,22 @@ public class TextAndLabelItem: GeneralRowItem {
         }
         
         if let description {
-            self.descriptionLayout = .init(.initialize(string: description, color: theme.colors.grayText, font: .normal(.short)))
-            self.descriptionLayout?.measure(width: .greatestFiniteMagnitude)
+            self.descriptionText = .initialize(string: description, color: theme.colors.grayText, font: .normal(.short))
         } else {
-            self.descriptionLayout = nil
+            self.descriptionText = nil
         }
         
-        textLayout = TextViewLayout(attr, maximumNumberOfLines: 0, alwaysStaticItems: !detectLinks)
-        textLayout.interactions = linkInteractions
-        textLayout.selectWholeText = !detectLinks
-        if selectFullWord {
-            textLayout.interactions.copy = {
-                copyToClipboard(text)
-                return true
-            }
-        }
-        
+        self.valueText = NSAttributedString(attributedString: attr)
         var showFull:(()->Void)? = nil
         
-        let moreAttr = parseMarkdownIntoAttributedString(strings().peerInfoShowMoreText, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.title), textColor: textColor), bold: MarkdownAttributeSet(font: .bold(.title), textColor: textColor), link: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.link), linkAttribute: { contents in
+        let moreAttr = parseMarkdownIntoAttributedString(L.peerInfo.showMoreText, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.title), textColor: textColor), bold: MarkdownAttributeSet(font: .bold(.title), textColor: textColor), link: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.link), linkAttribute: { contents in
             return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink(contents, { _ in
                 showFull?()
             }))
         }))
-        self.moreLayout = TextViewLayout(moreAttr, alignment: .right)
-        self.moreLayout.interactions = LinkHooks.shared.globalLinkExecutor()
-        
-        
-        self.moreLayout.measure(width: .greatestFiniteMagnitude)
-        super.init(initialSize,stableId: stableId, type: .none, viewType: viewType, action: callback, drawCustomSeparator: true, backgroundColor: backgroundColor)
-        
+        self.moreText = moreAttr
+        super.init(initialSize,stableId: stableId, type: .none, viewType: viewType, action: callback, backgroundColor: backgroundColor)
+
         showFull = { [weak self] in
             self?.hasMore = nil
         }
@@ -137,20 +161,89 @@ public class TextAndLabelItem: GeneralRowItem {
         return _borderColor
     }
     
-    public override func viewClass() -> AnyClass {
-        return TextAndLabelRowView.self
-    }
-    
     var textWidth:CGFloat {
         switch viewType {
         case .legacy:
-            return width - inset.left - inset.right - (_copyToClipboard != nil || gift != nil ? 30 : 0) - (qrCode != nil ? 30 : 0)
+            return width - inset.left - inset.right - (showsCopyButton ? 30 : 0) - (qrCode != nil ? 30 : 0)
         case let .modern(_, inner):
-            return blockWidth - inner.left - inner.right - (_copyToClipboard != nil || gift != nil ? 30 : 0) - (qrCode != nil ? 30 : 0)
+            return blockWidth - inner.left - inner.right - (showsCopyButton ? 30 : 0) - (qrCode != nil ? 30 : 0)
         }
     }
-    
+
+    public override var blockWidth: CGFloat {
+        return profileStyle ? PeerInfoCardAppearance.cardWidth(for: width) : super.blockWidth
+    }
+
+    private var profileValueText: NSAttributedString {
+        profileAppearance.map { $0.colorize(valueText, with: .white) } ?? valueText
+    }
+
+    var displayedLabelText: NSAttributedString {
+        profileAppearance.map { $0.colorize(label, with: $0.label) } ?? label
+    }
+
+    var displayedValueText: NSAttributedString { profileValueText }
+    var measuredValueSize: CGSize { valueLayout?.size ?? .zero }
+    var displayedMoreText: NSAttributedString { profileAppearance.map { $0.colorize(moreText, with: .white) } ?? moreText }
+    var displayedDescriptionText: NSAttributedString? {
+        descriptionText.map { text in profileAppearance.map { $0.colorize(text, with: $0.label) } ?? text }
+    }
+
+    func openLink(_ value: Any) {
+        linkInteractions.processURL(value)
+    }
+
+    func copySelection(_ text: NSAttributedString) -> Bool {
+        if let wholeWordCopyText {
+            copyToClipboard(wholeWordCopyText)
+            return true
+        }
+        return linkInteractions.copy?() == true || linkInteractions.copyAttributedString(text)
+    }
+
+    func copyCode(_ index: Int, from control: NSView?) {
+        guard canCopy else { return }
+        Self.copyCode(index, headers: codeHeaders, write: linkInteractions.copyToClipboard, from: control)
+    }
+
+    static func copyCode(_ index: Int, headers: [CodeHeader], write: ((String) -> Void)?, from control: NSView?) {
+        guard headers.indices.contains(index), let window = control?.window as? Window else { return }
+        write?(headers[index].text)
+        showModalText(for: window, text: L.share.linkCopied)
+    }
+
+    func updateProfileText(_ appearance: PeerInfoCardAppearance?) {
+        guard profileAppearance != appearance else { return }
+        profileAppearance = appearance
+        _ = makeSize(width, oldWidth: width)
+    }
+
+    var isProfileLaunchButtonOnly: Bool {
+        profileStyle && launchApp != nil && label.length == 0 && valueText.length == 0
+    }
+
+    public override var accessibilityLabel: String? {
+        isProfileLaunchButtonOnly ? (launchAppTitle ?? L.botInfo.openApp) : super.accessibilityLabel
+    }
+
+    public override var accessibilityRole: NSAccessibility.Role? {
+        isProfileLaunchButtonOnly ? .button : super.accessibilityRole
+    }
+
+    public override var accessibilityIncludesChildren: Bool {
+        !isProfileLaunchButtonOnly && super.accessibilityIncludesChildren
+    }
+
+    public override func accessibilityPerformPress() -> Bool {
+        guard isProfileLaunchButtonOnly else { return super.accessibilityPerformPress() }
+        launchApp?()
+        return true
+    }
+
     public override var height: CGFloat {
+        if isProfileLaunchButtonOnly {
+            return launchAppButtonHeight + launchAppButtonInset * 2
+        }
         var height: CGFloat = 0
         switch viewType {
         case .legacy:
@@ -159,32 +252,18 @@ public class TextAndLabelItem: GeneralRowItem {
             height = labelsHeight + insets.top + insets.bottom - 4
         }
         
-        if let _ = launchApp {
-            height += 50
+        if launchApp != nil {
+            height += launchAppButtonHeight + launchAppButtonInset
         }
         return height
     }
     
     var labelsHeight:CGFloat {
-        var inset:CGFloat = 0
-        if let labelLayout = labelLayout {
-            inset = labelLayout.0.size.height
-        }
-        return (textLayout.layoutSize.height + inset + 4)
+        measuredValueSize.height + measuredLabelHeight + 4
     }
     
     var textY:CGFloat {
-        var inset:CGFloat = 0
-        if let labelLayout = labelLayout {
-            inset = labelLayout.0.size.height
-        }
-        let top: CGFloat
-        if let _ = launchApp {
-            top = 8
-        } else {
-            top = ((height - labelsHeight) / 2.0)
-        }
-        return top + inset + 4.0
+        return labelY + measuredLabelHeight + 4
     }
     
     var labelY:CGFloat {
@@ -208,24 +287,24 @@ public class TextAndLabelItem: GeneralRowItem {
                     if let _copyToClipboard = strongSelf._copyToClipboard {
                         _copyToClipboard()
                     } else {
-                        copyToClipboard(strongSelf.textLayout.attributedString.string)
-                        if let window = strongSelf.table?.window as? Window {
-                            showModalText(for: window, text: strings().shareLinkCopied)
+                        copyToClipboard(strongSelf.displayedValueText.string)
+                        if let window = strongSelf.scrollHost?.peerInfoHostView.window as? Window {
+                            showModalText(for: window, text: L.share.linkCopied)
 
                         }
                     }
                 }
             }, itemImage: MenuAnimation.menu_copy.value))
             
-            let text = self.textLayout.attributedString.string
+            let text = displayedValueText.string
             
             if canTranslate, let context = context {
                 let fromLang = Translate.detectLanguage(for: text)
                 let toLang = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode])
                 
                 if fromLang == nil || !toLang.contains(fromLang!) {
-                    items.append(ContextMenuItem.init(strings().peerInfoTranslate, handler: {
-                        PeerInfoNavigationHooks.shared.showTranslateModal(context, fromLang, appAppearance.languageCode, text)
+                    items.append(ContextMenuItem.init(L.peerInfo.translate, handler: {
+                        AppActions.perform(.peerInfoShowTranslateModal, context, (fromLang, appAppearance.languageCode, text))
                     }, itemImage: MenuAnimation.menu_translate.value))
                 }
             }
@@ -239,326 +318,83 @@ public class TextAndLabelItem: GeneralRowItem {
 //
     public override func makeSize(_ width: CGFloat, oldWidth:CGFloat) -> Bool {
         let result = super.makeSize(width, oldWidth: oldWidth)
-        textLayout.measure(width: textWidth)
-        
-        if hasMore != nil {
-            hasMore = textLayout.numberOfLines > 3
+        let label = displayedLabelText
+        let value = profileValueText
+        let source = NSMutableAttributedString(attributedString: value)
+        value.enumerateAttribute(TextInputAttributes.formattedDate, in: value.range) { value, range, _ in
+            if let value { source.addAttribute(.link, value: value, range: range) }
         }
+        let content = LoomCaptionContent(source)
+        let shape = content.measure(width: textWidth, lineLimit: nil)
+        if hasMore != nil { hasMore = shape.lines.count > 3 }
+        labelLayout = TextSystem.shapeAttributedText(label, maxWidth: textWidth, alignment: .leading, lineLimit: 1)
+        measuredLabelHeight = labelLayout?.size.height ?? TextSystem.singleLineHeight(for: .normal(.text))
+        let measured = Self.makeValueLayout(content, shape: shape, collapsed: hasMore == true)
+        valueLayout = measured.layout
+        codeHeaders = measured.codeHeaders
+        valueLayoutSource = content.shaped
+        valueLinks = content.links.map(\.value)
+        visibleValueText = value
         if hasMore == true {
-            textLayout.fitToLines(3)
+            let valueString = value.string as NSString
+            var end = min(value.length, NSMaxRange(shape.lines[2].range))
+            while end > 0, CharacterSet.newlines.contains(UnicodeScalar(valueString.character(at: end - 1)) ?? " ") {
+                end -= 1
+            }
+            visibleValueText = value.attributedSubstring(from: NSRange(location: 0, length: end))
+            moreLayoutSource = LoomCaptionContent(displayedMoreText).shaped
+            moreLayout = TextSystem.shapeAttributedText(moreLayoutSource, maxWidth: .greatestFiniteMagnitude, alignment: .naturalTrailing)
+            let firstRun = moreLayout?.lines.first.flatMap { (CTLineGetGlyphRuns($0) as! [CTRun]).first }
+            moreLeadingInset = firstRun.map { CTRunGetStatus($0).contains(.rightToLeft) } == true ? 0 : 10
+        } else {
+            moreLayout = nil
         }
-        
-        labelLayout = TextNode.layoutText(maybeNode: nil,  label, nil, 1, .end, NSMakeSize(textWidth, .greatestFiniteMagnitude), nil, false, .left)
+        descriptionLayout = displayedDescriptionText.flatMap {
+            TextSystem.shapeAttributedText($0, maxWidth: .greatestFiniteMagnitude, alignment: .natural, lineLimit: 1)
+        }
         return result
     }
-    
-}
 
-class TextAndLabelRowView: GeneralRowView {
-    private let containerView = GeneralRowContainerView(frame: NSZeroRect)
-    private var labelView:InteractiveTextView = InteractiveTextView()
-    private var moreView: TextView?
-    private var descView: TextView?
-    private var shadowView: ShadowView?
-
-    private var copyView: ImageButton?
-    private var qrView: ImageButton?
-    private var toggleVisibility: ImageButton?
-    override func draw(_ layer: CALayer, in ctx: CGContext) {
-        
-        if let item = item as? TextAndLabelItem, let label = item.labelLayout, layer == containerView.layer {
-            switch item.viewType {
-            case .legacy:
-                label.1.draw(NSMakeRect(item.inset.left, item.labelY, label.0.size.width, label.0.size.height), in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: backdorColor)
-                if item.drawCustomSeparator {
-                    ctx.setFillColor(item.borderColor.cgColor)
-                    ctx.fill(NSMakeRect(item.inset.left, frame.height - .borderSize, frame.width - item.inset.left - item.inset.right, .borderSize))
-                }
-            case let .modern(position, insets):
-                label.1.draw(NSMakeRect(insets.left, item.labelY, label.0.size.width, label.0.size.height), in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: backdorColor)
-                if position.border {
-                    ctx.setFillColor(item.borderColor.cgColor)
-                    ctx.fill(NSMakeRect(insets.left, self.containerView.frame.height - .borderSize, self.containerView.frame.width - insets.left - insets.right, .borderSize))
-                }
-            }
+    static func makeValueLayout(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape,
+                                collapsed: Bool, usesNativeSpoilerBounds: Bool = false) -> (layout: LoomHostTextLayout?, codeHeaders: [CodeHeader]) {
+        let caption = LoomCaptionSurface.Presentation()
+        caption.spoilersVisible = true
+        let surface = LoomCaptionSurface(content: content, shape: shape, presentation: caption,
+                                         usesNativeBlockArtwork: true, includesLinks: true)
+        guard let hosted = surface.hosted else { return (nil, []) }
+        let count = collapsed ? 3 : hosted.lines.count
+        let height = collapsed ? shape.lines[count - 1].frame.minY + 2 : hosted.size.height
+        let size = CGSize(width: hosted.size.width, height: height)
+        let bounds = CGRect(origin: .zero, size: size)
+        let spoilerBounds = usesNativeSpoilerBounds
+            ? CGRect(x: 0, y: 0, width: size.width + 4, height: size.height + 6)
+            : bounds
+        let headers: [CodeHeader] = surface.codeHeaders.compactMap { header in
+            let frame = header.rect.intersection(bounds)
+            guard !frame.isEmpty else { return nil }
+            return (frame, content.codeText(from: header.firstLine))
         }
-        
-    }
-    
-    
-    
-    override var backdorColor: NSColor {
-        if let item = item as? TextAndLabelItem {
-            return item.backgroundColor
-        } else {
-            return theme.colors.background
+        let spoilerRanges = shape.lines.flatMap { line in
+            content.spoilers.compactMap { $0.intersection(line.range) }
         }
-    }
-    override func updateColors() {
-        if let item = item as? TextAndLabelItem {
-            self.labelView.backgroundColor = backdorColor
-            self.containerView.backgroundColor = backdorColor
-            self.background = item.viewType.rowBackground
+        let spoilers = zip(spoilerRanges, surface.spoilerRects).compactMap { range, rect -> (range: NSRange, rect: CGRect)? in
+            let frame = usesNativeSpoilerBounds ? rect : rect.intersection(bounds)
+            return frame.isEmpty ? nil : (range, frame)
         }
-    }
-    
-    override func mouseUp(with event: NSEvent) {
-        if mouseInside(), containerView.frame.contains(convert(event.locationInWindow, from: nil)) {
-            if let item = item as? TextAndLabelItem {
-                item.action()
-            }
-        } else {
-            super.mouseUp(with: event)
+        let layout = LoomHostTextLayout(lines: Array(hosted.lines.prefix(count)), origins: Array(hosted.origins.prefix(count)),
+            size: size, lineHeight: hosted.lineHeight, string: content.shaped, paletteIdentity: 0, supported: true,
+            links: hosted.links, fills: hosted.fills.filter { $0.rect.minY < height },
+            spoilers: spoilers, decoration: hosted.decoration, spoilerMaskBounds: spoilerBounds)
+        let emojis: [(range: NSRange, id: String, rect: CGRect)] = content.marks.compactMap { mark in
+            guard let id = InlineStickerItem.loomEmojiId(mark.value),
+                  let rect = layout?.embeddedRect(for: mark.range), rect.width > 10 else { return nil }
+            return (mark.range, id, rect)
         }
+        guard let layout, !emojis.isEmpty else { return (layout, headers) }
+        let marked = LoomHostTextLayout(lines: layout.lines, origins: layout.origins, size: layout.size, lineHeight: layout.lineHeight,
+                                        string: content.shaped, paletteIdentity: 0, supported: true, links: layout.links,
+                                        fills: layout.fills, spoilers: spoilers, emojis: emojis,
+                                        decoration: layout.decoration, spoilerMaskBounds: spoilerBounds)
+        return (marked, headers)
     }
-    
-    private var launchAppButton: TextButton?
-    
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        containerView.addSubview(labelView)
-        
-        self.addSubview(self.containerView)
-        self.containerView.displayDelegate = self
-        self.containerView.userInteractionEnabled = false
-        
-        labelView.set(handler: { [weak self] _ in
-            if let item = self?.item as? TextAndLabelItem {
-                item.action()
-            }
-        }, for: .Click)
-    }
-    
-    private func insert(_ view: NSView, above anchors: [NSView?]) {
-        let anchor = anchors.compactMap { $0 }.last(where: { $0.superview === self.containerView }) ?? labelView
-        containerView.addSubview(view, positioned: .above, relativeTo: anchor)
-    }
-    
-    override func layout() {
-        super.layout()
-        if let item = item as? TextAndLabelItem {
-            switch item.viewType {
-            case .legacy:
-                self.containerView.frame = bounds
-
-                if let _ = item.labelLayout {
-                    labelView.setFrameOrigin(item.inset.left, item.textY)
-                } else {
-                    labelView.centerY(x:item.inset.left)
-                }
-                
-                if let label = item.labelLayout, let toggleVisibility {
-                    toggleVisibility.setFrameOrigin(NSMakePoint(item.inset.left + label.0.size.width + 3, item.labelY))
-                }
-                if let copyView {
-                    copyView.centerY(x: containerView.frame.width - copyView.frame.width - item.inset.left)
-                }
-                if let qrView {
-                    let right = copyView?.frame.minX ?? (containerView.frame.width - item.inset.left)
-                    qrView.centerY(x: right - qrView.frame.width - 4)
-                }
-            case let .modern(_, innerInsets):
-                self.containerView.frame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - item.blockWidth) / 2), item.inset.top, item.blockWidth, frame.height - item.inset.bottom - item.inset.top)
-
-                if let _ = item.labelLayout {
-                    labelView.setFrameOrigin(innerInsets.left, item.textY)
-                } else {
-                    labelView.centerY(x: innerInsets.left)
-                }
-                
-                if let label = item.labelLayout, let toggleVisibility {
-                    toggleVisibility.setFrameOrigin(NSMakePoint(innerInsets.left + label.0.size.width + 3, item.labelY))
-                }
-                
-                if let copyView {
-                    copyView.centerY(x: containerView.frame.width - copyView.frame.width - innerInsets.right)
-                }
-                if let qrView {
-                    let right = copyView?.frame.minX ?? (containerView.frame.width - innerInsets.right)
-                    qrView.centerY(x: right - qrView.frame.width - 4)
-                }
-
-                if let moreView {
-                    moreView.setFrameOrigin(NSMakePoint(containerView.frame.width - moreView.frame.width - innerInsets.right, containerView.frame.height - innerInsets.bottom - moreView.frame.height + 3))
-                }
-                shadowView?.frame = NSMakeRect(containerView.frame.width - 100 - innerInsets.right, self.containerView.frame.height - 20 - innerInsets.bottom + 3, 120, 20)
-                
-                if let descView {
-                    descView.setFrameOrigin(NSMakePoint(containerView.frame.width - descView.frame.width - innerInsets.right, innerInsets.top))
-                }
-
-            }
-            self.containerView.setCorners(item.viewType.corners)
-
-            if let launchAppButton {
-                launchAppButton.frame = NSMakeRect(10, containerView.frame.height - launchAppButton.frame.height - 10, containerView.frame.size.width - 20, 40)
-            }
-        }
-        
-    }
-    
-    
-    override func set(item:TableRowItem, animated:Bool = false) {
-        super.set(item: item, animated: animated)
-        
-        if let item = item as? TextAndLabelItem {
-            
-            labelView.userInteractionEnabled = item.canCopy
-            labelView.textView.userInteractionEnabled = item.canCopy
-            labelView.textView.isSelectable = item.isTextSelectable
-            labelView.set(text: item.textLayout, context: item.context)
-            
-            if let hideText = item.hideText {
-                let current: ImageButton
-                if let view = self.toggleVisibility {
-                    current = view
-                } else {
-                    current = ImageButton()
-                    current.scaleOnClick = true
-                    current.autohighlight = false
-                    current.set(handler: { [weak self] _ in
-                        if let item = self?.item as? TextAndLabelItem {
-                            item.toggleHide?()
-                        }
-                    }, for: .Click)
-                    self.toggleVisibility = current
-                    insert(current, above: [labelView])
-                }
-                current.set(image: TelegramThemeHooks.shared.image(hideText ? .iconEyeOn : .iconEyeOff).precomposed(item.accentColor), for: .Normal)
-                current.sizeToFit()
-            } else if let view = self.toggleVisibility {
-                view.removeFromSuperview()
-                self.toggleVisibility = nil
-            }
-            
-            if item.hasMore == true {
-                let shadow: ShadowView
-                if let view = self.shadowView {
-                    shadow = view
-                } else {
-                    shadow = ShadowView()
-                    self.shadowView = shadow
-                    insert(shadow, above: [labelView, toggleVisibility])
-                }
-                shadow.shadowBackground = theme.colors.background
-                shadow.direction = .horizontal(true)
-                
-                let more: TextView
-                if let view = self.moreView {
-                    more = view
-                } else {
-                    more = TextView()
-                    self.moreView = more
-                    insert(more, above: [labelView, toggleVisibility, shadowView])
-                }
-                more.update(item.moreLayout)
-                more.setFrameSize(NSMakeSize(item.moreLayout.layoutSize.width + 10, item.moreLayout.layoutSize.height))
-                more.background = theme.colors.background
-            } else {
-                shadowView?.removeFromSuperview()
-                shadowView = nil
-                moreView?.removeFromSuperview()
-                moreView = nil
-            }
-            
-            if item._copyToClipboard != nil || item.gift != nil {
-                let current: ImageButton
-                if let view = self.copyView {
-                    current = view
-                } else {
-                    current = ImageButton()
-                    current.autohighlight = false
-                    current.set(handler: { [weak self] _ in
-                        if let item = self?.item as? TextAndLabelItem {
-                            if let gift = item.gift {
-                                gift()
-                            } else {
-                                item._copyToClipboard?()
-                            }
-                        }
-                    }, for: .Click)
-                    self.copyView = current
-                    insert(current, above: [labelView, toggleVisibility, shadowView, moreView])
-                }
-                current.set(image: TelegramThemeHooks.shared.image(item.gift != nil ? .iconGiftBirthday : .iconFastCopyLink).precomposed(item.accentColor), for: .Normal)
-                current.sizeToFit()
-                current.scaleOnClick = true
-            } else if let view = self.copyView {
-                view.removeFromSuperview()
-                self.copyView = nil
-            }
-
-            if item.qrCode != nil {
-                let current: ImageButton
-                if let view = self.qrView {
-                    current = view
-                } else {
-                    current = ImageButton()
-                    current.autohighlight = false
-                    current.set(handler: { [weak self] control in
-                        (self?.item as? TextAndLabelItem)?.qrCode?(control)
-                    }, for: .Click)
-                    self.qrView = current
-                    insert(current, above: [labelView, toggleVisibility, shadowView, moreView])
-                }
-                current.set(image: TelegramThemeHooks.shared.image(.iconWalletQR).precomposed(item.accentColor), for: .Normal)
-                current.sizeToFit()
-                current.scaleOnClick = true
-            } else if let view = self.qrView {
-                view.removeFromSuperview()
-                self.qrView = nil
-            }
-            
-            
-            if let _ = item.launchApp {
-                let current: TextButton
-                if let view = self.launchAppButton {
-                    current = view
-                } else {
-                    current = TextButton()
-                    current.layer?.cornerRadius = 10
-                    current.scaleOnClick = true
-                    self.launchAppButton = current
-                    containerView.addSubview(current)
-                }
-                current.removeAllHandlers()
-                current.set(handler: { [weak item] _ in
-                    item?.launchApp?()
-                }, for: .Click)
-                current.set(text: strings().botInfoOpenApp, for: .Normal)
-                current.set(font: .medium(.text), for: .Normal)
-                current.set(background: theme.colors.accent, for: .Normal)
-                current.set(color: theme.colors.underSelectedColor, for: .Normal)
-                current.setFrameSize(NSMakeSize(item.blockWidth - 40, 40))
-            } else if let view = self.launchAppButton {
-                performSubviewRemoval(view, animated: animated)
-                self.launchAppButton = nil
-            }
-            
-            if let descriptionLayout = item.descriptionLayout {
-                let current: TextView
-                if let view = self.descView {
-                    current = view
-                } else {
-                    current = TextView()
-                    self.descView = current
-                    current.userInteractionEnabled = false
-                    current.isSelectable = false
-                    containerView.addSubview(current)
-                }
-                current.update(descriptionLayout)
-            } else if let descView {
-                performSubviewRemoval(descView, animated: animated)
-                self.descView = nil
-            }
-        }
-        containerView.needsDisplay = true
-        needsLayout = true
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    
 }

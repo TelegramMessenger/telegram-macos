@@ -6,12 +6,11 @@ import Foundation
 let mozjpegLibraryPath = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/Mozjpeg/build").standardized.path
 
 let deps: [(String, String)] = [
-    ("TGUIKit", "../TGUIKit"),
+    ("SharedCore", "../SharedCore"),
+    ("HostedRows", "../HostedRows"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("ColorPalette", "../ColorPalette"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("KeyboardKey", "../KeyboardKey"),
-    ("Localization", "../Localization"),
+    ("LockdownMode", "../LockdownMode"),
 ]
 
 let package = Package(
@@ -21,35 +20,35 @@ let package = Package(
         .library(name: "HTMLBubbles", targets: ["HTMLBubbles"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "twidget", path: "../../third-party/twidget"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
+        .package(name: "WidgetEngineXPC", path: "../WidgetEngineXPC"),
+        .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
+        .package(name: "Loom", path: "../Loom"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "HTMLBubbles",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "LiteHTML", package: "twidget", condition: nil),
-                .product(name: "HTMLScript", package: "twidget", condition: nil),
-                .product(name: "HTML3D", package: "twidget", condition: nil),
-                .product(name: "TwidgetRenderer", package: "twidget", condition: nil),
-                .product(name: "TwidgetIcons", package: "twidget", condition: nil),
-                .product(name: "Twidget3DSandbox", package: "twidget", condition: nil),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox", condition: nil),
+                .product(name: "WidgetEngineXPC", package: "WidgetEngineXPC"),
+                .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC", condition: nil),
+                .product(name: "LoomCore", package: "Loom", condition: nil),
+                .product(name: "LoomAssetClient", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/HTMLBubbles",
-            resources: [.copy("Resources/lib")]),
+            path: "Sources/HTMLBubbles"),
         .testTarget(
             name: "HTMLBubblesTests",
             dependencies: [
                 "HTMLBubbles",
+                .product(name: "LockdownMode", package: "LockdownMode"),
+                .product(name: "WidgetRenderServer", package: "WidgetRenderXPC", condition: nil),
+                .product(name: "LiteHTML", package: "twidget", condition: nil),
+                .product(name: "TwidgetRenderer", package: "twidget", condition: nil),
+                .product(name: "WidgetSandboxNova", package: "WidgetSandbox", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
-                .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Tests/HTMLBubblesTests",
             exclude: ["Fixtures"],

@@ -1,0 +1,135 @@
+title "EditTheme.Title"
+meta presentation = "modal"
+meta button = "EditTheme.Edit"
+meta closeButton = true
+meta headerContentInset = 56
+meta headerActive = true
+meta modalBackground = "card"
+meta returnKey = "primary"
+meta analytics = "settings.appearance.theme_editor"
+meta ready = "data"
+
+import editTheme
+import ui
+
+state data = ["ready": false] from editTheme.state()
+state title = ""
+state slug = ""
+state initialized = false
+state query = nil
+state check = nil from editTheme.checkSlug(query)
+state saveError = ""
+state operation = ""
+
+func slugError() = saveError != "" ? saveError : query != nil && check.slug == slug ? check.status : ""
+
+on change(slot) {
+    if slot == "data" && data.ready && !initialized {
+        title = data.title
+        slug = data.slug
+        initialized = true
+    }
+}
+
+on input(id, value) {
+    if id == "input_slug" {
+        saveError = ""
+        query = utf16(value) >= 5 && value != data.slug ? value : nil
+    }
+}
+
+on open(id) {
+    if id == "uploadFile" && operation == "" {
+        operation = "palette"
+        editTheme.choosePalette("palettePicked")
+    }
+}
+
+on palettePicked(status) {
+    operation = ""
+    if status == "generic" { ui.info(l10n("UnknownError")) }
+}
+
+on primary() {
+    if initialized && operation == "" {
+        let invalidSlug = slug != "" && utf16(slug) < 5
+        if title == "" { ui.shake("input_title") }
+        if invalidSlug { ui.shake("input_slug") }
+        if title != "" && !invalidSlug {
+            query = nil
+            operation = "save"
+            editTheme.save("saved", title, slug)
+        }
+    }
+}
+
+on saved(status) {
+    operation = ""
+    if status == "saved" {
+        ui.done()
+    } else if status == "taken" || status == "invalid" {
+        saveError = status == "taken" ? "occupied" : "invalid"
+        ui.shake("input_slug")
+    } else if status == "generic" {
+        ui.info(l10n("UnknownError"))
+    }
+}
+
+component EditorSectionGap(height = 10) {
+    Rect().fill(.card).frame(height: height).fillWidth()
+}
+
+component Description(text) {
+    Text(text).font(.caption).color(.listGray).padding(h: 20, top: 4, bottom: 2).fillWidth().background(.card)
+}
+
+ZStack(alignment: .topLeading) {
+    if data.ready {
+        Wallpaper(invert: data.dark).id("wallpaper-" + str(data.revision)).fillWidth().fillHeight()
+    }
+    ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+            if data.ready {
+                ZStack(alignment: .bottomTrailing) {
+                    HStack(spacing: 0) {
+                        TextField(l10n("EditTheme.NamePlaceholder"), text: $title).id("input_title").limit(10000).fillWidth().onTap { emit("primary") }
+                    }.pixelCenter().padding(leading: 20, top: 8, bottom: 6, trailing: 40).fillWidth()
+                    if utf16(title) >= 84 && utf16(title) != 128 {
+                        Text(str(128 - utf16(title))).font(size: 11).color(utf16(title) > 128 ? "red" : "secondary")
+                            .padding(trailing: 16, bottom: 4).id("name_counter")
+                    }
+                    Divider().padding(h: 20)
+                }.fillWidth().background(.card)
+
+                ZStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 0) {
+                            TextField("", text: $slug).prefix(data.prefix).id("input_slug").limit(max(1, 64 - utf16(data.prefix))).fillWidth()
+                                .accessibility(data.prefix + l10n("EditTheme.SlugPlaceholder"))
+                                .onChange { emit("input", "input_slug", newValue) }.onTap { emit("primary") }
+                        }.pixelCenter().padding(leading: 20, top: 8, bottom: 6, trailing: 20).fillWidth()
+
+                        let error = slugError()
+                        if error != "" {
+                            let key = error == "invalid" ? "EditTheme.SlugError.Format" : error == "occupied" ? "EditThame.Name.AlreadyTaken" : "EditTheme.SlugError.AlreadyExists"
+                            Text(l10n(key)).font(.body).color(.red).padding(h: 20).offset(y: -6).id("slug_error")
+                        }
+                    }.fillWidth()
+                    Divider().padding(h: 20)
+                }.fillWidth().background(.card)
+                Description(text: l10n("EditTheme.SlugDesc"))
+                EditorSectionGap()
+
+                Media("editThemePreview:" + str(data.revision)).fillWidth().id("editorPreview")
+
+                EditorSectionGap()
+                Row(id: "uploadFile") {
+                    RowTitle(text: l10n(data.hasFile ? "EditTheme.SelectUpdatedFile" : "EditTheme.SelectFile"), color: "accent")
+                    Spacer()
+                }.padding(h: 20).pixelCenter().background(.card)
+                Description(text: l10n(data.hasFile ? "EditTheme.SelectUpdatedFileDesc" : "EditTheme.SelectFileDesc"))
+                EditorSectionGap(height: 20)
+            }
+        }.fillWidth()
+    }.fillWidth().fillHeight().id("editor")
+}.fillWidth().fillHeight()

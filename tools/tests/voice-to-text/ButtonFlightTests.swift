@@ -2,36 +2,96 @@ import Cocoa
 import QuartzCore
 import XCTest
 
-__ANIMATION_COMPLETION__
+private struct LoomRecord {
+    let fields: [String: Value]
+    init(_ fields: [String: Value]) { self.fields = fields }
+    subscript(_ key: String) -> Value? { fields[key] }
+}
+
+private enum Value {
+    case null
+    case bool(Bool)
+    case int(Int)
+    case double(Double)
+    case string(String)
+    case list([Value])
+    case record(LoomRecord)
+
+    var asDouble: Double? {
+        if case let .double(value) = self { return value }
+        return nil
+    }
+
+    var asBool: Bool? {
+        if case let .bool(value) = self { return value }
+        return nil
+    }
+
+    var asList: [Value]? {
+        if case let .list(values) = self { return values }
+        return nil
+    }
+
+    var asRecord: LoomRecord? {
+        if case let .record(record) = self { return record }
+        return nil
+    }
+}
+
+private enum ChatInputSendLoomImages {
+    static func name(_ prefix: String, _ image: CGImage) -> String {
+        "\(prefix)-\(image.width)x\(image.height)"
+    }
+}
+
+private final class FlightClusterImages {
+    var dictation: CGImage?
+}
+
+private final class ChatInputSendClusterLoomHost {
+    enum Part { case voice, send }
+    static let restingExtras: [String: Value] = [
+        "di": .record(LoomRecord(["on": .bool(false)]))
+    ]
+    let images = FlightClusterImages()
+    var extras: [String: Value] = [:]
+    var flushCount = 0
+    func extra(_ fields: [String: Value]) {
+        for (key, value) in fields {
+            extras[key] = value
+        }
+    }
+    func flush() { flushCount += 1 }
+}
+
+private enum FlightSendModel {
+    static let fieldSpringStiffness: CGFloat = 555.027
+    static let fieldSpringDamping: CGFloat = 47.118
+    static let planeFlightOffset = NSMakePoint(-22, 18)
+    static let dictationRevealDelay: Double = 0.06
+    static let dictationRevealDuration: Double = 0.2
+    static let dictationFinishRevealDelay: Double = 0.04
+    __MODEL_FLIGHT__
+}
 
 private final class FlightInteraction {
     var context = GlowContext(animationsDisabled: false, blurDisabled: false)
 }
 
-private struct FlightLabels { let voiceOverCommonDone = "Done" }
-private func strings() -> FlightLabels { FlightLabels() }
-
-private final class FlightSendView: View {
-    let imageView = View(frame: CGRect(x: 5, y: 1, width: 30, height: 30))
-    var appTooltip: String?
-    required init(frame: CGRect) {
-        super.init(frame: frame)
-        addSubview(imageView)
+private final class FlightSendPart {
+    struct Flight {
+        let from: NSPoint
+        let stiffness: CGFloat
+        let damping: CGFloat
+        let revealDelay: Double
     }
-    required init?(coder: NSCoder) { fatalError() }
+    var flights: [Flight] = []
+    func fly(from offset: NSPoint, stiffness: CGFloat, damping: CGFloat, revealDelay: Double) {
+        flights.append(Flight(from: offset, stiffness: stiffness, damping: damping, revealDelay: revealDelay))
+    }
 }
 
-private final class FlightButton: View {
-    static let fieldSpringStiffness: CGFloat = 555.027
-    static let fieldSpringDamping: CGFloat = 47.118
-    let chatInteraction = FlightInteraction()
-    static let planeFlightOffset = CGPoint(x: -22, y: 18)
-    let send = FlightSendView(frame: CGRect(x: 0, y: 4, width: 40, height: 32))
-    let dictationWaveform = ChatDictationWaveformView(frame: CGRect(x: 7, y: 5, width: 26, height: 22))
-    var isDictating = true
-    var dictationTransitionIcon: CALayer?
-    var outgoingDictationWaveform: CALayer?
-    var shouldFinishDictationTransition = false
+private final class FlightProviderHarness {
     struct State {
         enum Kind { case send }
         var kind: Kind = .send
@@ -39,27 +99,49 @@ private final class FlightButton: View {
         var isSendEnabled = true
         var isInlineLoading = false
     }
+    typealias Part = ChatInputSendClusterLoomHost.Part
+    let chatInteraction = FlightInteraction()
+    let cluster = ChatInputSendClusterLoomHost()
+    let view: View
+    let sendAnchor = View(frame: CGRect(x: 0, y: 4, width: 40, height: 32))
+    let sendPart: FlightSendPart? = FlightSendPart()
     var state = State()
-    lazy var activeView: View = send
-    func update(state: State, animated: Bool) { self.state = state }
-    func finish() { finishDictationTransition() }
+    var active: Part = .send
+    var isDictating = true
+    var waveform = ChatDictationWaveform()
+    var waveReveal: (since: Value, o: Value, t: Value, d: Value)?
+    var finishesDictation = false
+    var dictationIconWork: DispatchWorkItem?
+    var outgoingWaves: [Bool] = []
 
-    required init(frame: CGRect) {
-        super.init(frame: frame)
-        addSubview(send)
-        send.layer!.cornerRadius = 16
-        send.addSubview(dictationWaveform)
-        updateDictationAppearance()
+    init(frame: CGRect) {
+        view = View(frame: frame)
+        view.addSubview(sendAnchor)
     }
-    required init?(coder: NSCoder) { fatalError() }
-    func stop() { setDictating(false) }
+
+    func actionAnchor(for part: Part) -> NSView? {
+        sendAnchor.window == nil ? nil : sendAnchor
+    }
+
+    @discardableResult
+    func update(state: State, animated: Bool) -> Bool {
+        self.state = state
+        return false
+    }
+    func syncBubble() {}
+    func syncSend(morph: Bool) {}
+    func syncWave(outgoing: Bool) { outgoingWaves.append(outgoing) }
+    func syncLabels() {}
+    func waveRecord(on: Bool, animated: Bool) -> Value {
+        let reveal = waveReveal ?? (since: .double(0), o: .list([.double(1), .double(1)]), t: .list([.double(0), .double(1)]), d: .double(0.01))
+        return .record(LoomRecord(["on": .bool(on), "since": reveal.since, "o": reveal.o, "t": reveal.t, "d": reveal.d]))
+    }
+    func stop() { setDictating(false, animated: false) }
+    func finish() { finishDictationTransition() }
     __SET_DICTATING__
-    __DICTATION_APPEARANCE__
     __FINISH_DICTATION__
-    __PLANE_FLIGHT__
     __BUTTON_FLIGHT__
     __CANCEL_FLIGHT__
-    __DETACH_FLIGHT__
 }
 
 private final class OriginOverlay: View {
@@ -81,72 +163,57 @@ final class DictationButtonFlightTests: XCTestCase {
         return window
     }
 
-    func testWavesShrinkAndFadeAsThePlaneFliesInWithoutMovingThePill() throws {
+    func testWavesFadeAndPlaneFliesInWhenDictationFinishes() throws {
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { throw XCTSkip("Reduced motion is enabled") }
         let window = makeWindow()
         defer { window.close() }
-        let button = FlightButton(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
-        window.contentView!.addSubview(button)
-        let frame = button.send.frame
-        for _ in 0 ..< 20 { button.dictationWaveform.updateLevel(1) }
-        button.setDictating(false, animated: true)
-        let outgoing = try XCTUnwrap(button.outgoingDictationWaveform)
-        let frozenBars = outgoing.sublayers!.first as! CAShapeLayer
-        XCTAssertGreaterThan(frozenBars.path!.boundingBoxOfPath.height, 10)
-        XCTAssertEqual(outgoing.frame, button.dictationWaveform.frame)
-        XCTAssertTrue(button.dictationWaveform.isHidden)
-        XCTAssertFalse(button.send.imageView.isHidden)
-        XCTAssertNil(button.send.imageView.layer!.animation(forKey: "planeFlight"))
-        button.finish()
-        XCTAssertFalse(button.shouldFinishDictationTransition)
-        let fade = try XCTUnwrap(outgoing.animation(forKey: "dictationWavesFade") as? CABasicAnimation)
-        XCTAssertEqual(fade.fromValue as? Int, 1)
-        XCTAssertEqual(fade.toValue as? Int, 0)
-        XCTAssertNotNil(outgoing.animation(forKey: "dictationWavesShrink"))
-        let plane = try XCTUnwrap(button.send.imageView.layer!.animation(forKey: "planeFlight") as? CASpringAnimation)
-        XCTAssertTrue(plane.isAdditive)
-        XCTAssertEqual((plane.fromValue as! NSValue).pointValue, CGPoint(x: -22, y: 18))
-        XCTAssertEqual((plane.toValue as! NSValue).pointValue, .zero)
-        XCTAssertNotNil(button.send.imageView.layer!.animation(forKey: "dictationPlaneReveal"))
-        XCTAssertEqual(button.send.frame, frame)
-        button.finish()
-        XCTAssertFalse(button.shouldFinishDictationTransition)
-        button.setDictating(true)
-        XCTAssertNil(button.outgoingDictationWaveform)
-        XCTAssertNil(outgoing.superlayer)
-        XCTAssertNil(button.send.imageView.layer!.animation(forKey: "planeFlight"))
-        XCTAssertTrue(button.send.imageView.isHidden)
-        XCTAssertFalse(button.dictationWaveform.isHidden)
+        let provider = FlightProviderHarness(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
+        window.contentView!.addSubview(provider.view)
+        provider.setDictating(false, animated: true)
+        XCTAssertEqual(provider.outgoingWaves, [true])
+        XCTAssertTrue(provider.finishesDictation)
+        XCTAssertTrue(provider.sendPart!.flights.isEmpty)
+        provider.finish()
+        XCTAssertFalse(provider.finishesDictation)
+        let flight = try XCTUnwrap(provider.sendPart!.flights.first)
+        XCTAssertEqual(flight.from, FlightSendModel.planeFlightOffset)
+        XCTAssertEqual(flight.stiffness, FlightSendModel.fieldSpringStiffness)
+        XCTAssertEqual(flight.damping, FlightSendModel.fieldSpringDamping)
+        XCTAssertEqual(flight.revealDelay, FlightSendModel.dictationFinishRevealDelay)
+        provider.finish()
+        XCTAssertEqual(provider.sendPart!.flights.count, 1)
+        provider.setDictating(true, animated: false)
+        XCTAssertTrue(provider.isDictating)
+        XCTAssertFalse(provider.finishesDictation)
     }
 
     func testEndingWithoutASendTargetDoesNotFlyAnAirplane() throws {
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { throw XCTSkip("Reduced motion is enabled") }
         let window = makeWindow()
         defer { window.close() }
-        let button = FlightButton(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
-        window.contentView!.addSubview(button)
-        button.activeView = View(frame: .zero)
-        button.setDictating(false, animated: true)
-        button.finish()
-        XCTAssertNil(button.outgoingDictationWaveform)
-        XCTAssertNil(button.send.imageView.layer!.animation(forKey: "planeFlight"))
+        let provider = FlightProviderHarness(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
+        window.contentView!.addSubview(provider.view)
+        provider.active = .voice
+        provider.setDictating(false, animated: true)
+        provider.finish()
+        XCTAssertTrue(provider.sendPart!.flights.isEmpty)
     }
 
     func testNavigationAndLiteModeSkipTheWaveToPlaneAnimation() {
         let window = makeWindow()
         defer { window.close() }
-        let button = FlightButton(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
-        window.contentView!.addSubview(button)
-        button.setDictating(false, animated: false)
-        button.finish()
-        XCTAssertNil(button.outgoingDictationWaveform)
-        XCTAssertNil(button.send.imageView.layer!.animation(forKey: "planeFlight"))
-        button.setDictating(true)
-        button.chatInteraction.context.animationsDisabled = true
-        button.setDictating(false, animated: true)
-        button.finish()
-        XCTAssertNil(button.outgoingDictationWaveform)
-        XCTAssertNil(button.send.imageView.layer!.animation(forKey: "planeFlight"))
+        let provider = FlightProviderHarness(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
+        window.contentView!.addSubview(provider.view)
+        provider.setDictating(false, animated: false)
+        provider.finish()
+        XCTAssertEqual(provider.outgoingWaves, [false])
+        XCTAssertTrue(provider.sendPart!.flights.isEmpty)
+        provider.setDictating(true, animated: false)
+        provider.chatInteraction.context.animationsDisabled = true
+        provider.setDictating(false, animated: true)
+        provider.finish()
+        XCTAssertEqual(provider.outgoingWaves.last, false)
+        XCTAssertTrue(provider.sendPart!.flights.isEmpty)
     }
 
     func testRecorderOriginPreservesCoordinatesAcrossWindows() {
@@ -166,75 +233,58 @@ final class DictationButtonFlightTests: XCTestCase {
         XCTAssertEqual(otherWindow.convertToScreen(received), expected)
     }
 
-    func testLiveButtonFliesFromTheRecorderAndMorphsFromCircleToCapsule() throws {
+    func testLiveButtonFliesFromTheRecorderAndCancelsCleanlyOnStop() throws {
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { throw XCTSkip("Reduced motion is enabled") }
         let window = makeWindow()
         defer { window.close() }
-        let button = FlightButton(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
-        window.contentView!.addSubview(button)
-        let targetFrame = button.send.frame
-        let layer = button.send.layer!
-        let targetPosition = layer.position
+        let provider = FlightProviderHarness(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
+        window.contentView!.addSubview(provider.view)
         let source = CGRect(x: -70, y: 15, width: 60, height: 60)
-        let screenFrame = window.convertToScreen(button.convert(source, to: nil))
+        let screenFrame = window.convertToScreen(provider.sendAnchor.convert(source, to: nil))
         let bitmap = CGContext(data: nil, width: 30, height: 30, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        button.animateDictationTransition(from: ChatDictationButtonOrigin(screenFrame: screenFrame, icon: bitmap.makeImage()))
-        let group = try XCTUnwrap(layer.animation(forKey: "dictationFlight") as? CAAnimationGroup)
-        let animations = group.animations as! [CASpringAnimation]
-        XCTAssertEqual(animations.map(\.keyPath), ["position", "bounds", "cornerRadius"])
-        let position = animations[0]
-        let startPosition = (position.fromValue as! NSValue).pointValue
-        XCTAssertEqual(startPosition.x + targetPosition.x, source.minX + source.width * layer.anchorPoint.x, accuracy: 0.001)
-        XCTAssertEqual(startPosition.y + targetPosition.y, source.minY + source.height * layer.anchorPoint.y, accuracy: 0.001)
-        XCTAssertTrue(position.isAdditive)
-        XCTAssertEqual((position.toValue as! NSValue).pointValue, .zero)
-        XCTAssertEqual((animations[1].fromValue as! NSValue).rectValue.size, source.size)
-        XCTAssertEqual((animations[1].toValue as! NSValue).rectValue.size, CGSize(width: 40, height: 32))
-        XCTAssertEqual(animations[2].fromValue as? CGFloat, 30)
-        XCTAssertEqual(animations[2].toValue as? CGFloat, 16)
-        XCTAssertTrue(animations.allSatisfy { $0.duration == group.duration })
-        XCTAssertNotNil(button.dictationTransitionIcon)
-        XCTAssertNotNil(button.dictationWaveform.layer?.animation(forKey: "dictationReveal"))
-        let bars = button.dictationWaveform.layer!.sublayers!.first as! CAShapeLayer
-        let quiet = bars.path!.boundingBoxOfPath.height
-        for _ in 0 ..< 12 { button.dictationWaveform.updateLevel(1) }
-        XCTAssertGreaterThan(bars.path!.boundingBoxOfPath.height, quiet)
-        XCTAssertEqual(button.send.frame, targetFrame)
-        XCTAssertEqual(layer.position, targetPosition)
-        button.frame.origin.y += 30
-        XCTAssertNotNil(layer.animation(forKey: "dictationFlight"))
-        button.stop()
-        XCTAssertNil(layer.animation(forKey: "dictationFlight"))
-        XCTAssertNil(button.dictationWaveform.layer!.animation(forKey: "dictationReveal"))
-        XCTAssertNil(button.dictationTransitionIcon)
-        XCTAssertEqual(button.send.frame, targetFrame)
+        provider.animateDictationTransition(from: ChatDictationButtonOrigin(screenFrame: screenFrame, icon: bitmap.makeImage()))
+        let flight = try XCTUnwrap(provider.cluster.extras["df"]?.asRecord)
+        let xs = try XCTUnwrap(flight["x"]?.asList?.compactMap(\.asDouble))
+        let ys = try XCTUnwrap(flight["y"]?.asList?.compactMap(\.asDouble))
+        let expectedOffset = CGPoint(x: source.midX - provider.sendAnchor.bounds.midX, y: source.midY - provider.sendAnchor.bounds.midY)
+        XCTAssertEqual(try XCTUnwrap(xs.first), Double(expectedOffset.x), accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(ys.first), Double(expectedOffset.y), accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(xs.last), 0, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(ys.last), 0, accuracy: 0.1)
+        let wave = try XCTUnwrap(provider.cluster.extras["wave"]?.asRecord)
+        let waveOpacities = try XCTUnwrap(wave["o"]?.asList?.compactMap(\.asDouble))
+        XCTAssertEqual(try XCTUnwrap(waveOpacities.first), 0, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(waveOpacities.last), 1, accuracy: 0.001)
+        let icon = try XCTUnwrap(provider.cluster.extras["di"]?.asRecord)
+        XCTAssertEqual(icon["on"]?.asBool, true)
+        let iconOpacities = try XCTUnwrap(icon["o"]?.asList?.compactMap(\.asDouble))
+        XCTAssertEqual(try XCTUnwrap(iconOpacities.first), 1, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(iconOpacities.last), 0, accuracy: 0.001)
+        XCTAssertNotNil(provider.dictationIconWork)
+        provider.stop()
+        XCTAssertNil(provider.dictationIconWork)
+        XCTAssertNil(provider.waveReveal)
+        XCTAssertEqual(provider.cluster.extras["di"]?.asRecord?["on"]?.asBool, false)
+        let restedX = try XCTUnwrap(provider.cluster.extras["df"]?.asRecord?["x"]?.asList?.compactMap(\.asDouble))
+        XCTAssertEqual(restedX, [0, 0])
     }
 
-    func testLiteModeAndInactiveDictationSkipTheFlight() {
+    func testLiteModeInactiveAndDetachedViewsSkipTheFlight() {
         let window = makeWindow()
         defer { window.close() }
-        let button = FlightButton(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
-        window.contentView!.addSubview(button)
+        let provider = FlightProviderHarness(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
+        window.contentView!.addSubview(provider.view)
         let origin = ChatDictationButtonOrigin(screenFrame: CGRect(x: 100, y: 200, width: 60, height: 60), icon: nil)
-        button.chatInteraction.context.animationsDisabled = true
-        button.animateDictationTransition(from: origin)
-        XCTAssertNil(button.send.layer!.animation(forKey: "dictationFlight"))
-        button.chatInteraction.context.animationsDisabled = false
-        button.isDictating = false
-        button.animateDictationTransition(from: origin)
-        XCTAssertNil(button.send.layer!.animation(forKey: "dictationFlight"))
-    }
-
-    func testDetachingDuringFlightRemovesItsAnimations() throws {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { throw XCTSkip("Reduced motion is enabled") }
-        let window = makeWindow()
-        defer { window.close() }
-        let button = FlightButton(frame: CGRect(x: 450, y: 20, width: 40, height: 40))
-        window.contentView!.addSubview(button)
-        button.animateDictationTransition(from: ChatDictationButtonOrigin(screenFrame: CGRect(x: 100, y: 200, width: 60, height: 60), icon: nil))
-        XCTAssertNotNil(button.send.layer!.animation(forKey: "dictationFlight"))
-        button.removeFromSuperview()
-        XCTAssertNil(button.send.layer!.animation(forKey: "dictationFlight"))
-        XCTAssertNil(button.dictationWaveform.layer!.animation(forKey: "dictationReveal"))
+        provider.chatInteraction.context.animationsDisabled = true
+        provider.animateDictationTransition(from: origin)
+        XCTAssertEqual(provider.cluster.extras["df"]?.asRecord?["x"]?.asList?.compactMap(\.asDouble), [0, 0])
+        provider.chatInteraction.context.animationsDisabled = false
+        provider.isDictating = false
+        provider.animateDictationTransition(from: origin)
+        XCTAssertEqual(provider.cluster.extras["df"]?.asRecord?["x"]?.asList?.compactMap(\.asDouble), [0, 0])
+        provider.isDictating = true
+        provider.view.removeFromSuperview()
+        provider.animateDictationTransition(from: origin)
+        XCTAssertEqual(provider.cluster.extras["df"]?.asRecord?["x"]?.asList?.compactMap(\.asDouble), [0, 0])
     }
 }

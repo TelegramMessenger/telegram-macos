@@ -1,0 +1,121 @@
+import "./chat.input.state.chrome.view.loom"
+
+component ChatInputNewsPart(key, st) {
+    let s = st.s
+    if s.chrome {
+        ChatInputStateChrome(key: key, c: s.chrome) {
+            ChatInputNewsContent(key: key, s: s)
+        }
+    } else {
+        ChatInputNewsContent(key: key, s: s)
+    }
+}
+
+component ChatInputNewsContent(key, s) {
+    let idp = key == "" ? "" : key + "."
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect()
+                .frame(width: s.aw, height: s.ah)
+                .cornerRadius(s.ah / 2, curve: "continuous")
+                .fill(s.accent)
+                .margin(leading: 2, top: 2)
+                .animation(s.motion)
+                .id(idp + "accent")
+        }
+            .frame(width: s.w, height: s.h)
+            .opacity(s.accentOn ? 1 : 0)
+            .keyframes(opacity: s.af, duration: s.afd, curve: "easeOut", since: s.afs)
+            .id(idp + "accentLayer")
+        for gl in s.glares key gl.key {
+            ZStack(alignment: .topLeading) {
+                Rect()
+                    .frame(width: gl.band, height: gl.bh)
+                    .gradient(colors: ["#ffffff00", "#ffffffe6", "#ffffff00"], angle: 0, stops: [0, 0.5, 1])
+                    .rotation(gl.angle)
+                    .margin(leading: gl.bx, top: gl.by)
+                    .keyframes(x: gl.sx, duration: gl.sd, curve: "easeInOut", since: gl.since)
+                    .id(idp + "glareBand")
+            }
+                .frame(width: gl.w, height: s.h)
+                .cornerRadius(s.h / 2)
+                .clip()
+                .keyframes(width: gl.ws, times: gl.wt, duration: gl.wd, curve: "linear", since: gl.since)
+                .id(idp + "glare")
+        }
+        ZStack(alignment: .topLeading) {
+            for g in s.iconGhosts key g.key {
+                Image(g.name)
+                    .frame(width: g.size, height: g.size)
+                    .contentMode("fit")
+                    .opacity(0)
+                    .keyframes(opacity: g.fo, duration: s.fd, curve: "easeOut", since: g.since)
+                    .margin(leading: g.x, top: g.y)
+                    .id(idp + "iconGhost." + str(g.key))
+            }
+            for g in s.chevronGhosts key g.key {
+                Image(g.name)
+                    .frame(width: g.size, height: g.size)
+                    .contentMode("fit")
+                    .opacity(0)
+                    .keyframes(opacity: g.fo, duration: s.fd, curve: "easeOut", since: g.since)
+                    .margin(leading: g.x, top: g.y)
+                    .id(idp + "chevronGhost." + str(g.key))
+            }
+            if s.icon {
+                ZStack(alignment: .topLeading) {
+                    Image(s.icon.name)
+                        .frame(width: s.icon.size, height: s.icon.size)
+                        .contentMode("fit")
+                        .id(idp + "iconImage")
+                }
+                    .frame(width: s.icon.size, height: s.icon.size)
+                    .keyframes(opacity: s.icon.fo, duration: s.fd, curve: "easeOut", since: s.icon.since)
+                    .margin(leading: s.icon.x, top: s.icon.y)
+                    .animation(s.motion)
+                    .id(idp + "icon")
+            }
+            ZStack(alignment: .topLeading) {
+                for g in s.glyphs key g.id {
+                    ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .topLeading) {
+                            Text(g.text)
+                                .font(size: 14, weight: g.weight)
+                                .color(g.color)
+                                .lineLimit(1)
+                                .opacity(g.out ? 0 : 1)
+                                .keyframes(opacity: g.ko, duration: 0.18, curve: "easeInOut", since: g.since, delay: g.delay)
+                                .id(idp + "glyphText." + str(g.id))
+                        }
+                            .keyframes(blur: g.kb, duration: g.kbd, curve: "easeInOut", since: g.since, delay: g.delay)
+                            .id(idp + "glyphBlur." + str(g.id))
+                    }
+                        .anchor(.topLeading)
+                        .keyframes(scale: g.ks, y: g.ky, times: g.kt, duration: 0.4, curve: "linear", since: g.since, delay: g.delay)
+                        .margin(leading: g.x)
+                        .animation(s.roll)
+                        .id(idp + "glyph." + str(g.id))
+                }
+            }
+                .frame(width: s.tw, height: s.th)
+                .margin(leading: s.tx, top: s.ty)
+                .animation(s.motion)
+                .id(idp + "title")
+            if s.chevron {
+                Image(s.chevron.name)
+                    .frame(width: 14, height: 14)
+                    .contentMode("fit")
+                    .keyframes(opacity: s.chevron.fo, duration: s.fd, curve: "easeOut", since: s.chevron.since)
+                    .margin(leading: s.chevron.x, top: s.chevron.y)
+                    .animation(s.motion)
+                    .id(idp + "chevron")
+            }
+        }
+            .frame(width: s.cw, height: s.h)
+            .margin(leading: s.cx)
+            .animation(s.motion)
+            .id(idp + "content")
+    }
+        .frame(width: s.w, height: s.h)
+        .accessibility(role: "none")
+}

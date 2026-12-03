@@ -1,0 +1,31 @@
+title "DeclineSuggestPost.Title"
+meta presentation = "modal"
+meta button = "DeclineSuggestPost.Action.Reject"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta analytics = "chat.suggested_post.rejection"
+
+import ui
+
+state comment = ""
+state finished = false
+
+on primary() {
+    if !finished {
+        if utf16(comment) > 255 {
+            ui.shake("comment")
+        } else {
+            finished = true
+            ui.done(comment)
+        }
+    }
+}
+
+on submit(id) { emit("primary") }
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card { InputRow(text: $comment, id: "comment", placeholder: l10n("DeclineSuggestPost.Placeholder.Comment"), limit: 255, counter: true) }
+    Footer(text: l10n("DeclineSuggestPost.Description"))
+}

@@ -1,0 +1,21 @@
+title "Edit"
+
+import navigate
+import ui
+
+state changed = true
+
+on back() {
+    emit("asked")
+    if changed {
+        ui.confirm("discard", "Discard changes?", "Unsaved changes will be lost.")
+    } else {
+        navigate.back()
+    }
+}
+
+on discard() { navigate.back() }
+
+Screen {
+    Text("Edits")
+}

@@ -1,0 +1,55 @@
+title "InviteLink.QrCode.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta rightButton = "more"
+meta button = "InviteLink.QrCode.Share"
+meta width = 340
+meta height = 300
+
+import ui
+import inviteQr
+
+state isChannel = false
+state logo = "lottie:login_airplane"
+state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
+
+func menuItems() = [
+    ["id": "share", "title": l10n("InviteLink.QrCode.MenuShare"), "icon": "menu_share"],
+    ["id": "copyLink", "title": l10n("InviteLink.QrCode.MenuCopyLink"), "icon": "menu_copy_link"],
+    ["id": "saveImage", "title": l10n("InviteLink.QrCode.MenuSaveImage"), "icon": "menu_save_as"],
+    ["id": "copyImage", "title": l10n("InviteLink.QrCode.MenuCopyImage"), "icon": "menu_copy_media"]
+]
+
+on primary() { inviteQr.prepareShare("shareReady") }
+on shareReady() { ui.done("share") }
+on rightButton() { emit("qrMenu") }
+on qrMenu() { ui.menu("picked", menuItems()) }
+
+on picked(id) {
+    if id == "share" { emit("primary") }
+    else if id == "copyLink" {
+        inviteQr.copyLink()
+        ui.toast(l10n("Share.Link.Copied"))
+    }
+    else if id == "saveImage" { inviteQr.saveImage() }
+    else if id == "copyImage" { inviteQr.copyImage("imageCopied") }
+}
+
+on imageCopied() { ui.toast(l10n("Context.Alert.Copied")) }
+
+FillScreen(bottom: 0) {
+    SectionGap().frame(height: 10)
+    VStack(spacing: 0) {
+        ZStack {
+            Image("inviteQr:preview").frame(width: 212, height: 212)
+                .accessibility(l10n("VoiceOver.Common.QRCode"), role: "image")
+            Media(logo).frame(width: 40, height: 40)
+                .accessibility(role: "none")
+        }.frame(width: 240, height: 240).background("#ffffff").cornerRadius(16, curve: "continuous")
+        Spacer().frame(height: 16)
+        Text(l10n(isChannel ? "InviteLink.QrCode.InfoChannel" : "InviteLink.QrCode.InfoGroup"))
+            .font(.body).color(.secondary).textAlign(.center).frame(maxWidth: 240)
+        Spacer().frame(height: 10)
+    }.fillWidth().pixelCenter("round").onMenu { emit("qrMenu") }.id("qr")
+    SectionGap().frame(height: 10)
+}

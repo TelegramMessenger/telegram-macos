@@ -97,7 +97,7 @@ private func submoduleCounterpartyTitle(isPreview: Bool, isFinishedPreview: Bool
     }
 }
 
-final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
+final class WalletTransactionAddressSubmoduleCompatibilityTests: WalletUITestCase {
     override func setUp() {
         super.setUp()
         applyMacEnglishStrings()
@@ -106,6 +106,29 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
     override func tearDown() {
         applyMacEnglishStrings([:])
         super.tearDown()
+    }
+
+    @available(macOS 10.15, *)
+    func testCollectibleHeroReadsMediaFromRefreshedTransaction() throws {
+        let address = friendlyAddress(hashByte: 0xab, bounceable: true)
+        func transaction(_ collectible: WalletContext.Transaction.CollectibleTransfer?) -> WalletContext.Transaction {
+            .init(id: "collectible-transfer", logicalTime: "123", timestamp: 42, direction: .outgoing, amount: 0, fee: 1,
+                  peer: .address(address, domain: nil), comment: nil, collectible: collectible)
+        }
+        let subject = WalletTransactionSubject.transaction(transaction(nil))
+        var state = WalletTransactionLegacyState()
+        XCTAssertNil(walletTransactionCollectibleHeroContent(state, subject: subject, previewTimestamp: 42, transferGaslessMinAmount: 0))
+        let photo = WalletNftFile(url: "https://example.com/art.png", accessHash: 127, size: 256, mimeType: "image/png")
+        let lottie = WalletNftFile(url: "https://example.com/art.tgs", accessHash: 128, size: 256, mimeType: "application/x-tgsticker")
+        state.transaction = transaction(.init(address: address, name: "Collection Item #1", image: photo, lottie: lottie, kind: .other))
+        let content = try XCTUnwrap(walletTransactionCollectibleHeroContent(state, subject: subject, previewTimestamp: 42, transferGaslessMinAmount: 0))
+        XCTAssertEqual(content.collectible.name, "Collection Item #1")
+        XCTAssertEqual(content.image, photo)
+        XCTAssertEqual(content.lottie, lottie)
+        XCTAssertFalse(content.gift)
+
+        state.transaction = transaction(nil)
+        XCTAssertNil(walletTransactionCollectibleHeroContent(state, subject: subject, previewTimestamp: 42, transferGaslessMinAmount: 0))
     }
 
     private func friendlyAddress(hashByte: UInt8, bounceable: Bool) -> String {
@@ -169,13 +192,15 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
         ] {
             XCTAssertTrue(item.contains(collapsed(line)), line)
         }
-        let row = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletTransactionRowItem.swift"))
+        let row = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletHomeTransactionRecord.swift"))
         for line in [
             "let addressTitle = walletTransactionAddressTitle(address: address, domain: transaction.peer.domain) titleText = addressTitle.title titleAddress = addressTitle.chipAddress",
-            "titleView.isHidden = item.titleAddress != nil"
+            "\"chip\": .list(titleAddress.map { walletTransactionAddressTitleGroups($0).map { .string($0) } } ?? [])"
         ] {
             XCTAssertTrue(row.contains(collapsed(line)), line)
         }
+        let document = collapsed(try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom"))
+        XCTAssertTrue(document.contains(collapsed("if count(tx.chip) > 0 {")))
     }
 
     func testAddressGroupsMatchSubmodule() {
@@ -219,19 +244,18 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
             XCTAssertTrue(item.contains(collapsed(line)), line)
         }
 
-        let actualSource = try source("packages/WalletUI/Sources/WalletUI/WalletTransactionRowItem.swift")
-        let row = collapsed(actualSource)
+        let record = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletHomeTransactionRecord.swift"))
+        XCTAssertTrue(record.contains(collapsed("let chipScale = min(walletTransactionAddressTitleScale, titleWidth / walletTransactionAddressTitleContentSize.width)")))
+        let documentSource = try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom")
+        let document = collapsed(documentSource)
         for line in [
-            "chips[index].cornerRadius = 6 * scale",
-            "chips[index].backgroundColor = theme.colors.grayText.withAlphaComponent(0.08).cgColor",
-            "let font = NSFont.monospacedSystemFont(ofSize: 16 * addressTitleScale, weight: .semibold)",
-            "let layout = TextViewLayout(.initialize(string: group, color: theme.colors.text, font: font), maximumNumberOfLines: 1)",
-            "addressTitleScale = min(walletTransactionAddressTitleScale, titleWidth / walletTransactionAddressTitleContentSize.width)",
-            "titleView.setFrameOrigin(NSMakePoint(textX, 7)) if let addressTitleView { addressTitleView.setFrameOrigin(NSMakePoint(textX, 7 + floorToScreenPixels(backingScaleFactor, (titleView.frame.height - addressTitleView.frame.height) / 2))) }"
+            "HStack(spacing: 4 * tx.chipScale) {",
+            ".frame(width: 48 * tx.chipScale, height: 22 * tx.chipScale).background(color(.secondary, opacity: 0.08)).cornerRadius(6 * tx.chipScale)",
+            "Text(g).font(size: 16 * tx.chipScale, weight: .semibold).monospaced().color(tx.chipMuted && i == 1 ? \"secondary\" : \"text\").lineLimit(1)"
         ] {
-            XCTAssertTrue(row.contains(collapsed(line)), line)
+            XCTAssertTrue(document.contains(collapsed(line)), line)
         }
-        XCTAssertFalse(actualSource.contains("fadeMask"), "The middle address chip is drawn without a fade")
+        XCTAssertFalse(documentSource.contains("fadeMask"), "The middle address chip is drawn without a fade")
     }
 
     func testSendButtonRuleMatchesSubmodule() throws {
@@ -246,21 +270,21 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
             "displaysSendButton = counterpartyWidth > 0.0 && addressLayout.numberOfLines <= 3",
             "width: displaysSendButton ? counterpartyWidth : context.availableSize.width,",
             "if case .address = counterpartyContentId { counterpartyAddressText = addressText } else { counterpartyAddressText = nil }",
-            "} else if let addressComponent, let address = transaction.peer.address { counterpartyContentId = .address(address)"
+            "} else if let addressComponent, let address = counterpartyAddress { counterpartyContentId = .address(address)"
         ] {
             XCTAssertTrue(screen.contains(collapsed(line)), line)
         }
-        let details = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletDetailsTableRowItem.swift"))
+        let details = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletDetailsLoomLibrary.swift"))
         for line in [
-            "measured.displaysAction = true if measured.row.isAddress, measured.actionLayout != nil { measured.valueLayout.measure(width: max(0, availableWidth)) measured.displaysAction = walletDetailsAddressDisplaysAction(availableWidth: availableWidth, addressLineCount: measured.valueLayout.numberOfLines) if !measured.displaysAction { availableWidth += measured.actionSize.width + WalletDetailsTableRowItem.badgeSpacing } } measured.valueLayout.measure(width: max(0, availableWidth))",
-            "if measured.actionLayout != nil, measured.displaysAction {",
-            "actionView.isHidden = !measured.displaysAction",
-            "let actionView = rowViews[index].actionView, !actionView.isHidden, NSPointInRect(point, actionView.frame)"
+            "if showAction, !walletDetailsAddressDisplaysAction(availableWidth: available, addressLineCount: measured.lineCount) {",
+            "showAction = false",
+            "available += actionSize.width + spacing",
+            "valueSize = measure(g.text, width: available).size"
         ] {
             XCTAssertTrue(details.contains(collapsed(line)), line)
         }
-        let controller = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletTransactionController.swift"))
-        XCTAssertTrue(controller.contains(collapsed("} else if let row = addressRow(detailsData.counterpartyTitle, sendAction) {")))
+        let controller = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletTransactionLoomLibrary.swift"))
+        XCTAssertTrue(controller.contains(collapsed("} else if !appendAddressRow(id: \"counterparty\", label: counterpartyTitle, withSend: true) {")))
     }
 
     func testPreviewRecipientMatchesSubmodule() {
@@ -296,7 +320,7 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
         }
         let screen = collapsed(try source(submoduleScreenPath))
         XCTAssertTrue(screen.contains(collapsed("if self.isPreview && !self.isFinishedPreview, case .address = transaction.peer { counterpartyTitle = environment.strings.Wallet_Transaction_Address } else {")))
-        let controller = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletTransactionController.swift"))
+        let controller = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletTransactionLoomLibrary.swift"))
         XCTAssertTrue(controller.contains(collapsed("let counterpartyTitle = walletTransactionCounterpartyTitle(isUnfinishedPreview: isPreview && !state.previewOperation.isTerminal, peer: transaction.peer, direction: displayedDirection)")))
     }
 
@@ -318,27 +342,27 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
         ] {
             XCTAssertTrue(screen.contains(collapsed(line)), line)
         }
-        let controllerSource = try source("packages/WalletUI/Sources/WalletUI/WalletTransactionController.swift")
+        let controllerSource = try source("packages/WalletUI/Sources/WalletUI/WalletTransactionLoomLibrary.swift")
         let controller = collapsed(controllerSource)
         for line in [
             "let recipient = walletCollectibleSuccessRecipient(peerName: subjectRecipientName, address: address)",
             "let recipientName = subjectRecipientName var session: PasscodeSession? = nil",
-            "subjectRecipientName = recipientPeer.map { environment.peerTitle($0._asPeer(), compact: false) }"
+            "self.subjectRecipientName = recipientPeer.map { environment.peerTitle($0._asPeer(), compact: false) }"
         ] {
             XCTAssertTrue(controller.contains(collapsed(line)), line)
         }
-        let send = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletSendController.swift"))
+        let send = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletSendLoomLibrary.swift"))
         XCTAssertTrue(send.contains(collapsed("let recipient = walletCollectibleSuccessRecipient(peerName: recipientName, address: recipientAddress)")))
     }
 
     func testPeerSelectionPassesThePeerLikeSubmodule() throws {
         let selection = collapsed(try source(submodulePeerSelectionPath))
         XCTAssertTrue(selection.contains(collapsed("address: recipient.address, recipientPeer: peer?.peer ?? selectedPeer, collectible: collectible,")))
-        let recipient = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletRecipientController.swift"))
+        let recipient = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletRecipientLoomLibrary.swift"))
         for line in [
             "subject: .collectiblePreview(address: address, recipientPeer: recipientPeer, collectible: collectible)",
             "case let .collectiblePreview(address, collectible): openCollectiblePreview(address, owner?.peer, collectible)",
-            "if let address { openCollectiblePreview(address, selectedPeer, collectible)"
+            "if let address { self.openCollectiblePreview(address, selectedPeer, collectible)"
         ] {
             XCTAssertTrue(recipient.contains(collapsed(line)), line)
         }

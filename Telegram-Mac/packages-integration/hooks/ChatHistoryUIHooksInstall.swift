@@ -4,18 +4,22 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import CodeSyntax
 import RichTextEditorUI
 import RichTextEditorCore
 import ChatUI
+import ChannelAdminUI
 import WalletContext
 import WalletUI
-
-extension ChatRowItem {
-    var context: AccountContext {
-        return self.itemContext as! AccountContext
-    }
-}
+import ChatListUI
+import EntertainmentUI
+import MonetizationUI
+import PeerModerationUI
+import ShareUI
+import TelegramUtils
+import TranslateUI
+import TelegramTheme
+import TelegramMediaUtils
+import ChatHistoryModel
 
 extension inAppLink: ChatHistoryInAppLinkValue {
     var chatHistoryInAppLink: ChatHistoryInAppLink {
@@ -64,6 +68,8 @@ private func mapChatHistoryInAppLink(_ link: inAppLink) -> ChatHistoryInAppLink 
         return .followResolvedName(link: link, username: username, postId: postId, forceProfile: forceProfile, context: context, action: action, callback: callback)
     case let .comments(link, username, context, threadId, commentId):
         return .comments(link: link, username: username, context: context, threadId: threadId, commentId: commentId)
+    case .botInvite:
+        return .botInvite
     case let .joinchat(link, hash, context, callback):
         return .joinchat(link: link, hash, context: context, callback: callback)
     case let .wallpaper(link, context, preview):
@@ -99,13 +105,10 @@ private func mapChatHistoryEmojiSelectedItem(_ item: ChatHistoryEmojiSelectedIte
 
 private func makeChatHistoryWalletHooks() -> Any? {
     if #available(macOS 10.15, *) {
-        return ChatHistoryWalletHooks(walletContext: { context in
+        return ChatHistoryWalletHooks(withWalletAvailability: { context, completion in
+            (context as! AccountContext).withWalletAvailability(completion)
+        }, walletContext: { context in
             return (context as! AccountContext).walletContext
-        }, makeWalletTransactionController: { context, walletContext, data, timestamp, decryptComment in
-            let walletContext = walletContext as! WalletContext
-            return WalletTransactionController(context: context as! AccountContext, walletContext: walletContext, subject: .transaction(chatWalletTransaction(walletContext, data: data, timestamp: timestamp)), origin: .chat, decryptCommentOnOpen: decryptComment)
-        }, makeWalletGramInfoController: { context, walletContext in
-            return WalletInfoController(context: context as! AccountContext, walletContext: walletContext as! WalletContext, mode: .gram)
         }, makeCardView: { frame in
             return WalletChatCardView(frame: frame)
         }, resolveTonAddress: { context, walletContext, address in
@@ -117,61 +120,6 @@ private func makeChatHistoryWalletHooks() -> Any? {
     } else {
         return nil
     }
-}
-
-@available(macOS 10.15, *)
-private func chatWalletTransaction(_ walletContext: WalletContext, data: ChatServiceItem.WalletTransferData, timestamp: Int32) -> WalletContext.Transaction {
-    let isLogicalTimeId = !data.transactionId.isEmpty && data.transactionId.allSatisfy(\.isNumber)
-    let pendingPresentationId = data.operationId.map { "pending:\($0)" }
-    let pendingTransactionId = data.pendingTransactionId.flatMap { $0.isEmpty ? nil : $0 }
-    if let current = walletContext.stateValue.transactions.items.first(where: { candidate in
-        if let pendingPresentationId, candidate.presentationId == pendingPresentationId {
-            return true
-        }
-        if let pendingTransactionId, walletTransactionHashMatches(candidate.transactionHash, pendingTransactionId) {
-            return true
-        }
-        guard !data.transactionId.isEmpty else {
-            return false
-        }
-        return candidate.id == data.transactionId || walletTransactionHashMatches(candidate.transactionHash, data.transactionId) || (isLogicalTimeId && candidate.logicalTime == data.transactionId)
-    }) {
-        return current
-    }
-    let peer: WalletContext.Transaction.Peer
-    if let enginePeer = data.peer, enginePeer.id.namespace == Namespaces.Peer.CloudUser, !enginePeer.id.isTelegramNotifications {
-        peer = .user(enginePeer, address: data.peerAddress, domain: nil)
-    } else if !data.peerAddress.isEmpty {
-        peer = .address(data.peerAddress, domain: nil)
-    } else {
-        peer = .unsupported
-    }
-    if let operationId = data.operationId, !data.isIncoming {
-        return WalletContext.Transaction(
-            id: "pending:\(operationId)",
-            logicalTime: "0",
-            timestamp: timestamp,
-            direction: .outgoing,
-            amount: -data.amount,
-            fee: 0,
-            peer: peer,
-            comment: data.comment,
-            commentEncrypted: data.commentEncrypted,
-            status: .pending
-        )
-    }
-    let logicalTime = data.transactionId.split(separator: ":", maxSplits: 1).first.map(String.init) ?? data.transactionId
-    return WalletContext.Transaction(
-        id: data.transactionId,
-        logicalTime: logicalTime,
-        timestamp: timestamp,
-        direction: data.isIncoming ? .incoming : .outgoing,
-        amount: data.amount,
-        fee: 0,
-        peer: peer,
-        comment: data.comment,
-        commentEncrypted: data.commentEncrypted
-    )
 }
 
 @available(macOS 10.15, *)
@@ -281,29 +229,35 @@ func installChatHistoryUIHooks() {
     }, inAppLink: { url, context, peerId, messageId, openInfo, hashtag, command, applyProxy, confirm in
         return inApp(for: url, context: context as? AccountContext, peerId: peerId, messageId: messageId, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy, confirm: confirm)
     }, executeLink: { link in
+        if case let .external(url, _) = link as! inAppLink {
+            ChatAgentHooks.shared.observe?(nil, "", .linkOpened(url: url))
+        }
         execute(inapp: link as! inAppLink)
     }, detectLinks: { string, type, onlyInApp, context, color, openInfo, hashtag, command, applyProxy, dotInMention in
         string.detectLinks(type: type, onlyInApp: onlyInApp, context: context as? AccountContext, color: color, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy, dotInMention: dotInMention)
     }, copyContextText: { type in
         return copyContextText(from: type)
     }, applyCodeSyntax: { string, range, language, message, isIncoming, bubbled, isDark, textColor, fontSize, codeSyntaxData, loadCodeSyntax in
-        if let language = language?.lowercased() {
+        if let language, let language = CodeSyntax.language(language),
+           range.location >= 0, range.length > 0, range.length <= 64 * 1024,
+           range.location <= string.length, range.length <= string.length - range.location {
 
             let themeKeys = generateSyntaxThemeParams(theme, bubbled: bubbled, isIncoming: isIncoming)
 
             let code = string.attributedSubstring(from: range).string
-            let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: .code(fontSize), italicFont: .italicMonospace(fontSize), mediumFont: .semiboldMonospace(fontSize), themeKeys: themeKeys)!
+            let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: .code(fontSize), italicFont: .italicMonospace(fontSize), mediumFont: .semiboldMonospace(fontSize), themeKeys: themeKeys)
             var cachedData: CodeSyntaxResult? = nil
 
             if let messageId = message?.id {
-                cachedData = codeSyntaxData[.init(messageId: messageId, range: range, language: language, theme: theme)]
+                cachedData = codeSyntaxData[.init(messageId: messageId, range: range, language: language, code: code, theme: theme)]
             } else {
-                cachedData = .init(resut: CodeSyntax.syntax(code: code, language: language, theme: theme))
+                cachedData = .init(resut: CodeSyntax.cachedSyntax(code: code, language: language, theme: theme))
             }
 
             if let resut = cachedData?.resut {
                 CodeSyntax.apply(resut, to: string, offset: range.location)
-            } else if let messageId = message?.id {
+            }
+            if let messageId = message?.id {
                 DispatchQueue.main.async {
                     loadCodeSyntax(messageId, range, code, language, theme)
                 }
@@ -322,15 +276,11 @@ func installChatHistoryUIHooks() {
     }, openTopic: { threadId, peerId, context, messageId in
         return ForumUI.openTopic(threadId, peerId: peerId, context: context as! AccountContext, messageId: messageId, animated: true, addition: true)
     }, makeChannelParticipantController: { context, peerId, participant in
-        return ChannelParticipantController(context: context as! AccountContext, peerId: peerId, participant: participant)
+        return ChannelParticipantController(context: context, peerId: peerId, participant: participant)
     }, participantModerationMenuItems: { context, channel, member, participant in
         return channelParticipantModerationMenuItems(context: context, channel: channel, member: member, participant: participant)
-    }, makeRestrictedModalController: { context, peerId, memberId, initialParticipant, updated in
-        return RestrictedModalController(context as! AccountContext, peerId: peerId, memberId: memberId, initialParticipant: initialParticipant, updated: updated)
-    }, makeChannelAdminModalController: { context, peerId, adminId, initialParticipant, updated, upgradedToSupergroup in
-        return ChannelAdminModalController(context as! AccountContext, peerId: peerId, adminId: adminId, initialParticipant: initialParticipant, updated: updated, upgradedToSupergroup: upgradedToSupergroup)
     }, makeFragmentAdsInfoController: { context, message, interactions in
-        return FragmentAdsInfoController(context: context as! AccountContext, message: message, interactions: interactions)
+        return FragmentAdsInfoController(context: context, message: message, interactions: interactions)
     }, makeRichMessageTranslateModal: { context, from, toLang, text, entities, messageId, richMessagePage, onToneChanged, translateEntireChat in
         return TranslateModalController(context: context as! AccountContext, from: from, toLang: toLang, text: text, entities: entities, canBreak: true, messageId: messageId, isRichMessage: true, richMessagePage: richMessagePage, dismissOnly: true, onToneChanged: onToneChanged, translateEntireChat: translateEntireChat)
     }, makePollTranslateModal: { context, from, toLang, text, entities, messageId, onToneChanged, translateEntireChat in
@@ -365,24 +315,6 @@ func installChatHistoryUIHooks() {
         (NSApp.delegate as? AppDelegate)?.checkForUpdates("")
     }, navigateToScheduledChat: { navigation, context, chatLocation in
         navigateToChat(navigation: navigation, context: context as! AccountContext, chatLocation: chatLocation, mode: .scheduled)
-    }, requestPhoneCall: { context, peerId, isVideo in
-        return (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { result in
-            applyUIPCallResult(context, result)
-        })
-    }, joinConferenceCall: { context, initialInfo, reference in
-        let context = context as! AccountContext
-        return requestOrJoinConferenceCall(context: context, initialInfo: initialInfo, reference: reference).start(next: { result in
-            switch result {
-            case let .samePeer(callContext), let .success(callContext):
-                applyGroupCallResult(context.sharedContext, callContext)
-            default:
-                alert(for: context.window, info: strings().errorAnError)
-            }
-        })
-    }, storyLayoutViewSize: {
-        return StoryLayoutView.size
-    }, giftStickers: { context in
-        return (context as! AccountContext).giftStickers
     }, messageNewReactions: { message, reaction, isTags in
         return message.newReactions(with: reaction, isTags: isTags)
     }, makeReactionsWindow: { context, peerId, selectedItems, orderedTags, react, reactLarge in
@@ -395,15 +327,15 @@ func installChatHistoryUIHooks() {
         return (context as! AccountContext).reactionSettings
     }, chatListFilterTitle: { filter in
         return filter.title
-    }, showCommunityView: { context, communityId in
-        showCommunityView(context, communityId: communityId)
     }, emptyChatControllerType: {
         return EmptyChatViewController.self
     }, wallet: makeChatHistoryWalletHooks(), richText: makeChatHistoryRichTextHooks())
     hooks.makeShareMessagesModalWithContext = { context, message, groupedMessages, analyticsContext in
         let journey = AnalyticsShareJourney(context: analyticsContext, entry: groupedMessages == nil ? .messageAction : .albumAction)
-        let controller = ShareModalController(ShareMessageObject(context.concrete, message, groupedMessages ?? []), analyticsContext: analyticsContext)
-        controller.setAnalyticsShareJourney(journey)
+        guard let controller = ShareModalController(ShareMessageObject(context.concrete, message, groupedMessages ?? []), analyticsContext: analyticsContext, shareJourney: journey) else {
+            journey.discard()
+            return nil
+        }
         return controller
     }
     hooks.makeForwardMessagesObjectWithContext = { context, messages, album, getMessages, analyticsContext in
@@ -413,7 +345,7 @@ func installChatHistoryUIHooks() {
         PeerInfoController.push(navigation: navigation, context: context.concrete, peerId: peerId, source: .reaction(messageId), analyticsContext: analyticsContext)
     }
     hooks.makeChannelParticipantControllerWithContext = { context, peerId, participant, analyticsContext in
-        return ChannelParticipantController(context: context.concrete, peerId: peerId, participant: participant, analyticsContext: analyticsContext)
+        return ChannelParticipantController(context: context, peerId: peerId, participant: participant, analyticsContext: analyticsContext)
     }
     hooks.makeTranslateModalWithContext = { context, from, toLang, text, entities, source, onToneChanged, translateEntireChat, analyticsContext in
         switch source {
@@ -430,7 +362,13 @@ func installChatHistoryUIHooks() {
         }
     }
     hooks.executeLinkWithContext = { link, analyticsContext in
+        if case let .external(url, _) = link as! inAppLink {
+            ChatAgentHooks.shared.observe?(nil, "", .linkOpened(url: url))
+        }
         execute(inapp: link as! inAppLink, analyticsContext: analyticsContext)
+    }
+    hooks.executeTrackedMessageLink = { value, report in
+        executeTrackedFeedMessageLink(value, report: report)
     }
     ChatHistoryUIHooks.install(hooks)
 }

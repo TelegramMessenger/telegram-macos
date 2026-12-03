@@ -1,6 +1,15 @@
 import Cocoa
 import SwiftSignalKit
 
+public protocol TableRowItemOwner: AnyObject {
+    var rowOwnerWidth: CGFloat { get }
+    func rowOwnerVisibleRows() -> NSRange
+    func rowOwnerRect(of item: TableRowItem) -> NSRect
+    func rowOwnerReload(_ item: TableRowItem, animated: Bool, options: NSTableView.AnimationOptions, presentAsNew: Bool)
+    func rowOwnerNoteHeight(of item: TableRowItem, animated: Bool)
+    func rowOwnerView(for item: TableRowItem, makeIfNecessary: Bool) -> TableRowView?
+}
+
 open class TableRowItem: NSObject, Comparable, Identifiable {
     
     public static func < (lhs: TableRowItem, rhs: TableRowItem) -> Bool {
@@ -20,6 +29,11 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
             tableViewDidUpdated()
         }
     }
+    public weak var owner: TableRowItemOwner? {
+        didSet {
+            tableViewDidUpdated()
+        }
+    }
     public let initialSize:NSSize
     
     open func tableViewDidUpdated() {
@@ -32,10 +46,6 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
 
     open func resizeAnchor(previous: TableRowItem) -> TableRowResizeAnchor? {
         return nil
-    }
-    
-    open var isUniqueView: Bool {
-        return false
     }
     
     open var animatable:Bool {
@@ -74,6 +84,8 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
     open var width:CGFloat  {
         if Thread.isMainThread, let table = table, table.frame.width > 0 {
             return table.frame.width
+        } else if Thread.isMainThread, table == nil, let owner, owner.rowOwnerWidth > 0 {
+            return owner.rowOwnerWidth
         } else if oldWidth == 0 {
             return initialSize.width
         }
@@ -82,10 +94,6 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
     
     open var stableId:AnyHashable {
         return _stableIdValue
-    }
-    
-    open func copyAndUpdate(animated: Bool) {
-        
     }
     
     open var index:Int {
@@ -119,12 +127,12 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
             let visible = table.visibleRows()
             return visible.indexIn(index)
         }
+        if let owner {
+            return owner.rowOwnerVisibleRows().indexIn(index)
+        }
         return false
     }
     
-    open var isLegacyMenu: Bool {
-        return false
-    }
     open var menuPresentation: AppMenu.Presentation {
         return .current(presentation.colors)
     }
@@ -133,10 +141,17 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
         if let table = table {
             return table.rectOf(item: self)
         }
+        if let owner {
+            return owner.rowOwnerRect(of: self)
+        }
         return .zero
     }
     
     open var menuAdditionView: Signal<Window?, NoError> {
+        return .single(nil)
+    }
+
+    open var menuSideView: Signal<Window?, NoError> {
         return .single(nil)
     }
     
@@ -148,11 +163,15 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
         if index != -1, let table = table {
             assert(!table.isUpdating)
             table.reloadData(row: index, animated: animated, options: options, presentAsNew: presentAsNew)
+        } else if index != -1, table == nil, let owner {
+            owner.rowOwnerReload(self, animated: animated, options: options, presentAsNew: presentAsNew)
         }
     }
     public func noteHeightOfRow(animated: Bool = false) {
         if self.index != -1, let table = self.table {
             table.noteHeightOfRow(self.index, animated)
+        } else if self.index != -1, self.table == nil, let owner {
+            owner.rowOwnerNoteHeight(of: self, animated: animated)
         }
     }
     
@@ -163,18 +182,6 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
             return false
         }
     }
-    public var isHighlighted: Bool {
-        if let table = table {
-            return table.isHighlighted(self)
-        } else {
-            return false
-        }
-    }
-    
-    open var isLast: Bool {
-        return table?.lastItem == self
-    }
-    
     open func canMultiselectTextIn(_ location: NSPoint) -> Bool {
         if let view = view {
             return view.canMultiselectTextIn(location)
@@ -218,12 +225,28 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
         return nil
     }
 
+    open var accessibilityIsSelected: Bool {
+        return isSelected
+    }
+
     open var accessibilityIsSpacer: Bool {
         return false
     }
 
     open var accessibilityHasContent: Bool {
         return accessibilityLabel != nil
+    }
+
+    open var accessibilityIsAdjustable: Bool {
+        return accessibilityRole == .slider || accessibilityRole == .incrementor
+    }
+
+    open func accessibilityPerformIncrement() -> Bool {
+        return false
+    }
+
+    open func accessibilityPerformDecrement() -> Bool {
+        return false
     }
 
     open func accessibilityPerformPress() -> Bool {
@@ -246,6 +269,9 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
         if let table = table {
             return table.viewNecessary(at: index)
         }
+        if let owner {
+            return owner.rowOwnerView(for: self, makeIfNecessary: false)
+        }
         return nil
     }
     
@@ -253,6 +279,9 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
         assertOnMainThread()
         if let table = table {
             return table.viewNecessary(at: index, makeIfNecessary: true)
+        }
+        if let owner {
+            return owner.rowOwnerView(for: self, makeIfNecessary: true)
         }
         return nil
     }
@@ -272,13 +301,6 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
             redraw(animated: animated, options: options, presentAsNew: presentAsNew)
         }
     }
-    public func unhideItem(animated: Bool, reload: Bool = true, options: NSTableView.AnimationOptions = .slideDown, presentAsNew: Bool = true) {
-        _isAutohidden = false
-        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)
-        if reload {
-            redraw(animated: animated, options: .slideDown, presentAsNew: true)
-        }
-    }
     
     internal var heightValue: CGFloat {
         var height = self.height
@@ -294,5 +316,45 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
 
     open func inset(for text: String, range: NSRange?) -> CGFloat {
         return inset(for: text)
+    }
+}
+
+extension TableRowItem {
+    private var accessibilityStateReplacesValue: Bool {
+        guard accessibilityToggleState != nil else {
+            return false
+        }
+        switch accessibilityRole {
+        case .checkBox?, .radioButton?:
+            return true
+        default:
+            return false
+        }
+    }
+
+    public var accessibilitySpokenLabel: String? {
+        guard accessibilityStateReplacesValue, let value = accessibilityValue, !value.isEmpty else {
+            return accessibilityLabel.map(TGUIKitAccessibility.trimmingTrailingChevron)
+        }
+        guard let label = accessibilityLabel, !label.isEmpty else {
+            return TGUIKitAccessibility.trimmingTrailingChevron(value)
+        }
+        return TGUIKitAccessibility.trimmingTrailingChevron("\(label), \(value)")
+    }
+
+    public var accessibilitySpokenValue: Any? {
+        if accessibilityStateReplacesValue, let toggle = accessibilityToggleState {
+            return NSNumber(value: toggle ? 1 : 0)
+        }
+        if let value = accessibilityValue {
+            return TGUIKitAccessibility.trimmingTrailingChevron(value)
+        }
+        if accessibilityRole == .staticText {
+            return accessibilityLabel.map(TGUIKitAccessibility.trimmingTrailingChevron)
+        }
+        if let toggle = accessibilityToggleState {
+            return NSNumber(value: toggle ? 1 : 0)
+        }
+        return nil
     }
 }

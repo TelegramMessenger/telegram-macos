@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import Postbox
@@ -10,6 +11,10 @@ import BuildConfig
 import Localization
 import FoundationUtils
 import PasscodeCore
+import LottieRenderXPC
+import LoomCompilerXPC
+import InputView
+import LoomUI
 
 class ShareViewController: NSViewController {
 
@@ -22,32 +27,140 @@ class ShareViewController: NSViewController {
     private var contextValue: AuthorizedApplicationContext?
     private let context = Promise<AuthorizedApplicationContext?>()
     private var passlock: SEPasslockController? = nil
+    private let preparationQueue = Queue(name: "ShareViewController.preparation", qos: .userInitiated)
+    private var preparationInProgress = false
+    private var launchStarted = false
+    private var cancelled = false
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        
-        installTelegramThemeHooks()
-        
-        System.legacyMenu = false
-        System.updateScaleFactor(NSScreen.main?.backingScaleFactor ?? 1)
-        
 
         guard let containerUrl = ApiEnvironment.containerURL else {
             return
         }
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .appExtension, keychainScope: ApiEnvironment.prefix == "debug" ? "debug" : nil))
-        initializeAccountManagement()
-
-        
-        
-        let rootPath = containerUrl.path
-        let accountManager = AccountManager<TelegramAccountManagerTypes>(basePath: containerUrl.path + "/accounts-metadata", isTemporary: false, isReadOnly: true, useCaches: true, removeDatabaseOnError: true, accessChallenge: makeAccountManagerAccessChallenge(basePath: containerUrl.path + "/accounts-metadata", isTemporary: false, isReadOnly: true))
-
+        if localWipeMarkerExists(rootPath: containerUrl.path) || profileDataAccess(rootPath: containerUrl.path) != .allowed {
+            let extensionContext = self.extensionContext
+            DispatchQueue.main.async {
+                extensionContext?.cancelRequest(withError: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil))
+            }
+            return
+        }
         let logger = Logger(rootPath: containerUrl.path, basePath: containerUrl.path + "/logs")
         logger.logToConsole = false
-        logger.logToFile = false
+        logger.logToFile = true
         Logger.setSharedLogger(logger)
+
+        setEnglishCatalogCopyDirectory(ApiEnvironment.containerURL)
+        MediaBox.encryptsNewMediaByDefault = true
+        installTelegramThemeHooks()
+        ImageDecodeClient.install(bundle: Bundle(for: ShareViewController.self))
+        if LottieRenderPool.shared == nil {
+            LottieRenderPool.install(serviceName: LottieRenderPool.embeddedServiceName(bundle: Bundle(for: ShareViewController.self)), log: { text in
+                Logger.shared.log("LottieRender", text)
+            })?.prewarm()
+        }
+        LoomCompilerClient.install()
+        ChatInputTextLabels.make = { LoomAttributedText(frame: .zero) }
         
+        System.updateScaleFactor(NSScreen.main?.backingScaleFactor ?? 1)
+        
+
+        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .appExtension, keychainScope: ApiEnvironment.keychainScope))
+        configureDatabaseDeviceKey()
+        initializeAccountManagement()
+
+        self.openAccountsMetadataAndLaunch(containerUrl: containerUrl)
+    }
+
+    private func deliverPreparation(_ completion: @escaping (ShareViewController) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.cancelled, !self.launchStarted else {
+                return
+            }
+            self.preparationInProgress = false
+            completion(self)
+        }
+    }
+
+    private func cancelLaunch() {
+        cancelled = true
+        extensionContext?.cancelRequest(withError: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil))
+    }
+
+    private func completeLaunch(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
+        deliverPreparation { controller in
+            controller.launchStarted = true
+            controller.launchExtension(accountManager: accountManager, encryptionParameters: encryptionParameters, appEncryption: appEncryption)
+        }
+    }
+
+    private func refuseAccountsMetadata(_ status: AppEncryptionStatus, containerUrl: URL) {
+        deliverPreparation { controller in
+            controller.presentAccountsMetadataFailure(status, containerUrl: containerUrl)
+        }
+    }
+
+    private func presentAccountsMetadataFailure(_ status: AppEncryptionStatus, containerUrl: URL) {
+        telegramUpdateTheme(updateTheme(with: ThemePaletteSettings.defaultTheme), window: nil, animated: false)
+        let passlock = SEPasslockController(status: status, verificationQueue: preparationQueue, checkNextValue: { _ in
+            return status
+        }, retry: { [weak self] in
+            let accountsMetadataPath = containerUrl.path + "/accounts-metadata"
+            let probe = probeAccountsMetadata(rootPath: containerUrl.path, basePath: accountsMetadataPath, owner: false)
+            if case let .blocked(status) = accountsMetadataAccess(deviceKey: probe.deviceKey, database: probe.database, guardDatabase: probe.guardDatabase, owner: false, deviceKeyVerified: { false }) {
+                return status
+            }
+            self?.deliverPreparation { controller in
+                if let passlock = controller.passlock {
+                    passlock.view.removeFromSuperview()
+                    controller.passlock = nil
+                }
+                controller.openAccountsMetadataAndLaunch(containerUrl: containerUrl)
+            }
+            return .ok
+        }, cancelImpl: { [weak self] in
+            self?.cancelLaunch()
+        })
+        self.passlock = passlock
+        passlock.view.frame = self.view.bounds
+        self.view.addSubview(passlock.view)
+    }
+
+    private func openAccountsMetadataAndLaunch(containerUrl: URL) {
+        guard !preparationInProgress, !launchStarted, !cancelled else {
+            return
+        }
+        preparationInProgress = true
+        preparationQueue.async { [weak self] in
+            self?.prepareAccountsMetadataAndLaunch(containerUrl: containerUrl)
+        }
+    }
+
+    private func prepareAccountsMetadataAndLaunch(containerUrl: URL) {
+        let rootPath = containerUrl.path
+        let accountsMetadataPath = containerUrl.path + "/accounts-metadata"
+        let probe = probeAccountsMetadata(rootPath: rootPath, basePath: accountsMetadataPath, owner: false)
+        let accountsMetadataEncryption: ValueBoxEncryptionParameters?
+        switch accountsMetadataAccess(deviceKey: probe.deviceKey, database: probe.database, guardDatabase: probe.guardDatabase, owner: false, deviceKeyVerified: { false }) {
+        case .encrypted:
+            guard let parameters = probe.encryptionParameters else {
+                self.refuseAccountsMetadata(.deviceKeyUnavailable, containerUrl: containerUrl)
+                return
+            }
+            accountsMetadataEncryption = parameters
+        case .plaintext:
+            accountsMetadataEncryption = nil
+        case let .blocked(status):
+            self.refuseAccountsMetadata(status, containerUrl: containerUrl)
+            return
+        }
+        guard let accountManager = AccountManager<TelegramAccountManagerTypes>.openReadOnly(basePath: accountsMetadataPath, useCaches: true, removeDatabaseOnError: false, accessChallenge: makeAccountManagerAccessChallenge(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: true), encryptionParameters: accountsMetadataEncryption) else {
+            self.refuseAccountsMetadata(.databaseUnavailable, containerUrl: containerUrl)
+            return
+        }
+        accountManager.mediaBox.protect(directory: containerUrl.path + "/Wallpapers")
+        accountManager.mediaBox.protect(directory: containerUrl.path + "/lottie-animations")
+
         let themeSemaphore = DispatchSemaphore(value: 0)
         var themeSettings: ThemePaletteSettings = ThemePaletteSettings.defaultTheme
         _ = (themeSettingsView(accountManager: accountManager) |> take(1)).start(next: { settings in
@@ -64,33 +177,83 @@ class ShareViewController: NSViewController {
         }).start()
         localizationSemaphore.wait()
         
-        if let localization = localization {
-            applyUILocalization(localization)
-        }
-        
-        telegramUpdateTheme(updateTheme(with: themeSettings), window: nil, animated: false)
-
-        
         let appEncryption = AppEncryptionParameters(path: rootPath)
-        
-        if let deviceSpecificEncryptionParameters = appEncryption.decrypt() {
-            let parameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: ValueBoxEncryptionParameters.Key(data: deviceSpecificEncryptionParameters.key)!, salt: ValueBoxEncryptionParameters.Salt(data: deviceSpecificEncryptionParameters.salt)!)
+
+        var legacyPasscode: String?
+        let challengeSemaphore = DispatchSemaphore(value: 0)
+        _ = (accountManager.transaction { transaction in
+            switch transaction.getAccessChallengeData() {
+            case let .numericalPassword(value), let .plaintextPassword(value):
+                legacyPasscode = value.isEmpty ? nil : value
+            default:
+                legacyPasscode = nil
+            }
+            challengeSemaphore.signal()
+        }).start()
+        challengeSemaphore.wait()
+        let requiredLegacyPasscode = legacyPasscode.flatMap { appEncryption.hasPasscode() ? nil : $0 }
+
+        let parameters: ValueBoxEncryptionParameters?
+        if requiredLegacyPasscode == nil, !appEncryption.hasPasscode(), let decrypted = appEncryption.decrypt() {
+            parameters = databaseEncryptionParameters(decrypted)
+        } else {
+            parameters = nil
+        }
+        let status = parameters == nil ? appEncryption.status() : .ok
+        let passcode: AppPasscodeState = requiredLegacyPasscode != nil ? .set : appEncryption.passcodeState()
+        deliverPreparation { controller in
+            if let localization {
+                applyUILocalization(localization)
+            }
+            telegramUpdateTheme(updateTheme(with: themeSettings), window: nil, animated: false)
+            controller.presentAccountsMetadata(accountManager: accountManager, appEncryption: appEncryption, requiredLegacyPasscode: requiredLegacyPasscode, parameters: parameters, status: status, passcode: passcode)
+        }
+    }
+
+    private func presentAccountsMetadata(accountManager: AccountManager<TelegramAccountManagerTypes>, appEncryption: AppEncryptionParameters, requiredLegacyPasscode: String?, parameters: ValueBoxEncryptionParameters?, status: AppEncryptionStatus, passcode: AppPasscodeState) {
+        if let parameters {
+            launchStarted = true
             launchExtension(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
         } else {
-            let extensionContext = self.extensionContext!
-            
-            self.passlock = SEPasslockController(checkNextValue: { passcode in
-                appEncryption.applyPasscode(passcode)
-                if let params = appEncryption.decrypt() {
-                    let parameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: ValueBoxEncryptionParameters.Key(data: params.key)!, salt: ValueBoxEncryptionParameters.Salt(data: params.salt)!)
-                    self.launchExtension(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
-                    return true
-                } else {
-                    return false
+            let launchWithoutPasscode: (Bool) -> AppEncryptionStatus = { [weak self] legacyPasscodeVerified in
+                appEncryption.applyPasscode(AppEncryptionParameters.defaultKey())
+                let status = appEncryption.status()
+                if status == .ok, requiredLegacyPasscode == nil || legacyPasscodeVerified, !appEncryption.hasPasscode(), let params = appEncryption.decrypt(), let parameters = databaseEncryptionParameters(params) {
+                    self?.completeLaunch(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
+                    return .ok
                 }
-            }, cancelImpl: {
-                let cancelError = NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil)
-                extensionContext.cancelRequest(withError: cancelError)
+                guard status == .ok else {
+                    return status
+                }
+                return (requiredLegacyPasscode != nil && !legacyPasscodeVerified) || appEncryption.passcodeState() == .set ? .wrongPasscode : .deviceKeyUnavailable
+            }
+
+            self.passlock = SEPasslockController(status: status, verificationQueue: preparationQueue, passcode: passcode, passcodeState: {
+                return requiredLegacyPasscode != nil ? .set : appEncryption.passcodeState()
+            }, checkNextValue: { [weak self] passcode in
+                guard passcode != AppEncryptionParameters.defaultKey() else {
+                    return .wrongPasscode
+                }
+                if let requiredLegacyPasscode {
+                    guard passcode == requiredLegacyPasscode else {
+                        return .wrongPasscode
+                    }
+                    if appEncryption.hasPasscode() {
+                        appEncryption.applyPasscode(passcode)
+                    }
+                } else {
+                    appEncryption.applyPasscode(passcode)
+                }
+                if let params = appEncryption.decrypt(), let parameters = databaseEncryptionParameters(params) {
+                    self?.completeLaunch(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
+                    return .ok
+                }
+                let status = appEncryption.status()
+                return status == .ok ? launchWithoutPasscode(true) : status
+            }, retry: {
+                return launchWithoutPasscode(false)
+            }, cancelImpl: { [weak self] in
+                self?.cancelLaunch()
             })
             
             self.passlock!.view.frame = self.view.bounds

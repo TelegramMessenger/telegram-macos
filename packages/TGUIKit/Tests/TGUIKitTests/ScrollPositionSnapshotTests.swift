@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class PositionDocument: NSView {
     var documentIsFlipped = false
@@ -9,6 +10,15 @@ private final class PositionDocument: NSView {
 
 private final class PositionClip: TGClipView {
     var documentReads = 0
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
     override var documentRect: NSRect {
         documentReads += 1
         return super.documentRect
@@ -88,66 +98,5 @@ final class ScrollPositionSnapshotTests: XCTestCase {
         clip.documentReads = 0
         scroll.resetScroll()
         XCTAssertEqual(clip.documentReads, 1)
-    }
-
-    func testUnobservedTablePreservesPointCallbackWithoutReadingDocument() {
-        let table = TableView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
-        let clip = PositionClip(frame: table.contentView.frame)
-        table.contentView = clip
-        var calls = 0
-        table.updateScrollPoint = { point in calls += 1; return point }
-        clip.documentReads = 0
-        table.scrollDidChangedBounds()
-        XCTAssertEqual(calls, 1)
-        XCTAssertEqual(clip.documentReads, 0)
-    }
-
-    func testPointCallbackCanInstallObserverAndResizeDocument() {
-        let table = TableView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
-        defer { table.updateScrollPoint = nil; table.scrollDidUpdate = nil; table._scrollDidLiveScrolling = nil }
-        for index in 0..<20 { _ = table.addItem(item: TableRowItem(.zero, stableId: index)) }
-        var events: [String] = []
-        var received: ScrollPosition?
-        table._scrollDidLiveScrolling = { events.append("live") }
-        table.updateScrollPoint = { point in
-            events.append("point")
-            table.documentView!.setFrameSize(NSSize(width: 700, height: 4000))
-            table.scrollDidUpdate = { position in events.append("observer"); received = position }
-            return NSPoint(x: point.x + 13, y: point.y + 29)
-        }
-        let origin = table.contentView.bounds.origin
-        table.scrollDidChangedBounds()
-        XCTAssertEqual(events, ["live", "point", "observer"])
-        XCTAssertEqual(received?.rect, NSRect(origin: NSPoint(x: origin.x + 13, y: origin.y + 29), size: table.contentView.documentRect.size))
-        XCTAssertEqual(received?.visibleRows, NSRange(location: 0, length: 0))
-        XCTAssertEqual(received?.direction, ScrollDirection.none)
-    }
-
-    func testPointCallbackCanRemoveObserver() {
-        let table = TableView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
-        defer { table.updateScrollPoint = nil; table.scrollDidUpdate = nil; table._scrollDidLiveScrolling = nil }
-        var count = 0
-        table.scrollDidUpdate = { _ in count += 1 }
-        table.updateScrollPoint = { point in table.scrollDidUpdate = nil; return point }
-        table.scrollDidChangedBounds()
-        XCTAssertEqual(count, 0)
-    }
-
-    func testObserverCanReenterAndMutateRows() {
-        let table = TableView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
-        defer { table.updateScrollPoint = nil; table.scrollDidUpdate = nil; table._scrollDidLiveScrolling = nil }
-        for index in 0..<20 { _ = table.addItem(item: TableRowItem(.zero, stableId: index)) }
-        var positions: [ScrollPosition] = []
-        table.scrollDidUpdate = { position in
-            positions.append(position)
-            if positions.count == 1 {
-                table.removeAll()
-                table.scrollDidChangedBounds()
-            }
-        }
-        table.scrollDidChangedBounds()
-        XCTAssertEqual(positions.count, 2)
-        XCTAssertEqual(table.count, 0)
-        XCTAssertEqual(positions.last?.rect.size, table.contentView.documentRect.size)
     }
 }

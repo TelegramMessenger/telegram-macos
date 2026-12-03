@@ -1,0 +1,50 @@
+meta presentation = "modal"
+meta button = "GroupCall.Join.Title"
+meta returnKey = "primary"
+meta analytics = "group_call.conference_invitation"
+
+import calls
+import ui
+
+state hasInviter = false
+state names = []
+state avatars = []
+state submitted = false
+
+func joinedText(names) = count(names) == 0 ? l10n("GroupCall.Join.None") : count(names) == 1 ? l10n("GroupCall.Join.Single", names[0]) : count(names) == 2 ? l10n("GroupCall.Join.Double", names[0], names[1]) : l10n("GroupCall.Join.Multiple", names[0], names[1], l10n("GroupCall.Join.Multiple.Others_other", count(names) - 2))
+
+on primary() {
+    if !submitted {
+        submitted = true
+        calls.joinConference()
+        ui.done()
+    }
+}
+
+FillScreen(bottom: 0) {
+    if hasInviter {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    ZStack {
+                        Rect().frame(width: 80, height: 80).background(.accent).cornerRadius(40, curve: "continuous")
+                        Image("icon.joinGroupCall")
+                    }
+                }.padding(top: 15, bottom: 15)
+                Text(l10n("Call.GroupCall")).font(.title).color(.text).textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
+                Text(l10n("GroupCall.InviteLinks.Invited")).font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
+                VStack(spacing: 0) { Rect().frame(height: 1).fillWidth().background(.separator) }.padding(h: 20, bottom: 19).fillWidth()
+                if count(avatars) > 0 {
+                    VStack(spacing: 0) {
+                        ZStack(alignment: .topLeading) {
+                            for a, i in avatars key a { Image(a).frame(width: 35, height: 35).offset(x: i * 15).accessibility(role: "none") }
+                        }.frame(width: 35 + (count(avatars) - 1) * 15, height: 35).id("avatars")
+                    }.padding(bottom: 20)
+                }
+                Text(joinedText(names)).font(.body).color(.text).markdown("medium").padding(h: 20, bottom: 20)
+            }.fillWidth().pixelCenter("round")
+            ImageButton(image: "icon.joinGroupCallClose", width: 36, height: 36, scale: 1.03, hardImage: true).glass(radius: 999, interactive: true)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("close").margin(top: 10, leading: 10)
+        }.fillWidth()
+    }
+}

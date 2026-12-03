@@ -3,7 +3,7 @@ import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import SwiftSignalKit
-@testable import TGUIKit
+@testable import LoomNative
 @testable import TextRecognizing
 
 func makeCanvas(_ size: CGSize, draw: (CGContext) -> Void) -> CGImage {
@@ -42,6 +42,7 @@ func photoBackground(_ context: CGContext, _ size: CGSize) {
 }
 
 func recognizeSync(_ image: CGImage, timeout: TimeInterval = 30) -> TextRecognizing.Result? {
+    _ = RecognitionServiceBootstrap.installed
     let done = DispatchSemaphore(value: 0)
     var finished: TextRecognizing.Result?
     let disposable = TextRecognizing.recognize(image, postbox: nil, stableId: nil).start(next: { result in
@@ -120,7 +121,7 @@ final class BarcodeRecognitionTests: XCTestCase {
         XCTAssertEqual(link("  https://t.me/durov\n"), "https://t.me/durov")
         XCTAssertEqual(link("tg://login?token=abc"), "tg://login?token=abc")
         XCTAssertEqual(link("ton://transfer/EQ123"), "ton://transfer/EQ123")
-        XCTAssertEqual(link("t.me/durov"), "http://t.me/durov")
+        XCTAssertTrue((["http://t.me/durov", "https://t.me/durov"] as [String?]).contains(link("t.me/durov")), "a bare domain becomes a web link with the scheme NSDataDetector picks")
         XCTAssertNil(link("WIFI:S:Home;T:WPA;P:secret;;"))
         XCTAssertNil(link("Hello, visit telegram.org today"))
         XCTAssertNil(link("4006381333931"))

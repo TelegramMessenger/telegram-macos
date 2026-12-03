@@ -1,0 +1,420 @@
+title "Giveaway.Title"
+meta presentation = "modal"
+meta width = 420
+meta height = 300
+meta closeButton = true
+meta button = "Giveaway.StartGiveaway"
+meta buttonEnabled = "canSubmit"
+meta returnKey = "primary"
+meta ready = "setup"
+meta analytics = "boosts.giveaway_create"
+
+import format
+import giveaway
+import navigate
+import ui
+
+state setup = ["ready": false] from giveaway.setup()
+state premium = ["monthly": 1, "options": []] from giveaway.premiumOptions()
+state stars = [] from giveaway.starOptions()
+state mode = "random"
+state quantity = 10
+state months = 12
+state selectedStars = ""
+state selectedWinners = 0
+state revealStars = false
+state recipients = []
+state channels = []
+state pendingChannel = nil
+state countries = []
+state receiver = "all"
+state endDate = 0
+state showWinners = false
+state additionalPrizes = false
+state prize = ""
+state buying = false
+state canSubmit = true
+
+func starOption() = find(stars, option => option.id == selectedStars)
+func defaultWinner(option) = find(option.winners, w => w.default) ?? first(option.winners)
+func starWinner() = find(starOption().winners, w => w.users == selectedWinners)
+func premiumSizes() = [1, 3, 5, 7, 10, 25, 50]
+func prizeCount() = mode == "specific" ? count(recipients) : (mode == "stars" ? starWinner().users : quantity)
+func boosts() = mode == "stars" ? (starOption().boosts ?? quantity)
+    : (setup.prepaid.kind == "stars" ? setup.prepaid.boosts : quantity * setup.boostsPerGift)
+func purchaseOption() = find(premium.options, p => p.months == months && p.users == (mode == "specific" ? 1 : prizeCount()))
+func durationOptions() = filter(premium.options, (p, i) => findIndex(premium.options, first => first.months == p.months) == i)
+func durationTitle(value) = value == 12 ? l10n("Giveaway.PaymentOptions.Year") : l10n("Giveaway.PaymentOptions.Months", value)
+func countryText() = count(countries) == 0 ? l10n("Giveaway.ReceiverType.Countries_ZeroValueHolder") : l10n("Giveaway.ReceiverType.Countries_other", count(countries))
+func canAddChannel() = count(channels) < setup.peerLimit
+func draft() = [
+    "mode": mode, "quantity": prizeCount(), "months": months, "starId": selectedStars,
+    "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": countries,
+    "newSubscribers": receiver == "new", "showWinners": showWinners,
+    "prize": additionalPrizes && mode != "specific" ? prize : nil, "date": endDate,
+]
+func purchaseMessage(status) = [
+    "failed": "Premium.Purchase.ErrorUnknown",
+    "invoiceMissing": "Payments.Invoice.NotExists",
+    "unknown": "Premium.Purchase.ErrorUnknown",
+    "network": "Premium.Purchase.ErrorNetwork",
+    "notAllowed": "Premium.Purchase.ErrorNotAllowed",
+    "cantMakePayments": "Premium.Purchase.ErrorCantMakePayments",
+    "storeCancelled": "Premium.Boarding.AppStore.Cancelled",
+][status]
+
+on change(slot) {
+    if slot == "setup" {
+        channels = setup.peer == nil ? [] : [setup.peer]
+        endDate = setup.date
+        if setup.prepaid != nil {
+            mode = "prepaid"
+            quantity = setup.prepaid.quantity
+            if setup.prepaid.months > 0 { months = setup.prepaid.months }
+        }
+    }
+    if slot == "stars" {
+        if starOption() == nil {
+            let option = find(stars, s => s.default) ?? first(stars)
+            selectedStars = option.id ?? ""
+        }
+        if starWinner() == nil { selectedWinners = defaultWinner(starOption()).users ?? 0 }
+    }
+}
+
+on open(id) {
+    if id == "premium" && !buying {
+        if mode == "stars" {
+            mode = count(recipients) == 0 ? "random" : "specific"
+        } else {
+            giveaway.pickRecipients("recipientsPicked", map(recipients, "id"))
+        }
+    }
+    if id == "stars" && !buying { mode = "stars" }
+    if id == "star-more" { revealStars = true }
+    if id == "add-channel" && canAddChannel() { giveaway.pickChannel("channelPicked", map(channels, "id")) }
+    if id == "all" || id == "new" {
+        if receiver == id { giveaway.pickCountries("countriesPicked", countries) }
+        else { receiver = id }
+    }
+    if id == "date" { ui.pickDate("datePicked", endDate, l10n("Giveaway.Date.SelectDate"), l10n("Giveaway.Date.SelectDate.OK")) }
+}
+on recipientsPicked(values) {
+    recipients = values
+    mode = count(values) == 0 ? "random" : "specific"
+}
+on channelPicked(peer) {
+    if canAddChannel() && !any(channels, p => p.id == peer.id) {
+        if peer.private {
+            pendingChannel = peer
+            ui.confirm("channelConfirmed",
+                l10n(peer.group ? "Giveaway.Channels.Add.Private.Header.Group" : "Giveaway.Channels.Add.Private.Header"),
+                l10n(peer.group ? "Giveaway.Channels.Add.Private.Text.Group" : "Giveaway.Channels.Add.Private.Text"),
+                l10n(peer.group ? "Giveaway.Channels.Add.Private.Ok.Group" : "Giveaway.Channels.Add.Private.Ok"))
+        } else { channels.append(peer) }
+    }
+}
+on channelConfirmed() {
+    if pendingChannel != nil && canAddChannel() && !any(channels, p => p.id == pendingChannel.id) {
+        channels.append(pendingChannel)
+    }
+    pendingChannel = nil
+}
+on menu(id) {
+    if id != setup.peer.id && any(channels, p => p.id == id) {
+        ui.menu("removeChannel", [["id": id, "title": l10n("Giveaway.Channels.Context.Remove"), "destructive": true, "icon": "menu_delete"]])
+    }
+}
+on removeChannel(id) {
+    if id != setup.peer.id { channels = filter(channels, p => p.id != id) }
+}
+on countriesPicked(values) { countries = values }
+on datePicked(value) {
+    endDate = min(value, setup.maximumDate)
+    if value > setup.maximumDate { ui.alert(l10n("Giveaway.TooLongDate")) }
+}
+on select(id, index) {
+    if id == "premium-quantity" && premiumSizes()[index] != nil { quantity = premiumSizes()[index] }
+    if id == "star-winners" && starOption().winners[index] != nil { selectedWinners = starOption().winners[index].users }
+}
+on toggle(id) {
+    if id == "show-winners" { showWinners = !showWinners }
+    if id == "additional-prizes" { additionalPrizes = !additionalPrizes }
+}
+on link(url) {
+    if url == "premium" { navigate.premium() }
+}
+on submit(id) { emit("primary") }
+on primary() {
+    if setup.ready && !buying {
+        if additionalPrizes && mode != "specific" && trim(prize) == "" {
+            ui.shake("prize")
+        } else {
+            if mode == "prepaid" {
+                ui.confirm("launch", l10n("BoostGift.StartConfirmation.Title"), l10n("BoostGift.StartConfirmation.Text"), l10n("BoostGift.StartConfirmation.Start"))
+            } else {
+                if (mode == "stars" && starWinner() != nil) || purchaseOption() != nil {
+                    emit("launch")
+                } else {
+                    if setup.appStore && mode == "random" && quantity > 25 && any(premium.options, p => p.months == months && p.users == 25) {
+                        ui.confirm("reduceQuantity", l10n("Giveaway.PaymentOptions.Reduce.Title"), l10n("Giveaway.PaymentOptions.Reduce.Text", quantity, months), l10n("Giveaway.PaymentOptions.Reduce.OK"))
+                    }
+                }
+            }
+        }
+    }
+}
+on reduceQuantity() { quantity = 25 }
+on launch() {
+    if !buying {
+        buying = true
+        canSubmit = false
+        giveaway.purchase("purchaseResult", draft())
+    }
+}
+on purchaseResult(status) {
+    if buying {
+        if status == "paid" {
+            giveaway.celebrate()
+            ui.alert(l10n("Giveaway.Alert.Created"))
+            ui.done()
+        } else {
+            buying = false
+            canSubmit = true
+            let message = purchaseMessage(status)
+            if message != nil { ui.alert(l10n(message)) }
+        }
+    }
+}
+
+component Choice(id, title, detail, selected, icon = "") {
+    Row(id: id, height: 48) {
+        Radio(selected: selected).accessibility(role: "none").offset(y: 1).margin(trailing: icon == "" ? 16 : 13)
+        if icon != "" { Image(icon).frame(width: 35, height: 35).mask("thumb").margin(trailing: 13) }
+        RowTitleDesc(title: title, desc: detail, descColor: id == "stars" ? "secondary" : "accent")
+        Spacer()
+    }.pixelCenter("round").accessibility(title, role: "radioButton", help: detail, value: selected)
+}
+
+component HeaderWithCount(title, detail) {
+    HStack(spacing: 8) {
+        Header(text: title)
+        Spacer()
+        Text(detail).font(size: 11).color(.listGray).lineLimit(1).alignSelf(.bottom).padding(bottom: 5, trailing: 34)
+    }.fillWidth()
+}
+
+component StarPackage(option, separator) {
+    let chosen = option.id == selectedStars
+    let perUser = chosen ? starWinner().perUser : (defaultWinner(option).perUser ?? option.stars)
+    let detail = l10n("Giveaway.Star.AmountPer_other", perUser)
+    let title = l10n("Star.List.Item.Count_other", option.stars)
+    let raw = str(option.stars)
+    let offset = findIndex(range(count(title)), i => substring(title, i, i + count(raw)) == raw)
+    let label = offset < 0 ? title : substring(title, 0, offset) + format.number(option.stars) + substring(title, offset + count(raw))
+    let price = format.currency(option.amount, option.currency)
+    let starCount = min(5, option.stars + 1)
+    ZStack {
+        HStack(spacing: 0) {
+            Radio(selected: chosen).padding(leading: 10, trailing: 10).accessibility(role: "none")
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0, alignment: .top) {
+                    ZStack(alignment: .topLeading) {
+                        for i in range(starCount) key i {
+                            Media(i == 0 ? "lottie:star_currency_new" : "lottie:star_currency_part_new")
+                                .frame(width: 20, height: 20).offset(x: i * 3)
+                        }
+                    }.frame(width: 25 + starCount * 3, height: 20)
+                    Text(label).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                }.padding(top: 7)
+                Text(detail).font(size: 13).color(.secondary).lineLimit(1).alignSelf(.bottomLeading).padding(bottom: 7)
+            }.frame(height: 50).fillWidth()
+            Text(price).font(size: 13).color(.secondary).lineLimit(1).priority(1).padding(trailing: 10)
+        }.frame(height: 50).fillWidth().pixelCenter("round")
+        if separator { Divider().padding(leading: 44, trailing: 14).alignSelf(.bottom) }
+    }.pressScale(1.03).pressOpacity(1).id("star-\(option.id)")
+        .accessibility(label, role: "radioButton", help: "\(price), \(detail)", value: chosen)
+        .onTap {
+            selectedStars = option.id
+            selectedWinners = defaultWinner(option).users ?? 0
+        }
+}
+
+component Duration(product, separator) {
+    let title = durationTitle(product.months)
+    let count = prizeCount()
+    let price = format.currency(product.amount, product.currency)
+    let detail = "\(price) x \(count)"
+    let total = product.storeTotals[str(count)] ?? format.currency(product.amount * count, product.currency)
+    let discount = premium.monthly > 0 ? floor(100 * (1 - product.amount / (product.months * premium.monthly))) : 0
+    let selected = months == product.months
+    ZStack {
+        HStack(spacing: 14) {
+            Radio(selected: selected).accessibility(role: "none")
+            ZStack {
+                Text(title).font(size: 13, weight: .medium).color(.text).lineLimit(1).fillWidth().alignSelf(.top).padding(top: 4)
+                HStack(spacing: 4) {
+                    if discount > 0 {
+                        Text("-\(discount)%").font(size: 11).color(.accentText).lineLimit(1)
+                            .padding(h: 2, v: 1).background(.accent).cornerRadius(3, curve: "continuous").priority(1)
+                    }
+                    Text(detail).font(size: 12).color(.secondary).lineLimit(1)
+                    Spacer()
+                }.alignSelf(.bottom).padding(bottom: 4)
+            }.frame(height: 42).fillWidth()
+            Text(total).font(size: 13).color(.secondary).lineLimit(1).priority(1)
+        }.padding(h: 14).frame(height: 42).fillWidth().pixelCenter("round")
+        if separator { RowSeparator().alignSelf(.bottom) }
+    }.id("duration-\(product.months)").accessibility(title, role: "radioButton", help: "\(detail), \(total)", value: selected)
+        .onTap { months = product.months }
+}
+
+Screen {
+    if setup.ready {
+        ZStack { Media("giveaway:scene").frame(width: 340, height: 180) }
+            .frame(height: 100).fillWidth().accessibility(role: "none")
+        Text(l10n("Giveaway.Header.Title")).markdown().font(size: 18).color(.text).textAlign(.center).padding(h: 20, v: 3).fillWidth()
+        Text(l10n(setup.group ? "Giveaway.Header.Text.Group" : "Giveaway.Header.Text"))
+            .markdown().font(size: 13).color(.listGray).textAlign(.center).padding(h: 20, v: 3).fillWidth()
+        SectionGap()
+
+        if mode == "prepaid" {
+            let prepaid = setup.prepaid
+            let isStars = prepaid.kind == "stars"
+            Card {
+                Row(id: "prepaid", height: 48) {
+                    Image(prepaid.icon).frame(width: 35, height: 35).mask("thumb").margin(trailing: 10)
+                    RowTitleDesc(title: isStars ? l10n("Giveaway.Stars.Prepaid.Title", prepaid.stars) : l10n("Giveaway.Type.Prepaid.Title", prepaid.quantity),
+                        desc: isStars ? l10n("Giveaway.Stars.Prepaid.Desc_other", prepaid.quantity) : l10n("Giveaway.Type.Prepaid.Desc", prepaid.months), descColor: "secondary")
+                    Spacer()
+                    Image(prepaid.badge).frame(width: prepaid.badgeWidth, height: prepaid.badgeHeight)
+                }.pixelCenter("round").onTap {}
+            }
+        } else {
+            Card {
+                Choice(id: "premium", title: l10n("Giveaway.Type.Premium.Title"),
+                    detail: count(recipients) == 0 ? l10n("Giveaway.Type.Premium.Random.Text") : join(map(recipients, "title"), ", "),
+                    selected: mode != "stars", icon: "giveaway:premium")
+                RowSeparator(inset: 83)
+                Choice(id: "stars", title: l10n("Giveaway.Type.Stars.Title"), detail: l10n("Giveaway.Type.Stars.Text"),
+                    selected: mode == "stars", icon: "giveaway:stars")
+            }
+        }
+
+        if mode == "stars" && starOption() != nil {
+            let visible = filter(stars, s => revealStars || !s.extended)
+            let more = count(visible) < count(stars)
+            SectionGap()
+            HeaderWithCount(title: l10n("Giveaway.Star.Options.Header"), detail: l10n("Giveaway.Quantity.Right_other", starOption().boosts))
+            Card(trailing: more ? 1 : 0) {
+                for option, i in visible key option.id {
+                    StarPackage(option: option, separator: i < count(visible) - 1 || more)
+                }
+                if more {
+                    Row(id: "star-more") {
+                        ZStack(alignment: .leading) { Image("icon.chatSearchUp").offset(x: -5, y: 1) }.frame(width: 30)
+                        RowTitle(text: l10n("Fragment.Stars.ShowMore"), color: "accent")
+                        Spacer()
+                    }.pixelCenter()
+                }
+            }
+            Footer(text: l10n("Giveaway.Star.OptionsInfo"))
+        }
+
+        if mode == "random" || (mode == "stars" && starWinner() != nil) {
+            let isStars = mode == "stars"
+            let sizes = isStars ? map(starOption().winners, "users") : premiumSizes()
+            SectionGap()
+            HeaderWithCount(title: l10n(isStars ? "Giveaway.Star.Quantity.Header" : "Giveaway.Quantity.Header"),
+                detail: isStars ? "" : l10n("Giveaway.Quantity.Right_other", quantity))
+            Card(trailing: 0) {
+                StepSliderRow(value: findIndex(sizes, n => n == prizeCount()), steps: map(sizes, n => str(n)), id: isStars ? "star-winners" : "premium-quantity")
+            }
+            Footer(text: l10n(isStars ? "Giveaway.Star.Quantity.Info" : "Giveaway.Quantity.Info"))
+        }
+
+        if mode != "specific" {
+            SectionGap()
+            Header(text: l10n(setup.group ? "Giveaway.Channels.Header.Group" : "Giveaway.Channels.Header"))
+            Card(trailing: canAddChannel() ? 1 : 0) {
+                for peer, i in channels key peer.id {
+                    let sponsor = peer.id == setup.peer.id
+                    let status = sponsor ? l10n(setup.group ? "Giveaway.Channels.BoostReceive.Group_other" : "Giveaway.Channels.BoostReceive_other", boosts()) : ""
+                    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: status).onTap { emit("menu", peer.id) }
+                    if i < count(channels) - 1 || canAddChannel() { RowSeparator(inset: 46) }
+                    else { Spacer().frame(height: 1) }
+                }
+                if canAddChannel() {
+                    Row(id: "add-channel") {
+                        RowIcon(name: "icon.proxyAddProxy")
+                        RowTitle(text: l10n(setup.group ? "Giveaway.Channels.Add.Group" : "Giveaway.Channels.Add"), color: "accent")
+                        Spacer()
+                    }
+                }
+            }
+            Footer(text: l10n(setup.group ? "Giveway.Channels.Info.Group" : "Giveway.Channels.Info"))
+
+            SectionGap()
+            Header(text: l10n("Giveaway.ReceiverType.Title"))
+            Card {
+                Choice(id: "all", title: l10n("Giveaway.ReceiverType.All"), detail: countryText(), selected: receiver == "all")
+                RowSeparator(inset: 38)
+                Choice(id: "new", title: l10n("Giveaway.ReceiverType.New"), detail: countryText(), selected: receiver == "new")
+            }
+            Footer(text: l10n("Giveaway.ReceiverType.Info"))
+
+            SectionGap()
+            Header(text: l10n("Giveaway.Date.Title"))
+            Card {
+                Row(id: "date") {
+                    RowTitle(text: l10n("Giveaway.Date.Ends"))
+                    Spacer()
+                    RowValue(text: giveaway.fullDate(endDate))
+                    RowNext()
+                }
+            }
+            Footer(text: l10n(setup.group ? "Giveaway.Date.Info.Group" : "Giveaway.Date.Info"))
+
+            SectionGap()
+            Card { SwitchRow(title: l10n("BoostGift.Winners"), on: showWinners, id: "show-winners") }
+            Footer(text: l10n("BoostGift.WinnersInfo"))
+
+            SectionGap()
+            Header(text: upper(l10n("BoostGift.AdditionalPrizes")))
+            Card {
+                SwitchRow(title: l10n("BoostGift.AdditionalPrizes"), on: additionalPrizes, id: "additional-prizes")
+                if additionalPrizes {
+                    RowSeparator()
+                    ZStack(alignment: .topLeading) {
+                        HStack(spacing: 0) {
+                            Spacer().frame(width: 32)
+                            TextField(l10n("BoostGift.AdditionalPrizesPlaceholder"), text: $prize).limit(128).id("prize").fillWidth()
+                                .onChange { emit("input", "prize", prize) }.onTap { emit("submit", "prize") }
+                        }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+                        Text(str(quantity)).font(.body).color(.text).lineLimit(1).padding(leading: 14, top: 12).accessibility(role: "none")
+                    }.fillWidth()
+                }
+            }
+            if additionalPrizes {
+                let hasPrize = trim(prize) != ""
+                let subscriptions = giveaway.prizeSubscriptions(quantity, hasPrize)
+                let description = hasPrize ? "\(prize) \(subscriptions)" : subscriptions
+                Footer(text: l10n("BoostGift.AdditionalPrizesInfoOn", quantity, description, l10n("BoostGift.AdditionalPrizesInfoForMonths_other", months)))
+            } else {
+                Footer(text: l10n("BoostGift.AdditionalPrizesInfoOff"))
+            }
+        }
+
+        if mode == "random" || mode == "specific" {
+            let options = durationOptions()
+            SectionGap()
+            Header(text: l10n("Giveaway.PaymentOptions.Title"))
+            if count(options) > 0 {
+                Card(trailing: 0) {
+                    for product, i in options key product.months { Duration(product: product, separator: i < count(options) - 1) }
+                }
+            }
+            Footer(text: l10n("Giveaway.PaymentOptions.Info"))
+        }
+    }
+}

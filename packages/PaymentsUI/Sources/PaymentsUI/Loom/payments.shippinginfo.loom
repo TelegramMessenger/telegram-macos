@@ -1,0 +1,211 @@
+title "CheckoutInfo.Title"
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "payments.shipping_info"
+
+import shippingInfo
+import ui
+
+state address1 = nil
+state address2 = ""
+state city = ""
+state region = ""
+state country = ""
+state postcode = ""
+state name = nil
+state email = nil
+state phone = nil
+state focus = ""
+state saveInfo = true
+state countries = [] from shippingInfo.countries()
+state request = nil
+state validation = nil from shippingInfo.validate(request)
+state submission = 0
+state finished = false
+
+func info() = [
+    "address1": address1, "address2": address2, "city": city, "region": region, "country": country, "postcode": postcode,
+    "name": name, "email": email, "phone": phone
+]
+
+func missingField() =
+    address1 != nil && address1 == "" ? "address1" :
+    address1 != nil && count(city) < 2 ? "city" :
+    address1 != nil && lower(country) == "us" && count(region) < 2 ? "region" :
+    address1 != nil && country == "" ? "country" :
+    address1 != nil && count(postcode) < 2 ? "postcode" :
+    name == "" ? "name" :
+    email == "" ? "email" :
+    phone == "" ? "phone" : ""
+
+func fieldLimit(id) = id == "postcode" ? 12 : (contains(["name", "email", "phone"], id) ? 255 : 64)
+
+func textFields() =
+    (address1 == nil ? [] : ["address1", "address2", "city", "region", "postcode"]) +
+    (name == nil ? [] : ["name"]) +
+    (email == nil ? [] : ["email"]) +
+    (phone == nil ? [] : ["phone"])
+
+func shippingError(status) = [
+    "shippingNotAvailable": ["key": "CheckoutInfo.ErrorShippingNotAvailable"],
+    "stateInvalid": ["field": "region", "key": "CheckoutInfo.ErrorStateInvalid"],
+    "postcodeInvalid": ["field": "postcode", "key": "CheckoutInfo.ErrorPostcodeInvalid"],
+    "cityInvalid": ["field": "city", "key": "CheckoutInfo.ErrorCityInvalid"],
+    "nameInvalid": ["field": "name", "key": "CheckoutInfo.ErrorNameInvalid"],
+    "emailInvalid": ["field": "email", "key": "CheckoutInfo.ErrorEmailInvalid"],
+    "phoneInvalid": ["field": "phone", "key": "CheckoutInfo.ErrorPhoneInvalid"]
+][status] ?? ["key": "UnknownError"]
+
+on appear() {
+    let fields = textFields()
+    let values = info()
+    let target = contains(fields, focus) ? focus : find(fields, id => values[id] == "")
+    if target != nil && target != "" {
+        shippingInfo.focus(target)
+    }
+}
+
+on input(id, value) {
+    if request != nil && request.info[id] != value {
+        request = nil
+    }
+}
+
+on select(id) {
+    if id == "country" && address1 != nil && !finished && count(countries) > 0 {
+        shippingInfo.pickCountry("countryPicked", l10n("CheckoutInfo.ShippingInfoCountry"), country, countries)
+    }
+}
+
+on countryPicked(id) {
+    if !finished && address1 != nil && id != country && any(countries, item => item.id == id) {
+        country = id
+        request = nil
+    }
+}
+
+on toggle(id) {
+    if id == "saveInfo" && !finished {
+        saveInfo = !saveInfo
+        request = nil
+    }
+}
+
+on shakeField(id) {
+    ui.shake(id == "country" ? "countryValue" : id)
+    ui.reveal(id, false)
+}
+
+on shakeLimits(fields, index) {
+    if index < count(fields) {
+        ui.shake(fields[index])
+        if index + 1 < count(fields) {
+            ui.shake(fields[index + 1])
+            emit("shakeLimits", fields, index + 2)
+        }
+    }
+}
+
+on submit(id) {
+    emit("primary")
+}
+
+on primary() {
+    if !finished && request == nil {
+        let values = info()
+        let overLimit = filter(textFields(), id => utf16(values[id]) > fieldLimit(id))
+        let missing = missingField()
+        if count(overLimit) > 0 {
+            emit("shakeLimits", overLimit, 0)
+        } else if missing != "" {
+            emit("shakeField", missing)
+        } else {
+            submission += 1
+            request = ["id": submission, "info": values, "saveInfo": saveInfo]
+        }
+    }
+}
+
+on change(slot) {
+    if slot == "validation" && request != nil && validation.id == request.id {
+        let response = validation
+        request = nil
+        if response.status == "success" {
+            finished = true
+            ui.done(response.id)
+        } else if response.status != "cancelled" {
+            let error = shippingError(response.status)
+            ui.info(l10n(error.key))
+            if error.field != nil && contains(textFields(), error.field) {
+                emit("shakeField", error.field)
+            }
+        }
+    }
+}
+
+on close() {
+    if !finished {
+        request = nil
+        finished = true
+        ui.done()
+    }
+}
+
+component ShippingField(text, id, label, placeholder) {
+    HStack(spacing: 4, alignment: .top) {
+        Text(label).font(.body).color(.text).lineLimit(1).frame(width: 100).accessibility(role: "none")
+        TextField(placeholder, text: text).limit(fieldLimit(id)).fillWidth().id(id).accessibility(label)
+            .onChange { emit("input", id, newValue) }.onTap { emit("submit", id) }
+    }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+}
+
+component ShippingCountry(label, value) {
+    HStack(spacing: 4, alignment: .top) {
+        Text(label).font(.body).color(.text).lineLimit(1).padding(bottom: 2).frame(width: 100)
+        Text(value ?? label).font(.body).color(value == nil ? "secondary" : "text").lineLimit(1).padding(bottom: 2).fillWidth().id("countryValue")
+    }.padding(leading: 14, top: 14, trailing: 14).frame(height: 41).fillWidth().id("country")
+        .accessibility(label, role: "button", value: value ?? label)
+        .onTap { emit("select", "country") }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if address1 != nil {
+        Header(text: l10n("CheckoutInfo.ShippingInfoTitle"))
+        Card {
+            ShippingField(text: $address1, id: "address1", label: l10n("CheckoutInfo.ShippingInfoAddress1"), placeholder: l10n("CheckoutInfo.ShippingInfoAddress1Placeholder"))
+            RowSeparator()
+            ShippingField(text: $address2, id: "address2", label: l10n("CheckoutInfo.ShippingInfoAddress2"), placeholder: l10n("CheckoutInfo.ShippingInfoAddress2Placeholder"))
+            RowSeparator()
+            ShippingField(text: $city, id: "city", label: l10n("CheckoutInfo.ShippingInfoCity"), placeholder: l10n("CheckoutInfo.ShippingInfoCityPlaceholder"))
+            RowSeparator()
+            ShippingField(text: $region, id: "region", label: l10n("CheckoutInfo.ShippingInfoState"), placeholder: l10n("CheckoutInfo.ShippingInfoStatePlaceholder"))
+            RowSeparator()
+            ShippingCountry(label: l10n("CheckoutInfo.ShippingInfoCountry"), value: find(countries, item => item.id == country).title)
+            RowSeparator()
+            ShippingField(text: $postcode, id: "postcode", label: l10n("CheckoutInfo.ShippingInfoPostcode"), placeholder: l10n("CheckoutInfo.ShippingInfoPostcodePlaceholder"))
+        }
+    }
+    if name != nil || email != nil || phone != nil {
+        if address1 != nil { SectionGap() }
+        Header(text: l10n("CheckoutInfo.ReceiverInfoTitle"))
+        Card {
+            if name != nil {
+                ShippingField(text: $name, id: "name", label: l10n("CheckoutInfo.ReceiverInfoName"), placeholder: l10n("CheckoutInfo.ReceiverInfoNamePlaceholder"))
+                if email != nil || phone != nil { RowSeparator() }
+            }
+            if email != nil {
+                ShippingField(text: $email, id: "email", label: l10n("CheckoutInfo.ReceiverInfoEmail"), placeholder: l10n("CheckoutInfo.ReceiverInfoEmailPlaceholder"))
+                if phone != nil { RowSeparator() }
+            }
+            if phone != nil {
+                ShippingField(text: $phone, id: "phone", label: l10n("CheckoutInfo.ReceiverInfoPhone"), placeholder: l10n("CheckoutInfo.ReceiverInfoPhone"))
+            }
+        }
+    }
+    SectionGap()
+    Card { SwitchRow(title: l10n("CheckoutInfo.SaveInfo"), on: saveInfo, id: "saveInfo") }
+    Footer(text: l10n("CheckoutInfo.SaveInfoHelp"))
+}

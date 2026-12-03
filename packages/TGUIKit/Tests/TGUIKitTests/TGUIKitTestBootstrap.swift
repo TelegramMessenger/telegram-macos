@@ -6,9 +6,15 @@ enum TGUIKitTestBootstrap {
 
     private static let installed: Void = {
         _ = NSApplication.shared
+        installLegacyPresentationAdapters()
         NSApp.setActivationPolicy(.accessory)
         System.updateScaleFactor(2)
         System.liquidGlass = false
+        let strings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../Telegram-Mac/en.lproj/Localizable.strings").standardized
+        let appStrings = NSDictionary(contentsOf: strings) as? [String: String] ?? [:]
+        uiLocalizationFunc = { key in
+            return appStrings[key] ?? key
+        }
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode", "Icon_Menu_More"] {
             let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
                 NSColor.black.setFill()

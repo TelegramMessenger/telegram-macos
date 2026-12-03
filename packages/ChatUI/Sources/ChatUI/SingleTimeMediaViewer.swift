@@ -1,37 +1,31 @@
-import Foundation
+import Cocoa
+import FoundationUtils
 import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import DustLayer
 import TelegramMedia
-import Cocoa
 import TelegramContext
 import TelegramTheme
-import TelegramUtils
 import TelegramMediaUtils
-import TelegramMediaResources
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
 import LocalAnimations
 import AudioPlayerCore
 import InlineStickerLayer
+import InputDataUI
+import LoomUI
 
-private protocol MediaView : APDelegate {
+protocol SingleTimeMediaPlayback : APDelegate {
     var didFinish:((NSView)->Void)? { get set }
     func stopAndClose()
 }
 
-
-private final class VoiceView : View, MediaView {
+final class SingleTimeVoiceView : View, SingleTimeMediaPlayback {
     let hood = View(frame: NSMakeRect(0, 0, 40, 40))
     let durationView = DynamicCounterTextView()
     let waveformView = AudioWaveformView(frame: NSMakeRect(0, 0, 170, 20))
     var fireView: InlineStickerView?
-    private let fireControl: FireTimerControl = FireTimerControl(frame: NSMakeRect(0, 0, 45, 45))
+    private let fireControl: LoomFireTimerView
 
     private let sparkView = SparksView(frame: .zero)
     private var player: APController?
@@ -43,8 +37,8 @@ private final class VoiceView : View, MediaView {
     
     var didFinish:((NSView)->Void)? = nil
 
-    
     required init(frame frameRect: NSRect) {
+        self.fireControl = LoomFireTimerView(frame: NSMakeRect(0, 0, 45, 45))
         super.init(frame: frameRect)
         addSubview(hood)
         addSubview(durationView)
@@ -78,9 +72,8 @@ private final class VoiceView : View, MediaView {
         
         _ = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
         
-        fireControl.update(color: activityColor, timeout: duration, deadlineTimestamp: .infinity)
+        fireControl.update(color: activityColor, timeout: duration, deadlineTimestamp: .infinity, lineWidth: 2)
     }
-    private var once: Bool = false
     func songDidChangedState(song:APSongItem, for controller:APController, animated: Bool) {
         switch song.state {
         case let .playing(current, duration, _):
@@ -117,7 +110,7 @@ private final class VoiceView : View, MediaView {
             
             let deadline = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
             
-            fireControl.update(color: activityColor, timeout: duration, deadlineTimestamp: deadline + duration)
+            fireControl.update(color: activityColor, timeout: duration, deadlineTimestamp: deadline + duration, lineWidth: 2)
             
         default:
             break
@@ -148,6 +141,7 @@ private final class VoiceView : View, MediaView {
     private var progressValue: Double = 0
     
     func set(media: TelegramMediaFile, isIncoming: Bool, context: any AccountContextProtocol) {
+        guard lockdownFileRule(media, scope: .extended) != .never else { return }
         
         let activityColor = theme.chat.activityForeground(false, true)
         let activityBackground = theme.chat.activityBackground(false, true)
@@ -199,7 +193,7 @@ private final class VoiceView : View, MediaView {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -219,10 +213,10 @@ private final class VoiceView : View, MediaView {
 
 
 
-private final class VideoView : View, MediaView {
+final class SingleTimeVideoView : View, SingleTimeMediaPlayback {
     let hood: View
     let durationView = DynamicCounterTextView()
-    private let fireControl: FireTimerControl
+    private let fireControl: LoomFireTimerView
 
     private var player: APController?
     
@@ -234,11 +228,10 @@ private final class VideoView : View, MediaView {
     
     var didFinish:((NSView)->Void)? = nil
 
-    
     required init(frame frameRect: NSRect) {
         playerView = .init(frame: frameRect.size.bounds)
         hood = View(frame: frameRect.size.bounds.insetBy(dx: 0, dy: 0))
-        fireControl = FireTimerControl(frame: frameRect.size.bounds)
+        self.fireControl = LoomFireTimerView(frame: frameRect.size.bounds)
         super.init(frame: frameRect)
         addSubview(playerView)
         addSubview(hood)
@@ -267,7 +260,6 @@ private final class VideoView : View, MediaView {
                 
         fireControl.update(color: .white, timeout: duration, deadlineTimestamp: .infinity, lineWidth: 4)
     }
-    private var once: Bool = false
     func songDidChangedState(song:APSongItem, for controller:APController, animated: Bool) {
         switch song.state {
         case let .playing(current, duration, _):
@@ -317,6 +309,7 @@ private final class VideoView : View, MediaView {
     private var progressValue: Double = 0
     
     func set(media: TelegramMediaFile, message: Message, isIncoming: Bool, context: any AccountContextProtocol) {
+        guard lockdownFileRule(media, scope: .extended) != .never else { return }
         
         let activityColor = theme.chat.activityForeground(false, true)
         let activityBackground = theme.chat.activityBackground(false, true)
@@ -340,8 +333,9 @@ private final class VideoView : View, MediaView {
         playerView.set(arguments: arguments)
         
         let dataSignal = context.account.postbox.mediaBox.resourceData(media.resource) |> deliverOnResourceQueue |> map { resource -> AVGifData? in
+            guard lockdownFileRule(media, scope: .extended) != .never else { return nil }
             if resource.complete {
-                return AVGifData.dataFrom(resource.path)
+                return AVGifData.dataFrom(resource.storagePath)
             } else if let resource = media.resource as? LocalFileReferenceMediaResource {
                 return AVGifData.dataFrom(resource.localFilePath)
             } else {
@@ -350,7 +344,7 @@ private final class VideoView : View, MediaView {
         } |> deliverOnMainQueue
         
         self.statusDisposable.set(dataSignal.start(next: { [weak self] data in
-            self?.playerView.set(data: data)
+            self?.playerView.set(data: lockdownFileRule(media, scope: .extended) != .never ? data : nil)
         }))
         
         hood.backgroundColor = .clear
@@ -373,7 +367,7 @@ private final class VideoView : View, MediaView {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -386,132 +380,20 @@ private final class VideoView : View, MediaView {
     }
 }
 
-
-
-
-private final class SingleTimeMediaView : View {
-    fileprivate var mediaView: (View & MediaView)?
-    fileprivate let close = TextButton()
-    func update(context: any AccountContextProtocol, message: Message) {
-        let media = message.media.first! as! TelegramMediaFile
-        let isIncoming = message.isIncoming(context.account, true)
-        if media.isVoice {
-            let voiceView = VoiceView(frame: NSMakeRect(0, 0, 220, 60))
-            addSubview(voiceView)
-            self.mediaView = voiceView
-            
-            voiceView.set(media: media, isIncoming: isIncoming, context: context)
-        } else {
-            let videoView = VideoView(frame: NSMakeRect(0, 0, 250, 250))
-            addSubview(videoView)
-            self.mediaView = videoView
-            
-            videoView.set(media: media, message: message, isIncoming: isIncoming, context: context)
+public func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) {
+    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
+    let present = {
+        if let controller = SingleTimeMediaLoomController(context: context, message: message, environment: environment) {
+            showModal(with: controller, for: context.window, animationType: .animateBackground)
         }
-        close.set(font: .medium(.text), for: .Normal)
-        close.set(color: theme.colors.text, for: .Normal)
-        close.set(background: NSColor.black.withAlphaComponent(0.6), for: .Normal)
-        close.set(text: isIncoming ? strings().chatVoiceSingleDeleteAndClose : strings().chatVoiceSingleClose, for: .Normal)
-        close.scaleOnClick = true
-        close.sizeToFit(NSMakeSize(20, 20))
-        close.layer?.cornerRadius = close.frame.height / 2
-        addSubview(close)
-        needsLayout = true
     }
-    
-    func stopAndClose() {
-        self.mediaView?.stopAndClose()
-    }
-    
-    override func layout() {
-        super.layout()
-        mediaView?.center()
-        close.centerX(y: frame.height - close.frame.height - 40)
+    if let file = message.anyMedia as? TelegramMediaFile {
+        confirmLockdownFileAction(file, for: context.window, scope: .extended, title: L.lockdown.fileActionsOpenRiskyFileTitle, information: L.lockdown.fileActionsOpenRiskyMediaInfo, action: L.lockdown.fileActionsOpenFile) { confirmed in
+            if confirmed {
+                present()
+            }
+        }
+    } else {
+        present()
     }
 }
-
-public final class SingleTimeMediaViewer : ModalViewController {
-    public override var isVisualEffectBackground: Bool {
-        return true
-    }
-    
-    public override var background: NSColor {
-        return .clear
-    }
-    
-    public override var containerBackground: NSColor {
-        return .clear
-    }
-    
-    public override func viewClass() -> AnyClass {
-        return SingleTimeMediaView.self
-    }
-    
-    public override var isFullScreen: Bool {
-        return true
-    }
-    
-    private let context: any AccountContextProtocol
-    private let message: Message
-    private let disposable = MetaDisposable()
-    
-    public init(context: any AccountContextProtocol, message: Message) {
-        self.context = context
-        self.message = message
-        super.init()
-    }
-    
-    deinit {
-        disposable.dispose()
-    }
-    
-    private var genericView: SingleTimeMediaView {
-        return self.view as! SingleTimeMediaView
-    }
-    
-    public override func viewDidLoad() {
-        super.viewDidLoad()
-        
-        let exists = context.account.postbox.messageView(message.id) |> map { $0.message != nil } |> deliverOnMainQueue
-        
-        disposable.set(exists.startStrict(next: { [weak self] value in
-            if !value {
-                self?.close()
-            }
-        }))
-    
-        
-        genericView.update(context: context, message: message)
-        
-        genericView.mediaView?.didFinish = { [weak self] view in
-            self?.close()
-        }
-        genericView.close.set(handler: { [weak self] _ in
-            self?.genericView.stopAndClose()
-        }, for: .Click)
-        
-        _ = context.engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).start()
-
-        readyOnce()
-    }
-    
-    public override func close(animationType: ModalAnimationCloseBehaviour = .common) {
-        super.close(animationType: animationType)
-        if let view = genericView.mediaView {
-            if TelegramUtilsHooks.shared.isLite(.animations) {
-                return
-            }
-            ApplyDustAnimation(for: view)
-        }
-    }
-    
-    public override var hasBorder: Bool {
-        return false
-    }
-    
-    public static func show(context: any AccountContextProtocol, message: Message) {
-        showModal(with: SingleTimeMediaViewer(context: context, message: message), for: context.window, animationType: .animateBackground)
-    }
-}
-
-

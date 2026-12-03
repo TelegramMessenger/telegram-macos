@@ -1,11 +1,30 @@
 import Foundation
 import CoreGraphics
+import AppKit
 import LokiRng
 
 public struct UniqueGiftColors: Hashable {
     public let center: UInt32
     public let edge: UInt32
     public let pattern: UInt32
+
+    public var cardGlassTint: NSColor {
+        func color(_ rgb: UInt32) -> NSColor {
+            return NSColor(deviceRed: CGFloat((rgb >> 16) & 0xff) / 255.0, green: CGFloat((rgb >> 8) & 0xff) / 255.0, blue: CGFloat(rgb & 0xff) / 255.0, alpha: 1.0)
+        }
+        let centerColor = color(center)
+        return (centerColor.blended(withFraction: 0.35, of: color(edge)) ?? centerColor).withAlphaComponent(0.85)
+    }
+
+    private init(rawCenter: UInt32, edge: UInt32, pattern: UInt32) {
+        self.center = rawCenter & 0xffffff
+        self.edge = edge & 0xffffff
+        self.pattern = pattern & 0xffffff
+    }
+
+    public func mapped(_ transform: (UInt32) -> UInt32) -> UniqueGiftColors {
+        return UniqueGiftColors(rawCenter: transform(center), edge: transform(edge), pattern: transform(pattern))
+    }
 
     public init(center: Int32, edge: Int32, pattern: Int32) {
         self.center = UInt32(bitPattern: center) & 0xffffff
@@ -66,6 +85,7 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
     public var gradient: Gradient
     public var cornerRadius: CGFloat
     public var patternDensity: PatternDensity
+    public var patternOnly = false
 
     public init(size: CGSize, patternCenter: CGPoint, defaultHeight: CGFloat, avatarSize: CGFloat = 100.0, topExtension: CGFloat = 0.0, gradientOnTop: Bool = false, patternIconScale: CGFloat = 1.0, gradient: Gradient = .gift, cornerRadius: CGFloat = 0.0, patternDensity: PatternDensity? = nil) {
         self.size = size
@@ -80,8 +100,10 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
         self.patternDensity = patternDensity ?? .forWidth(size.width)
     }
 
-    public static func item(size: CGSize, giftCenterY: CGFloat, cornerRadius: CGFloat) -> UniqueGiftBackgroundGeometry {
-        return UniqueGiftBackgroundGeometry(size: size, patternCenter: CGPoint(x: size.width / 2.0, y: giftCenterY), defaultHeight: size.height, cornerRadius: cornerRadius, patternDensity: size.width <= 60.0 ? .small : .compact)
+    public static func item(size: CGSize, giftCenterY: CGFloat, cornerRadius: CGFloat, patternOnly: Bool = false) -> UniqueGiftBackgroundGeometry {
+        var geometry = UniqueGiftBackgroundGeometry(size: size, patternCenter: CGPoint(x: size.width / 2.0, y: giftCenterY), defaultHeight: size.height, cornerRadius: cornerRadius, patternDensity: size.width <= 60.0 ? .small : .compact)
+        geometry.patternOnly = patternOnly
+        return geometry
     }
 
     public static func header(size: CGSize, patternCenterY: CGFloat = 104.0, topExtension: CGFloat = 0.0) -> UniqueGiftBackgroundGeometry {

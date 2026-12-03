@@ -1,4 +1,6 @@
+import ImageDecodeXPC
 import Cocoa
+import DocumentXPC
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -33,13 +35,29 @@ public class ChatFileContentView: ChatMediaContentView {
     private let statusDisposable = MetaDisposable()
     private let fetchDisposable = MetaDisposable()
     private let openFileDisposable = MetaDisposable()
+    private var openFileGeneration: UInt64 = 0
+    private let modelPathDisposable = MetaDisposable()
+    private var modelPreview: ChatModelPreviewView?
+    private var modelPreviewPath: String?
+    private var modelPreviewLease: MediaBoxPlaintextLease? {
+        didSet {
+            if oldValue !== self.modelPreviewLease {
+                oldValue?.release()
+            }
+        }
+    }
+    private var modelPreviewFileId: MediaId?
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     public override func previewMediaIfPossible() -> Bool {
-        guard let context = self.context, let window = self._window, let table = self.table, media?.isGraphicFile == true, fetchStatus == .Local else {return false}
+        guard let context = self.context, let window = self._window, let table = mediaHistorySource, media?.isGraphicFile == true, fetchStatus == .Local else {return false}
+        if let file = media as? TelegramMediaFile, lockdownFileRule(file) != .allow {
+            ChatMediaUIHooks.shared.showQuickLookPreview(context, file, parent?.chatStableId, table)
+            return true
+        }
         startModalPreviewHandle(table, window: window, context: context)
         return true
     }
@@ -62,8 +80,15 @@ public class ChatFileContentView: ChatMediaContentView {
         }
     }
     
+    public override func accessibilityChildren() -> [Any]? {
+        let children = super.accessibilityChildren() ?? []
+        let text = NSAccessibility.unignoredChildren(from: [actionText])
+        let rest = children.filter { child in !text.contains(where: { ($0 as AnyObject) === (child as AnyObject) }) }
+        return rest + text
+    }
+    
     public override func mouseUp(with event: NSEvent) {
-        if thumbView._mouseInside(), userInteractionEnabled {
+        if thumbView._mouseInside(), userInteractionEnabled, !isDraggingMedia {
             executeInteraction(false)
         } else {
             super.mouseUp(with: event)
@@ -81,20 +106,39 @@ public class ChatFileContentView: ChatMediaContentView {
     }
     
     public override func open() {
+        openFileGeneration &+= 1
+        openFileDisposable.set(nil)
         if let context = context, let media = media as? TelegramMediaFile, let parent = parent  {
-            if media.isGraphicFile || media.isVideoFile {
+            self.reportMediaOpen()
+            if lockdownFileRule(media) != .allow {
+                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, mediaHistorySource)
+                return
+            }
+            let ext = ((media.fileName ?? "") as NSString).pathExtension.lowercased()
+            let documentFormat = DocumentFilePreview.format(extension: ext, mimeType: media.mimeType)
+            if let documentFormat, documentFormat != "md", documentFormat != "markdown" {
+                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, mediaHistorySource)
+                return
+            }
+            if documentFormat == nil && (media.isGraphicFile || media.isVideoFile) {
                 parameters?.showMedia(parent)
             } else {
 
-                let isMarkdown = (media.fileName ?? "").lowercased().hasSuffix(".md") || media.mimeType.lowercased() == "text/markdown"
-                if isMarkdown, let (webPage, fileURL) = markdownWebpage(context: context, file: FileMediaReference.message(message: MessageReference(parent), media: media)) {
-                    verifyAlert_button(for: context.window, information: strings().chatFileQuickLookMalf, successHandler: { _ in
-                        ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: fileURL.absoluteString, webPage: webPage, anchor: nil))
-                    })
+                let isMarkdown = documentFormat == "md" || documentFormat == "markdown"
+                if #available(macOS 12.0, *), isMarkdown {
+                    let generation = openFileGeneration
+                    openFileDisposable.set((markdownWebpage(context: context, file: FileMediaReference.message(message: MessageReference(parent), media: media)) |> deliverOnMainQueue).start(next: { [weak self] result in
+                        guard let self, self.openFileGeneration == generation, self.parent?.id == parent.id, self.media?.id == media.id else { return }
+                        if let (webPage, fileURL) = result {
+                            ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: fileURL.absoluteString, webPage: webPage, anchor: nil))
+                        } else {
+                            self.shake()
+                        }
+                    }))
                     return
                 }
 
-                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, self.table)
+                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, mediaHistorySource)
             }
         }
     }
@@ -117,6 +161,82 @@ public class ChatFileContentView: ChatMediaContentView {
     deinit {
         openFileDisposable.dispose()
         fetchDisposable.dispose()
+        modelPathDisposable.dispose()
+    }
+
+    private func updateModelPreview(file: TelegramMediaFile, context: any AccountContextProtocol, presentation: ChatMediaPresentation, parameters: ChatFileLayoutParameters?) {
+        guard parameters?.hasModelPreview == true, let hooks = ChatModelPreviewHooks.shared else {
+            modelPreview?.removeFromSuperview()
+            modelPreview = nil
+            modelPreviewPath = nil
+            modelPreviewLease = nil
+            modelPreviewFileId = nil
+            modelPathDisposable.set(nil)
+            return
+        }
+        let view: ChatModelPreviewView
+        if let current = modelPreview {
+            view = current
+        } else {
+            view = hooks.makeView()
+            view.fetchHandler = { [weak self] in
+                self?.executeInteraction(false)
+            }
+            view.fallbackHandler = { [weak self] in
+                self?.open()
+            }
+            view.openHandler = { [weak self] in
+                self?.openModelViewer()
+            }
+            addSubview(view)
+            modelPreview = view
+        }
+        if modelPreviewFileId != file.fileId {
+            modelPreviewFileId = file.fileId
+            modelPreviewPath = nil
+            modelPreviewLease = nil
+        }
+        let backgroundColor = presentation.grayText.withAlphaComponent(0.1)
+        let foregroundColor = presentation.grayText
+        let isDark = theme.colors.isDark
+        view.update(path: modelPreviewPath, fileName: file.fileName, mimeType: file.mimeType, backgroundColor: backgroundColor, foregroundColor: foregroundColor, isDark: isDark)
+
+        let leaseFileName = file.fileName ?? "model"
+        let signal = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> deliverOn(Queue.concurrentDefaultQueue()) |> map { data -> MediaBoxPlaintextLease? in
+            return data.lease(fileName: leaseFileName)
+        } |> deliverOnMainQueue
+        modelPathDisposable.set(signal.start(next: { [weak self, weak file] lease in
+            guard let self = self, let file = file, self.modelPreviewFileId == file.fileId, let lease = lease else {
+                lease?.release()
+                return
+            }
+            self.modelPreviewLease = lease
+            self.modelPreviewPath = lease.path
+            self.modelPreview?.update(path: lease.path, fileName: file.fileName, mimeType: file.mimeType, backgroundColor: backgroundColor, foregroundColor: foregroundColor, isDark: isDark)
+        }))
+    }
+
+    private func openModelViewer() {
+        guard let context = context, let file = media as? TelegramMediaFile, let path = modelPreviewPath, let hooks = ChatModelPreviewHooks.shared else {
+            return
+        }
+        let parameters = self.parameters as? ChatFileLayoutParameters
+        let restricted = parameters?.isCopyProtected == true || parent?.containsSecretMedia == true || parent?.isCopyProtected() == true
+        let account = context.account
+        hooks.open(ChatModelPreviewOpenRequest(window: context.window, path: path, fileName: file.fileName, mimeType: file.mimeType, fileSize: file.elapsedSize, canOpenExternally: !restricted, showInFinder: restricted ? nil : {
+            showInFinder(file, account: account)
+        }, saveAs: restricted ? nil : {
+            saveAs(file, account: account)
+        }, morphSource: { [weak self] in
+            return self?.modelPreview
+        }))
+    }
+
+    private var fileRowTop: CGFloat {
+        guard modelPreview != nil else {
+            return 0
+        }
+        return max(0, frame.height - (isHasThumb ? 70 : 40))
     }
     
     public func actionLayout(status:MediaResourceStatus, archiveStatus: ArchiveStatus?, file:TelegramMediaFile, presentation: ChatMediaPresentation, paremeters: ChatFileLayoutParameters?) -> TextViewLayout? {
@@ -127,12 +247,12 @@ public class ChatFileContentView: ChatMediaContentView {
                 switch status {
                 case .Fetching:
                     if parent != nil {
-                        _ = attr.append(string: progress == 0 ? strings().messageStatusArchivePreparing : strings().messageStatusArchiving1("\(Int(progress * 100))%"), color: presentation.grayText, font: .normal(.text))
+                        _ = attr.append(string: progress == 0 ? L.message.statusArchivePreparing : L.message.statusArchiving1("\(Int(progress * 100))%"), color: presentation.grayText, font: .normal(.text))
                         let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                         layout.measure()
                         return layout
                     } else {
-                        _ = attr.append(string: strings().messageStatusArchived, color: presentation.grayText, font: .normal(.text))
+                        _ = attr.append(string: L.message.statusArchived, color: presentation.grayText, font: .normal(.text))
                         let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                         layout.measure()
                         return layout
@@ -142,13 +262,13 @@ public class ChatFileContentView: ChatMediaContentView {
                     break
                 }
             case .none, .waiting:
-                _ = attr.append(string: strings().messageStatusArchivePreparing, color: presentation.grayText, font: .normal(.text))
+                _ = attr.append(string: L.message.statusArchivePreparing, color: presentation.grayText, font: .normal(.text))
                 let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                 layout.measure()
                 return layout
             case .done:
                 if parent == nil {
-                    _ = attr.append(string: strings().messageStatusArchived, color: presentation.grayText, font: .normal(.text))
+                    _ = attr.append(string: L.message.statusArchived, color: presentation.grayText, font: .normal(.text))
                     let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                     layout.measure()
                     return layout
@@ -158,9 +278,9 @@ public class ChatFileContentView: ChatMediaContentView {
                     let errorText: String
                     switch error {
                     case .sizeLimit:
-                        errorText = strings().messageStatusArchiveFailedSizeLimit
+                        errorText = L.message.statusArchiveFailedSizeLimit
                     default:
-                        errorText = strings().messageStatusArchiveFailed
+                        errorText = L.message.statusArchiveFailed
                     }
                     _ = attr.append(string: errorText, color: theme.colors.redUI, font: .normal(.text))
                     let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
@@ -173,7 +293,7 @@ public class ChatFileContentView: ChatMediaContentView {
         switch status {
         case let .Fetching(_, progress), let .Paused(progress):
             if let parent = parent, parent.flags.contains(.Unsent) && !parent.flags.contains(.Failed) {
-                let _ = attr.append(string: strings().messagesFileStateFetchingOut2("\(Int(progress * 100.0))%"), color: presentation.grayText, font: .normalMonospaced(.text))
+                let _ = attr.append(string: L.messages.fileStateFetchingOut2("\(Int(progress * 100.0))%"), color: presentation.grayText, font: .normalMonospaced(.text))
             } else {
                 let current = String.prettySized(with: Int(Float(file.elapsedSize) * progress), removeToken: false, forceDecimal: true)
                 let size = "\(current) / \(String.prettySized(with: file.elapsedSize))"
@@ -185,7 +305,7 @@ public class ChatFileContentView: ChatMediaContentView {
             
         case .Local:
             if let _ = archiveStatus {
-                let size = strings().messageStatusArchived
+                let size = L.message.statusArchived
                 let _ = attr.append(string: size, color: presentation.grayText, font: .normal(.text))
                 let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                 layout.measure()
@@ -197,7 +317,11 @@ public class ChatFileContentView: ChatMediaContentView {
         }
     }
     
-    public override func update(with media: Media, size:NSSize, context: any AccountContextProtocol, parent:Message?, table:TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size:NSSize, context: any AccountContextProtocol, parent:Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+        if self.parent?.id != parent?.id || self.media?.id != media.id {
+            openFileGeneration &+= 1
+            openFileDisposable.set(nil)
+        }
         
         let file:TelegramMediaFile = media as! TelegramMediaFile
         var semanticMedia = self.parent?.stableId == parent?.stableId
@@ -208,7 +332,9 @@ public class ChatFileContentView: ChatMediaContentView {
         }
         let presentation: ChatMediaPresentation = parameters?.presentation ?? .Empty
         
-        super.update(with: media, size: size, context: context, parent:parent,table:table, parameters:parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent:parent, parameters:parameters, animated: animated, positionFlags: positionFlags)
+        
+        updateModelPreview(file: file, context: context, presentation: presentation, parameters: parameters as? ChatFileLayoutParameters)
         
         var updatedStatusSignal: Signal<(MediaResourceStatus, ArchiveStatus?), NoError>?
         let parameters = parameters as? ChatFileLayoutParameters
@@ -305,6 +431,12 @@ public class ChatFileContentView: ChatMediaContentView {
                     layout?.interactions = self.actionInteractions
                     self.actionText.update(layout)
                 }
+                self.actionText.accessibilityPrefix = file.fileName
+                if case .Remote = status {
+                    self.actionText.accessibilityExposesLinks = false
+                } else {
+                    self.actionText.accessibilityExposesLinks = true
+                }
                 
                 var removeThumbProgress: Bool = false
                 if case .Local = status {
@@ -360,8 +492,10 @@ public class ChatFileContentView: ChatMediaContentView {
                     self.thumbProgress = nil
                     
                     if self.progressView == nil {
-                        self.progressView = RadialProgressView()
-                        self.addSubview(self.progressView!)
+                        let progressView = RadialProgressView()
+                        progressView.setFrameOrigin(NSMakePoint(0, self.fileRowTop))
+                        self.progressView = progressView
+                        self.addSubview(progressView)
                     }
                 }
                 
@@ -411,15 +545,18 @@ public class ChatFileContentView: ChatMediaContentView {
     
     public override func layout() {
         super.layout()
-        let center = floorToScreenPixels(backingScaleFactor, frame.height / 2)
-        actionText.setFrameOrigin(leftInset, isHasThumb ? center + 2 : 20)
+        let top = fileRowTop
+        modelPreview?.frame = NSMakeRect(0, 0, frame.width, max(0, top - ChatFileLayoutParameters.modelPreviewSpacing))
+        thumbView.setFrameOrigin(NSMakePoint(0, top))
+        let center = top + floorToScreenPixels(backingScaleFactor, (frame.height - top) / 2)
+        actionText.setFrameOrigin(leftInset, isHasThumb ? center + 2 : top + 20)
         if isHasThumb {
             if let thumbProgress = thumbProgress {
                 let f = thumbView.focus(thumbProgress.frame.size)
                 thumbProgress.setFrameOrigin(f.origin)
             }
         } else {
-            progressView?.setFrameOrigin(NSZeroPoint)
+            progressView?.setFrameOrigin(NSMakePoint(0, top))
         }
         
     }
@@ -447,8 +584,9 @@ public class ChatFileContentView: ChatMediaContentView {
         let parameters = self.parameters as? ChatFileLayoutParameters
 
         if let name = parameters?.name {
-            let center = floorToScreenPixels(backingScaleFactor, frame.height/2)
-            name.1.draw(NSMakeRect(leftInset, isHasThumb ? center - name.0.size.height - 2 : 1, name.0.size.width, name.0.size.height), in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: backgroundColor)
+            let top = fileRowTop
+            let center = top + floorToScreenPixels(backingScaleFactor, (frame.height - top) / 2)
+            name.1.draw(NSMakeRect(leftInset, isHasThumb ? center - name.0.size.height - 2 : top + 1, name.0.size.width, name.0.size.height), in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: backgroundColor)
         }
     }
     
@@ -481,10 +619,12 @@ public class ChatFileContentView: ChatMediaContentView {
     public override func cancel() {
         fetchDisposable.set(nil)
         statusDisposable.set(nil)
+        modelPathDisposable.set(nil)
     }
     
     public override func clean() {
         statusDisposable.dispose()
+        modelPathDisposable.dispose()
     }
     
 }

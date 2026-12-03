@@ -1,4 +1,5 @@
 import TelegramCore
+import TelegramTheme
 import Postbox
 import Localization
 import SwiftSignalKit
@@ -16,7 +17,7 @@ extension ChatListFilter {
     var title: String {
         switch self {
         case .allChats:
-            return strings().chatListFilterAllChats
+            return L.chatList.filterAllChats
         case let .filter(_, title, _, _):
             return title.text
         }
@@ -42,25 +43,20 @@ extension ChatListFilter {
 
 }
 
-struct FolderSharingPeer: Equatable {
-    let peer: Peer
-
-    init(_ peer: Peer) {
-        self.peer = peer
-    }
-
-    init?(_ peer: Peer?) {
-        guard let peer = peer else { return nil }
-        self.peer = peer
-    }
-
-    static func == (lhs: FolderSharingPeer, rhs: FolderSharingPeer) -> Bool {
-        return lhs.peer.isEqual(rhs.peer)
-    }
-}
-
 func folderSharingPeerView(peerId: PeerId, postbox: Postbox) -> Signal<Peer?, NoError> {
     return postbox.combinedView(keys: [.basicPeer(peerId)]) |> map { view in
         return (view.views[.basicPeer(peerId)] as? BasicPeerView)?.peer
     }
+}
+
+public func peerCanBeSharedInFolder(_ peer: Peer, filter: ChatListFilter? = nil) -> Bool {
+    if peer.isChannel || peer.isSupergroup || peer.isGigagroup || peer.isGroup {
+        if let channel = peer as? TelegramChannel {
+            if channel.flags.contains(.requestToJoin) {
+                return false
+            }
+        }
+        return peer.addressName != nil || peer.groupAccess.canCreateInviteLink
+    }
+    return false
 }

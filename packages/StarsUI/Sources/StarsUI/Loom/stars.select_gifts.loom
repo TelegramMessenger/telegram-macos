@@ -1,0 +1,105 @@
+import selectGifts
+import ui
+
+title "Select.Gifts.Title"
+meta presentation = "modal"
+meta width = 380
+meta closeButton = true
+meta rightButton = "more"
+meta button = "Select.Gifts.Accept"
+meta analytics = "gifts.collection_picker"
+
+state data = ["ready": false, "gifts": [], "sorting": "date", "filter": [:], "limit": 500] from selectGifts.state()
+state selected = []
+state unselected = []
+state draft = [:]
+state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": false]
+
+func isOn(g) = g.inCollection ? !any(unselected, k => k == g.key) : any(selected, k => k == g.key)
+func tile() = floor((380 - 40 - 20) / 3)
+
+component PickRow(gifts) {
+    let h = gifts[0].height
+    HStack(spacing: 10, alignment: .top) {
+        for g in gifts key g.id {
+            ZStack(alignment: .topLeading) {
+                GiftCard(g: g, width: tile(), height: h)
+                Checkbox(selected: isOn(g)).padding(leading: 5, top: 5)
+            }.frame(width: tile(), height: h).transition("bounce")
+        }
+    }.justify(.start).padding(leading: 20).frame(height: h).fillWidth()
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        SectionGap().frame(height: 10)
+        List(spacing: 0) {
+            for i in range(ceil(count(data.gifts) / 3.0)) key i {
+                PickRow(gifts: slice(data.gifts, i * 3, i * 3 + 3)).id("gifts." + str(i))
+                SectionGap().frame(height: 10)
+            }
+        }.loadMore(token: count(data.gifts))
+        SectionGap()
+    }.fillWidth()
+}
+
+on gift(key) {
+    let g = first(data.gifts, x => x.key == key)
+    if g != nil {
+        if g.inCollection {
+            if any(unselected, k => k == key) {
+                unselected = filter(unselected, k => k != key)
+            } else {
+                unselected.append(key)
+            }
+        } else if any(selected, k => k == key) {
+            selected = filter(selected, k => k != key)
+        } else if count(selected) < data.limit {
+            selected.append(key)
+        } else {
+            ui.toast(l10n("Select.Gifts.LimitReached"))
+        }
+    }
+}
+
+on rightButton() {
+    if data.ready {
+        let f = data.filter
+        ui.menu("menuPicked", [
+            ["title": l10n(data.sorting == "value" ? "PeerInfo.Gifts.SortByDate" : "PeerInfo.Gifts.SortByValue"), "id": "sort"],
+            ["separator": true],
+            ["title": l10n("PeerInfo.Gifts.Unlimited"), "id": "unlimited", "checked": f.unlimited],
+            ["title": l10n("PeerInfo.Gifts.Limited"), "id": "limitedNonUpgradable", "checked": f.limitedNonUpgradable],
+            ["title": l10n("SelectGifts.Filter.Upgradable"), "id": "limitedUpgradable", "checked": f.limitedUpgradable],
+            ["title": l10n("PeerInfo.Gifts.Unique"), "id": "unique", "checked": f.unique],
+            ["separator": true],
+            ["title": l10n("PeerInfo.Gifts.Displayed"), "id": "displayed", "checked": f.displayed],
+            ["title": l10n("PeerInfo.Gifts.Hidden"), "id": "hidden", "checked": f.hidden]
+        ])
+    }
+}
+
+on menuPicked(id) {
+    if id == "sort" {
+        selectGifts.sort(data.sorting == "value" ? "date" : "value")
+    } else if id != nil {
+        draft = data.filter
+        draft[id] = !draft[id]
+        if !draft.unlimited && !draft.limitedUpgradable && !draft.limitedNonUpgradable && !draft.unique {
+            draft["unlimited"] = true
+        }
+        if !draft.displayed && !draft.hidden {
+            if id == "displayed" { draft["hidden"] = true } else { draft["displayed"] = true }
+        }
+        selectGifts.setFilter(draft)
+    }
+}
+
+on loadMore(id) { selectGifts.loadMore() }
+
+on primary() {
+    selectGifts.apply(selected, unselected)
+    ui.done()
+}
+
+on closeButton() { ui.done() }

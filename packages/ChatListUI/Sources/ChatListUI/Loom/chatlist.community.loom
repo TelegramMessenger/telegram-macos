@@ -1,0 +1,346 @@
+meta analytics = "community.chats"
+meta background = "card"
+title "CommunityList.DefaultTitle"
+meta rightButton = "more"
+meta search = "searching"
+
+import community
+import communityList
+import ui
+
+state data = ["title": "", "ready": false, "items": [], "admin": false, "addAllowed": false, "pending": 0, "collapsed": false, "selected": "", "frozen": false] from communityList.state()
+state title = ""
+state headerInset = 50
+state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More"]
+state searching = false
+state query = ""
+state externalPeer = ""
+state tagged = false
+state filter = "chats"
+state messageSource = "all"
+state page = 0
+state matches = ["items": [], "loading": false, "hasMore": false] from communityList.search(searching, query, externalPeer, tagged, page, filter, messageSource)
+state target = ""
+state unlinking = ""
+
+func searchSources() = [
+    ["id": "all", "key": "Search.Filter.AllChats"],
+    ["id": "private", "key": "Search.Filter.PrivateChats"],
+    ["id": "groups", "key": "Search.Filter.GroupChats"],
+    ["id": "channels", "key": "Search.Filter.Channels"]
+]
+func sourceOptions() = map(searchSources(), source => ["id": source.id, "title": l10n(source.key), "checked": source.id == messageSource])
+
+func canAdd() = data.ready && data.addAllowed
+func joined(chat) = chat.joined || (chat.bot && chat.hasPreview)
+func visible(chat) = !chat.bot && !chat.joined && chat.readable
+func accessible(chat) = joined(chat) || visible(chat)
+func chatFor(id) = find(data.items, chat => chat.id == id)
+func removeItems(chat) = (chat.canUnhide ? [["title": l10n("HiddenChats.ShowInMainList"), "id": "unhide", "icon": "menu_show"], ["separator": true]] : []) +
+    [["title": l10n("ChatList.RemoveFromCommunity"), "id": "remove", "icon": "menu_delete", "destructive": true]]
+func ordered(items) = sortBy(items, chat => -chat.timestamp)
+func adminItems() = data.admin ? [["title": l10n("CommunityList.EditCommunity"), "id": "edit", "icon": "menu_edit"]] : []
+func addItems() = canAdd() ? [["title": l10n("CommunityList.AddChat"), "id": "add", "icon": "menu_plus"]] : []
+func menuItems() = adminItems() + addItems() + (data.admin || canAdd() ? [["separator": true]] : []) +
+    [["title": l10n("CommunityList.ShowAsOneChat"), "id": "one", "icon": data.collapsed ? "menu_check_selected" : ""]]
+
+on change(name) {
+    if name == "data" { title = data.title }
+    if name == "searching" && !searching { emit("search", "") }
+}
+
+on rightButton() { ui.menu("communityMenu", menuItems()) }
+
+on communityMenu(action) {
+    if action == "edit" && data.admin { community.openViewEdit() }
+    if action == "add" { emit("addChat") }
+    if action == "one" {
+        community.setViewCollapsed(false)
+        ui.done()
+    }
+}
+
+on pending() {
+    if data.admin && data.pending > 0 { communityList.requests() }
+}
+
+on addChat() {
+    if canAdd() { community.pickViewChat(l10n("CommunityList.AddChatToCommunity")) }
+}
+
+on communityViewChatPicked(id) {
+    if canAdd() && id != "" && chatFor(id) == nil { community.openViewAddChat(id) }
+}
+
+on open(id) {
+    let chat = chatFor(id)
+    if chat != nil {
+        if !accessible(chat) { ui.toast(l10n("Community.InviteOnlyInfo")) }
+        else {
+            communityList.updateSelection()
+            if chat.forum { communityList.openForum(id) }
+            else { communityList.openChat(id) }
+        }
+    }
+}
+
+on menu(id) {
+    let chat = chatFor(id)
+    if chat != nil && accessible(chat) && !data.frozen {
+        if data.admin {
+            target = id
+            ui.menu("chatMenu", removeItems(chat))
+        } else {
+            communityList.chatMenu(id)
+        }
+    }
+}
+
+on chatMenu(action) {
+    let chat = chatFor(target)
+    if action == "unhide" && !data.frozen && chat != nil && chat.canUnhide { communityList.unhide(chat.id) }
+    if action == "remove" { emit("remove", target) }
+    target = ""
+}
+
+on remove(id) {
+    let chat = chatFor(id)
+    if data.admin && !data.frozen && chat != nil && accessible(chat) {
+        unlinking = id
+        ui.confirm("removeConfirmed", nil, l10n("CommunityList.RemoveChatConfirm"), l10n("CommunityList.Remove"))
+    }
+}
+
+on removeConfirmed() {
+    let id = unlinking
+    let chat = chatFor(id)
+    unlinking = ""
+    if id != "" && data.admin && !data.frozen && chat != nil && accessible(chat) { community.changeViewLink(id, nil) }
+}
+
+on communityViewFailed() { ui.info(l10n("CommunityList.ErrorGeneric")) }
+
+on search(text) {
+    query = text
+    page = 0
+    if !searching {
+        externalPeer = ""
+        tagged = false
+        filter = "chats"
+        messageSource = "all"
+    }
+}
+
+on globalSearch(text, peer, public) {
+    query = text
+    externalPeer = peer
+    tagged = text != ""
+    filter = text == "" ? "chats" : (public ? "publicPosts" : "thisChat")
+    messageSource = "all"
+    searching = true
+    page = 0
+}
+
+on searchFilter(id) {
+    filter = id
+    messageSource = "all"
+    page = 0
+}
+
+on searchSourceMenu() { ui.menu("searchSource", sourceOptions()) }
+
+on searchSource(id) {
+    if find(searchSources(), source => source.id == id) != nil {
+        messageSource = id
+        page = 0
+    }
+}
+
+on searchMenu(id) {
+    let match = find(matches.items, row => row.id == id)
+    if match != nil && match.message == nil && !data.frozen { communityList.searchMenu(match.peer) }
+}
+
+on showTaggedMessages() {
+    if tagged && (filter == "publicPosts" || filter == "myMessages") {
+        communityList.showTaggedMessages(query, filter == "myMessages")
+    }
+}
+
+on searchResult(id) {
+    let match = find(matches.items, row => row.id == id)
+    if match != nil {
+        if match.message == nil { communityList.rememberSearchPeer(match.peer) }
+        communityList.openChat(match.peer, match.message, match.namespace, match.thread)
+        if match.message == nil && !tagged && filter == "chats" {
+            searching = false
+            emit("search", "")
+        }
+    }
+}
+
+on scrollEnd() {
+    if searching && matches.hasMore && !matches.loading { page += 1 }
+}
+
+on key(name) {
+    if name == "search" {
+        searching = true
+    } else if searching && name == "return" && count(matches.items) > 0 {
+        emit("searchResult", matches.items[0].id)
+    } else { ui.pass() }
+}
+
+component SectionTitle(text) {
+    HStack(spacing: 0) {
+        Text(upper(text)).font(size: 12).offset(y: -1).color(.secondary).lineLimit(1)
+        Spacer()
+    }.pixelCenter("round").padding(leading: 10, trailing: 10).frame(height: 26).fillWidth().background(.surface)
+}
+
+component CountBadge(text, fill) {
+    HStack(spacing: 0) {
+        Text(text).font(size: 11, weight: .medium).color("accentText").lineLimit(1).padding(h: 5)
+    }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(fill).cornerRadius(10, curve: "drawn").accessibility(role: "none")
+}
+
+component PendingRow() {
+    HStack(spacing: 0) {
+        Image("icon.communityPendingRequests")
+        Text(l10n("CommunityList.PendingRequests")).font(.row).color(.text).lineLimit(1).margin(leading: 12)
+        Spacer()
+        CountBadge(text: "\(data.pending)", fill: "accent")
+        RowNext().margin(leading: 8)
+    }.pixelCenter("round").padding(leading: 20, trailing: 20).frame(height: 56).fillWidth()
+        .id("pending").accessibility(l10n("CommunityList.PendingRequests"), role: "button", value: data.pending)
+        .onTap { emit("pending") }
+}
+
+component PreviewChat(chat) {
+    ZStack(alignment: .topLeading) {
+        if data.selected == chat.id { Rect(.highlight).fillWidth().fillHeight().transition("none") }
+        ChatListRow(id: chat.id, avatar: chat.avatar, title: chat.title, text: chat.text, date: chat.date)
+            .accessibilityAction(data.admin && !data.frozen ? l10n("ChatList.RemoveFromCommunity") : "") { emit("remove", chat.id) }
+        if chat.hidden {
+            Image("icon.communityHidden").frame(width: 20, height: 20).margin(leading: 42, top: 42).zIndex(1)
+        }
+        if chat.unread > 0 || chat.markedUnread {
+            HStack(spacing: 0) {
+                Spacer()
+                CountBadge(text: chat.unread > 0 ? "\(chat.unread)" : " ", fill: chat.badgeMuted ? "chatBadgeMuted" : "chatBadge")
+            }.margin(top: 40, trailing: 10).fillWidth()
+        }
+    }.fillWidth()
+}
+
+component RequestableChat(chat) {
+    VStack(spacing: 0) {
+        PeerRow(id: chat.id, avatar: chat.avatar, title: chat.title, status: chat.members > 0 ? l10n("CommunityList.Members_other", chat.members) : "", height: 50, photo: 36, inset: 10)
+        Divider().padding(leading: 56)
+    }.fillWidth()
+}
+
+component SearchResult(item) {
+    if item.message != nil {
+        ChatListRow(id: item.id, avatar: item.avatar, title: item.title, text: item.text, date: item.date)
+            .onTap { emit("searchResult", item.id) }
+    } else {
+        PeerRow(id: item.id, avatar: item.avatar, title: item.title, height: 40, photo: 30, inset: 10)
+            .onTap { emit("searchResult", item.id) }.onMenu { emit("searchMenu", item.id) }
+    }
+}
+
+VStack(spacing: 0) {
+    if searching {
+        Spacer().frame(height: 50)
+        ScrollView(axis: .horizontal) {
+            HStack(spacing: 6) {
+                let taggedFilters = (externalPeer != "" ? [["id": "thisChat", "key": "Chat.Hashtag.ThisChat"]] : []) + [
+                    ["id": "myMessages", "key": "Chat.Hashtag.MyMessages"],
+                    ["id": "publicPosts", "key": "Chat.Hashtag.PublicPosts"]
+                ]
+                let chatFilters = [
+                    ["id": "chats", "key": "ChatList.ChatsTag"],
+                    ["id": "photos", "key": "Search.Filter.Photos"],
+                    ["id": "videos", "key": "Search.Filter.Videos"],
+                    ["id": "links", "key": "Search.Filter.Links"],
+                    ["id": "music", "key": "Search.Filter.Music"],
+                    ["id": "voice", "key": "Search.Filter.Voice"],
+                    ["id": "gif", "key": "Search.Filter.GIFs"],
+                    ["id": "files", "key": "Search.Filter.Files"]
+                ]
+                for item in (tagged ? taggedFilters : chatFilters) key item.id {
+                    TextButton(title: l10n(item.key), color: filter == item.id ? "accentText" : "text",
+                               background: filter == item.id ? "accent" : "surface", radius: 13, height: 26, padH: 10)
+                        .id("filter-\(item.id)").onTap { emit("searchFilter", item.id) }
+                }
+            }.padding(leading: 10, trailing: 10)
+        }.frame(height: 34).background(.background).offset(y: headerInset).zIndex(1)
+    } else {
+        Button {
+            HStack(spacing: 6) {
+                Image("icon.searchField")
+                Text(l10n("SearchField.Search")).font(.body).color(.secondary)
+            }
+        }.justify(.center).frame(height: 30).fillWidth().background(.surface).cornerRadius(10)
+            .margin(leading: 10, top: 5, bottom: 5, trailing: 10).offset(y: headerInset).zIndex(1)
+            .id("search").onTap { searching = true }
+    }
+    ZStack(alignment: .bottom) {
+        if searching && count(matches.items) == 0 {
+            FillScreen(bottom: 0) { EmptyState(loading: matches.loading) }.fillHeight()
+        } else {
+            ScrollView {
+                List(spacing: 0) {
+                    let here = ordered(filter(data.items, chat => joined(chat)))
+                    let readable = ordered(filter(data.items, chat => visible(chat)))
+                    let inviteOnly = ordered(filter(data.items, chat => !accessible(chat)))
+                    let chatMatches = filter(matches.items, row => row.message == nil)
+                    let messageMatches = filter(matches.items, row => row.message != nil)
+                    Spacer().frame(height: 0).id("top")
+                    if searching {
+                        if count(chatMatches) > 0 {
+                            for item in chatMatches key item.id { SearchResult(item: item) }
+                        }
+                        if count(messageMatches) > 0 {
+                            if tagged && (filter == "publicPosts" || filter == "myMessages") {
+                                LinkRow(title: l10n("Search.Separator.ShowAsMessages"), id: "show-tagged-messages")
+                                    .onTap { emit("showTaggedMessages") }
+                            } else {
+                                let source = find(searchSources(), source => source.id == messageSource)
+                                HStack(spacing: 0) {
+                                    Text(upper(l10n("Search.Separator.Messages"))).font(size: 12).color(.secondary).lineLimit(1)
+                                    Spacer()
+                                    Text(l10n("Search.Filter.From", l10n(source.key))).font(size: 12).color(.secondary).lineLimit(1)
+                                    RowNext().padding(leading: 5)
+                                }.pixelCenter("round").padding(leading: 10, trailing: 10).frame(height: 26).fillWidth().background(.surface)
+                                    .id("message-source").onTap { emit("searchSourceMenu") }
+                            }
+                            for item in messageMatches key item.id { SearchResult(item: item) }
+                        }
+                        if matches.loading { LoadingRow() }
+                    } else {
+                        if data.admin && data.pending > 0 { PendingRow() }
+                        if count(here) > 0 {
+                            SectionTitle(text: l10n("CommunityList.SectionJoined"))
+                            for chat in here key chat.id { PreviewChat(chat: chat) }
+                        }
+                        if count(readable) > 0 {
+                            SectionTitle(text: l10n("CommunityList.SectionVisible"))
+                            for chat in readable key chat.id { PreviewChat(chat: chat) }
+                        }
+                        if count(inviteOnly) > 0 {
+                            SectionTitle(text: l10n("CommunityList.SectionRequestable"))
+                            for chat in inviteOnly key chat.id { RequestableChat(chat: chat) }
+                        }
+                    }
+                }
+            }.fillHeight()
+        }
+        if !searching && canAdd() {
+            TextButton(title: l10n("CommunityList.AddChatToCommunity"), weight: "medium", color: "accentText", image: "icon.communityAddChat", gap: 8, height: 40, padH: 24, scale: 1.03)
+                .glass(radius: 20, tint: "accent", interactive: true).margin(bottom: 16)
+                .id("add").onTap { emit("addChat") }
+        }
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

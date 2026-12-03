@@ -1,0 +1,143 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 330
+meta height = 220
+meta analytics = "app.date_picker"
+meta ready = "online"
+meta buttonState = "button"
+meta returnKey = "primary"
+
+import ui
+import navigate
+import account
+import dateSelector
+
+state mode = "schedule"
+state start = 0
+state period = nil
+state hasSeconds = false
+state info = ""
+state action = ""
+state online = nil from dateSelector.sendWhenOnline()
+state premium = false from account.isPremium()
+state started = false
+state day = ["start": 0, "title": ""]
+state time = ["hours": 0, "minutes": 0, "seconds": nil]
+state sendTitle = ""
+state button = [:]
+
+func interval(t) = t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
+func pickerWidth() = mode == "date" ? 135 : 120
+func periods() = [nil, 86400, 604800, 1209600, 2592000, 7862400, 15724800, 31536000]
+func periodTitles() = [
+    l10n("DateSelector.Schedule.Repeat.Never"),
+    l10n("DateSelector.Schedule.Repeat.EveryDay"),
+    l10n("DateSelector.Schedule.Repeat.EveryWeek"),
+    l10n("DateSelector.Schedule.Repeat.EveryTwoWeeks"),
+    l10n("DateSelector.Schedule.Repeat.EveryMonth"),
+    l10n("DateSelector.Schedule.Repeat.EveryThreeMonths"),
+    l10n("DateSelector.Schedule.Repeat.EverySixMonths"),
+    l10n("DateSelector.Schedule.Repeat.EveryYear"),
+]
+func periodTitle(p) = findIndex(periods(), x => x == p) >= 0 ? periodTitles()[findIndex(periods(), x => x == p)] : l10n("Timer.Never")
+func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i])
+
+on change(name) {
+    if name == "online" && !started {
+        started = true
+        emit("applyDay", start)
+    }
+}
+
+on applyDay(ts) {
+    let picked = dateSelector.moment(ts)
+    day = ["start": picked.start, "title": picked.title]
+    let current = ts + interval(time)
+    if picked.today && current < dateSelector.now() {
+        let next = floor((dateSelector.now() - picked.start) / 60) + 1
+        if next < 1440 { emit("applyTime", picked.start + next * 60) }
+    } else if ts == current {
+        emit("applyTime", ts)
+    } else {
+        emit("applyTime", ts + current - dateSelector.moment(current).start)
+    }
+}
+
+on applyTime(ts) {
+    let m = dateSelector.moment(ts)
+    time = ["hours": m.hours, "minutes": m.minutes, "seconds": hasSeconds ? m.seconds : nil]
+    sendTitle = m.today ? l10n("Schedule.SendToday", m.time) : l10n("Schedule.SendDate", m.title, m.time)
+    if mode == "dateAction" { button = ["title": dateSelector.doneTitle(day.start + interval(time))] }
+}
+
+on pick(t) {
+    time = t
+    emit("applyTime", day.start + interval(t))
+}
+
+on dayPicked(ts) { emit("applyDay", ts) }
+
+on primary() {
+    let date = day.start + interval(time)
+    if dateSelector.moment(day.start).today && dateSelector.now() > date {
+        ui.shakeWhole("time")
+    } else {
+        ui.done(["date": date, "period": period])
+    }
+}
+
+on periodPicked(index) { period = periods()[index] }
+
+on premiumInfo() { navigate.premium() }
+
+on closeButton() { ui.done("cancel") }
+
+on key(name) {
+    if name == "escape" { ui.done("cancel") } else { ui.pass() }
+}
+
+component RepeatRow(title, locked) {
+    HStack(spacing: 0) {
+        Text(l10n("DateSelector.Schedule.Repeat")).font(size: 13).color(.text).lineLimit(1)
+        Spacer()
+        Button {
+            HStack(spacing: 3) {
+                Text(title).font(size: 13).color(.text).lineLimit(1)
+                if locked { Image("icon.emojiLock").accessibility(l10n("VoiceOver.Common.Lock")) }
+            }.pixelCenter().padding(leading: 8, trailing: locked ? 5 : 8, top: 5, bottom: 5)
+        }.spacing(0).glass(radius: 999).pressScale(1.03).pressOpacity(1).id("repeat")
+            .accessibility(l10n("DateSelector.Schedule.Repeat"), role: "button", value: title)
+            .onTap { if locked { ui.alert(l10n("DateSelector.Schedule.Repeat.PremiumInfo"), "", "premiumInfo") } else { ui.menu("periodPicked", periodMenu()) } }
+    }.pixelCenter().frame(height: 50).fillWidth()
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 15) {
+                    DatePicker(title: day.title, width: pickerWidth(), label: l10n("VoiceOver.Common.Date")).id("day")
+                        .onTap { dateSelector.pickDay("dayPicked", "day", day.start) }
+                    if mode != "date" { Text(l10n("ScheduleController.at")).font(size: 14).color(.text).lineLimit(1).offset(y: 0.5).opacity(mode == "schedule" ? 1 : 0) }
+                    ZStack {
+                        TimePicker(time: time).frame(width: pickerWidth(), height: 30).glass(radius: 16).id("time.picker").onChange { emit("pick", newValue) }
+                    }.frame(width: pickerWidth(), height: 30).id("time")
+                }.pixelCenter().frame(height: 30).id("pickers")
+                if mode == "schedule" {
+                    RepeatRow(title: periodTitle(period), locked: !premium).offset(x: -0.5).margin(top: 20)
+                    ModalWideButton(title: sendTitle, color: "accentText", height: 40).glass(radius: 999, tint: .accent, interactive: true).id("send")
+                        .onTap { emit("primary") }.margin(top: 10)
+                }
+            }.offset(x: 1)
+        }
+        if info != "" {
+            Text(info).font(size: 13).color(.text).textAlign(.center).frame(maxWidth: 260).id("info").margin(top: 15)
+        }
+        if action != "" {
+            TextButton(title: action, weight: "medium", scale: 1.03).offset(x: 1).id("action").onTap { ui.done("action") }.margin(top: info != "" ? 10 : 15)
+        }
+        if mode == "schedule" && online == true {
+            TextButton(title: l10n("Schedule.SendWhenOnline")).id("online").onTap { ui.done(["online": true, "period": period]) }.margin(top: 15)
+        }
+    }.padding(top: 14, bottom: mode == "schedule" ? (online == true ? 25 : 26) : (mode == "date" ? (info != "" ? 11 : 26) : 5)).fillWidth()
+}

@@ -1,5 +1,7 @@
 import Cocoa
+import HostedRows
 import TGUIKit
+import Localization
 import TelegramCore
 
 import Postbox
@@ -7,14 +9,19 @@ import SwiftSignalKit
 import ImageCanvasUI
 import TelegramTheme
 import TelegramContext
+import InlineStickers
 import TelegramUtils
 import TelegramMediaUtils
 import MessageUtils
-import InlineMediaGrid
+import InputView
+import InlineStickerLayer
+import LocalAnimations
+import LoomCore
+import LoomUI
 import AvatarEditorUI
 import ChatUI
 
-class MediaGroupPreviewRowItem: TableRowItem {
+class MediaGroupPreviewRowItem: HostedRowItem {
     fileprivate let context: any AccountContextProtocol
     private let _stableId: UInt32 = arc4random()
     fileprivate let layout: GroupedLayout
@@ -70,14 +77,37 @@ class MediaGroupPreviewRowItem: TableRowItem {
     override var accessibilityLabel: String? {
         return layout.messages.compactMap { $0.media.first }.map { previewSenderAccessibilityLabel(for: $0) }.joined(separator: ", ")
     }
+
+    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
+        guard layout.count == 1, let media = layout.messages.first?.media.first, let url = urls.first else {
+            return nil
+        }
+        var actions: [NSAccessibilityCustomAction] = []
+        if media is TelegramMediaImage || canEditPreviewVideo(media) {
+            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonEdit, handler: { [weak self] in
+                self?.edit(url)
+                return self != nil
+            }))
+        }
+        if media is TelegramMediaImage {
+            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonDraw, handler: { [weak self] in
+                self?.paint(url)
+                return self != nil
+            }))
+        }
+        actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonDelete, handler: { [weak self] in
+            self?.delete(url)
+            return self != nil
+        }))
+        return actions
+    }
     
 }
 
-class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
+class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
     private var contents: [ChatMediaContentView] = []
-    private var startPoint: NSPoint = NSZeroPoint
     private(set) var draggingIndex: Int? = nil
-    private var paidView: PaidContentView?
+    private var paidView: PreviewSenderPaidPricePill?
     
     private let editControl = MediaPreviewEditControl()
     
@@ -105,10 +135,6 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         return nil
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        
-    }
-    
     override func updateColors() {
         super.updateColors()
         for content in contents {
@@ -121,7 +147,7 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         return NSMakePoint((frame.width - item.layout.dimensions.width) / 2, 6)
     }
     
-    override func set(item: TableRowItem, animated: Bool) {
+    override func set(item: HostedRowItem, animated: Bool) {
         
         guard let item = item as? MediaGroupPreviewRowItem else {return}
         
@@ -149,21 +175,21 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         assert(contents.count == item.layout.count)
         
         for i in 0 ..< item.layout.count {
-            contents[i].update(with: item.layout.messages[i].media[0], size: item.layout.frame(at: i).size, context: item.context, parent: nil, table: item.table, parameters: item.parameters[i], animated: false, positionFlags: nil)
+            contents[i].update(with: item.layout.messages[i].media[0], size: item.layout.frame(at: i).size, context: item.context, parent: nil, parameters: item.parameters[i], animated: false, positionFlags: nil)
             updateMediaPreviewRendering(i < item.urls.count ? item.renderingPreviews[item.urls[i]] : nil, in: contents[i], animated: animated)
         }
         super.set(item: item, animated: animated)
         
         
         if let payAmount = item.payAmount {
-            let current: PaidContentView
+            let current: PreviewSenderPaidPricePill
             if let view = self.paidView {
                 current = view
             } else {
-                current = PaidContentView(frame: NSMakeRect(0, 0, 100, 30))
+                current = PreviewSenderPaidPricePill(frame: NSMakeRect(0, 0, 100, 30))
                 self.paidView = current
             }
-            current.update(amount: payAmount, context: item.context, short: true)
+            current.update(amount: payAmount, context: item.context)
             current.layer?.cornerRadius = current.frame.height / 2
             addSubview(current)
             current.center()
@@ -199,7 +225,6 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         previous = point
         for i in 0 ..< item.layout.count {
             if NSPointInRect(point, item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)) {
-                self.startPoint = point
                 self.draggingIndex = i
                 addSubview(contents[i])
                 break
@@ -216,25 +241,7 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         var point = convert(event.locationInWindow, from: nil)
         point = NSMakePoint(min(max(0, point.x), frame.width - 10), min(max(0, point.y), frame.height - 10))
         if let index = draggingIndex, let newIndex = item.layout.moveItemIfNeeded(at: index, point: point) {
-            
-            let from = item.urls[index]
-            let to = item.urls[newIndex]
-            let current = contents[index]
-            contents.remove(at: index)
-            contents.insert(current, at: newIndex)
-            item.urls.move(at: index, to: newIndex)
-            item.parameters.move(at: index, to: newIndex)
-
-            _ = item.makeSize(frame.width, oldWidth: 0)
-            item.table?.noteHeightOfRow(item.index, true)
-
-            item.reorder(from, to)
-            
-            set(item: item, animated: true)
-            for i in 0 ..< item.layout.count {
-                let rect = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)
-                contents[i].frame = rect
-            }
+            applyMove(from: index, to: newIndex, item: item)
         } else {
             for i in 0 ..< item.layout.count {
                 let rect = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)
@@ -243,9 +250,99 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         }
         
         draggingIndex = nil
-        startPoint = NSZeroPoint
         updateControl()
     }
+    private func applyMove(from index: Int, to newIndex: Int, item: MediaGroupPreviewRowItem) {
+        let from = item.urls[index]
+        let to = item.urls[newIndex]
+        let current = contents[index]
+        contents.remove(at: index)
+        contents.insert(current, at: newIndex)
+        item.urls.move(at: index, to: newIndex)
+        item.parameters.move(at: index, to: newIndex)
+
+        _ = item.makeSize(frame.width, oldWidth: 0)
+
+        item.reorder(from, to)
+
+        set(item: item, animated: true)
+        for i in 0 ..< item.layout.count {
+            let rect = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)
+            contents[i].frame = rect
+        }
+    }
+
+    private func accessibilityMove(url: URL, offset: Int) -> Bool {
+        guard let item = item as? MediaGroupPreviewRowItem, draggingIndex == nil,
+              let index = item.urls.firstIndex(of: url) else {
+            return false
+        }
+        let newIndex = index + offset
+        guard item.urls.indices.contains(newIndex) else {
+            return false
+        }
+        let target = item.layout.frame(at: newIndex)
+        guard item.layout.moveItemIfNeeded(at: index, point: NSMakePoint(target.midX, target.midY)) == newIndex else {
+            return false
+        }
+        applyMove(from: index, to: newIndex, item: item)
+        updateControl()
+        return true
+    }
+
+    private var accessibilityMediaElements: [NSAccessibilityElement] = []
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let item = item as? MediaGroupPreviewRowItem, item.layout.count > 1 else {
+            return super.accessibilityChildren()
+        }
+        let count = item.layout.count
+        while accessibilityMediaElements.count > count {
+            accessibilityMediaElements.removeLast()
+        }
+        while accessibilityMediaElements.count < count {
+            accessibilityMediaElements.append(NSAccessibilityElement())
+        }
+        for (i, element) in accessibilityMediaElements.enumerated() {
+            let media = item.layout.messages[i].media[0]
+            let url = item.urls[i]
+            element.setAccessibilityParent(self)
+            element.setAccessibilityRole(.image)
+            element.setAccessibilityLabel(previewSenderAccessibilityLabel(for: media))
+            element.setAccessibilityValue(L.voiceOver.commonItemOf(i + 1, count))
+            element.setAccessibilityFrameInParentSpace(item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y))
+            var actions: [NSAccessibilityCustomAction] = []
+            if media is TelegramMediaImage || canEditPreviewVideo(media) {
+                actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonEdit, handler: { [weak item] in
+                    item?.edit(url)
+                    return item != nil
+                }))
+            }
+            if media is TelegramMediaImage {
+                actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonDraw, handler: { [weak item] in
+                    item?.paint(url)
+                    return item != nil
+                }))
+            }
+            if i > 0 {
+                actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonMoveEarlier, handler: { [weak self] in
+                    return self?.accessibilityMove(url: url, offset: -1) ?? false
+                }))
+            }
+            if i < count - 1 {
+                actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonMoveLater, handler: { [weak self] in
+                    return self?.accessibilityMove(url: url, offset: 1) ?? false
+                }))
+            }
+            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonDelete, handler: { [weak item] in
+                item?.delete(url)
+                return item != nil
+            }))
+            element.setAccessibilityCustomActions(actions)
+        }
+        return accessibilityMediaElements
+    }
+
     private var previous: NSPoint = NSZeroPoint
     override func mouseDragged(with event: NSEvent) {
         guard let item = item as? MediaGroupPreviewRowItem else {return}
@@ -412,5 +509,187 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         
         paidView?.center()
         
+    }
+}
+
+private final class PreviewSenderPaidPricePill: NSVisualEffectView {
+    private let caption = PreviewSenderPaidPriceCaption()
+
+    required override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        material = .ultraDark
+        blendingMode = .withinWindow
+        state = .active
+        addSubview(caption)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(amount: Int64, context: any AccountContextProtocol) {
+        caption.update(amount: amount, context: context)
+        setFrameSize(CGSize(width: caption.frame.width + 20, height: 30))
+    }
+
+    override func layout() {
+        super.layout()
+        caption.centerY(x: 10)
+    }
+}
+
+private final class PreviewSenderPaidPriceCaption: Control {
+    private static let document = Document(
+        state: [StateSlot(name: "spans", initial: .list([]))],
+        exprs: [Expr(code: [.slot(0)])],
+        nodes: [Node(kind: .text, props: [
+            Prop(.spans, .expr(0)),
+            Prop(.paddingH, .constant(.int(2))),
+            Prop(.paddingV, .constant(.int(3))),
+            Prop(.accessibilityRole, .constant(.string("none")))
+        ])]
+    )
+
+    private let registry = LoomHostText(limit: 1)
+    private let textView: LoomView
+    private var sticker: InlineStickerItemLayer?
+    private var observer: AnimatableContentObserver?
+    private var isLite = false
+    private var spokenText: String?
+
+    override init() {
+        textView = LoomView(document: Self.document, trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: registry)
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        layer?.masksToBounds = false
+        userInteractionEnabled = false
+        textView.backgroundToken = "clear"
+        textView.acceptsFocus = false
+        addSubview(textView)
+    }
+
+    required init(frame: NSRect) {
+        fatalError("init(frame:) has not been implemented")
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(amount: Int64, context: any AccountContextProtocol) {
+        let attachment = NSAttributedString.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file)
+        let markerRange = NSRange(location: 0, length: attachment.length)
+        let text = NSMutableAttributedString(attributedString: attachment)
+        text.append(string: " \(amount)", color: .white, font: .medium(.text))
+        spokenText = TGUIKitAccessibility.spokenText(text)
+        text.removeAttribute(TextInputAttributes.embedded, range: markerRange)
+        text.removeAttribute(TGUIKitAccessibility.spokenTextAttribute, range: markerRange)
+        text.addAttribute(.foregroundColor, value: NSColor.clear, range: markerRange)
+
+        let shape = TextSystem.shapeAttributedParagraph(text, width: .greatestFiniteMagnitude, defaultFont: .normal(.text))
+        let hosted = LoomHostTextLayout(lines: shape.lines.map(\.line), origins: shape.lines.map(\.frame.origin),
+                                        size: shape.size, lineHeight: shape.lineHeight, string: text,
+                                        paletteIdentity: textView.theme.identity, supported: true)
+        let spans: [Value]
+        if let hosted {
+            let generation = registry.register("price", hosted)
+            spans = [.record(["text": .string(text.string), "host": .string("price"), "gen": .int(Int(generation))])]
+        } else {
+            registry.unregister("price")
+            spans = []
+        }
+        setFrameSize(shape.size)
+        textView.performPresentationUpdate {
+            textView.frame = bounds.insetBy(dx: -2, dy: -3)
+            textView.runtime.set("spans", .list(spans))
+            textView.updateNow()
+        }
+
+        isLite = context.isLite(.emoji)
+        let marker = attachment.attribute(TextInputAttributes.embedded, at: 0, effectiveRange: nil) as? InlineStickerItem
+        updateSticker(marker, frame: hosted?.embeddedRect(for: markerRange), context: context)
+        updateAttachment()
+    }
+
+    private func updateSticker(_ item: InlineStickerItem?, frame: CGRect?, context: any AccountContextProtocol) {
+        guard let item, case let .attribute(emoji) = item.source, let frame, frame.width > 10 else {
+            sticker?.isPlayable = false
+            sticker?.removeFromSuperlayer()
+            sticker = nil
+            return
+        }
+        if sticker?.fileId != emoji.fileId || sticker?.frame.size != frame.size {
+            sticker?.isPlayable = false
+            sticker?.removeFromSuperlayer()
+            let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
+                                               emoji: emoji, size: frame.size, playPolicy: item.playPolicy ?? .loop, textColor: .white)
+            layer.superview = self
+            self.layer?.addSublayer(layer)
+            sticker = layer
+        }
+        sticker?.frame = frame
+    }
+
+    private func updateAttachment() {
+        if window == nil || sticker == nil {
+            observer = nil
+        } else {
+            let observer = observer ?? AnimatableContentObserver()
+            observer.update(for: self, target: self, selector: #selector(updatePlayback), options: [.contentBounds, .documentFrame, .ownFrame])
+            self.observer = observer
+        }
+        updatePlayback()
+    }
+
+    @objc private func updatePlayback() {
+        guard let sticker else { return }
+        updateInlineStickerPlayback([sticker], window: window, isLite: isLite)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateAttachment()
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        updateAttachment()
+    }
+
+    override func layout() {
+        super.layout()
+        updatePlayback()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) {
+            rightMouseDown(with: event)
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        TGUIKitAccessibility.isEnabled && !isAccessibilityDecorative && !TGUIKitAccessibility.isVisuallyHidden(self) && spokenText != nil
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        TGUIKitAccessibility.isEnabled ? .staticText : super.accessibilityRole()
+    }
+
+    override func accessibilityChildren() -> [Any]? { [] }
+    override func accessibilityLabel() -> String? { nil }
+    override func accessibilityValue() -> Any? { spokenText }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformPress) {
+            return !TGUIKitAccessibility.isEnabled || userInteractionEnabled
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
     }
 }

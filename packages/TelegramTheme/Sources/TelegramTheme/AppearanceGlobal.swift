@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TelegramCore
 import Localization
 import Postbox
@@ -19,10 +20,6 @@ public final class Appearance : Equatable {
     
     public var locale: Locale {
         return Locale(identifier: appAppearance.language.languageCode)
-    }
-    
-    public var newAllocation: Appearance {
-        return Appearance(language: language, presentation: presentation)
     }
 }
 
@@ -49,6 +46,15 @@ public func generateSettingsIcon(_ icon: CGImage) -> CGImage {
         ctx.fill(size.bounds.insetBy(dx: 3, dy: 3))
         ctx.draw(icon, in: CGRect(origin: CGPoint(), size: size))
     }, scale: System.backingScale)!
+}
+
+public func monochromeIcon(_ icon: CGImage) -> CGImage {
+    let bounds = CGRect(x: 0, y: 0, width: icon.width, height: icon.height)
+    guard let context = CGContext(data: nil, width: icon.width, height: icon.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        return icon
+    }
+    context.draw(icon, in: bounds)
+    return context.makeImage() ?? icon
 }
 
 public var blueActionButton: ControlStyle {

@@ -38,43 +38,31 @@ public func stringForUserPresence(day: UserPresenceDay, hours: Int32, minutes: I
     let dayString: String
     switch day {
     case .today:
-        dayString = strings().peerStatusToday
+        dayString = L.peer.statusToday
     case .yesterday:
-        dayString = strings().peerStatusYesterday
+        dayString = L.peer.statusYesterday
     }
-    return strings().peerStatusLastSeenAt(dayString, stringForTime(hours: hours, minutes: minutes))
+    return L.peer.statusLastSeenAt(dayString, stringForTime(hours: hours, minutes: minutes))
 }
-
-public enum RelativeUserPresenceLastSeen {
-    case justNow
-    case minutesAgo(Int32)
-    case hoursAgo(Int32)
-    case todayAt(hours: Int32, minutes: Int32)
-    case yesterdayAt(hours: Int32, minutes: Int32)
-    case thisYear(month: Int32, day: Int32)
-    case atDate(year: Int32, month: Int32)
-}
-
-
 
 public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32, expanded: Bool = false, customTheme: UserPresenceColors? = nil) -> (String, Bool, NSColor) {
 
     switch presence.status {
     case .none:
-        return (strings().peerStatusLongTimeAgo, false, customTheme?.grayTextColor ?? theme.colors.grayText)
+        return (L.peer.statusLongTimeAgo, false, customTheme?.grayTextColor ?? theme.colors.grayText)
     case let .present(statusTimestamp):
         let statusTimestampInt: Int = Int(statusTimestamp)
         let statusTimestamp = Int32(min(statusTimestampInt - Int(timeDifference), Int(INT32_MAX)))
         if statusTimestamp > timestamp {
-            return (strings().peerStatusOnline, true, customTheme?.accentColor ?? theme.colors.accent)
+            return (L.peer.statusOnline, true, customTheme?.accentColor ?? theme.colors.accent)
         } else {
             let difference = timestamp - statusTimestamp
             if difference < 59 {
-                return (strings().peerStatusJustNow, false, customTheme?.grayTextColor ?? theme.colors.grayText)
+                return (L.peer.statusJustNow, false, customTheme?.grayTextColor ?? theme.colors.grayText)
             } else if difference < 60 * 60 && !expanded {
                 let minutes = max(difference / 60, 1)
 
-                return (strings().peerStatusMinAgoOther(Int(minutes)), false, customTheme?.grayTextColor ?? theme.colors.grayText)
+                return (L.peer.statusMinAgo(Int(minutes)), false, customTheme?.grayTextColor ?? theme.colors.grayText)
             } else {
                 var t: time_t = time_t(statusTimestamp)
                 var timeinfo: tm = tm()
@@ -85,7 +73,7 @@ public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: T
                 localtime_r(&now, &timeinfoNow)
 
                 if timeinfo.tm_year != timeinfoNow.tm_year {
-                    return ("\(strings().timeLastSeen) \(stringForTimestamp(day: timeinfo.tm_mday, month: timeinfo.tm_mon + 1, year: timeinfo.tm_year))", false, customTheme?.grayTextColor ?? theme.colors.grayText)
+                    return ("\(L.time.lastSeen) \(stringForTimestamp(day: timeinfo.tm_mday, month: timeinfo.tm_mon + 1, year: timeinfo.tm_year))", false, customTheme?.grayTextColor ?? theme.colors.grayText)
                 }
 
                 let dayDifference = timeinfo.tm_yday - timeinfoNow.tm_yday
@@ -97,28 +85,28 @@ public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: T
                         } else {
                             let minutes = difference / (60 * 60)
 
-                            return (strings().lastSeenHoursAgoOther(Int(minutes)), false, customTheme?.grayTextColor ?? theme.colors.grayText)
+                            return (L.lastSeen.hoursAgo(Int(minutes)), false, customTheme?.grayTextColor ?? theme.colors.grayText)
                         }
                     } else {
                         day = .yesterday
                     }
                     return (stringForUserPresence(day: day, hours: timeinfo.tm_hour, minutes: timeinfo.tm_min), false, customTheme?.grayTextColor ?? theme.colors.grayText)
                 } else {
-                    return ("\(strings().timeLastSeen) \(stringForTimestamp(day: timeinfo.tm_mday, month: timeinfo.tm_mon + 1, year: timeinfo.tm_year))", false, customTheme?.grayTextColor ?? theme.colors.grayText)
+                    return ("\(L.time.lastSeen) \(stringForTimestamp(day: timeinfo.tm_mday, month: timeinfo.tm_mon + 1, year: timeinfo.tm_year))", false, customTheme?.grayTextColor ?? theme.colors.grayText)
                 }
             }
         }
     case .recently:
-        let activeUntil = presence.lastActivity - Int32(timeDifference) + 30
+        let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
         if activeUntil >= timestamp {
-            return (strings().peerStatusOnline, true, customTheme?.accentColor ?? theme.colors.accent)
+            return (L.peer.statusOnline, true, customTheme?.accentColor ?? theme.colors.accent)
         } else {
-            return (strings().peerStatusRecently, false, customTheme?.grayTextColor ?? theme.colors.grayText)
+            return (L.peer.statusRecently, false, customTheme?.grayTextColor ?? theme.colors.grayText)
         }
     case .lastWeek:
-        return (strings().peerStatusLastWeek, false, customTheme?.grayTextColor ?? theme.colors.grayText)
+        return (L.peer.statusLastWeek, false, customTheme?.grayTextColor ?? theme.colors.grayText)
     case .lastMonth:
-        return (strings().peerStatusLastMonth, false, customTheme?.grayTextColor ?? theme.colors.grayText)
+        return (L.peer.statusLastMonth, false, customTheme?.grayTextColor ?? theme.colors.grayText)
     }
 }
 
@@ -145,7 +133,7 @@ public func userPresenceStringRefreshTimeout(_ presence: TelegramUserPresence, t
             }
         }
     case .recently:
-        let activeUntil = presence.lastActivity - timeDifference + 30
+        let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
         if activeUntil >= timestamp {
             return Double(activeUntil - timestamp + 1)
         } else {
@@ -173,7 +161,7 @@ public func stringForRelativeSymbolicTimestamp(relativeTimestamp: Int32, relativ
     let minutes = timeinfo.tm_min
 
     if dayDifference == 0 {
-        return strings().timeTodayAt(stringForShortTimestamp(hours: hours, minutes: minutes))
+        return L.time.todayAt(stringForShortTimestamp(hours: hours, minutes: minutes))
     } else {
         if medium {
             return stringForMediumDate(timestamp: relativeTimestamp)
@@ -186,36 +174,21 @@ public func stringForRelativeSymbolicTimestamp(relativeTimestamp: Int32, relativ
 
 
 public func stringForShortTimestamp(hours: Int32, minutes: Int32) -> String {
-
-
-
     var components = DateComponents()
     components.hour = Int(hours)
     components.minute = Int(minutes)
-
-    // Use the current calendar to ensure the components are interpreted correctly
-    let calendar = Calendar.current
-
-    // Optional: you might want to ensure you're using the current time zone
     components.timeZone = TimeZone.current
-
-    // Create a Date from components
-    guard let date = calendar.date(from: components) else {
-        print("Failed to create date from components.")
+    guard let date = Calendar.current.date(from: components) else {
         return ""
     }
+    return shortTimeFormatter().string(from: date)
+}
 
-    // Create a DateFormatter and set its dateStyle to .none and timeStyle to .short
-    // This will ensure that the time is formatted according to the user's locale
-    let formatter = DateFormatter()
-    formatter.dateStyle = .none
-    formatter.timeStyle = .short
-
-    // Format the date to a string
-    let formattedTime = formatter.string(from: date)
-
-    return formattedTime
-//
+func shortTimeFormatter() -> DateFormatter {
+    return FormatterCache.dateFormatter("time.short", { formatter in
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+    })
 }
 
 public func stringForDuration(_ duration: Int32) -> String {
@@ -225,70 +198,37 @@ public func stringForDuration(_ duration: Int32) -> String {
 public func stringForFullDate(timestamp: Int32) -> String {
     var t: time_t = Int(timestamp)
     var timeinfo = tm()
-    localtime_r(&t, &timeinfo);
-
-    switch timeinfo.tm_mon + 1 {
-    case 1:
-        return strings().timePreciseDateM1("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 2:
-        return strings().timePreciseDateM2("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 3:
-        return strings().timePreciseDateM3("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 4:
-        return strings().timePreciseDateM4("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 5:
-        return strings().timePreciseDateM5("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 6:
-        return strings().timePreciseDateM6("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 7:
-        return strings().timePreciseDateM7("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 8:
-        return strings().timePreciseDateM8("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 9:
-        return strings().timePreciseDateM9("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 10:
-        return strings().timePreciseDateM10("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 11:
-        return strings().timePreciseDateM11("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 12:
-        return strings().timePreciseDateM12("\(timeinfo.tm_mday)", "\(2000 + timeinfo.tm_year - 100)", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    default:
-        return ""
-    }
+    localtime_r(&t, &timeinfo)
+    return stringForPreciseDate(timeinfo, year: "\(2000 + timeinfo.tm_year - 100)")
 }
 
 public func stringForDate(timestamp: Int32) -> String {
     var t: time_t = Int(timestamp)
     var timeinfo = tm()
-    localtime_r(&t, &timeinfo);
+    localtime_r(&t, &timeinfo)
+    return stringForPreciseDate(timeinfo, year: "")
+}
 
-    switch timeinfo.tm_mon + 1 {
-    case 1:
-        return strings().timePreciseDateM1("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 2:
-        return strings().timePreciseDateM2("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 3:
-        return strings().timePreciseDateM3("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 4:
-        return strings().timePreciseDateM4("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 5:
-        return strings().timePreciseDateM5("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 6:
-        return strings().timePreciseDateM6("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 7:
-        return strings().timePreciseDateM7("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 8:
-        return strings().timePreciseDateM8("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 9:
-        return strings().timePreciseDateM9("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 10:
-        return strings().timePreciseDateM10("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 11:
-        return strings().timePreciseDateM11("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    case 12:
-        return strings().timePreciseDateM12("\(timeinfo.tm_mday)", "", stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min)))
-    default:
+private func stringForPreciseDate(_ timeinfo: tm, year: String) -> String {
+    let month = timeinfo.tm_mon + 1
+    guard month >= 1 && month <= 12 else {
         return ""
+    }
+    let day = "\(timeinfo.tm_mday)"
+    let time = stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min))
+    switch month {
+    case 1: return L.time.preciseDateM1(day, year, time)
+    case 2: return L.time.preciseDateM2(day, year, time)
+    case 3: return L.time.preciseDateM3(day, year, time)
+    case 4: return L.time.preciseDateM4(day, year, time)
+    case 5: return L.time.preciseDateM5(day, year, time)
+    case 6: return L.time.preciseDateM6(day, year, time)
+    case 7: return L.time.preciseDateM7(day, year, time)
+    case 8: return L.time.preciseDateM8(day, year, time)
+    case 9: return L.time.preciseDateM9(day, year, time)
+    case 10: return L.time.preciseDateM10(day, year, time)
+    case 11: return L.time.preciseDateM11(day, year, time)
+    default: return L.time.preciseDateM12(day, year, time)
     }
 }
 
@@ -314,41 +254,39 @@ public func stringForMediumDate(timestamp: Int32) -> String {
         return DateUtils.string(forLastSeen: timestamp)
     }
 
-    let formatter = DateFormatter()
-    formatter.timeStyle = .short
-    let time = formatter.string(from: date)
+    let time = shortTimeFormatter().string(from: date)
 
     if date.isTomorrow {
-        return strings().timeTomorrowAt(time)
+        return L.time.tomorrowAt(time)
     }
 
 
 
     switch timeinfo.tm_mon + 1 {
     case 1:
-        return strings().timePreciseMediumDateM1("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM1("\(timeinfo.tm_mday)", time)
     case 2:
-        return strings().timePreciseMediumDateM2("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM2("\(timeinfo.tm_mday)", time)
     case 3:
-        return strings().timePreciseMediumDateM3("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM3("\(timeinfo.tm_mday)", time)
     case 4:
-        return strings().timePreciseMediumDateM4("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM4("\(timeinfo.tm_mday)", time)
     case 5:
-        return strings().timePreciseMediumDateM5("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM5("\(timeinfo.tm_mday)", time)
     case 6:
-        return strings().timePreciseMediumDateM6("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM6("\(timeinfo.tm_mday)", time)
     case 7:
-        return strings().timePreciseMediumDateM7("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM7("\(timeinfo.tm_mday)", time)
     case 8:
-        return strings().timePreciseMediumDateM8("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM8("\(timeinfo.tm_mday)", time)
     case 9:
-        return strings().timePreciseMediumDateM9("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM9("\(timeinfo.tm_mday)", time)
     case 10:
-        return strings().timePreciseMediumDateM10("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM10("\(timeinfo.tm_mday)", time)
     case 11:
-        return strings().timePreciseMediumDateM11("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM11("\(timeinfo.tm_mday)", time)
     case 12:
-        return strings().timePreciseMediumDateM12("\(timeinfo.tm_mday)", time)
+        return L.time.preciseMediumDateM12("\(timeinfo.tm_mday)", time)
     default:
         return ""
     }
@@ -377,16 +315,17 @@ public func formatBirthdayToString(day: Int, month: Int, year: Int?) -> String? 
     let components = calendar.dateComponents([.year, .month, .day], from: date)
     guard components.year == dateYear, components.month == month, components.day == day else { return nil }
 
-    let dateFormatter = DateFormatter()
-    dateFormatter.locale = Locale.current
-    dateFormatter.calendar = calendar
-    dateFormatter.timeZone = TimeZone.current
-    if year == nil {
-        dateFormatter.dateFormat = "MMM d"
-    } else {
-        dateFormatter.dateStyle = .medium
-        dateFormatter.timeStyle = .none
-    }
+    let dateFormatter = FormatterCache.dateFormatter(year == nil ? "birthday.day" : "birthday.date", { formatter in
+        formatter.locale = Locale.current
+        formatter.calendar = calendar
+        formatter.timeZone = TimeZone.current
+        if year == nil {
+            formatter.dateFormat = "MMM d"
+        } else {
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+        }
+    })
     return dateFormatter.string(from: date)
 }
 
@@ -398,9 +337,9 @@ public func formatDHm(from seconds: Int32) -> String {
 
     var parts: [String] = []
 
-    let ds = strings().formatTimeoutShortDay
-    let hs = strings().formatTimeoutShortHour
-    let ms = strings().formatTimeoutShortMinute
+    let ds = L.format.timeoutShortDay
+    let hs = L.format.timeoutShortHour
+    let ms = L.format.timeoutShortMinute
 
     if d > 0 { parts.append("\(d)\(ds)") }
     if h > 0 || d > 0 { parts.append("\(h)\(hs)") }

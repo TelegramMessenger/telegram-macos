@@ -3,7 +3,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import Localization
-import GeneralRows
+
 import InputDataUI
 
 import TGUIKit
@@ -11,13 +11,20 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
+import LoomCore
+import LoomUI
+import HiddenChats
 
 private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
     let _ = (environment.filterPredicates
     |> take(1)
     |> mapToSignal { predicateForFilter -> Signal<Never, NoError> in
-        guard let filterPredicate = predicateForFilter(filter) else {
+        guard var filterPredicate = predicateForFilter(filter) else {
             return .complete()
+        }
+        let visibility = HiddenChatsContext.context(for: context.account).current
+        if !visibility.isPrivate {
+            filterPredicate.excludePeerIds.formUnion(visibility.hiddenPeerIds)
         }
         var items: [(groupId: EngineChatList.Group, filterPredicate: ChatListFilterPredicate?)] = [(.root, filterPredicate)]
         for groupId in filterPredicate.includeAdditionalPeerGroupIds {
@@ -28,73 +35,73 @@ private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountCont
 }
 
 public func filterContextMenuItems(_ filter: ChatListFilter, unreadCount: Int?, includeAllMuted: Bool? = nil, context: any AccountContextProtocol, environment: SidebarUIEnvironment) -> [ContextMenuItem] {
-    var data = filter.data
     return sidebarMenuItems(filter: filter, unreadCount: unreadCount, includeAllMuted: includeAllMuted, image: environment.menuImage, perform: { action in
-        switch action {
-        case .edit:
-            context.bindings.rootNavigation().push(ChatListFilterController(context: context, environment: environment, filter: filter))
-        case .editFolders:
-            context.bindings.rootNavigation().push(ChatListFiltersListController(context: context, environment: environment))
-        case .addChats:
-            guard let current = data else { return }
-            environment.selectPeers(defaultSelectedIds: Set(current.includePeers.peers), categories: [], limit: 100, limitReachedText: strings().chatListFilterIncludeLimitReached, callback: { peerIds in
-                return context.engine.peers.updateChatListFiltersInteractively({ filters in
-                    var filters = filters
-                    guard var updated = data else { return filters }
-                    updated = sidebarMenuAddingPeers(updated, peerIds: peerIds)
-                    data = updated
-                    let filter = filter.withUpdatedData(updated)
-                    if let index = filters.firstIndex(where: { $0.sidebarId == filter.sidebarId }) {
-                        filters[index] = filter
-                    }
-                    return filters
-                }) |> ignoreValues
-            })
-        case .markRead:
-            readAllInFilter(filter, context: context, environment: environment)
-        case let .mute(muted):
-            guard let data = data else { return }
-            _ = context.engine.peers.updateMultiplePeerMuteSettings(peerIds: data.includePeers.peers, muted: muted).start()
-        case .share:
-            environment.shareFolder(filter)
-        case .delete:
-            if filter.data?.isShared == true {
-                environment.deleteSharedFolder(filter)
-            } else {
-                environment.confirmFolderAction(header: strings().chatListFilterConfirmRemoveHeader, information: strings().chatListFilterConfirmRemoveText, ok: strings().chatListFilterConfirmRemoveOK, successHandler: {
-                    _ = context.engine.peers.updateChatListFiltersInteractively({ filters in
-                        var filters = filters
-                        filters.removeAll(where: { $0.sidebarId == filter.sidebarId })
-                        return filters
-                    }).start()
-                })
-            }
-        }
+        performFilterMenuAction(action, filter: filter, context: context, environment: environment)
     })
 }
 
-private final class LeftSidebarArguments {
-    let environment: SidebarUIEnvironment
-    let context: any AccountContextProtocol
-    let callback:(ChatListFilter)->Void
-    let menuItems:(ChatListFilter, Int?, Bool?)->[ContextMenuItem]
-    init(context: any AccountContextProtocol, environment: SidebarUIEnvironment, callback: @escaping(ChatListFilter)->Void, menuItems: @escaping(ChatListFilter, Int?, Bool?)->[ContextMenuItem]) {
-        self.environment = environment
-        self.context = context
-        self.callback = callback
-        self.menuItems = menuItems
+func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
+    var data = filter.data
+    switch action {
+    case .edit:
+        if let controller = ChatListFilterController(context: context, environment: environment, filter: filter) {
+            context.bindings.rootNavigation().push(controller)
+        }
+    case .editFolders:
+        context.bindings.rootNavigation().push(ChatListFiltersListController(context: context, environment: environment))
+    case .addChats:
+        guard let current = data else { return }
+        let pickerVisibility = HiddenChatsContext.context(for: context.account).current
+        environment.selectPeers(defaultSelectedIds: Set(current.includePeers.peers.filter { pickerVisibility.allowsActivity(from: $0) }), categories: [], limit: 100, limitReachedText: L.chatList.filterIncludeLimitReached, callback: { peerIds in
+            return context.engine.peers.updateChatListFiltersInteractively({ filters in
+                var filters = filters
+                guard var updated = data else { return filters }
+                let visibility = HiddenChatsContext.context(for: context.account).current
+                updated = sidebarMenuAddingPeers(updated, peerIds: peerIds, keepsUnlisted: { !visibility.isVisible($0) })
+                data = updated
+                let filter = filter.withUpdatedData(updated)
+                if let index = filters.firstIndex(where: { $0.sidebarId == filter.sidebarId }) {
+                    filters[index] = filter
+                }
+                return filters
+            }) |> ignoreValues
+        })
+    case .markRead:
+        readAllInFilter(filter, context: context, environment: environment)
+    case let .mute(muted):
+        guard let data = data else { return }
+        _ = context.engine.peers.updateMultiplePeerMuteSettings(peerIds: data.includePeers.peers, muted: muted).start()
+    case .share:
+        environment.shareFolder(filter)
+    case .delete:
+        if filter.data?.isShared == true {
+            environment.deleteSharedFolder(filter)
+        } else {
+            environment.confirmFolderAction(header: L.chatList.filterConfirmRemoveHeader, information: L.chatList.filterConfirmRemoveText, ok: L.chatList.filterConfirmRemoveOK, successHandler: {
+                _ = context.engine.peers.updateChatListFiltersInteractively({ filters in
+                    var filters = filters
+                    filters.removeAll(where: { $0.sidebarId == filter.sidebarId })
+                    return filters
+                }).start()
+            })
+        }
     }
 }
 
-
 public final class LeftSidebarView: LiquidGlassView {
-    fileprivate let tableView = TableView()
     fileprivate var environment: SidebarUIEnvironment?
     fileprivate let edit = ImageButton()
+    fileprivate let session = LeftSidebarSession()
+    private var screen: LoomEmbeddedScreen?
+    private var images: LeftSidebarImages?
+    private var record: [String: Value] = [:]
+    private var pushed: Value?
+    private var contentHeight: CGFloat = 0
 
-    /// 20pt on macOS 26+ to match the liquid-glass look (on macOS 27 the
-    /// window radius is raised to 28pt through private API, keeping this
-    /// inset sidebar concentric). Older systems keep the subtle 8pt.
+    var loomView: LoomView? {
+        screen?.view
+    }
+
     private static var glassCornerRadius: CGFloat {
         if #available(macOS 26.0, *) {
             return 20
@@ -102,23 +109,66 @@ public final class LeftSidebarView: LiquidGlassView {
         return 8
     }
     public static let inset = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 0)
+    public static let windowButtonsSpacing: CGFloat = 30
+
+    private var topContentInset: CGFloat = windowButtonsSpacing
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect, cornerRadius: LeftSidebarView.glassCornerRadius, hasShadow: false, hasBorder: true, tintAlpha: 0.65)
 
         backgroundColor = .clear
 
-        addSubview(tableView)
         addSubview(edit)
-        tableView.getBackgroundColor = {
-            return .clear
-        }
 
         edit.autohighlight = false
         edit.scaleOnClick = true
-        edit.setAccessibilityLabel(strings().chatListFilterEditFilters)
+        edit.setAccessibilityLabel(L.chatList.filterEditFilters)
 
         updateLocalizationAndTheme(theme: theme)
+    }
+
+    fileprivate func install(context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
+        guard screen == nil, let loom = (context as? LoomUIContextProviding)?.loomUI else { return }
+        self.environment = environment
+        session.view = self
+        let images = LeftSidebarImages(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let libraries = LeftSidebarSession.libraries(session, context: context)
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "sidebar.folders", bundle: .module), environment: loom, account: context as AnyObject, frame: listFrame, state: ["m": .record(LoomRecord(["w": .double(Double(bounds.width)), "rows": .list([]), "lo": .int(0)]))], libraries: libraries, images: images, hostTextRegistry: images.titles) else { return }
+        self.screen = screen
+        self.images = images
+        addSubview(screen.view, positioned: .below, relativeTo: edit)
+        needsLayout = true
+    }
+
+    fileprivate func set(entries: [LeftSibarBarEntry], lo: Int, context: any AccountContextProtocol, animated: Bool) {
+        session.entries = entries
+        session.lo = lo
+        guard let images, let environment else { return }
+        let previousTitles = images.begin()
+        let width = bounds.width
+        var height: CGFloat = 0
+        let rows: [Value] = entries.map { entry in
+            let row = LeftSidebarLoom.row(entry, width: width, context: context, environment: environment, images: images)
+            height += row.height
+            return row.value
+        }
+        images.finish(previousTitles: previousTitles)
+        contentHeight = height
+        record = ["w": .double(Double(width)), "rows": .list(rows), "lo": .int(lo)]
+        push(animated: animated)
+        needsLayout = true
+    }
+
+    private func push(animated: Bool) {
+        guard let screen, !record.isEmpty else { return }
+        let value = Value.record(LoomRecord(record))
+        guard value != pushed else { return }
+        pushed = value
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        _ = screen.handle("update", [value])
+        screen.view.updateNow()
+        CATransaction.commit()
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
@@ -129,14 +179,14 @@ public final class LeftSidebarView: LiquidGlassView {
         needsLayout = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     public override func rightMouseDown(with event: NSEvent) {
         super.rightMouseDown(with: event)
         let menu = ContextMenu()
-        menu.addItem(ContextMenuItem(strings().navigationEdit, handler: { [weak self] in
+        menu.addItem(ContextMenuItem(L.navigation.edit, handler: { [weak self] in
             if let environment = self?.environment {
                 let context = environment.context
                 context.bindings.rootNavigation().push(ChatListFiltersListController(context: context, environment: environment))
@@ -145,11 +195,40 @@ public final class LeftSidebarView: LiquidGlassView {
         AppMenu.show(menu: menu, event: event, for: self)
     }
 
+    public func setTopContentInset(_ inset: CGFloat, animated: Bool) {
+        guard topContentInset != inset else { return }
+        topContentInset = inset
+        needsLayout = true
+        guard animated, window?.isVisible == true, !inLiveResize,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer = screen?.view.layer else { return }
+        let previousTop = layer.presentation()?.frame.minY ?? layer.frame.minY
+        layoutSubtreeIfNeeded()
+        let offset = previousTop - layer.frame.minY
+        guard offset != 0 else { return }
+        let motion = CABasicAnimation(keyPath: "position.y")
+        motion.fromValue = layer.position.y + offset
+        motion.toValue = layer.position.y
+        motion.duration = 0.2
+        motion.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(motion, forKey: "folderTopInset")
+    }
+
+    private var listFrame: NSRect {
+        let footer = min(50, bounds.height)
+        let top = min(topContentInset, bounds.height - footer)
+        return NSMakeRect(0, top, bounds.width, bounds.height - footer - top)
+    }
+
     public override func layout() {
         super.layout()
-        tableView.frame = NSMakeRect(0, 0, frame.width, frame.height - 50)
-        edit.frame = NSMakeRect(0, frame.height - 50, frame.width, 50)
-        edit.border = tableView.frame.height < tableView.documentSize.height ? [.Top] : []
+        let list = listFrame
+        let footer = min(50, bounds.height)
+        screen?.view.frame = list
+        edit.frame = NSMakeRect(0, bounds.height - footer, bounds.width, footer)
+        edit.border = list.height < contentHeight ? [.Top] : []
+        if let width = record["w"]?.asDouble, CGFloat(width) != bounds.width, let context = environment?.context {
+            set(entries: session.entries, lo: session.lo, context: context, animated: false)
+        }
     }
 }
 
@@ -157,13 +236,10 @@ enum LeftSibarBarEntry : Comparable, Identifiable {
     static func < (lhs: LeftSibarBarEntry, rhs: LeftSibarBarEntry) -> Bool {
         return lhs.index < rhs.index
     }
-    case topOffset
     case folder(index: Int, selected: Bool, filter: ChatListFilter, unreadCount: Int, hasUnmutedUnread: Bool)
 
     var stableId: Int32 {
         switch self {
-        case .topOffset:
-            return -2
         case let .folder(_, _, filter, _, _):
             return filter.sidebarId
         }
@@ -171,19 +247,8 @@ enum LeftSibarBarEntry : Comparable, Identifiable {
 
     var index: Int {
         switch self {
-        case .topOffset:
-            return -1
         case let .folder(index, _, _, _, _):
             return index
-        }
-    }
-
-    fileprivate func item(_ arguments: LeftSidebarArguments, initialSize: NSSize) -> TableRowItem {
-        switch self {
-        case let .folder(_, selected, filter, unreadCount, hasUnmutedUnread):
-            return LeftSidebarFolderItem(initialSize, context: arguments.context, environment: arguments.environment, folder: filter, selected: selected, unreadCount: unreadCount, hasUnmutedUnread: hasUnmutedUnread, callback: arguments.callback, menuItems: arguments.menuItems)
-        case .topOffset:
-            return GeneralRowItem(initialSize, height: 30, stableId: stableId, backgroundColor: .clear)
         }
     }
 }
@@ -195,27 +260,10 @@ func leftSidebarEntries(_ filterData: SidebarState, _ badges: ChatListFilterBadg
 }
 
 func leftSidebarEntries(_ filterData: SidebarState, badgeForFilter: (ChatListFilter) -> (count: Int, hasUnmutedUnread: Bool)?) -> [LeftSibarBarEntry] {
-    var index: Int = 1
-
-    var entries:[LeftSibarBarEntry] = []
-    entries.append(.topOffset)
-
-    for filter in filterData.tabs {
+    filterData.tabs.enumerated().map { index, filter in
         let badge = badgeForFilter(filter)
-        entries.append(.folder(index: index, selected: filter.sidebarId == filterData.selectedFilterId, filter: filter, unreadCount: badge?.count ?? 0, hasUnmutedUnread: badge?.hasUnmutedUnread ?? false))
-        index += 1
+        return .folder(index: index, selected: filter.sidebarId == filterData.selectedFilterId, filter: filter, unreadCount: badge?.count ?? 0, hasUnmutedUnread: badge?.hasUnmutedUnread ?? false)
     }
-
-    return entries
-}
-
-fileprivate func prepareTransition(left:[AppearanceWrapperEntry<LeftSibarBarEntry>], right: [AppearanceWrapperEntry<LeftSibarBarEntry>], initialSize:NSSize, arguments:LeftSidebarArguments) -> TableUpdateTransition {
-
-    let (removed, inserted, updated) = proccessEntriesWithoutReverse(left, right: right) { entry -> TableRowItem in
-        return entry.entry.item(arguments, initialSize: initialSize)
-    }
-
-    return TableUpdateTransition(deleted: removed, inserted: inserted, updated: updated, animated: true)
 }
 
 public final class LeftSidebarController: SidebarViewController<LeftSidebarView> {
@@ -250,56 +298,41 @@ public final class LeftSidebarController: SidebarViewController<LeftSidebarView>
         let context = self.context
         let environment = self.environment
 
-        genericView.environment = environment
-
-        let arguments = LeftSidebarArguments(context: context, environment: environment, callback: { filter in
+        genericView.install(context: context, environment: environment)
+        let session = genericView.session
+        session.select = { filter in
             environment.navigateToFilter(filter.sidebarId)
-
-        }, menuItems: { filter, unreadCount, allMuted in
+        }
+        session.menuItems = { filter, unreadCount, allMuted in
             return filterContextMenuItems(filter, unreadCount: unreadCount, includeAllMuted: allMuted, context: context, environment: environment)
-        })
-        let initialSize = self.atomicSize
-
-        let previous: Atomic<[AppearanceWrapperEntry<LeftSibarBarEntry>]> = Atomic(value: [])
+        }
+        session.move = { from, to in
+            _ = context.engine.peers.updateChatListFiltersInteractively({ filters in
+                return sidebarReorderedFilters(filters, from: from, to: to, rangeLocation: 0, offset: 0)
+            }).start()
+        }
 
         genericView.edit.set(handler: { _ in
-            if let controller = context.bindings.rootNavigation().controller as? InputDataController {
-                if controller.identifier == "filters" {
-                    return
-                }
+            if (context.bindings.rootNavigation().controller as? LoomScreenController)?.screenId == "settings.folders" {
+                return
             }
             context.bindings.rootNavigation().push(ChatListFiltersListController(context: context, environment: environment))
         }, for: .Click)
 
+        let signal = combineLatest(queue: .mainQueue(), filterData, badges, appearanceSignal) |> map { filterData, badges, _ in
+            return leftSidebarEntries(filterData, badges)
+        }
 
-        let signal: Signal<TableUpdateTransition, NoError> = combineLatest(queue: prepareQueue, filterData, badges, appearanceSignal) |> map { filterData, badges, appearance in
-            let entries = leftSidebarEntries(filterData, badges).map { AppearanceWrapperEntry.init(entry: $0, appearance: appearance) }
-            return prepareTransition(left: previous.swap(entries), right: entries, initialSize: initialSize.with { $0 }, arguments: arguments)
-        } |> deliverOnMainQueue
-
-        self.genericView.tableView.alwaysOpenRowsOnMouseUp = true
-
-        disposable.set(signal.start(next: { [weak self] transition in
-
+        var first = true
+        disposable.set(signal.start(next: { [weak self] entries in
             guard let `self` = self else {
                 return
             }
-            self.genericView.tableView.merge(with: transition)
+            let range = sidebarResortRange(rowCount: entries.count, isPremium: context.isPremium)
+            self.genericView.set(entries: entries, lo: range.location, context: context, animated: !first)
+            first = false
             self.genericView.updateLocalizationAndTheme(theme: theme)
             self.readyOnce()
-
-            let range = sidebarResortRange(rowCount: self.genericView.tableView.count, isPremium: context.isPremium)
-            if self.genericView.tableView.resortController?.resortRange != range {
-                let resortController = TableResortController(resortRange: range, start: { _ in }, resort: { _ in }, complete: { from, to in
-                    _ = context.engine.peers.updateChatListFiltersInteractively({ filters in
-                        var filters = filters
-                        filters = sidebarReorderedFilters(filters, from: from, to: to, rangeLocation: 1, offset: 0)
-                        return filters
-                    }).start()
-                })
-                resortController.completeDelay = 0
-                self.genericView.tableView.resortController = resortController
-            }
         }))
     }
 }

@@ -3,6 +3,7 @@ import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import Localization
+import LoomUI
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -15,7 +16,7 @@ private final class WidgetNavigationButton : Control {
         case right
     }
 
-    private let textView = TextView()
+    private let textView = LoomAttributedText(frame: .zero, alignment: .natural, usesNativeFontSmoothing: true)
     private let iconLayer = SimpleLayer()
     private var glassView: LiquidGlassView?
 
@@ -28,8 +29,6 @@ private final class WidgetNavigationButton : Control {
         iconLayer.masksToBounds = true
         iconLayer.zPosition = 1
         layer?.addSublayer(iconLayer)
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
         self.layer?.masksToBounds = false
         self.interactiveGlassView = glass
     }
@@ -46,18 +45,25 @@ private final class WidgetNavigationButton : Control {
     func setup(_ text: String, image: CGImage, direction: Direction) {
         self.direction = direction
 
-        let textColor: NSColor
-        textColor = theme.colors.text
-
-
-        let layout = TextViewLayout(.initialize(string: text, color: textColor, font: .medium(.text)))
-        layout.measure(width: .greatestFiniteMagnitude)
-        textView.update(layout)
+        let caption = NSAttributedString.initialize(string: text, color: theme.colors.text, font: .medium(.text))
+        let filter = theme.contentFilter
+        textView.setContentFilter(filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA))
+        textView.update(caption, width: .greatestFiniteMagnitude, lineLimit: 0)
+        let spoken = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(caption)).trimmingCharacters(in: .whitespacesAndNewlines)
+        setAccessibilityLabel(spoken.isEmpty ? nil : spoken)
 
         let tinted = TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(theme.colors.text, flipHorizontal: direction == .left)
         iconLayer.contents = tinted
         iconLayer.frame.size = tinted.backingSize
         updateLocalizationAndTheme(theme: theme)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if hit != nil, textView.frame.contains(convert(point, from: superview)) {
+            return self
+        }
+        return hit
     }
     
     override func layout() {
@@ -84,7 +90,7 @@ private final class WidgetNavigationButton : Control {
         return NSMakeSize(28 + textView.frame.width + 4 + iconLayer.frame.width, 32)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -114,7 +120,7 @@ final class WidgetListView: View {
         documentView.layer?.masksToBounds = false
         addSubview(documentView)
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -204,11 +210,11 @@ final class WidgetListView: View {
         let theme = theme as! TelegramPresentationTheme
         
         if let prev = prev {
-            prev.setup(strings().emptyChatNavigationPrev, image: theme.emptyChatNavigationPrev, direction: .left)
+            prev.setup(L.emptyChat.navigationPrev, image: theme.emptyChatNavigationPrev, direction: .left)
             prev.setFrameSize(prev.size())
         }
         if let next = next {
-            next.setup(strings().emptyChatNavigationNext, image: theme.emptyChatNavigationNext, direction: .right)
+            next.setup(L.emptyChat.navigationNext, image: theme.emptyChatNavigationNext, direction: .right)
             next.setFrameSize(next.size())
         }
         needsLayout = true
@@ -239,11 +245,12 @@ final class WidgetController<Context: AccountContextProtocol> : TelegramGenericV
     }
     
     private var controllers:[ViewController] = []
+    private let leading: [ViewController]
     
     private var selected: Int = 0
-    private var disposable: Disposable?
     
-    override init(_ context: Context) {
+    init(_ context: Context, leading: [ViewController] = []) {
+        self.leading = leading
         super.init(context)
         self.bar = .init(height: 0)
     }
@@ -280,7 +287,6 @@ final class WidgetController<Context: AccountContextProtocol> : TelegramGenericV
             selected = 0
         }
         presentSelected(.rightToLeft)
-        runTimer()
         return true
 
     }
@@ -291,20 +297,31 @@ final class WidgetController<Context: AccountContextProtocol> : TelegramGenericV
             selected = controllers.count - 1
         }
         presentSelected(.leftToRight)
-        runTimer()
         return true
 
     }
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        controllers.append(WidgetAppearanceController(context))
+        controllers.append(contentsOf: leading)
+        if let plugins = WidgetPluginHooks.cards?(context) {
+            controllers.append(contentsOf: plugins)
+        }
+        if let appearance = WidgetAppearanceController(context) {
+            controllers.append(appearance)
+        }
         #if BETA || STABLE
-        controllers.append(WidgetAppIconController(context))
+        if let appIcon = WidgetAppIconController(context) {
+            controllers.append(appIcon)
+        }
         #endif
 
-        controllers.append(WidgetStickersController(context))
-        controllers.append(WidgetRecentPeersController(context))
+        if let stickers = WidgetStickersController(context) {
+            controllers.append(stickers)
+        }
+        if let recentPeers = WidgetRecentPeersLoomController(context) {
+            controllers.append(recentPeers)
+        }
      
         let current = controllers[selected]
         
@@ -320,44 +337,5 @@ final class WidgetController<Context: AccountContextProtocol> : TelegramGenericV
         genericView._prev = { [weak self] in
             self?.prev()
         }
-        
-        var currentMouseInside = false
-        
-        context.window.set(mouseHandler: { [weak self] _ in
-            let mouseInside = self?.genericView.mouseInside() ?? false
-            if mouseInside {
-                self?.disposable?.dispose()
-            }
-            if currentMouseInside != mouseInside {
-                currentMouseInside = mouseInside
-                if !mouseInside {
-                    self?.runTimer()
-                }
-            }
-            return .rejected
-        }, with: self, for: .mouseMoved)
-        
-        runTimer()
-    }
-    
-    private func runTimer() {
-//        self.disposable?.dispose()
-//        
-//        self.disposable = delaySignal(10).startStrict(completed: { [weak self] in
-//            self?.next()
-//        })
-    }
-    
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-    }
-    
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-    }
-    
-    deinit {
-        disposable?.dispose()
-        context.window.removeAllHandlers(for: self)
     }
 }

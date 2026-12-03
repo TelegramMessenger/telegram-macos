@@ -62,6 +62,14 @@ private final class ChatDictationRecognizersBox: @unchecked Sendable {
     }
 }
 
+private final class ChatDictationSourceBox: @unchecked Sendable {
+    let value: ChatDictationRecordingSource
+
+    init(_ value: ChatDictationRecordingSource) {
+        self.value = value
+    }
+}
+
 private final class ChatDictationCandidate {
     let recognizer: ChatDictationRecognizer
     let language: String
@@ -382,6 +390,7 @@ enum ChatDictationEngineFactory {
             return
         }
         if #available(macOS 26.0, *) {
+            let sourceBox = ChatDictationSourceBox(source)
             Task {
                 var recognizers: [ChatDictationRecognizer] = []
                 for identifier in identifiers {
@@ -395,7 +404,7 @@ enum ChatDictationEngineFactory {
                 let box = ChatDictationRecognizersBox(recognizers)
                 DispatchQueue.main.async {
                     let result = box.value
-                    completion(result.isEmpty ? .failure(.unavailable) : .success(ChatDictationSession(recognizers: result, source: source)))
+                    completion(result.isEmpty ? .failure(.unavailable) : .success(ChatDictationSession(recognizers: result, source: sourceBox.value)))
                 }
             }
         } else {

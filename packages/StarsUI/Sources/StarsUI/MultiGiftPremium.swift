@@ -8,8 +8,8 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import InputDataUI
 import SelectPeersUI
-import CalendarUI
 
 
 public enum MultigiftType {
@@ -50,28 +50,26 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         let tomorrow = birthdays.filter({ $0.birthday.isTomorrow() })
         let yesterday = birthdays.filter({ $0.birthday.isYesterday() })
         var blocks: [SelectPeersBlock] = []
-        blocks.append(.init(separator: strings().premiumGiftContactSelectionThisIsYou, peerIds: [context.peerId]))
+        blocks.append(.init(separator: L.premium.giftContactSelectionThisIsYou, peerIds: [context.peerId]))
 
         
         if !today.isEmpty {
-            blocks.append(.init(separator: strings().birthdaySeparatorToday, peerIds: today.map { $0.peer.id }))
+            blocks.append(.init(separator: L.birthday.separatorToday, peerIds: today.map { $0.peer.id }))
         }
         if !yesterday.isEmpty {
-            blocks.append(.init(separator: strings().birthdaySeparatorYesterday, peerIds: yesterday.map { $0.peer.id }))
+            blocks.append(.init(separator: L.birthday.separatorYesterday, peerIds: yesterday.map { $0.peer.id }))
         }
         if !tomorrow.isEmpty {
-            blocks.append(.init(separator: strings().birthdaySeparatorTomorrow, peerIds: tomorrow.map { $0.peer.id }))
+            blocks.append(.init(separator: L.birthday.separatorTomorrow, peerIds: tomorrow.map { $0.peer.id }))
         }
         
         let additionTopItem: SelectPeers_AdditionTopItem?
         if !accountHasBirthday {
-            additionTopItem = .init(title: strings().birthdayAddYourBirthday, color: theme.colors.accent, icon: TelegramThemeHooks.shared.image(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
-                let controller = CalendarController(NSMakeRect(0, 0, 300, 300), context.window, current: Date(), lowYear: 1900, canBeNoYear: true, selectHandler: { date in
-                    StarsHooks.shared.updateBirthday(date, context)
-                })
-                let nav = NavigationViewController(controller, context.window)
-                nav._frameRect = NSMakeRect(0, 0, 300, 310)
-                showModal(with: nav, for: context.window)
+            additionTopItem = .init(title: L.birthday.addYourBirthday, color: theme.colors.accent, icon: TelegramThemeHooks.shared.image(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
+                guard let controller = (AppActions.perform(.featureMakeCalendarController, context, (Date(), 1900, true, 310, { date in
+                    AppActions.perform(.starsUpdateBirthday, context, date)
+                })) ?? nil) as? ModalViewController else { return }
+                showModal(with: controller, for: context.window)
             })
         } else {
             additionTopItem = nil
@@ -87,32 +85,36 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             limit = 1
         }
         
-        let behaviour = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], excludePeerIds: [], limit: limit, blocks: blocks, additionTopItem: additionTopItem, defaultSelected:  selected, isLookSavedMessage: false, savedStatus: strings().premiumGiftContactSelectionBuySelf)
+        let behaviour = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], excludePeerIds: [], limit: limit, blocks: blocks, additionTopItem: additionTopItem, defaultSelected:  selected, isLookSavedMessage: false, savedStatus: L.premium.giftContactSelectionBuySelf)
         
         
         let title: String
         switch type {
         case .premium:
-            title = strings().premiumGiftTitle
+            title = L.premium.giftTitle
         case .stars:
-            title = strings().starsGiftTitle
+            title = L.stars.giftTitle
         case .both:
-            title = strings().giftingTitle
+            title = L.gifting.title
         }
         
         _ = selectModalPeers(window: context.window, context: context, title: title, behavior: behaviour, confirmation: { peerIds in
             switch type {
             case .premium:
-                showModal(with: PremiumGiftingController(context: context, peerIds: peerIds), for: context.window)
+                if let controller = PremiumGiftingController(context: context, peerIds: peerIds) {
+                    showModal(with: controller, for: context.window)
+                }
             case .stars:
                 let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerIds[0])) |> deliverOnMainQueue
                 _ = signal.start(next: { peer in
-                    if let peer {
-                        showModal(with: Star_ListScreen(context: context, source: .gift(peer)), for: context.window)
+                    if let peer, let controller = Star_ListScreen(context: context, source: .gift(peer)) {
+                        showModal(with: controller, for: context.window)
                     }
                 })
             case .both:
-                showModal(with: GiftingController(context: context, peerId: peerIds[0], isBirthday: birthdays.contains(where: { $0.peer.id == peerIds[0] })), for: context.window)
+                if let gifting = GiftingController(context: context, peerId: peerIds[0], isBirthday: birthdays.contains(where: { $0.peer.id == peerIds[0] })) {
+                    showModal(with: gifting, for: context.window)
+                }
             }
             return .single(false)
         }, selectedPeerIds: Set(behaviour.defaultSelected), morphSource: morphSource)

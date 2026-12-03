@@ -1,0 +1,9 @@
+{
+  "profile": {"name": "Jane Doe", "phone": "+1 555 0100"},
+  "notifications": true,
+  "sessions": [
+    {"id": "1", "device": "MacBook Pro", "place": "Amsterdam"},
+    {"id": "2", "device": "iPhone 17", "place": "Berlin"},
+    {"id": "3", "device": "Telegram Web", "place": "Lisbon"}
+  ]
+}

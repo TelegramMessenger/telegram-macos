@@ -24,7 +24,7 @@ final class FormulaTextAttachment: NSTextAttachment {
         super.init(data: nil, ofType: nil)
         self.image = r.image
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
     override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: NSTextLocation,
                                    textContainer: NSTextContainer?, proposedLineFragment: CGRect, position: CGPoint) -> CGRect {

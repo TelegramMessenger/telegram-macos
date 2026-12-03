@@ -42,7 +42,6 @@ struct WalletStickerPose {
 
 enum WalletCollectableImages {
     private static var rendered: [String: CGImage] = [:]
-    private static let ciContext = CIContext(options: nil)
 
     private static func render(_ key: String, width: Int, height: Int, _ draw: (CGContext, CGRect) -> Void) -> CGImage? {
         if let cached = rendered[key] {
@@ -63,20 +62,31 @@ enum WalletCollectableImages {
         return WalletCollectibleArtworks.shared.current(id).art
     }
 
+    static func forget(_ id: String) {
+        guard !rendered.isEmpty else {
+            return
+        }
+        rendered.removeValue(forKey: "cut_\(id)")
+        rendered.removeValue(forKey: "base_\(id)")
+        rendered.removeValue(forKey: "sticker_\(id)")
+    }
+
+    private static let cutThreshold: [UInt8] = (0 ..< 256).map { value in
+        UInt8((min(1, max(0, 20 * CGFloat(value) / 255 - 9.5)) * 255).rounded())
+    }
+
     private static func makeCut(_ art: CGImage) -> CGImage? {
-        let source = CIImage(cgImage: art)
-        let solid = source.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: 20), "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: -9.5)])
-        let mask = solid
-            .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: CGFloat(art.width) * 15 / 512])
-            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: CGFloat(art.width) / 512])
-            .cropped(to: source.extent)
-        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1)).cropped(to: source.extent)
-        let clear = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)).cropped(to: source.extent)
-        let outline = white.applyingFilter("CIBlendWithAlphaMask", parameters: [kCIInputBackgroundImageKey: clear, kCIInputMaskImageKey: mask])
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else {
+        let width = art.width
+        let height = art.height
+        guard var plane = WalletImageFilters.alphaPlane(art),
+              WalletImageFilters.dilate(&plane, width: width, height: height, radius: CGFloat(width) * 15 / 512),
+              WalletImageFilters.blur(&plane, width: width, height: height, sigma: CGFloat(width) / 512, extendEdges: false) else {
             return nil
         }
-        return ciContext.createCGImage(outline, from: source.extent, format: .RGBA8, colorSpace: space)
+        for index in plane.indices {
+            plane[index] = cutThreshold[Int(plane[index])]
+        }
+        return WalletImageFilters.image(alpha: plane, width: width, height: height, white: true)
     }
 
     static func cut(_ id: String) -> CGImage? {
@@ -320,7 +330,6 @@ final class WalletCollectablesStage {
 
     func attach(grid: WalletCollectablesGrid) {
         gridView = grid
-        walletCardPrepareStickerMask()
     }
 
     func detach(grid: WalletCollectablesGrid) {
@@ -544,9 +553,9 @@ final class WalletCollectablesStage {
         let canStyle = canApplyColor(for: id)
         var items: [ContextMenuItem] = []
         if canStyle || styled {
-            items.append(ContextMenuItem(styled ? strings().walletCollectablesRemoveColor : strings().walletCollectablesApplyColor, handler: { [weak self] in self?.menuAction(id, color: true) }, itemImage: environment.menuImage(.menu_change_colors)))
+            items.append(ContextMenuItem(styled ? L.wallet.collectablesRemoveColor : L.wallet.collectablesApplyColor, handler: { [weak self] in self?.menuAction(id, color: true) }, itemImage: environment.menuImage(.menu_change_colors)))
         }
-        items.append(ContextMenuItem(sticker != nil ? strings().walletCollectablesRemoveFromCard : strings().walletCollectablesAddToCard, handler: { [weak self] in self?.menuAction(id, color: false) }, itemImage: environment.menuImage(sticker != nil ? .menu_hide : .menu_add)))
+        items.append(ContextMenuItem(sticker != nil ? L.wallet.collectablesRemoveFromCard : L.wallet.collectablesAddToCard, handler: { [weak self] in self?.menuAction(id, color: false) }, itemImage: environment.menuImage(sticker != nil ? .menu_hide : .menu_add)))
         return items
     }
 
@@ -1031,7 +1040,8 @@ final class WalletCollectablesStage {
     }
 
     private func prepareOverlay(_ window: NSWindow) -> WalletStickerOverlayView? {
-        guard let list = cardView?.enclosingScrollView ?? gridView?.enclosingScrollView, list.window === window, let host = list.superview else {
+        let list = cardView?.enclosingScrollView ?? gridView?.enclosingScrollView
+        guard let host = list?.superview ?? (cardView?.superview ?? gridView?.superview)?.superview, host.window === window else {
             return nil
         }
         if let overlay, overlay.superview === host {
@@ -1074,7 +1084,7 @@ final class WalletCollectablesStage {
         guard let overlay else {
             return
         }
-        let view = trash ?? WalletStickerTrashView(frame: .zero)
+        let view = trash ?? WalletStickerTrashView(context: context)
         if view.superview !== overlay {
             overlay.addSubview(view)
         }
@@ -1516,7 +1526,7 @@ final class WalletStickerOverlayView: View {
         layer?.masksToBounds = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1587,7 +1597,7 @@ private final class WalletStickerFaceLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1664,7 +1674,7 @@ final class WalletCardStickerLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -6,13 +6,7 @@ import SwiftSignalKit
 import PaymentsUI
 
 func installPaymentsUIHooks() {
-    installPaymentsHooks(.init(formatPhoneNumber: { context, number in
-        guard let context = context as? AccountContext else {
-            return number
-        }
-        return formatPhoneNumber(context: context, number: number)
-    }, meUrlHost: {
+    installPaymentsHooks(.init(meUrlHost: {
         return appDelegate?.currentContext?.meUrlHost
-
     }))
 }

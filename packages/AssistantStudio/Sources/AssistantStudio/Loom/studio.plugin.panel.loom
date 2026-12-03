@@ -1,0 +1,147 @@
+state project = ["id": "", "name": "", "file": "", "files": [], "tested": false, "installed": false, "entries": []]
+state busy = false
+state allowsDraftInstallation = false
+state starters = []
+state starterName = ""
+state form = ["name": "", "version": "", "permissions": [], "catalog": [], "entries": [], "points": [], "errors": []]
+state formName = ""
+state formVersion = ""
+state reasonPermission = ""
+state reasonDraft = ""
+state networkHost = ""
+state entryTitle = ""
+state built = ["title": "", "detail": ""]
+
+component SmallButton(title, identifier, enabled = true) {
+    Button(title) { emit("button", identifier) }
+        .font(size: 11.5, weight: .medium)
+        .color(.text)
+        .background(.surface)
+        .hoverColor(.surfaceStrong)
+        .padding(h: 9, v: 4)
+        .cornerRadius(7)
+        .disabled(!enabled)
+        .cursor("pointingHand")
+        .id(identifier)
+}
+
+ScrollView {
+    VStack(spacing: 10, alignment: .leading) {
+        if project.id == "" {
+            Text("Start a plugin project").font(size: 13, weight: .semibold).color(.text)
+            Text("Pick a starter below, or click the AI Assistant button in the toolbar to describe a plugin.").font(size: 11.5).color(.secondary)
+            TextField("Plugin name (optional)", text: $starterName).frame(height: 28).fillWidth().id("starter.name")
+            Wrap(spacing: 8) {
+                for starter in starters key starter.kind {
+                    Button {
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text(starter.kind).font(size: 12, weight: .semibold).color(.text)
+                            Text(starter.summary).font(size: 11).color(.secondary).lineLimit(2)
+                        }.padding(9).frame(width: 220).background(.surface).cornerRadius(8)
+                    }.onTap { emit("new", starter.kind) }.cursor("pointingHand").id("new:\(starter.kind)")
+                }
+            }.fillWidth()
+        } else {
+            HStack(spacing: 12, alignment: .top) {
+                VStack(spacing: 8, alignment: .leading) {
+                    Text("Files").font(size: 11.5, weight: .semibold).color(.secondary)
+                    Wrap(spacing: 6) {
+                        for file in project.files key file.path {
+                            Button(file.path) { emit("open", file.path) }
+                                .font(size: 11, weight: file.current ? .semibold : .regular)
+                                .color(file.current ? .accentText : .text)
+                                .background(file.current ? .accent : .surface)
+                                .padding(h: 8, v: 4)
+                                .cornerRadius(6)
+                                .cursor("pointingHand")
+                                .id("file:\(file.path)")
+                        }
+                    }.fillWidth()
+                    HStack(spacing: 6) {
+                        SmallButton(title: "+ l10n", identifier: "addL10n", enabled: !busy)
+                        SmallButton(title: "+ Asset…", identifier: "importAsset", enabled: !busy)
+                    }
+                    Divider()
+                    Text("Package").font(size: 11.5, weight: .semibold).color(.secondary)
+                    Wrap(spacing: 6) {
+                        SmallButton(title: "Build", identifier: "build", enabled: !busy)
+                        SmallButton(title: "Export .loomplugin…", identifier: "export", enabled: !busy)
+                        if allowsDraftInstallation {
+                            SmallButton(title: "Install…", identifier: "install", enabled: !busy)
+                        }
+                        if project.installed {
+                            SmallButton(title: "Rollback", identifier: "rollback", enabled: !busy)
+                        }
+                    }.fillWidth()
+                    if !allowsDraftInstallation {
+                        Text(l10n("Plugins.SignedFileHelp")).font(size: 12).color(.secondary).fillWidth()
+                    }
+                    if built.title != "" {
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text(built.title).font(size: 11.5, weight: .semibold).color(.text)
+                            Text(built.detail).font(size: 10).monospaced().color(.secondary).lineLimit(6).selectable()
+                        }.padding(8).fillWidth().background(.surface).cornerRadius(8).id("built")
+                    }
+                }.grow(1)
+
+                VStack(spacing: 8, alignment: .leading) {
+                    Text("Manifest").font(size: 11.5, weight: .semibold).color(.secondary)
+                    HStack(spacing: 8) {
+                        TextField("Name", text: $formName).frame(height: 26).grow(1).id("form.name")
+                        TextField("1.0.0", text: $formVersion).frame(width: 72, height: 26).id("form.version")
+                        SmallButton(title: "Save", identifier: "form.save")
+                        SmallButton(title: "JSON", identifier: "form.json")
+                    }.fillWidth()
+                    Text("Extension points").font(size: 11, weight: .semibold).color(.secondary)
+                    for entry in form.entries key entry.id {
+                        HStack(spacing: 6) {
+                            Text(entry.point).font(size: 11, weight: .medium).color(.accent)
+                            Text(entry.title).font(size: 11).color(.text).lineLimit(1).grow(1)
+                            if entry.visible {
+                                Button("Run") { emit("run", entry.id) }.font(size: 11, weight: .medium).color(.accent).background(.accentSoft).padding(h: 8, v: 2).cornerRadius(5).cursor("pointingHand").id("run:\(entry.id)")
+                            }
+                            Button("Remove") { emit("removeEntry", entry.id) }.font(size: 11).color(.text).background(.surface).padding(h: 7, v: 2).cornerRadius(5).cursor("pointingHand").id("removeEntry:\(entry.id)")
+                        }.fillWidth()
+                    }
+                    HStack(spacing: 6) {
+                        TextField("Title of a new place", text: $entryTitle).frame(height: 26).grow(1).id("form.entryTitle")
+                    }.fillWidth()
+                    Wrap(spacing: 4) {
+                        for point in form.points key point {
+                            Button("+ " + point) { emit("addEntry", point) }.font(size: 10.5).color(.text).padding(h: 7, v: 3).background(.surface).cornerRadius(6).cursor("pointingHand").id("addEntry:\(point)")
+                        }
+                    }.fillWidth()
+                    Text("Permissions").font(size: 11, weight: .semibold).color(.secondary)
+                    for permission in form.catalog key permission.id {
+                        HStack(spacing: 6, alignment: .top) {
+                            Button(permission.on ? "✓" : " ") { emit("permission", permission.id) }.font(size: 11, weight: .semibold).color(permission.on ? .accentText : .secondary).background(permission.on ? .accent : .surface).frame(width: 20, height: 20).cornerRadius(5).cursor("pointingHand").id("perm:\(permission.id)")
+                            VStack(spacing: 2, alignment: .leading) {
+                                Text(permission.id).font(size: 11, weight: .medium).color(.text)
+                                if permission.on {
+                                    Button(l10n(permission.required ? "Plugins.RequiredPermissions" : "Plugins.OptionalPermissions")) { emit("required", permission.id) }.font(size: 11).cursor("pointingHand").id("required:\(permission.id)")
+                                    Button(permission.reason == "" ? "Add a reason…" : permission.reason) { emit("editReason", permission.id) }.font(size: 11).color(permission.reason == "" ? .red : .text).background(.surface).padding(h: 7, v: 3).cornerRadius(5).cursor("pointingHand").id("reason:\(permission.id)")
+                                } else {
+                                    Text(permission.summary).font(size: 10).color(.secondary).lineLimit(1)
+                                }
+                            }.grow(1)
+                        }.fillWidth()
+                    }
+                    if reasonPermission != "" {
+                        HStack(spacing: 6) {
+                            TextField("Why \(reasonPermission) is needed, in the user's words", text: $reasonDraft).frame(height: 26).grow(1).id("form.reason")
+                            SmallButton(title: "Set", identifier: "form.setReason")
+                        }.fillWidth()
+                    }
+                    Text("Allowed HTTPS hosts").font(size: 11, weight: .semibold).color(.secondary)
+                    HStack(spacing: 6) {
+                        TextField("api.example.com", text: $networkHost).frame(height: 26).grow(1).id("form.networkHost")
+                        SmallButton(title: "Add host", identifier: "form.addHost")
+                    }.fillWidth()
+                    for error in form.errors key error {
+                        Text(error).font(size: 11).color(.red).fillWidth()
+                    }
+                }.grow(1)
+            }.fillWidth()
+        }
+    }.padding(12).fillWidth()
+}.fillWidth().fillHeight().background(.editorBg)

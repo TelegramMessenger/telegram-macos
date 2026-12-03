@@ -63,19 +63,19 @@ public enum AppTooltip {
     fileprivate var localizedString: String {
         switch self {
         case .voiceRecording:
-            return strings().appTooltipVoiceRecord
+            return L.app.tooltipVoiceRecord
         case .pauseRecording:
-            return strings().appTooltipPauseRecording
+            return L.app.tooltipPauseRecording
         case .videoRecording:
-            return strings().appTooltipVideoRecord
+            return L.app.tooltipVideoRecord
         case .mediaPreview_archive:
-            return strings().previewSenderArchiveTooltip
+            return L.previewSender.archiveTooltip
         case .mediaPreview_collage:
-            return strings().previewSenderCollageTooltip
+            return L.previewSender.collageTooltip
         case .mediaPreview_media:
-            return strings().previewSenderMediaTooltip
+            return L.previewSender.mediaTooltip
         case .mediaPreview_file:
-            return strings().previewSenderFileTooltip
+            return L.previewSender.fileTooltip
         }
     }
     
@@ -123,8 +123,6 @@ public func getAppTooltip(for value: AppTooltip, callback: (String) -> Void) {
 }
 
 public class FastSettings {
-    private static let kVideoQuality = "kVideoQuality"
-
     private static let kSendingType = "kSendingType"
     private static let kEntertainmentType = "kEntertainmentType"
     private static let kSidebarType = "kSidebarType1"
@@ -139,25 +137,19 @@ public class FastSettings {
     private static let kForceTouchAction = "kForceTouchAction"
     private static let kNeedCollage = "kNeedCollage"
 	private static let kInstantViewScrollBySpace = "kInstantViewScrollBySpace"
-    private static let kAutomaticallyPlayGifs = "kAutomaticallyPlayGifs"
     private static let kArchiveIsHidden = "kArchiveIsHidden"
     private static let kRTFEnable = "kRTFEnable";
     private static let kNeedShowChannelIntro = "kNeedShowChannelIntro"
     
-    private static let kNoticeAdChannel = "kNoticeAdChannel"
     private static let kPlayingRate = "kPlayingRate2"
     private static let kPlayingMusicRate = "kPlayingMusicRate"
     private static let kPlayingVideoRate = "kPlayingVideoRate"
 
     private static let kSVCShareMicro = "kSVCShareMicro"
 
-    private static let kReactionsMode = "kReactionsMode"
 
     private static let kVolumeRate = "kVolumeRate"
     private static let kStoryVolumeRate = "kStoryVolumeRate"
-
-    private static let kArchiveAutohidden = "kArchiveAutohidden"
-    private static let kAutohideArchiveFeature = "kAutohideArchiveFeature"
 
     private static let kLeftColumnWidth = "kLeftColumnWidth"
 
@@ -174,7 +166,6 @@ public class FastSettings {
 
     
     private static let kStoryMuted = "kStoryMuted"
-    private static let kStoryHD = "kStoryHD"
     
     private static let kHashtagChannel = "kHashtagChannel";
     
@@ -413,6 +404,17 @@ public class FastSettings {
         }
     }
 
+    public static var newsSkipReadHistory: Bool {
+        get {
+            return UserDefaults.standard.bool(forKey: "kNewsSkipReadHistory")
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "kNewsSkipReadHistory")
+        }
+    }
+    
+    
+    
     private static let migrateSidebarAlwaysEnabled: Void = {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: kSidebarAlwaysEnabled) else {
@@ -552,23 +554,10 @@ public class FastSettings {
         UserDefaults.standard.synchronize()
     }
     
-    public static func toggleReactionMode(_ legacy: Bool) {
-        UserDefaults.standard.set(legacy, forKey: kReactionsMode)
-        UserDefaults.standard.synchronize()
-    }
-    
-    public static var legacyReactions: Bool {
-        UserDefaults.standard.bool(forKey: kReactionsMode)
-    }
     
     public static var inAppSounds: Bool {
         return !UserDefaults.standard.bool(forKey: kInAppSoundsType)
     }
-	
-	public static func toggleInstantViewScrollBySpace(_ enable: Bool) {
-		UserDefaults.standard.set(enable, forKey: kInstantViewScrollBySpace)
-        UserDefaults.standard.synchronize()
-	}
     
     public static func toggleAutomaticReplaceEmojies(_ enable: Bool) {
         UserDefaults.standard.set(!enable, forKey: kAutomaticConvertEmojiesType)
@@ -593,11 +582,6 @@ public class FastSettings {
 	public static var instantViewScrollBySpace: Bool {
 		return UserDefaults.standard.bool(forKey: kInstantViewScrollBySpace)
 	}
-    
-    public static func toggleAutoPlayGifs(_ enable: Bool) {
-        UserDefaults.standard.set(!enable, forKey: kAutomaticallyPlayGifs)
-        UserDefaults.standard.synchronize()
-    }
     
     public static var archiveStatus: ItemHideStatus {
         get {
@@ -773,14 +757,6 @@ public class FastSettings {
     }
 }
 
-fileprivate let TelegramFileMediaBoxPath:String = "TelegramFileMediaBoxPathAttributeKey"
-
-
-
-
-
-
-
 public extension String {
     var fixedFileName: String {
         var string = self.replacingOccurrences(of: "/", with: "_")
@@ -791,26 +767,6 @@ public extension String {
             range = string.nsstring.range(of: ".")
         }
         return string
-    }
-}
-
-public func putFileToTemp(from:String, named:String) -> Signal<String?, NoError> {
-    return Signal { subscriber in
-
-        let name = named.fixedFileName
-        guard !name.isEmpty, !name.contains("\0") else {
-            subscriber.putNext(nil)
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }
-
-        let new = NSTemporaryDirectory() + name
-        try? FileManager.default.removeItem(atPath: new)
-        try? FileManager.default.copyItem(atPath: from, toPath: new)
-        
-        subscriber.putNext(new)
-        subscriber.putCompletion()
-        return EmptyDisposable
     }
 }
 

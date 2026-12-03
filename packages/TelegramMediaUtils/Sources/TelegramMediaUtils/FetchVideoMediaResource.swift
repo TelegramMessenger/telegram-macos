@@ -1,10 +1,10 @@
 import Cocoa
 import TelegramCore
-import TGGifConverter
+import TGGifConverterXPC
+import ImageDecodeXPC
 import Postbox
 import SwiftSignalKit
 import TelegramMediaResources
-import ArchiveUtils
 import TelegramUtils
 
 public func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
@@ -12,31 +12,30 @@ public func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal
         subscriber.putNext(.reset)
         
         let queue: Queue = Queue()
-        var cancelled: Bool = false
+        let cancelled = Atomic(value: false)
         let exportPath = NSTemporaryDirectory() + "\(resource.randomId).mp4"
-        if let data = try? Data(contentsOf: URL(fileURLWithPath: resource.path)) {
-            queue.async {
-                TGGifConverter.convertGif(toMp4: data, exportPath: exportPath, completionHandler: { path in
-                    _ = NSTemporaryDirectory() + "\(arc4random()).mp4"
-//                    let remuxed = FFMpegRemuxer.remux(path, to: remuxedPath)
-//                    if remuxed {
-//                        try? FileManager.default.removeItem(atPath: path)
-//                        try? FileManager.default.moveItem(atPath: remuxedPath, toPath: path)
-//                    }
-                    if let path = path {
-                        subscriber.putNext(.moveLocalFile(path: path))
-                    }
-                    subscriber.putCompletion()
-                }, errorHandler: {
-                    subscriber.putError(.generic)
-                }, cancelHandler: { () -> Bool in
-                    return cancelled
-                })
+        queue.async {
+            guard !cancelled.with({ $0 }) else { return }
+            guard let data = isolatedImageData(contentsOf: URL(fileURLWithPath: resource.path)) else {
+                if !cancelled.with({ $0 }) { subscriber.putError(.generic) }
+                return
             }
+            IsolatedGifConverter.convert(data, exportPath: exportPath, completion: { path in
+                if cancelled.with({ $0 }) {
+                    try? FileManager.default.removeItem(atPath: path)
+                    return
+                }
+                subscriber.putNext(.moveLocalFile(path: path))
+                subscriber.putCompletion()
+            }, failure: {
+                if !cancelled.with({ $0 }) { subscriber.putError(.generic) }
+            }, isCancelled: {
+                return cancelled.with({ $0 })
+            })
         }
         
         return ActionDisposable {
-            cancelled = true
+            _ = cancelled.swap(true)
         }
     }
 }
@@ -93,32 +92,7 @@ private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Sign
 }
 
 public func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
-    return Signal { subscriber in
-        subscriber.putNext(.reset)
-        let source: ArchiveSource = .resource(resource)
-        let disposable = archiver.archive(source, startIfNeeded: true).start(next: { status in
-            switch status {
-            case let .done(url):
-                if resource.path.contains("tg_temp_archive_") {
-                    try? FileManager.default.removeItem(atPath: resource.path)
-                }
-                subscriber.putNext(.moveLocalFile(path: url.path))
-                subscriber.putCompletion()
-                archiver.remove(source)
-            case .fail:
-                subscriber.putError(.generic)
-                subscriber.putCompletion()
-            default:
-                break
-            }
-        }, completed: {
-            subscriber.putCompletion()
-        })
-        
-        return ActionDisposable {
-            disposable.dispose()
-        }
-    }
+    return MediaRenderHooks.shared.fetchArchiveMediaResource(resource)
 }
 
 

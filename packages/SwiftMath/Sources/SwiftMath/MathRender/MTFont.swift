@@ -3,7 +3,7 @@ import Foundation
 import CoreText
 
 private func getAppBundle() -> Bundle {
-    return Bundle.module
+    return MTFont.fontBundle
 }
 
 //
@@ -50,6 +50,10 @@ public class MTFont {
     }
     
     static var fontBundle:Bundle {
+        if let resources = Bundle.main.resourceURL,
+           let bundle = Bundle(url: resources.appendingPathComponent("SwiftMath_SwiftMath.bundle")) {
+            return bundle
+        }
         return Bundle.module
     }
     

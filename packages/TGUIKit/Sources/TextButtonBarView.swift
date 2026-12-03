@@ -5,14 +5,15 @@ open class TextButtonBarView: BarView {
     public static let pillHeight: CGFloat = 40
     private static let horizontalPad: CGFloat = 20
 
-    public let button: TextButton = TextButton()
+    public let button: TextButton
     private var progressIndicator: ProgressIndicator?
     private weak var progressAnchor: NSView?
-    private var _isFitted: Bool
     private var currentTexts: [ControlState: String] = [:]
 
-    public init(controller: ViewController, text: String, style: ControlStyle = navigationButtonStyle, glassForceAppearance: LiquidGlassAppearance? = nil) {
+    public init(controller: ViewController, text: String, style: ControlStyle = navigationButtonStyle,
+                glassForceAppearance: LiquidGlassAppearance? = nil, titleButton: TextButton = TextButton()) {
 
+        self.button = titleButton
         var pillStyle = style
         pillStyle.foregroundColor = presentation.colors.text
         button.autoSizeToFit = false
@@ -22,7 +23,6 @@ open class TextButtonBarView: BarView {
         button.set(background: .clear, for: .Normal)
         button.disableActions()
 
-        _isFitted = false
         currentTexts[.Normal] = text
         super.init(controller: controller)
 
@@ -52,18 +52,15 @@ open class TextButtonBarView: BarView {
 
     public func set(image: CGImage, for state: ControlState) -> Void {
         button.set(image: image, for: state)
-        _isFitted = false
         (superview as? NavigationBarView)?.viewFrameChanged(Notification(name: NSView.frameDidChangeNotification))
     }
 
     public func set(color: NSColor, for state: ControlState) -> Void {
-        _isFitted = false
         button.set(color: color, for: state)
     }
 
     public func set(font: NSFont, for state: ControlState) -> Void {
         button.set(font: font, for: state)
-        _isFitted = false
         (superview as? NavigationBarView)?.viewFrameChanged(Notification(name: NSView.frameDidChangeNotification))
     }
 
@@ -75,7 +72,6 @@ open class TextButtonBarView: BarView {
         if !isLoading {
             button.set(text: text, for: state)
         }
-        _isFitted = false
         (superview as? NavigationBarView)?.viewFrameChanged(Notification(name: NSView.frameDidChangeNotification))
     }
 
@@ -99,21 +95,16 @@ open class TextButtonBarView: BarView {
         button.removeAllStateHandlers()
     }
 
-    override var isFitted: Bool {
-        return _isFitted
-    }
-
     open override func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {
         let pad = TextButtonBarView.horizontalPad
         let pillHeight = TextButtonBarView.pillHeight
         if (currentTexts[.Normal] ?? "").isEmpty, button.imageView.image != nil {
             let width = min(maxWidth, pillHeight)
             _ = button.sizeToFit(NSZeroSize, NSMakeSize(width, pillHeight), thatFit: true, transition: transition)
-            _isFitted = true
             return button.frame.width
         }
         let addition = NSMakeSize(pad, 0)
-        _isFitted = button.sizeToFit(addition, NSMakeSize(maxWidth, pillHeight), thatFit: false, transition: transition)
+        _ = button.sizeToFit(addition, NSMakeSize(maxWidth, pillHeight), thatFit: false, transition: transition)
         return button.frame.width
     }
 
@@ -180,7 +171,7 @@ open class TextButtonBarView: BarView {
         progressIndicator?.center()
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

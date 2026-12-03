@@ -1,0 +1,11 @@
+state card = null
+
+ZStack(alignment: .topLeading) {
+    if card {
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: card.width, height: card.height)
+                .glass(radius: card.radius, tint: card.tint, shadow: card.shadow, border: card.shadow)
+            Text(spans: card.spans).offset(x: card.padding, y: card.padding)
+        }.offset(x: card.x, y: card.y)
+    }
+}.fillWidth().fillHeight()

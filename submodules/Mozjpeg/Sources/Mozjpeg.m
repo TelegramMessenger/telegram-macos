@@ -67,11 +67,23 @@ NSArray<NSNumber *> * _Nonnull extractJPEGDataScans(NSData * _Nonnull data) {
 }
 
 NSData * _Nullable compressJPEGData(CGImageRef _Nonnull sourceImage, int quality) {
-    int width = (int)(CGImageGetWidth(sourceImage));
-    int height = (int)(CGImageGetHeight(sourceImage));
+    size_t imageWidth = CGImageGetWidth(sourceImage);
+    size_t imageHeight = CGImageGetHeight(sourceImage);
+    if (imageWidth == 0 || imageHeight == 0 || imageWidth > JPEG_MAX_DIMENSION || imageHeight > JPEG_MAX_DIMENSION) {
+        return nil;
+    }
+    int width = (int)imageWidth;
+    int height = (int)imageHeight;
     
     int targetBytesPerRow = ((4 * (int)width) + 15) & (~15);
-    uint8_t *targetMemory = malloc((int)(targetBytesPerRow * height));
+    size_t targetLength = (size_t)targetBytesPerRow * (size_t)height;
+    if (targetLength > INT_MAX) {
+        return nil;
+    }
+    uint8_t *targetMemory = malloc(targetLength);
+    if (targetMemory == NULL) {
+        return nil;
+    }
     
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGBitmapInfo bitmapInfo = kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Host;

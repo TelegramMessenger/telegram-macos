@@ -1,0 +1,84 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta textInteractionOccluder = "settingsPreviewReplyHit"
+
+import "./chat.history.drawn.bubble.loom"
+import "./chat.history.drawn.service.loom"
+
+state rows = []
+state accent = false
+state padded = true
+state scrollY = 0
+state editorY = nil
+state sampleMenuRow = nil
+
+component PreviewBubble(b, fill, scrollY, editorY) {
+    ZStack(alignment: .topLeading) {
+        if fill.gradient {
+            Image(b.fill).contentMode("stretch").frame(width: fill.width, height: fill.height)
+                .offset(x: -b.x, y: editorY == nil ? b.h - fill.height - scrollY + fill.rowY + b.y + 30 : -editorY - fill.rowY - b.y - 30)
+        }
+    }.frame(width: b.w, height: b.h).background(fill.base).clip()
+        .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale, flipOwner: true)
+        .offset(x: b.x, y: b.y)
+}
+
+component PreviewContent(row, scrollY, editorY) {
+    ZStack(alignment: .topLeading) {
+        if row.fill { PreviewBubble(b: row.bubble, fill: row.fill, scrollY: scrollY, editorY: editorY) }
+        if row.bubble { TextBubble(b: row.bubble).accessibility("", role: row.ax ? "none" : "") }
+        if row.selectableBody {
+            HStack(spacing: 0, alignment: .top) {
+                Spacer().frame(width: row.bubble.tx)
+                VStack(spacing: 0) {
+                    Spacer().frame(height: row.bubble.ty)
+                    Text(spans: row.bubble.text).selectable(true).id(row.selectableBody)
+                }
+            }
+        }
+        if row.service { ServiceRow(s: row.service) }
+        if row.reply {
+            HStack(spacing: 0, alignment: .top) {
+                Spacer().frame(width: row.reply.x)
+                VStack(spacing: 0) {
+                    Spacer().frame(height: row.reply.y)
+                    Rect().background("clear").frame(width: row.reply.w, height: row.reply.h)
+                        .pressOpacity(1).onTap { emit("reply", row.key) }
+                        .accessibility(row.reply.label, role: "button").id("settingsPreviewReplyHit")
+                }
+            }
+        }
+        if row.ax.body {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(width: row.ax.body.width, height: row.ax.body.height)
+                    .accessibility("", role: "staticTextValue", value: row.ax.body.text)
+            }.offset(x: row.bubble.tx, y: row.bubble.ty).accessibility("", role: "groupWithChildren")
+        }
+    }.frame(height: row.height).fillWidth().background(row.menuBackground && sampleMenuRow == row.key ? row.menuBackground : row.background)
+}
+
+component PreviewRow(row, scrollY, editorY = nil) {
+    if row.menu {
+        ZStack(alignment: .topLeading) {
+            PreviewContent(row: row, scrollY: scrollY, editorY: editorY)
+        }.frame(height: row.height).fillWidth()
+            .accessibility(row.ax.label, role: row.ax ? "groupWithChildren" : "", value: row.ax.value)
+            .onMenu { emit("sampleMenu", row.key) }.id(row.ax ? "editorMessage\(row.key)" : "sampleMessage\(row.key)")
+    } else {
+        PreviewContent(row: row, scrollY: scrollY, editorY: editorY)
+    }
+}
+
+if accent {
+    ScrollView {
+        VStack(spacing: 0) {
+            for row in rows key row.key { PreviewRow(row: row, scrollY: scrollY) }
+            Spacer().frame(height: 10)
+        }.fillWidth()
+    }.anchor(.bottom).fillWidth().fillHeight().id("preview-scroll")
+} else {
+    VStack(spacing: 0) {
+        for row in rows key row.key { PreviewRow(row: row, scrollY: 0, editorY: editorY) }
+    }.padding(v: padded ? 12 : 0).fillWidth()
+}

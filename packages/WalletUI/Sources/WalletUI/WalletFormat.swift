@@ -1,3 +1,4 @@
+import LoomCore
 import Cocoa
 import ColorPalette
 @_exported import CurrencyFormat
@@ -5,7 +6,6 @@ import TGUIKit
 import WalletContext
 import TelegramTheme
 import TelegramContext
-import GeneralRows
 import Localization
 
 public let walletAddressLength: Int = 48
@@ -36,6 +36,36 @@ public func walletAddressGroups(_ address: String) -> [String] {
     return groups
 }
 
+func walletPreviousWalletAddressText(_ address: String) -> String {
+    let groups = walletAddressGroups(address)
+    guard groups.count > 6 else {
+        return groups.joined(separator: " ")
+    }
+    var lines: [String] = []
+    for lineStart in stride(from: 0, to: groups.count, by: 6) {
+        let lineEnd = min(lineStart + 6, groups.count)
+        lines.append(groups[lineStart ..< lineEnd].joined(separator: " "))
+    }
+    return lines.joined(separator: "\n")
+}
+
+func walletAddressGridSpans(_ address: String, dimToken: String) -> [Value] {
+    let columnCount = 4
+    func span(_ text: String, _ color: String) -> Value {
+        .record(["text": .string(text), "color": .string(color), "size": .double(15), "weight": .string("semibold"), "mono": .bool(true)])
+    }
+    var spans: [Value] = []
+    for (position, group) in walletAddressGroups(address).enumerated() {
+        let column = position % columnCount
+        if position > 0 {
+            spans.append(span(column == 0 ? "\n" : " ", "text"))
+        }
+        let isPrimary = (position / columnCount + column).isMultiple(of: 2)
+        spans.append(span(group, isPrimary ? "text" : dimToken))
+    }
+    return spans
+}
+
 public func walletAddressGrid(_ address: String, font: NSFont, columnCount: Int = 4, secondaryColor: NSColor = theme.colors.grayText) -> NSAttributedString {
     let text = NSMutableAttributedString()
     for (position, group) in walletAddressGroups(address).enumerated() {
@@ -51,7 +81,7 @@ public func walletAddressGrid(_ address: String, font: NSFont, columnCount: Int 
 
 public func walletCopyAddress(_ address: String, environment: WalletUIEnvironment, window: Window) {
     environment.copyToClipboard(address)
-    let copiedText = strings().walletFormatAddressCopied
+    let copiedText = L.wallet.formatAddressCopied
     environment.showModalText(for: window, text: copiedText)
 }
 

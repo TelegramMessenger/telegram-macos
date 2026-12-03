@@ -1,6 +1,8 @@
 import Foundation
 import Cocoa
-import TGUIKit
+import LoomCore
+import LoomNative
+import LoomUI
 
 @available(macOS 10.15, *)
 final class BarcodeOverlay {
@@ -22,19 +24,17 @@ final class BarcodeOverlay {
             self.layer?.addSublayer(outline)
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
 
     final class Chip : Control {
-        private let textView = TextView()
+        private let textView = ChipLabel(frame: .zero)
         private let iconView = ImageView()
 
         required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
-            textView.userInteractionEnabled = false
-            textView.isSelectable = false
             addSubview(iconView)
             addSubview(textView)
             iconView.isAccessibilityDecorative = true
@@ -54,7 +54,7 @@ final class BarcodeOverlay {
             self.set(background: NSColor(white: 0.22, alpha: 0.9), for: .Highlight)
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -69,11 +69,9 @@ final class BarcodeOverlay {
 
         func update(text: String, maxWidth: CGFloat) {
             let iconWidth = iconView.isHidden ? 0 : iconView.frame.width + 6
-            let layout = TextViewLayout(.initialize(string: text, color: NSColor.white, font: .medium(13)), maximumNumberOfLines: 1, truncationType: .middle)
-            layout.measure(width: max(20, maxWidth - 24 - iconWidth))
-            textView.update(layout)
+            let labelWidth = textView.update(text, maxWidth: max(20, maxWidth - 24 - iconWidth))
             setAccessibilityLabel(text)
-            setFrameSize(NSMakeSize(12 + iconWidth + layout.layoutSize.width + 12, Chip.height))
+            setFrameSize(NSMakeSize(12 + iconWidth + labelWidth + 12, Chip.height))
             needsLayout = true
         }
 
@@ -86,6 +84,103 @@ final class BarcodeOverlay {
                 textView.centerY(x: iconView.frame.maxX + 6)
             }
         }
+    }
+
+    private final class ChipLabel: Control {
+        private static let inkInset = CGSize(width: 2, height: 3)
+        private static let document = Document(
+            state: [
+                StateSlot(name: "content", initial: .list([])),
+                StateSlot(name: "smooth", initial: .bool(false))
+            ],
+            exprs: [Expr(code: [.slot(0)]), Expr(code: [.slot(1)])],
+            nodes: [Node(kind: .text, props: [
+                Prop(.spans, .expr(0)),
+                Prop(.smoothFonts, .expr(1)),
+                Prop(.paddingH, .constant(.double(Double(inkInset.width)))),
+                Prop(.paddingV, .constant(.double(Double(inkInset.height)))),
+                Prop(.accessibilityRole, .constant(.string("none")))
+            ])]
+        )
+
+        private let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
+        private let loom: LoomView
+        private var spokenText: String?
+
+        required init(frame frameRect: NSRect) {
+            loom = LoomView(document: Self.document, frame: .zero, trust: .app, rendersInitially: false, hostTextRegistry: registry)
+            super.init(frame: frameRect)
+            userInteractionEnabled = false
+            layer?.masksToBounds = false
+            if #available(macOS 14.0, *) {
+                clipsToBounds = false
+            }
+            loom.backgroundToken = "clear"
+            loom.acceptsFocus = false
+            addSubview(loom)
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        func update(_ text: String, maxWidth: CGFloat) -> CGFloat {
+            let attributed = NSAttributedString.initialize(string: text, color: .white, font: .medium(13))
+            let layout = TextSystem.shapeAttributedText(attributed, maxWidth: maxWidth, alignment: .natural, lineLimit: 1, truncation: .middle)
+            let spoken = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(attributed))
+            spokenText = spoken.isEmpty ? nil : spoken
+
+            let size = layout?.size ?? .zero
+            let content: Value
+            if let layout {
+                let generation = registry.register("label", layout.withPaletteIdentity(loom.theme.identity))
+                content = .list([.record(["text": .string(text), "host": .string("label"), "gen": .int(Int(generation))])])
+            } else {
+                registry.unregister("label")
+                content = .list([])
+            }
+
+            loom.performPresentationUpdate {
+                setFrameSize(size)
+                loom.frame = layout == nil ? .zero : bounds.insetBy(dx: -Self.inkInset.width, dy: -Self.inkInset.height)
+                loom.runtime.set("content", content)
+                refreshFontSmoothing()
+                loom.updateNow()
+            }
+            return size.width
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            refreshFontSmoothing()
+        }
+
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            refreshFontSmoothing()
+        }
+
+        private func refreshFontSmoothing() {
+            loom.runtime.set("smooth", .bool(backingScaleFactor == 1))
+        }
+
+        override func isAccessibilityElement() -> Bool {
+            TGUIKitAccessibility.isEnabled && !isAccessibilityDecorative && !TGUIKitAccessibility.isVisuallyHidden(self) && spokenText != nil
+        }
+
+        override func accessibilityRole() -> NSAccessibility.Role? {
+            TGUIKitAccessibility.isEnabled ? .staticText : super.accessibilityRole()
+        }
+
+        override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+            if selector == #selector(accessibilityPerformPress) {
+                return !TGUIKitAccessibility.isEnabled || userInteractionEnabled
+            }
+            return super.isAccessibilitySelectorAllowed(selector)
+        }
+
+        override func accessibilityLabel() -> String? { nil }
+        override func accessibilityValue() -> Any? { spokenText }
     }
 
     let barcode: TextRecognizing.Result.Barcode

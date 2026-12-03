@@ -1,0 +1,76 @@
+meta presentation = "modal"
+meta analytics = "app.alert"
+meta ready = "data"
+meta header = false
+meta returnKey = "primary"
+
+import time
+import ui
+import webApp
+
+state data = ["ready": false, "bgColor": "background", "emojis": []] from webApp.emojiStatusPermission()
+state tick = 0 from time.tick(2000, 0, 0, data.ready && count(data.emojis) > 1)
+state finished = false
+
+component PermissionButton(title, color, tint = "") {
+    ModalWideButton(title: title, color: color)
+        .frame(maxWidth: "infinity")
+        .glass(radius: 999, tint: tint != "" ? tint : nil)
+}
+
+on primary() {
+    if data.ready && !finished {
+        finished = true
+        ui.done("allow")
+    }
+}
+
+on secondary() {
+    if data.ready && !finished {
+        finished = true
+        ui.done("decline")
+    }
+}
+
+on cancel() { emit("secondary") }
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if data.ready {
+            let total = count(data.emojis)
+            let current = total > 0 ? data.emojis[tick % total] : ""
+            VStack(spacing: 0, alignment: .center) {
+                Spacer().frame(height: 24)
+                if current != "" {
+                    HStack(spacing: 0, alignment: .center) {
+                        Image(data.avatar).frame(width: 26, height: 26).accessibility(role: "none")
+                        Text(data.name).font(size: 14).color(.text).lineLimit(1).padding(leading: 10).offsetY(-1).accessibility(role: "none")
+                        ZStack(alignment: .center) {
+                            for item in [current] key item {
+                                Media(item).frame(width: 20, height: 20).accessibility(role: "none").id(item).transition(.fade)
+                            }
+                        }.frame(width: 20, height: 20).margin(leading: 7)
+                    }.padding(trailing: 3).frame(height: 26).background(.track).cornerRadius(13).id("account")
+                } else {
+                    Spacer().frame(height: 26)
+                }
+            }.padding(h: 20).frame(height: 50).fillWidth().accessibility(data.name, role: "staticText").id("header")
+
+            VStack(spacing: 0, alignment: .center) {
+                Text(l10n("Webapp.EmojiStatus.Requested", data.bot, data.bot))
+                    .markdown()
+                    .font(.body)
+                    .color(data.infoColor)
+                    .textAlign(.center)
+                    .selectable()
+                    .id("info")
+            }.pixelCenter("floor").padding(h: 20).fillWidth()
+            Spacer().frame(height: 20)
+
+            HStack(spacing: 10) {
+                PermissionButton(title: l10n("Webapp.EmojiStatus.Requested.Decline"), color: data.secondColor).onTap { emit("secondary") }.id("secondary")
+                PermissionButton(title: l10n("Webapp.EmojiStatus.Requested.Allow"), color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
+            }.justify(.start).padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+        }
+    }
+}.background(data.bgColor).fillHeight()

@@ -4,7 +4,7 @@ import Localization
 public extension String {
     var isSavedMessagesText: Bool {
         let query = self.lowercased()
-        if Localization.strings().peerSavedMessages.lowercased().hasPrefix(query) {
+        if L.peer.savedMessages.lowercased().hasPrefix(query) {
             return true
         }
         if NSLocalizedString("Peer.SavedMessages", comment: "nil").hasPrefix(query.lowercased()) {

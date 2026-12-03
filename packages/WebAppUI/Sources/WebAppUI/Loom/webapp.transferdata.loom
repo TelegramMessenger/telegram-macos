@@ -1,0 +1,74 @@
+title "WebApp.TransferData.ImportData"
+meta presentation = "modal"
+meta button = "WebApp.TransferData.Import"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "bot.mini_app.data_transfer"
+
+import ui
+import webTransfer
+
+state model = ["bot": "", "avatar": "", "accounts": []] from webTransfer.model()
+state selected = -1
+state validation = 0
+state submitted = false
+
+on choose(index) {
+    if !submitted && index >= 0 && index < count(model.accounts) {
+        selected = selected == index ? -1 : index
+    }
+}
+
+on primary() {
+    if !submitted {
+        if selected >= 0 && selected < count(model.accounts) {
+            submitted = true
+            webTransfer.select(selected)
+            ui.done()
+        } else if count(model.accounts) > 0 {
+            validation += 1
+            ui.beep()
+            webTransfer.revealAccount("account-0")
+        }
+    }
+}
+
+on close() {
+    if !submitted {
+        submitted = true
+        ui.done()
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    VStack(spacing: 15) {
+        Image(model.avatar).frame(width: 70, height: 70)
+        let request = split(l10n("WebApp.TransferData.Request"), "%@")
+        Text {
+            Span(request[0])
+            Span(model.bot).font(size: 13, weight: .medium)
+            Span(count(request) > 1 ? request[1] : "")
+        }.font(.body).color(.text).textAlign(.center).padding(h: 20).fillWidth()
+    }.fillWidth()
+    SectionGap()
+    Header(text: l10n("WebApp.TransferData.AccountHeader"))
+    if count(model.accounts) > 0 {
+        Card {
+            for account, index in model.accounts key index {
+                if index > 0 { RowSeparator(inset: 38) }
+                let detail = l10n("WebApp.TransferData.CreatedAt", webTransfer.date(account.timestamp))
+                Row(id: "account-" + index, height: 48) {
+                    Radio(selected: selected == index).frame(width: 24).padding(top: 2).offset(x: -1)
+                    Spacer().frame(width: 14)
+                    VStack(spacing: 0, alignment: .leading) {
+                        Text(account.name).font(.row).color(.text).lineLimit(1).padding(top: 5)
+                        Text(detail).font(.body).color(.secondary).lineLimit(4).padding(top: 6, bottom: 4)
+                    }.padding(trailing: 2).fillWidth()
+                }.onTap { emit("choose", index) }
+                    .accessibility(account.name, role: "radioButton", value: selected == index, help: detail)
+                    .keyframes(x: validation == 0 ? [] : [-3, 3], duration: 0.04, repeat: 4, autoreverse: true, curve: "linear", restart: validation)
+            }
+        }
+    }
+}
