@@ -101,7 +101,7 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
             return (nil, nil, nil, "widgets require at most 64 KiB of Loom source", 0, 0)
         }
         let preludeText = prelude.flatMap { String(data: $0, encoding: .utf8) }
-        let watchdog = DispatchWorkItem { exit(3) }
+        let watchdog = DispatchWorkItem { _exit(3) }
         DispatchQueue.global().asyncAfter(deadline: .now() + LoomCompilerXPCInterface.requestWatchdog, execute: watchdog)
         defer { watchdog.cancel() }
         do {
