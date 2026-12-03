@@ -29,6 +29,7 @@ public final class LoomPluginPanels {
 
     private weak var parent: NSWindow?
     private let theme: () -> LoomTheme
+    private let localize: (String) -> String
     private let persistence: URL
     private let dock: Dock
     private var placements: [String: LoomPluginPanelPlacement]
@@ -47,10 +48,12 @@ public final class LoomPluginPanels {
     }
 
     public init(parent: NSWindow, persistence: URL, theme: @escaping () -> LoomTheme,
+                localize: @escaping (String) -> String = { $0 },
                 placements: [String: LoomPluginPanelPlacement]? = nil, dock: @escaping Dock) {
         self.parent = parent
         self.persistence = persistence
         self.theme = theme
+        self.localize = localize
         self.dock = dock
         self.placements = placements ?? (try? Self.preparePlacements(at: persistence)) ?? [:]
     }
@@ -76,7 +79,7 @@ public final class LoomPluginPanels {
             throw LoomPluginError.unavailable("The plugin document could not be opened")
         }
         let panel = LoomPluginPanel(key: key, contribution: contribution, session: session,
-                                    placement: placement, view: view, parent: parent, theme: theme())
+                                    placement: placement, view: view, parent: parent, theme: theme(), localize: localize)
         panels[panel.id] = panel
         panel.onSave = { [weak self, weak panel] in if let panel { self?.save(panel) } }
         panel.onClose = { [weak self, weak panel] in if let panel { self?.close(panel.id) } }
@@ -242,14 +245,15 @@ private final class LoomPluginPanel: NSObject, NSWindowDelegate {
     private var dragging = false
 
     init(key: String, contribution: LoomPluginContribution, session: LoomPluginSession, placement: LoomPluginPanelPlacement,
-         view: LoomView, parent: NSWindow, theme: LoomTheme) {
+         view: LoomView, parent: NSWindow, theme: LoomTheme, localize: @escaping (String) -> String) {
         self.key = key
         self.contribution = contribution
         self.session = session
         self.placement = placement
         self.parent = parent
         window = LoomPluginWindow(contentRect: placement.frame, styleMask: [.titled, .closable, .resizable, .utilityWindow], backing: .buffered, defer: false)
-        body = PluginPanelBody(view: view, session: session, title: contribution.title, author: session.manifest.name, theme: theme)
+        body = PluginPanelBody(view: view, session: session, title: contribution.title, author: session.manifest.name,
+                               theme: theme, localize: localize)
         super.init()
         window.delegate = self
         window.title = session.manifest.name
@@ -394,13 +398,17 @@ private final class PluginPanelBody: NSView {
     private let view: LoomView
     private weak var session: LoomPluginSession?
     private let chrome: LoomView
+    private let localize: (String) -> String
     private var collapsed = false
     var onAction: ((String) -> Void)?
 
-    init(view: LoomView, session: LoomPluginSession, title: String, author: String, theme: LoomTheme) {
+    init(view: LoomView, session: LoomPluginSession, title: String, author: String, theme: LoomTheme,
+         localize: @escaping (String) -> String) {
         self.view = view
         self.session = session
-        chrome = LoomPluginInterface.view("plugin.panel", theme: theme, state: ["title": .string(title), "author": .string(author)])
+        self.localize = localize
+        chrome = LoomPluginInterface.view("plugin.panel", theme: theme, state: ["title": .string(title), "author": .string(author)],
+                                          localize: localize)
         super.init(frame: .zero)
         addSubview(view)
         addSubview(chrome)
@@ -418,7 +426,7 @@ private final class PluginPanelBody: NSView {
             context.libraries = view.runtime.libraries ?? .standard
             view.update(theme: context)
         }
-        chrome.update(theme: LoomUIContext(theme: theme, localize: { $0 }))
+        chrome.update(theme: LoomUIContext(theme: theme, localize: localize))
     }
 
     func update(pinned: Bool, collapsed: Bool, docked: Bool) {

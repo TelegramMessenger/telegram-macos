@@ -79,6 +79,76 @@ final class PluginSurfaceTests: XCTestCase {
         return window
     }
 
+    func testPanelHeaderLocalizesAllLabelsBeforeAndAfterThemeUpdate() throws {
+        _ = NSApplication.shared
+        let (_, runtime) = try harness()
+        let parent = window()
+        var theme = LoomTheme.light
+        let labels = [
+            "Plugins.Panel.Pin": "Закрепить",
+            "Plugins.Panel.Unpin": "Открепить",
+            "Plugins.Panel.Collapse": "Свернуть",
+            "Plugins.Panel.Expand": "Развернуть",
+            "Plugins.Panel.Dock": "Пристыковать",
+            "Plugins.Panel.Undock": "Отстыковать",
+            "Plugins.Close": "Закрыть"
+        ]
+        let slot = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 420))
+        parent.contentView?.addSubview(slot)
+        let interface = LoomPluginInterface(runtime: runtime, parent: parent,
+                                            placementFile: try scratch().appendingPathComponent("panels.json"),
+                                            theme: { theme }, localize: { labels[$0] ?? $0 }, dock: { content, _ in
+            for view in slot.subviews { view.removeFromSuperview() }
+            if let content {
+                content.frame = slot.bounds
+                slot.addSubview(content)
+            }
+            return true
+        })
+        defer { interface.dismiss() }
+        let contribution = try item(runtime, .floatingPanel)
+        let session = try runtime.open(contribution, context: .floatingPanel(nil))
+        let panels = interface.panels
+        let id = try panels.open(contribution, session: session)
+        let body = try XCTUnwrap(parent.childWindows?.first?.contentView)
+        let chrome = try XCTUnwrap(body.subviews.compactMap { $0 as? LoomView }.first {
+            $0.element(id: "dock") != nil
+        })
+
+        func label(_ id: String) -> String? {
+            chrome.element(id: id)?.children.first?.style.text
+        }
+
+        func assertLabels(file: StaticString = #filePath, line: UInt = #line) {
+            chrome.updateNow()
+            XCTAssertEqual(label("pin"), "Закрепить", file: file, line: line)
+            XCTAssertEqual(label("collapse"), "Свернуть", file: file, line: line)
+            XCTAssertEqual(label("dock"), "Пристыковать", file: file, line: line)
+
+            panels.setPinned(true, id: id)
+            panels.setCollapsed(true, id: id)
+            chrome.updateNow()
+            XCTAssertEqual(label("pin"), "Открепить", file: file, line: line)
+            XCTAssertEqual(label("collapse"), "Развернуть", file: file, line: line)
+
+            XCTAssertTrue(panels.setDocked(id, true), file: file, line: line)
+            chrome.updateNow()
+            XCTAssertEqual(label("dock"), "Отстыковать", file: file, line: line)
+            XCTAssertEqual(label("close"), "Закрыть", file: file, line: line)
+
+            XCTAssertTrue(panels.setDocked(id, false), file: file, line: line)
+            panels.setPinned(false, id: id)
+            panels.setCollapsed(false, id: id)
+        }
+
+        XCTAssertFalse(chrome.theme.isDark)
+        assertLabels()
+        theme = .dark
+        interface.updateTheme()
+        XCTAssertTrue(chrome.theme.isDark)
+        assertLabels()
+    }
+
     func testManifestDeclaresSurfacePermissions() throws {
         XCTAssertThrowsError(try LoomPluginPackage(files: files(grants: [:])))
         XCTAssertThrowsError(try LoomPluginPackage(files: files(grants: ["ui.page": true], entries: [
