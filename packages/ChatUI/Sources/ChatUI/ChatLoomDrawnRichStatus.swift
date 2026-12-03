@@ -21,10 +21,16 @@ import TGUIKit
 struct ChatLoomDrawnRichSnapshot: Equatable {
     let status: MediaResourceStatus
     let archive: ArchiveStatus?
+    let needsSave: Bool
 
-    init(_ status: MediaResourceStatus, archive: ArchiveStatus? = nil) {
+    init(_ status: MediaResourceStatus, archive: ArchiveStatus? = nil, needsSave: Bool = false) {
         self.status = status
         self.archive = archive
+        self.needsSave = needsSave
+    }
+
+    func withNeedsSave(_ needsSave: Bool) -> ChatLoomDrawnRichSnapshot {
+        ChatLoomDrawnRichSnapshot(status, archive: archive, needsSave: needsSave)
     }
 }
 
@@ -511,6 +517,11 @@ enum ChatLoomDrawnRichMediaStatus {
     }
 
     static func fileSignal(_ file: TelegramMediaFile, message: Message, context: any AccountContextProtocol, approximate: Bool, archives: Bool) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
+        return combineLatest(fileStatusSignal(file, message: message, context: context, approximate: approximate, archives: archives), fileNeedsManualSave(file, postbox: context.account.postbox))
+            |> map { snapshot, needsSave in snapshot.withNeedsSave(needsSave) }
+    }
+
+    private static func fileStatusSignal(_ file: TelegramMediaFile, message: Message, context: any AccountContextProtocol, approximate: Bool, archives: Bool) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
         var archive: Signal<ArchiveStatus?, NoError> = .single(nil)
         if archives, let resource = file.resource as? LocalFileArchiveMediaResource {
             archive = archiver.archive(.resource(resource)) |> map { Optional($0) }
@@ -549,10 +560,10 @@ enum ChatLoomDrawnRichMediaStatus {
     }
 
     static func addFile(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, message: Message, slot: String, rect: CGRect, top: CGFloat,
-                        id: String, approximate: Bool, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+                        id: String, approximate: Bool, canSave: Bool = false, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let archives = file.resource is LocalFileArchiveMediaResource
-        guard let snapshot = ChatLoomDrawnRichStatus.snapshot("file:\(messageId(message)):\(slot)", item: item, signal: {
+        guard let snapshot = ChatLoomDrawnRichStatus.snapshot("file:\(messageId(message)):\(slot):\(file.resource.id.stringRepresentation)", item: item, signal: {
             fileSignal(file, message: message, context: context, approximate: approximate, archives: archives)
         }) else { return true }
         let status = snapshot.status
@@ -577,7 +588,11 @@ enum ChatLoomDrawnRichMediaStatus {
                 }
                 guard chrome.element(self.text("\(id).at", text, at: action, color: presentation.grayText, monospaced: true)) else { return false }
             case .Local:
-                guard chrome.add("\(id).af", parameters.finderLayout, at: action) != nil else { return false }
+                if canSave && snapshot.needsSave && !parameters.isCopyProtected {
+                    guard chrome.add("\(id).as", parameters.saveLayout, at: action) != nil else { return false }
+                } else {
+                    guard chrome.add("\(id).af", parameters.finderLayout, at: action) != nil else { return false }
+                }
             case .Remote:
                 guard chrome.add("\(id).ad", parameters.downloadLayout, at: action) != nil else { return false }
             }

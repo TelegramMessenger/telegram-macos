@@ -1990,7 +1990,7 @@ public enum LoomTelegramLibraries {
     ])
 
     public static let dataStorage = LoomLibrary(name: "dataStorage", summary: "The Data and Storage settings page of the current account.", functions: [
-        LoomFunction("state", kind: .source, access: .app, summary: "Source: a record with ready, storage and network (formatted usage, empty under 1 MB or while counting), autoDownload, photo, video and file (one-line summaries of each auto-download category), resetEnabled (the auto-download settings differ from the defaults), folder (the download folder path), autoplayGifs, autoplayVideos, proxy (the active proxy type or Disabled), canSensitive and sensitive (18+ content), exportTitle and exportInfo (the full export row). Also turns 18+ content on when an external age verification finishes."),
+        LoomFunction("state", kind: .source, access: .app, summary: "Source: a record with ready, storage and network (formatted usage, empty under 1 MB or while counting), autoDownload, photo, video and file (one-line summaries of each auto-download category), resetEnabled (the auto-download settings differ from the defaults), folder (the download folder path), autoSave (downloaded files are copied to the download folder), autoplayGifs, autoplayVideos, proxy (the active proxy type or Disabled), canSensitive and sensitive (18+ content), exportTitle and exportInfo (the full export row). Also turns 18+ content on when an external age verification finishes."),
         LoomFunction("speech", kind: .source, access: .app, summary: "Watches the on-device speech catalog, download status and voice transcription preference for this account."),
         LoomFunction("refreshSpeech", kind: .action, access: .app, summary: "Refreshes the on-device speech model catalog."),
         LoomFunction("setSpeechAutoDetect", ["on"], parameterTypes: ["bool"], kind: .action, access: .app, summary: "Sets automatic speech language detection."),
@@ -2004,6 +2004,7 @@ public enum LoomTelegramLibraries {
         LoomFunction("setAutoDownload", ["on"], kind: .action, access: .app, summary: "Turns automatic media download on or off."),
         LoomFunction("reset", kind: .action, access: .app, summary: "Restores the default auto-download settings. Ask the user first with ui.confirm."),
         LoomFunction("selectFolder", kind: .action, access: .app, summary: "Asks for a new download folder in an open panel and saves it."),
+        LoomFunction("setAutoSave", ["on"], kind: .action, access: .app, summary: "Sets whether downloaded files are copied to the download folder. When off, files stay in the media cache, open in Quick Look from a temporary copy and show a Save action."),
         LoomFunction("setAutoplayGifs", ["on"], kind: .action, access: .app, summary: "Turns autoplay of GIFs on or off."),
         LoomFunction("setAutoplayVideos", ["on"], kind: .action, access: .app, summary: "Turns autoplay of videos on or off."),
         LoomFunction("setSensitive", ["on"], kind: .action, access: .app, summary: "Shows or hides 18+ content; turning it on asks for age confirmation or verification first, as the server requires."),
@@ -2795,7 +2796,7 @@ public enum LoomTelegramLibraries {
         LoomFunction("openLink", ["id", "url"], kind: .action, access: .app, summary: "Executes a Telegram or email link belonging to the row through the chat's link handlers."),
         LoomFunction("instant", ["id"], kind: .action, access: .app, summary: "Opens the cached Instant View attached to the row when its preview supports Instant View."),
         LoomFunction("copyLink", ["id", "url"], kind: .action, access: .app, summary: "Copies the displayed address of a link that belongs to the current row."),
-        LoomFunction("messageAction", ["id", "action"], kind: .action, access: .app, summary: "Runs the named action on the current row: save, finder, select, forward, goto or delete. Rechecks chat permissions before applying an action."),
+        LoomFunction("messageAction", ["id", "action"], kind: .action, access: .app, summary: "Runs the named action on the current row: save (Save As), saveToFolder (copy to the download folder), finder, select, forward, goto or delete. Rechecks chat permissions before applying an action."),
     ])
 
     public static let peerMediaPolls = LoomLibrary(name: "peerMediaPolls", summary: "Live poll messages from the chat whose shared media tab is open, and actions on those messages.", functions: [

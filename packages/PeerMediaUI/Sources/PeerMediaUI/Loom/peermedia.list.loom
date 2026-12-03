@@ -92,7 +92,13 @@ component FileText(row) {
     ZStack(alignment: .topLeading) {
         Text(row.title).font("fileRowTitle").font(size: 13, weight: .medium).color(data.text).lineLimit(1).padding(top: 2)
         if row.subtitle != "" {
-            if row.status == "local" && row.canFinder {
+            if row.status == "local" && row.needsSave {
+                Text(l10n("Messages.File.State.Save")).font("fileRowFinder").font(size: 13).color(data.fileFinderLink)
+                    .lineLimit(1).margin(top: data.fileCaptionTop ?? 23).id("save_\(row.id)").onTap {
+                        if data.selecting { peerMediaList.messageAction(row.id, "select") }
+                        else { peerMediaList.messageAction(row.id, "saveToFolder") }
+                    }
+            } else if row.status == "local" && row.canFinder {
                 Text(l10n("Context.ShowInFinder")).font("fileRowFinder").font(size: 13).color(data.fileFinderLink)
                     .lineLimit(1).margin(top: data.fileCaptionTop ?? 23).id("finder_\(row.id)").onTap {
                         if data.selecting { peerMediaList.messageAction(row.id, "select") }
@@ -203,8 +209,8 @@ component MediaRow(row) {
     if row.kind == "file" {
         MediaRowBody(row: row)
             .accessibility(row.title, role: "button", value: row.subtitle)
-            .accessibilityAction(row.status == "local" && row.canFinder && !data.selecting ? l10n("Context.ShowInFinder") : "") {
-                if row.status == "local" && row.canFinder && !data.selecting { peerMediaList.messageAction(row.id, "finder") }
+            .accessibilityAction(row.status == "local" && row.canFinder && !data.selecting ? (row.needsSave ? l10n("Messages.File.State.Save") : l10n("Context.ShowInFinder")) : "") {
+                if row.status == "local" && row.canFinder && !data.selecting { peerMediaList.messageAction(row.id, row.needsSave ? "saveToFolder" : "finder") }
             }
             .onAccessibilityPress {
                 if data.selecting { peerMediaList.messageAction(row.id, "select") }

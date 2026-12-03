@@ -116,6 +116,7 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     private struct ResourceState {
         let status: MediaResourceStatus
         let archive: ArchiveStatus?
+        let needsSave: Bool
     }
 
     private weak var root: LoomView?
@@ -205,6 +206,17 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
         owners.object(forKey: owner)
     }
 
+    var fileActionsChanged: (() -> Void)?
+
+    private static func fileAction(_ state: ResourceState?) -> Bool? {
+        guard let state, state.status == .Local, state.archive == nil else { return nil }
+        return state.needsSave
+    }
+
+    func localFileNeedsSave(message: MessageId, file: TelegramMediaFile) -> Bool? {
+        return Self.fileAction(resourceStates[ResourceKey(message: message, resource: file.resource.id)])
+    }
+
     func draggableAttachment(key: Int, at point: CGPoint) -> (Media, Message, CGRect)? {
         guard let registration = owner?.registration(for: key), registration.families.contains(.files),
               case let .record(record) = registration.value, case let .record(audio)? = record["audio"],
@@ -287,8 +299,9 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
             archive = archiver.archive(.resource(resource)) |> map { Optional($0) }
         }
         let updating = kind == .file ? entry.parameters.getUpdatingMediaProgress(message.id) : .single(nil)
+        let needsSave = kind == .file ? fileNeedsManualSave(file, postbox: context.account.postbox) : .single(false)
         let key = ResourceKey(message: message.id, resource: file.resource.id)
-        entry.status.set((combineLatest(pending, archive, updating) |> deliverOnMainQueue).start(next: { [weak self, weak entry] status, archive, updating in
+        entry.status.set((combineLatest(pending, archive, updating, needsSave) |> deliverOnMainQueue).start(next: { [weak self, weak entry] status, archive, updating, needsSave in
             guard let self, let entry, self.tracked[entry.id] === entry else { return }
             var status = status
             if case let .progress(progress)? = archive { status = .Fetching(isActive: true, progress: Float(progress)) }
@@ -296,7 +309,11 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
             if self.resourceStates.count >= 2048, self.resourceStates[key] == nil {
                 self.resourceStates.removeAll(keepingCapacity: true)
             }
-            self.resourceStates[key] = ResourceState(status: status, archive: archive)
+            let previous = self.resourceStates[key]
+            self.resourceStates[key] = ResourceState(status: status, archive: archive, needsSave: needsSave)
+            if kind == .file, Self.fileAction(previous) != Self.fileAction(self.resourceStates[key]) {
+                self.fileActionsChanged?()
+            }
             if kind == .round, !Self.hasRoundVideoSpoiler(message) {
                 let time = CACurrentMediaTime()
                 if entry.roundDownloadProgress.update(status, at: time) {
@@ -598,7 +615,7 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
                         fields["at"] = .string("\(current) / \(String.prettySized(with: file.elapsedSize))")
                     }
                 case .Local:
-                    fields["a"] = .string(archive != nil ? "text" : "finder")
+                    fields["a"] = .string(archive != nil ? "text" : (resourceState?.needsSave == true ? "save" : "finder"))
                     if archive != nil { fields["at"] = .string(L.message.statusArchived) }
                 case .Remote:
                     fields["a"] = .string("download")
@@ -678,6 +695,8 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
             (entry.parameters as? ChatMediaVideoMessageLayoutParameters)?.transcribe()
         case "finder":
             if status == .Local, !entry.parameters.isProtected { showInFinder(entry.file, account: context.account) }
+        case "save":
+            if status == .Local, !entry.parameters.isProtected { saveToDownloadFolder(entry.file, messageId: entry.message.id, account: context.account, window: context.window) }
         case "download":
             if case .Remote? = status { fetch(entry, userInitiated: true) }
         case "open":
