@@ -33,7 +33,7 @@ struct WallpaperPreviewScreen {
 
 enum WallpaperPreviewLoomLibrary {
     static func make(context: any AccountContextProtocol, wallpaper: Wallpaper, source: WallpaperSource, onComplete: ((TelegramWallpaper?) -> Void)?, modalSize: NSSize? = nil) -> WallpaperPreviewScreen {
-        let resolvedSize = modalSize ?? defaultModalSize(context)
+        let resolvedSize = modalSize ?? defaultModalSize(context, wallpaper: wallpaper, source: source)
         let session = Session(context: context, wallpaper: wallpaper, source: source, modalSize: resolvedSize, onComplete: onComplete)
         return WallpaperPreviewScreen(
             libraries: session.makeLibraries(),
@@ -47,8 +47,12 @@ enum WallpaperPreviewLoomLibrary {
         )
     }
 
-    static func defaultModalSize(_ context: any AccountContextProtocol) -> NSSize {
+    static func defaultModalSize(_ context: any AccountContextProtocol, wallpaper: Wallpaper, source: WallpaperSource) -> NSSize {
         let chatSize = NSMakeSize(context.bindings.rootNavigation().frame.width, min(500, context.window.frame.height - 150))
+        if source.keepsImageAspect, case let .image(representations, _) = wallpaper, let dimensions = largestImageRepresentation(representations)?.dimensions.size, dimensions.height > 0, dimensions.width * WallpaperDimensions.height > dimensions.height * WallpaperDimensions.width {
+            let maxWidth = max(chatSize.width, context.window.frame.width - 100)
+            return NSMakeSize(min(maxWidth, floor(dimensions.width * chatSize.height / dimensions.height)), chatSize.height)
+        }
         return WallpaperDimensions.aspectFitted(chatSize)
     }
 
@@ -429,7 +433,7 @@ enum WallpaperPreviewLoomLibrary {
             case let .image(representations, settings):
                 guard let largest = largestImageRepresentation(representations) else { return }
                 let dimensions = largest.dimensions.size
-                let boundingSize = dimensions.fitted(maximumSize)
+                let boundingSize = dimensions.fitted(keepsImageAspect ? WallpaperPreviewImageBoundingSize : maximumSize)
                 imageSize = dimensions
                 let signal = chatWallpaper(
                     account: context.account,
@@ -539,7 +543,17 @@ enum WallpaperPreviewLoomLibrary {
             }))
         }
 
+        private var keepsImageAspect: Bool {
+            if case .image = state.wallpaper {
+                return source.keepsImageAspect
+            }
+            return false
+        }
+
         private var croppedRect: NSRect {
+            if keepsImageAspect {
+                return imageSize.bounds
+            }
             let fittedSize = WallpaperDimensions.aspectFitted(imageSize)
             return imageSize.bounds.focus(fittedSize)
         }
@@ -949,7 +963,7 @@ enum WallpaperPreviewLoomLibrary {
             }
         }
 
-        static func cropWallpaperImage(_ image: CGImage, dimensions: NSSize, rect: NSRect, magnify: CGFloat, settings: WallpaperSettings?) -> CGImage {
+        static func cropWallpaperImage(_ image: CGImage, dimensions: NSSize, rect: NSRect, magnify: CGFloat, settings: WallpaperSettings?, outputSize: NSSize) -> CGImage {
             let fittedSize = NSMakeSize(dimensions.width * magnify, dimensions.height * magnify)
             let cropped = generateImage(rect.size, contextGenerator: { size, ctx in
                 ctx.clear(NSMakeRect(0, 0, size.width, size.height))
@@ -959,7 +973,7 @@ enum WallpaperPreviewLoomLibrary {
                 ctx.draw(image, in: imageRect)
             }, opaque: false, scale: 1.0)!
 
-            let fitted = WallpaperDimensions.aspectFitted(dimensions)
+            let fitted = outputSize
             return generateImage(fitted, contextGenerator: { _, ctx in
                 let imageRect = NSMakeRect(0, 0, fitted.width, fitted.height)
                 ctx.clear(imageRect)
@@ -998,7 +1012,8 @@ enum WallpaperPreviewLoomLibrary {
                     if let representation = largestImageRepresentation(representations) {
                         let path = account.postbox.mediaBox.resourceStoragePath(representation.resource)
                         if let image = MediaBoxContent.read(path: path).flatMap({ NSImage(isolatedData: $0, displayColorSpace: .displayP3) })?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                            let fittedImage = cropWallpaperImage(image, dimensions: representation.dimensions.size, rect: rect, magnify: magnify, settings: nil)
+                            let fittedDimensions = rect.size.fitted(NSMakeSize(customWallpaperMaxPixelSide, customWallpaperMaxPixelSide))
+                            let fittedImage = cropWallpaperImage(image, dimensions: representation.dimensions.size, rect: rect, magnify: magnify, settings: nil, outputSize: fittedDimensions)
                             let options = NSMutableDictionary()
                             options.setValue(90 as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
                             var result: [TelegramMediaImageRepresentation] = []
@@ -1015,7 +1030,6 @@ enum WallpaperPreviewLoomLibrary {
                                 }
                             }
 
-                            let fittedDimensions = WallpaperDimensions.aspectFitted(representation.dimensions.size)
                             disposable.set(putToTemp(image: NSImage(cgImage: fittedImage, size: fittedDimensions), compress: false).start(next: { path in
                                 guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
                                     subscriber.putCompletion()
@@ -1103,7 +1117,7 @@ enum WallpaperPreviewLoomLibrary {
                         subscriber.putNext(wallpaper.withUpdatedSettings(settings))
                         subscriber.putCompletion()
                     } else if let path = account.postbox.mediaBox.completedResourceStoragePath(file.resource), let image = MediaBoxContent.read(path: path).flatMap({ NSImage(isolatedData: $0, displayColorSpace: .displayP3) })?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                        let fittedImage = cropWallpaperImage(image, dimensions: dimensions, rect: rect, magnify: magnify, settings: nil)
+                        let fittedImage = cropWallpaperImage(image, dimensions: dimensions, rect: rect, magnify: magnify, settings: nil, outputSize: WallpaperDimensions.aspectFitted(dimensions))
                         let options = NSMutableDictionary()
                         options.setValue(90 as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
                         var result: [TelegramMediaImageRepresentation] = []
@@ -1335,3 +1349,5 @@ enum WallpaperPreviewLoomLibrary {
         }
     }
 }
+
+private let WallpaperPreviewImageBoundingSize = NSMakeSize(max(WallpaperDimensions.width, WallpaperDimensions.height), max(WallpaperDimensions.width, WallpaperDimensions.height))

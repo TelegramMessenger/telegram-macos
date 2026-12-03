@@ -89,6 +89,15 @@ public enum WallpaperSource {
         }
     }
 
+    var keepsImageAspect: Bool {
+        switch self {
+        case .none, .gallery, .link:
+            return true
+        case .chat, .message, .custom:
+            return false
+        }
+    }
+
     public func withWallpaper(_ wallpaper: TelegramWallpaper) -> WallpaperSource {
         switch self {
         case .none:

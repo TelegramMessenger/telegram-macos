@@ -270,18 +270,7 @@ final class WallpaperPickerLoomLibrary {
             guard let self else { return }
             self.filePanelOpen = false
             guard self.importRevision == revision, let path = paths?.first else { return }
-            let read = Signal<Data?, NoError> { subscriber in
-                let data = fs(path).flatMap { size in
-                    size < 10 * 1024 * 1024 ? isolatedImageData(contentsOf: URL(fileURLWithPath: path)) : nil
-                }
-                subscriber.putNext(data)
-                subscriber.putCompletion()
-                return EmptyDisposable
-            } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-            let postbox = self.context.account.postbox
-            let load = read |> mapToSignal { data -> Signal<[TelegramMediaImageRepresentation]?, NoError> in
-                data.map { importWallpaperImage(postbox: postbox, data: $0) } ?? .single(nil)
-            } |> deliverOnMainQueue
+            let load = importCustomWallpaperImage(postbox: self.context.account.postbox, path: path)
             self.importWork.set(load.start(next: { [weak self] images in
                 guard let self, self.importRevision == revision else { return }
                 if let images {
