@@ -143,8 +143,12 @@ final class InstantViewWindowPresentation {
             (.Space, [.shift], .medium, "shiftSpace")
         ]
         for (key, modifiers, priority, name) in keys {
-            window.set(handler: { [weak screen] _ in
-                screen?.handle("key", [.string(name)]) == true ? .invoked : .rejected
+            window.set(handler: { [weak screen, weak window] _ in
+                guard let screen, let window else { return .rejected }
+                if key == .Space, let editor = window.firstResponder as? NSTextView, editor.isEditable {
+                    return .invokeNext
+                }
+                return screen.handle("key", [.string(name)]) ? .invoked : .rejected
             }, with: screen, for: key, priority: priority, modifierFlags: modifiers)
         }
     }
