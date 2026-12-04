@@ -163,9 +163,12 @@ final class EditorSession {
                                                                   context: context, interaction: mediaInteraction)
         }
         editor.registerMediaBlockViewTeardown { view in
-            guard let content = view as? ChatMediaContentView else { return }
-            content.willRemove()
-            content.clean()
+            if let content = view as? ChatMediaContentView {
+                content.willRemove()
+                content.clean()
+            } else if let slider = view as? InstantPageV2SlideshowView {
+                slider.clean()
+            }
         }
 
         editor.registerMediaGroupMosaic { mediaIDs, maxWidth in

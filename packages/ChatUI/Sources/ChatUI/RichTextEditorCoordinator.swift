@@ -272,6 +272,8 @@ public final class RichTextEditorCoordinator {
         if height <= 0 { height = 240 }
         let size = NSMakeSize(width, height)
         let view = existingView ?? InstantPageV2SlideshowView(frame: CGRect(origin: .zero, size: size))
+        let previousIndex = view.currentMediaIndex
+        let previousMedia = view.currentMedia
         view.setFrameSize(size)
         view.cornerRadius = 0
         view.configure(medias: medias, context: context, config: { media, _, index, _ in
@@ -283,6 +285,13 @@ public final class RichTextEditorCoordinator {
             parameters.forceSpoiler = spoilers.indices.contains(index) && spoilers[index]
             return (parent, parameters)
         }, size: size)
+        if let previousIndex {
+            let index = previousMedia.flatMap { previous in
+                (medias.first(where: { $0.index == previousIndex && $0.media.isEqual(to: previous) })
+                    ?? medias.first(where: { $0.media.isEqual(to: previous) }))?.index
+            } ?? medias.last(where: { $0.index <= previousIndex })?.index ?? medias[0].index
+            view.selectMedia(at: index)
+        }
         return view
     }
 
