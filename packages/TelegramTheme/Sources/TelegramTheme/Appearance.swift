@@ -837,7 +837,7 @@ private func generateSettingsActiveIcon(_ icon: CGImage, background: NSColor) ->
     return generateImage(NSMakeSize(24, 24), contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         ctx.setFillColor(background.cgColor)
-        ctx.addPath(CGPath(roundedRect: size.bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 5.9, cornerHeight: 5.9, transform: nil))
+        ctx.addPath(continuousRoundedRectPath(size.bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 5.9))
         ctx.fillPath()
         ctx.draw(icon, in: CGRect(origin: CGPoint(), size: size))
     }, scale: System.backingScale)!
@@ -846,7 +846,7 @@ private func generateSettingsActiveIcon(_ icon: CGImage, background: NSColor) ->
 private func generatePremiumIcon(_ icon: CGImage) -> CGImage {
     return generateImage(NSMakeSize(24, 24), contextGenerator: { size, ctx in
         ctx.clear(size.bounds)
-        ctx.addPath(CGPath(roundedRect: size.bounds, cornerWidth: 6.4, cornerHeight: 6.4, transform: nil))
+        ctx.addPath(continuousRoundedRectPath(size.bounds, cornerRadius: 6.4))
         ctx.clip()
 
         let colors = [

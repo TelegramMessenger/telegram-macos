@@ -119,6 +119,56 @@ private enum SessionDeviceIcon {
     var image: CGImage? {
         (NSImage(named: assetName) ?? NSImage(named: fallbackAssetName))?.precomposed()
     }
+
+    var animation: LocalAnimatedSticker {
+        switch self {
+        case .iPhoneDuo: return .device_iphoneduo
+        case .iPhonePro: return .device_iphonepro
+        case .iPhoneAir: return .device_iphoneair
+        case .iPhoneStandard: return .device_iphonestandard
+        case .iPhoneE: return .device_iphonee
+        case .iPhoneProClassic: return .device_iphoneproclassic
+        case .iPhoneClassic: return .device_iphoneclassic
+        case .iPhoneDual: return .device_iphonedual
+        case .iPhoneHome: return .device_iphonehome
+        case .iPhoneGeneric: return .device_iphonegeneric
+        case .iPhoneSimulator: return .device_iphonesimulator
+        case .iPadPro: return .device_ipadpro
+        case .iPadAir: return .device_ipadair
+        case .iPadHome: return .device_ipadhome
+        case .macBookPro: return .device_macbookpro
+        case .macBookAir: return .device_macbookair
+        case .iMac: return .device_imac
+        case .macMini: return .device_macmini
+        case .macStudio: return .device_macstudio
+        case .macPro: return .device_macpro
+        case .watch: return .device_watch
+        case .watchUltra: return .device_watchultra
+        case .visionPro: return .device_visionpro
+        case .galaxyS: return .device_galaxys
+        case .galaxyUltra: return .device_galaxyultra
+        case .galaxyFold: return .device_galaxyfold
+        case .galaxyFlip: return .device_galaxyflip
+        case .galaxyTab: return .device_galaxytab
+        case .pixel: return .device_pixel
+        case .xiaomi: return .device_xiaomi
+        case .vivo: return .device_vivo
+        case .oppo: return .device_oppo
+        case .nothing: return .device_nothing
+        case .androidGeneric: return .device_androidgeneric
+        }
+    }
+
+    var sheetBackgroundColor: NSColor {
+        switch self {
+        case .galaxyS, .galaxyUltra, .galaxyFold, .galaxyFlip, .galaxyTab, .pixel, .xiaomi, .vivo, .oppo, .nothing, .androidGeneric:
+            return NSColor(rgb: 0x34c759)
+        case .iPhoneSimulator:
+            return NSColor(rgb: 0x8e8e93)
+        default:
+            return NSColor(rgb: 0x0a84ff)
+        }
+    }
 }
 
 private func leadingNumber(_ string: String) -> Int? {
@@ -284,8 +334,9 @@ private func coloredIconForSession(_ session: RecentAccountSession) -> (CGImage?
     let device = session.deviceModel.lowercased()
     let systemVersion = session.systemVersion.lowercased()
     if session.isCurrent {
-        let icon = macDeviceIcon(device: device).image ?? NSImage(named: "Icon_Device_Apple")!.precomposed()
-        return (icon, LocalAnimatedSticker.device_mac, NSColor(rgb: 0x0079ff), nil)
+        let model = macDeviceIcon(device: device)
+        let icon = model.image ?? NSImage(named: "Icon_Device_Apple")!.precomposed()
+        return (icon, model.animation, model.sheetBackgroundColor, nil)
     }
     if device.contains("xbox") {
         return (NSImage(named: "Icon_Device_Xbox")!.precomposed(), nil, NSColor(rgb: 0x35c759), nil)
@@ -300,7 +351,7 @@ private func coloredIconForSession(_ session: RecentAccountSession) -> (CGImage?
         return (NSImage(named: "Icon_Device_Vivaldi")!.precomposed(), nil, NSColor(rgb: 0xff3c30), nil)
     }
     if device.contains("safari") {
-        return (NSImage(named: "Icon_Device_Safari")!.precomposed(), LocalAnimatedSticker.device_safari, NSColor(rgb: 0x0079ff), ["Com 2.Com 2.Заливка 1"])
+        return (NSImage(named: "Icon_Device_Safari")!.precomposed(), LocalAnimatedSticker.device_safari, NSColor(rgb: 0x0a84ff), ["Com 2.Com 2.Заливка 1"])
     }
     if device.contains("firefox") {
         return (NSImage(named: "Icon_Device_Firefox")!.precomposed(), LocalAnimatedSticker.device_firefox, NSColor(rgb: 0xff9500), nil)
@@ -309,44 +360,49 @@ private func coloredIconForSession(_ session: RecentAccountSession) -> (CGImage?
         return (NSImage(named: "Icon_Device_Opera")!.precomposed(), nil, NSColor(rgb: 0xff3c30), nil)
     }
     if platform.contains("android") {
-        let icon = androidDeviceIcon(device: device).image ?? NSImage(named: "Icon_Device_Android")!.precomposed()
-        return (icon, LocalAnimatedSticker.device_android, NSColor(rgb: 0x35c759), ["Eye L.Eye L.Заливка 1", "Eye R.Eye R.Заливка 1"])
+        let model = androidDeviceIcon(device: device)
+        let icon = model.image ?? NSImage(named: "Icon_Device_Android")!.precomposed()
+        return (icon, model.animation, model.sheetBackgroundColor, nil)
     }
     if device.contains("vision") || device.contains("realitydevice") {
-        return (SessionDeviceIcon.visionPro.image, LocalAnimatedSticker.device_mac, NSColor(rgb: 0x0079ff), nil)
+        let model = SessionDeviceIcon.visionPro
+        return (model.image, model.animation, model.sheetBackgroundColor, nil)
     }
     if device.contains("watch") {
-        let icon: SessionDeviceIcon = device.contains("ultra") ? .watchUltra : .watch
-        return (icon.image, LocalAnimatedSticker.device_iphone, NSColor(rgb: 0x0079ff), ["apple.apple.Заливка 1"])
+        let model: SessionDeviceIcon = device.contains("ultra") ? .watchUltra : .watch
+        return (model.image, model.animation, model.sheetBackgroundColor, nil)
     }
     if (platform.contains("macos") || systemVersion.contains("macos")) && !device.contains("iphone") && !device.contains("ipad") {
-        let icon = macDeviceIcon(device: device).image ?? NSImage(named: "Icon_Device_Apple")!.precomposed()
-        return (icon, LocalAnimatedSticker.device_mac, NSColor(rgb: 0x0079ff), nil)
+        let model = macDeviceIcon(device: device)
+        let icon = model.image ?? NSImage(named: "Icon_Device_Apple")!.precomposed()
+        return (icon, model.animation, model.sheetBackgroundColor, nil)
     }
     if device.contains("ipad") {
-        let icon = iPadDeviceIcon(device: device).image ?? NSImage(named: "Icon_Device_Ipad2")!.precomposed()
-        return (icon, LocalAnimatedSticker.device_ipad, NSColor(rgb: 0x0079ff), ["apple.apple.Заливка 1"])
+        let model = iPadDeviceIcon(device: device)
+        let icon = model.image ?? NSImage(named: "Icon_Device_Ipad2")!.precomposed()
+        return (icon, model.animation, model.sheetBackgroundColor, nil)
     }
     if device.contains("iphone") || device.contains("ipod") {
         let model = iPhoneDeviceIcon(device: device)
-        let color = model == .iPhoneSimulator ? NSColor(rgb: 0x8e8e93) : NSColor(rgb: 0x0079ff)
         let icon = model.image ?? NSImage(named: "Icon_Device_Iphone2")!.precomposed()
-        return (icon, LocalAnimatedSticker.device_iphone, color, ["apple.apple.Заливка 1"])
+        return (icon, model.animation, model.sheetBackgroundColor, nil)
     }
     if platform.contains("ios") || platform.contains("macos") || systemVersion.contains("macos") {
-        let icon = SessionDeviceIcon.iPhoneGeneric.image ?? NSImage(named: "Icon_Device_Iphone2")!.precomposed()
-        return (icon, LocalAnimatedSticker.device_iphone, NSColor(rgb: 0x0079ff), ["apple.apple.Заливка 1"])
+        let model = SessionDeviceIcon.iPhoneGeneric
+        let icon = model.image ?? NSImage(named: "Icon_Device_Iphone2")!.precomposed()
+        return (icon, model.animation, model.sheetBackgroundColor, nil)
     }
     if platform.contains("ubuntu") || systemVersion.contains("ubuntu") {
-        return (NSImage(named: "Icon_Device_Ubuntu")!.precomposed(), LocalAnimatedSticker.device_ubuntu, NSColor(rgb: 0x0079ff), ["Ellipse 25.Ellipse 24.Обводка 1", "Ellipse 24.Ellipse 24.Обводка 1", "Union.Union.Заливка 1"])
+        return (NSImage(named: "Icon_Device_Ubuntu")!.precomposed(), LocalAnimatedSticker.device_ubuntu, NSColor(rgb: 0xff9500), ["Ellipse 25.Ellipse 24.Обводка 1", "Ellipse 24.Ellipse 24.Обводка 1", "Union.Union.Заливка 1"])
     }
     if platform.contains("linux") || systemVersion.contains("linux") {
         return (NSImage(named: "Icon_Device_Linux")!.precomposed(), LocalAnimatedSticker.device_linux, NSColor(rgb: 0x8e8e93), nil)
     }
     if platform.contains("windows") || systemVersion.contains("windows") {
-        return (NSImage(named: "Icon_Device_Windows")!.precomposed(), LocalAnimatedSticker.device_windows, NSColor(rgb: 0x0079ff), ["Union.Union.Заливка 1"])
+        return (NSImage(named: "Icon_Device_Windows")!.precomposed(), LocalAnimatedSticker.device_windows, NSColor(rgb: 0x0a84ff), ["Union.Union.Заливка 1"])
     }
-    return (NSImage(named: "Icon_Device_Ipad2")!.precomposed(), LocalAnimatedSticker.device_ipad, NSColor(rgb: 0x0079ff), ["apple.apple.Заливка 1"])
+    let model = SessionDeviceIcon.iPadAir
+    return (NSImage(named: "Icon_Device_Ipad2")!.precomposed(), model.animation, model.sheetBackgroundColor, nil)
 }
 
 enum RecentSessionsLoomLibrary {

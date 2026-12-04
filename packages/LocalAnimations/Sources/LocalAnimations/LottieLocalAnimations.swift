@@ -105,15 +105,49 @@ public enum LocalAnimatedSticker : String {
     case hand_animation
     
     case device_android
+    case device_androidgeneric
     case device_chrome
     case device_firefox
+    case device_galaxyflip
+    case device_galaxyfold
+    case device_galaxys
+    case device_galaxytab
+    case device_galaxyultra
+    case device_imac
     case device_ipad
+    case device_ipadair
+    case device_ipadhome
+    case device_ipadpro
     case device_iphone
+    case device_iphoneair
+    case device_iphoneclassic
+    case device_iphonedual
+    case device_iphoneduo
+    case device_iphonee
+    case device_iphonegeneric
+    case device_iphonehome
+    case device_iphonepro
+    case device_iphoneproclassic
+    case device_iphonesimulator
+    case device_iphonestandard
     case device_linux
     case device_mac
+    case device_macbookair
+    case device_macbookpro
+    case device_macmini
+    case device_macpro
+    case device_macstudio
+    case device_nothing
+    case device_oppo
+    case device_pixel
     case device_safari
     case device_ubuntu
+    case device_visionpro
+    case device_vivo
+    case device_watch
+    case device_watchultra
     case device_windows
+    case device_xiaomi
     
     case change_sim
     case pirate_flag

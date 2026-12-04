@@ -240,6 +240,13 @@
    "size": 1012
   },
   {
+   "messageId": 0,
+   "name": "device_androidgeneric",
+   "remote": true,
+   "sha256": "a7c4da86c8cd40d13168ab2bfb5d8257d373ce9f4f2245ea6feb8b0359d3e307",
+   "size": 1251
+  },
+  {
    "messageId": 46,
    "name": "device_chrome",
    "remote": true,
@@ -254,6 +261,48 @@
    "size": 3181
   },
   {
+   "messageId": 0,
+   "name": "device_galaxyflip",
+   "remote": true,
+   "sha256": "ca11c015a02bc859b8581fb43b9b6f92983ca37d4d0ed459961f9e891382c047",
+   "size": 1954
+  },
+  {
+   "messageId": 0,
+   "name": "device_galaxyfold",
+   "remote": true,
+   "sha256": "115635a7636c6711a017d0043596751abb6b203fb92f52e7cd557d5118803f1f",
+   "size": 2026
+  },
+  {
+   "messageId": 0,
+   "name": "device_galaxys",
+   "remote": true,
+   "sha256": "f744a0b3bed203d2b3027d75d8b1fd3da911c601326f916ee17eb420f7c10cfa",
+   "size": 1257
+  },
+  {
+   "messageId": 0,
+   "name": "device_galaxytab",
+   "remote": true,
+   "sha256": "0bdde6aa08ccef9bcb9692eb09b04685cc464aa8e62439a263589423b4c609c3",
+   "size": 2295
+  },
+  {
+   "messageId": 0,
+   "name": "device_galaxyultra",
+   "remote": true,
+   "sha256": "e6dc32d90f3a80debc28489e33f6d9e7ccbba7b50a744c76f48b0e7ff963b783",
+   "size": 1282
+  },
+  {
+   "messageId": 0,
+   "name": "device_imac",
+   "remote": true,
+   "sha256": "442235456bcb56fc4c34b4871ad9bb105c037c095047d06d1272d0aabfa66f5b",
+   "size": 1163
+  },
+  {
    "messageId": 48,
    "name": "device_ipad",
    "remote": true,
@@ -261,11 +310,109 @@
    "size": 1679
   },
   {
+   "messageId": 0,
+   "name": "device_ipadair",
+   "remote": true,
+   "sha256": "ff905d19b84ccd153be8f38df450821697c11b93f4c7184196468d70982b6c0c",
+   "size": 2214
+  },
+  {
+   "messageId": 0,
+   "name": "device_ipadhome",
+   "remote": true,
+   "sha256": "a42aa26511147aedb771dfc990f21def9315d3e289476a6f25c5c8dd436c7497",
+   "size": 2343
+  },
+  {
+   "messageId": 0,
+   "name": "device_ipadpro",
+   "remote": true,
+   "sha256": "62325fbaefaaa78efb69d62ffec95df52983b1dac65d1520503408017f066596",
+   "size": 2332
+  },
+  {
    "messageId": 49,
    "name": "device_iphone",
    "remote": true,
    "sha256": "fca777017f9eb7a4b0ec14176c7dcf213f833796bedb768e63c1d537c093f0ab",
    "size": 1884
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphoneair",
+   "remote": true,
+   "sha256": "15dd9bfcff47d1ba71ea57ef5ff199f98e2a9df52c906a05455e94a1e77c41a3",
+   "size": 1295
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphoneclassic",
+   "remote": true,
+   "sha256": "87f0d38aa9880f2d17bb96ea8152ade1e49c8fb78e39563a0c58b775d9efce33",
+   "size": 1296
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphonedual",
+   "remote": true,
+   "sha256": "5931d372869ecf117f70c4a7c166d9d02f1ec5f13da5a6700248c250771a18d1",
+   "size": 1289
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphoneduo",
+   "remote": true,
+   "sha256": "3abac0a1829f5cb886e85521d91b6b43a926ab3c063e4617b80eb001bcaa6668",
+   "size": 2022
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphonee",
+   "remote": true,
+   "sha256": "6e85d691688fbe7bdc51023f2821c176613fb13a00e926f064e19d7e1664d80a",
+   "size": 1237
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphonegeneric",
+   "remote": true,
+   "sha256": "e5678171569b68490f101d8cad8448761c5f20a56d75256515909bbcfc7a4d85",
+   "size": 1298
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphonehome",
+   "remote": true,
+   "sha256": "2ebc6421e5e225bc9d9283532733d0f939dd38c52b5777def23e2a64ade83acf",
+   "size": 1328
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphonepro",
+   "remote": true,
+   "sha256": "0b279dc0b54c40f086dcd97bf3d05af29da0b704419e9e1926873b2b70e9c5c0",
+   "size": 1284
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphoneproclassic",
+   "remote": true,
+   "sha256": "0e92fc4cd21d82a0366bc31575aa514185ec1786d3f8717c34963c747cff112e",
+   "size": 1303
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphonesimulator",
+   "remote": true,
+   "sha256": "6a91d521c55cc6e55967c68d473f5bfdb5375bf259413d8f7a527255b4b910a5",
+   "size": 1805
+  },
+  {
+   "messageId": 0,
+   "name": "device_iphonestandard",
+   "remote": true,
+   "sha256": "68552154e21bbdfbf33d94962d7c1bf9a42b6f807ce9fceb4b53cc0f26cf7acd",
+   "size": 1289
   },
   {
    "messageId": 50,
@@ -282,6 +429,62 @@
    "size": 1647
   },
   {
+   "messageId": 0,
+   "name": "device_macbookair",
+   "remote": true,
+   "sha256": "047c2d899a43989202ef75339cceb94ffb638c61fe6a3f72da32bada942a76e9",
+   "size": 1493
+  },
+  {
+   "messageId": 0,
+   "name": "device_macbookpro",
+   "remote": true,
+   "sha256": "70dd0d378231acc0051d3ad83b43e3b0696a5bf6415fc56085d547043102fd2d",
+   "size": 1494
+  },
+  {
+   "messageId": 0,
+   "name": "device_macmini",
+   "remote": true,
+   "sha256": "7d016c8b15b725d0fbe4c75d9d3aff2f031e32bc333b9ae1ef6c7a6d844f7e9c",
+   "size": 1604
+  },
+  {
+   "messageId": 0,
+   "name": "device_macpro",
+   "remote": true,
+   "sha256": "07ec6552e80c7fd05e272c374608dddd8cace15bdf1180593946383b0ff4f7c8",
+   "size": 801
+  },
+  {
+   "messageId": 0,
+   "name": "device_macstudio",
+   "remote": true,
+   "sha256": "cf29787cfacc36170b75e19fad3beb6130685f55ffade862575614c1aa3d1162",
+   "size": 1705
+  },
+  {
+   "messageId": 0,
+   "name": "device_nothing",
+   "remote": true,
+   "sha256": "cc0aba533f1f7c107f77ae380e60590390c35af7454d89e5dc441ab9d3575dbb",
+   "size": 1224
+  },
+  {
+   "messageId": 0,
+   "name": "device_oppo",
+   "remote": true,
+   "sha256": "3f477bda23a71cf04c9dddb19ba904b0da54b92abd1a490d5920308efc908af1",
+   "size": 1241
+  },
+  {
+   "messageId": 0,
+   "name": "device_pixel",
+   "remote": true,
+   "sha256": "51f50f7ebe756aebbb477fe7d3bcb6fa59ce7f90e9c8fbd3c555437165734222",
+   "size": 1269
+  },
+  {
    "messageId": 52,
    "name": "device_safari",
    "remote": true,
@@ -296,11 +499,46 @@
    "size": 981
   },
   {
+   "messageId": 0,
+   "name": "device_visionpro",
+   "remote": true,
+   "sha256": "40ab4509234635474ccb0110f3f117f8a241312b51a59ca687962de74888ee0b",
+   "size": 1085
+  },
+  {
+   "messageId": 0,
+   "name": "device_vivo",
+   "remote": true,
+   "sha256": "192f78ea8438a654f19b7279d576b24d22ae2dfb4b2a306864cd0f446efc86cd",
+   "size": 1213
+  },
+  {
+   "messageId": 0,
+   "name": "device_watch",
+   "remote": true,
+   "sha256": "01a868b13da6c82f2278e2895f78ce4fcf33ac50c3cff1db4ebf2e328d39dd54",
+   "size": 932
+  },
+  {
+   "messageId": 0,
+   "name": "device_watchultra",
+   "remote": true,
+   "sha256": "f35279546fb33e32bda1a14806af71b6399282a807e2604a0bebce6944bae11a",
+   "size": 1013
+  },
+  {
    "messageId": 54,
    "name": "device_windows",
    "remote": true,
    "sha256": "f08540378a86854691ed0f831dbceee16d70dcadae645e6a29cf9fe8abb69ff7",
    "size": 786
+  },
+  {
+   "messageId": 0,
+   "name": "device_xiaomi",
+   "remote": true,
+   "sha256": "6767c793357b065c0fc7372ab08c9a3e32de435327ffa388272b2167c366e4c3",
+   "size": 1326
   },
   {
    "messageId": 55,

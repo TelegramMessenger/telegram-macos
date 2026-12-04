@@ -355,9 +355,9 @@ extension PremiumValue {
                 ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: size.height), options: CGGradientDrawingOptions())
             }
             ctx.setBlendMode(.plusLighter)
-            ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileGradient).precomposed(), in: size.bounds)
+            ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileGradient).precomposed(flipVertical: true), in: size.bounds)
             ctx.setBlendMode(.overlay)
-            ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileBackdrop).precomposed(), in: size.bounds)
+            ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileBackdrop).precomposed(flipVertical: true), in: size.bounds)
             ctx.setBlendMode(.normal)
         })!
         
@@ -365,7 +365,7 @@ extension PremiumValue {
             ctx.clear(size.bounds)
             
             ctx.setFillColor(NSColor.white.cgColor)
-            ctx.addPath(CGPath(roundedRect: size.bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 5.9, cornerHeight: 5.9, transform: nil))
+            ctx.addPath(continuousRoundedRectPath(size.bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 5.9))
             ctx.fillPath()
             
             ctx.draw(img, in: size.bounds)

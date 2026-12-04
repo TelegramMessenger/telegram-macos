@@ -503,9 +503,9 @@ let hiddenChatsSettingsIcon: CGImage = {
     return generateImage(NSMakeSize(side, side), contextGenerator: { size, ctx in
         let bounds = CGRect(origin: CGPoint(), size: size)
         ctx.clear(bounds)
-        ctx.addPath(CGPath(roundedRect: bounds, cornerWidth: 6.4, cornerHeight: 6.4, transform: nil))
+        ctx.addPath(continuousRoundedRectPath(bounds, cornerRadius: 6.4))
         ctx.clip()
-        ctx.setFillColor(NSColor(red: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
+        ctx.setFillColor(NSColor(srgbRed: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
         ctx.fill(bounds)
         ctx.setBlendMode(.plusLighter)
         ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileGradient).precomposed(flipVertical: true), in: bounds)
