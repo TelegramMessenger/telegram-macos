@@ -116,6 +116,15 @@ func peerMediaSearchKind(_ mode: PeerMediaCollectionMode?) -> PeerMediaSearchKin
     }
 }
 
+func peerMediaSupportsMessageSelection(_ mode: PeerMediaCollectionMode?) -> Bool {
+    switch mode {
+    case .photoOrVideo?, .gifs?, .file?, .webpage?, .music?, .voice?:
+        return true
+    default:
+        return false
+    }
+}
+
 func peerMediaSelectionSurface(inProfile: Bool, rowTheme: PeerInfoRowTheme?) -> Value {
     guard inProfile, let rowTheme else { return .null }
     return .record([

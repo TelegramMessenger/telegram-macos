@@ -175,6 +175,47 @@ final class PeerMediaGroupMembersFlowTests: XCTestCase {
         XCTAssertNil(activityMedia())
     }
 
+    func testEditingAvailabilityUsesDeletableRowsNotTagPermissions() throws {
+        let h = try Harness(rows: [])
+        XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(false))
+        func update(_ rows: [Value], removing: [String: Value] = [:], basic: Bool = false) throws {
+            guard case .record(var data)? = h.runtime.value(of: "data") else { return XCTFail("Missing state") }
+            data["rows"] = .list(rows)
+            data["removing"] = .record(removing)
+            data["basicGroup"] = .bool(basic)
+            try h.publish(.record(data))
+        }
+        for basic in [false, true] {
+            let tagOnly = row("1", ["editTag": true, "deletable": false, "role": "owner"])
+            let deletable = row("2", ["deletable": true, "presence": "recently"])
+            try update([tagOnly], basic: basic)
+            XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(false))
+            try update([tagOnly, deletable], basic: basic)
+            XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(true))
+            try update([tagOnly, deletable], removing: ["2": true], basic: basic)
+            XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(false))
+            try update([tagOnly, deletable], basic: basic)
+            XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(true))
+            try update([tagOnly], basic: basic)
+            XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(false))
+        }
+    }
+
+    func testEditingAvailabilityFollowsCollapsedMembersAndExpansion() throws {
+        let rows = (1...51).map { row(String($0), ["deletable": .bool($0 == 51)]) }
+        let h = try Harness(rows: rows, memberCount: 101)
+        XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(false))
+        try h.act("showMore") { $0.style.onTap }
+        XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(true))
+        guard case .record(var data)? = h.runtime.value(of: "data") else { return XCTFail("Missing state") }
+        data["removing"] = .record(["51": true])
+        try h.publish(.record(data))
+        XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(false))
+        data["removing"] = .record([:])
+        try h.publish(.record(data))
+        XCTAssertEqual(h.runtime.value(of: "canEdit"), .bool(true))
+    }
+
     func testEditingAndRemovingRows() throws {
         let harness = try Harness(rows: [
             row("1", ["deletable": .bool(true)]),
