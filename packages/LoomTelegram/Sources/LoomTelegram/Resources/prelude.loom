@@ -264,11 +264,9 @@ component LinkRow(title, id, value = "") {
 component PopUpValue(text, id = "", enabled = true) {
     HStack(spacing: text != "" ? 6 : 0) {
         if text != "" {
-            Text(text).font(size: 13).color(enabled ? "text" : "secondary").lineLimit(1).smoothFonts().id(id != "" ? id + ".popup" : "popup.value")
-            Image("icon.settingsPopUp").frame(width: 20, height: 20).opacity(enabled ? 1 : 0.5).accessibility(role: "none")
-        } else {
-            Image("icon.settingsPopUp").frame(width: 20, height: 20).opacity(enabled ? 1 : 0.5).accessibility(role: "none").id(id != "" ? id + ".popup" : "popup.value")
+            Text(text).font(size: 13).color(enabled ? "text" : "secondary").lineLimit(1).smoothFonts()
         }
+        Image("icon.settingsPopUp").frame(width: 20, height: 20).opacity(enabled ? 1 : 0.5).accessibility(role: "none")
     }
 }
 component SelectorRow(title, value, id, arrow = true, enabled = true) {
@@ -277,8 +275,8 @@ component SelectorRow(title, value, id, arrow = true, enabled = true) {
             HStack(spacing: 0) {
                 RowTitle(text: title, enabled: enabled); Spacer()
                 if s.settings {
-                    Text(value).font(size: 13).color(enabled ? "text" : "secondary").lineLimit(1).smoothFonts().id(id + ".popup")
-                    Image("icon.settingsPopUp").frame(width: 20, height: 20).padding(leading: 6).opacity(enabled ? 1 : 0.5)
+                    Text(value).font(size: 13).color(enabled ? "text" : "secondary").lineLimit(1).smoothFonts()
+                    Image("icon.settingsPopUp").frame(width: 20, height: 20).padding(leading: 6).opacity(enabled ? 1 : 0.5).accessibility(role: "none")
                 } else if arrow {
                     RowValue(text: value); Image("next").padding(leading: 6).opacity(enabled ? 1 : 0.7)
                 } else {

@@ -92,6 +92,7 @@ final class StorageUsageFlowTests: XCTestCase {
         "StorageUsage.KeepMedia.Exceptions_other": "%d exceptions",
         "Timer.Days_other": "%d days", "Timer.Weeks_other": "%d weeks", "Timer.Months_other": "%d months",
         "StorageUsage.Selected.ClearPart": "Clear Selected %@", "StorageUsage.ClearedText": "%@ freed on your Device!",
+        "StorageUsage.ClearButtonItem.Selected": "%1$@ selected",
     ])
 
     private func source() throws -> String {
@@ -165,10 +166,25 @@ final class StorageUsageFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap, id), on: row)
     }
 
+    private func checkboxImage(_ id: String) -> String {
+        switch id {
+        case "photos": return "icon.settingsCheckboxSelected:#5ac8fa"
+        case "videos": return "icon.settingsCheckboxSelected:#3478f6"
+        case "files": return "icon.settingsCheckboxSelected:#34c759"
+        case "music": return "icon.settingsCheckboxSelected:#ff2d55"
+        case "other": return "icon.settingsCheckboxSelected:#c4c4c6"
+        case "stickers": return "icon.settingsCheckboxSelected:#5856d6"
+        case "avatars": return "icon.settingsCheckboxSelected:#af52de"
+        case "misc": return "icon.settingsCheckboxSelected:#ff9500"
+        default: return "icon.settingsCheckboxSelected:#3478f6"
+        }
+    }
+
     private func tapCheckbox(_ runtime: LoomRuntime, _ id: String) throws {
         let row = try XCTUnwrap(element(runtime, "category." + id), id)
+        let target = checkboxImage(id)
         var box: Element?
-        func visit(_ e: Element) { if box == nil, e.style.checkmark == "icon.storageUsage.check." + id { box = e }; e.children.forEach(visit) }
+        func visit(_ e: Element) { if box == nil, e.style.checkmark == target { box = e }; e.children.forEach(visit) }
         visit(row)
         let check = try XCTUnwrap(box, "checkbox " + id)
         runtime.perform(action: try XCTUnwrap(check.style.onTap), on: check)
@@ -247,12 +263,12 @@ final class StorageUsageFlowTests: XCTestCase {
         XCTAssertEqual(badge(slices[5]).last, "12 B|bold|#5856d6")
         XCTAssertEqual(ids(runtime, prefix: "category."), ["videos", "photos", "files", "music", "other", "stickers", "avatars", "misc"])
         XCTAssertEqual(texts(element(runtime, "category.misc")), ["StorageUsage.Category.Miscellaneous <0.1%", "1 B"])
-        let checkInset = { (id: String) in self.elements(runtime, { $0.style.checkmark == "icon.storageUsage.check." + id }).first?.style.padding.leading }
+        let checkInset = { (id: String) in self.elements(runtime, { $0.style.checkmark == self.checkboxImage(id) }).first?.style.padding.leading }
         XCTAssertEqual(checkInset("stickers"), 32, "grouped rows are indented")
         XCTAssertEqual(checkInset("videos"), 0)
         XCTAssertEqual(elements(runtime, { $0.style.image == "icon.networkUsage.chevronUp" }).count, 1)
         let separators = elements(runtime, { $0.kind == .divider }).map { $0.style.padding.leading }
-        XCTAssertEqual(Array(separators.prefix(8)), [14, 14, 14, 14, 14, 46, 46, 46])
+        XCTAssertEqual(Array(separators.prefix(8)), [10, 10, 10, 10, 10, 10, 10, 10])
     }
 
     func testDeselectedCategoriesLeaveTheChart() throws {
@@ -371,11 +387,11 @@ final class StorageUsageFlowTests: XCTestCase {
         XCTAssertEqual(unselected(runtime), ["other", "stickers", "avatars", "misc"])
         XCTAssertEqual(h.calls, [])
         runtime.set("unselected", .list([]))
-        let checks = elements(runtime, { $0.style.checkmark.hasPrefix("icon.storageUsage.check.") })
-        XCTAssertEqual(checks.map { $0.style.image }, Array(repeating: "icon.chatToggleUnselected", count: 5))
+        let checks = elements(runtime, { $0.style.checkmark.hasPrefix("icon.settingsCheckboxSelected:") })
+        XCTAssertEqual(checks.map { $0.style.image }, Array(repeating: "icon.settingsCheckboxUnselected", count: 5))
         XCTAssertEqual(checks.map { $0.style.value }, [1, 1, 1, 1, 1])
         try tapCheckbox(runtime, "videos")
-        XCTAssertEqual(elements(runtime, { $0.style.checkmark == "icon.storageUsage.check.videos" }).first?.style.value, 0)
+        XCTAssertEqual(elements(runtime, { $0.style.checkmark == self.checkboxImage("videos") }).first?.style.value, 0)
     }
 
     func testToggleMaths() throws {
@@ -403,11 +419,14 @@ final class StorageUsageFlowTests: XCTestCase {
         let h = Harness()
         h.value = Self.data()
         let runtime = try runtime(h)
-        XCTAssertEqual(texts(element(runtime, "clear")), ["StorageUsage.Clear.Confirm.OK.All", "4997 B"])
+        XCTAssertEqual(texts(element(runtime, "clear")), ["StorageUsage.Clear.Confirm.OK.All"])
+        XCTAssertTrue(allTexts(runtime).contains("4997 B selected"))
         runtime.set("unselected", Self.list(["videos"]))
-        XCTAssertEqual(texts(element(runtime, "clear")), ["StorageUsage.Selected.ClearDisabled", "1587 B"])
+        XCTAssertEqual(texts(element(runtime, "clear")), ["StorageUsage.Selected.ClearDisabled"])
+        XCTAssertTrue(allTexts(runtime).contains("1587 B selected"))
         runtime.set("unselected", Self.list(["photos", "videos", "files", "music", "other", "stickers", "avatars", "misc"]))
         XCTAssertEqual(texts(element(runtime, "clear")), ["StorageUsage.Selected.ClearDisabled"])
+        XCTAssertFalse(allTexts(runtime).contains { $0.hasSuffix(" selected") })
         XCTAssertEqual(element(runtime, "clear")?.style.disabled, true)
         try tap(runtime, "clear")
         XCTAssertEqual(h.calls, [], "a disabled clear button asks nothing")

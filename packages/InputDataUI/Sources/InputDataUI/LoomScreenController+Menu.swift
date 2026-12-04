@@ -296,9 +296,13 @@ public extension LoomView {
     }
 
     private func findPopUpAnchor(in element: Element) -> Element? {
-        let id = element.style.id
-        if id == "popup.value" || id.hasSuffix(".popup") { return element }
-        for child in element.children {
+        for (index, child) in element.children.enumerated() {
+            if child.kind == .image, child.style.image == "icon.settingsPopUp" {
+                if index > 0, element.children[index - 1].kind == .text, !element.children[index - 1].style.text.isEmpty {
+                    return element.children[index - 1]
+                }
+                return child
+            }
             if let found = findPopUpAnchor(in: child) { return found }
         }
         return nil

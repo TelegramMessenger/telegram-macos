@@ -184,7 +184,7 @@ SettingsScreen {
         }
         if draft.enabled {
             SectionGap()
-            Header(text: upper(l10n(messageKey() + ".Title")))
+            Header(text: l10n(messageKey() + ".Title"))
             let reply = shortcut()
             if reply == nil {
                 Card {

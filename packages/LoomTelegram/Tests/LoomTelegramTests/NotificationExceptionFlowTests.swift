@@ -38,7 +38,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
     private func checked(_ runtime: LoomRuntime) -> [String] {
         elements(runtime, { !$0.style.id.isEmpty }).filter { row in
             var on = false
-            func visit(_ e: Element) { if e.kind == .image && e.style.image == "check" && !e.style.hidden { on = true }; e.children.forEach(visit) }
+            func visit(_ e: Element) { if e.style.accessibilityRole == "radioButton" && e.style.accessibilityValue == .bool(true) { on = true }; e.children.forEach(visit) }
             visit(row)
             return on
         }.map { $0.style.id }

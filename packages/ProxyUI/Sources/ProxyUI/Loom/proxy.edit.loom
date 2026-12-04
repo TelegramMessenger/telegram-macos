@@ -96,7 +96,7 @@ component SecretField(secret, id, placeholder, limit, secure = false) {
 SettingsScreen {
     SectionGap()
     if savedKind == nil {
-        Header(text: upper(l10n("ProxySettings.Type")))
+        Header(text: l10n("ProxySettings.Type"))
         Card {
             KindRow(id: "mtp", title: l10n("ProxySettings.MTP"), selected: kind == "mtp")
             RowSeparator()
@@ -106,7 +106,7 @@ SettingsScreen {
         }
         SectionGap()
     }
-    Header(text: upper(l10n("ProxySettings.ConnectionHeader")))
+    Header(text: l10n("ProxySettings.ConnectionHeader"))
     Card {
         InputRow(text: $host, id: "host", placeholder: l10n("ProxySettings.Server"), limit: 400)
         if kind != "web" {

@@ -66,8 +66,8 @@ final class SettingsScreenTerminalInsetsTests: XCTestCase {
         let runtime = try runtime("settings.network_usage", package: "DataUsageUI", data: ["ready": .bool(false)])
         let (scroll, column) = try layout(runtime, width: 400)
         XCTAssertTrue(column.layoutChildren.allSatisfy { $0.kind == .spacer })
-        XCTAssertEqual(column.layoutChildren.map(\.frame.height), [20, 20])
-        XCTAssertEqual(scroll.contentSize.height, 40)
+        XCTAssertEqual(column.layoutChildren.map(\.frame.height), [10, 20])
+        XCTAssertEqual(scroll.contentSize.height, 30)
     }
 
     func testPasscodeSettingsEndsWithOneSectionInsetAcrossAvailableControls() throws {

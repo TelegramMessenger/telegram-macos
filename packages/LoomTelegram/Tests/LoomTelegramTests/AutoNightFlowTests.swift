@@ -128,7 +128,7 @@ final class AutoNightFlowTests: XCTestCase {
         _ = runtime.flush()
         return ["disabled", "scheduled", "system"].filter { id in
             var on = false
-            func visit(_ e: Element) { if e.kind == .image, e.style.image == "check", !e.style.hidden { on = true }; e.children.forEach(visit) }
+            func visit(_ e: Element) { if e.style.accessibilityRole == "radioButton", e.style.accessibilityValue == .bool(true) { on = true }; e.children.forEach(visit) }
             find(runtime, id).map(visit)
             return on
         }

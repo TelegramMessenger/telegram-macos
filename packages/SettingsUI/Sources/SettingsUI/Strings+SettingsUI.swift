@@ -42,7 +42,6 @@ enum L {
         static var proxyConnecting: String { Localization.translate(key: "AccountSettings.Proxy.Connecting", hash: 0x4877903c7b9c3d63) }
         static var proxyDisabled: String { Localization.translate(key: "AccountSettings.Proxy.Disabled", hash: 0x5739cb9740d9bf3e) }
         static var sendGift: String { Localization.translate(key: "AccountSettings.SendGift", hash: 0xe8cc1d94ad2e92ec) }
-        static var setProfileColor: String { Localization.translate(key: "AccountSettings.SetProfileColor", hash: 0xb6aa6c9fc1b0594c) }
         static var stars: String { Localization.translate(key: "AccountSettings.Stars", hash: 0x4064a58f62c9d4d4) }
         static var stickers: String { Localization.translate(key: "AccountSettings.Stickers", hash: 0x23131c9d795e05ee) }
         static var stickersAndEmoji: String { Localization.translate(key: "AccountSettings.StickersAndEmoji", hash: 0x36ded610ddfd81cd) }
@@ -345,19 +344,12 @@ enum L {
         static var emojiPrediction: String { Localization.translate(key: "GeneralSettings.EmojiPrediction", hash: 0x01950b880fd59d92) }
         static var emojiReplacements: String { Localization.translate(key: "GeneralSettings.EmojiReplacements", hash: 0x6361ffcbb4cbfea0) }
         static var energySaving: String { Localization.translate(key: "GeneralSettings.EnergySaving", hash: 0x86f554221996f3bb) }
-        static var forceTouchEdit: String { Localization.translate(key: "GeneralSettings.ForceTouch.Edit", hash: 0xf63e88af688a030c) }
-        static var forceTouchForward: String { Localization.translate(key: "GeneralSettings.ForceTouch.Forward", hash: 0xf1c2d244f1252622) }
-        static var forceTouchHeader: String { Localization.translate(key: "GeneralSettings.ForceTouchHeader", hash: 0x7b4390101637c832) }
         static var forceTouchReact: String { Localization.translate(key: "GeneralSettings.ForceTouch.React", hash: 0xda44358950c54ee7) }
-        static var forceTouchReply: String { Localization.translate(key: "GeneralSettings.ForceTouch.Reply", hash: 0x70ee17a473ba6030) }
-        static var inputSettings: String { Localization.translate(key: "GeneralSettings.InputSettings", hash: 0x995df200177f685c) }
         static var interfaceHeader: String { Localization.translate(key: "GeneralSettings.InterfaceHeader", hash: 0xc4d9c8ae1f2da7a1) }
         static var liteMode: String { Localization.translate(key: "GeneralSettings.LiteMode", hash: 0x813d985a800468e9) }
         static var loomDeveloperInfo: String { Localization.translate(key: "GeneralSettings.LoomDeveloper.Info", hash: 0xa543e8d9feba92f7) }
         static var previewChatsInfo: String { Localization.translate(key: "GeneralSettings.PreviewChats.Info", hash: 0x79beaeec58c405bc) }
         static var previewChatsText: String { Localization.translate(key: "GeneralSettings.PreviewChats.Text", hash: 0x98d321067dd92f7b) }
-        static var sendByCmdEnter: String { Localization.translate(key: "GeneralSettings.SendByCmdEnter", hash: 0x7511f4c70975e9ea) }
-        static var sendByEnter: String { Localization.translate(key: "GeneralSettings.SendByEnter", hash: 0x9b0e422e288b80bf) }
         static var sendLargePhotos: String { Localization.translate(key: "GeneralSettings.SendLargePhotos", hash: 0x4e06db9c1b32e2f0) }
         static var shortcuts: String { Localization.translate(key: "GeneralSettings.Shortcuts", hash: 0x0919a3190315f92c) }
         static var shortcutsHeader: String { Localization.translate(key: "GeneralSettings.ShortcutsHeader", hash: 0x6b00a74e69c2a661) }
@@ -369,6 +361,14 @@ enum L {
         static var spellingCheckWhileTyping: String { Localization.translate(key: "GeneralSettings.Spelling.CheckWhileTyping", hash: 0x37c87621dc985e57) }
         static var spellingTitle: String { Localization.translate(key: "GeneralSettings.Spelling.Title", hash: 0xe269f88a5f9624a8) }
         static var statusBarItem: String { Localization.translate(key: "GeneralSettings.StatusBarItem", hash: 0x9e2cca61236d73fb) }
+        static var viewControllerForceClick: String { Localization.translate(key: "GeneralSettings.ViewController.ForceClick", hash: 0xc0533a785f398300) }
+        static var viewControllerForceClickEdit: String { Localization.translate(key: "GeneralSettings.ViewController.ForceClickEdit", hash: 0x02152829c521cec3) }
+        static var viewControllerForceClickForward: String { Localization.translate(key: "GeneralSettings.ViewController.ForceClickForward", hash: 0x76eaacad411d27c1) }
+        static var viewControllerForceClickReply: String { Localization.translate(key: "GeneralSettings.ViewController.ForceClickReply", hash: 0xcb7603c36970b507) }
+        static var viewControllerMessagesHeader: String { Localization.translate(key: "GeneralSettings.ViewController.MessagesHeader", hash: 0xf9b4a21b7e36a9cb) }
+        static var viewControllerSendWith: String { Localization.translate(key: "GeneralSettings.ViewController.SendWith", hash: 0x60a5de656a97f1f0) }
+        static var viewControllerSendWithCmdReturn: String { Localization.translate(key: "GeneralSettings.ViewController.SendWithCmdReturn", hash: 0x881d30e191de8f51) }
+        static var viewControllerSendWithReturn: String { Localization.translate(key: "GeneralSettings.ViewController.SendWithReturn", hash: 0xbc40550a6596a2d9) }
     }
 
     enum globalTimer {
@@ -402,6 +402,9 @@ enum L {
     }
 
     enum liteMode {
+        static func controllerBatteryBelow(_ p1: String) -> String { Localization.translate(key: "LiteMode.Controller.BatteryBelow", hash: 0x276d74d4e056cc8d, [p1]) }
+        static var controllerOff: String { Localization.translate(key: "LiteMode.Controller.Off", hash: 0x7830fa98d122d6a1) }
+        static var controllerTurnOnAutomatically: String { Localization.translate(key: "LiteMode.Controller.TurnOnAutomatically", hash: 0x414c42fcaf98fa37) }
         static var disableAlert: String { Localization.translate(key: "LiteMode.DisableAlert", hash: 0x64173c9807cbd2d0) }
         static var disabled: String { Localization.translate(key: "LiteMode.Disabled", hash: 0xa1d6acdf00b6970b) }
         static var enableText: String { Localization.translate(key: "LiteMode.EnableText", hash: 0xbc8ecda891bb1ac0) }
@@ -409,9 +412,6 @@ enum L {
         static var info: String { Localization.translate(key: "LiteMode.Info", hash: 0xcd5eafee699d585b) }
         static var keyLiquidGlassInfo: String { Localization.translate(key: "LiteMode.Key.liquidGlass.Info", hash: 0x3fd8db9888fdc562) }
         static var keyLiquidGlassTitle: String { Localization.translate(key: "LiteMode.Key.liquidGlass.Title", hash: 0x16622b0d94cf770d) }
-        static var lowPower: String { Localization.translate(key: "LiteMode.LowPower", hash: 0xd478da4a79f286b0) }
-        static func lowPowerInfo(_ p1: String) -> String { Localization.translate(key: "LiteMode.LowPower.Info", hash: 0x7aee450d7e983f81, [p1]) }
-        static var lowPowerInfoFull: String { Localization.translate(key: "LiteMode.LowPower.InfoFull", hash: 0xe2464790d1160e78) }
         static var title: String { Localization.translate(key: "LiteMode.Title", hash: 0xd481cec66139fc2c) }
     }
 
@@ -708,7 +708,6 @@ enum L {
     enum navigation {
         static var close: String { Localization.translate(key: "Navigation.Close", hash: 0x0f8046ea7253d2de) }
         static var done: String { Localization.translate(key: "Navigation.Done", hash: 0x229df821c93d785c) }
-        static var edit: String { Localization.translate(key: "Navigation.Edit", hash: 0xef7c7d2439fca390) }
         static var next: String { Localization.translate(key: "Navigation.Next", hash: 0xc0c0e8a8b69c8b4c) }
     }
 

@@ -1912,7 +1912,7 @@ final class ProxyFlowTests: XCTestCase {
             var out: [String] = []
             func visit(_ e: Element, _ row: String?) {
                 let row = e.style.id.isEmpty ? row : e.style.id
-                if e.kind == .image, e.style.image == "check", !e.style.hidden, let row { out.append(row) }
+                if e.style.accessibilityRole == "radioButton", e.style.accessibilityValue == .bool(true), let row { out.append(row) }
                 e.children.forEach { visit($0, row) }
             }
             visit(runtime.root, nil)
@@ -1929,11 +1929,11 @@ final class ProxyFlowTests: XCTestCase {
         let newSocks = make(["kind": .string("socks5")])
         XCTAssertEqual(ids(newSocks), ["mtp", "socks5", "web", "host", "port", "username", "password"])
         XCTAssertEqual(texts(newSocks), [
-            "PROXYSETTINGS.TYPE",
+            "ProxySettings.Type",
             "ProxySettings.MTP",
             "ProxySettings.Socks5",
             "ProxySettings.WEB",
-            "PROXYSETTINGS.CONNECTIONHEADER",
+            "ProxySettings.ConnectionHeader",
             "ProxySettings.CredentialsHeader",
         ])
         XCTAssertEqual(checkedKind(newSocks), ["socks5"])
@@ -1947,11 +1947,11 @@ final class ProxyFlowTests: XCTestCase {
         let socks = make(["kind": .string("socks5"), "host": .string("185.12.40.7"), "port": .string("1080"), "username": .string("alice"), "hasPassword": .bool(true), "edits": .int(1)])
         XCTAssertEqual(ids(socks), ["mtp", "socks5", "web", "host", "port", "username", "password", "copy"])
         XCTAssertEqual(texts(socks), [
-            "PROXYSETTINGS.TYPE",
+            "ProxySettings.Type",
             "ProxySettings.MTP",
             "ProxySettings.Socks5",
             "ProxySettings.WEB",
-            "PROXYSETTINGS.CONNECTIONHEADER",
+            "ProxySettings.ConnectionHeader",
             "ProxySettings.CredentialsHeader",
             "ProxySettings.CopyLink",
             "ProxySettings.QR.Text",
@@ -1967,11 +1967,11 @@ final class ProxyFlowTests: XCTestCase {
         XCTAssertEqual(ids(mtp), ["mtp", "socks5", "web", "host", "port", "secret", "copy"])
         XCTAssertEqual(checkedKind(mtp), ["mtp"])
         XCTAssertEqual(texts(mtp), [
-            "PROXYSETTINGS.TYPE",
+            "ProxySettings.Type",
             "ProxySettings.MTP",
             "ProxySettings.Socks5",
             "ProxySettings.WEB",
-            "PROXYSETTINGS.CONNECTIONHEADER",
+            "ProxySettings.ConnectionHeader",
             "ProxySettings.Mtp.Sponsor",
             "ProxySettings.CopyLink",
             "ProxySettings.QR.Text",
@@ -1986,11 +1986,11 @@ final class ProxyFlowTests: XCTestCase {
         XCTAssertEqual(ids(web), ["mtp", "socks5", "web", "host", "secret", "copy"])
         XCTAssertEqual(checkedKind(web), ["web"])
         XCTAssertEqual(texts(web), [
-            "PROXYSETTINGS.TYPE",
+            "ProxySettings.Type",
             "ProxySettings.MTP",
             "ProxySettings.Socks5",
             "ProxySettings.WEB",
-            "PROXYSETTINGS.CONNECTIONHEADER",
+            "ProxySettings.ConnectionHeader",
             "ProxySettings.Web.FixedPort",
             "ProxySettings.CopyLink",
             "ProxySettings.QR.Text",
@@ -2004,7 +2004,7 @@ final class ProxyFlowTests: XCTestCase {
         let edit = make(["savedKind": .string("socks5"), "kind": .string("socks5"), "host": .string("10.0.0.2"), "port": .string("9050"), "username": .string("bob")])
         XCTAssertEqual(ids(edit), ["host", "port", "username", "password", "copy"])
         XCTAssertEqual(texts(edit), [
-            "PROXYSETTINGS.CONNECTIONHEADER",
+            "ProxySettings.ConnectionHeader",
             "ProxySettings.CredentialsHeader",
             "ProxySettings.CopyLink",
             "ProxySettings.QR.Text",
@@ -2083,7 +2083,7 @@ final class LiteModeFlowTests: XCTestCase {
             return {}
         }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let env = DefaultEnvironment(strings: ["LiteMode.LowPower.Info": "LiteMode.LowPower.Info:%1$@"])
+        let env = DefaultEnvironment(strings: ["LiteMode.Controller.BatteryBelow": "LiteMode.Controller.BatteryBelow:%1$@"])
         let runtime = LoomRuntime(document: doc, environment: env, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -2100,12 +2100,12 @@ final class LiteModeFlowTests: XCTestCase {
         XCTAssertEqual(collect { $0.kind == .text }.map(\.style.text), [
             "LiteMode.EnableText",
             "LiteMode.Info",
-            "LiteMode.LowPower",
-            "LiteMode.LowPower.Info:30",
+            "LiteMode.Controller.TurnOnAutomatically",
+            "LiteMode.Controller.BatteryBelow:30%",
             "LiteMode.Key.liquidGlass.Title",
             "LiteMode.Key.liquidGlass.Info",
         ] + expectedKeyTexts)
-        XCTAssertEqual(collect { !$0.style.id.isEmpty }.map(\.style.id), ["enabled", "liquidGlass"] + keys)
+        XCTAssertEqual(collect { !$0.style.id.isEmpty }.map(\.style.id), ["enabled", "lowBattery", "liquidGlass"] + keys)
         XCTAssertEqual(collect { $0.kind == .image }.map(\.style.image), keys.map { "icon.liteMode." + $0 })
         let slider = try XCTUnwrap(collect { $0.kind == .stepSlider }.first)
         XCTAssertEqual(slider.style.stepCount, 10)
@@ -2113,15 +2113,25 @@ final class LiteModeFlowTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(collect { $0.style.id == "liquidGlass" }.first).style.disabled)
         XCTAssertFalse(try XCTUnwrap(collect { $0.style.id == "video" }.first).style.disabled)
 
+        setState?(makeState(enabled: false, lowBattery: 90, liquidGlassAvailable: false))
+        _ = runtime.flush()
+        XCTAssertEqual(collect { $0.kind == .text }.map(\.style.text), [
+            "LiteMode.EnableText",
+            "LiteMode.Info",
+            "LiteMode.Controller.TurnOnAutomatically",
+            "LiteMode.Controller.BatteryBelow:90%",
+        ] + expectedKeyTexts)
+        XCTAssertEqual(try XCTUnwrap(collect { $0.kind == .stepSlider }.first).style.value, 8)
+
         setState?(makeState(enabled: true, lowBattery: 100, liquidGlassAvailable: false))
         _ = runtime.flush()
         XCTAssertEqual(collect { $0.kind == .text }.map(\.style.text), [
             "LiteMode.EnableText",
             "LiteMode.Info",
-            "LiteMode.LowPower",
-            "LiteMode.LowPower.InfoFull",
+            "LiteMode.Controller.TurnOnAutomatically",
+            "LiteMode.Controller.Off",
         ] + expectedKeyTexts)
-        XCTAssertEqual(collect { !$0.style.id.isEmpty }.map(\.style.id), ["enabled"] + keys)
+        XCTAssertEqual(collect { !$0.style.id.isEmpty }.map(\.style.id), ["enabled", "lowBattery"] + keys)
         XCTAssertEqual(try XCTUnwrap(collect { $0.kind == .stepSlider }.first).style.value, 9)
         XCTAssertFalse(try XCTUnwrap(collect { $0.style.id == "enabled" }.first).style.disabled)
         XCTAssertTrue(try XCTUnwrap(collect { $0.style.id == "video" }.first).style.disabled)
@@ -2152,7 +2162,7 @@ final class ReactionNotificationsFlowTests: XCTestCase {
         libraries.implementAction("ui.menu") { args, call in
             let items = (args[1].asList ?? []).map { item -> String in
                 guard case let .record(r) = item else { return "" }
-                return (r["id"]?.text ?? "") + (r["icon"] != nil ? "*" : "")
+                return (r["id"]?.text ?? "") + (r["checked"]?.isTruthy == true ? "*" : "")
             }
             calls.append("menu:" + items.joined(separator: ","))
             call.send(args[0].text, [.string("everyone")])

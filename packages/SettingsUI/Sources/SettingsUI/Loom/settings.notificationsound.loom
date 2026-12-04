@@ -25,7 +25,7 @@ SettingsScreen {
     if sounds.ready {
         let missing = sounds.listed && substring(sounds.tone, 0, 6) == "cloud." && !any(sounds.cloud, c => c.id == sounds.tone)
         SectionGap()
-        Header(text: upper(l10n("NotificationSound.Tones.Title")))
+        Header(text: l10n("NotificationSound.Tones.Title"))
         Card {
             for sound, i in sounds.cloud key sound.id {
                 if i > 0 { RowSeparator() }

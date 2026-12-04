@@ -118,7 +118,7 @@ FillScreen(bottom: 0) {
             SectionGap()
         }
         if alwaysOn || !stories {
-            Header(text: upper(l10n("NotificationSound.Tones.Title")))
+            Header(text: l10n("NotificationSound.Tones.Title"))
             if count(settings.cloud) > 0 || canAdd() {
                 Card {
                     for file, i in toneRows.cloud key file.id {

@@ -1,5 +1,6 @@
 title "LiteMode.Title"
 meta analytics = "settings.power_saving"
+meta widthState = "width"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
@@ -10,6 +11,7 @@ import ui
 component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
 
 state lite = ["enabled": false, "lowBattery": 10, "liquidGlass": false, "liquidGlassAvailable": false, "keys": []] from liteMode.state()
+state width = 0
 
 func batteryIndex(v) = min(9, max(0, round(v / 10) - 1))
 func batteryPercent(v) = (batteryIndex(v) + 1) * 10
@@ -29,6 +31,7 @@ func batterySteps() = [
 SettingsScreen {
     let percent = batteryPercent(lite.lowBattery)
     let subtitle = percent == 100 ? l10n("LiteMode.Controller.Off") : l10n("LiteMode.Controller.BatteryBelow", "\(percent)%")
+    let inline = width == 0 || width >= 400
     SectionGap()
     Card {
         Row(id: "enabled") {
@@ -37,16 +40,17 @@ SettingsScreen {
             RowSwitch(on: lite.enabled)
         }.onTap { liteMode.toggle() }
         RowSeparator()
-        ViewThatFits {
+        if inline {
             HStack(spacing: 16) {
-                RowTitleDesc(title: l10n("LiteMode.Controller.TurnOnAutomatically"), desc: subtitle).frame(minWidth: 160).fillWidth()
-                StepSlider(value: batteryIndex(lite.lowBattery), steps: batterySteps()).lineWidth(6).padding(h: 0, v: 0).frame(width: 240, height: 40).onChange { liteMode.setLowBattery((newValue + 1) * 10) }.id("lowBattery")
-            }.pixelCenter()
+                RowTitleDesc(title: l10n("LiteMode.Controller.TurnOnAutomatically"), desc: subtitle).frame(minWidth: 120).fillWidth()
+                StepSlider(value: batteryIndex(lite.lowBattery), steps: batterySteps()).lineWidth(6).padding(h: 0, v: 0).frame(width: min(320, max(140, (width > 0 ? min(width, 640) : 640) / 2 - 40)), height: 40).onChange { liteMode.setLowBattery((newValue + 1) * 10) }.id("lowBattery")
+            }.pixelCenter().padding(h: 10, v: 10).fillWidth()
+        } else {
             VStack(spacing: 8, alignment: .leading) {
                 RowTitleDesc(title: l10n("LiteMode.Controller.TurnOnAutomatically"), desc: subtitle).fillWidth()
                 StepSlider(value: batteryIndex(lite.lowBattery), steps: batterySteps()).lineWidth(6).padding(h: 0, v: 0).frame(height: 40).fillWidth().onChange { liteMode.setLowBattery((newValue + 1) * 10) }.id("lowBattery")
-            }
-        }.padding(h: 10, v: 10).fillWidth()
+            }.padding(h: 10, v: 10).fillWidth()
+        }
     }
     if lite.liquidGlassAvailable {
         SectionGap()

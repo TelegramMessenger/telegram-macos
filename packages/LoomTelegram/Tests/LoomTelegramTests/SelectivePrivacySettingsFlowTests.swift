@@ -135,17 +135,20 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
     func testRuleSelectsAndExceptionsFollowIt() throws {
         let h = Harness(kind: "presence", premium: false, hideReadTime: .bool(false))
         let runtime = try runtime(h, environment: EnglishFlowEnvironment())
-        XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "disable", "hideReadTime", "premium"])
+        XCTAssertEqual(ids(runtime), ["setting", "info", "disable", "hideReadTime", "premium"])
         XCTAssertEqual(texts(runtime, "disable"), ["Never Share With", "Add Users"])
-        try tap(runtime, "contacts")
-        XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "disable", "enable", "hideReadTime", "premium"])
+        h.menuReply = "contacts"
+        try tap(runtime, "setting")
+        XCTAssertEqual(ids(runtime), ["setting", "info", "disable", "enable", "hideReadTime", "premium"])
         XCTAssertEqual(texts(runtime, "enable"), ["Always Share With…", "2 users"])
-        try tap(runtime, "nobody")
-        XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "enable", "hideReadTime", "premium"])
+        h.menuReply = "nobody"
+        try tap(runtime, "setting")
+        XCTAssertEqual(ids(runtime), ["setting", "info", "enable", "hideReadTime", "premium"])
+        h.menuReply = nil
         try tap(runtime, "enable")
         try tap(runtime, "hideReadTime")
         try tap(runtime, "premium")
-        XCTAssertEqual(h.calls, ["select contacts", "select nobody", "exceptions enable", "premium lastSeen true"])
+        XCTAssertEqual(h.calls.filter { !$0.hasPrefix("menu ") }, ["select contacts", "select nobody", "exceptions enable", "premium lastSeen true"])
         XCTAssertTrue(runtime.handle("removed"))
         XCTAssertTrue(runtime.handle("removed"))
         XCTAssertEqual(h.saved.count, 1)
@@ -168,21 +171,28 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
     func testVoiceMessagesWithoutPremiumIsLocked() throws {
         let h = Harness(kind: "voiceMessages", premium: false)
         let runtime = try runtime(h)
-        XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info"])
-        XCTAssertEqual(elements(runtime, { $0.style.image == "icon.premiumLockGray" }).count, 2)
-        try tap(runtime, "contacts")
+        XCTAssertEqual(ids(runtime), ["setting", "info"])
+        h.menuReply = "contacts"
+        try tap(runtime, "setting")
         XCTAssertTrue(runtime.handle("link", [.string("")]))
-        XCTAssertEqual(h.calls, ["alert PrivacySettings.Voice.PremiumError Alert.LearnMore", "premium settings false", "premium lastSeen true"])
+        XCTAssertEqual(h.calls, [
+            "menu everybody:PrivacySettingsController.Everbody:,contacts:PrivacySettingsController.MyContacts:menu_lock,nobody:PrivacySettingsController.Nobody:menu_lock",
+            "alert PrivacySettings.Voice.PremiumError Alert.LearnMore",
+            "premium settings false",
+            "premium lastSeen true",
+        ])
         XCTAssertEqual(runtime.value(of: "setting"), .string("everybody"))
     }
 
     func testPhoneNumberDiscovery() throws {
         let h = Harness(kind: "phoneNumber", setting: "nobody", discovery: .bool(true))
         let runtime = try runtime(h)
-        XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "discovery.everybody", "discovery.contacts", "enable"])
-        try tap(runtime, "discovery.contacts")
-        try tap(runtime, "everybody")
-        XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "disable"])
+        XCTAssertEqual(ids(runtime), ["setting", "discovery", "enable"])
+        h.menuReply = "discovery.contacts"
+        try tap(runtime, "discovery")
+        h.menuReply = "everybody"
+        try tap(runtime, "setting")
+        XCTAssertEqual(ids(runtime), ["setting", "info", "disable"])
         XCTAssertTrue(runtime.handle("removed"))
         XCTAssertEqual(saved(h, "discovery"), .bool(false))
         XCTAssertEqual(saved(h, "setting"), .string("everybody"))
@@ -191,13 +201,15 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
     func testCallsPeerToPeer() throws {
         let h = Harness(kind: "voiceCalls", p2p: .string("contacts"))
         let runtime = try runtime(h, environment: EnglishFlowEnvironment())
-        XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "disable", "p2p.everybody", "p2p.contacts", "p2p.nobody", "p2p.disable", "p2p.enable"])
+        XCTAssertEqual(ids(runtime), ["setting", "info", "disable", "p2p", "p2p.disable", "p2p.enable"])
         XCTAssertEqual(texts(runtime, "p2p.disable"), ["Never Allow", "1 users"])
-        try tap(runtime, "p2p.nobody")
-        XCTAssertEqual(ids(runtime).suffix(4), ["p2p.everybody", "p2p.contacts", "p2p.nobody", "p2p.enable"])
+        h.menuReply = "p2p.nobody"
+        try tap(runtime, "p2p")
+        XCTAssertEqual(ids(runtime).suffix(2), ["p2p", "p2p.enable"])
+        h.menuReply = nil
         try tap(runtime, "p2p.enable")
         try tap(runtime, "disable")
-        XCTAssertEqual(h.calls, ["exceptions p2p.enable", "exceptions disable"])
+        XCTAssertEqual(h.calls.filter { !$0.hasPrefix("menu ") }, ["exceptions p2p.enable", "exceptions disable"])
         XCTAssertTrue(runtime.handle("removed"))
         XCTAssertEqual(saved(h, "p2p"), .string("nobody"))
     }
@@ -206,7 +218,8 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
         let h = Harness(kind: "profilePhoto", photo: true)
         var runtime = try self.runtime(h)
         XCTAssertFalse(ids(runtime).contains("publicPhoto"))
-        try tap(runtime, "contacts")
+        h.menuReply = "contacts"
+        try tap(runtime, "setting")
         XCTAssertEqual(ids(runtime).suffix(2), ["publicPhoto", "removePhoto"])
         XCTAssertEqual(texts(runtime, "publicPhoto"), ["PrivacySettingsController.UpdatePublicPhoto"])
         let removeRow = try XCTUnwrap(elements(runtime) { $0.style.id == "removePhoto" }.first)
@@ -223,7 +236,7 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
         try tap(runtime, "removePhoto")
         h.confirm = true
         try tap(runtime, "removePhoto")
-        XCTAssertEqual(h.calls, ["select contacts", "menu file:EditAvatar.PhotoOrVideo:menu_shared_media,customize:EditAvatar.Customize:menu_view_sticker_set", "photo file", "confirm Privacy.ResetPhoto.Confirm", "confirm Privacy.ResetPhoto.Confirm", "removePhoto"])
+        XCTAssertEqual(h.calls.dropFirst(), ["select contacts", "menu file:EditAvatar.PhotoOrVideo:menu_shared_media,customize:EditAvatar.Customize:menu_view_sticker_set", "photo file", "confirm Privacy.ResetPhoto.Confirm", "confirm Privacy.ResetPhoto.Confirm", "removePhoto"])
 
         let uploading = Harness(kind: "profilePhoto", uploading: true, disablePeerCount: 1)
         runtime = try self.runtime(uploading)
@@ -236,16 +249,17 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
     func testGifts() throws {
         let h = Harness(kind: "gifts", gifts: ["limited": true])
         let runtime = try runtime(h)
-        XCTAssertEqual(ids(runtime), ["showGiftButton", "everybody", "contacts", "nobody", "info", "disable", "gift.unlimited", "gift.limited", "gift.unique", "gift.channel", "gift.premium"])
+        XCTAssertEqual(ids(runtime), ["showGiftButton", "setting", "info", "disable", "gift.unlimited", "gift.limited", "gift.unique", "gift.channel", "gift.premium"])
         try tap(runtime, "showGiftButton")
         try tap(runtime, "gift.unlimited")
         try tap(runtime, "gift.unique")
         try tap(runtime, "gift.premium")
-        try tap(runtime, "everybody")
+        h.menuReply = "everybody"
+        try tap(runtime, "setting")
         try tap(runtime, "disable")
         try tap(runtime, "gift.channel")
-        try tap(runtime, "everybody")
-        XCTAssertEqual(h.calls, ["select everybody"])
+        try tap(runtime, "setting")
+        XCTAssertEqual(h.calls.filter { !$0.hasPrefix("menu ") }, ["select everybody"])
         XCTAssertTrue(runtime.handle("removed"))
         XCTAssertEqual(saved(h, "showGiftButton"), .bool(true))
         XCTAssertEqual(saved(h, "gifts"), .record(["unlimited": .bool(true), "limited": .bool(true), "unique": .bool(true), "premium": .bool(true), "channel": .bool(true)]))
@@ -267,12 +281,12 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
         let runtime = try runtime(h)
         XCTAssertEqual(ids(runtime).first, "birthday")
         let intro = try XCTUnwrap(elements(runtime, { $0.style.id == "birthday" }).first)
-        XCTAssertEqual(intro.style.font.size, 12)
+        XCTAssertEqual(intro.style.font.size, 11)
         XCTAssertNotNil(intro.style.onLink)
         XCTAssertTrue(runtime.handle("link", [.string("")]))
         XCTAssertEqual(h.calls, ["birthday"])
         h.data["hasBirthday"] = .bool(true)
         h.push?(.record(h.data))
-        XCTAssertEqual(ids(runtime).first, "everybody")
+        XCTAssertEqual(ids(runtime).first, "setting")
     }
 }
