@@ -68,7 +68,7 @@ public final class LoomPluginInterface {
         self.repository = repository
         self.localize = localize
         self.locale = locale
-        panels = LoomPluginPanels(parent: parent, persistence: placementFile, theme: theme, placements: placements, dock: dock)
+        panels = LoomPluginPanels(parent: parent, persistence: placementFile, theme: theme, localize: localize, placements: placements, dock: dock)
         overlays = LoomPluginOverlays(runtime: runtime, theme: theme, locale: locale)
         runtime.inputCaptureHint = localize("Plugins.PressEscToExit")
         runtime.showPanel = { [weak self] item, context in self?.present(item, context: context) }
