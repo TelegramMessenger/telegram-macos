@@ -1542,7 +1542,10 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
 
         updateMinMaxWindowSize(layout: state)
         context.layout = state
-        applyWindowChrome(forState: state)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.applyWindowChrome(forState: self.view.splitView.layoutState)
+        }
     }
 
     @available(macOS 10.15, *)
