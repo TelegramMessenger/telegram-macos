@@ -15,6 +15,7 @@ final class PeerMediaLoomTabsBar: TitledBarView, LoomSectionsBar {
     static let contentTabsInset: CGFloat = 12
     private static let contentCornerRadius: CGFloat = 20
     let tabsView = GlassTabsView(frame: .zero)
+    private let dragBlocker = WindowDragBlocker()
     private let account: Account?
     var select: ((Int) -> Void)?
     var selectProfileTab: ((Int) -> Void)?
@@ -224,5 +225,8 @@ final class PeerMediaLoomTabsBar: TitledBarView, LoomSectionsBar {
         let x = floorToScreenPixels(backingScaleFactor, (bounds.width - tabsSize.width) / 2)
         let y = inContent ? Self.contentTabsInset : floorToScreenPixels(backingScaleFactor, (bounds.height - tabsSize.height) / 2)
         tabsView.apply(frame: NSRect(origin: NSPoint(x: x, y: y), size: tabsSize), transition: .immediate)
+        if !inContent {
+            dragBlocker.cover(NSRect(origin: NSPoint(x: x, y: y), size: tabsSize), in: self)
+        }
     }
 }

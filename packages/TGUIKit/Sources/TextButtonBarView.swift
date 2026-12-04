@@ -6,6 +6,7 @@ open class TextButtonBarView: BarView {
     private static let horizontalPad: CGFloat = 20
 
     public let button: TextButton
+    private let dragBlocker = WindowDragBlocker()
     private var progressIndicator: ProgressIndicator?
     private weak var progressAnchor: NSView?
     private var currentTexts: [ControlState: String] = [:]
@@ -171,6 +172,7 @@ open class TextButtonBarView: BarView {
         let y = floorToScreenPixels(backingScaleFactor, (size.height - pillHeight) / 2)
         transition.updateFrame(view: button, frame: NSMakeRect(x, y, btnSize.width, btnSize.height))
         button.updateLayout(size: btnSize, transition: transition)
+        dragBlocker.cover(NSMakeRect(x, y, btnSize.width, btnSize.height), in: self)
         progressIndicator?.center()
     }
 

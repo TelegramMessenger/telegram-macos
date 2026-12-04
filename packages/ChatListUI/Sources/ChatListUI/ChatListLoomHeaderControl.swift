@@ -8,6 +8,7 @@ import TelegramContext
 final class ChatListLoomHeaderControl {
     private let screen: LoomEmbeddedScreen
     private let menus = ChatListRowLoomMenu()
+    private let dragBlocker = WindowDragBlocker()
     var view: LoomView { screen.view }
     var activate: (() -> Void)?
     var menu: (() -> ContextMenu?)?
@@ -17,6 +18,8 @@ final class ChatListLoomHeaderControl {
               let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.header-control", bundle: .module), environment: environment,
                                               account: context, frame: frame, state: ["presentsMenu": .bool(presentsMenu)]) else { return nil }
         self.screen = screen
+        dragBlocker.autoresizingMask = [.width, .height]
+        dragBlocker.cover(screen.view.bounds, in: screen.view)
         screen.onEvent = { [weak self] event, arguments in
             switch event {
             case "activate": self?.activate?()

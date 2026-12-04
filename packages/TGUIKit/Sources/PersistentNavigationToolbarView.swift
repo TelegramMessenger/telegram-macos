@@ -150,6 +150,7 @@ private final class BackForwardSegmentPill: Control {
     private let contentView: BackForwardSegmentContentView
     private var trackingAreaRef: NSTrackingArea?
     private var startedSegment: BackForwardSegmentContentView.Segment?
+    private let dragBlocker = WindowDragBlocker()
     private let backAccessibility = BackForwardAccessibilityButton()
     private let forwardAccessibility = BackForwardAccessibilityButton()
 
@@ -231,6 +232,7 @@ private final class BackForwardSegmentPill: Control {
         glassView.updateLayout(size: bounds.size, transition: .immediate)
         contentView.frame = bounds
         contentView.layer?.cornerRadius = bounds.height / 2
+        dragBlocker.cover(bounds, in: self)
     }
 
     override func updateTrackingAreas() {

@@ -5,6 +5,7 @@ public class ImageBarView: BarView {
     public static let pillSize: CGFloat = 40
 
     public var button: ImageButton = ImageButton()
+    private let dragBlocker = WindowDragBlocker()
 
     public func set(image: CGImage, highlightImage: CGImage? = nil) {
         button.set(image: image, for: .Normal)
@@ -55,6 +56,7 @@ public class ImageBarView: BarView {
         let y = floorToScreenPixels(backingScaleFactor, (size.height - pillSize) / 2)
         transition.updateFrame(view: button, frame: NSMakeRect(x, y, pillSize, pillSize))
         button.updateLayout(size: NSMakeSize(pillSize, pillSize), transition: transition)
+        dragBlocker.cover(NSMakeRect(x, y, pillSize, pillSize), in: self)
     }
     
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {

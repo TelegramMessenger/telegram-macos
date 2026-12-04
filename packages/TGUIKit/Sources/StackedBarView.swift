@@ -8,6 +8,7 @@ public final class StackedBarView: BarView {
     public private(set) var buttons: [ImageButton] = []
 
     private let glassWrapper: GlassContainerView
+    private let dragBlocker = WindowDragBlocker()
     private var ghosts: [ObjectIdentifier: LiquidGlassView] = [:]
     private var validLayout: NSSize?
 
@@ -178,6 +179,7 @@ public final class StackedBarView: BarView {
         glassWrapper.updateLayout(size: size, transition: transition)
 
         var x = size.width - totalWidth
+        dragBlocker.cover(NSMakeRect(x, y, totalWidth, pillHeight), in: self)
         for btn in visible {
             let w = btn.frame.width
             let btnSize = NSMakeSize(w, pillHeight)

@@ -443,6 +443,8 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     }
 
     private var backLoomView: ChatHeaderBackLoomView?
+    private let backDragBlocker = WindowDragBlocker()
+    private let clusterDragBlocker = WindowDragBlocker()
 
     private func updateBackButtonIcon() {
         let icon = isCloseButton ? theme.icons.chat_header_close : theme.icons.chat_header_back
@@ -1443,6 +1445,8 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         let clusterWidth = ChatHeaderBubblesView.clusterWidth(buttonSize: bubbleHeight, count: clusterCount)
         let clusterX = size.width - Self.sideInset - clusterWidth
         let clusterFrame = NSRect(x: clusterX, y: bubbleY, width: clusterWidth, height: bubbleHeight)
+        backDragBlocker.cover(stackBack, in: self)
+        clusterDragBlocker.cover(clusterCount > 0 ? clusterFrame : nil, in: self)
         var rightX: CGFloat = clusterX - (clusterCount > 0 ? spacing : 0)
         if let pluginHeader {
             let width = pluginHeader.frame.width

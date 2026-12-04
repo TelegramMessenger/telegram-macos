@@ -35,6 +35,7 @@ final class LoomSectionsBarView: TitledBarView, LoomSectionsBar {
     private var label: String?
     private let state = ValuePromise<Value>(ignoreRepeated: true)
     private var screen: LoomScreenController?
+    private let dragBlocker = WindowDragBlocker()
 
     init(controller: LoomScreenController) {
         super.init(controller: controller)
@@ -88,6 +89,7 @@ final class LoomSectionsBarView: TitledBarView, LoomSectionsBar {
     override func layout() {
         super.layout()
         screen?.view.frame = bounds
+        dragBlocker.cover(NSRect(x: 30, y: floor(max(0, bounds.height - 30) / 2), width: max(0, bounds.width - 60), height: 30), in: self)
     }
 }
 
