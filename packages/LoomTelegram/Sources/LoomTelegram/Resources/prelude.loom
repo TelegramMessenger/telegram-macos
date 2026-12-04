@@ -262,10 +262,14 @@ component LinkRow(title, id, value = "") {
     Row(id: id) { RowTitle(text: title); Spacer(); RowValue(text: value); RowNext() }
 }
 component PopUpValue(text, id = "", enabled = true) {
-    HStack(spacing: 6) {
-        Text(text).font(size: 13).color(enabled ? "text" : "secondary").lineLimit(1).smoothFonts().id(id != "" ? id + ".popup" : "popup.value")
-        Image("icon.settingsPopUp").frame(width: 20, height: 20).opacity(enabled ? 1 : 0.5)
-    }.accessibility(role: "none")
+    HStack(spacing: text != "" ? 6 : 0) {
+        if text != "" {
+            Text(text).font(size: 13).color(enabled ? "text" : "secondary").lineLimit(1).smoothFonts().id(id != "" ? id + ".popup" : "popup.value")
+            Image("icon.settingsPopUp").frame(width: 20, height: 20).opacity(enabled ? 1 : 0.5).accessibility(role: "none")
+        } else {
+            Image("icon.settingsPopUp").frame(width: 20, height: 20).opacity(enabled ? 1 : 0.5).accessibility(role: "none").id(id != "" ? id + ".popup" : "popup.value")
+        }
+    }
 }
 component SelectorRow(title, value, id, arrow = true, enabled = true) {
     PageStyle {

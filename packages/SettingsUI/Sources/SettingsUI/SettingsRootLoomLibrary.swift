@@ -610,7 +610,7 @@ private final class SettingsRootAvatarVideo: NSView, LoomNativeControl {
 final class SettingsRootImages: LoomImageSource {
     private static let prefix = "settingsRoot:"
     private static let avatarPrefix = "settingsRoot:avatar:"
-    private static let drawnUpright: Set<String> = ["notificationsDenied", "lockdown"]
+    private static let drawnUpright: Set<String> = ["notificationsDenied", "lockdown", "sidebarAddAccount"]
     private let fallback: LoomImageSource?
     private var cache: [String: CGImage] = [:]
     private var botIcons: [String: CGImage] = [:]
@@ -669,7 +669,7 @@ final class SettingsRootImages: LoomImageSource {
         let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
         guard parts.count == 3 else { return nil }
         let key = parts[2]
-        guard let image = make(key).flatMap({ SettingsRootImages.drawnUpright.contains(key) ? $0 : upright($0) }) else { return nil }
+        guard let image = resolve(key) else { return nil }
         cache[name] = image
         let factor = max(1, scale)
         return CGSize(width: CGFloat(image.width) / factor, height: CGFloat(image.height) / factor)
@@ -697,10 +697,27 @@ final class SettingsRootImages: LoomImageSource {
         let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
         guard parts.count == 3 else { update(nil, false); return nil }
         let key = parts[2]
-        let image = make(key).flatMap { SettingsRootImages.drawnUpright.contains(key) ? $0 : upright($0) }
+        let image = resolve(key)
         if let image { cache[name] = image }
         update(image, false)
         return nil
+    }
+
+    private func resolve(_ key: String) -> CGImage? {
+        if key.hasSuffix(":white") {
+            let baseKey = String(key.dropLast(":white".count))
+            guard let base = resolve(baseKey) else { return nil }
+            let scale = max(1, System.backingScale)
+            let size = CGSize(width: CGFloat(base.width) / scale, height: CGFloat(base.height) / scale)
+            return generateImage(size, contextGenerator: { size, ctx in
+                let rect = CGRect(origin: .zero, size: size)
+                ctx.clear(rect)
+                ctx.clip(to: rect, mask: base)
+                ctx.setFillColor(theme.colors.underSelectedColor.cgColor)
+                ctx.fill(rect)
+            }, scale: scale)
+        }
+        return make(key).flatMap { SettingsRootImages.drawnUpright.contains(key) ? $0 : upright($0) }
     }
 
     private func make(_ key: String) -> CGImage? {
@@ -713,6 +730,20 @@ final class SettingsRootImages: LoomImageSource {
             return TelegramThemeHooks.shared.image(.iconSettingsBotCap).precomposed(flipVertical: true, scale: System.backingScale)
         }
         switch key {
+        case "sidebarAddAccount":
+            return generateImage(NSMakeSize(20, 20), contextGenerator: { size, ctx in
+                ctx.clear(CGRect(origin: .zero, size: size))
+                ctx.setFillColor(theme.colors.text.withAlphaComponent(0.12).cgColor)
+                ctx.fillEllipse(in: CGRect(origin: .zero, size: size))
+                ctx.setStrokeColor(theme.colors.text.withAlphaComponent(0.75).cgColor)
+                ctx.setLineWidth(1.5)
+                ctx.setLineCap(.round)
+                ctx.move(to: CGPoint(x: 10, y: 6))
+                ctx.addLine(to: CGPoint(x: 10, y: 14))
+                ctx.move(to: CGPoint(x: 6, y: 10))
+                ctx.addLine(to: CGPoint(x: 14, y: 10))
+                ctx.strokePath()
+            })
         case "headerNext": return icons.generalNext
         case "settingsGeneral": return icons.settingsGeneral
         case "settingsGeneralActive": return icons.settingsGeneralActive

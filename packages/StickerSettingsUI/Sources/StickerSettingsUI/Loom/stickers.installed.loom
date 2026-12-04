@@ -19,9 +19,9 @@ on appear() {
     if focus != "" { ui.reveal(focus) }
 }
 func suggestMenu() = [
-    ["title": l10n("Stickers.SuggestAll"), "id": "all", "icon": "menu_view_sticker_set"],
-    ["title": l10n("Stickers.SuggestAdded"), "id": "installed", "icon": "menu_open_profile"],
-    ["title": l10n("Stickers.SuggestNone"), "id": "none", "icon": "menu_clear_history"]
+    ["title": l10n("Stickers.SuggestAll"), "id": "all", "icon": "menu_view_sticker_set", "checked": data.suggest == "all"],
+    ["title": l10n("Stickers.SuggestAdded"), "id": "installed", "icon": "menu_open_profile", "checked": data.suggest == "installed"],
+    ["title": l10n("Stickers.SuggestNone"), "id": "none", "icon": "menu_clear_history", "checked": data.suggest == "none"]
 ]
 
 on suggestPicked(mode) { installedStickers.setSuggest(mode) }
@@ -97,8 +97,8 @@ SettingsScreen {
             RowIcon(name: "icon.installedStickersSuggest")
             RowTitle(text: l10n("Stickers.SuggestStickers"))
             Spacer()
-            RowValue(text: suggestTitle(data.suggest)).lineLimit(1).padding(leading: 16)
-        }.onTap { ui.menu("suggestPicked", suggestMenu()) }
+            PopUpValue(text: suggestTitle(data.suggest), id: "suggest").padding(leading: 16)
+        }.tapOnPress().onTap { ui.menu("suggestPicked", suggestMenu()) }
         RowSeparator(inset: 34)
         IconRow(id: "loopAnimatedStickers", icon: "icon.installedStickersLoop", title: l10n("InstalledStickers.LoopAnimated")) {
             RowSwitch(on: data.loop)

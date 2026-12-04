@@ -52,7 +52,7 @@ func percentText(size, total) = size / total * 100 < 0.1 ? "<0.1%" : fixed(size 
 func clearTitle(size) = size > 0 && count(unselected) == 0 ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Selected.ClearDisabled")
 
 func keepText(t) = t <= 86400 ? l10n("Timer.Days_other", 1) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
-func keepMenu(category, exceptions) = [["title": l10n("Timer.Days_other", 1), "id": 86400, "icon": "menu_autodelete_1d"], ["title": l10n("Timer.Weeks_other", 1), "id": 604800, "icon": "menu_autodelete_1w"]] + (category == "stories" ? [] : [["title": l10n("Timer.Months_other", 1), "id": 2678400, "icon": "menu_autodelete_1m"]]) + [["title": l10n("Timer.Forever"), "id": 2147483647, "icon": "menu_forever"]] + (category == "stories" ? [] : [["separator": true], ["title": l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions), "id": -1, "icon": exceptions == 0 ? "menu_add" : "menu_report"]])
+func keepMenu(category, exceptions) = [["title": l10n("Timer.Days_other", 1), "id": 86400, "icon": "menu_autodelete_1d", "checked": data.keep[category] <= 86400], ["title": l10n("Timer.Weeks_other", 1), "id": 604800, "icon": "menu_autodelete_1w", "checked": data.keep[category] > 86400 && data.keep[category] <= 604800]] + (category == "stories" ? [] : [["title": l10n("Timer.Months_other", 1), "id": 2678400, "icon": "menu_autodelete_1m", "checked": data.keep[category] > 604800 && data.keep[category] <= 2678400]]) + [["title": l10n("Timer.Forever"), "id": 2147483647, "icon": "menu_forever", "checked": category == "stories" ? data.keep[category] > 604800 : data.keep[category] > 2678400]] + (category == "stories" ? [] : [["separator": true], ["title": l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions), "id": -1, "icon": exceptions == 0 ? "menu_add" : "menu_report"]])
 func limitIndex(limit) = limit == 5 ? 0 : limit == 16 ? 1 : limit == 32 ? 2 : 3
 
 func flipped(u, k) = contains(u, k) ? filter(u, x => x != k) : u + [k]
@@ -164,12 +164,12 @@ component CategoryRow(k, sub, chevron, revealed, size, total, on) {
     ZStack(alignment: .trailing) {
         VStack(spacing: 0) { Spacer(); RowSeparator(inset: sub ? 32 : 0) }.frame(height: 42).fillWidth()
         HStack(spacing: 0) {
-            Checkbox(selected: on, selectedImage: "icon.storageUsage.check." + k).padding(leading: sub ? 32 : 0).onTap { emit("toggleCategory", k) }
-            Text(spans: on ? [["text": title(k)], ["text": " " + percentText(size, total), "color": "secondary"]] : [["text": title(k)]]).font(.row).color(.text).lineLimit(1).padding(leading: 14)
+            Checkbox(selected: on, selectedImage: "icon.settingsCheckboxSelected:" + tint(k)).padding(leading: sub ? 32 : 0).onTap { emit("toggleCategory", k) }
+            Text(spans: on ? [["text": title(k)], ["text": " " + percentText(size, total), "color": "secondary"]] : [["text": title(k)]]).font(size: 13).smoothFonts().color(.text).lineLimit(1).padding(leading: 10)
             Spacer()
-            Text(storageUsageScreen.size(size)).font(.row).color(.secondary).lineLimit(1).padding(leading: 14, trailing: chevron ? 20 : 0)
-        }.padding(h: 14).frame(height: 42).fillWidth()
-        if chevron { Image(revealed ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(trailing: 14) }
+            Text(storageUsageScreen.size(size)).font(size: 13).smoothFonts().color(.secondary).lineLimit(1).padding(leading: 14, trailing: chevron ? 20 : 0)
+        }.padding(h: 10).frame(height: 42).fillWidth()
+        if chevron { Image(revealed ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(trailing: 10) }
     }.frame(height: 42).fillWidth().pressColor(.highlight).onTap { if chevron { emit("toggleOther") } else { emit("toggleCategory", k) } }
         .accessibility(title(k), role: "checkBox", value: on).accessibilityAction(chevron ? (revealed ? l10n("VoiceOver.Common.Collapse") : l10n("VoiceOver.Common.Expand")) : "") { emit("toggleOther") }
         .id("category." + k)
@@ -179,17 +179,13 @@ component KeepRow(id, title, value, exceptions) {
     HStack(spacing: 0) {
         RowIcon(name: "icon.storageUsage." + id)
         if exceptions > 0 {
-            VStack(spacing: 3, alignment: .leading) {
-                Text(title).font(.row).color(.text).padding(bottom: 1)
-                Text(l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions)).font(.body).color(.secondary).padding(bottom: 1)
-            }.justify(.spaceBetween).padding(top: 3, bottom: 5).fillHeight()
+            RowTitleDesc(title: title, desc: l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions), descColor: "secondary")
         } else {
             RowTitle(text: title)
         }
         Spacer()
-        RowValue(text: value).lineLimit(1).padding(leading: 16)
-        RowNext()
-    }.padding(h: 14).frame(minHeight: exceptions > 0 ? 48 : 40).fillWidth().pressColor(.highlight).mask("row").tapOnPress().onTap { emit("select", id) }.id("keep." + id)
+        PopUpValue(text: value, id: "keep." + id).padding(leading: 16)
+    }.padding(h: 10, v: 10).frame(minHeight: exceptions > 0 ? 53 : 43).fillWidth().pressColor(.highlight).mask("row").tapOnPress().onTap { emit("select", id) }.id("keep." + id)
 }
 
 ZStack(alignment: .bottom) {
@@ -225,13 +221,18 @@ ZStack(alignment: .bottom) {
                                     let sub = k != "other" && contains(o, k)
                                     CategoryRow(k: k, sub: sub, chevron: k == "other", revealed: otherRevealed, size: rowBytes(k, o), total: total, on: !contains(unselected, k))
                                 }
-                                HStack(spacing: 4) {
-                                    Text(clearTitle(total)).font(size: 14, weight: .medium).color(.accentText).lineLimit(1)
-                                    if total > 0 { Text(storageUsageScreen.size(total)).font(size: 14, weight: .medium).color(.accentText, opacity: 0.6).lineLimit(1).contentTransition("textMorph") }
-                                }.justify(.center).pixelCenter().frame(height: 40).fillWidth().opacity(total > 0 ? 1 : 0.5)
-                                    .glass(radius: 20, tint: .accent, tintAlpha: 1).pressScale(1.03).disabled(total == 0)
-                                    .onTap { if total > 0 { emit("clearAll") } }
-                                    .margin(h: 14, v: 12).accessibility(total > 0 ? clearTitle(total) + " " + storageUsageScreen.size(total) : clearTitle(total), role: "button").id("clear")
+                                HStack(spacing: 16) {
+                                    if total > 0 {
+                                        Text(l10n("StorageUsage.ClearButtonItem.Selected", storageUsageScreen.size(total))).font(size: 13).smoothFonts().color(.secondary).lineLimit(1).contentTransition("textMorph")
+                                    }
+                                    Spacer()
+                                    HStack(spacing: 0) {
+                                        Text(clearTitle(total)).font(size: 13).smoothFonts().color(.text).lineLimit(1).opacity(total > 0 ? 1 : 0.5)
+                                    }.justify(.center).pixelCenter().padding(h: 12).frame(height: 24)
+                                        .background("text@0.12").cornerRadius(7, curve: "continuous").pressScale(1.03).disabled(total == 0)
+                                        .onTap { if total > 0 { emit("clearAll") } }
+                                        .accessibility(total > 0 ? clearTitle(total) + " " + storageUsageScreen.size(total) : clearTitle(total), role: "button").id("clear")
+                                }.pixelCenter().padding(h: 10).frame(height: 42).fillWidth()
                             }
                             Footer(text: l10n("StorageUsage.CategoryText"))
                             SectionGap()
@@ -251,7 +252,7 @@ ZStack(alignment: .bottom) {
                     if data.peer == "" {
                         Header(text: l10n("StorageUsage.Limit.Header"))
                         Card(trailing: 0) {
-                            StepSlider(value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")]).padding(h: 28, v: 12).fillWidth()
+                            StepSliderRow(value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")], id: "limit")
                                 .onChange { storageUsageScreen.limit([5, 16, 32, 2147483647][newValue]) }.id("limit")
                         }
                         Footer(text: l10n("StorageUsage.Limit.InfoUpdated"))

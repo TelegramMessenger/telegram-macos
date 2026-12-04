@@ -19,7 +19,7 @@ state focus = ""
 state removing = ""
 
 func matches(pack, text) = text == "" || contains(lower(pack.title), text) || contains(lower(pack.localized), text)
-func ignoreMenu() = map(data.codes, code => ["title": code.title, "id": code.id, "icon": code.checked ? "menu_check_selected" : ""])
+func ignoreMenu() = map(data.codes, code => ["title": code.title, "id": code.id, "checked": code.checked])
 
 on appear() {
     if focus != "" {
@@ -88,8 +88,11 @@ FillScreen {
                 RowTitle(text: l10n("Language.TranslateMessages.DoNotTranslate"))
                 Spacer()
                 if data.ignoreTitle != "" {
-                    RowValue(text: data.ignoreTitle).lineLimit(1).padding(leading: 16)
-                    if count(data.codes) > 0 { RowNext() }
+                    if count(data.codes) > 0 {
+                        PopUpValue(text: data.ignoreTitle, id: "doNotTranslate").padding(leading: 16)
+                    } else {
+                        RowValue(text: data.ignoreTitle).lineLimit(1).padding(leading: 16)
+                    }
                 }
             }.tapOnPress().onTap { emit("select", "doNotTranslate") }
             RowSeparator()
@@ -112,7 +115,7 @@ FillScreen {
                     HStack(spacing: 0) {
                         SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
                             .onFocus { searchResponding = responder }
-                    }.padding(h: 14, v: 10).frame(height: 50).fillWidth()
+                    }.padding(h: 10, v: 10).frame(height: 50).fillWidth()
                     for pack, i in official key pack.code {
                         RowSeparator().padding(top: i == 0 ? -1 : 0)
                         PackRow(pack: pack, current: data.current, loading: data.loading)

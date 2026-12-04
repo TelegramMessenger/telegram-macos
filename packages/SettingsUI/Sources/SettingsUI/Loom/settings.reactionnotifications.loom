@@ -12,7 +12,7 @@ state settings = ["loaded": false, "messages": "nobody", "showSender": true, "so
 state focus = ""
 
 on appear() { if focus != "" { ui.reveal(focus) } }
-func fromItem(id, key) = settings.messages == id ? ["title": l10n(key), "id": id, "icon": "menu_check_selected"] : ["title": l10n(key), "id": id]
+func fromItem(id, key) = ["title": l10n(key), "id": id, "checked": settings.messages == id]
 func fromMenu() = [fromItem("everyone", "NotificationSettings.Reactions.Everyone"), fromItem("contacts", "NotificationSettings.Reactions.Contacts")]
 
 on select(id) { ui.menu("from", fromMenu()) }

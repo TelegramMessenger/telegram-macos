@@ -16,7 +16,7 @@ state night = ["ready": false, "scheduled": false, "system": false, "sunrise": f
 state themes = ["items": [], "selected": ""] from autoNight.themes()
 
 func hour(h) = padStart(str(h), 2, "0") + ":00"
-func hours() = map(range(24), h => ["title": hour(h), "id": h])
+func hours(selected) = map(range(24), h => ["title": hour(h), "id": h, "checked": h == selected])
 func sunText() = night.hasSun ? l10n("AutoNight.Settings.Sunrise.Desc", night.noLatitude ? "N/A" : format.time(night.sunset), night.noLongitude ? "N/A" : format.time(night.sunriseAt)) : l10n("AutoNight.Settings.Sunrise.Desc.NA")
 
 on open(id) { autoNight.setTheme(id) }
@@ -27,7 +27,7 @@ on toggle(id) {
         if on { autoNight.locate("", false) }
     }
 }
-on select(id) { if id == "from" { ui.menu("pickFrom", hours()) } else { ui.menu("pickTo", hours()) } }
+on select(id) { if id == "from" { ui.menu("pickFrom", hours(night.from)) } else { ui.menu("pickTo", hours(night.to)) } }
 on pickFrom(h) { autoNight.from(h) }
 on pickTo(h) { autoNight.to(h) }
 on located(ok) { if !ok { ui.alert(l10n("AutoNight.Settings.UpdateLocation.Error")) } }
@@ -42,7 +42,7 @@ SettingsScreen {
             RowSeparator()
             Row(id: "system") { RowCheck(on: night.system); RowTitle(text: l10n("AutoNight.Settings.SystemBased")); Spacer() }.onTap { autoNight.system() }
         }
-        if night.system { Header(text: l10n("AutoNight.Settings.SystemBasedDesc")) }
+        if night.system { Footer(text: l10n("AutoNight.Settings.SystemBasedDesc")) }
         if night.scheduled {
             SectionGap()
             Card {

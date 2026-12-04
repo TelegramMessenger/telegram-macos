@@ -15,8 +15,13 @@ component DevSwitch(title, on, id) {
 
 func engineTitle(engine) = engine == "rust" ? l10n("Developer.Settings.EngineRust") : l10n("Developer.Settings.EngineMtProtoKit")
 
-on select(id) { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) }
-on menu(id) { if id == "engine" { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) } }
+func engineMenu() = [
+    ["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit", "checked": settings.engine == "mtProtoKit"],
+    ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust", "checked": settings.engine == "rust"]
+]
+
+on select(id) { ui.menu("enginePicked", engineMenu()) }
+on menu(id) { if id == "engine" { ui.menu("enginePicked", engineMenu()) } }
 on enginePicked(engine) { developer.setEngine(engine) }
 on resetLoomConfirmed() { developer.resetLoomOverrides() }
 on resetLoomPermissionsConfirmed() { developer.resetLoomPermissions() }

@@ -14,11 +14,11 @@ state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric":
 func duration(t) = t < 60 ? l10n("Timer.Seconds_other", t) : t < 3600 ? l10n("Timer.Minutes_other", floor(t / 60)) : t < 86400 ? l10n("Timer.Hours_other", floor(t / 3600)) : l10n("Timer.Days_other", floor(t / 86400))
 func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", duration(t))
 func autoLockMenu() = [
-    ["title": l10n("Passcode.AutoLock.Disabled"), "id": -1],
-    ["title": autoLock(60), "id": 60],
-    ["title": autoLock(300), "id": 300],
-    ["title": autoLock(3600), "id": 3600],
-    ["title": autoLock(18000), "id": 18000]
+    ["title": l10n("Passcode.AutoLock.Disabled"), "id": -1, "checked": data.timeout < 0],
+    ["title": autoLock(60), "id": 60, "checked": data.timeout == 60],
+    ["title": autoLock(300), "id": 300, "checked": data.timeout == 300],
+    ["title": autoLock(3600), "id": 3600, "checked": data.timeout == 3600],
+    ["title": autoLock(18000), "id": 18000, "checked": data.timeout == 18000]
 ]
 func walletEditable() = data.walletProtection != nil
 func walletProtected() = data.walletProtection.enabled == true
@@ -42,11 +42,7 @@ SettingsScreen {
             SectionGap()
             Header(text: l10n("Passcode.SettingsViewController.LockTelegram"), tight: true)
             Card {
-                Row(id: "autoLock") {
-                    RowTitle(text: l10n("Passcode.Autolock"))
-                    Spacer()
-                    RowValue(text: autoLock(data.timeout)).lineLimit(1).padding(leading: 16)
-                }.onTap { ui.menu("timeoutPicked", autoLockMenu()) }
+                SelectorRow(title: l10n("Passcode.Autolock"), value: autoLock(data.timeout), id: "autoLock").onTap { ui.menu("timeoutPicked", autoLockMenu()) }
                 if data.biometric {
                     RowSeparator()
                     SwitchRow(title: l10n("Passcode.UseTouchId"), on: data.useTouchId, id: "touchId").onTap { passcodeSettings.setTouchId(!data.useTouchId) }

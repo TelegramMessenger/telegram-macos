@@ -26,12 +26,12 @@ on back() {
 }
 
 component TimerRow(value, title, selected) {
-    Row(id: str(value)) { RowTitle(text: value == 0 ? l10n("GlobalTimer.Off") : title); Spacer(); if selected { Image("icon.generalSelect") } }
+    Row(id: str(value)) { RowCheck(on: selected); RowTitle(text: value == 0 ? l10n("GlobalTimer.Off") : title); Spacer() }
 }
 
 component CustomTimeRow(title, id) {
-    HStack(spacing: 0) { RowTitle(text: title, color: "accent"); Spacer() }
-        .padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("select", id) }.onMenu { emit("menu", id) }
+    HStack(spacing: 0) { RowTitle(text: title, color: "accent"); Spacer(); PopUpValue(text: "", id: id) }
+        .padding(h: 10, v: 9).frame(minHeight: 38).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("select", id) }.onMenu { emit("menu", id) }.id(id)
 }
 
 SettingsScreen {

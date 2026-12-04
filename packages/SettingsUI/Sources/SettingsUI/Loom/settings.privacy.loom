@@ -49,7 +49,7 @@ func privacyText(rule) = rule == nil ? "" : rule.mode == "nobody" ? nobodyText(r
     : rule.denied == nil ? l10n("PrivacySettingsController.Everbody") : l10n("PrivacySettings.LastSeenEverybodyMinus", str(rule.denied))
 func messagesText(setting) = setting.mode == "everyone" ? l10n("PrivacySettings.Messages.All")
     : setting.mode == "contacts" ? l10n("PrivacySettings.Messages.MyContacts") : l10n("Star.List.Item.Count_other", setting.price)
-func months(n, seconds) = ["title": l10n("Timer.Months_other", n), "id": seconds]
+func months(n, seconds) = ["title": l10n("Timer.Months_other", n), "id": seconds, "checked": duration(data.accountTimeout ?? data.privacy.accountRemovalTimeout, true) == l10n("Timer.Months_other", n)]
 
 component ValueShimmer(width = 64) {
     ShimmerBlock(radius: 6).frame(width: width, height: 13).margin(leading: 16)
