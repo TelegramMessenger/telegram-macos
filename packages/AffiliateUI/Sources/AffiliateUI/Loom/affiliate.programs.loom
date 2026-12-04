@@ -104,14 +104,14 @@ Screen {
                 VStack(spacing: 10) {
                     Text(l10n("AffiliateSetup.TitleJoin")).font(size: 15, weight: .medium).color(.text).textAlign(.center)
                     Text(l10n("AffiliateSetup.TextJoin")).font(size: 13).color(.text).markdown("medium").textAlign(.center)
-                }.padding(h: 40, bottom: 20).fillWidth().pixelCenter("round")
+                }.padding(h: 34, bottom: 20).fillWidth().frame(maxWidth: 640).alignSelf(.center).pixelCenter("round")
             }.fillWidth()
             Card(trailing: 0) {
                 OptionsList(options: [
                     ["image": "icon.affiliateShield", "title": l10n("AffiliateSetup.IntroJoin.Title1"), "text": l10n("AffiliateSetup.IntroJoin.Text1")],
                     ["image": "icon.affiliateEye", "title": l10n("AffiliateSetup.IntroJoin.Title2"), "text": l10n("AffiliateSetup.IntroJoin.Text2")],
                     ["image": "icon.affiliateThumb", "title": l10n("AffiliateSetup.IntroJoin.Title3"), "text": l10n("AffiliateSetup.IntroJoin.Text3")]
-                ], spacing: 15).padding(leading: 40, top: 15, bottom: 15)
+                ], spacing: 15).padding(h: 14, top: 15, bottom: 15)
             }.frame(maxWidth: 640).alignSelf(.center)
             if count(programs.connected) > 0 {
                 SectionGap()
