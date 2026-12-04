@@ -104,8 +104,8 @@ struct ChatCompactInvoiceCard {
             arguments = TransformImageArguments(corners: corners, imageSize: size, boundingSize: contentSize, intrinsicInsets: NSEdgeInsets())
         }
         let maxWidth = contentSize.width - ChatCompactRowGeometry.innerInset
-        guard maxWidth > 0, let host = ChatCompactTextLayout.body(source.string, maxWidth: maxWidth, decorations: source.decorations),
-              let lastLine = ChatCompactRowGeometry.lastLine(host) else { return nil }
+        guard maxWidth > 0, let host = ChatCompactTextLayout.body(source.string, maxWidth: maxWidth, decorations: source.decorations) else { return nil }
+        let lastLineWidth = ChatCompactRowGeometry.lastLine(host)?.width ?? maxWidth
         let text = ChatHostSelectableText(host: host, string: source.string, interactions: source.interactions, mayItems: false)
         if arguments == nil {
             contentSize.width = text.layoutSize.width
@@ -113,7 +113,7 @@ struct ChatCompactInvoiceCard {
             contentSize.height += ChatCompactRowGeometry.topOffset
         }
         contentSize.height += text.layoutSize.height
-        return Self(source: source, width: blockWidth, corners: corners, text: text, arguments: arguments, contentSize: contentSize, lastLineWidth: lastLine.width)
+        return Self(source: source, width: blockWidth, corners: corners, text: text, arguments: arguments, contentSize: contentSize, lastLineWidth: lastLineWidth)
     }
 
     static func makeList(_ source: Source, blockWidth: CGFloat) -> Self? {

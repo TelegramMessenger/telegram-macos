@@ -17,6 +17,8 @@ import TelegramMediaUtils
 import TelegramContext
 import AlertsUI
 import ChatUI
+import Reactions
+import SelectPeersUI
 
 private func giftsContext(_ context: any AccountContextProtocol) -> AccountContext? {
     return context as? AccountContext
@@ -31,6 +33,21 @@ func installStarsUIHooks() {
             return nil
         }
         return walletAddressGrid(formattedAddress, font: .code(.text))
+    }
+    hooks.selectGiftPeers = { window, context, title, limit, blocks, additionTopItem, defaultSelected, savedStatus, morphSource, confirmation in
+        let mappedBlocks = blocks.map { SelectPeersBlock(separator: $0.separator, peerIds: $0.peerIds) }
+        let mappedTopItem = additionTopItem.map { SelectPeers_AdditionTopItem(title: $0.title, color: $0.color, icon: $0.icon, callback: $0.callback) }
+        let behavior = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], excludePeerIds: [], limit: limit, blocks: mappedBlocks, additionTopItem: mappedTopItem, defaultSelected: defaultSelected, isLookSavedMessage: false, savedStatus: savedStatus)
+        return selectModalPeers(window: window, context: context, title: title, behavior: behavior, confirmation: confirmation, selectedPeerIds: Set(behavior.defaultSelected), morphSource: morphSource)
+    }
+    hooks.setReactionStatus = { context, file, peer, timestamp, starGift in
+        context.reactions.setStatus(file, peer: peer, timestamp: timestamp, timeout: nil, fromRect: nil, starGift: starGift)
+    }
+    hooks.sendStarsReaction = { context, messageId, count, privacy, fromRect in
+        context.reactions.sendStarsReaction(messageId, count: count, privacy: privacy, fromRect: fromRect)
+    }
+    hooks.forceSendStarReactions = { context in
+        context.reactions.forceSendStarReactions?()
     }
     #if APP_STORE
     hooks.restrictGiftResaleToStars = true

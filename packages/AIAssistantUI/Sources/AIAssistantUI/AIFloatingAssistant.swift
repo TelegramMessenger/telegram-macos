@@ -116,8 +116,6 @@ public final class AIFloatingAssistant {
     public static var windowTargets: [(any AccountContextProtocol, NSWindow, NSPoint) -> AIFloatingWindowTarget?] = []
     public static var contextTargetAdapter: ((any AccountContextProtocol, AssistantDropTarget) -> AIFloatingWindowTarget?)?
     public static var makeBusyIndicator: ((NSRect, CGImage?, NSColor) -> AIFloatingBusyIndicator?)?
-    private static let focusDelay: CFTimeInterval = 0.15
-    private static let armDelay: CFTimeInterval = 0.5
     private static let hoverSlack: CGFloat = 16
 
     private static let shownKey = "ai_floating_assistant_shown"
@@ -244,7 +242,7 @@ public final class AIFloatingAssistant {
     private var hoverTimer: Foundation.Timer? {
         didSet { viewportStateChanged() }
     }
-    private var hover: (target: HoverTarget, since: CFTimeInterval)? {
+    private var hover: (target: HoverTarget, dwell: AIFloatingHoverDwell)? {
         didSet { viewportStateChanged() }
     }
     private var highlight: AIFloatingMessageHighlight?
@@ -1447,7 +1445,7 @@ public final class AIFloatingAssistant {
         let number = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: overlay.windowNumber)
         let ours = number == window.windowNumber ? window : NSApp.window(withWindowNumber: number)
         if ours == nil {
-            advanceHover(externalTarget(number: number))
+            advanceHover(externalTarget(number: number), at: screenPoint)
             return
         }
         guard let hovered = ours, hovered.isVisible, !hovered.isMiniaturized else {
@@ -1466,32 +1464,29 @@ public final class AIFloatingAssistant {
         if allowsSlack, target?.isRow != true, let current = hover?.target, keepsCurrentHover(current, over: target, in: hovered, at: windowPoint) {
             target = current
         }
-        advanceHover(target)
+        advanceHover(target, at: screenPoint)
     }
 
-    private func advanceHover(_ target: HoverTarget?) {
+    private func advanceHover(_ target: HoverTarget?, at point: NSPoint) {
         let now = CACurrentMediaTime()
         guard let target else {
             endHover()
             return
         }
-        if hover?.target.key != target.key || hover?.target.window !== target.window {
+        guard let hover, hover.target.key == target.key, hover.target.window === target.window,
+              let phase = hover.dwell.phase(at: point, now: now, allowsMovement: target.isRow) else {
             endHover()
-            hover = (target, now)
+            self.hover = (target, AIFloatingHoverDwell(origin: point, since: now))
             return
         }
-        guard let since = hover?.since else {
-            return
-        }
-        hover = (target, since)
-        let elapsed = now - since
-        if elapsed >= AIFloatingAssistant.focusDelay, highlight == nil, let highlight = makeHighlight(target) {
+        self.hover = (target, hover.dwell)
+        if phase != .waiting, highlight == nil, let highlight = makeHighlight(target) {
             highlight.show()
             self.highlight = highlight
             bubble.setEagerness(1)
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
-        if elapsed >= AIFloatingAssistant.armDelay, bubble.eagerness < 2 {
+        if phase == .armed, bubble.eagerness < 2 {
             highlight?.arm()
             bubble.setEagerness(2)
             physics.jolt(CGVector(dx: 0, dy: 7))

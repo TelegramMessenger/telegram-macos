@@ -96,18 +96,16 @@ final class WalletRestoringAddressSubmoduleCompatibilityTests: WalletUITestCase 
         ])
         assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletHomeLoomLibrary.swift"), [
             "let address = state.walletState?.walletAddress ?? \"\"",
-            "let actionsEnabled = state.walletState?.walletAddress != nil",
-            "let sendEnabled = actionsEnabled && !state.isResolvingSigningAccess",
-            "\"actionsEnabled\": .bool(actionsEnabled),",
-            "\"sendEnabled\": .bool(sendEnabled),",
+            "\"hasAddress\": .bool(state.walletState?.walletAddress != nil),",
+            "\"resolvingSigningAccess\": .bool(state.isResolvingSigningAccess),",
             "guard let address = walletContext.stateValue.walletAddress else { return }",
             "address: address, appeared: { [weak self] in guard walletContext.stateValue.walletAddress == address else { return } self?.showTransactions() }",
             "case .restoring where walletContext.stateValue.walletAddress != nil: abandonRestoration() presentSend(morphSource)",
             "walletHomeTransactionRecord(transaction, elementId: elementId, walletAddress: address, environment: environment"
         ])
         assertContains(try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom"), [
-            "ActionButton(id: \"actionReceive\", event: \"receive\", title: l10n(\"Wallet.Controller.AddFunds\"), enabled: home.actionsEnabled)",
-            "ActionButton(id: \"actionSend\", event: \"send\", title: l10n(\"Wallet.Controller.Send\"), enabled: home.sendEnabled)"
+            "ActionButton(id: \"actionReceive\", event: \"receive\", title: l10n(\"Wallet.Controller.AddFunds\"), enabled: home.hasAddress)",
+            "ActionButton(id: \"actionSend\", event: \"send\", title: l10n(\"Wallet.Controller.Send\"), enabled: home.hasAddress && !home.resolvingSigningAccess)"
         ])
     }
 

@@ -4,40 +4,6 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import Localization
-import TGPassportMRZ
-
-public extension SentSecureValueType {
-    var rawValue: String {
-        switch self {
-        case .email:
-            return L.secureId.requestPermissionEmail
-        case .phone:
-            return L.secureId.requestPermissionPhone
-        case .passport:
-            return L.secureId.requestPermissionPassport
-        case .address:
-            return L.secureId.requestPermissionResidentialAddress
-        case .personalDetails:
-            return L.secureId.requestPermissionPersonalDetails
-        case .driversLicense:
-            return L.secureId.requestPermissionDriversLicense
-        case .utilityBill:
-            return L.secureId.requestPermissionUtilityBill
-        case .rentalAgreement:
-            return L.secureId.requestPermissionTenancyAgreement
-        case .idCard:
-            return L.secureId.requestPermissionIDCard
-        case .bankStatement:
-            return L.secureId.requestPermissionBankStatement
-        case .internalPassport:
-            return L.secureId.requestPermissionInternalPassport
-        case .passportRegistration:
-            return L.secureId.requestPermissionPassportRegistration
-        case .temporaryRegistration:
-            return L.secureId.requestPermissionTemporaryRegistration
-        }
-    }
-}
 
 extension UpdateTwoStepVerificationPasswordResult : @retroactive Equatable {
     public static func ==(lhs: UpdateTwoStepVerificationPasswordResult, rhs: UpdateTwoStepVerificationPasswordResult) -> Bool {
@@ -54,17 +20,6 @@ extension UpdateTwoStepVerificationPasswordResult : @retroactive Equatable {
             } else {
                 return false
             }
-        }
-    }
-}
-
-public extension SecureIdGender {
-    static func gender(from mrz: TGPassportMRZ) -> SecureIdGender {
-        switch mrz.gender.lowercased() {
-        case "f":
-            return .female
-        default:
-            return .male
         }
     }
 }
@@ -716,19 +671,6 @@ public extension SecureIdRequestedFormFieldValue  {
             return .address
         }
         return self
-    }
-    
-    func isEqualToMRZ(_ mrz: TGPassportMRZ) -> Bool {
-        switch mrz.documentType.lowercased() {
-        case "p":
-            if case .passport = self {
-                return true
-            } else {
-                return false
-            }
-        default:
-            return false
-        }
     }
     
 }

@@ -3,6 +3,7 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
+import LoomUI
 
 final class CommunityListFlowTests: XCTestCase {
     static let legacyBehaviour = [
@@ -23,14 +24,14 @@ final class CommunityListFlowTests: XCTestCase {
         let flow = try Flow(data: Self.data(ready: false, admin: false, addAllowed: false, pending: 0))
         XCTAssertNil(flow.element("pending"))
         XCTAssertNil(flow.element("add"))
-        flow.event("rightButton")
+        try flow.tap("community-more")
         XCTAssertEqual(flow.menuIDs, ["one"])
 
         flow.update(Self.data(title: "Community on the server", admin: true, addAllowed: true, pending: 5))
         XCTAssertEqual(flow.runtime.value(of: "title"), "Community on the server")
         try flow.tap("pending")
         XCTAssertEqual(flow.calls.last?.name, "communityList.requests")
-        flow.event("rightButton")
+        try flow.tap("community-more")
         XCTAssertEqual(flow.menuIDs, ["edit", "add", "one"])
         flow.event("communityMenu", ["edit"])
         XCTAssertEqual(flow.calls.last?.name, "community.openViewEdit")
@@ -149,7 +150,7 @@ final class CommunityListFlowTests: XCTestCase {
 
     func testSearchFocusQueryPagingNavigationAndReset() throws {
         let flow = try Flow(data: Self.data(addAllowed: true))
-        try flow.tap("search")
+        flow.event("searchFocus", [true])
         XCTAssertEqual(flow.runtime.value(of: "searching"), true)
         XCTAssertNil(flow.element("add"))
         XCTAssertEqual(flow.searchArguments.last, [true, "", "", false, 0, "chats", "all"])
@@ -167,15 +168,16 @@ final class CommunityListFlowTests: XCTestCase {
         try flow.openMenu("peer-1")
         XCTAssertEqual(flow.calls.last, .init("communityList.searchMenu", ["chat"]))
         try flow.tap("peer-1")
-        XCTAssertEqual(Array(flow.calls.suffix(2)), [
+        XCTAssertEqual(Array(flow.calls.suffix(3)), [
             .init("communityList.rememberSearchPeer", ["chat"]), .init("communityList.openChat", ["chat", .null, .null, .null]),
+            .init("ui.unfocus"),
         ])
         XCTAssertEqual(flow.runtime.value(of: "searching"), false)
         XCTAssertEqual(flow.runtime.value(of: "query"), "")
         XCTAssertEqual(flow.runtime.value(of: "page"), 0)
         XCTAssertNotNil(flow.element("add"))
 
-        try flow.tap("search")
+        flow.event("searchFocus", [true])
         flow.event("search", ["news"])
         try flow.tap("filter-photos")
         XCTAssertEqual(flow.searchArguments.last, [true, "news", "", false, 0, "photos", "all"])
@@ -199,6 +201,10 @@ final class CommunityListFlowTests: XCTestCase {
         XCTAssertEqual(flow.searchArguments.last, [false, "", "", false, 0, "chats", "all"])
         flow.event("key", ["search"])
         XCTAssertEqual(flow.runtime.value(of: "searching"), true)
+        XCTAssertEqual(flow.calls.last, .init("ui.focus", ["search"]))
+        flow.event("key", ["escape"])
+        XCTAssertEqual(flow.runtime.value(of: "searching"), false)
+        XCTAssertEqual(flow.calls.last, .init("ui.unfocus"))
     }
 
     private static func field(_ value: Value, _ key: String) -> Value? {
@@ -277,7 +283,8 @@ final class CommunityListFlowTests: XCTestCase {
             self.recorder = recorder
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
-            let source = try String(contentsOf: root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.community.loom"), encoding: .utf8)
+            let directory = root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom")
+            let source = try String(contentsOf: directory.appendingPathComponent("chatlist.community.loom"), encoding: .utf8)
             let libraries = LoomTelegramLibraries.registry()
             libraries.implementSource("communityList.state") { [recorder] _, _, update in
                 recorder.update = update
@@ -301,10 +308,11 @@ final class CommunityListFlowTests: XCTestCase {
                 let name = function.name
                 libraries.implementAction(name) { args, _ in recorder.calls.append(.init(name, args)) }
             }
-            for name in ["community.openViewEdit", "community.pickViewChat", "community.openViewAddChat", "community.setViewCollapsed", "community.changeViewLink", "ui.menu", "ui.confirm", "ui.info", "ui.toast", "ui.done", "ui.pass"] {
+            for name in ["community.openViewEdit", "community.pickViewChat", "community.openViewAddChat", "community.setViewCollapsed", "community.changeViewLink", "ui.menu", "ui.confirm", "ui.info", "ui.toast", "ui.done", "ui.focus", "ui.unfocus", "ui.pass"] {
                 libraries.implementAction(name) { args, _ in recorder.calls.append(.init(name, args)) }
             }
-            let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+            let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                    modules: LoomModules.fileResolver(root: directory))
             runtime = LoomRuntime(document: try Document(data: document.encoded()), libraries: libraries, trust: .app)
             runtime.activateSources()
             settle()

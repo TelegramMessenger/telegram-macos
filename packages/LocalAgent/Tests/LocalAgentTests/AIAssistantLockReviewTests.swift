@@ -138,6 +138,12 @@ final class AIAssistantLockReviewTests: LocalAgentTestCase {
         XCTAssertFalse(AIAssistantEncryptedStorage.isLocked)
     }
 
+    func testUnreadableAssistantFileCannotBeAcknowledgedAsACaption() {
+        let service = LocalAgentActionService(inbox: AIAssistantLockedInbox())
+        service.onAssistantMessage = { _, _, _, _, _ in XCTFail("Unreadable attachment was accepted") }
+        XCTAssertThrowsError(try service.receiveAssistantMessage(["chat": "1", "text": "A voice note", "file": ["data": "invalid"]]).get())
+    }
+
     func testAssistantMessageWhileLockedIsQueuedAndDeliveredAfterUnlock() throws {
         let service = LocalAgentActionService(inbox: AIAssistantLockedInbox())
         var received: [String] = []

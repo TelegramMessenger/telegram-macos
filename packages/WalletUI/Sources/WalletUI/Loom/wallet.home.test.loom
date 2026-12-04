@@ -1,11 +1,11 @@
 test "an empty wallet shows a disabled send action" {
     scenario("empty")
     expect(element("actions").visible && element("actions").frame.height == 44)
-    expect(!state("home").sendEnabled)
+    expect(element("actionSend").disabled)
     expect(!element("payment-01").exists)
 }
 test "a funded wallet enables send and opens the selected transaction" {
-    expect(element("actions").visible && state("home").sendEnabled)
+    expect(element("actions").visible && !element("actionSend").disabled)
     tap("payment-01")
     expectCall("walletHome.openTransaction", args: ["payment-01", "payment-01"])
 }

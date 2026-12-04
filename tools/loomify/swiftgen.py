@@ -163,13 +163,14 @@ def dedent_block(body, ind):
 
 
 def declaration(s):
-    L = ['    public static let %s = LoomLibrary(name: "%s", summary: "TODOLOOM: what %s does, for an agent who never saw the code.", functions: [' % (s.lib, s.lib, s.base)]
+    L = ["extension LoomTelegramLibraries {", '    public static let %s = LoomLibrary(name: "%s", summary: "TODOLOOM: what %s does, for an agent who never saw the code.", functions: [' % (s.lib, s.lib, s.base)]
     if s.fields or s.item_fields:
         L.append('        LoomFunction("state", kind: .source, access: .app, summary: "Source: TODOLOOM describe the record fields (ready, %s)."),' % ", ".join(list(s.fields)[:12]))
     for name, a in s.actions.items():
         ps = ", ".join('"%s"' % p for p in a["params"])
         L.append('        LoomFunction("%s"%s, kind: .action, access: .app, summary: "TODOLOOM: what %s does."),' % (name, ", [%s]" % ps if ps else "", name))
     L.append("    ])")
+    L.append("}")
     return "\n".join(L) + "\n\n"
 
 
@@ -179,7 +180,7 @@ def patch_libraries(root, s):
     if re.search(r'LoomLibrary\(name: "%s"' % re.escape(s.lib), src):
         return "exists"
     anchor = "    public static let declarations: [LoomLibrary] = ["
-    i = src.index(anchor)
+    i = src.rindex("extension LoomTelegramLibraries {\n", 0, src.index(anchor))
     src = src[:i] + declaration(s) + src[i:]
     j = src.index(anchor)
     e = src.index("]", j + len(anchor))

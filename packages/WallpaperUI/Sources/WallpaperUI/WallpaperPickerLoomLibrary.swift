@@ -5,7 +5,6 @@ import FilePanels
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -31,7 +30,11 @@ final class WallpaperPickerLoomLibrary {
             switch wallpaper {
             case .none: return "default"
             case .builtin: return "builtin"
-            default: return "wallpaper"
+            case .color: return "color"
+            case .gradient: return "gradient"
+            case let .file(_, _, _, isPattern, _): return isPattern ? "pattern" : "photo"
+            case .image, .custom: return "photo"
+            case .emoticon: return "emoticon"
             }
         }
 
@@ -43,24 +46,7 @@ final class WallpaperPickerLoomLibrary {
         }
 
         var canDelete: Bool {
-            cloudWallpaper != nil && !selected && kind == "wallpaper"
-        }
-
-        var accessibilityKind: String {
-            switch wallpaper {
-            case .none, .builtin:
-                return L.chatWallpaper.empty
-            case let .color(color):
-                return localizedString(NSColor(rgb: color & 0xffffff).accessibilityHueKey)
-            case .gradient:
-                return L.voiceOver.wallpaperGradient
-            case let .file(_, _, _, isPattern, _):
-                return isPattern ? L.voiceOver.wallpaperPattern : L.voiceOver.wallpaperPhoto
-            case .image, .custom:
-                return L.voiceOver.wallpaperPhoto
-            case let .emoticon(emoticon):
-                return emoticon
-            }
+            cloudWallpaper != nil && !selected && kind != "default" && kind != "builtin"
         }
 
         var colors: [String] {
@@ -104,11 +90,18 @@ final class WallpaperPickerLoomLibrary {
         }
 
         var value: Value {
-            .record([
-                "id": .string(id), "kind": .string(kind), "label": .string(accessibilityKind),
+            var fields: [String: Value] = [
+                "id": .string(id), "kind": .string(kind),
                 "preview": .bool(canPreview), "cloud": .bool(cloudWallpaper != nil), "selected": .bool(selected),
                 "colors": .list(colors.map { .string($0) }), "rotation": .int(rotation), "thumb": .string(thumb),
-            ])
+            ]
+            if case let .color(color) = wallpaper {
+                fields["hueKey"] = .string(NSColor(rgb: color & 0xffffff).accessibilityHueKey)
+            }
+            if case let .emoticon(emoticon) = wallpaper {
+                fields["emoticon"] = .string(emoticon)
+            }
+            return .record(fields)
         }
     }
 

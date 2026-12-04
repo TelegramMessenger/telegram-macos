@@ -62,6 +62,7 @@ struct ChatLoomDrawnService {
         case preparedText(String, LoomHostTextLayout, CGPoint)
         case selectableText(String, ChatHostSelectableText, CGPoint)
         case asset(Asset, CGRect)
+        case walletTransfer(CGRect)
         case reactions(CGRect)
         case clip(CGRect, radius: CGFloat, [Layer], press: CGFloat = 0, appear: Bool = false, key: String = "")
     }
@@ -78,6 +79,7 @@ struct ChatLoomDrawnService {
             case let .selectableText(suffix, layout, origin): return .selectableText(suffix, layout, CGPoint(x: origin.x - point.x, y: origin.y - point.y))
             case let .preparedText(suffix, layout, origin): return .preparedText(suffix, layout, CGPoint(x: origin.x - point.x, y: origin.y - point.y))
             case let .asset(asset, rect): return .asset(asset, rect.offsetBy(dx: -point.x, dy: -point.y))
+            case let .walletTransfer(rect): return .walletTransfer(rect.offsetBy(dx: -point.x, dy: -point.y))
             case let .reactions(rect): return .reactions(rect.offsetBy(dx: -point.x, dy: -point.y))
             case let .clip(rect, radius, children, press, appear, key): return .clip(rect.offsetBy(dx: -point.x, dy: -point.y), radius: radius, children, press: press, appear: appear, key: key)
             }
@@ -313,10 +315,9 @@ struct ChatLoomDrawnService {
         return result
     }
 
-    static func serviceTextFrame(size: CGSize, width rowWidth: CGFloat, entry: ChatHistoryEntry) -> CGRect {
-        let width = centeringWidth(rowWidth: rowWidth, list: entry.renderType == .list)
-        return CGRect(x: round((width - size.width) / 2) + horizontalOffset(entry.additionalData.monoforumState),
-                      y: 6, width: size.width, height: size.height)
+    static func serviceTextFrame(size: CGSize, width: CGFloat, entry: ChatHistoryEntry) -> CGRect {
+        CGRect(x: round((width - size.width) / 2) + horizontalOffset(entry.additionalData.monoforumState),
+               y: 6, width: size.width, height: size.height)
     }
 
     static func service(_ item: any ChatHistoryServiceRow, width: CGFloat) -> Self? {
@@ -331,6 +332,18 @@ struct ChatLoomDrawnService {
             result.layers = [.clip(frame, radius: 0, Self.offset(result.layers, by: frame.origin), press: 1.03, key: "text")]
         }
         result.regions.append((.text, frame))
+        if let item = item as? ChatLoomHistoryServiceItem, let data = item.walletTransferData {
+            let center = width / 2
+            let offset = horizontalOffset(item.entry.additionalData.monoforumState)
+            let x = round(center - data.width / 2) + offset
+            let y = frame.maxY + item.walletTransferSpacing
+            result.layers.append(.walletTransfer(CGRect(x: x, y: y, width: data.width, height: data.height)))
+            if let size = item.reactionsLayout?.size, size.width > 0, size.height > 0 {
+                let origin = CGPoint(x: round(center - size.width / 2) + offset, y: item.height - size.height)
+                result.layers.append(.reactions(CGRect(origin: origin, size: size)))
+                result.families.insert(.reactions)
+            }
+        }
         return result
     }
 
@@ -530,6 +543,8 @@ struct ChatLoomDrawnService {
                         let name = ChatLoomDrawnServiceAssets.name(asset, key: key, item: item)
                         values.append(layer("asset", rect, radius: asset == .photo ? rect.width / 2 : 0, source: .string(name), key: id))
                     }
+                case let .walletTransfer(rect):
+                    values.append(layer("walletTransfer", rect, source: .string("\(Self.sourcePrefix)\(key):walletTransfer")))
                 case .reactions:
                     break
                 case let .clip(rect, radius, children, press, appear, clipKey):
@@ -667,9 +682,14 @@ extension ChatLoomDrawnService {
         guard source.hasPrefix(sourcePrefix) else { return nil }
         let rest = source.dropFirst(sourcePrefix.count)
         guard let colon = rest.firstIndex(of: ":"), let key = Int(rest[..<colon]),
-              let fileId = Int64(rest[rest.index(after: colon)...]),
               owner.registration(for: key)?.families.contains(.service) == true,
-              let item = owner.rowItem?(key) as? any ChatHistoryTopicSeparator, let context = item.context else { return nil }
+              let row = owner.rowItem?(key) else { return nil }
+        let token = rest[rest.index(after: colon)...]
+        if token == "walletTransfer", #available(macOS 10.15, *),
+           let item = row as? ChatLoomHistoryServiceItem, let data = item.walletTransferData {
+            return ChatLoomWalletTransferControl(owner: owner, key: key, item: item, data: data, size: size)
+        }
+        guard let fileId = Int64(token), let item = row as? any ChatHistoryTopicSeparator, let context = item.context else { return nil }
         let color = item.color
         let view = InlineStickerView(account: context.account, inlinePacksContext: context.inlinePacksContext,
                                      emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size,

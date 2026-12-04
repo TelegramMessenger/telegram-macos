@@ -40,7 +40,7 @@ enum ChatBubblesScene {
                    "scroll-80-topic-drawn", "scroll-80-comments-thread-drawn", "scroll-80-replies-drawn",
                    "scroll-80-monoforum-drawn", "scroll-80-monoforumVertical-drawn",
                    "scroll-80-reviews-drawn-all", "scroll-80-rankadmin-drawn-all", "scroll-80-saved-drawn-all", "scroll-80-saved-forward-drawn-all", "scroll-80-repliesbot-drawn-all", "scroll-80-verifycode-drawn-all", "scroll-80-secret-drawn-all", "scroll-80-profiles-drawn-all", "scroll-80-authorstatus-group-drawn-all",
-                   "scroll-80-ad-channel", "scroll-80-ad-channel-drawn-all"],
+                   "scroll-80-ad-channel", "scroll-80-ad-channel-drawn-all", "scroll-80-rtl-channel-drawn-all"],
         windowSize: size,
         loom: { side($0) },
         prepare: prepare

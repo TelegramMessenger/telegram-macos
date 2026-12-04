@@ -27,13 +27,9 @@ private extension TelegramApplicationIcons.Icon {
         }
         return false
     }
-
-    static let defaultIconName = "Default.icns"
 }
 
 public enum AppAppearanceLoomLibrary {
-    static let fontSizes: [Int32] = [11, 12, 13, 14, 15, 16, 17, 18]
-
     private struct Snapshot {
         let settings: ThemePaletteSettings
         let cloudThemes: [TelegramTheme]
@@ -53,7 +49,6 @@ public enum AppAppearanceLoomLibrary {
         let dockStatus = DisposableSet()
         var snapshot: Snapshot?
         var myPeer: TelegramUser?
-        var monochromeFirst: Bool?
         var accents: [AppearanceAccentColor] = []
         var cachedAccents: [Int64: InstallCloudThemeCachedData] = [:]
         var clouds: [String: TelegramTheme] = [:]
@@ -83,38 +78,34 @@ public enum AppAppearanceLoomLibrary {
         return String(format: "#%06x%02x", argb & 0xffffff, (argb >> 24) & 0xff)
     }
 
-    static func fontTitle(_ family: ThemeFontFamily) -> String {
-        switch family {
-        case .system:
-            return L.appearance.settingsFontSystem
-        case .rounded:
-            return L.appearance.settingsFontRounded
-        case .serif:
-            return L.appearance.settingsFontSerif
-        case .monospaced:
-            return L.appearance.settingsFontMonospaced
-        case .helveticaNeue:
-            return "Helvetica Neue"
-        case .avenirNext:
-            return "Avenir Next"
-        }
-    }
-
-    static func accentInner(_ color: PaletteAccentColor, bubbled: Bool) -> [Value] {
-        guard bubbled, let messages = color.messages, let first = messages.first else { return [] }
-        let colors = messages.count > 1 ? messages : [first, first]
-        return colors.map { .string(hex($0)) }
-    }
-
-    private static func previewBorder(_ presentation: TelegramPresentationTheme) -> Bool {
+    private static func background(_ presentation: TelegramPresentationTheme) -> Value {
         switch presentation.backgroundMode {
-        case .background, .tiled, .gradient:
-            return !presentation.bubbled
+        case .background:
+            return .record(["kind": "background"])
+        case .tiled:
+            return .record(["kind": "tiled"])
+        case .gradient:
+            return .record(["kind": "gradient"])
         case .plain:
-            return true
+            return .record(["kind": "plain"])
         case let .color(color):
-            return color == presentation.colors.background
+            return .record(["kind": "color", "color": .string(hex(color)), "palette": .string(hex(presentation.colors.background))])
         }
+    }
+
+    private static func state(_ presentation: TelegramPresentationTheme, active: TelegramPresentationTheme, fields: [String: Value]) -> Value {
+        var fields = fields
+        let colors = presentation.colors
+        fields["bubbled"] = .bool(presentation.bubbled)
+        fields["backdrop"] = .string(hex(colors.chatBackground))
+        fields["background"] = background(presentation)
+        fields["dark"] = .bool(presentation.dark)
+        fields["parent"] = .string(colors.parent.rawValue)
+        fields["fontSize"] = .double(Double(presentation.fontSize))
+        fields["activeParent"] = .string(active.colors.parent.rawValue)
+        fields["activeCloud"] = active.cloudTheme.map { .string(cloudKey($0)) } ?? .null
+        fields["customAccent"] = .bool(active.colors.accent != active.colors.basicAccent)
+        return .record(fields)
     }
 
     public static func make(context: any AccountContextProtocol) -> (libraries: LoomLibraries, images: LoomImageSource, media: LoomNativeControlFactory, measure: LoomNativeControlMeasure) {
@@ -209,20 +200,14 @@ public enum AppAppearanceLoomLibrary {
         func record(_ snapshot: Snapshot) -> Value {
             let presentation = snapshot.appearance.presentation
             let colors = presentation.colors
-            let first: Bool
-            if let value = holder.monochromeFirst {
-                first = value
-            } else {
-                first = MonochromeThemeIntro.isPending(tried: MonochromeThemeIntroStore.tried, currentIsMonochrome: colors.parent.isMonochrome)
-                holder.monochromeFirst = first
-            }
-
-            let showsAccents = presentation.cloudTheme == nil || presentation.cloudTheme?.settings != nil
+            let currentTheme = presentation.cloudTheme
+            let showsAccents = currentTheme == nil || currentTheme?.settings != nil
             var accentList = showsAccents ? colors.accentList.map { AppearanceAccentColor(accent: $0, cloudTheme: nil) } : []
-            var cloudThemes = Array(snapshot.cloudThemes.reversed())
-            if let cloud = presentation.cloudTheme, !cloudThemes.contains(where: { $0.id == cloud.id }) {
-                cloudThemes.append(cloud)
+            let extraTheme = currentTheme.flatMap { current in
+                snapshot.cloudThemes.contains(where: { $0.id == current.id }) ? nil : current
             }
+            var cloudThemes = Array(snapshot.cloudThemes.reversed())
+            if let extraTheme { cloudThemes.append(extraTheme) }
             if showsAccents {
                 for cloudTheme in cloudThemes {
                     if let settings = cloudTheme.effectiveSettings(for: colors) {
@@ -230,18 +215,7 @@ public enum AppAppearanceLoomLibrary {
                     }
                 }
             }
-            cloudThemes.removeAll(where: { $0.settings != nil })
 
-            let selected: ThemeSource
-            if let cloud = presentation.cloudTheme {
-                if cloud.settings != nil {
-                    selected = .local(colors, cloud)
-                } else {
-                    selected = .cloud(cloud)
-                }
-            } else {
-                selected = .local(colors, nil)
-            }
             let settings = snapshot.settings
             let dayClassicCloud = settings.associated.first(where: { $0.local == dayClassicPalette.parent })?.cloud?.cloud
             let dayCloud = settings.associated.first(where: { $0.local == whitePalette.parent })?.cloud?.cloud
@@ -251,9 +225,6 @@ public enum AppAppearanceLoomLibrary {
                                                        LocalPaletteWithReference(palette: nightAccentPalette, cloud: nightAccentCloud),
                                                        LocalPaletteWithReference(palette: systemPalette, cloud: nil),
                                                        LocalPaletteWithReference(palette: colors.isDark ? monochromeDarkPalette : monochromePalette, cloud: nil)]
-            locals = MonochromeThemeIntro.ordered(locals, pending: first, isMonochrome: { $0.palette.parent.isMonochrome })
-            let monochromeBadge = MonochromeThemeIntro.isPending(tried: MonochromeThemeIntroStore.tried, currentIsMonochrome: colors.parent.isMonochrome)
-            let newPaletteName = monochromeBadge ? locals.first(where: { $0.palette.parent.isMonochrome })?.palette.name : nil
             for (i, local) in locals.enumerated() {
                 if let accent = settings.accents.first(where: { $0.name == local.palette.parent }), accent.color.accent != local.palette.basicAccent {
                     locals[i] = local.withAccentColor(accent.color)
@@ -262,34 +233,29 @@ public enum AppAppearanceLoomLibrary {
 
             var clouds: [String: TelegramTheme] = [:]
             var sources: [(key: String, source: ThemeSource)] = []
-            var themeInfo: [String: Value] = [:]
-            var themes: [Value] = []
-            var selectedId = ""
-            for local in locals {
+            let localThemes: [Value] = locals.map { local in
                 let key = local.palette.name
                 sources.append((key, .local(local.palette, local.cloud)))
-                if case let .local(current, _) = selected, current.parent == local.palette.parent, selectedId.isEmpty {
-                    selectedId = key
-                }
                 if let cloud = local.cloud {
                     clouds[key] = cloud
-                    themeInfo[key] = .record(["creator": .bool(cloud.isCreator)])
                 }
-                themes.append(.record(["id": .string(key), "title": .string(localizedString("AppearanceSettings.ColorTheme.\(local.palette.name)")), "image": .string(LoomThemeThumbnails.name(key)), "isNew": .bool(local.palette.name == newPaletteName)]))
+                return .record(["id": .string(key), "parent": .string(local.palette.parent.rawValue), "image": .string(LoomThemeThumbnails.name(key)),
+                                "creator": local.cloud.map { .bool($0.isCreator) } ?? .null])
             }
-            for cloud in cloudThemes {
+            for cloud in cloudThemes where cloud.settings == nil {
                 let key = cloudKey(cloud)
                 sources.append((key, .cloud(cloud)))
-                if case let .cloud(current) = selected, current.id == cloud.id, selectedId.isEmpty {
-                    selectedId = key
-                }
                 clouds[key] = cloud
-                themeInfo[key] = .record(["creator": .bool(cloud.isCreator)])
             }
             thumbnails.update(sources, presentation: presentation)
-            for cloud in cloudThemes {
+
+            func cloudRecord(_ cloud: TelegramTheme) -> Value {
                 let key = cloudKey(cloud)
-                themes.append(.record(["id": .string(key), "title": .string(cloud.title), "image": .string(LoomThemeThumbnails.name(key)), "loading": .bool(!thumbnails.hasThumbnail(key)), "platform": .bool(cloud.file == nil)]))
+                if cloud.settings != nil { return .record(["id": .string(key), "hasSettings": true]) }
+                return .record([
+                    "id": .string(key), "title": .string(cloud.title), "creator": .bool(cloud.isCreator),
+                    "image": .string(LoomThemeThumbnails.name(key)), "hasFile": .bool(cloud.file != nil), "cached": .bool(thumbnails.hasThumbnail(key)),
+                ])
             }
 
             if holder.accents != accentList {
@@ -308,25 +274,23 @@ public enum AppAppearanceLoomLibrary {
             }
             holder.accents = accentList
             let current = theme.colors.accent
-            let currentCloud = theme.cloudTheme?.id
             var accents: [Value] = []
             for (i, accent) in accentList.enumerated() {
                 let id = "a\(i)"
+                var fields: [String: Value] = [
+                    "id": .string(id), "color": .string(hex(accent.accent.accent)),
+                    "messages": .list((accent.accent.messages ?? []).map { .string(hex($0)) }),
+                ]
                 if let cloud = accent.cloudTheme {
                     clouds[id] = cloud
+                    fields["cloud"] = .string(cloudKey(cloud))
+                    fields["title"] = .string(cloud.title)
+                } else {
+                    fields["hue"] = .string(accent.accent.accent.accessibilityHueKey)
                 }
-                accents.append(.record([
-                    "id": .string(id),
-                    "color": .string(hex(accent.accent.accent)),
-                    "inner": .list(accentInner(accent.accent, bubbled: theme.bubbled)),
-                    "selected": .bool(accent.accent.accent == current && accent.cloudTheme?.id == currentCloud),
-                    "cloud": .bool(accent.cloudTheme != nil),
-                    "label": .string(accent.cloudTheme?.title ?? "\(L.voiceOver.commonColor), \(localizedString(accent.accent.accent.accessibilityHueKey))"),
-                ]))
+                accents.append(.record(fields))
             }
             holder.clouds = clouds
-            let showsCurrent = !accentList.contains(where: { $0.accent.accent == current && $0.cloudTheme?.id == currentCloud })
-
             let peerKey = holder.myPeer.map { PeerEquatable(peer: $0) }
             if holder.previewKey == nil || holder.previewKey!.0 != presentation || holder.previewKey!.1 != peerKey {
                 holder.previewRevision += 1
@@ -338,7 +302,6 @@ public enum AppAppearanceLoomLibrary {
             let nameColorKey = images.store(nameColor)
 
             var dock: [Value] = []
-            var dockHeight = 0
             #if BETA || STABLE || DEBUG
             let icons = snapshot.dockIcons.icons
             if !icons.isEmpty {
@@ -347,100 +310,47 @@ public enum AppAppearanceLoomLibrary {
                     let id = icon.file.fileName ?? "\(i)"
                     dockIcons[id] = icon
                     watchDock(id: id, icon: icon)
-                    let selected = snapshot.dock.iconSelected == icon.file.fileName || (icon.file.fileName == TelegramApplicationIcons.Icon.defaultIconName && snapshot.dock.iconSelected == nil)
-                    let locked = !context.isPremium && icon.isPremium
-                    let loading = holder.dockLoading[id] ?? true
-                    let name = (icon.file.fileName ?? "").components(separatedBy: ".").first?.replacingOccurrences(of: "_", with: " ") ?? ""
                     dock.append(.record([
                         "id": .string(id),
-                        "image": .string(loading ? "" : images.dockName(id)),
-                        "selected": .bool(selected && !locked),
-                        "locked": .bool(locked),
-                        "loading": .bool(loading),
-                        "label": .string(name.isEmpty ? L.appearanceSettings.dockIcon : name),
-                        "x": .int(20 + (i % 4) * 60),
-                        "y": .int(20 + (i / 4) * 70),
+                        "fileName": icon.file.fileName.map(Value.string) ?? .null,
+                        "local": .bool(holder.dockLoading[id] == false),
                     ]))
                 }
                 holder.dockIcons = dockIcons
-                dockHeight = 20 + Int(ceil(CGFloat(icons.count) / 4)) * 70 + 30 + 20
             }
             #endif
 
-            let autoNight = snapshot.autoNight
-            let fonts: [Value] = ThemeFontFamily.allCases.map { family in
-                var item: [String: Value] = ["title": .string(fontTitle(family)), "id": .string(family.rawValue)]
-                if family == settings.fontFamily {
-                    item["icon"] = .string("menu_check_selected")
-                }
-                return .record(item)
-            }
-
-            return .record([
+            return state(presentation, active: theme, fields: [
                 "ready": .bool(true),
-                "preview": .string("\(holder.previewRevision)"),
-                "bubbled": .bool(presentation.bubbled),
-                "backdrop": .string(hex(colors.chatBackground)),
-                "previewBorder": .bool(previewBorder(presentation)),
-                "themes": .list(themes),
-                "selectedTheme": .string(selectedId),
-                "themeInfo": .record(themeInfo),
+                "preview": .int(holder.previewRevision),
+                "localThemes": .list(localThemes),
+                "cloudThemes": .list(snapshot.cloudThemes.map(cloudRecord)),
+                "extraTheme": extraTheme.map(cloudRecord) ?? .null,
+                "presentationCloud": currentTheme.map { .string(cloudKey($0)) } ?? .null,
+                "cloudHasSettings": .bool(currentTheme?.settings != nil),
+                "triedMonochrome": .bool(MonochromeThemeIntroStore.tried),
                 "accents": .list(accents),
-                "currentAccent": .bool(showsCurrent),
-                "currentAccentLabel": .string("\(L.voiceOver.commonColor), \(localizedString(current.accessibilityHueKey))"),
+                "accentBubbles": .bool(theme.bubbled),
+                "currentAccent": .string(hex(current)),
+                "currentHue": .string(current.accessibilityHueKey),
                 "ring": .string(hex(theme.colors.background)),
-                "dark": .bool(presentation.dark),
                 "nameColor": .string(nameColorKey),
                 "nameColorWidth": .int(Int(nameColor.backingSize.width)),
-                "monochrome": .bool(colors.parent.isMonochrome),
-                "monochromeContent": .bool(settings.contentFilter == .monochrome),
-                "sizes": .list(fontSizes.map { .int(Int($0)) }),
-                "sizeIndex": .int(fontSizes.firstIndex(of: Int32(presentation.fontSize)) ?? 0),
-                "fonts": .list(fonts),
-                "font": .string(fontTitle(settings.fontFamily)),
-                "autoNight": .string(autoNight.systemBased ? "system" : autoNight.schedule != nil ? "scheduled" : "disabled"),
-                "autoNightActive": .bool(autoNight.systemBased || autoNight.schedule != nil),
+                "saturation": .double(settings.contentFilter.saturation),
+                "tint": settings.contentFilter.tint.map { .int(Int($0)) } ?? .null,
+                "families": .list(ThemeFontFamily.allCases.map { .string($0.rawValue) }),
+                "fontFamily": .string(settings.fontFamily.rawValue),
+                "systemBased": .bool(snapshot.autoNight.systemBased),
+                "scheduled": .bool(snapshot.autoNight.schedule != nil),
                 "dock": .list(dock),
-                "dockHeight": .int(dockHeight),
-                "isSystem": .bool(theme.colors.parent == .system),
-                "hasCloud": .bool(theme.cloudTheme != nil),
-                "canReset": .bool(theme.cloudTheme != nil || theme.colors.accent != theme.colors.basicAccent),
+                "dockSelection": snapshot.dock.iconSelected.map(Value.string) ?? .null,
+                "premium": .bool(context.isPremium),
             ])
         }
 
         func initialRecord() -> Value {
             let presentation = theme
-            let colors = presentation.colors
-            return .record([
-                "ready": .bool(false),
-                "preview": .string(""),
-                "bubbled": .bool(presentation.bubbled),
-                "backdrop": .string(hex(colors.chatBackground)),
-                "previewBorder": .bool(previewBorder(presentation)),
-                "themes": .list([]),
-                "selectedTheme": .string(""),
-                "themeInfo": .record([:]),
-                "accents": .list([]),
-                "currentAccent": .bool(false),
-                "currentAccentLabel": .string(""),
-                "ring": .string(""),
-                "dark": .bool(presentation.dark),
-                "nameColor": .string(""),
-                "nameColorWidth": .int(0),
-                "monochrome": .bool(colors.parent.isMonochrome),
-                "monochromeContent": .bool(false),
-                "sizes": .list(fontSizes.map { .int(Int($0)) }),
-                "sizeIndex": .int(fontSizes.firstIndex(of: Int32(presentation.fontSize)) ?? 2),
-                "fonts": .list([]),
-                "font": .string(""),
-                "autoNight": .string("disabled"),
-                "autoNightActive": .bool(false),
-                "dock": .list([]),
-                "dockHeight": .int(0),
-                "isSystem": .bool(colors.parent == .system),
-                "hasCloud": .bool(presentation.cloudTheme != nil),
-                "canReset": .bool(presentation.cloudTheme != nil || colors.accent != colors.basicAccent),
-            ])
+            return state(presentation, active: presentation, fields: ["ready": false, "nameColor": ""])
         }
 
         libraries.implementSource("appearance.state") { _, _, emit in
@@ -663,10 +573,6 @@ final class AppearanceLoomImages: LoomImageSource {
         let name = "appearance.nameColor:\(storeRevision)"
         stored = (name, image)
         return name
-    }
-
-    func dockName(_ id: String) -> String {
-        "appearance.dock:\(id)"
     }
 
     func dockPath(_ id: String, _ path: String) {

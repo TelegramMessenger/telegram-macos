@@ -30,7 +30,7 @@ final class AIAssistantTabFlowTests: XCTestCase {
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let source = try String(contentsOf: root.appendingPathComponent("AIAssistantUI/Sources/AIAssistantUI/Loom/ai.sidebar.loom"), encoding: .utf8)
             let libraries = LoomTelegramLibraries.registry()
-            let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
             libraries.implementSource("assistantSidebar.state") { [weak self] _, _, update in
                 self?.updateSidebar = update
                 update(Self.sidebar())
@@ -66,7 +66,7 @@ final class AIAssistantTabFlowTests: XCTestCase {
         }
 
         static func sidebar(groups: Bool = true, results: [Value] = []) -> Value {
-            .record(["groupsSupported": .bool(groups), "results": .list(results), "sections": .record([:])])
+            .record(["groupsSupported": .bool(groups), "results": .list(results), "conversations": []])
         }
 
         func row(_ id: String, in parent: Element? = nil) -> Element? {
@@ -205,7 +205,7 @@ final class AIAssistantTabFlowTests: XCTestCase {
         tab.expect("assistantSidebar.search", [.string("first")], LegacyBehavior.search)
         XCTAssertNil(tab.row("new-chat"))
         XCTAssertNotNil(tab.row("tab-empty-search"))
-        let match: Value = .record(["id": .int(1), "title": .string("First"), "kind": .string("chat")])
+        let match: Value = .record(["id": .int(1), "title": .string("First")])
         tab.updateSidebar?(Tab.sidebar(results: [match]))
         _ = tab.runtime.flush()
         try tab.tap("results:1")

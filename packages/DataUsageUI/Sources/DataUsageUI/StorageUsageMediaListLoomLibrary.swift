@@ -211,34 +211,30 @@ enum StorageUsageMediaListLoomLibrary {
             let instantVideo = file?.isInstantVideo == true
             let audio = tag != .media && (instantVideo || file?.isMusic == true || file?.isVoice == true)
             let layout = tag == .media ? MediaCellLayoutItem(message: message, frame: .zero, viewType: MediaCell.self, corners: ImageCorners(), context: context) : nil
-            let title: String
+            let kind: String
+            var name: String?
             if tag == .media {
-                if file?.isAnimated == true {
-                    title = L.chat.listGIF
-                } else {
-                    title = file?.isVideo == true ? L.voiceOver.commonVideo : L.voiceOver.commonPhoto
-                }
+                kind = file?.isAnimated == true ? "gif" : file?.isVideo == true ? "video" : "photo"
             } else if message.anyMedia is TelegramMediaImage {
-                title = L.storageUsage.mediaPhoto
-            } else if let file {
-                if file.isMusic {
-                    title = file.musicText.0
-                } else if file.isVoice {
-                    title = L.storageUsage.mediaVoice
-                } else if instantVideo {
-                    title = L.storageUsage.mediaVideoMessage
-                } else if file.isVideo {
-                    title = L.storageUsage.mediaVideo
-                } else {
-                    title = file.fileName ?? L.storageUsage.mediaFile
-                }
+                kind = "photo"
+            } else if let file, file.isMusic {
+                kind = "music"
+                name = file.musicText.0
+            } else if file?.isVoice == true {
+                kind = "voice"
+            } else if instantVideo {
+                kind = "videoMessage"
+            } else if file?.isVideo == true {
+                kind = "video"
             } else {
-                title = L.storageUsage.mediaFile
+                kind = "file"
+                name = file?.fileName
             }
             let key = LoomMediaImages.key(message.id)
             let fields: [String: Value] = [
                 "id": .string(key),
-                "title": .string(title),
+                "kind": .string(kind),
+                "name": name.map(Value.string) ?? .null,
                 "date": .string(date.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))),
                 "size": .string(String.prettySized(with: size, round: true)),
                 "art": .string(audio ? "" : LoomMediaImages.name(key)),
@@ -255,7 +251,13 @@ enum StorageUsageMediaListLoomLibrary {
     private static func thumbnail(_ item: Item, context: any AccountContextProtocol) -> LoomMediaImages.Item? {
         let account = context.account
         guard let layout = item.layout else {
-            return .messageThumbnail(account: account, message: item.message, fileName: item.record["title"]?.text, autoFetchFullSize: false)
+            let fileName: String
+            switch item.record["kind"]?.asString {
+            case "photo": fileName = L.storageUsage.mediaPhoto
+            case "video": fileName = L.storageUsage.mediaVideo
+            default: fileName = item.record["name"]?.asString ?? L.storageUsage.mediaFile
+            }
+            return .messageThumbnail(account: account, message: item.message, fileName: fileName, autoFetchFullSize: false)
         }
         if let reference = layout.imageMedia, let dimensions = largestImageRepresentation(reference.media.representations)?.dimensions.size {
             return .init(media: reference.media, dimensions: dimensions, signal: { scale in

@@ -1,8 +1,9 @@
 import Foundation
+import IdentifiedEquatable
 import Postbox
 import TelegramCore
 
-public final class AccountWithInfo: Equatable {
+public final class AccountWithInfo: ValueEquatable {
     public let account: Account
     public let peer: Peer
     
@@ -11,7 +12,8 @@ public final class AccountWithInfo: Equatable {
         self.peer = peer
     }
     
-    public static func ==(lhs: AccountWithInfo, rhs: AccountWithInfo) -> Bool {
+    public func isValueEqual(to rhs: AccountWithInfo) -> Bool {
+        let lhs = self
         if lhs.account !== rhs.account {
             return false
         }

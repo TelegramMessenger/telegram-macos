@@ -13,6 +13,7 @@ import ui
 import text
 import peers
 import channelAdmin
+import "./channel.admin.errors.loom"
 
 state participant = ["kind": "none", "admin": false, "rights": nil, "editable": false]
 state rank = nil
@@ -84,15 +85,6 @@ func label(id) = id == "changeInfo" ? l10n(isGroup() ? "Group.EditAdmin.Permissi
     : id == "messages" ? l10n("Channel.EditAdmin.Permission.ManageMessages")
     : id == "stories" ? l10n("Channel.EditAdmin.Permission.ManageStories")
     : ""
-func rightsError(e) = e == "notMemberCannotInvite" ? l10n("Channel.Admins.Promote.UnmemberAdminError")
-    : e == "userBlocked" || e == "restricted" ? l10n(isGroup() ? "Group.ErrorAddBlocked" : "Channel.ErrorAddBlocked")
-    : e == "notMutualContact" ? l10n(isGroup() ? "GroupInfo.AddUserLeftError" : "ChannelInfo.AddUserLeftError")
-    : e == "limitExceeded" ? l10n("Channel.ErrorAddTooMuch")
-    : e == "botDoesntSupportGroups" ? l10n("Channel.BotDoesntSupportGroups")
-    : e == "tooMuchBots" ? l10n("Channel.TooMuchBots")
-    : e == "tooMuchJoined" ? l10n("Invite.ChannelsTooMuch")
-    : e == "kicked" ? l10n("Channel.AddAdminKickedError")
-    : l10n("Channel.Admins.AddAdminError")
 func transferError(e) = e == "generic" ? l10n("UnknownError")
     : e == "tooMuchJoined" ? l10n("Invite.ChannelsTooMuch")
     : e == "authSessionTooFresh" || e == "twoStepAuthMissing" || e == "twoStepAuthTooFresh" ? l10n("Channel.TransferOwner.Error.Text")
@@ -240,7 +232,7 @@ on open(id) {
 on dismissed(e) {
     if e == "" { ui.done() } else {
         updating = false
-        if e != "failed" { ui.info(rightsError(e)) }
+        if e != "failed" { ui.info(adminRightsError(e, isGroup())) }
     }
 }
 
@@ -322,7 +314,7 @@ on saved(e) {
         updating = false
         if e == "convert.tooManyChannels" { channelAdmin.inactiveChannels() }
         else if e == "convert.generic" { ui.info(l10n("UnknownError")) }
-        else if e != "failed" { ui.info(rightsError(e)) }
+        else if e != "failed" { ui.info(adminRightsError(e, isGroup())) }
     }
 }
 

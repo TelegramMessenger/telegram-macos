@@ -12,24 +12,27 @@ import TGUIKit
 enum ArchivedStickerPacksLoomLibrary {
     static func record(_ packs: [ArchivedStickerPackItem]?, installed: Set<ItemCollectionId>, removing: Set<ItemCollectionId>, files: LoomStickerFiles?) -> Value {
         guard let packs else {
-            return .record(["loaded": .bool(false), "empty": .bool(false), "items": .list([])])
+            return .null
         }
-        let visible = packs.filter { !installed.contains($0.info.id) }
         return .record([
-            "loaded": .bool(true),
-            "empty": .bool(packs.isEmpty),
-            "items": .list(visible.map { item in
+            "installedIds": .record(Dictionary(uniqueKeysWithValues: installed.map { (collectionKey($0), .bool(true)) })),
+            "removingIds": .record(Dictionary(uniqueKeysWithValues: removing.map { (collectionKey($0), .bool(true)) })),
+            "items": .list(packs.map { item in
                 let pack = CustomEmojiLoomLibrary.Pack(info: item.info, topItem: item.topItems.first, count: item.info.count)
                 return .record([
                     "id": .string(String(item.info.id.id)),
+                    "collectionKey": .string(collectionKey(item.info.id)),
                     "title": .string(item.info.title),
                     "shortName": .string(item.info.shortName),
                     "count": .int(Int(item.info.count)),
-                    "removing": .bool(removing.contains(item.info.id)),
-                    "thumbnail": .string(pack.thumbnail.flatMap { files?.register($0) } ?? ""),
+                    "thumbnail": .string(installed.contains(item.info.id) ? "" : pack.thumbnail.flatMap { files?.register($0) } ?? ""),
                 ])
             }),
         ])
+    }
+
+    private static func collectionKey(_ id: ItemCollectionId) -> String {
+        "\(id.namespace):\(id.id)"
     }
 
     static func make(context: any AccountContextProtocol, archived: [ArchivedStickerPackItem]? = nil, updatedPacks: (([ArchivedStickerPackItem]?) -> Void)? = nil) -> LoomLibraries {

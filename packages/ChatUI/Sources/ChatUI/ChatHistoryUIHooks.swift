@@ -175,15 +175,18 @@ public protocol ChatWalletCardView: View {
 public struct ChatHistoryWalletHooks {
     public let withWalletAvailability: (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void
     public let walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)?
+    public let makeWalletTransactionController: (any AccountContextProtocol, any ChatWalletContext, ChatServicePayloads.WalletTransferData, Int32, Bool) -> ModalViewController?
     public let makeCardView: (NSRect) -> any ChatWalletCardView
     public let resolveTonAddress: (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError>
 
     public init(withWalletAvailability: @escaping (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void,
                 walletContext: @escaping (any AccountContextProtocol) -> (any ChatWalletContext)?,
+                makeWalletTransactionController: @escaping (any AccountContextProtocol, any ChatWalletContext, ChatServicePayloads.WalletTransferData, Int32, Bool) -> ModalViewController?,
                 makeCardView: @escaping (NSRect) -> any ChatWalletCardView,
                 resolveTonAddress: @escaping (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError>) {
         self.withWalletAvailability = withWalletAvailability
         self.walletContext = walletContext
+        self.makeWalletTransactionController = makeWalletTransactionController
         self.makeCardView = makeCardView
         self.resolveTonAddress = resolveTonAddress
     }

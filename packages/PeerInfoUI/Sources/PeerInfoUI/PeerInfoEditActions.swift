@@ -86,7 +86,7 @@ extension PeerInfoLoomEditEntry {
             let entry = entries[index]
             let kind = actionKind(entry)
             if kind == .standaloneFooter {
-                let card = PeerInfoEditCard(section: actionCardSection(entry), kind: "rows", fields: [], rowRange: 0 ..< 1)
+                let card = PeerInfoEditCard(section: actionCardSection(entry), fields: [], rowRange: 0 ..< 1)
                 result.append(PeerInfoLoomEditEntry(session: session, rows: [entry], cards: [card],
                                                     contactEditTheme: theme, environment: environment, contactEditPeer: contactEditPeer))
                 index += 1
@@ -113,7 +113,7 @@ extension PeerInfoLoomEditEntry {
                 result.removeLast(2)
                 result.append(previous.appendingActions([gap] + run))
             } else {
-                let card = PeerInfoEditCard(section: actionCardSection(run[0]), kind: "rows", fields: [], rowRange: 0 ..< run.count)
+                let card = PeerInfoEditCard(section: actionCardSection(run[0]), fields: [], rowRange: 0 ..< run.count)
                 result.append(PeerInfoLoomEditEntry(session: session, rows: run, cards: [card], contactEditTheme: theme,
                                                     environment: environment, contactEditPeer: contactEditPeer))
             }

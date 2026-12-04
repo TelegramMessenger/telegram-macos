@@ -1,6 +1,9 @@
 import Cocoa
 import AppAnalytics
 import HostedRows
+import InputDataUI
+import LoomCore
+import LoomUI
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -138,11 +141,63 @@ public enum BrowserAppActions {
     }
 }
 
+public struct BrowserInstantViewChrome: Equatable {
+    public let isBackButton: Bool
+    public let title: String
+
+    public init(isBackButton: Bool, title: String) {
+        self.isBackButton = isBackButton
+        self.title = title
+    }
+}
+
+public struct BrowserInstantViewArticle {
+    public let instantPage: InstantPage?
+    public let webPage: TelegramMediaWebpage
+    public let defaultBarTitle: String
+    public let url: String
+
+    public init(instantPage: InstantPage?, webPage: TelegramMediaWebpage, defaultBarTitle: String, url: String) {
+        self.instantPage = instantPage
+        self.webPage = webPage
+        self.defaultBarTitle = defaultBarTitle
+        self.url = url
+    }
+}
+
+public protocol BrowserInstantViewSession: AnyObject {
+    var source: LoomScreenSource { get }
+    var initialState: [String: Value] { get }
+    var libraries: LoomLibraries { get }
+    var media: LoomNativeControlFactory { get }
+    var chromeState: Signal<BrowserInstantViewChrome, NoError> { get }
+    var fontSerif: Bool { get }
+    var canGoBack: Bool { get }
+    var currentArticle: BrowserInstantViewArticle? { get }
+    func attach(_ screen: LoomScreenController)
+    func setWindow(_ window: Window?)
+    func back()
+    func add(url: String, webPage: TelegramMediaWebpage, anchor: String?) -> Bool
+    func viewWillAppear(_ animated: Bool)
+    func viewDidAppear(_ animated: Bool)
+    func viewWillDisappear(_ animated: Bool)
+    func viewDidDisappear(_ animated: Bool)
+}
+
 public struct BrowserHooks {
     public let makeSharePreviewMessageItem: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> HostedRowItem
+    public let makeInstantViewSession: (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)?
+    public var importFavicon: (Data, CGSize, CGFloat, Bool) -> Signal<NSImage?, NoError> = { _, _, _, _ in .single(nil) }
+    public var hiddenChatsActivityFilter: (Account) -> Signal<(PeerId) -> Bool, NoError> = { _ in .single({ _ in true }) }
+    public var usesNonPersistentWebStorage: (Account, PeerId?) -> Bool = { _, _ in false }
+    public var loadInlineEmoji: (any AccountContextProtocol, Int64) -> Signal<TelegramMediaFile?, NoError> = { _, _ in .single(nil) }
+    public var markFileQuarantine: (String) -> Void = { _ in }
+    public var presentBotInvitePicker: (any AccountContextProtocol, Window, TelegramUser) -> Void = { _, _, _ in }
 
-    public init(makeSharePreviewMessageItem: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> HostedRowItem) {
+    public init(makeSharePreviewMessageItem: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> HostedRowItem,
+                makeInstantViewSession: @escaping (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)? = { _, _, _, _ in nil }) {
         self.makeSharePreviewMessageItem = makeSharePreviewMessageItem
+        self.makeInstantViewSession = makeInstantViewSession
     }
 
     private static var value: BrowserHooks?

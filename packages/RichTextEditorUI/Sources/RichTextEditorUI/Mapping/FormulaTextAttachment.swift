@@ -1,22 +1,32 @@
 #if canImport(AppKit)
 import AppKit
 import RichTextEditorCore
-import SwiftMath
 
-/// An inline math-formula attachment: renders the LaTeX to an image via SwiftMath and sits it on the text
-/// baseline using the math ascent/descent. The same renderer the chat (`InstantPageMath`/`MTMathRenderer`)
-/// uses, so editor formulas match the chat pixel-for-pixel. Unlike the animated custom-emoji attachment,
-/// a formula is a STATIC image, so TextKit's fragment drawing renders it directly — no hosted view needed.
+public struct RichTextFormulaRenderResult {
+    public let image: NSImage
+    public let size: CGSize
+    public let descent: CGFloat
+
+    public init(image: NSImage, size: CGSize, descent: CGFloat) {
+        self.image = image
+        self.size = size
+        self.descent = descent
+    }
+}
+
+public enum RichTextFormulaRenderer {
+    public static var render: ((String, CGFloat, NSColor) -> RichTextFormulaRenderResult?)?
+}
+
 @available(macOS 12, *)
 final class FormulaTextAttachment: NSTextAttachment {
     let latex: String
     private let imageSize: CGSize
-    /// Distance from the image's bottom to the math baseline (so the attachment can sit on the text baseline).
     private let descent: CGFloat
 
     init?(latex: String, fontSize: CGFloat, color: NSColor) {
         guard !latex.isEmpty,
-              let r = MTMathRenderer.render(latex: latex, fontSize: fontSize, textColor: color, mode: .text)
+              let r = RichTextFormulaRenderer.render?(latex, fontSize, color)
         else { return nil }
         self.latex = latex
         self.imageSize = r.size

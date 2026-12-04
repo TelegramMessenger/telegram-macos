@@ -48,7 +48,7 @@ final class PeerCallChromePrewarmTests: XCTestCase {
             XCTAssertEqual(data["title"], .string(""))
             XCTAssertEqual(data["statusKind"], .string("text"))
             XCTAssertEqual(data["metal"], .bool(PeerCallBackdropMedia.isAvailable))
-            XCTAssertEqual(data["avatarVisible"], .bool(true))
+            XCTAssertEqual(data["largeVideo"], .bool(false))
             XCTAssertEqual(data["statusTooltip"], .string(""))
             XCTAssertEqual(data["tooltips"], .list([]))
             XCTAssertEqual(data["actions"], .list([]))

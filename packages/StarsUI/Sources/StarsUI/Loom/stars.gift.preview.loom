@@ -14,11 +14,13 @@ meta analytics = "gifts.preview"
 import ui
 import time
 import giftPreview
+import format
 
 state width = 340
 state titleKey = "StarGift.Preview.Title"
 state button = ["title": "", "enabled": true]
-state anonymous = false
+state recipientIsAccount = false
+state anonymous = nil
 state includeUpgrade = false
 state payWithStars = false
 state count = 1
@@ -27,80 +29,75 @@ state messageEntities = []
 state auctionClosed = false
 state countButton = ["image": "icon.giftCount1x", "hidden": true]
 
+state captions = [
+    "view": ["width": 0, "height": 0, "spans": []],
+    "upgrade": ["width": 0, "height": 0, "spans": []]
+]
 state live = [
     "kind": "starGift",
-    "isSelf": false,
     "isChannel": false,
     "peerTitle": "",
     "peerCompactTitle": "",
     "myName": "",
-    "myAvatar": "",
     "giftStars": 0,
     "convertStars": 0,
-    "upgradeStars": nil,
-    "limited": false,
-    "remains": 0,
-    "total": 0,
-    "limitedLabels": nil,
-    "availabilityValue": "",
-    "remainingBadge": nil,
-    "hasResale": false,
-    "resaleCount": 0,
-    "canMultiBuy": false,
-    "perUserRemains": nil,
-    "hasRibbon": false,
-    "ribbonArt": "",
-    "ribbonText": "",
-    "ribbonGlass": false,
-    "ribbonSpoken": "",
-    "canComment": true,
-    "maxTextLength": 200,
-    "hasAuthor": false,
-    "authorUsername": "",
-    "isAuction": false,
-    "auctionFinished": false,
-    "auctionOngoing": false,
-    "auctionGiftsLeft": 0,
-    "auctionTotalGifts": 0,
-    "auctionDropSize": 0,
-    "auctionDropsLeft": 0,
-    "auctionNextDropDate": 0,
-    "timeDifference": 0,
-    "premiumPeriod": "",
-    "premiumPrice": "",
-    "premiumStarAmount": nil,
-    "premiumStarOptionAmount": nil,
-    "hasBalance": false,
-    "starsBalance": 0,
-    "starsBalanceText": "",
-    "showButtonStars": false,
-    "viewButton": ["width": 0, "height": 0, "spans": []],
-    "upgradeButton": ["width": 0, "height": 0, "spans": []],
+    "liteAnimations": true,
     "reduceMotion": false,
     "isDark": false,
     "serviceTextColor": "#ffffffff",
     "serviceBlurTint": "#00000040",
     "barTrackColor": "#e4e4e4ff",
-    "appearanceRev": 0,
-    "emojiIcon": "",
+    "timeDifference": 0
 ] from giftPreview.state()
 
-state now = 0 from time.now(1000, live.auctionOngoing && live.auctionDropsLeft > 0)
+state now = 0 from time.now(1000, countingDown(live))
 
-func makeCountButton(s, qty) = ["image": "icon.giftCount" + str(qty) + "x", "hidden": !s.canMultiBuy]
+func isSelf(s) = s.peerId != nil && s.peerId == s.myPeerId
+func hideName() = anonymous ?? recipientIsAccount
+func isLimited(s) = s.availability != nil && !s.isAuction
+func canMultiBuy(s) = isLimited(s) && !s.requiresPremium
+func canUpgrade(s) = s.upgradeStars != nil && !isSelf(s) && !s.disallowsUnique
+func canComment(s) = s.kind == "premium" || s.paidMessageStars == nil
+func messageLimit(s) = s.messageLimit ?? (s.kind == "premium" ? 256 : 200)
+func countingDown(s) = s.auction.phase == "ongoing" && s.auction.totalRounds > s.auction.currentRound
+func makeCountButton(s, qty) = ["image": "icon.giftCount" + str(qty) + "x", "hidden": !canMultiBuy(s)]
+
+func compactInventory(n, divisor, suffix) {
+    let tenths = floor(n / (divisor / 10))
+    let fraction = tenths % 10
+    return str(floor(tenths / 10)) + (fraction == 0 ? "" : live.decimalSeparator + str(fraction)) + suffix
+}
+func inventoryTotal(n) = n < 1000 ? str(n)
+    : n < 1000000 ? compactInventory(n, 1000, "K")
+    : n < 1000000000 ? compactInventory(n, 1000000, "M")
+    : compactInventory(n, 1000000000, "B")
+
+func balanceText(amount) = fixed(amount, amount % 1 == 0 ? 0 : 2)
+
+func period(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
+    : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
+    : seconds < 86400 ? l10n("Timer.Hours_other", floor(seconds / 3600))
+    : seconds < 7 * 86400 ? l10n("Timer.Days_other", floor(seconds / 86400))
+    : seconds < 30 * 86400 ? l10n("Timer.Weeks_other", floor(seconds / (7 * 86400)))
+    : seconds < 360 * 86400 ? l10n("Timer.Months_other", floor(seconds / (30 * 86400)))
+    : l10n("Timer.Years_other", max(1, floor(seconds / (365 * 86400))))
+
+func countdown(seconds) = seconds >= 86400 ? period(seconds)
+    : (seconds >= 3600 ? padStart(str(floor(seconds / 3600)), 2, "0") + ":" : "")
+        + padStart(str(floor(seconds / 60) % 60), 2, "0") + ":" + padStart(str(seconds % 60), 2, "0")
 
 func wishBubblePath(w, h) = "M6 17.5 C6 7.833 13.833 0 23.5 0 L\(w - 18.5) 0 C\(w - 8.833) 0 \(w - 1) 7.833 \(w - 1) 17.5 L\(w - 1) \(h - 18.5) C\(w - 1) \(h - 8.833) \(w - 8.833) \(h - 1) \(w - 18.5) \(h - 1) L23.5 \(h - 1) C19.294 \(h - 1) 15.435 \(h - 2.483) 12.418 \(h - 4.955) C9.055 \(h - 1.011) 0 \(h - 1) 0 \(h - 1) C5.972 \(h - 4.45) 6 \(h - 9.138) 6 \(h - 9.138) L6 17.5 Z"
 
-func unitStars(s, upg) = s.giftStars + (upg && s.upgradeStars != nil ? s.upgradeStars : 0)
+func unitStars(s, upg) = s.giftStars + (upg && canUpgrade(s) ? s.upgradeStars : 0)
 
 func makeButton(s, upg, payStars, qty, t) =
     s.kind == "premium"
         ? ["title": l10n("Stars.GiftPreview.Send", payStars && s.premiumStarAmount != nil ? l10n("Star.List.Item.Count_other", s.premiumStarAmount) : s.premiumPrice), "enabled": true]
         : (s.isAuction
-            ? (s.auctionOngoing && s.auctionDropsLeft > 0
-                ? ["title": l10n("Star.Gift.Preview.PlaceBid"), "subtext": l10n("Star.Gift.Preview.NextDropIn", giftPreview.formatTimer(max(0, s.auctionNextDropDate - (t + s.timeDifference)))), "enabled": true]
+            ? (countingDown(s)
+                ? ["title": l10n("Star.Gift.Preview.PlaceBid"), "subtext": l10n("Star.Gift.Preview.NextDropIn", countdown(max(0, s.auction.nextDropDate - (t + s.timeDifference)))), "enabled": true]
                 : ["title": l10n("Star.Gift.Preview.PlaceBid"), "enabled": true])
-            : ["title": s.isSelf
+            : ["title": isSelf(s)
                 ? (qty > 1 ? l10n("Stars.GiftPreview.BuyMulti_other", qty, l10n("Star.List.Item.Count_other", unitStars(s, upg) * qty)) : l10n("Stars.GiftPreview.Buy", l10n("Star.List.Item.Count_other", unitStars(s, upg) * qty)))
                 : (qty > 1 ? l10n("Stars.GiftPreview.SendMulti_other", qty, l10n("Star.List.Item.Count_other", unitStars(s, upg) * qty)) : l10n("Stars.GiftPreview.Send", l10n("Star.List.Item.Count_other", unitStars(s, upg) * qty))), "enabled": true])
 
@@ -175,19 +172,19 @@ component LimitedProgressRow(remains, total, labels, badge, width, availabilityV
 Screen {
     Spacer().frame(height: 10)
 
-    if live.kind == "starGift" && live.limited {
+    if live.kind == "starGift" && isLimited(live) {
         LimitedProgressRow(
-            remains: live.remains,
-            total: live.total,
-            labels: live.limitedLabels,
-            badge: live.remainingBadge,
+            remains: live.availability.remains,
+            total: live.availability.total,
+            labels: captions.labels,
+            badge: captions.badge,
             width: width,
-            availabilityValue: live.availabilityValue
+            availabilityValue: l10n("Star.Transaction.Availability.Of", live.availability.remains, inventoryTotal(live.availability.total))
         )
         SectionGap()
-        if live.hasResale {
+        if live.availability.minResaleStars != nil {
             Card {
-                LinkRow(title: l10n("Star.Gift.Preview.AvailableForResale"), id: "resale", value: str(live.resaleCount))
+                LinkRow(title: l10n("Star.Gift.Preview.AvailableForResale"), id: "resale", value: str(live.availability.resale))
             }
             SectionGap()
         }
@@ -195,18 +192,18 @@ Screen {
 
     Header(text: l10n("Stars.GiftPreview.Customize"))
 
-    let headerText = live.kind == "starGift" ? (live.isSelf ? l10n("Notification.StarsGift.Self.Bought", l10n("Star.List.Item.Count_other", live.giftStars)) : (live.isChannel ? l10n("Chat.Service.PremiumGift.Sent.Channel", live.myName, live.peerCompactTitle, l10n("Star.List.Item.Count_other", live.giftStars)) : l10n("Chat.Service.PremiumGift.Sent", live.myName, l10n("Star.List.Item.Count_other", live.giftStars)))) : l10n("Chat.Service.PremiumGift.Sent", live.myName, payWithStars && live.premiumStarAmount != nil ? l10n("Star.List.Item.Count_other", live.premiumStarAmount) : live.premiumPrice)
+    let headerText = live.kind == "starGift" ? (isSelf(live) ? l10n("Notification.StarsGift.Self.Bought", l10n("Star.List.Item.Count_other", live.giftStars)) : (live.isChannel ? l10n("Chat.Service.PremiumGift.Sent.Channel", live.myName, live.peerCompactTitle, l10n("Star.List.Item.Count_other", live.giftStars)) : l10n("Chat.Service.PremiumGift.Sent", live.myName, l10n("Star.List.Item.Count_other", live.giftStars)))) : l10n("Chat.Service.PremiumGift.Sent", live.myName, payWithStars && live.premiumStarAmount != nil ? l10n("Star.List.Item.Count_other", live.premiumStarAmount) : live.premiumPrice)
 
-    let cardTitle = live.kind == "starGift" ? (live.isSelf ? l10n("Notification.StarGift.Self.Title") : l10n("Chat.Service.StarGift.From", live.myName)) : l10n("Gift.Premium.Header", live.premiumPeriod)
+    let cardTitle = live.kind == "starGift" ? (isSelf(live) ? l10n("Notification.StarGift.Self.Title") : l10n("Chat.Service.StarGift.From", live.myName)) : l10n("Gift.Premium.Header", period(live.premiumMonths * 30 * 86400))
 
-    let cardDescription = live.kind == "starGift" ? (live.isSelf ? l10n("Notification.StarsGift.Subtitle.Self") : (live.isChannel ? l10n("Stars.GiftPreview.Channel.Display", l10n("Star.List.Item.Count_other", live.convertStars)) : l10n("Stars.GiftPreview.Display", l10n("Star.List.Item.Count_other", live.convertStars)))) : l10n("Gift.Premium.Text")
+    let cardDescription = live.kind == "starGift" ? (isSelf(live) ? l10n("Notification.StarsGift.Subtitle.Self") : (live.isChannel ? l10n("Stars.GiftPreview.Channel.Display", l10n("Star.List.Item.Count_other", live.convertStars)) : l10n("Stars.GiftPreview.Display", l10n("Star.List.Item.Count_other", live.convertStars)))) : l10n("Gift.Premium.Text")
 
-    let previewButton = includeUpgrade ? live.upgradeButton : live.viewButton
+    let previewButton = includeUpgrade ? captions.upgrade : captions.view
     let previewCardWidth = 200
 
     Card(trailing: 0) {
         ZStack(alignment: .top) {
-            Media("giftPreview:wallpaper").value(live.appearanceRev).fillWidth().fillHeight()
+            Media("giftPreview:wallpaper").value(live.appearanceRev ?? 0).fillWidth().fillHeight()
             VStack(spacing: 0, alignment: .center) {
                 HStack(spacing: 0) {
                 Text(headerText)
@@ -237,7 +234,7 @@ Screen {
                             .textAlign(.center)
                             .frame(maxWidth: 180)
                         }.justify(.center).fillWidth().pixelCenter("round")
-                        if live.kind == "starGift" && live.hasAuthor {
+                        if live.kind == "starGift" && live.authorUsername != nil {
                             Spacer().frame(height: 5)
                             Button {
                                 Text(l10n("Star.Transaction.Released.By", live.authorUsername))
@@ -261,13 +258,13 @@ Screen {
                                 .textAlign(.center)
                                 .frame(maxWidth: 180)
                         }
-                        if live.kind == "starGift" && live.canComment {
+                        if live.kind == "starGift" && canComment(live) {
                             let wish = giftPreview.wishPreview(messageText, messageEntities, l10n("StarGift.Preview.WishPlaceholder"), live.serviceTextColor)
                             let wishW = 22 + wish.bubbleWidth
                             let wishH = wish.bubbleHeight
                             Spacer().frame(height: 8)
                             ZStack(alignment: .topLeading) {
-                                Image(live.myAvatar).frame(width: 22, height: 22).offset(x: 1, y: wishH - 24)
+                                Image(live.myPeerId == nil ? "" : "peer:" + live.myPeerId).frame(width: 22, height: 22).offset(x: 1, y: wishH - 24)
                                 Path(wishBubblePath(wish.bubbleWidth, wishH)).fill("#FFFFFF26").border("#FFFFFF26", 1).frame(width: wish.bubbleWidth - 1, height: wishH - 1).offset(x: 19.5, y: 0.5)
                                 VStack(spacing: 0, alignment: .center) {
                                     Text(spans: wish.spans).frame(width: wish.textWidth, height: wish.textHeight)
@@ -280,7 +277,7 @@ Screen {
                         }
                         ZStack(alignment: .topLeading) {
                         ZStack(alignment: .topLeading) {
-                            if live.showButtonStars {
+                            if !live.liteAnimations && !live.reduceMotion {
                                 Media("giftPreview:buttonStars").fillWidth().fillHeight().cornerRadius(17, curve: "continuous").clip()
                             }
                             Text(spans: previewButton.spans)
@@ -293,29 +290,29 @@ Screen {
                         }.frame(width: previewCardWidth, height: 34)
                         Spacer().frame(height: 10)
                     }.frame(width: previewCardWidth)
-                    if live.kind == "starGift" && live.hasRibbon {
+                    if live.kind == "starGift" && live.availability != nil {
                         ZStack(alignment: .topLeading) {
                             if live.ribbonGlass { Rect().frame(width: 58, height: 58).glass(radius: 0, tintAlpha: 0.2, appearance: "dark").mask(image: "icon.giftRibbon") }
-                            Image(live.ribbonArt).frame(width: 58, height: 58).contentMode("stretch")
-                            Image(live.ribbonText).frame(width: 58, height: 58).contentMode("stretch")
+                            Image("giftPreviewRibbon:" + (live.isDark ? "dark:" : "light:") + (live.ribbonGlass ? "1" : "0")).frame(width: 58, height: 58).contentMode("stretch")
+                            Image("giftPreviewLettering:" + str(live.availability.total)).frame(width: 58, height: 58).contentMode("stretch")
                         }.frame(width: 58, height: 58).offset(x: 144, y: -2)
                     }
                 }.frame(width: previewCardWidth)
             }.padding(top: 15, bottom: 10).fillWidth()
         }.fillWidth().id("preview")
 
-        if live.canComment {
+        if canComment(live) {
             ZStack(alignment: .topTrailing) {
                 RichInputRow(
                     text: $messageText,
                     id: "message",
                     entities: messageEntities,
                     placeholder: live.kind == "starGift" ? l10n("StarGift.Preview.WishPlaceholder") : l10n("Stars.GiftPreview.MessagePlaceholder"),
-                    limit: live.maxTextLength,
-                    counter: live.maxTextLength > 5,
+                    limit: messageLimit(live),
+                    counter: messageLimit(live) > 5,
                     transforms: false
                 ).padding(trailing: 24)
-                ImageButton(image: live.emojiIcon, scale: 1.03)
+                ImageButton(image: live.appearanceRev == nil ? "" : "giftPreviewEmojiIcon:" + str(live.appearanceRev), scale: 1.03)
                     .padding(top: 9, trailing: 14)
                     .accessibility(l10n("VoiceOver.Common.Emoji"))
                     .id("emojiButton")
@@ -329,7 +326,7 @@ Screen {
     }
 
     if live.kind == "starGift" {
-        if live.upgradeStars != nil {
+        if canUpgrade(live) {
             SectionGap()
             Card {
                 SwitchRow(
@@ -338,7 +335,7 @@ Screen {
                     id: "upgrade"
                 )
             }
-            Text(spans: giftPreview.upgradeInfoSpans(live.peerTitle)).font(.caption)
+            Text(spans: giftPreview.upgradeInfoSpans(l10n("Gift.Send.Upgrade.Info", live.upgradeMarker), live.peerTitle)).font(.caption)
                 .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
                 .onLink { emit("link", url) }
                 .id("upgradeInfo")
@@ -348,28 +345,31 @@ Screen {
         Card {
             SwitchRow(
                 title: l10n("Stars.GiftPreview.HideMyName"),
-                on: anonymous,
+                on: hideName(),
                 id: "anonymous"
             )
         }
         Footer(
-            text: live.isSelf ? l10n("Gift.SendSelf.HideMyName.Info") : l10n("Stars.GiftPreview.HideMyName.Info", live.peerCompactTitle, live.peerCompactTitle),
+            text: isSelf(live) ? l10n("Gift.SendSelf.HideMyName.Info") : l10n("Stars.GiftPreview.HideMyName.Info", live.peerCompactTitle, live.peerCompactTitle),
             bold: false
         )
 
-        if live.auctionOngoing && live.auctionDropSize > 0 {
-            let sold = live.auctionTotalGifts - live.auctionGiftsLeft
+        if live.auction.phase == "ongoing" && live.auctionDropSize > 0 {
+            let total = live.auctionDropSize * live.auction.totalRounds
+            let sold = total - live.auction.giftsLeft
             SectionGap()
             SplitProgressBar(
-                percent: live.auctionTotalGifts > 0 ? live.auctionGiftsLeft * 1.0 / live.auctionTotalGifts : 0,
-                leftText: l10n("Star.Auction.SendPreview.Left_other", live.auctionGiftsLeft),
+                percent: total > 0 ? live.auction.giftsLeft * 1.0 / total : 0,
+                leftText: l10n("Star.Auction.SendPreview.Left_other", live.auction.giftsLeft),
                 rightText: sold > 0 ? l10n("Star.Auction.SendPreview.Sold_other", sold) : "",
                 width: width,
                 trackColor: live.barTrackColor,
-                label: l10n("Star.Auction.SendPreview.Left_other", live.auctionGiftsLeft),
+                label: l10n("Star.Auction.SendPreview.Left_other", live.auction.giftsLeft),
                 value: sold > 0 ? l10n("Star.Auction.SendPreview.Sold_other", sold) : ""
             ).id("auctionLimit")
-            Text(spans: giftPreview.auctionDroppedSpans(live.auctionGiftsLeft, live.auctionDropSize))
+            let bidders = l10n("Star.Auction.Preview.TopBidders_other", live.auctionDropSize)
+            let dropped = l10n("Star.Auction.Preview.GiftsDroppedInfo_other", live.auction.giftsLeft, bidders)
+            Text(spans: giftPreview.auctionDroppedSpans(dropped + " [" + l10n("Star.Auction.PreviewSend.LearnMore") + "]()"))
                 .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
                 .onLink { emit("link", url) }
                 .id("auctionDroppedInfo")
@@ -385,8 +385,8 @@ Screen {
                     id: "payWithStars"
                 )
             }
-            if live.hasBalance {
-                Text(spans: giftPreview.balanceSpans(live.starsBalanceText))
+            if live.starsBalance != nil {
+                Text(spans: giftPreview.balanceSpans(l10n("Gift.Premium.YourBalance", "🤡 " + balanceText(live.balanceTotal))))
                     .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
                     .onLink { emit("link", url) }
                     .id("balanceInfo")
@@ -396,10 +396,18 @@ Screen {
 }
 
 on change(name) {
-    titleKey = live.isSelf ? "StarGift.Preview.Title.Buy" : "StarGift.Preview.Title"
+    if name == "live" {
+        captions = giftPreview.captions(
+            l10n("Chat.Service.Gift.View"), l10n("Gift.Upgrade.Upgrade"), l10n("Gifting.StarGift.Limited"),
+            isLimited(live) ? format.number(live.availability.remains) : nil,
+            isLimited(live) ? format.number(live.availability.total) : nil,
+            live.availability != nil ? l10n("Star.Transaction.Availability.Of", 1, inventoryTotal(live.availability.total)) : nil
+        )
+    }
+    titleKey = isSelf(live) ? "StarGift.Preview.Title.Buy" : "StarGift.Preview.Title"
     button = makeButton(live, includeUpgrade, payWithStars, count, now)
     countButton = makeCountButton(live, count)
-    if live.auctionFinished && !auctionClosed {
+    if live.auction.phase == "finished" && !auctionClosed {
         auctionClosed = true
         ui.done()
     }
@@ -431,7 +439,7 @@ on link(url) {
 
 on toggle(id) {
     if id == "anonymous" {
-        anonymous = !anonymous
+        anonymous = !hideName()
     } else if id == "upgrade" {
         includeUpgrade = !includeUpgrade
         button = makeButton(live, includeUpgrade, payWithStars, count, now)
@@ -450,13 +458,20 @@ on input(id, raw, list) {
 }
 
 on emojiPicked(emoji, fileId) {
-    let updated = giftPreview.appendEmoji(messageText, messageEntities, emoji, fileId, live.maxTextLength)
-    messageText = updated.text
-    messageEntities = updated.entities
+    let text = str(emoji)
+    let offset = utf16(messageText)
+    let length = utf16(text)
+    let limit = messageLimit(live)
+    if length > 0 && (limit <= 0 || offset + length <= limit) {
+        let entities = slice(messageEntities, 0) ?? []
+        let custom = ["type": "customEmoji", "offset": offset, "length": length, "text": text, "fileId": fileId]
+        messageEntities = giftPreview.isEmojiFileId(fileId) ? entities + [custom] : entities
+        messageText = messageText + text
+    }
 }
 
 on rightButton() {
-    if live.canMultiBuy {
+    if canMultiBuy(live) {
         ui.menu("countPicked", [
             ["title": "1x", "id": 1, "checked": count == 1],
             ["title": "2x", "id": 2, "checked": count == 2],
@@ -477,17 +492,17 @@ on countPicked(n) {
 }
 
 on primary() {
-    if live.hasBalance {
+    if live.starsBalance != nil {
         if live.kind == "starGift" {
             if live.isAuction {
-                giftPreview.openAuctionBid("auctionBidOpened", anonymous, messageText, messageEntities)
+                giftPreview.openAuctionBid("auctionBidOpened", hideName(), messageText, messageEntities)
             } else {
                 let unit = unitStars(live, includeUpgrade)
                 let needed = unit * count
                 if live.starsBalance < needed {
                     giftPreview.buyStars(unit)
                 } else {
-                    giftPreview.sendStarGift("starGiftSent", anonymous, includeUpgrade, count, messageText, messageEntities)
+                    giftPreview.sendStarGift("starGiftSent", hideName(), includeUpgrade, count, messageText, messageEntities)
                 }
             }
         } else {

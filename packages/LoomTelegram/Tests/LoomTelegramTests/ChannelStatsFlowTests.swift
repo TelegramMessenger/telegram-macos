@@ -21,7 +21,7 @@ final class ChannelStatsFlowTests: XCTestCase {
         var detailRequest: (args: [Value], call: LoomCall)?
         var sourceStopped = false
 
-        init() throws {
+        init(environment: LoomEnvironment? = nil) throws {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let path = root.appendingPathComponent("StatisticsUI/Sources/StatisticsUI/Loom/channel.statistics.loom")
@@ -31,7 +31,7 @@ final class ChannelStatsFlowTests: XCTestCase {
                 let module = path.deletingLastPathComponent().appendingPathComponent(name)
                 return try LoomModuleSource(id: module.path, text: String(contentsOf: module, encoding: .utf8))
             }).encoded())
-            runtime = LoomRuntime(document: document, trust: .app)
+            runtime = LoomRuntime(document: document, environment: environment, trust: .app)
             libraries.implementSource("channelStatistics.state") { [weak self] _, _, update in
                 self?.publish = update
                 return { [weak self] in self?.sourceStopped = true }
@@ -100,7 +100,7 @@ final class ChannelStatsFlowTests: XCTestCase {
     private func post(_ id: String, title: String, story: Bool) -> Value {
         .record([
             "id": .string(id), "title": .string(title), "date": "Nov 20, 2026",
-            "views": "1,234 views", "shares": "10", "likes": "8",
+            "views": 1234, "shares": "10", "likes": "8",
             "image": .string(story ? "media:" + id : ""), "story": .bool(story), "live": false
         ])
     }
@@ -147,7 +147,7 @@ final class ChannelStatsFlowTests: XCTestCase {
 
     private func overviewState(skeleton: Bool, metrics: [(title: String, value: String)]) -> Value {
         let tiles: [Value] = metrics.enumerated().map { index, metric in
-            .record(["id": .int(index), "title": .string(metric.title), "value": .string(metric.value), "detail": .string(""), "tint": .string("")])
+            .record(["id": .int(index), "title": .string(metric.title), "value": .string(metric.value), "spokenValue": .string(metric.value), "detail": .string(""), "tint": .string("")])
         }
         let rows: [Value] = stride(from: 0, to: tiles.count, by: 2).map { start in
             .record(["id": .int(start), "tiles": .list(Array(tiles[start..<min(start + 2, tiles.count)]))])
@@ -237,12 +237,15 @@ final class ChannelStatsFlowTests: XCTestCase {
     }
 
     func testRecentMessageAndStoryOpenByStableId() throws {
-        let session = try Session()
+        let session = try Session(environment: EnglishFlowEnvironment())
         let story = "story.42.7"
         let message = "message.42_0_7"
-        session.update(state(posts: [post(story, title: "Story", story: true), post(message, title: "News update", story: false)]))
-        XCTAssertTrue(session.elements().contains { $0.style.text == "ChannelStats.Recent.Header" })
+        session.update(state(posts: [post(story, title: "", story: true), post(message, title: "News update", story: false)]))
+        XCTAssertTrue(session.elements().contains { $0.style.text == "TOP RECENT POSTS" })
         XCTAssertEqual(session.elements().map(\.style.id).filter { $0 == story || $0 == message }, [story, message])
+        let storyRow = try XCTUnwrap(session.elements().first { $0.style.id == story })
+        XCTAssertEqual(storyRow.style.accessibilityLabel, "Story")
+        XCTAssertEqual(storyRow.style.accessibilityValue, .string("Nov 20, 2026, 1,234 views, 10, 8"))
         for id in [message, story] {
             let row = try XCTUnwrap(session.elements().first { $0.style.id == id })
             session.runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
@@ -252,7 +255,7 @@ final class ChannelStatsFlowTests: XCTestCase {
 
         session.update(state())
         XCTAssertFalse(session.elements().contains { $0.style.id == story || $0.style.id == message })
-        XCTAssertFalse(session.elements().contains { $0.style.text == "ChannelStats.Recent.Header" })
+        XCTAssertFalse(session.elements().contains { $0.style.text == "TOP RECENT POSTS" })
         session.runtime.stopSources()
         XCTAssertTrue(session.sourceStopped)
     }

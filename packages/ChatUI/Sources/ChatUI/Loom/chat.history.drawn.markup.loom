@@ -22,3 +22,9 @@ component RichMarkupButton(e, t) {
             .cornerRadius(e.r).clip().pressScale(0.97).offset(x: e.x, y: e.y).id(e.i)
     }
 }
+
+component RichMarkupKeyboard(buttons, titles) {
+    for button in buttons ?? [] key button.i {
+        RichMarkupButton(e: button, t: titles)
+    }
+}

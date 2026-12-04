@@ -7769,6 +7769,23 @@
     "id",
     "permission"
    ]
+  },
+  {
+   "name": "addon_edit_installed",
+   "group": "addons",
+   "title": "Edit an installed plugin",
+   "subtitle": "An editable copy in Loom Developer",
+   "rule": "confirm",
+   "description": "Makes a local copy of an installed plugin from any publisher as a Loom Developer project and opens it, so the user can fix a bug or change it with you. The copy runs instead of the original under the same id, is marked Modified, and keeps exactly the permissions the user gave the original; a permission it adds waits for the user's review in Telegram. Settings → Plugins → Restore Original brings the original back, and a publisher update never replaces the user's edits. Returns the project's id and folder: change its files with addon_read and addon_write while it is open in Loom Developer. For a plugin that already is a Loom Developer project it opens that project.",
+   "parameters": {
+    "id": {
+     "description": "The installed plugin's id, as addon_list shows it.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ]
   }
  ]
 }

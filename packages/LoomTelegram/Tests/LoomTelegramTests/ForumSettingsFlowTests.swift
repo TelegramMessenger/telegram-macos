@@ -38,9 +38,16 @@ final class ForumSettingsFlowTests: XCTestCase {
             runtime.activateSources()
         }
 
-        func publish(_ isForum: Bool, _ mode: String) {
+        func publish(_ isForum: Bool, tabs: Bool = false, sidebar: Bool = false) {
             XCTAssertNotNil(capabilities.update)
-            capabilities.update?(.record(["ready": .bool(true), "isForum": .bool(isForum), "mode": .string(mode)]))
+            capabilities.update?(.record([
+                "ready": .bool(true),
+                "channel": .record([
+                    "isForum": .bool(isForum),
+                    "displayForumAsSidebar": .bool(sidebar),
+                    "displayForumAsTabs": .bool(tabs),
+                ]),
+            ]))
             _ = runtime.flush()
         }
 
@@ -79,19 +86,19 @@ final class ForumSettingsFlowTests: XCTestCase {
     func testEnablingAndDisablingUsesTheCurrentDisplayMode() throws {
         let fixture = try Fixture()
         XCTAssertNil(fixture.row("toggle"))
-        fixture.publish(false, "tabs")
+        fixture.publish(false, tabs: true)
         XCTAssertNil(fixture.row("tabs"))
 
         try fixture.tap("toggle")
         fixture.selection("tabs")
         try fixture.tap("sidebar")
         XCTAssertEqual(fixture.submissions, [["saved", .bool(true), "tabs"]])
-        fixture.publish(true, "tabs")
+        fixture.publish(true, tabs: true)
         fixture.finish()
 
         try fixture.tap("toggle")
         XCTAssertNil(fixture.row("tabs"))
-        fixture.publish(false, "tabs")
+        fixture.publish(false, tabs: true)
         fixture.finish()
         XCTAssertEqual(fixture.submissions, [["saved", .bool(true), "tabs"], ["saved", .bool(false), "tabs"]])
         XCTAssertNil(fixture.row("tabs"))
@@ -99,24 +106,24 @@ final class ForumSettingsFlowTests: XCTestCase {
 
     func testAllDisplayChoicesSaveAndFollowLivePeerChanges() throws {
         let fixture = try Fixture()
-        fixture.publish(true, "tabs")
+        fixture.publish(true, tabs: true)
         fixture.selection("tabs")
 
-        for mode in ["sidebar", "list", "tabs"] {
+        for (mode, tabs, sidebar) in [("sidebar", true, true), ("list", false, false), ("tabs", true, false)] {
             try fixture.tap(mode)
             fixture.selection(mode)
-            fixture.publish(true, mode)
+            fixture.publish(true, tabs: tabs, sidebar: sidebar)
             fixture.finish()
             fixture.selection(mode)
         }
         XCTAssertEqual(fixture.submissions, ["sidebar", "list", "tabs"].map { ["saved", .bool(true), .string($0)] })
-        fixture.publish(true, "sidebar")
+        fixture.publish(true, sidebar: true)
         fixture.selection("sidebar")
     }
 
     func testUnappliedChangeRestoresTheLivePeerStateAndAllowsRetry() throws {
         let fixture = try Fixture()
-        fixture.publish(true, "sidebar")
+        fixture.publish(true, sidebar: true)
 
         try fixture.tap("list")
         fixture.selection("list")
@@ -124,7 +131,7 @@ final class ForumSettingsFlowTests: XCTestCase {
         fixture.selection("sidebar")
 
         try fixture.tap("list")
-        fixture.publish(true, "list")
+        fixture.publish(true)
         fixture.finish()
         fixture.selection("list")
         XCTAssertEqual(fixture.submissions, Array(repeating: ["saved", .bool(true), "list"], count: 2))

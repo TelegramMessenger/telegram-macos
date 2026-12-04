@@ -15,7 +15,7 @@ final class CalendarSearchFlowTests: XCTestCase {
 
     private final class Fixture {
         var calls: [(String, [Value])] = []
-        var doubleClick = false
+        var clickCount = 1
         var previews: ((Value) -> Void)?
     }
 
@@ -30,43 +30,36 @@ final class CalendarSearchFlowTests: XCTestCase {
 
     private func monthRecord(_ index: Int) -> Value {
         let offset = index == previous ? 0 : index == current ? 5 : 2
-        let weeks = index == previous ? 4 : index == current ? 6 : 5
         let numberOfDays = index == previous ? 28 : 31
         return [
-            "title": .string("Month \(index)"),
-            "previous": index == earliest ? .null : .int(index == current ? previous : earliest),
-            "next": index == current ? .null : .int(index == earliest ? previous : current),
-            "weekdays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
-            "weeks": .list((0 ..< weeks).map { week in
-                .list((0 ..< 7).map { column in
-                    let day = week * 7 + column - offset + 1
-                    guard (1 ... numberOfDays).contains(day) else { return .null }
-                    return [
-                        "number": .int(day),
-                        "date": .int(dayDate(month: index, day: day)),
-                        "title": .string("Day \(day)"),
-                        "enabled": .bool(index != current || day <= 10),
-                        "today": .bool(index == current && day == 10),
-                    ]
-                })
-            }),
+            "start": .int(index), "year": .int(index == earliest ? 2013 : 2026), "monthNumber": .int(index == earliest ? 1 : 2),
+            "monthName": "Month", "yearName": .string(String(index)), "title": .string("Month \(index)"),
+            "weekday": .int((offset + 1) % 7 + 1), "symbols": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+            "previousMonth": .int(index == current ? previous : earliest), "nextMonth": .int(index == earliest ? previous : current),
+            "currentMonth": .int(current), "currentYear": 2026, "today": .int(dayDate(month: current, day: 10)),
+            "lowYear": 2013, "noYear": 4,
+            "days": .list((1...numberOfDays).map { ["date": .int(dayDate(month: index, day: $0)), "title": .string("Day \($0)")] }),
         ]
     }
 
     private func screen(_ fixture: Fixture) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("CalendarUI/Sources/CalendarUI/Loom/calendar.search.loom"), encoding: .utf8)
+        let file = root.appendingPathComponent("CalendarUI/Sources/CalendarUI/Loom/calendar.search.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implement("calendarSearch.month") { args in
             args[0].asInt.map(self.monthRecord) ?? .null
         }
-        libraries.implement("calendarSearch.monthMenu") { args in
-            fixture.calls.append(("calendarSearch.monthMenu", args))
-            return [["title": "2026", "items": [["title": "Month", "id": .int(self.current), "checked": false]]]]
+        libraries.implement("calendarSearch.monthMenuData") { args in
+            fixture.calls.append(("calendarSearch.monthMenuData", args))
+            return [
+                "firstYear": 2026, "lastMonth": .int(self.current), "selectedMonth": args[0],
+                "starts": [.int(self.earliest), .int(self.previous), .int(self.current), .int(self.current + 1)],
+                "names": ["January", "February"],
+            ]
         }
-        libraries.implement("calendarSearch.doubleClick") { _ in
-            .bool(fixture.doubleClick)
+        libraries.implement("calendarSearch.clickCount") { _ in
+            .int(fixture.clickCount)
         }
         libraries.implementSource("calendarModal.previews") { args, _, update in
             fixture.calls.append(("calendarModal.previews", args))
@@ -79,7 +72,8 @@ final class CalendarSearchFlowTests: XCTestCase {
                 fixture.calls.append((name, args))
             }
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let document = try Document(data: XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary))
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["header"], .bool(false))
         XCTAssertEqual(document.meta["analytics"], .string("app.calendar"))
@@ -147,8 +141,14 @@ final class CalendarSearchFlowTests: XCTestCase {
         let fixture = Fixture()
         let runtime = try screen(fixture)
         try tap(runtime, "month")
-        XCTAssertEqual(names(fixture, "calendarSearch.monthMenu").last, [.int(previous)])
-        XCTAssertEqual(names(fixture, "ui.menu").last?.first, .string("monthPicked"))
+        XCTAssertEqual(names(fixture, "calendarSearch.monthMenuData").last, [.int(previous)])
+        XCTAssertEqual(names(fixture, "ui.menu").last, ["monthPicked", [
+            ["title": "2026", "items": [
+                ["title": "January", "id": .int(earliest), "checked": false],
+                ["title": "February", "id": .int(previous), "checked": true],
+                ["title": "3", "id": .int(current), "checked": false],
+            ]],
+        ]])
         runtime.handle("monthPicked", [.int(earliest)])
         XCTAssertEqual(runtime.value(of: "month"), .int(earliest))
         XCTAssertEqual(runtime.value(of: "transitionDirection"), .string("pushFromLeft"))
@@ -165,7 +165,7 @@ final class CalendarSearchFlowTests: XCTestCase {
         XCTAssertTrue(names(fixture, "ui.done").isEmpty)
         runtime.handle("key", ["return"])
         XCTAssertEqual(names(fixture, "ui.done").last, [.int(dayDate(month: previous, day: 12))])
-        fixture.doubleClick = true
+        fixture.clickCount = 2
         try tap(runtime, "day.20")
         XCTAssertEqual(names(fixture, "ui.done").last, [.int(dayDate(month: previous, day: 20))])
         try tap(runtime, "done")

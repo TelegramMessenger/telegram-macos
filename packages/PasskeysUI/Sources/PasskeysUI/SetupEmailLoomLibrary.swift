@@ -15,6 +15,10 @@ public enum SetupEmailLoomLibrary {
         libraries.implement("loginEmail.isValid") { args in
             .bool(isValidEmail(args.first?.text ?? ""))
         }
+        libraries.implement("loginEmail.hasURLHostOrScheme") { args in
+            guard let url = URL(string: args.first?.text ?? "") else { return .bool(false) }
+            return .bool(url.host != nil || url.scheme != nil)
+        }
 
         libraries.implementSource("loginEmail.sendCode") { args, call, update in
             guard args.count == 2, let attempt = args[0].asInt, attempt > 0 else {

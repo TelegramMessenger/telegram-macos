@@ -90,7 +90,8 @@ private final class ChatLoomHistoryEmptyPeerView: HostedRowView {
             view = content
         } else {
             let appearance: LoomTheme = item.presentation.colors.isDark ? .dark : .light
-            view = LoomView(document: Self.document, theme: appearance, frame: size.bounds, trust: .app, startsSources: false, hostTextRegistry: registry)
+            let native = (item.interaction?.interactionContext as? LoomUIContextProviding)?.loomUI.context
+            view = LoomView(document: Self.document, theme: appearance, frame: size.bounds, native: native, trust: .app, startsSources: false, hostTextRegistry: registry)
             view.backgroundToken = "clear"
             content = view
             addSubview(view)

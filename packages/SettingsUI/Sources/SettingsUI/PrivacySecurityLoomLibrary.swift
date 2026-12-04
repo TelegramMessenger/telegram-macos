@@ -5,7 +5,6 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import InAppSettings
-import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -283,19 +282,12 @@ private final class PrivacySecurityStore {
     var state: Signal<Value, NoError> {
         let context = self.context
         let contentConfiguration: Signal<ContentSettingsConfiguration?, NoError> = .single(nil) |> then(contentSettingsConfiguration(network: context.account.network) |> map(Optional.init))
-        #if APP_STORE
-        var displayPasskeys = false
-        if let data = context.appConfiguration.data {
-            if let _ = data["ios_display_passkeys"] {
-                displayPasskeys = true
-            } else if let isDev = data["dev"] as? Double, isDev == 1.0 {
-                displayPasskeys = true
-            }
-        }
-        #else
-        let displayPasskeys = false
-        #endif
-        let showPasskeys = displayPasskeys && context.appConfiguration.getBoolValue("settings_display_passkeys", orElse: false)
+        let configuration = context.appConfiguration
+        let passkeyOptions = Value.record([
+            "iosDisplayPasskeys": .bool(configuration.data?["ios_display_passkeys"] != nil),
+            "dev": (configuration.data?["dev"] as? Double).map(Value.double) ?? .null,
+            "settingsDisplayPasskeys": .bool(configuration.getBoolValue("settings_display_passkeys", orElse: false)),
+        ])
         let webSessions: Signal<Bool, NoError> = .single(false) |> then(context.webSessions.state |> map { !$0.sessions.isEmpty } |> distinctUntilChanged)
         let blocked: Signal<Int?, NoError> = .single(nil) |> then(context.blockedPeersContext.state |> map { $0.totalCount } |> distinctUntilChanged)
         let account = combineLatest(queue: .mainQueue(), context.engine.peers.recentPeers(), twoStep.get(), context.sharedContext.accountManager.accessChallengeData(), blocked, loginEmail.get(), passkeys.get(), secretPreview.get(), sensitive.get())
@@ -307,89 +299,82 @@ private final class PrivacySecurityStore {
             case .none: hasPasscode = false
             default: hasPasscode = context.sharedContext.appEncryptionValue.hasPasscode()
             }
-            return PrivacySecurityStore.record(loaded: true, context: context, timeouts: timeouts, content: content, privacy: privacy, webSessions: webSessions, recentPeers: recentPeers, twoStep: twoStep, hasPasscode: hasPasscode, blocked: blocked, loginEmail: loginEmail, passkeys: showPasskeys ? passkeys ?? [] : nil, secretPreview: secretPreview, sensitive: sensitive)
+            return PrivacySecurityStore.record(loaded: true, context: context, timeouts: timeouts, content: content, privacy: privacy, webSessions: webSessions, recentPeers: recentPeers, twoStep: twoStep, hasPasscode: hasPasscode, blocked: blocked, loginEmail: loginEmail, passkeys: passkeys, secretPreview: secretPreview, sensitive: sensitive, passkeyOptions: passkeyOptions)
         }
     }
 
-    private static func record(loaded: Bool, context: any AccountContextProtocol, timeouts: Timeouts, content: ContentSettingsConfiguration?, privacy: AccountPrivacySettings?, webSessions: Bool, recentPeers: RecentPeers, twoStep: TwoStepVeriticationAccessConfiguration?, hasPasscode: Bool, blocked: Int?, loginEmail: String?, passkeys: [TelegramPasskey]?, secretPreview: Bool?, sensitive sensitiveOn: Bool?) -> Value {
-        let twoStepValue: String
+    private static func record(loaded: Bool, context: any AccountContextProtocol, timeouts: Timeouts, content: ContentSettingsConfiguration?, privacy: AccountPrivacySettings?, webSessions: Bool, recentPeers: RecentPeers, twoStep: TwoStepVeriticationAccessConfiguration?, hasPasscode: Bool, blocked: Int?, loginEmail: String?, passkeys: [TelegramPasskey]?, secretPreview: Bool?, sensitive sensitiveOn: Bool?, passkeyOptions: Value = .null) -> Value {
+        let twoStepSet: Value
         switch twoStep {
-        case .some(.set): twoStepValue = "on"
-        case .some(.notSet): twoStepValue = "off"
-        case .none: twoStepValue = ""
+        case .some(.set): twoStepSet = .bool(true)
+        case .some(.notSet): twoStepSet = .bool(false)
+        case .none: twoStepSet = .null
         }
-        var globalTimer = ""
-        var accountTimeout = ""
-        var texts: [String: Value] = [:]
-        if let privacy {
-            let global = timeouts.global ?? privacy.messageAutoremoveTimeout ?? 0
-            globalTimer = global != 0 ? timeIntervalString(Int(global)) : L.privacySettings.globalTimerNever
-            accountTimeout = timeIntervalString(Int(timeouts.account ?? privacy.accountRemovalTimeout), months: true)
-            let messages: String
-            switch privacy.globalSettings.nonContactChatsPrivacy {
-            case .everybody: messages = L.privacySettings.messagesAll
-            case .requirePremium: messages = L.privacySettings.messagesMyContacts
-            case let .paidMessages(amount): messages = L.star.listItemCount(Int(amount.value))
-            }
-            texts = [
-                "phoneNumber": .string(stringForSelectiveSettings(settings: privacy.phoneNumber)),
-                "presence": .string(stringForSelectiveSettings(settings: privacy.presence)),
-                "groupInvitations": .string(stringForSelectiveSettings(settings: privacy.groupInvitations)),
-                "voiceCalls": .string(stringForSelectiveSettings(settings: privacy.voiceCalls)),
-                "profilePhoto": .string(stringForSelectiveSettings(settings: privacy.profilePhoto)),
-                "bio": .string(stringForSelectiveSettings(settings: privacy.bio)),
-                "gifts": .string(stringForSelectiveSettings(settings: privacy.giftsAutoSave)),
-                "birthday": .string(stringForSelectiveSettings(settings: privacy.birthday)),
-                "savedMusic": .string(stringForSelectiveSettings(settings: privacy.savedMusic)),
-                "forwards": .string(stringForSelectiveSettings(settings: privacy.forwards)),
-                "voiceMessages": .string(stringForSelectiveSettings(settings: privacy.voiceMessages)),
-                "messages": .string(messages),
-            ]
-        } else {
-            for key in ["phoneNumber", "presence", "groupInvitations", "voiceCalls", "profilePhoto", "bio", "gifts", "birthday", "savedMusic", "forwards", "voiceMessages", "messages"] {
-                texts[key] = .string("")
-            }
-        }
-        var showLoginEmail = false
-        if loginEmail != nil {
-            showLoginEmail = true
-        } else if let phone = (context.myPeer as? TelegramUser)?.phone, phone.hasPrefix("7") {
-            showLoginEmail = true
-        } else if appAppearance.languageCode == "ru" {
-            showLoginEmail = true
-        } else if context.debug {
-            showLoginEmail = true
-        }
-        var sensitive = false
-        #if !APP_STORE
-        sensitive = content?.canAdjustSensitiveContent ?? false
-        #endif
-        let suggestions: Bool
+        let recentPeersEnabled: Bool
         switch recentPeers {
-        case .disabled: suggestions = false
-        case .peers: suggestions = true
+        case .disabled: recentPeersEnabled = false
+        case .peers: recentPeersEnabled = true
         }
+        #if APP_STORE
+        let appStore = true
+        #else
+        let appStore = false
+        #endif
         return .record([
             "loaded": .bool(loaded),
-            "twoStep": .string(twoStepValue),
-            "passkeys": .bool(passkeys != nil),
-            "passkeysOn": .bool(!(passkeys ?? []).isEmpty),
+            "twoStepSet": twoStepSet,
+            "appStore": .bool(appStore),
+            "passkeyOptions": passkeyOptions,
+            "passkeyCount": passkeys.map { .int($0.count) } ?? .null,
             "passcode": .bool(hasPasscode),
-            "blocked": .int(blocked ?? 0),
-            "globalTimer": .string(globalTimer),
-            "loginEmail": .bool(showLoginEmail),
-            "hasEmail": .bool(loginEmail.map { !$0.contains(" ") } ?? false),
-            "emailPattern": .string(loginEmail ?? ""),
-            "privacyLoaded": .bool(privacy != nil),
-            "privacy": .record(texts),
-            "accountTimeout": .string(accountTimeout),
-            "sensitive": .bool(sensitive),
-            "sensitiveOn": .bool(sensitiveOn ?? content?.sensitiveContentEnabled ?? false),
-            "suggestions": .bool(suggestions),
+            "blocked": blocked.map(Value.int) ?? .null,
+            "globalTimeout": timeouts.global.map { .int(Int($0)) } ?? .null,
+            "accountTimeout": timeouts.account.map { .int(Int($0)) } ?? .null,
+            "emailPattern": loginEmail.map(Value.string) ?? .null,
+            "phonePrefix": (context.myPeer as? TelegramUser)?.phone?.first.map { .string(String($0)) } ?? .null,
+            "languageCode": .string(appAppearance.languageCode),
+            "debug": .bool(context.debug),
+            "privacy": privacy.map(privacyRecord) ?? .null,
+            "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
+            "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null,
+            "sensitiveOverride": sensitiveOn.map(Value.bool) ?? .null,
+            "suggestions": .bool(recentPeersEnabled),
             "webSessions": .bool(webSessions),
-            "secretPreview": .bool(secretPreview != nil),
-            "secretPreviewOn": .bool(secretPreview ?? false),
+            "secretPreview": secretPreview.map(Value.bool) ?? .null,
         ])
+    }
+
+    private static func privacyRecord(_ privacy: AccountPrivacySettings) -> Value {
+        .record([
+            "messageAutoremoveTimeout": privacy.messageAutoremoveTimeout.map { .int(Int($0)) } ?? .null,
+            "accountRemovalTimeout": .int(Int(privacy.accountRemovalTimeout)),
+            "phoneNumber": rule(privacy.phoneNumber),
+            "presence": rule(privacy.presence),
+            "groupInvitations": rule(privacy.groupInvitations),
+            "voiceCalls": rule(privacy.voiceCalls),
+            "profilePhoto": rule(privacy.profilePhoto),
+            "bio": rule(privacy.bio),
+            "gifts": rule(privacy.giftsAutoSave),
+            "birthday": rule(privacy.birthday),
+            "savedMusic": rule(privacy.savedMusic),
+            "forwards": rule(privacy.forwards),
+            "voiceMessages": rule(privacy.voiceMessages),
+            "messages": MessagesPrivacyLoomLibrary.selection(privacy.globalSettings.nonContactChatsPrivacy),
+        ])
+    }
+
+    private static func rule(_ settings: SelectivePrivacySettings) -> Value {
+        func count(_ peers: [PeerId: SelectivePrivacyPeer]) -> Value {
+            peers.isEmpty ? .null : .int(countForSelectivePeers(peers))
+        }
+        switch settings {
+        case let .disableEveryone(allowed, _, premium, _):
+            return .record(["mode": .string("nobody"), "allowed": count(allowed), "premium": .bool(premium)])
+        case let .enableEveryone(denied):
+            return .record(["mode": .string("everybody"), "denied": count(denied)])
+        case let .enableContacts(allowed, denied, premium, _):
+            return .record(["mode": .string("contacts"), "allowed": count(allowed), "denied": count(denied), "premium": .bool(premium)])
+        }
     }
 
     func refreshTwoStep() {
@@ -472,38 +457,6 @@ func countForSelectivePeers(_ peers: [PeerId: SelectivePrivacyPeer], enablePremi
         result += peer.userCount
     }
     return result
-}
-
-
-func stringForSelectiveSettings(settings: SelectivePrivacySettings) -> String {
-    switch settings {
-    case let .disableEveryone(enableFor, _, enableForPremium, _):
-        if enableFor.isEmpty {
-            if enableForPremium {
-                return L.privacySettings.premiumUsers
-            } else {
-                return L.privacySettingsController.nobody
-            }
-        } else {
-            return L.privacySettings.lastSeenNobodyPlus("\(countForSelectivePeers(enableFor))") + "\(enableForPremium ? " , \(L.privacySettings.premiumUsers)" : "")"
-        }
-    case let .enableEveryone(disableFor):
-        if disableFor.isEmpty {
-            return L.privacySettingsController.everbody
-        } else {
-            return L.privacySettings.lastSeenEverybodyMinus("\(countForSelectivePeers(disableFor))")
-        }
-    case let .enableContacts(enableFor, disableFor, enableForPremium, _):
-        if !enableFor.isEmpty && !disableFor.isEmpty {
-            return L.privacySettings.lastSeenContactsMinusPlus("\(countForSelectivePeers(disableFor))", "\(countForSelectivePeers(enableFor))")
-        } else if !enableFor.isEmpty {
-            return L.privacySettings.lastSeenContactsPlus("\(countForSelectivePeers(enableFor))") + "\(enableForPremium ? ", \(L.privacySettings.premiumUsers)" : "")"
-        } else if !disableFor.isEmpty {
-            return L.privacySettings.lastSeenContactsMinus("\(countForSelectivePeers(disableFor))")
-        } else {
-            return L.privacySettingsController.myContacts
-        }
-    }
 }
 
 public func removeUntilPrivacyAndSecurity(_ navigation: NavigationViewController) {

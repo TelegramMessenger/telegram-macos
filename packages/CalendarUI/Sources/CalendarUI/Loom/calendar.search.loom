@@ -1,3 +1,4 @@
+import dates from "./calendar.month.loom"
 import calendarModal
 import calendarSearch
 import ui
@@ -12,11 +13,37 @@ meta analytics = "app.calendar"
 
 state month = nil
 state selectedDay = nil
-state previews = [:] from calendarModal.previews(month)
+state initialDates = nil
+state didPickDay = false
+state previews = [:] from calendarModal.previews(visibleMonth())
 state transitionDirection = "pushFromRight"
 
-component SearchDay(day) {
-    let selected = day.date == selectedDay
+func initialSelection(data) {
+    let candidate = data.requested.day < data.earliest.day ? data.earliest : data.requested
+    return candidate.day > data.today.day ? data.today : candidate
+}
+
+func visibleMonth() = month ?? initialSelection(initialDates).month
+func pickedDay() = didPickDay || selectedDay != nil ? selectedDay : initialSelection(initialDates).day
+
+func monthMenuItems(starts, data) {
+    let items = map(starts, (start, index) => start != nil && start <= data.lastMonth ? [
+        "title": data.names[index] ?? str(index + 1),
+        "id": start,
+        "checked": start == data.selectedMonth
+    ] : nil)
+    return filter(items, item => item != nil)
+}
+
+func monthMenu(data) = data == nil ? [] : reverse(map(chunk(data.starts, 12), (starts, index) => [
+    "title": str(data.firstYear + index),
+    "items": monthMenuItems(starts, data)
+]))
+
+func weekdayLabels(symbols) = map(range(7), i => count(symbols) == 0 ? "" : upper(symbols[(i + 1) % count(symbols)]))
+
+component SearchDay(day, picked) {
+    let selected = day.date == picked
     let image = day.enabled ? previews[str(day.date)] ?? "" : ""
     let color = image != "" ? "white" : selected ? "accentText" : day.today ? "accent" : day.enabled ? "text" : "secondary"
     let weight = selected ? "semibold" : image != "" ? "medium" : "regular"
@@ -48,7 +75,11 @@ component SearchDay(day) {
 
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
-        let grid = calendarSearch.month(month)
+        let currentMonth = visibleMonth()
+        let picked = pickedDay()
+        let grid = calendarSearch.month(currentMonth)
+        let canStepBack = dates.previous(grid) != nil
+        let canStepForward = dates.next(grid) != nil
         ZStack(alignment: .topLeading) {
             ZStack {
                 Text(l10n("CalendarSearch.Controller.Search")).font(size: 14, weight: "medium").color(.text).lineLimit(1)
@@ -64,32 +95,32 @@ ScrollView {
                 }.pixelCenter().frame(height: 26)
             }.pressScale(1.03).pressOpacity(1).tapOnPress().id("month")
                 .accessibility(grid.title, role: "button")
-                .onTap { ui.menu("monthPicked", calendarSearch.monthMenu(month)) }
+                .onTap { ui.menu("monthPicked", monthMenu(calendarSearch.monthMenuData(visibleMonth()))) }
             Spacer()
-            ImageButton(image: grid.previous != nil ? "icon.calendarSearchPrevious" : "icon.calendarSearchPreviousDisabled", width: 26, height: 26, scale: 1.03, enabled: grid.previous != nil)
+            ImageButton(image: canStepBack ? "icon.calendarSearchPrevious" : "icon.calendarSearchPreviousDisabled", width: 26, height: 26, scale: 1.03, enabled: canStepBack)
                 .id("previous").accessibility(l10n("VoiceOver.Common.Previous"), role: "button")
                 .onTap { emit("step", false) }
-            ImageButton(image: grid.next != nil ? "icon.calendarSearchNext" : "icon.calendarSearchNextDisabled", width: 26, height: 26, scale: 1.03, enabled: grid.next != nil)
+            ImageButton(image: canStepForward ? "icon.calendarSearchNext" : "icon.calendarSearchNextDisabled", width: 26, height: 26, scale: 1.03, enabled: canStepForward)
                 .id("next").accessibility(l10n("VoiceOver.Common.Next"), role: "button")
                 .onTap { emit("step", true) }
         }.pixelCenter().padding(leading: 22, trailing: 15).frame(height: 26).fillWidth()
         HStack(spacing: 0) {
-            for weekday, index in grid.weekdays key index {
+            for weekday, index in grid == nil ? [] : weekdayLabels(grid.symbols) key index {
                 ZStack { Text(weekday).font(size: 11, weight: "medium").color(.secondary) }.pixelCenter().frame(width: 38, height: 24)
             }
         }.padding(leading: 17)
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0, alignment: .leading) {
-                for week, index in grid.weeks key index {
+                for week, index in dates.weeks(grid, true) key index {
                     HStack(spacing: 0) {
                         for day, column in week key column {
                             ZStack {
-                                if day != nil { SearchDay(day: day) }
+                                if day != nil { SearchDay(day: day, picked: picked) }
                             }.frame(width: 38, height: 38)
                         }
                     }.id("week." + str(index))
                 }
-            }.padding(leading: 17).id("month." + str(month))
+            }.padding(leading: 17).id("month." + str(currentMonth))
         }.contentTransition(transitionDirection).clip().fillWidth()
         TextButton(title: l10n("Modal.Done"), weight: "medium", color: "accentText", height: 34, scale: 1.03)
             .fillWidth().glass(radius: 17, tint: "accent")
@@ -99,8 +130,8 @@ ScrollView {
 }
 
 on step(forward) {
-    let grid = calendarSearch.month(month)
-    let target = forward ? grid.next : grid.previous
+    let grid = calendarSearch.month(visibleMonth())
+    let target = forward ? dates.next(grid) : dates.previous(grid)
     if target != nil {
         transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
         month = target
@@ -108,15 +139,17 @@ on step(forward) {
 }
 
 on monthPicked(target) {
-    if target != nil && target != month {
-        transitionDirection = target > month ? "pushFromRight" : "pushFromLeft"
+    let currentMonth = visibleMonth()
+    if target != nil && target != currentMonth {
+        transitionDirection = target > currentMonth ? "pushFromRight" : "pushFromLeft"
         month = target
     }
 }
 
 on pickDay(date) {
     selectedDay = date
-    if calendarSearch.doubleClick() { emit("finish") }
+    didPickDay = true
+    if calendarSearch.clickCount() > 1 { emit("finish") }
 }
 
 on key(name) {
@@ -126,4 +159,4 @@ on key(name) {
     else { ui.pass() }
 }
 
-on finish() { ui.done(selectedDay) }
+on finish() { ui.done(pickedDay()) }

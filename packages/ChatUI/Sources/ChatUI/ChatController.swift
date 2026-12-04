@@ -703,7 +703,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         setState(.loading(resourceId))
         let request = MetaDisposable()
         localVoiceTranscriptionRequests[id] = request
-        request.set((locallyTranscribeVoiceMessage(account: context.account, message: message, file: file)
+        request.set((locallyTranscribeVoiceMessage(account: context.account, message: message, file: file, localOnly: mode.customChatContents?.kind.isAIAssistant == true)
         |> deliverOnMainQueue).start(next: { [weak self, weak request] update in
             guard let self, let request, self.localVoiceTranscriptionRequests[id] === request else { return }
             self.updateState { state in
@@ -2078,8 +2078,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             let premium = context.account.postbox.peerView(id: context.account.peerId)
             |> map { view in (view.peers[view.peerId] as? TelegramUser)?.isPremium ?? false }
             |> distinctUntilChanged
+            let assistant = mode.customChatContents?.kind.isAIAssistant == true
             let useLocal = combineLatest(models.changes, premium)
-            |> map { _, premium in models.isAvailable && models.localVoiceTranscription(isPremium: premium, account: context.account) }
+            |> map { _, premium in models.isAvailable && (assistant || models.localVoiceTranscription(isPremium: premium, account: context.account)) }
             |> distinctUntilChanged
             |> deliverOnMainQueue
             presentationDisposable.add(useLocal.start(next: { [weak self] enabled in
@@ -3110,11 +3111,16 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             
             if let contents = self.mode.customChatContents, contents.kind.isAIAssistant {
-                if text.isEmpty {
+                let queued = state.message.attributes.first { $0 is ChatQueuedMessageAttribute } as? ChatQueuedMessageAttribute
+                if text.isEmpty && queued?.hasFile != true {
                     self.genericView.inputView.textView.shake()
                     return
                 }
-                contents.editMessage(id: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities()), webpagePreviewAttribute: webpagePreviewAttribute, disableUrlPreview: disableUrlPreview)
+                if let queued, let composer = contents as? ChatCustomComposer {
+                    composer.editQueuedMessage(state.message.id, token: queued.token, text: inputState.inputText)
+                } else {
+                    contents.editMessage(id: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities()), webpagePreviewAttribute: webpagePreviewAttribute, disableUrlPreview: disableUrlPreview)
+                }
                 self.chatInteraction.beginEditingMessage(nil)
                 self.chatInteraction.update({ $0.updatedInterfaceState({ $0.withUpdatedComposeDisableUrlPreview(nil) }) })
                 return
@@ -3223,12 +3229,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 showModalText(for: strongSelf.context.window, text: reason)
                 return
             }
-            if let strongSelf = self, let contents = strongSelf.mode.customChatContents, contents.hasStagedFiles, strongSelf.chatInteraction.presentation.interfaceState.editState == nil {
-                contents.sendStagedFiles(caption: strongSelf.chatInteraction.presentation.effectiveInput.inputText.trimmingCharacters(in: .whitespacesAndNewlines), replyTo: strongSelf.chatInteraction.presentation.interfaceState.replyMessageId?.messageId)
-                strongSelf.chatInteraction.updateInput(with: "")
-                strongSelf.chatInteraction.update({ $0.updatedInterfaceState({ $0.withUpdatedReplyMessageId(nil).withUpdatedReplyMessage(nil) }) })
-                return
-            }
             if let strongSelf = self,
                let contents = strongSelf.mode.customChatContents as? HTMLDemoChatContents,
                contents.handleGameCommand(strongSelf.chatInteraction.presentation.effectiveInput.inputText) {
@@ -3273,6 +3273,23 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 return
             }
             #endif
+            if let self, let composer = self.mode.customChatContents as? ChatCustomComposer, submission == nil, rewrittenInput == nil,
+               self.chatInteraction.richTextDraft == nil, self.chatInteraction.presentation.interfaceState.editState == nil,
+               self.chatInteraction.presentation.interfaceState.forwardMessageIds.isEmpty {
+                let state = self.chatInteraction.presentation
+                if composer.submitComposer(state.effectiveInput.inputText, reply: state.interfaceState.replyMessageId?.messageId) {
+                    scrollAfterSend()
+                    self.chatInteraction.updateInput(with: "")
+                    self.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil).withUpdatedReplyMessage(nil) } }
+                }
+                return
+            }
+            if let strongSelf = self, let contents = strongSelf.mode.customChatContents, contents.hasStagedFiles, strongSelf.chatInteraction.presentation.interfaceState.editState == nil {
+                contents.sendStagedFiles(caption: strongSelf.chatInteraction.presentation.effectiveInput.inputText.trimmingCharacters(in: .whitespacesAndNewlines), replyTo: strongSelf.chatInteraction.presentation.interfaceState.replyMessageId?.messageId)
+                strongSelf.chatInteraction.updateInput(with: "")
+                strongSelf.chatInteraction.update({ $0.updatedInterfaceState({ $0.withUpdatedReplyMessageId(nil).withUpdatedReplyMessage(nil) }) })
+                return
+            }
             if let strongSelf = self, strongSelf.beginAgentSend(resend: { [weak strongSelf] in
                 strongSelf?.chatInteraction.sendMessageWithAnalytics?(silent, atDate, messageEffect, submission, part)
             }) {
@@ -3301,6 +3318,15 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 if !richTextOutgoingHasContent(outgoing) {
                     submission?.complete(part: part, result: .rejected)
                     showModalText(for: context.window, text: L.chat.emptyMessageError)
+                    return
+                }
+                if let composer = ci.mode.customChatContents as? ChatCustomComposer {
+                    let text = richTextPlainPreview(from: draft).text
+                    guard ci.storeAssistantDocument(draft, in: composer), composer.submitComposer(text, reply: ci.presentation.interfaceState.replyMessageId?.messageId) else { return }
+                    ci.setRichTextDraft(nil)
+                    ci.updateInput(with: "")
+                    ci.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil).withUpdatedReplyMessage(nil) } }
+                    scrollAfterSend()
                     return
                 }
                 func enqueueRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [MessageAttribute]) {
@@ -4744,7 +4770,11 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             
         }
         
-        chatInteraction.beginEditingMessage = { [weak self] message in
+        chatInteraction.beginEditingMessage = { [weak self] original in
+            let message = original.map { message in
+                guard let queued = message.attributes.first(where: { $0 is ChatQueuedMessageAttribute }) as? ChatQueuedMessageAttribute else { return message }
+                return message.withUpdatedText(queued.caption)
+            }
             guard self?.mode != .preview else { return }
             if message != nil {
                 self?.textSendFlight?.finishAll()
@@ -6474,6 +6504,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 return
             }
 
+            guard strongSelf.mode.customChatContents?.kind.isAIAssistant != true else { return }
+
             let value: [MessageId : TranscribeAudioState] = strongSelf.uiState.with { $0.transribe }
            
             if let value = value[messageId] {
@@ -7530,7 +7562,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             self.chatInteraction.update(animated:false, { present in
                 var present = present
                 present = present.updatedInterfaceState({ value in
-                    return interfaceState ?? value
+                    return mode.customChatContents is ChatCustomComposer ? value : interfaceState ?? value
                 }).withUpdatedContentSettings(context.contentSettings)
                 
                 switch mode {

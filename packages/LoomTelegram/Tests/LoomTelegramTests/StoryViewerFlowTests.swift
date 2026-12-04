@@ -178,7 +178,6 @@ final class StoryViewerFlowTests: XCTestCase {
             "title": .string(title),
             "avatar": .string("peer:" + peerId),
             "mediaKey": .string("media:prev-" + peerId),
-            "spoken": .string("\(title), Story"),
         ])
     }
 
@@ -314,7 +313,7 @@ final class StoryViewerFlowTests: XCTestCase {
             "likesHeight": .double(56),
             "tooltip": .record([
                 "revision": .int(1),
-                "text": .string("Subscribe to [Telegram Premium](premium)"),
+                "kind": .string("custom"), "argument": .string("Subscribe to [Telegram Premium](premium)"),
                 "icon": .string("storyViewer:tooltipIcon:1"),
                 "hasButton": .bool(true),
                 "entryId": .string("99"),
@@ -346,7 +345,7 @@ final class StoryViewerFlowTests: XCTestCase {
         flow.publish([
             "tooltip": .record([
                 "revision": .int(2),
-                "text": .string("Copied to clipboard."),
+                "kind": .string("custom"), "argument": .string("Copied to clipboard."),
                 "icon": .string(""),
                 "hasButton": .bool(false),
                 "entryId": .string("99"),
@@ -371,7 +370,7 @@ final class StoryViewerFlowTests: XCTestCase {
         view.runtime.activateSources()
         flow.publish(["tooltip": .record([
             "revision": .int(1),
-            "text": .string("[Story sent.](premium)"),
+            "kind": .string("custom"), "argument": .string("[Story sent.](premium)"),
             "icon": .string(""),
             "hasButton": .bool(true),
             "entryId": .string("99"),
@@ -440,7 +439,7 @@ final class StoryViewerFlowTests: XCTestCase {
         func showTooltip(revision: Int) {
             flow.publish(["tooltip": .record([
                 "revision": .int(revision),
-                "text": .string("Copied to clipboard."),
+                "kind": .string("custom"), "argument": .string("Copied to clipboard."),
                 "icon": .string(""),
                 "hasButton": .bool(false),
                 "entryId": .string("99"),
@@ -488,7 +487,7 @@ final class StoryViewerFlowTests: XCTestCase {
         view.updateNow()
 
         func tooltip(_ revision: Int) -> Value {
-            .record(["revision": .int(revision), "text": .string("[Story saved](premium)"), "icon": .string(""),
+            .record(["revision": .int(revision), "kind": .string("custom"), "argument": .string("[Story saved](premium)"), "icon": .string(""),
                      "hasButton": .bool(true), "entryId": .string("99"), "maxWidth": .int(340)])
         }
 

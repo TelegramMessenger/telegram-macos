@@ -6,7 +6,6 @@ import TelegramCore
 import InAppSettings
 import InputDataUI
 import TelegramContext
-import TelegramMediaUtils
 import LoomCore
 import LoomTelegram
 
@@ -39,7 +38,7 @@ enum NotificationExceptionLoomLibrary {
         libraries.implementAction("notifications.uploadTone") { args, call in
             let event = args.first?.text ?? ""
             uploadNotificationTone(context: context, completion: { sound in
-                call.send(event, [.string(id(sound))])
+                call.send(event, [.string(NotificationSoundLoomLibrary.id(sound))])
             })
         }
         libraries.implementAction("notifications.removeTone") { args, _ in
@@ -83,21 +82,6 @@ enum NotificationExceptionLoomLibrary {
         return libraries
     }
 
-    static func id(_ sound: PeerMessageSound) -> String {
-        switch sound {
-        case .none:
-            return "none"
-        case .`default`:
-            return "default"
-        case let .bundledModern(id):
-            return "modern.\(id)"
-        case let .bundledClassic(id):
-            return "classic.\(id)"
-        case let .cloud(fileId):
-            return "cloud.\(fileId)"
-        }
-    }
-
     static func sound(_ id: String?) -> PeerMessageSound? {
         guard let id, !id.isEmpty else { return nil }
         switch id {
@@ -123,78 +107,37 @@ enum NotificationExceptionLoomLibrary {
 
     private static func record(category: NotificationSettingsCategory, settings: TelegramPeerNotificationSettings, global: GlobalNotificationSettingsSet, inAppTone: PeerMessageSound, sounds: [NotificationSoundList.NotificationSound]?, maxSaved: Int) -> Value {
         let categorySettings = category.messageSettings(global)
-        let mute: String
-        let categoryMute: String
-        let previews: String
-        let categoryPreviews: Bool
-        let current: PeerMessageSound
-        let categorySound: PeerMessageSound
-        if category == .stories {
-            let story = categorySettings.storySettings
-            mute = name(settings.storySettings.mute)
-            categoryMute = name(story.mute)
-            switch settings.storySettings.hideSender {
-            case .default:
-                previews = "default"
-            case .show:
-                previews = "on"
-            case .hide:
-                previews = "off"
-            }
-            categoryPreviews = story.hideSender != .hide
-            current = settings.storySettings.sound
-            categorySound = effectiveCategorySound(story.sound)
-        } else {
-            switch settings.muteState {
-            case .default:
-                mute = "default"
-            case .unmuted:
-                mute = "on"
-            case let .muted(until):
-                mute = until > Int32(Date().timeIntervalSince1970) ? "off" : "on"
-            }
-            categoryMute = categorySettings.enabled ? "on" : "off"
-            switch settings.displayPreviews {
-            case .default:
-                previews = "default"
-            case .show:
-                previews = "on"
-            case .hide:
-                previews = "off"
-            }
-            categoryPreviews = categorySettings.displayPreviews
-            current = settings.messageSound
-            categorySound = effectiveCategorySound(categorySettings.sound)
+        let mute = NotificationLoomModel.mute(settings.muteState)
+        let isStories = category == .stories
+        let cloud = sounds.map { sounds in
+            var files: [Int64: Value] = [:]
+            files.reserveCapacity(sounds.count)
+            return Value.list(sounds.map { item in
+                let id = item.file.fileId.id
+                if let file = files[id] { return file }
+                let file = NotificationLoomModel.cloudFile(item)
+                files[id] = file
+                return file
+            })
         }
-        let defaultSound = categorySound == .default ? inAppTone : categorySound
-        func tone(_ sound: PeerMessageSound) -> Value {
-            .record(["id": .string(id(sound)), "title": .string(localizedPeerNotificationSoundString(sound: sound, default: sound == .default ? defaultSound : nil, list: sounds))])
-        }
-        let modern: [PeerMessageSound] = [.default, .none] + (0 ..< 12).map { .bundledModern(id: Int32($0)) }
-        let classic: [PeerMessageSound] = (0 ..< 8).map { .bundledClassic(id: Int32($0)) }
         return .record([
             "ready": .bool(true),
-            "mute": .string(mute),
-            "categoryMute": .string(categoryMute),
-            "previews": .string(previews),
-            "categoryPreviews": .bool(categoryPreviews),
-            "sound": .string(id(current)),
-            "soundsLoaded": .bool(sounds != nil),
-            "canAdd": .bool((sounds?.count ?? 0) < maxSaved),
-            "cloud": .list((sounds ?? []).map { tone(.cloud(fileId: $0.file.fileId.id)) }),
-            "modern": .list(modern.map(tone)),
-            "classic": .list(classic.map(tone)),
+            "now": .int(Int(Date().timeIntervalSince1970)),
+            "mute": .string(mute.name),
+            "muteUntil": mute.until.map { .int(Int($0)) } ?? .null,
+            "storyMute": .string(NotificationLoomModel.name(settings.storySettings.mute)),
+            "enabled": .bool(categorySettings.enabled),
+            "categoryStoryMute": .string(NotificationLoomModel.name(categorySettings.storySettings.mute)),
+            "displayPreviews": .string(NotificationLoomModel.name(settings.displayPreviews)),
+            "hideSender": .string(NotificationLoomModel.name(settings.storySettings.hideSender)),
+            "categoryDisplayPreviews": .bool(categorySettings.displayPreviews),
+            "categoryHideSender": .string(NotificationLoomModel.name(categorySettings.storySettings.hideSender)),
+            "tone": .string(NotificationSoundLoomLibrary.id(isStories ? settings.storySettings.sound : settings.messageSound)),
+            "categoryTone": .string(NotificationSoundLoomLibrary.id(isStories ? categorySettings.storySettings.sound : categorySettings.sound)),
+            "defaultCloud": .string(NotificationSoundLoomLibrary.id(defaultCloudPeerNotificationSound)),
+            "appTone": .string(NotificationSoundLoomLibrary.id(inAppTone)),
+            "maxSaved": .int(maxSaved),
+            "cloud": cloud ?? .null,
         ])
-    }
-
-    private static func name(_ mute: PeerStoryNotificationSettings.Mute) -> String {
-        switch mute {
-        case .default:
-            return "default"
-        case .unmuted:
-            return "on"
-        case .muted:
-            return "off"
-        }
     }
 }

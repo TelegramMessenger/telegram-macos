@@ -9,7 +9,6 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("InputTextView", "../InputTextView"),
     ("AppAnalytics", "../AppAnalytics"),
     ("TelegramMedia", "../TelegramMedia"),
     ("QRCodeUtils", "../QRCodeUtils"),

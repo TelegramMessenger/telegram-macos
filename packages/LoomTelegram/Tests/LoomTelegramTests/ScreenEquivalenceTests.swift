@@ -70,6 +70,16 @@ final class ScreenEquivalenceTests: XCTestCase {
         XCTAssertThrowsError(try render(source, example: ScreenExample(name: "typo", state: ["submited": false])))
     }
 
+    func testSegmentTapsUseDistinctLabelsWithinTheNamedGroup() throws {
+        let source = """
+        SegmentBar(titles: ["Short", "Long"], selected: 0, width: 280, id: "length").id("options")
+        """
+        let example = ScreenExample(name: "segments", labeledTapParents: ["options"])
+        let interactions = try XCTUnwrap(render(source, example: example)["interactions"] as? [String: Any])
+        XCTAssertEqual(Set(interactions.keys), ["tap options/Short", "tap options/Long"])
+        XCTAssertThrowsError(try render(source.replacingOccurrences(of: "Long", with: "Short"), example: example))
+    }
+
     func testSourceMustHaveAFixtureAndRootTapIsCovered() throws {
         let document = """
         import frozenAccount

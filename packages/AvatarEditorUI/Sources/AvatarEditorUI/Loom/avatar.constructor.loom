@@ -9,7 +9,10 @@ meta structuralAnimation = 0
 import avatarConstructor
 import ui
 
-state data = ["ready": false, "letters": "", "emoji": nil, "sticker": nil, "gradients": [], "patterns": []] from avatarConstructor.state()
+state data = ["ready": false, "letters": [], "emojis": [:], "stickers": [:], "gradients": [], "patterns": []] from avatarConstructor.state("🤖")
+state patternRows = []
+state defaultEmoji = nil
+state defaultSticker = nil
 state item = "s"
 state optionE = "e"
 state optionS = "s"
@@ -36,16 +39,31 @@ func option(k) = k == "e" ? optionE : (k == "s" ? optionS : optionM)
 func ownOption(k) = k == "m" ? "t" : k
 func ownTitle(k) = k == "e" ? "CustomAvatar.Title.Emoji" : (k == "s" ? "CustomAvatar.Title.Sticker" : "CustomAvatar.Title.Text")
 func content() = option(item) == "b" ? "b" : item
-func currentFile() = item == "e" ? (emojiFile ?? data.emoji) : (item == "s" ? (stickerFile ?? data.sticker) : nil)
+func currentFile() = item == "e" ? (emojiFile ?? defaultEmoji) : (item == "s" ? (stickerFile ?? defaultSticker) : nil)
 func currentText() = item == "m" && seeded ? monogram : nil
 func limit() = 2 + (1 - zoom)
 func clamp(v) = min(limit(), max(0 - limit(), v))
 func previewData() = ["bg": color, "file": currentFile(), "text": currentText(), "zoom": zoom, "x": ox, "y": oy]
 
+func emojiSource(emojis) = emojis.matching != nil ? "matching" : "first"
+func stickerSource(stickers) = stickers.saved != nil ? "saved" : (stickers.recent != nil ? "recent" : (stickers.installed != nil ? "installed" : nil))
+func rowsForPatterns(patterns) {
+    let keys = unique(map(filter(patterns, pattern => pattern.colorCount > 0), "key"))
+    return chunk(map(keys, key => key + "-d") + map(keys, key => key + "-n"), 3)
+}
+
 on change(name) {
-    if name == "data" && data.ready && !seeded {
-        monogram = data.letters
-        seeded = true
+    if name == "data" {
+        patternRows = rowsForPatterns(data.patterns)
+        let emoji = emojiSource(data.emojis)
+        let source = stickerSource(data.stickers)
+        if data.ready { avatarConstructor.retainForegrounds(data.publication, emoji, source) }
+        defaultEmoji = data.emojis[emoji]
+        defaultSticker = source != nil ? data.stickers[source] : nil
+        if data.ready && !seeded {
+            monogram = join(data.letters, "")
+            seeded = true
+        }
     }
 }
 
@@ -147,18 +165,18 @@ component Swatch(swatch, selected) {
         .id("color." + swatch.id)
 }
 
-component PatternTile(pattern, selected) {
+component PatternTile(id, selected) {
     ZStack(alignment: .topLeading) {
-        Image(pattern.image).frame(width: 100, height: 100).cornerRadius(50).clip().accessibility(role: "none")
+        Image("avatarPattern:" + id).frame(width: 100, height: 100).cornerRadius(50).clip().accessibility(role: "none")
         if selected {
             Rect().frame(width: 96, height: 96).cornerRadius(48).border(.background, 2).margin(leading: 2, top: 2)
                 .transition(.fade).animation(duration: 0.2, curve: "easeOut").id("ring")
         }
     }.frame(width: 100, height: 100)
         .pressScale(1.03).pressOpacity(1)
-        .onTap { emit("pickColor", pattern.id) }
+        .onTap { emit("pickColor", id) }
         .accessibility(l10n("VoiceOver.Common.Wallpaper"), role: "button", value: selected ? l10n("VoiceOver.Common.Selected") : "")
-        .id("pattern." + pattern.id)
+        .id("pattern." + id)
 }
 
 component Caption(text) {
@@ -180,10 +198,10 @@ component Backgrounds() {
             SectionGap()
             Caption(text: l10n("Avatar.Background.Patters"))
             List(spacing: 10) {
-                for row in range(ceil(count(data.patterns) / 3)) key data.patterns[row * 3].id {
+                for row in patternRows key row[0] {
                     HStack(spacing: 10) {
-                        for pattern in slice(data.patterns, row * 3, row * 3 + 3) key pattern.id {
-                            PatternTile(pattern: pattern, selected: pattern.id == color)
+                        for id in row key id {
+                            PatternTile(id: id, selected: id == color)
                         }
                     }.justify(.start)
                 }

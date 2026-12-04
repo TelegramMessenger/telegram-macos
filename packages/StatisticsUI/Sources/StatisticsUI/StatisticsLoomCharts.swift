@@ -48,7 +48,7 @@ public final class StatisticsLoomCharts {
     }
 
     @discardableResult
-    public func update(_ id: String, graph: StatsGraph, type: ChartItemType, seriesCount: Int = 2, rate: Double = 1, loadDetails: ((StatsGraph, Int64) -> Signal<StatsGraph?, NoError>)? = nil) -> Value {
+    public func update(_ id: String, graph: StatsGraph?, type: ChartItemType, seriesCount: Int = 2, rate: Double = 1, loadDetails: ((StatsGraph, Int64) -> Signal<StatsGraph?, NoError>)? = nil) -> Value {
         lock.lock()
         let current = entries[id]
         lock.unlock()
@@ -74,6 +74,8 @@ public final class StatisticsLoomCharts {
             fields = Self.placeholder(.error(error))
         case .Empty:
             return set(id, nil)
+        case nil:
+            fields = ["state": "unavailable"]
         }
         return store(id, fields: fields, graph: graph, type: type, seriesCount: seriesCount, rate: rate, loadDetails: details)
     }

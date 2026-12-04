@@ -36,10 +36,12 @@ final class ModalAlertFlowTests: XCTestCase {
     private func record(
         revision: Int = 1,
         alignment: String = "center",
-        infoCentering: Value = .null,
-        glassAppearance: Value = .null,
+        fullHeaderInset: Bool = false,
+        dark: Bool = false,
+        monochrome: Bool = false,
+        destructive: Bool = false,
         infoSpans: [Value] = [.record(["text": .string("Proceed?")])],
-        closeOnInfoLink: Bool = true,
+        attributedInfo: Bool = false,
         options: [Value] = [],
         descSpans: [Value] = [],
         descOnlyWhenEnabled: Bool = false,
@@ -55,19 +57,21 @@ final class ModalAlertFlowTests: XCTestCase {
         second: String = "",
         isThird: Bool = false,
         stacksButtons: Bool = false,
-        buttonFit: (primary: Double, secondary: Double) = (60, 70),
+        textWidths: (primary: Double, secondary: Double) = (40, 50),
         exactWidePrimaryActionWidth: Bool = false
     ) -> Value {
         .record([
             "ready": .bool(true),
             "revision": .int(revision),
-            "bgColor": .string("background"),
             "alignment": .string(alignment),
-            "infoCentering": infoCentering,
-            "glassAppearance": glassAppearance,
+            "usesFullHeaderInset": .bool(fullHeaderInset),
+            "dark": .bool(dark),
+            "monochrome": .bool(monochrome),
+            "destructive": .bool(destructive),
+            "destructiveTint": .string("#952123ff"),
             "infoSpans": .list(infoSpans),
-            "infoColor": .string("#333333ff"),
-            "closeOnInfoLink": .bool(closeOnInfoLink),
+            "darkGrayText": .string("#333333ff"),
+            "hasAttributedInfo": .bool(attributedInfo),
             "options": .list(options),
             "descSpans": .list(descSpans),
             "descOnlyWhenEnabled": .bool(descOnlyWhenEnabled),
@@ -79,14 +83,8 @@ final class ModalAlertFlowTests: XCTestCase {
             "footerBottomInset": .double(footerBottomInset),
             "footerNote": footerNote,
             "ok": .string(ok),
-            "okColor": .string("accentText"),
-            "okTint": .string("accent"),
-            "okFitWidth": .double(buttonFit.primary),
-            "hasSecond": .bool(hasSecond),
-            "second": .string(second),
-            "secondColor": .string("#333333ff"),
-            "secondFitWidth": .double(hasSecond ? buttonFit.secondary : 0),
-            "isThird": .bool(isThird),
+            "okTextWidth": .double(textWidths.primary),
+            "confirm": hasSecond ? .record(["text": .string(second), "isThird": .bool(isThird), "textWidth": .double(textWidths.secondary)]) : .null,
             "stacksButtons": .bool(stacksButtons),
             "exactWidePrimaryActionWidth": .bool(exactWidePrimaryActionWidth),
         ])
@@ -149,7 +147,7 @@ final class ModalAlertFlowTests: XCTestCase {
     }
 
     func testFixedAppearanceAndWholePointCenteringDoNotChangeDefaults() throws {
-        let fixture = try makeRuntime(initial: record(infoCentering: .string("round"), glassAppearance: .string("dark"), hasSecond: true))
+        let fixture = try makeRuntime(initial: record(fullHeaderInset: true, dark: true, hasSecond: true))
         var elements = elementsById(fixture.runtime)
         XCTAssertTrue(try XCTUnwrap(elements["info"]?.parent).style.roundCenter)
         for id in ["primary", "secondary"] {
@@ -171,9 +169,18 @@ final class ModalAlertFlowTests: XCTestCase {
         }
     }
 
+    func testDestructiveGlassTintFollowsThePalette() throws {
+        for (monochrome, destructive, expected) in [(false, true, "accent"), (true, false, "accent"), (true, true, "#952123ff")] {
+            let env = try makeRuntime(initial: record(monochrome: monochrome, destructive: destructive))
+            let button = try XCTUnwrap(elementsById(env.runtime)["primary"])
+            guard case let .record(glass) = button.style.backdrop else { return XCTFail("Missing primary button glass") }
+            XCTAssertEqual(glass["tint"], .string(expected))
+        }
+    }
+
     func testWidePrimaryUsesExactFootprintUntilItFitsAnEqualHalf() throws {
         let fixture = try makeRuntime(initial: record(
-            ok: "Log Out and Erase", hasSecond: true, second: "Cancel", buttonFit: (134, 64), exactWidePrimaryActionWidth: true
+            ok: "Log Out and Erase", hasSecond: true, second: "Cancel", textWidths: (114, 44), exactWidePrimaryActionWidth: true
         ))
         let layout = LayoutEngine(measurer: FixedMeasurer())
         for (width, primaryX, primaryWidth, secondaryWidth) in [
@@ -196,7 +203,7 @@ final class ModalAlertFlowTests: XCTestCase {
 
         fixture.push(record(
             revision: 2, ok: "OK", hasSecond: true, second: "Translation Platform",
-            isThird: true, buttonFit: (64, 134), exactWidePrimaryActionWidth: true
+            isThird: true, textWidths: (44, 114), exactWidePrimaryActionWidth: true
         ))
         fixture.runtime.set("width", .double(306))
         _ = fixture.runtime.flush()
@@ -207,7 +214,7 @@ final class ModalAlertFlowTests: XCTestCase {
         XCTAssertEqual(primary.frame.minX - secondary.frame.maxX, 10)
 
         fixture.push(record(
-            revision: 3, ok: "Confirm operation", hasSecond: true, second: "Cancel", buttonFit: (134, 64)
+            revision: 3, ok: "Confirm operation", hasSecond: true, second: "Cancel", textWidths: (114, 44)
         ))
         _ = fixture.runtime.flush()
         layout.layout(fixture.runtime.root, in: CGSize(width: 306, height: 300))
@@ -306,7 +313,7 @@ final class ModalAlertFlowTests: XCTestCase {
     }
 
     func testOwnershipTransferHeaderUsesLoomImagesAndPreservesConfirmation() throws {
-        let peers: Value = .record(["from": "peer:1", "to": "peer:2", "label": "Alice → Bob"])
+        let peers: Value = .record(["from": "peer:1", "to": "peer:2", "fromTitle": "Alice", "toTitle": "Bob"])
         let env = try makeRuntime(initial: record(options: [option("Appoint another owner")], ownershipTransfer: peers))
         let header = try XCTUnwrap(elementsById(env.runtime)["header"])
         LayoutEngine(measurer: FixedMeasurer()).layout(env.runtime.root, in: CGSize(width: 600, height: 500))
@@ -348,7 +355,6 @@ final class ModalAlertFlowTests: XCTestCase {
     func testLinkActionsRespectCloseOnInfoLink() throws {
         let markdownEnv = try makeRuntime(initial: record(
             infoSpans: [.record(["text": .string("FAQ"), "link": .string("link:0")])],
-            closeOnInfoLink: true,
             options: [option("Terms", selected: false, link: "link:1")]
         ))
         let mdIds = elementsById(markdownEnv.runtime)
@@ -360,7 +366,7 @@ final class ModalAlertFlowTests: XCTestCase {
 
         let attrEnv = try makeRuntime(initial: record(
             infoSpans: [.record(["text": .string("Details"), "link": .string("link:0")])],
-            closeOnInfoLink: false
+            attributedInfo: true
         ))
         let attrIds = elementsById(attrEnv.runtime)
         let attrInfo = try XCTUnwrap(attrIds["info"])

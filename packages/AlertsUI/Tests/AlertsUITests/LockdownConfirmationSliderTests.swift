@@ -8,8 +8,7 @@ import XCTest
 
 final class LockdownConfirmationSliderTests: XCTestCase {
     func testDefaultAndCompatibilityFlagUsePassiveLoomCaption() throws {
-        _ = NSApplication.shared
-        Self.installFixtureThemeIfNeeded()
+        AlertsTestTheme.installIfNeeded()
 
         let frame = NSRect(x: 0, y: 0, width: 330, height: 46)
         let action = "Delete"
@@ -29,8 +28,11 @@ final class LockdownConfirmationSliderTests: XCTestCase {
             XCTAssertFalse(slider.accessibilityPerformPress())
         }
     }
+}
 
-    private static func installFixtureThemeIfNeeded() {
+enum AlertsTestTheme {
+    static func installIfNeeded() {
+        _ = NSApplication.shared
         guard !(presentation is TelegramPresentationTheme) else { return }
         let image = NSImage(size: CGSize(width: 16, height: 16), flipped: false) { rect in
             NSColor.black.setFill()

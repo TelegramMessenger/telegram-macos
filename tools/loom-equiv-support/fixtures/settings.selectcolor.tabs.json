@@ -1,0 +1,5 @@
+[
+  {"name": "Initial", "functions": {"selectColorParent.tabs": {"tabs": [], "selected": 0, "label": ""}, "selectColorParent.position": 0}},
+  {"name": "Profile", "functions": {"selectColorParent.tabs": {"tabs": [{"id": "0", "title": "Profile"}, {"id": "1", "title": "Name"}], "selected": 0, "label": "Apply Color To"}, "selectColorParent.position": 0}},
+  {"name": "Swipe to name", "functions": {"selectColorParent.tabs": {"tabs": [{"id": "0", "title": "Profile"}, {"id": "1", "title": "Name"}], "selected": 1, "label": "Apply Color To"}, "selectColorParent.position": 0.5}}
+]

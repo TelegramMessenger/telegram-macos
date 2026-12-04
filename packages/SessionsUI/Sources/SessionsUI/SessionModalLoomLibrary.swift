@@ -184,15 +184,11 @@ enum SessionModalLoomLibrary {
         formatter.timeStyle = .medium
         formatter.doesRelativeDateFormatting = false
 
-        let stickerSource = sticker.flatMap { sticker in
-            color.map { color in
-                (["lottie", sticker.rawValue, "recolor", String(color.rgb)] + keyPaths).joined(separator: ":")
-            }
-        }
         let lastSeen: String = DateUtils.string(forLastSeen: activityDate)
         var details = fields
-        details["sticker"] = .string(stickerSource ?? "")
-        details["stickerColor"] = .string(color.map { String(format: "#%06x", $0.rgb) } ?? "")
+        details["sticker"] = sticker.map { .string($0.rawValue) } ?? .null
+        details["stickerRGB"] = color.map { .int(Int($0.rgb)) } ?? .null
+        details["stickerKeyPaths"] = .list(keyPaths.map(Value.string))
         details["lastSeen"] = .string(lastSeen)
         details["firstSignedAt"] = .string(formatter.string(from: Date(timeIntervalSince1970: TimeInterval(creationDate))))
         details["lastActive"] = .string(formatter.string(from: Date(timeIntervalSince1970: TimeInterval(activityDate))))

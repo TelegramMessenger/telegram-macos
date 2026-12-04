@@ -1,0 +1,25 @@
+[
+  {
+    "name": "Waiting for the shortcut list",
+    "functions": {"quickReplies.list": {"ready": false, "limit": 18, "avatar": "", "items": []}}
+  },
+  {
+    "name": "Empty shortcut list",
+    "functions": {"quickReplies.list": {"ready": true, "limit": 18, "avatar": "peer:1", "items": []}},
+    "events": {"done": []}
+  },
+  {
+    "name": "At the limit with zero, one and several additional messages",
+    "functions": {
+      "quickReplies.list": {
+        "ready": true, "limit": 3, "avatar": "peer:1",
+        "items": [
+          {"id": "hello", "spans": [{"text": "/hello "}, {"text": "Hello!"}], "more": 0},
+          {"id": "thanks", "spans": [{"text": "/thanks "}, {"text": "Thank you"}], "more": 1},
+          {"id": "hours", "spans": [{"text": "/hours "}, {"text": "Opening times"}], "more": 5}
+        ]
+      }
+    },
+    "events": {"done": [], "menu": ["hello"], "remove": ["thanks"]}
+  }
+]

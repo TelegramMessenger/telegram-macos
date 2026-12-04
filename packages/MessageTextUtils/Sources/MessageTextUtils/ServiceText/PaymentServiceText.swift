@@ -1,6 +1,5 @@
 import Cocoa
 import TelegramCore
-import TGCurrencyFormatter
 import Postbox
 import LoomNative
 import SwiftSignalKit
@@ -13,7 +12,6 @@ import TelegramUtils
 import TelegramMediaUtils
 import MessageUtils
 import TelegramContext
-import SecureIdUtils
 import InlineStickerLayer
 
 extension ServiceTextContext {
@@ -22,7 +20,7 @@ extension ServiceTextContext {
         var entities: [MessageTextEntity] = []
         switch action {
         case let .paymentSent(currency, totalAmount, _,  _, _):
-            text = L.chat.listServicePaymentSent(TGCurrencyFormatter.shared().formatAmount(totalAmount, currency: currency))
+            text = L.chat.listServicePaymentSent(MessageTextHooks.shared.formatAmount(totalAmount, currency))
         case let .giftPremium(currency, amount, _, _, _, _, _):
             let formatted: String
             if currency == XTR {

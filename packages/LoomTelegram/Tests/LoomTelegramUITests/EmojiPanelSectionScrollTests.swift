@@ -25,7 +25,7 @@ final class EmojiPanelSectionScrollTests: XCTestCase {
     private func pack(_ n: Int, media: Bool = false, count: Int = 24) -> Value {
         .record([
             "id": .string("pack_\(n)"), "kind": .string("animatedBlock"), "packId": .string("\(n)"), "revealId": .string(""),
-            "title": .string("Pack \(n)"), "groupLabel": .string(""), "lockedHeader": .bool(false), "actionKind": .string(""),
+            "title": .string("Pack \(n)"), "groupEmojiPack": .bool(false), "lockedHeader": .bool(false), "actionKind": .string(""),
             "isBig": .bool(false), "isRecent": .bool(false), "isCollectibles": .bool(false), "collapsible": .bool(false),
             "isStatusCap": .bool(false), "collapseRows": .int(0), "totalCount": .int(count),
             "items": .list((0..<count).map { item("\(n)_\($0)", media: media) }),
@@ -41,17 +41,17 @@ final class EmojiPanelSectionScrollTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.emojies.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        var sections: [Value] = [.record(["id": .string("seg_1"), "kind": .string("stickyHeader"), "title": .string("Emoji & People"), "clearable": .bool(false)])]
+        var sections: [Value] = [.record(["id": .string("seg_1"), "kind": .string("stickyHeader"), "segmentId": .int(1), "clearable": .bool(false)])]
         sections += (1...packs).map { pack($0, media: hosted != nil, count: itemsPerPack) }
         let state: Value = .record([
             "ready": .bool(true), "mode": .string("emoji"), "isPremium": .bool(true), "userIsPremium": .bool(true), "isSelfChat": .bool(false),
             "ignorePremium": .bool(false), "isTransparent": .bool(false), "isGlass": .bool(false), "showsGlassSurface": .bool(false),
             "usesMenuPanel": .bool(false), "blackChrome": .bool(false), "isFocusSearch": .bool(false), "canDrag": .bool(false),
-            "canSendLarge": .bool(false), "debugFocusFilter": .bool(false), "bottomInset": .double(0), "statusExpiryText": .string(""),
+            "canSendLarge": .bool(false), "debugFocusFilter": .bool(false), "bottomInset": .double(0),
             "searchActive": .bool(false), "searchLoading": .bool(false), "hasMoreSearch": .bool(false), "categories": .list([]),
             "hasRecentTab": .bool(true), "hasSegmentsTab": .bool(true),
             "recentTabIcon": .string(""), "recentTabActiveIcon": .string(""),
-            "segments": .list([.record(["id": .int(1), "titleKey": .string("Emoji.SmilesAndPeople"), "icon": .string(""), "activeIcon": .string("")])]),
+            "segments": .list([.record(["id": .int(1), "icon": .string(""), "activeIcon": .string("")])]),
             "installedTabs": .list((1...packs).map(tab)), "featuredTabs": .list([]),
             "sections": .list(sections),
         ])
@@ -350,29 +350,27 @@ final class EmojiPanelSectionScrollTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.stickers.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let sections: [Value] = (1...packs).map { n in
-            .record(["id": .string("p\(n)"), "kind": .string("pack"), "title": .string("Pack \(n)"), "packId": .string("\(n)"), "installed": .bool(true),
+        let installed: [Value] = (1...packs).map { n in
+            .record(["packId": .string("\(n)"), "title": .string("Pack \(n)"),
                      "items": .list((0..<10).map { .record(["id": .string("\(n)_\($0)"), "media": .string(""), "premium": .bool(false), "set": .bool(false)]) })])
         }
-        let tabs: [Value] = (1...packs).map { .record(["id": .string("p\($0)"), "kind": .string("pack"), "label": .string("Pack \($0)"), "packId": .string("\($0)"), "media": .string("")]) }
         libraries.implementSource("stickerPanel.packs") { _, _, update in
-            update(.record(["sections": .list(sections), "tabs": .list(tabs), "savedIds": .list([]), "favLimit": .int(5), "favPremiumLimit": .int(10)])); return {}
+            update(.record(["installed": .list(installed), "savedIds": [], "favLimit": 5, "favPremiumLimit": 10]))
+            return {}
         }
-        libraries.implementSource("stickerPanel.featured") { _, _, update in update(.record(["show": .bool(false), "unread": .bool(false)])); return {} }
+        libraries.implementSource("stickerPanel.featured") { _, _, update in update(["count": 0, "loaded": true, "unread": false]); return {} }
         libraries.implementSource("stickerPanel.categories") { _, _, update in update(.list([])); return {} }
-        libraries.implementSource("stickerPanel.chat") { _, _, update in update(.record(["restriction": .string(""), "canSchedule": .bool(true)])); return {} }
+        libraries.implementSource("stickerPanel.chat") { _, _, update in update(["restriction": ""]); return {} }
         libraries.implementSource("stickerPanel.released") { _, _, update in update(.bool(false)); return {} }
         libraries.implementSource("stickerPanel.topSection") { _, _, update in update(.string("")); return {} }
         libraries.implementSource("account.isPremium") { _, _, update in update(.bool(true)); return {} }
         libraries.implement("stickerPanel.rows") { args in
             var rows: [Value] = []
-            for case let .record(section) in args[0].asList ?? [] {
-                let id = section["id"]?.text ?? ""
-                var head = section
-                head["items"] = nil
-                rows.append(.record(["id": .string("h." + id), "kind": .string("header"), "height": .double(30), "section": .record(head)]))
-                rows.append(.record(["id": .string("l." + id + ".0"), "kind": .string("line"), "height": .double(80), "section": .record(head), "cells": .list([])]))
-                rows.append(.record(["id": .string("l." + id + ".1"), "kind": .string("line"), "height": .double(80), "section": .record(head), "cells": .list([])]))
+            for case let .record(group) in args[0].asList ?? [] {
+                guard let header = group["header"], case let .record(fields) = header, let id = fields["id"]?.text else { continue }
+                rows.append(["id": .string("h." + id), "height": group["height"] ?? .null, "section": header])
+                rows.append(["id": .string("l." + id + ".0"), "height": args[2], "section": header, "cells": []])
+                rows.append(["id": .string("l." + id + ".1"), "height": args[2], "section": header, "cells": []])
             }
             return .list(rows)
         }
@@ -394,15 +392,15 @@ final class EmojiPanelSectionScrollTests: XCTestCase {
     func testStickerPanelScrollsToAFarUnrealisedPackSection() throws {
         let view = try stickerScreen(packs: 120)
         let scroll = try verticalScroll(view)
-        XCTAssertNil(within(scroll, "h.p100"))
-        let y = try XCTUnwrap(view.contentOffset(of: "h.p100", in: scroll))
+        XCTAssertNil(within(scroll, "h.pack.100"))
+        let y = try XCTUnwrap(view.contentOffset(of: "h.pack.100", in: scroll))
         XCTAssertGreaterThan(y, 5000)
         view.scroll(scroll, toOffset: y, animated: true)
         let end = Date().addingTimeInterval(0.8)
         while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         view.updateNow()
         XCTAssertGreaterThan(scroll.scrollOffset.y, 5000)
-        let row = try XCTUnwrap(within(scroll, "h.p100"))
+        let row = try XCTUnwrap(within(scroll, "h.pack.100"))
         XCTAssertEqual(view.absoluteFrame(row).minY - view.absoluteFrame(scroll).minY, 0, accuracy: 0.5)
     }
 }

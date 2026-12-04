@@ -1,5 +1,4 @@
 import Cocoa
-import ExternalVideoUtils
 import HostedRows
 import TGUIKit
 import LoomUI

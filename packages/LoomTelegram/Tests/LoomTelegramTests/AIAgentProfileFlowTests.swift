@@ -38,12 +38,11 @@ final class AIAgentProfileFlowTests: XCTestCase {
         role: String = "Finds sources",
         instructionsPreview: String = "Verify claims.",
         speed: String = "fast",
-        access: String = "Ask before every change · 2 folders",
         chatList: Bool = true,
         loaded: Bool = true,
         routines: [Value] = [],
         groups: [Value] = [],
-        loadError: String = ""
+        loadError: Value = .string("")
     ) -> Value {
         .record([
             "ready": .bool(true),
@@ -54,24 +53,13 @@ final class AIAgentProfileFlowTests: XCTestCase {
             "animation": .string(""),
             "instructionsPreview": .string(instructionsPreview),
             "speed": .string(speed),
-            "access": .string(access),
+            "accessLevel": .string("ask"),
+            "folderCount": .int(2),
             "chatList": .bool(chatList),
             "loaded": .bool(loaded),
             "routines": .list(routines),
             "groups": .list(groups),
-            "loadError": .string(loadError),
-        ])
-    }
-
-    private func routineRecord(key: String, title: String, desc: String, symbol: String, paused: Bool, isHook: Bool) -> Value {
-        .record([
-            "key": .string(key),
-            "title": .string(title),
-            "desc": .string(desc),
-            "symbol": .string(symbol),
-            "iconWidth": .double(16),
-            "paused": .bool(paused),
-            "isHook": .bool(isHook),
+            "loadError": loadError,
         ])
     }
 
@@ -96,9 +84,9 @@ final class AIAgentProfileFlowTests: XCTestCase {
         var confirmAccept = true
         var failNext = false
 
-        let routines = [
-            routineRecord(key: "a1", title: "Morning Digest", desc: "Every hour", symbol: "clock", paused: false, isHook: false),
-            routineRecord(key: "h2", title: "Reply Helper", desc: "When a message arrives", symbol: "bolt", paused: true, isHook: true),
+        let routines: [Value] = [
+            .record(["key": "a1", "title": "Morning Digest", "kind": "schedule", "everyMinutes": 60, "symbol": "clock", "iconWidth": 16, "paused": false]),
+            .record(["key": "h2", "title": "Reply Helper", "kind": "hook", "event": "message_received", "chatCount": 0, "symbol": "bolt", "iconWidth": 16, "paused": true]),
         ]
         let groups = [
             groupRecord(id: 10, name: "Launch Crew", memberCount: 1, isLead: true, onlyMember: true),
@@ -143,9 +131,14 @@ final class AIAgentProfileFlowTests: XCTestCase {
         }
         libraries.implementAction("ui.info") { args, _ in infos.append(args[0].text) }
 
-        let doc = try Document(data: LoomCompiler.compile(try source("ai.agent.profile"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: LoomCompiler.compile(try source("ai.agent.profile"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
         XCTAssertEqual(doc.title, "AIAgent.ProfileController.Title")
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let english = DefaultEnvironment(strings: [
+            "AIAssistant.SafetyController.AskBeforeEveryChange": "Ask before every change",
+            "AIAssistant.SafetyController.Folders_other": "%1$d folders",
+            "AIRoutine.EditorController.EveryHour": "Every hour",
+        ])
+        let runtime = LoomRuntime(document: doc, environment: english, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
 
@@ -166,6 +159,8 @@ final class AIAgentProfileFlowTests: XCTestCase {
             XCTAssertNotNil(find(id, in: runtime.root), id)
         }
 
+        XCTAssertTrue(texts(in: try XCTUnwrap(find("access", in: runtime.root))).contains("Ask before every change · 2 folders"))
+        XCTAssertTrue(texts(in: try XCTUnwrap(find("routine.a1", in: runtime.root))).contains("Every hour"))
         try tap("action.bubble.left.fill")
         try tap("action.pencil")
         try tap("routine.a1")
@@ -234,7 +229,7 @@ final class AIAgentProfileFlowTests: XCTestCase {
         }
         libraries.implementAction("ui.info") { args, _ in infos.append(args[0].text) }
 
-        let doc = try Document(data: LoomCompiler.compile(try source("ai.agent.profile"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: LoomCompiler.compile(try source("ai.agent.profile"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
         let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -243,13 +238,13 @@ final class AIAgentProfileFlowTests: XCTestCase {
         XCTAssertTrue(texts(in: runtime.root).contains("AIAgent.ProfileController.RoutinesInfo"))
         XCTAssertTrue(texts(in: runtime.root).contains("AIAgent.ProfileController.NotSet"))
 
-        push?(makeProfileRecord(instructionsPreview: "", speed: "auto", chatList: false, loaded: true, routines: [], groups: [], loadError: "offline"))
+        push?(makeProfileRecord(instructionsPreview: "", speed: "auto", chatList: false, loaded: true, routines: [], groups: [], loadError: .record(["kind": .string("agent"), "message": .string("offline")])))
         _ = runtime.flush()
         drain()
         XCTAssertTrue(texts(in: runtime.root).contains("AIAgent.ProfileController.NoRoutines"))
         XCTAssertEqual(infos, ["offline"])
 
-        push?(makeProfileRecord(instructionsPreview: "", speed: "auto", chatList: false, loaded: true, routines: [], groups: [], loadError: "offline"))
+        push?(makeProfileRecord(instructionsPreview: "", speed: "auto", chatList: false, loaded: true, routines: [], groups: [], loadError: .record(["kind": .string("agent"), "message": .string("offline")])))
         _ = runtime.flush()
         drain()
         XCTAssertEqual(infos, ["offline"])

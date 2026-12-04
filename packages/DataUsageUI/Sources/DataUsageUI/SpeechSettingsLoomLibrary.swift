@@ -51,26 +51,17 @@ enum SpeechSettingsLoomLibrary {
         var rows: [Value] = []
         for status in snapshot.languages {
             let name = locale.localizedString(forLanguageCode: status.language) ?? status.language
-            let indicator: String
-            if status.downloading {
-                indicator = L.dataAndStorage.speechStatusDownloading
-            } else if status.updating {
-                indicator = L.dataAndStorage.speechStatusUpdateAvailable
-            } else if status.installed {
-                indicator = L.dataAndStorage.speechStatusDownloaded
-            } else {
-                indicator = L.dataAndStorage.speechStatusAvailable
-            }
             let size = status.bytes.map { String.prettySized(with: $0, round: true) }
-            let description = ([indicator] + (size.map { [$0] } ?? [])).joined(separator: " · ")
             let downloadable = !status.installed && !status.downloading
             rows.append(.record([
                 "id": .string("speechLanguage.\(status.language)"),
                 "language": .string(status.language),
                 "name": .string(name),
-                "status": .string(description),
+                "size": .string(size ?? ""),
+                "downloading": .bool(status.downloading),
+                "updating": .bool(status.updating),
+                "installed": .bool(status.installed),
                 "selected": .bool(status.selected),
-                "downloadable": .bool(downloadable),
                 "download": .bool(false),
             ]))
             if !snapshot.autoDetect && status.selected && downloadable {

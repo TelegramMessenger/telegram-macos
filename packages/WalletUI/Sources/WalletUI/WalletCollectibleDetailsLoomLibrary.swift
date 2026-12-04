@@ -28,7 +28,13 @@ struct WalletCollectibleDetailsState: Equatable {
     var uniqueGift: StarGift.UniqueGift? = nil
     var refreshedListing: StarGift.UniqueGift? = nil
     var ownerAddress: String? = nil
-    var cardActions: [WalletCollectibleActionRowItem.Action] = []
+    struct Card: Equatable {
+        let hasSticker: Bool
+        let hasStyle: Bool
+        let colorRestricted: Bool
+        let canApplyColor: Bool
+    }
+    var card: Card?
     var profileVisibility = WalletGiftProfileVisibility()
     var walletPhase: WalletContext.Phase = .empty
     var walletBalance: Int64? = nil
@@ -298,17 +304,12 @@ final class WalletCollectibleDetailsSession {
     func refreshCardActions() {
         updateState { current in
             var current = current
-            current.cardActions = []
             if let gift = current.collectible, let cardStage, cardStage.canCustomizeCard(for: gift.address) {
                 let sticker = cardStage.cardSticker(for: gift.address)
-                if sticker?.style != nil {
-                    current.cardActions.append(.removeColor)
-                } else if cardStage.isColorRestricted(for: gift.address) {
-                    current.cardActions.append(.restrictedColor)
-                } else if cardStage.canApplyColor(for: gift.address) {
-                    current.cardActions.append(.applyColor)
-                }
-                current.cardActions.append(sticker == nil ? .addToCard : .removeFromCard)
+                current.card = .init(hasSticker: sticker != nil, hasStyle: sticker?.style != nil,
+                                     colorRestricted: cardStage.isColorRestricted(for: gift.address), canApplyColor: cardStage.canApplyColor(for: gift.address))
+            } else {
+                current.card = nil
             }
             return current
         }
@@ -385,7 +386,7 @@ final class WalletCollectibleDetailsSession {
                 current.giftTraits = traits
                 current.profileVisibility.receive(slug: slug, displayed: gift.hostPeerId == self.context.peerId)
                 if let amount = gift.valueAmount, let currency = gift.valueCurrency {
-                    current.giftValue = "~\(formatCurrencyAmount(amount, currency: currency))"
+                    current.giftValue = formatCurrencyAmount(amount, currency: currency)
                 } else {
                     current.giftValue = nil
                 }
@@ -836,13 +837,13 @@ enum WalletCollectibleDetailsLoomLibrary {
             environment.openExternalURL(url)
         }
 
-        libraries.implementSource("walletCollectible.state") { args, _, update in
-            let width = CGFloat(args.first?.asDouble ?? 400)
+        implementLayout(libraries, textRegistry: textRegistry)
+        libraries.implementSource("walletCollectible.state") { _, _, update in
             let disposable = session.statePromise.get().start(next: { [weak session] state in
                 guard let session else { return }
                 let scale = state.backingScale ?? session.modal?.modal?.window.backingScaleFactor ?? System.backingScale
                 update(WalletCollectibleDetailsLoomLibrary.record(state, artwork: session.artwork, environment: session.environment,
-                                                                 textRegistry: textRegistry, contentWidth: width, scale: scale))
+                                                                 textRegistry: textRegistry, scale: scale))
             })
             return { disposable.dispose() }
         }
@@ -931,47 +932,92 @@ enum WalletCollectibleDetailsLoomLibrary {
         )
     }
 
-    private static func titleSpans(_ name: String, isGift: Bool) -> [Value] {
-        guard let range = name.range(of: "#[0-9]+$", options: .regularExpression) else {
-            return [.record(["text": .string(name), "size": .int(20), "weight": .string("medium"), "color": .string(isGift ? "white" : "text")])]
-        }
-        var spans: [Value] = []
-        let prefix = String(name[..<range.lowerBound])
-        if !prefix.isEmpty {
-            spans.append(.record(["text": .string(prefix), "size": .int(20), "weight": .string("medium"), "color": .string(isGift ? "white" : "text")]))
-        }
-        let suffix = String(name[range])
-        let number = Int(name[range].dropFirst()) ?? 0
-        let suffixSize = (isGift && number >= 1000) ? 15 : 20
-        spans.append(.record(["text": .string(suffix), "size": .int(suffixSize), "weight": .string("medium"), "color": .string(isGift ? "white@0.6" : "secondary")]))
-        return spans
-    }
-
-    private static func addressSpans(_ address: String) -> [Value] {
-        var spans: [Value] = []
-        for (position, group) in walletAddressGroups(address).enumerated() {
-            let column = position % 4
-            if position > 0 {
-                spans.append(.record(["text": .string(column == 0 ? "\n" : " "), "color": .string("text")]))
+    static func implementLayout(_ libraries: LoomLibraries, textRegistry: LoomHostText) {
+        var lastHeaderArguments: [Value] = []
+        var lastHeader = Value.null
+        var headerRegistrations = [String]()
+        libraries.implement("walletCollectible.headerText") { args in
+            guard args.count >= 3, let runs = args[0].asList, let width = args[2].asDouble else { return .null }
+            if args == lastHeaderArguments, headerRegistrations.allSatisfy({ textRegistry.layout($0) != nil }) {
+                return lastHeader
             }
-            let isPrimary = (position / 4 + column).isMultiple(of: 2)
-            spans.append(.record(["text": .string(group), "color": .string(isPrimary ? "text" : "secondary")]))
+            let title = NSMutableAttributedString()
+            for run in runs {
+                guard case let .record(span) = run, let text = span["text"]?.asString else { continue }
+                let color: NSColor
+                switch span["color"]?.asString {
+                case "white": color = .white
+                case "white@0.6": color = .white.withAlphaComponent(0.6)
+                case "secondary": color = theme.colors.grayText
+                default: color = theme.colors.text
+                }
+                let font = NSFont.medium(span["size"]?.asInt == 15 ? 15 : 20)
+                title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
+            }
+            let titleLayout = WalletDetailsLoomLibrary.shape(title, width: width, lineLimit: 2, alignment: .center)
+            let descriptionLayout = args[1].asString.flatMap { text in
+                WalletDetailsLoomLibrary.shape(.initialize(string: text, color: theme.colors.grayText, font: .normal(.text)),
+                                               width: width, alignment: .center)
+            }
+            headerRegistrations.removeAll()
+            func spans(_ layout: LoomHostTextLayout?, id: String) -> Value {
+                guard let layout else {
+                    textRegistry.unregister(id)
+                    return .null
+                }
+                headerRegistrations.append(id)
+                return textRegistry.registerWalletSpans(layout, id: id)
+            }
+            lastHeaderArguments = args
+            lastHeader = .record(["title": spans(titleLayout, id: "collectible-title"), "height": .double(Double(titleLayout?.size.height ?? 0)),
+                                  "description": spans(descriptionLayout, id: "collectible-description")])
+            return lastHeader
         }
-        return spans
+        var lastCaptionArguments: [Value] = []
+        var lastCaption = Value.null
+        libraries.implement("walletCollectible.caption") { args in
+            guard args.count >= 4, let width = args[3].asDouble else { return .null }
+            let id = "collectible-subtitle"
+            let text = args[0].text
+            if args == lastCaptionArguments, text.isEmpty || textRegistry.layout(id) != nil {
+                return lastCaption
+            }
+            let gift = args[1].isTruthy
+            let pill = gift && args[2].isTruthy
+            let color: NSColor = gift ? (pill ? .white : .white.withAlphaComponent(0.6)) : theme.colors.grayText
+            let attributed = NSAttributedString.initialize(string: text, color: color, font: .normal(pill ? .short : .text))
+            var spans = Value.list([])
+            var height: CGFloat = 0
+            if (!gift || !text.isEmpty), let layout = WalletDetailsLoomLibrary.shape(attributed, width: width, lineLimit: pill ? nil : 1, alignment: .center) {
+                spans = textRegistry.registerWalletSpans(layout, id: id)
+                height = layout.size.height
+            } else {
+                textRegistry.unregister(id)
+            }
+            lastCaptionArguments = args
+            lastCaption = .record(["text": .string(text), "spans": spans, "height": .double(height),
+                                   "spoken": .string(gift ? TGUIKitAccessibility.spokenText(attributed) : text)])
+            return lastCaption
+        }
+        WalletCollectibleActionLayout.implementMetrics(libraries, registry: textRegistry)
+        var lastTableArguments: [Value] = []
+        var lastTable = Value.null
+        libraries.implement("walletCollectible.table") { args in
+            guard args.count >= 2, let values = args[0].asList, let scale = args[1].asDouble else { return .null }
+            if lastTableArguments != args {
+                let rows = values.compactMap { value -> LoomRecord? in
+                    guard case let .record(row) = value else { return nil }
+                    return row
+                }
+                let table = measuredTable(rows, scale: scale)
+                lastTable = .record(["column": .double(table.columnWidth), "rows": .list(table.values)])
+                lastTableArguments = args
+            }
+            return lastTable
+        }
     }
 
-    private struct TableRowInput {
-        let id: String
-        let label: String
-        let value: String
-        let isAddress: Bool
-        let badge: (text: String, color: NSColor?)?
-        let actionTitle: String?
-        let tapKind: String
-        let tapArg: String
-    }
-
-    private static func measuredTable(_ rows: [TableRowInput], modalWidth: CGFloat = 400, scale: CGFloat = System.backingScale) -> (columnWidth: CGFloat, values: [Value]) {
+    private static func measuredTable(_ rows: [LoomRecord], modalWidth: CGFloat = 400, scale: CGFloat = System.backingScale) -> (columnWidth: CGFloat, values: [Value]) {
         let blockWidth = modalWidth - 40
         let horizontalPadding = WalletDetailsTableRowItem.horizontalPadding
         let verticalPadding = WalletDetailsTableRowItem.verticalPadding
@@ -982,7 +1028,7 @@ enum WalletCollectibleDetailsLoomLibrary {
         let actionHeight = WalletDetailsTableRowItem.actionHeight
 
         let labelSizes = rows.map { row in
-            let label = NSAttributedString.initialize(string: row.label, color: theme.colors.text, font: .normal(.text))
+            let label = NSAttributedString.initialize(string: row["label"]?.text ?? "", color: theme.colors.text, font: .normal(.text))
             return WalletDetailsLoomLibrary.measure(label, width: 160, lineLimit: 1).size
         }
         let labelColumnWidth = min(160, (labelSizes.map(\.width).max() ?? 0) + horizontalPadding * 2)
@@ -991,25 +1037,26 @@ enum WalletCollectibleDetailsLoomLibrary {
         for (row, labelSize) in zip(rows, labelSizes) {
             var availableWidth = blockWidth - labelColumnWidth - horizontalPadding * 2
             var badgeSize = NSSize.zero
-            var badgeColorToken = ""
-            if let badge = row.badge {
-                let title = NSAttributedString.initialize(string: badge.text, color: badge.color ?? walletClassicAccent, font: .normal(.small))
+            let badgeColorToken = row["badgeColor"]?.text ?? ""
+            if let badge = row["badgeText"], !badge.isNull {
+                let title = NSAttributedString.initialize(string: badge.text, color: walletClassicAccent, font: .normal(.small))
                 let size = WalletDetailsLoomLibrary.measure(title, width: availableWidth, lineLimit: 1).size
                 badgeSize = NSMakeSize(size.width + badgeHorizontalInset * 2, size.height + badgeVerticalInset * 2)
                 availableWidth -= badgeSize.width + badgeSpacing
-                badgeColorToken = badge.color.map(walletCollectibleHexColor) ?? "accent"
             }
             var actionSize = NSSize.zero
-            if let title = row.actionTitle {
+            if let title = row["actionTitle"]?.text, !title.isEmpty {
                 let label = NSAttributedString.initialize(string: title, color: walletClassicAccent, font: .normal(.small))
                 let size = WalletDetailsLoomLibrary.measure(label, width: availableWidth, lineLimit: 1).size
                 let width = size.width + actionHorizontalInset * 2
                 actionSize = NSMakeSize(max(width, actionHeight), actionHeight)
                 availableWidth -= actionSize.width + badgeSpacing
             }
-            let value = row.isAddress
-                ? walletAddressGrid(row.value, font: .code(.text))
-                : NSAttributedString.initialize(string: row.value, color: theme.colors.text, font: .normal(.text))
+            let isAddress = row["isAddress"]?.isTruthy ?? false
+            let valueText = row["value"]?.text ?? ""
+            let value = isAddress
+                ? walletAddressGrid(valueText, font: .code(.text))
+                : NSAttributedString.initialize(string: valueText, color: theme.colors.text, font: .normal(.text))
             let valueSize = WalletDetailsLoomLibrary.measure(value, width: availableWidth).size
 
             var contentHeight = valueSize.height
@@ -1024,333 +1071,134 @@ enum WalletCollectibleDetailsLoomLibrary {
             let badgeOffset = badgeSize != .zero ? floorToScreenPixels(scale, (firstLineHeight - badgeSize.height) / 2) : 0
             let actionOffset = actionSize != .zero ? floorToScreenPixels(scale, (firstLineHeight - actionSize.height) / 2) : 0
 
-            records.append(.record([
-                "id": .string(row.id),
-                "label": .string(row.label),
-                "value": .string(row.value),
-                "isAddress": .bool(row.isAddress),
-                "valueSpans": .list(row.isAddress ? addressSpans(row.value) : []),
+            let fields: [String: Value] = [
+                "id": .string(row["id"]?.text ?? ""),
+                "label": .string(row["label"]?.text ?? ""),
+                "value": .string(valueText),
+                "isAddress": .bool(isAddress),
                 "valueWidth": .double(max(0, availableWidth)),
                 "height": .double(rowHeight),
-                "badgeText": .string(row.badge?.text ?? ""),
+                "badgeText": .string(row["badgeText"].flatMap { $0.isNull ? nil : $0.text } ?? ""),
                 "badgeColor": .string(badgeColorToken),
                 "badgeWidth": .double(badgeSize.width),
                 "badgeHeight": .double(badgeSize.height),
                 "badgeOffset": .double(badgeOffset),
-                "actionTitle": .string(row.actionTitle ?? ""),
+                "actionTitle": .string(row["actionTitle"]?.text ?? ""),
                 "actionWidth": .double(actionSize.width),
                 "actionOffset": .double(actionOffset),
-                "tapKind": .string(row.tapKind),
-                "tapArg": .string(row.tapArg),
-            ]))
+                "tapKind": .string(row["tapKind"]?.text ?? ""),
+                "tapArg": .string(row["tapArg"]?.text ?? ""),
+            ]
+            records.append(.record(fields))
         }
         return (labelColumnWidth, records)
     }
 
-    static func record(_ state: WalletCollectibleDetailsState, artwork: WalletCollectibleArtwork, environment: WalletUIEnvironment, textRegistry: LoomHostText, contentWidth: CGFloat, scale: CGFloat = System.backingScale) -> Value {
+    static func record(_ state: WalletCollectibleDetailsState, artwork: WalletCollectibleArtwork, environment: WalletUIEnvironment, textRegistry: LoomHostText, scale: CGFloat = System.backingScale) -> Value {
         guard let collectible = state.collectible else {
             textRegistry.removeAll()
-            return .record([
-                "ready": .bool(true),
-                "hasCollectible": .bool(false),
-                "isGift": .bool(false),
-                "allowsTrading": .bool(false),
-                "hasListing": .bool(false),
-                "ownListing": .bool(false),
-                "usesGlass": .bool(System.liquidGlass),
-                "address": .string(""),
-                "displayAddress": .string(""),
-                "ownerDisplayAddress": .string(""),
-                "walletAddress": .string(state.ownerAddress ?? ""),
-                "needsTopUp": .bool(false),
-                "transferRoute": .string("unavailable"),
-                "titleSpans": .list([]),
-                "titleSpoken": .string(""),
-                "subtitle": .string(""),
-                "subtitleSpans": .list([]),
-                "giftStatusSpoken": .string(""),
-                "giftStatusTextHeight": .double(0),
-                "giftStatusTint": .list([]),
-                "collectionUrl": .string(""),
-                "description": .string(""),
-                "descriptionSpans": .list([]),
-                "giftLink": .string(""),
-                "fragmentUrl": .string(""),
-                "explorerUrl": .string(""),
-                "displayedOnProfile": .null,
-                "backdropImage": .string(""),
-                "mediaKey": .string(""),
-                "mediaSide": .int(136),
-                "mediaY": .int(20),
-                "titleTop": .double(0),
-                "heroHeight": .double(0),
-                "actionHeight": .double(60),
-                "headerTint": .string(""),
-                "actionTint": .string(""),
-                "giftActionDarkInk": .bool(false),
-                "actions": .list([]),
-                "cardActions": .list([]),
-                "tableColumnWidth": .double(0),
-                "rows": .list([]),
-            ])
+            return .record(["ready": true, "walletAddress": .string(state.ownerAddress ?? "")])
         }
 
-        let isGift = collectible.kind == .gift
         let listing = state.listing
         let ownListing = state.ownListing
-        let showsStatusPill = listing != nil
-        let allowsTrading = !environment.restrictsCollectibleTrading
-
-        let subtitle: String?
-        if let listing {
-            if let price = listing.resellAmounts?.first(where: { $0.currency == .ton })?.amount.value, price > 0 {
-                subtitle = L.star.nftOnSaleFor(formatGramsText(price, maxDecimalPositions: 9))
-            } else {
-                subtitle = L.wallet.collectibleDetailsControllerOnSale
-            }
-        } else {
-            subtitle = collectible.kind == .other ? collectible.collectionName : nil
+        let salePrice = listing?.resellAmounts?.first(where: { $0.currency == .ton })?.amount.value
+        let serial = collectible.name.range(of: "#[0-9]+$", options: .regularExpression).map { range -> Value in
+            let suffix = collectible.name[range]
+            return .record(["prefix": .string(String(collectible.name[..<range.lowerBound])), "suffix": .string(String(suffix)),
+                            "number": .int(Int(suffix.dropFirst()) ?? 0), "tail": .string(String(collectible.name[range.upperBound...]))])
         }
-        let trimmedSubtitle = subtitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let trimmedDescription = !isGift ? (collectible.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") : ""
-
-        let listingAction: WalletCollectibleActionRowItem.Action? = listing.map { _ in
-            ownListing != nil ? .manageListing : .viewOnFragment
-        }
-        let actions: [WalletCollectibleActionRowItem.Action]
-        if !allowsTrading {
-            actions = state.cardActions
-        } else if isGift {
-            if let listingAction {
-                actions = [listingAction] + state.cardActions
-            } else {
-                actions = state.cardActions.isEmpty ? [.transfer, .sell] : [.transfer] + state.cardActions
-            }
-        } else {
-            actions = state.cardActions.isEmpty ? [.transfer, .sell] : [.transfer] + state.cardActions
-        }
-
-        let modalWidth: CGFloat = 400
-        let mediaSide: CGFloat = isGift ? (showsStatusPill ? 122 : 136) : 164
-        let giftCenterY: CGFloat = showsStatusPill ? 83 : 88
-        let mediaY: Int = isGift ? Int(giftCenterY - mediaSide / 2) : 56
-        let titleAttributed = walletCollectibleNameAttributedString(collectible.name, font: .medium(20))
-        let captionWidth = max(1, contentWidth - 88)
-        var giftTitleSpans: Value = .list([])
-        var titleTop: CGFloat = 0
-        var giftSubtitleHeight: CGFloat = 0
-        var giftStatusSpans: Value = .list([])
-        var giftStatusSpoken = ""
-        if isGift {
-            let giftTitle = NSMutableAttributedString(attributedString: titleAttributed)
-            giftTitle.addAttribute(.foregroundColor, value: NSColor.white, range: NSRange(location: 0, length: giftTitle.length))
-            if let range = collectible.name.range(of: "#[0-9]+$", options: .regularExpression) {
-                let nsRange = NSRange(range, in: collectible.name)
-                giftTitle.addAttribute(.foregroundColor, value: NSColor.white.withAlphaComponent(0.6), range: nsRange)
-                if Int(collectible.name[range].dropFirst()) ?? 0 >= 1000 {
-                    giftTitle.addAttribute(.font, value: NSFont.medium(15), range: nsRange)
-                }
-            }
-            let titleLayout = WalletDetailsLoomLibrary.shape(giftTitle, width: captionWidth, lineLimit: 2, alignment: .center)
-            if let titleLayout {
-                giftTitleSpans = textRegistry.registerWalletSpans(titleLayout, id: "collectible-title")
-            } else {
-                textRegistry.unregister("collectible-title")
-                if !collectible.name.isEmpty {
-                    giftTitleSpans = .list(titleSpans(collectible.name, isGift: true))
-                }
-            }
-            let titleCenterY: CGFloat = showsStatusPill ? 164 : 190
-            titleTop = floorToScreenPixels(scale, titleCenterY - (titleLayout?.size.height ?? 0) / 2)
-            if !trimmedSubtitle.isEmpty {
-                let font: NSFont = showsStatusPill ? .normal(.short) : .normal(.text)
-                let color: NSColor = showsStatusPill ? .white : .white.withAlphaComponent(0.6)
-                let subtitle = NSAttributedString.initialize(string: trimmedSubtitle, color: color, font: font)
-                giftStatusSpoken = TGUIKitAccessibility.spokenText(subtitle)
-                if let layout = WalletDetailsLoomLibrary.shape(subtitle, width: captionWidth, lineLimit: showsStatusPill ? nil : 1, alignment: .center) {
-                    giftStatusSpans = textRegistry.registerWalletSpans(layout, id: "collectible-subtitle")
-                    giftSubtitleHeight = layout.size.height
-                } else {
-                    textRegistry.unregister("collectible-subtitle")
-                }
-            } else {
-                textRegistry.unregister("collectible-subtitle")
-            }
-            textRegistry.unregister("collectible-description")
-        }
-
-        func plainSpans(_ text: NSAttributedString, id: String, lineLimit: Int? = nil, fallback: [Value] = []) -> Value {
-            guard let layout = WalletDetailsLoomLibrary.shape(text, width: captionWidth, lineLimit: lineLimit, alignment: .center) else {
-                textRegistry.unregister(id)
-                return .list(fallback)
-            }
-            return textRegistry.registerWalletSpans(layout, id: id)
-        }
-
         let tint = artwork.styleSource.map { theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: $0.outer) & 0xffffff)) }
         let actionTint = artwork.styleSource.map { theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: $0.inner) & 0xffffff)) }
         let resolvedActionTint = actionTint ?? walletClassicAccent
         let giftStatusColor = resolvedActionTint.usingColorSpace(.sRGB)
-        let giftStatusTint = giftStatusColor.map { color in
-            [color.redComponent, color.greenComponent, color.blueComponent, 0.55].map { Value.double(Double($0)) }
-        } ?? []
-        let giftActionDarkInk = resolvedActionTint.lightness > 0.8
-        let headerTintHex = isGift ? walletCollectibleHexColor(tint ?? walletClassicAccent) : ""
-        let actionTintHex = walletCollectibleHexColor(resolvedActionTint)
-
-        let foreground: NSColor = isGift ? (giftActionDarkInk ? .black : .white) : walletClassicAccent
-        let actionWidth = WalletCollectibleActionLayout.width(for: actions.count, at: contentWidth, gift: isGift)
-        let actionLayouts = actions.map {
-            WalletCollectibleActionLayout(title: $0.title, width: actionWidth, iconSize: $0.image?.size ?? .zero, gift: isGift, foreground: foreground)
+        let actionRGB = giftStatusColor.map { [$0.redComponent, $0.greenComponent, $0.blueComponent].map { Value.double($0) } }
+        func displayAddress(_ address: String) -> String {
+            WalletContext.transferAddress(from: address) ?? address
         }
-        let actionHeight = isGift ? max(60, actionLayouts.map(\.preferredGiftHeight).max() ?? 0) : 76
-        var heroHeight: CGFloat = 0
-        if isGift {
-            heroHeight = showsStatusPill ? max(222, 199 + giftSubtitleHeight) : (trimmedSubtitle.isEmpty ? 220 : 248)
-            if !actions.isEmpty {
-                heroHeight += actionHeight + 10
+        let listingOwner: String?
+        if case let .address(address) = listing?.owner {
+            listingOwner = address
+        } else {
+            listingOwner = nil
+        }
+        let kind: String
+        switch collectible.kind {
+        case .gift: kind = "gift"
+        case .username: kind = "username"
+        case .anonymousNumber: kind = "anonymousNumber"
+        case .other: kind = "other"
+        }
+        let attributes: [Value] = collectible.attributes.map { key, value in
+            .record(["key": .string(key), "value": .string(value), "label": .string(key.capitalized)])
+        }
+        let traits = state.giftTraits.mapValues { trait in
+            let rarity: Value
+            switch trait.rarity {
+            case let .permille(value): rarity = .int(Int(value))
+            case .rare: rarity = "rare"
+            case .epic: rarity = "epic"
+            case .legendary: rarity = "legendary"
+            case .uncommon: rarity = "uncommon"
+            case nil: rarity = .null
             }
+            let color = trait.rarity.flatMap { environment.rarityBadgeColor($0) }
+            return Value.record(["name": .string(trait.name), "rarity": rarity,
+                                 "badgeColor": color.map { .string(walletCollectibleHexColor($0)) } ?? .null])
         }
-
-        for action in WalletCollectibleActionRowItem.Action.allCases where !actions.contains(action) {
-            textRegistry.unregister(WalletCollectibleActionLayout.registrationKey(id: action.rawValue))
-        }
-        let iconSuffix = isGift ? (giftActionDarkInk ? "black" : "white") : "accent"
-        let actionRecords = zip(actions, actionLayouts).enumerated().map { index, pair in
-            let (action, layout) = pair
-            return layout.record(index: index, id: action.rawValue, icon: "icon.walletCollectible.\(action.rawValue).\(iconSuffix)", restricted: action == .restrictedColor,
-                          gift: isGift, height: actionHeight, scale: scale, registry: textRegistry)
-        }
-
-        let displayAddress = WalletContext.transferAddress(from: collectible.address) ?? collectible.address
-        var ownerDisplayAddress = ""
-        var tableInputs: [TableRowInput] = [
-            TableRowInput(id: "type", label: L.wallet.collectibleDetailsControllerType, value: walletCollectibleKindText(collectible.kind), isAddress: false, badge: nil, actionTitle: nil, tapKind: "", tapArg: ""),
-            TableRowInput(id: "address", label: L.wallet.collectibleDetailsControllerAddress, value: displayAddress, isAddress: true, badge: nil, actionTitle: nil, tapKind: "copyAddress", tapArg: ""),
-        ]
-        if let collectionName = collectible.collectionName, !collectionName.isEmpty {
-            let hasUrl = collectible.collectionUrl.map { !$0.isEmpty } ?? false
-            tableInputs.append(TableRowInput(id: "collection", label: L.wallet.collectibleDetailsControllerCollection, value: collectionName, isAddress: false, badge: nil, actionTitle: nil, tapKind: hasUrl ? "openCollection" : "", tapArg: ""))
-        }
-        if isGift {
-            let ownerAddress: String?
-            if let ownListing {
-                ownerAddress = (ownListing.isMySale ? collectible.nft?.ownerAddress : nil) ?? state.ownerAddress
-            } else if case let .address(address) = listing?.owner {
-                ownerAddress = address
-            } else {
-                ownerAddress = listing == nil ? state.ownerAddress : nil
-            }
-            if let ownerAddress {
-                let address = WalletContext.transferAddress(from: ownerAddress) ?? ownerAddress
-                ownerDisplayAddress = address
-                let label = ownListing != nil ? L.wallet.collectibleDetailsControllerSellerAddress : L.wallet.collectibleDetailsControllerOwner
-                tableInputs.append(TableRowInput(id: "owner", label: label, value: address, isAddress: true, badge: nil, actionTitle: nil, tapKind: "copyOwner", tapArg: ""))
-            }
-        }
-        var remainingAttributeKeys = Set(collectible.attributes.keys)
-        if isGift {
-            let traitLabels: [String: String] = [
-                "model": L.wallet.collectibleDetailsControllerModel,
-                "symbol": L.wallet.collectibleDetailsControllerSymbol,
-                "backdrop": L.wallet.collectibleDetailsControllerBackdrop,
-            ]
-            let canOpenTrait = state.uniqueGift != nil || collectible.nft?.gift != nil
-            for key in walletCollectibleGiftTraitKeys {
-                remainingAttributeKeys.remove(key)
-                let trait = state.giftTraits[key]
-                let value = trait?.name ?? collectible.attributes[key] ?? "—"
-                let badge = trait?.rarity.map { environment.rarityBadge($0) }
-                tableInputs.append(TableRowInput(id: "trait_\(key)", label: traitLabels[key] ?? key.capitalized, value: value, isAddress: false, badge: badge, actionTitle: nil, tapKind: canOpenTrait ? "openTrait" : "", tapArg: key))
-            }
-        }
-        for key in remainingAttributeKeys.sorted() {
-            tableInputs.append(TableRowInput(id: "attr_\(key)", label: key.capitalized, value: collectible.attributes[key] ?? "—", isAddress: false, badge: nil, actionTitle: nil, tapKind: "", tapArg: ""))
-        }
-        if isGift, let gift = state.uniqueGift {
+        let availability = state.uniqueGift.map { gift -> Value in
             let formatter = NumberFormatter()
             formatter.numberStyle = .decimal
             let issued = formatter.string(from: NSNumber(value: gift.availability.issued)) ?? "\(gift.availability.issued)"
             let total = formatter.string(from: NSNumber(value: gift.availability.total)) ?? "\(gift.availability.total)"
-            tableInputs.append(TableRowInput(id: "availability", label: L.gift.uniqueAvailability, value: L.gift.uniqueIssued("\(issued)/\(total)"), isAddress: false, badge: nil, actionTitle: nil, tapKind: "", tapArg: ""))
-            if let value = state.giftValue {
-                tableInputs.append(TableRowInput(id: "value", label: L.starGift.valueRowLabel, value: value, isAddress: false, badge: nil, actionTitle: L.generic.errorMoreInfo, tapKind: "openValue", tapArg: ""))
-            }
+            return .record(["issued": .string(issued), "total": .string(total)])
         }
-        let table = measuredTable(tableInputs, modalWidth: modalWidth, scale: scale)
+        let hasWallet: Bool
+        if case .wallet = state.walletPhase { hasWallet = true } else { hasWallet = false }
 
-        let needsTopUp: Bool
-        if case .wallet = state.walletPhase, let balance = state.walletBalance, balance < 100_000_000 {
-            needsTopUp = true
-        } else {
-            needsTopUp = false
-        }
-        let routeString: String
-        switch walletCollectibleTransferRoute(state.walletPhase) {
-        case .transfer: routeString = "transfer"
-        case .restoreSigningAccess: routeString = "restoreSigningAccess"
-        case .enterRecoveryPhrase: routeString = "enterRecoveryPhrase"
-        case .unavailable: routeString = "unavailable"
-        }
-
-        let giftLink = (isGift ? collectible.giftSlug.map { "https://t.me/nft/\($0)" } : nil) ?? ""
-        let fragmentUrl = walletCollectibleFragmentUrl(collectible) ?? ""
-        let explorerUrl = walletCollectibleExplorerUrl(explorerUrl: state.explorerUrl, address: collectible.address) ?? ""
-        let backdropImage = isGift && artwork.styleSource != nil
-            ? "walletCollectible:backdrop:\(collectible.address):\(showsStatusPill ? 1 : 0):\(state.backdropRevision):\(state.themeRevision)"
-            : ""
-        let mediaKey = "walletCollectible:artwork:\(collectible.address):\(isGift ? 1 : 0):\(Int(mediaSide)):\(state.backdropRevision)"
-
-        return .record([
+        let fields: [String: Value] = [
             "ready": .bool(true),
-            "hasCollectible": .bool(true),
-            "isGift": .bool(isGift),
-            "allowsTrading": .bool(allowsTrading),
+            "kind": .string(kind),
+            "tradingRestricted": .bool(environment.restrictsCollectibleTrading),
             "hasListing": .bool(listing != nil),
             "ownListing": .bool(ownListing != nil),
+            "isMySale": .bool(ownListing?.isMySale == true),
             "usesGlass": .bool(System.liquidGlass),
             "address": .string(collectible.address),
-            "displayAddress": .string(displayAddress),
-            "ownerDisplayAddress": .string(ownerDisplayAddress),
+            "displayAddress": .string(displayAddress(collectible.address)),
+            "nftOwner": collectible.nft.map { .string(displayAddress($0.ownerAddress)) } ?? .null,
+            "listingOwner": listingOwner.map { .string(displayAddress($0)) } ?? .null,
+            "walletOwner": state.ownerAddress.map { .string(displayAddress($0)) } ?? .null,
             "walletAddress": .string(state.ownerAddress ?? ""),
-            "needsTopUp": .bool(needsTopUp),
-            "transferRoute": .string(routeString),
-            "titleSpans": isGift ? giftTitleSpans : plainSpans(
-                titleAttributed, id: "collectible-title", lineLimit: 2, fallback: collectible.name.isEmpty ? [] : titleSpans(collectible.name, isGift: false)
-            ),
-            "titleSpoken": .string(collectible.name),
-            "subtitle": .string(trimmedSubtitle),
-            "subtitleSpans": isGift ? giftStatusSpans : plainSpans(
-                .initialize(string: trimmedSubtitle, color: theme.colors.grayText, font: .normal(.text)),
-                id: "collectible-subtitle", lineLimit: 1
-            ),
-            "giftStatusSpoken": .string(giftStatusSpoken),
-            "giftStatusTextHeight": .double(Double(giftSubtitleHeight)),
-            "giftStatusTint": .list(giftStatusTint),
+            "hasWallet": .bool(hasWallet),
+            "balance": state.walletBalance.map { .int(Int($0)) } ?? .null,
+            "serial": serial ?? .null,
+            "name": .string(collectible.name),
+            "salePrice": salePrice.map { .int(Int($0)) } ?? .null,
+            "saleAmount": salePrice.map { .string(formatTonAmountText($0, maxDecimalPositions: 9)) } ?? .null,
+            "collectionName": collectible.collectionName.map(Value.string) ?? .null,
+            "themeRevision": .int(state.themeRevision),
             "collectionUrl": .string(collectible.collectionUrl ?? ""),
-            "description": .string(trimmedDescription),
-            "descriptionSpans": isGift ? .list([]) : plainSpans(
-                .initialize(string: trimmedDescription, color: theme.colors.grayText, font: .normal(.text)),
-                id: "collectible-description"
-            ),
-            "giftLink": .string(giftLink),
-            "fragmentUrl": .string(fragmentUrl),
-            "explorerUrl": .string(explorerUrl),
+            "description": collectible.description.map(Value.string) ?? .null,
+            "giftSlug": collectible.giftSlug.map(Value.string) ?? .null,
+            "fragmentUrl": .string(walletCollectibleFragmentUrl(collectible) ?? ""),
+            "explorerUrl": .string(walletCollectibleExplorerUrl(explorerUrl: state.explorerUrl, address: collectible.address) ?? ""),
             "displayedOnProfile": state.displayedOnProfile.map(Value.bool) ?? .null,
-            "backdropImage": .string(backdropImage),
-            "mediaKey": .string(mediaKey),
-            "mediaSide": .int(Int(mediaSide)),
-            "mediaY": .int(mediaY),
-            "titleTop": .double(titleTop),
-            "heroHeight": .double(heroHeight),
-            "actionHeight": .double(actionHeight),
-            "headerTint": .string(headerTintHex),
-            "actionTint": .string(actionTintHex),
-            "giftActionDarkInk": .bool(giftActionDarkInk),
-            "actions": .list(actionRecords),
-            "cardActions": .list(state.cardActions.map { .string($0.rawValue) }),
-            "tableColumnWidth": .double(table.columnWidth),
-            "rows": .list(table.values),
-        ])
+            "backdropRevision": .int(state.backdropRevision),
+            "hasBackdrop": .bool(artwork.styleSource != nil),
+            "headerTint": .string(walletCollectibleHexColor(tint ?? walletClassicAccent)),
+            "actionTint": .string(walletCollectibleHexColor(resolvedActionTint)),
+            "actionRGB": actionRGB.map(Value.list) ?? .null,
+            "actionLightness": .double(resolvedActionTint.lightness),
+            "card": state.card.map { .record(["hasSticker": .bool($0.hasSticker), "hasStyle": .bool($0.hasStyle),
+                                              "colorRestricted": .bool($0.colorRestricted), "canApplyColor": .bool($0.canApplyColor)]) } ?? .null,
+            "scale": .double(scale),
+            "attributes": .list(attributes),
+            "giftTraits": .record(traits),
+            "hasNftGift": .bool(collectible.nft?.gift != nil),
+            "availability": availability ?? .null,
+            "giftValue": state.giftValue.map(Value.string) ?? .null,
+        ]
+        return .record(fields)
     }
 }

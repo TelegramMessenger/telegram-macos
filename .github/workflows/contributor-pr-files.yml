@@ -40,7 +40,8 @@ jobs:
             '.swift', '.m', '.mm', '.h',
             '.apng', '.avif', '.bmp', '.gif', '.heic', '.heif', '.icns', '.ico', '.jpeg', '.jpg',
             '.png', '.tgs', '.tif', '.tiff', '.webp',
-            '.plist', '.strings', '.stringsdict', '.xcstrings',
+            '.entitlements', '.plist', '.strings', '.stringsdict', '.xcstrings',
+            '.loom', '.loomb',
           ]);
 
           async function request(path, options = {}) {
@@ -79,7 +80,7 @@ jobs:
             if (components[0] === '.github' || components[0] === '.gitlab') {
               return false;
             }
-            if (allowedExtensions.has(extension)) {
+            if (allowedExtensions.has(extension) || filename.endsWith('.mock.json')) {
               return true;
             }
             if (filename === 'contents.json') {

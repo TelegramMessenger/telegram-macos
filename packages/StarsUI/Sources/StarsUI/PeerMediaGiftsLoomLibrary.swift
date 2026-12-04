@@ -14,54 +14,9 @@ import Postbox
 import SwiftSignalKit
 import TGUIKit
 import TelegramContext
-import Reactions
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-
-struct PeerMediaGiftsCollectionEntry: Equatable {
-    let id: Int32
-    let title: String
-    let icon: TelegramMediaFile?
-}
-
-struct PeerMediaGiftsCollectionItem: Equatable {
-    enum Kind: Equatable {
-        case all
-        case collection(PeerMediaGiftsCollectionEntry)
-        case add
-    }
-
-    let kind: Kind
-
-    var stableId: Int32 {
-        switch kind {
-        case .all:
-            return -1
-        case let .collection(value):
-            return value.id
-        case .add:
-            return .max
-        }
-    }
-}
-
-struct PeerMediaGiftsSnapshot: Equatable {
-    var access: Bool = false
-    var hasAddressName: Bool = false
-    var selectedCollection: Int32 = -1
-    var count: Int32 = 0
-    var collectionGiftsLimit: Int32 = 500
-    var isEmbeddedInProfile: Bool = false
-    var profileCardColor: NSColor? = nil
-    var profileLabelColor: NSColor? = nil
-    var hasCollections: Bool = false
-    var visibleCollections: [PeerMediaGiftsCollectionItem] = []
-    var allCollections: [PeerMediaGiftsCollectionEntry] = []
-    var gifts: [ProfileGiftsContext.State.StarGift] = []
-    var wornUniqueGiftId: Int64? = nil
-    var isLoading: Bool = false
-}
 
 final class PeerMediaGiftsChipImages: LoomImageSource {
     private weak var context: (any AccountContextProtocol)?
@@ -76,7 +31,7 @@ final class PeerMediaGiftsChipImages: LoomImageSource {
         self.fallback = fallback
     }
 
-    func update(collections: [PeerMediaGiftsCollectionEntry]) {
+    func update(collections: [StarGiftCollection]) {
         var next: [Int32: TelegramMediaFile] = [:]
         for item in collections {
             if let icon = item.icon {
@@ -141,119 +96,23 @@ final class PeerMediaGiftsChipImages: LoomImageSource {
 }
 
 enum PeerMediaGiftsLoomLibrary {
-    static func hex(_ color: NSColor) -> String {
-        let c = color.usingColorSpace(.sRGB) ?? color
-        func byte(_ v: CGFloat) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
-        let value = byte(c.redComponent) << 24 | byte(c.greenComponent) << 16 | byte(c.blueComponent) << 8 | byte(c.alphaComponent)
-        return "#" + String(format: "%08x", value)
+    private static func components(_ color: NSColor) -> Value {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        return .record([
+            "red": .double(Double(rgb.redComponent)),
+            "green": .double(Double(rgb.greenComponent)),
+            "blue": .double(Double(rgb.blueComponent)),
+            "alpha": .double(Double(rgb.alphaComponent)),
+        ])
     }
 
-    static func giftKey(_ gift: ProfileGiftsContext.State.StarGift, index: Int) -> String {
+    private static func giftKey(_ gift: ProfileGiftsContext.State.StarGift, index: Int) -> String {
         "\(gift.gift.id)_\(gift.date)_\(index)"
     }
 
     private struct GiftCardInput: Equatable {
         let gift: ProfileGiftsContext.State.StarGift
         let surface: NSColor?
-        let weared: Bool
-    }
-
-    static func record(_ snapshot: PeerMediaGiftsSnapshot, context: any AccountContextProtocol, cards: GiftCardsLoom, chipIcons: PeerMediaGiftsChipImages, indexGift: ((String, ProfileGiftsContext.State.StarGift) -> Void)? = nil) -> Value {
-        chipIcons.update(collections: snapshot.allCollections)
-
-        let textColor: NSColor = snapshot.profileLabelColor == nil ? theme.colors.text : .white
-        let secondaryColor = snapshot.profileLabelColor ?? theme.colors.listGrayText
-        let selectionFill = secondaryColor.withAlphaComponent(secondaryColor.alphaComponent * 0.15)
-        let addIconHex = String(hex(textColor).dropFirst())
-
-        let effectivePanelTint = snapshot.profileCardColor ?? theme.colors.accent
-        let panelInk: String
-        if let labelColor = snapshot.profileLabelColor {
-            panelInk = hex(labelColor)
-        } else if System.liquidGlass {
-            panelInk = effectivePanelTint.lightness > 0.8 ? "#000000ff" : "#ffffffff"
-        } else {
-            panelInk = "text"
-        }
-
-        let visibleChips: [Value] = snapshot.visibleCollections.map { item in
-            switch item.kind {
-            case .all:
-                return .record([
-                    "id": .int(-1),
-                    "kind": .string("all"),
-                    "title": .string(""),
-                    "emoji": .string(""),
-                ])
-            case let .collection(value):
-                return .record([
-                    "id": .int(Int(value.id)),
-                    "kind": .string("collection"),
-                    "title": .string(value.title),
-                    "emoji": .string(value.icon != nil ? PeerMediaGiftsChipImages.collectionPrefix + "\(value.id)" : ""),
-                ])
-            case .add:
-                return .record([
-                    "id": .int(Int(Int32.max)),
-                    "kind": .string("add"),
-                    "title": .string(""),
-                    "emoji": .string(PeerMediaGiftsChipImages.addPrefix + addIconHex),
-                ])
-            }
-        }
-
-        let allCollectionRecords: [Value] = snapshot.allCollections.map { value in
-            .record([
-                "id": .int(Int(value.id)),
-                "title": .string(value.title),
-            ])
-        }
-
-        var giftKeys = Set<String>()
-        giftKeys.reserveCapacity(snapshot.gifts.count)
-        let giftRecords: [Value] = snapshot.gifts.enumerated().map { index, gift in
-            let key = giftKey(gift, index: index)
-            giftKeys.insert(key)
-            indexGift?(key, gift)
-            let weared = gift.gift.unique.map { $0.id == snapshot.wornUniqueGiftId } ?? false
-            return cards.record(key: key, input: GiftCardInput(gift: gift, surface: snapshot.profileCardColor, weared: weared)) {
-                let option = GiftOptionsRowItem.Option.initialize(gift, context: context, profileGrid: true)
-                let base = cards.record(option, key: key, catalog: false, surface: snapshot.profileCardColor)
-                guard case let .record(fields) = base else { return base }
-                return .record(fields.merging([
-                    "hasReference": .bool(gift.reference != nil),
-                    "isUnique": .bool(gift.gift.unique != nil),
-                    "pinnedToTop": .bool(gift.pinnedToTop),
-                    "savedToProfile": .bool(gift.savedToProfile),
-                    "weared": .bool(weared),
-                    "collectionIds": .list((gift.collectionIds ?? []).map { .int(Int($0)) }),
-                ]))
-            }
-        }
-        cards.keep(giftKeys)
-
-        return .record([
-            "ready": .bool(true),
-            "loading": .bool(snapshot.isLoading),
-            "access": .bool(snapshot.access),
-            "hasAddressName": .bool(snapshot.hasAddressName),
-            "selectedCollection": .int(Int(snapshot.selectedCollection)),
-            "count": .int(Int(snapshot.count)),
-            "collectionGiftsLimit": .int(Int(snapshot.collectionGiftsLimit)),
-            "liquidGlass": .bool(System.liquidGlass),
-            "inProfile": .bool(snapshot.isEmbeddedInProfile),
-            "transparent": .bool(snapshot.isEmbeddedInProfile || snapshot.profileCardColor != nil),
-            "chipTextColor": .string(snapshot.profileLabelColor == nil ? "text" : "#ffffffff"),
-            "chipSelectionFill": .string(snapshot.profileLabelColor == nil ? "listGray@0.15" : hex(selectionFill)),
-            "emptyTitleColor": .string(snapshot.profileLabelColor == nil ? "text" : "#ffffffff"),
-            "emptyTextColor": .string(snapshot.profileLabelColor == nil ? "secondary" : hex(snapshot.profileLabelColor!)),
-            "panelTint": .string(snapshot.profileCardColor.map(hex) ?? "accent"),
-            "panelInk": .string(panelInk),
-            "hasCollections": .bool(snapshot.hasCollections),
-            "collections": .list(visibleChips),
-            "allCollections": .list(allCollectionRecords),
-            "gifts": .list(giftRecords),
-        ])
     }
 
     static func make(context: any AccountContextProtocol, peerId: PeerId, starGiftsProfile: ProfileGiftsContext?, isEmbeddedInProfile: Bool) -> (libraries: LoomLibraries, layers: LoomHostedLayerFactory, images: LoomImageSource, external: PeerMediaGiftsExternalArguments, hostTextRegistry: LoomHostText) {
@@ -363,7 +222,7 @@ enum PeerMediaGiftsLoomLibrary {
             var peer: EnginePeer?
             var starsState: StarsContext.State?
             var collectionsState: [Int32: ProfileGiftsContext.State] = [:]
-            var collections: [PeerMediaGiftsCollectionItem] = []
+            var collections: [StarGiftCollection] = []
             var selectedCollection: Int32 = -1
             var profileCardColor: NSColor?
             var profileLabelColor: NSColor?
@@ -375,18 +234,6 @@ enum PeerMediaGiftsLoomLibrary {
 
             var effectiveState: ProfileGiftsContext.State? {
                 collectionsState[selectedCollection] ?? allState
-            }
-
-            var gifts: [ProfileGiftsContext.State.StarGift] {
-                let item = collections.first(where: { $0.stableId == selectedCollection }) ?? .init(kind: .all)
-                switch item.kind {
-                case .all:
-                    return collectionsState[-1]?.filteredGifts ?? []
-                case let .collection(value):
-                    return collectionsState[value.id]?.filteredGifts ?? []
-                case .add:
-                    return []
-                }
             }
 
             func contains(collectionId: Int32, gift: ProfileGiftsContext.State.StarGift) -> Bool {
@@ -426,71 +273,106 @@ enum PeerMediaGiftsLoomLibrary {
             return (call.origin as? NSView)?.window as? Window ?? bestWindow(context, controller)
         }
 
-        private func activeGiftsContext() -> ProfileGiftsContext? {
-            if state.selectedCollection == -1 {
-                return giftsContext
-            }
-            if state.collections.contains(where: { $0.stableId == state.selectedCollection }) {
-                return collectionsContext.giftsContextForCollection(id: state.selectedCollection)
-            }
-            return giftsContext
+        private enum GiftSource {
+            case all
+            case collection(Int32)
+            case add
         }
 
-        private func hasAccess() -> Bool {
-            state.peer?.id == context.peerId || state.peer?._asPeer().groupAccess.isCreator == true
+        private func selectedSource() -> GiftSource? {
+            let id = state.selectedCollection
+            if id == -1 { return .all }
+            if state.collections.contains(where: { $0.id == id }) { return .collection(id) }
+            if id == .max, !state.collections.isEmpty, state.collections.count < collectionsLimit,
+               state.peer?.id == context.peerId || state.peer?._asPeer().groupAccess.isCreator == true {
+                return .add
+            }
+            return nil
+        }
+
+        private func activeGiftsContext() -> ProfileGiftsContext? {
+            switch selectedSource() {
+            case let .collection(id): return collectionsContext.giftsContextForCollection(id: id)
+            case .add: return collectionsContext.giftsContextForCollection(id: .max)
+            default: return giftsContext
+            }
+        }
+
+        private func giftRecords(_ gifts: [ProfileGiftsContext.State.StarGift]) -> [Value] {
+            currentGiftsByKey.removeAll(keepingCapacity: true)
+            currentGiftsByKey.reserveCapacity(gifts.count)
+            var giftKeys = Set<String>()
+            giftKeys.reserveCapacity(gifts.count)
+            let records: [Value] = gifts.enumerated().map { index, gift in
+                let key = giftKey(gift, index: index)
+                giftKeys.insert(key)
+                currentGiftsByKey[key] = gift
+                return giftCards.record(key: key, input: GiftCardInput(gift: gift, surface: state.profileCardColor)) {
+                    let option = GiftOptionsRowItem.Option.initialize(gift, context: context, profileGrid: true)
+                    let base = giftCards.record(option, key: key, catalog: false, surface: state.profileCardColor)
+                    guard case let .record(fields) = base else { return base }
+                    return .record(fields.merging([
+                        "hasReference": .bool(gift.reference != nil),
+                        "isUnique": .bool(gift.gift.unique != nil),
+                        "collectionIds": .list((gift.collectionIds ?? []).map { .int(Int($0)) }),
+                    ]))
+                }
+            }
+            giftCards.keep(giftKeys)
+            return records
         }
 
         private func publish() {
             guard state.hasInitialData, let onUpdate else { return }
-            let access = hasAccess()
-            let visibleCollections = state.collections.filter { item in
-                if let colState = state.collectionsState[item.stableId] {
-                    return access || !colState.gifts.isEmpty
-                } else {
-                    return item.kind == .add
-                }
+            let gifts: [ProfileGiftsContext.State.StarGift]
+            switch selectedSource() {
+            case let .collection(id): gifts = state.collectionsState[id]?.filteredGifts ?? []
+            case .add: gifts = []
+            default: gifts = state.allState?.filteredGifts ?? []
             }
-            let allCollections: [PeerMediaGiftsCollectionEntry] = state.collections.compactMap { item in
-                if case let .collection(value) = item.kind { return value }
-                return nil
+            chipImages.update(collections: state.collections)
+            let collections: [Value] = state.collections.map { collection in
+                .record([
+                    "id": .int(Int(collection.id)),
+                    "title": .string(collection.title),
+                    "hasIcon": .bool(collection.icon != nil),
+                    "giftCount": state.collectionsState[collection.id].map { .int($0.gifts.count) } ?? .null,
+                ])
             }
-            let gifts = state.gifts
-            currentGiftsByKey.removeAll(keepingCapacity: true)
-            currentGiftsByKey.reserveCapacity(gifts.count)
-
-            let wornId: Int64?
+            let wornId: Value
             if case let .starGift(id, _, _, _, _, _, _, _, _)? = state.peer?.emojiStatus?.content {
-                wornId = id
+                wornId = .string(String(id))
             } else {
-                wornId = nil
+                wornId = .null
             }
-
-            let isLoading: Bool
-            if case .loading? = state.effectiveState?.dataState, gifts.isEmpty {
-                isLoading = true
+            let loading: Bool
+            if case .loading? = state.effectiveState?.dataState {
+                loading = true
             } else {
-                isLoading = false
+                loading = false
             }
-
-            let snapshot = PeerMediaGiftsSnapshot(
-                access: access,
-                hasAddressName: state.peer?.addressName != nil,
-                selectedCollection: state.selectedCollection,
-                count: state.allState?.count ?? 0,
-                collectionGiftsLimit: collectionGiftsLimit,
-                isEmbeddedInProfile: isEmbeddedInProfile,
-                profileCardColor: state.profileCardColor,
-                profileLabelColor: state.profileLabelColor,
-                hasCollections: !state.collections.isEmpty,
-                visibleCollections: visibleCollections,
-                allCollections: allCollections,
-                gifts: gifts,
-                wornUniqueGiftId: wornId,
-                isLoading: isLoading
-            )
-            onUpdate(PeerMediaGiftsLoomLibrary.record(snapshot, context: context, cards: giftCards, chipIcons: chipImages, indexGift: { key, gift in
-                self.currentGiftsByKey[key] = gift
-            }))
+            let updateFields: [String: Value] = [
+                "ready": .bool(true),
+                "loading": .bool(loading),
+                "ownProfile": .bool(state.peer?.id == context.peerId),
+                "creator": .bool(state.peer?._asPeer().groupAccess.isCreator == true),
+                "hasAddressName": .bool(state.peer?.addressName != nil),
+                "selectedCollection": .int(Int(state.selectedCollection)),
+                "count": .int(Int(state.allState?.count ?? 0)),
+                "collectionGiftsLimit": .int(Int(collectionGiftsLimit)),
+                "collectionsLimit": .int(Int(collectionsLimit)),
+                "allGiftCount": .int(state.allState?.gifts.count ?? 0),
+                "inProfile": .bool(isEmbeddedInProfile),
+                "liquidGlass": .bool(System.liquidGlass),
+                "profileCardColor": state.profileCardColor.map(components) ?? .null,
+                "profileLabelColor": state.profileLabelColor.map(components) ?? .null,
+                "accentColor": components(theme.colors.accent),
+                "themeTextColor": components(theme.colors.text),
+                "collections": .list(collections),
+                "wornGiftId": wornId,
+                "gifts": .list(giftRecords(gifts)),
+            ]
+            onUpdate(.record(updateFields))
         }
 
         func start(update: @escaping (Value) -> Void) {
@@ -503,20 +385,8 @@ enum PeerMediaGiftsLoomLibrary {
                 self.state.peer = peer
                 self.state.starsState = starsState
 
-                if collectionsState.collections.isEmpty {
-                    self.state.collections = []
-                } else {
-                    var list: [PeerMediaGiftsCollectionItem] = [.init(kind: .all)] + collectionsState.collections.map {
-                        .init(kind: .collection(.init(id: $0.id, title: $0.title, icon: $0.icon)))
-                    }
-                    let access = peer?.id == self.context.peerId || peer?._asPeer().groupAccess.isCreator == true
-                    if access, self.collectionsLimit > collectionsState.collections.count {
-                        list.append(.init(kind: .add))
-                    }
-                    self.state.collections = list
-                }
-
-                if !self.state.collections.contains(where: { $0.stableId == self.state.selectedCollection }) {
+                self.state.collections = collectionsState.collections
+                if self.selectedSource() == nil {
                     self.state.selectedCollection = -1
                 }
 
@@ -589,10 +459,7 @@ enum PeerMediaGiftsLoomLibrary {
         }
 
         func renameCollection(id: Int32, window: Window) {
-            guard let entry = state.collections.compactMap({ item -> PeerMediaGiftsCollectionEntry? in
-                if case let .collection(value) = item.kind, value.id == id { return value }
-                return nil
-            }).first else { return }
+            guard let entry = state.collections.first(where: { $0.id == id }) else { return }
 
             var text = entry.title
             var data = ModalAlertData(
@@ -787,7 +654,7 @@ enum PeerMediaGiftsLoomLibrary {
 
         func toggleWear(giftKey: String) {
             guard let option = currentGiftsByKey[giftKey], let peer = state.peer?._asPeer(), let unique = option.gift.unique, let file = unique.file else { return }
-            context.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: unique)
+            StarsHooks.shared.setReactionStatus(context, file, peer, context.timestamp, unique)
         }
 
         func transferGift(giftKey: String, call: LoomCall) {

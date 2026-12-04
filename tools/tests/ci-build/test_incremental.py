@@ -83,6 +83,109 @@ class FlatSerializationTests(TemporaryTest):
         self.assertEqual(before, self.output.read_bytes())
 
 
+LEAN_GENERATOR = """#!/bin/bash
+set -euo pipefail
+package="$(cd "$(dirname "$0")" && pwd)"
+printf 'run\n' >> "$package/../../../../../runs"
+out="$package/SwiftPMGenerated"
+swift_out="$package/../Sources/State/Core/SwiftPMGenerated"
+rm -rf "$out" "$swift_out"
+mkdir -p "$out/src" "$swift_out"
+cat "$package/SyncCore/Core.lean" > "$out/src/core.c"
+if [ -n "${FAIL_GENERATION:-}" ]; then exit 3; fi
+printf 'bindings\n' > "$swift_out/SyncCoreBindings.swift"
+"""
+
+
+class LeanGenerationTests(TemporaryTest):
+    def setUp(self):
+        super().setUp()
+        upstream = self.root / "submodules/telegram-ios"
+        self.core = upstream / "submodules/TelegramCore"
+        self.package = self.core / "SyncCore"
+        shutil.copy2(ROOT / "scripts/prepare-lean-sync-core.py", write(self.root / "scripts/prepare-lean-sync-core.py", ""))
+        write(self.package / "generate-swiftpm.sh", LEAN_GENERATOR)
+        write(self.package / ".gitignore", "SwiftPMGenerated/\n.swiftpm-work/\n")
+        self.source = write(self.package / "SyncCore/Core.lean", "def core := 1\n")
+        write(self.package / "BUILD", "lean_library()\n")
+        self.driver = write(upstream / "build-system/lean/lean_build.py", "driver = 1\n")
+        write(upstream / "third-party/lean-runtime/runtime_lean_exports.txt", "lean_io_prim\n")
+        write(self.root / ".gitignore", "/.build/\nruns\nSources/State/Core/SwiftPMGenerated/\n")
+        self.lean = write(self.root / "toolchain/bin/lean", "#!/bin/sh\necho 'Lean (version 4.34.1, commit 5045d00)'\n")
+        self.lean.chmod(0o755)
+        run(["git", "init", "-q", str(self.root)])
+        run(["git", "-C", str(self.root), "add", "."])
+        run(["git", "-C", str(self.root), "-c", "user.name=CI Test", "-c", "user.email=ci@example.invalid", "commit", "-qm", "fixture"])
+        self.output = self.package / "SwiftPMGenerated/src/core.c"
+        self.bindings = self.core / "Sources/State/Core/SwiftPMGenerated/SyncCoreBindings.swift"
+
+    def prepare(self, **environment):
+        return subprocess.run(["python3", str(self.root / "scripts/prepare-lean-sync-core.py")], cwd=self.root, text=True, capture_output=True,
+                              env=dict(os.environ, LEAN_TOOLCHAIN=str(self.root / "toolchain"), **environment))
+
+    def runs(self):
+        path = self.root / "runs"
+        return len(path.read_text().splitlines()) if path.exists() else 0
+
+    def test_unchanged_inputs_and_outputs_skip_the_generator_and_keep_timestamps(self):
+        self.assertEqual(self.prepare().returncode, 0)
+        before = self.output.stat().st_mtime_ns
+        write(self.package / ".swiftpm-work/olean/Core.olean", "work")
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("up to date", result.stdout)
+        self.assertEqual(self.runs(), 1)
+        self.assertEqual(before, self.output.stat().st_mtime_ns)
+
+    def test_changed_inputs_regenerate(self):
+        self.prepare()
+        changes = [
+            lambda: self.source.write_text("def core := 2\n"),
+            lambda: write(self.package / "SyncCore/New.lean", "def added := 1\n"),
+            lambda: self.driver.write_text("driver = 2\n"),
+            lambda: self.lean.write_text("#!/bin/sh\necho 'Lean (version 4.34.2, commit 0000000)'\n"),
+        ]
+        for count, change in enumerate(changes, start=2):
+            change()
+            self.assertEqual(self.prepare().returncode, 0)
+            self.assertEqual(self.runs(), count)
+        self.assertEqual(self.output.read_text(), "def core := 2\n")
+
+    def test_changed_or_missing_outputs_regenerate(self):
+        self.prepare()
+        self.output.write_text("edited")
+        self.prepare()
+        self.assertEqual(self.runs(), 2)
+        self.assertEqual(self.output.read_text(), "def core := 1\n")
+        self.bindings.unlink()
+        self.prepare()
+        self.assertEqual(self.runs(), 3)
+        self.assertTrue(self.bindings.is_file())
+
+    def test_regeneration_keeps_the_timestamps_of_outputs_it_writes_unchanged(self):
+        self.prepare()
+        bindings = self.bindings.stat()
+        output = self.output.stat()
+        self.source.write_text("def core := 4\n")
+        self.assertEqual(self.prepare().returncode, 0)
+        self.assertEqual(self.runs(), 2)
+        self.assertEqual((bindings.st_ino, bindings.st_mtime_ns), (self.bindings.stat().st_ino, self.bindings.stat().st_mtime_ns))
+        self.assertEqual(self.output.read_text(), "def core := 4\n")
+        self.assertNotEqual(output.st_ino, self.output.stat().st_ino)
+        self.assertFalse((self.root / ".build/lean-sync-core-generation/previous-outputs").exists())
+
+    def test_failed_generation_is_never_stamped(self):
+        self.prepare()
+        self.source.write_text("def core := 3\n")
+        result = self.prepare(FAIL_GENERATION="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / ".build/lean-sync-core-generation/state.json").exists())
+        self.assertEqual(self.prepare().returncode, 0)
+        self.assertEqual(self.runs(), 3)
+        self.assertEqual(self.prepare().returncode, 0)
+        self.assertEqual(self.runs(), 3)
+
+
 class SyncTests(TemporaryTest):
     def test_headers_preserve_unchanged_files_repair_changes_and_remove_stale_files(self):
         source = self.root / "source"
@@ -125,12 +228,16 @@ class SyncTests(TemporaryTest):
             "submodules/telegram-ios/submodules/TelegramApi/ObjC/SwiftPMGenerated/Schema.m",
             "submodules/telegram-ios/submodules/TelegramApi/Tests/SwiftPMGenerated/Tests.swift",
             "submodules/telegram-ios/submodules/TelegramCore/FlatSerialization/Sources/Sample_generated.swift",
+            ".build/lean-sync-core-generation/state.json",
+            "submodules/telegram-ios/submodules/TelegramCore/SyncCore/SwiftPMGenerated/src/core.c",
+            "submodules/telegram-ios/submodules/TelegramCore/Sources/State/Core/SwiftPMGenerated/SyncCoreBindings.swift",
             "Telegram-Mac/Release.xcconfig",
         ]
         for name in preserved:
             write(target / name, "cached")
             write(source / name, "checkout copy")
         write(source / ".ci-build-logs/archive.log", "log")
+        write(source / "tools/loom/require-engine.sh", "exit 0\n")
         run(["sh", str(ROOT / "buildbox/sync-source.sh"), str(source), str(target)])
         for name in preserved:
             self.assertEqual((target / name).read_text(), "cached", name)
@@ -141,6 +248,24 @@ class SyncTests(TemporaryTest):
             (source / name).unlink()
         run(["sh", str(ROOT / "buildbox/sync-source.sh"), str(source), str(target)])
         self.assertTrue(all((target / name).exists() for name in preserved))
+
+    def test_source_sync_keeps_the_build_copy_timestamps_of_rewritten_unchanged_files(self):
+        source = self.root / "checkout"
+        target = self.root / "build"
+        write(source / "tools/loom/require-engine.sh", "exit 0\n")
+        unchanged = write(source / "Sources/Unchanged.swift", "same contents")
+        edited = write(source / "Sources/Edited.swift", "before")
+        run(["sh", str(ROOT / "buildbox/sync-source.sh"), str(source), str(target)])
+        built = (target / "Sources/Unchanged.swift").stat().st_mtime
+        edited.write_text("after!")
+        for path in (unchanged, edited):
+            os.utime(path, (built + 60, built + 60))
+        result = run(["sh", str(ROOT / "buildbox/sync-source.sh"), str(source), str(target)])
+        self.assertIn("source-sync: 1 files", result.stdout)
+        self.assertEqual((target / "Sources/Unchanged.swift").stat().st_mtime, built)
+        self.assertEqual(unchanged.stat().st_mtime, built)
+        self.assertEqual((target / "Sources/Edited.swift").read_text(), "after!")
+        self.assertEqual((target / "Sources/Edited.swift").stat().st_mtime, built + 60)
 
     def test_timing_preserves_failure_status(self):
         timing = self.root / "timings.tsv"
@@ -167,6 +292,7 @@ class FrameworkTests(TemporaryTest):
         shutil.copy2(ROOT / "buildbox/cache-paths.sh", self.root / "buildbox/cache-paths.sh")
         write(self.root / "core-xprojects/tlottie/build.sh", "exit 0\n")
         write(self.root / "core-xprojects/litehtml-parser/build.sh", "exit 0\n")
+        write(self.root / "core-xprojects/tinyasr/build.sh", "exit 0\n")
         write(self.root / "submodules/telegram-ios/third-party/opus/opus-1.6.1.tar.gz", "opus fixture")
         for lib, project in zip(self.libraries, self.projects):
             write(self.root / f"core-xprojects/{lib}/{project}.xcodeproj/project.pbxproj", "fixture")
@@ -270,13 +396,14 @@ class ArchiveTests(TemporaryTest):
     def setUp(self):
         super().setUp()
         self.source = self.root / "checkout"
-        for name in ["buildbox/build-mac.sh", "buildbox/sync-source.sh", "buildbox/cache-paths.sh", "buildbox/configure-update-feed.py", "buildbox/archive-release.sh", "scripts/time-step.sh"]:
+        for name in ["buildbox/build-mac.sh", "buildbox/sync-source.sh", "buildbox/sync-unchanged-times.py", "buildbox/cache-paths.sh", "buildbox/configure-update-feed.py", "buildbox/archive-release.sh", "scripts/time-step.sh"]:
             destination = self.source / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, destination)
         write(self.source / "scripts/configure_frameworks.sh", 'exit "${PREPARE_RESULT:-0}"\n')
-        for name in ["buildbox/sharedcore-exports.sh", "buildbox/sharedcore-relink.py", "buildbox/sharedcore-check.sh"]:
+        for name in ["buildbox/sharedcore-exports.sh", "buildbox/sharedcore-relink.py", "buildbox/sharedcore-check.sh", "buildbox/loom-publish.py", "buildbox/loom-strip-sources.py"]:
             write(self.source / name, "")
+        write(self.source / "tools/loom/require-engine.sh", "exit 0\n")
         write(self.source / "Telegram-Mac/Release.xcconfig", "STABLE")
         for channel in ["Beta", "Alpha", "Stable", "Appstore", "AppStore"]:
             write(self.source / "configurations" / (channel + ".xcconfig"), channel)
@@ -285,21 +412,21 @@ class ArchiveTests(TemporaryTest):
 import json
 import os
 from pathlib import Path
+import plistlib
 import sys
-Path(os.environ["ARCHIVE_RECORD"]).write_text(json.dumps(sys.argv[1:]))
+arguments = sys.argv[1:]
+Path(os.environ["ARCHIVE_RECORD"]).write_text(json.dumps(arguments))
 if os.environ.get("ARCHIVE_RESULT"):
     print("error: deliberate archive failure")
     sys.exit(int(os.environ["ARCHIVE_RESULT"]))
-archive = Path("../telegrammacos.xcarchive")
-app = archive / "Products/Applications/Telegram.app/Contents"
-app.mkdir(parents=True, exist_ok=True)
-(app / "Info.plist").write_text("fixture")
-symbols = archive / "dSYMs/Telegram.app.dSYM"
-symbols.mkdir(parents=True, exist_ok=True)
-(symbols / "symbols").write_text("symbols")
-shared = archive / "dSYMs/SharedCore.framework.dSYM"
-shared.mkdir(parents=True, exist_ok=True)
-(shared / "symbols").write_text("symbols")
+root = Path(next(argument for argument in arguments if argument.startswith("DSTROOT=")).split("=", 1)[1])
+app = root / "Applications/Telegram.app/Contents"
+(app / "Frameworks/SharedCore.framework").mkdir(parents=True, exist_ok=True)
+(app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.telegram.fixture", "CFBundleVersion": "1"}))
+products = Path(arguments[arguments.index("-derivedDataPath") + 1]) / "Build/Intermediates.noindex/ArchiveIntermediates/Release/BuildProductsPath/Release"
+for name in ["Telegram.app.dSYM", "SharedCore.framework.dSYM"]:
+    (products / name).mkdir(parents=True, exist_ok=True)
+    (products / name / "symbols").write_text("symbols")
 print("Build Timing Summary\\nCompileSwift: fixture")
 ''')
         mock.chmod(0o755)

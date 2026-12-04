@@ -49,7 +49,8 @@ func early() = data.start != nil && data.start > timestamp()
 func beforeStart() = data.giftStart != nil && data.giftStart > timestamp()
 func remaining() = max(0, (beforeStart() ? data.giftStart : data.nextDrop) - timestamp())
 func heading() = early() ? l10n("Star.Auction.Bid.PlaceEarlyBid") : l10n("Star.Auction.PlaceBid")
-func currency(amount) = auctionBid.starsLabel(amount, true)
+func starsLabel(amount) = l10n("Star.List.Item.Count_other", amount)
+func currency(amount) = replace(starsLabel(amount), str(amount), auctionBid.groupedAmount(amount))
 
 on appear() { if custom { ui.focus("customAmount") } }
 
@@ -120,7 +121,7 @@ on primary() {
             error = l10n("UnknownError")
             ui.shake("customAmount")
         } else if bid < data.myMinimum {
-            let message = l10n("Star.Auction.Bid.AddStars", auctionBid.starsLabel(data.myMinimum - bid, false))
+            let message = l10n("Star.Auction.Bid.AddStars", starsLabel(data.myMinimum - bid))
             if custom { error = message; ui.shake("customAmount") } else { ui.toast(message) }
         } else if bid > available() {
             if custom { ui.done() }

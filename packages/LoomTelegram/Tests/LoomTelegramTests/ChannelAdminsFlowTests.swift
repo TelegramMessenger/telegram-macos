@@ -28,8 +28,8 @@ final class ChannelAdminsFlowTests: XCTestCase {
         find(runtime) { $0.kind == .text }.map { $0.style.text }.filter { !$0.isEmpty }
     }
 
-    private func admin(_ id: String, _ title: String, _ status: String, editable: Bool) -> Value {
-        .record(["id": .string(id), "avatar": .string("peer:" + id), "title": .string(title), "status": .string(status), "editable": .bool(editable)])
+    private func admin(_ id: String, _ title: String, isOwner: Bool = false, promotedBy: String? = nil, editable: Bool) -> Value {
+        .record(["id": .string(id), "avatar": .string("peer:" + id), "title": .string(title), "isOwner": .bool(isOwner), "promotedBy": promotedBy.map(Value.string) ?? .null, "editable": .bool(editable)])
     }
 
     private func state(group: Bool = true, events: Bool = true, antispam: Bool = false, canAdd: Bool = true, creator: Bool = true, canSign: Bool = false, sign: Bool = false, show: Bool = false, editing: Bool = false) -> Value {
@@ -37,7 +37,12 @@ final class ChannelAdminsFlowTests: XCTestCase {
             "ready": .bool(true), "group": .bool(group), "events": .bool(events), "antispam": .bool(antispam), "antispamOn": .bool(false),
             "canAdd": .bool(canAdd), "canSign": .bool(canSign), "sign": .bool(sign), "show": .bool(show), "editing": .bool(editing),
             "title": .string(editing ? "Navigation.Done" : "Navigation.Edit"), "enabled": .bool(true), "hidden": .bool(!creator),
-            "admins": .list([admin("1", "Alice", "Owner", editable: false), admin("2", "Bob", "promoted by Alice", editable: true)]),
+            "admins": .list([
+                admin("1", "Alice", isOwner: true, editable: false),
+                admin("2", "Bob", promotedBy: "Alice", editable: true),
+                admin("3", "Cara", editable: false),
+                admin("4", "Dee", promotedBy: "", editable: false),
+            ]),
         ])
     }
 
@@ -62,6 +67,9 @@ final class ChannelAdminsFlowTests: XCTestCase {
             "ChannelAdmins.RecentActions": "Recent Actions",
             "ChannelAdmins.AggressiveAntiSpam": "Aggressive Anti-Spam",
             "ChannelAdmins.AggressiveAntiSpam.Info": "Anti-spam info",
+            "Admins.Owner": "Owner",
+            "Admins.Admin": "Admin",
+            "Channel.Admins.PromotedBy": "promoted by %@",
             "Admins.GroupAdmins": "GROUP ADMINS",
             "Admins.ChannelAdmins": "CHANNEL ADMINS",
             "Admins.AddAdmin": "Add Admin",
@@ -93,7 +101,7 @@ final class ChannelAdminsFlowTests: XCTestCase {
         XCTAssertFalse(texts(runtime).contains("Recent Actions"))
         push(state())
         XCTAssertEqual(Array(texts(runtime).prefix(6)), ["Recent Actions", "GROUP ADMINS", "Add Admin", "Group description", "Alice", "Owner"])
-        XCTAssertTrue(texts(runtime).contains("promoted by Alice"))
+        XCTAssertEqual(Array(texts(runtime).suffix(6)), ["Bob", "promoted by Alice", "Cara", "Admin", "Dee", "promoted by "])
     }
 
     func testBasicGroupWithoutAddRights() throws {

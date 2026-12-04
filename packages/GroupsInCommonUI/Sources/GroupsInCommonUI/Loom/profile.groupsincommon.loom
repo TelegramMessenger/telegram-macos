@@ -7,29 +7,39 @@ meta priority = "medium"
 import groupsInCommon
 
 state standalone = false
-state data = ["ready": false, "peers": [], "canLoadMore": false, "theme": nil] from groupsInCommon.state()
+state data = nil from groupsInCommon.state()
+
+func colorByte(channel) = round(min(max(channel, 0), 1) * 255)
+
+func colorHex(rgba) {
+    let rgb = (colorByte(rgba[0]) * 256 + colorByte(rgba[1])) * 256 + colorByte(rgba[2])
+    return rgba == nil ? "#00000000" : "#" + padStart(hex(rgb * 256 + colorByte(rgba[3])), 8, "0")
+}
 
 on open(id) { groupsInCommon.open(id) }
 on scrollEnd() {
-    if data.canLoadMore { groupsInCommon.loadMore() }
+    if data.hasMore == true { groupsInCommon.loadMore() }
 }
 
 component GroupRows(peers, theme) {
+    let themed = theme != nil
+    let textColor = themed ? colorHex(theme.text) : ""
+    let borderColor = themed ? colorHex(theme.border) : ""
     List(spacing: 0) {
         for peer, i in peers key peer.id {
             if i > 0 {
-                if theme == nil {
+                if !themed {
                     RowSeparator(inset: 42)
                 } else {
-                    Divider().color(theme.border).padding(leading: 56, trailing: 14)
+                    Divider().color(borderColor).padding(leading: 56, trailing: 14)
                 }
             }
-            if theme == nil {
-                PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, height: 46, photo: 32)
+            if !themed {
+                PeerRow(id: peer.id, avatar: "peer:" + peer.id, title: peer.title, height: 46, photo: 32)
             } else {
                 HStack(spacing: 0) {
-                    Image(peer.avatar).frame(width: 32, height: 32)
-                    Text(peer.title).font(size: 14, weight: .medium).color(theme.text).lineLimit(1).padding(leading: 10)
+                    Image("peer:" + peer.id).frame(width: 32, height: 32)
+                    Text(peer.title).font(size: 14, weight: .medium).color(textColor).lineLimit(1).padding(leading: 10)
                     Spacer()
                 }.padding(leading: 14, top: 2, trailing: 14).frame(height: 45).fillWidth()
                     .pressColor(.clear).onTap { emit("open", peer.id) }.id(peer.id)
@@ -50,7 +60,7 @@ ScrollView {
             VStack(spacing: 0) {
                 GroupRows(peers: data.peers, theme: data.theme)
                 Spacer().frame(height: 1)
-            }.background(data.theme == nil ? "card" : data.theme.background)
+            }.background(data.theme == nil ? "card" : colorHex(data.theme.background))
                 .cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth()
         }
     }.fillWidth()

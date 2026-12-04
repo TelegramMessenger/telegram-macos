@@ -49,7 +49,7 @@ final class AIAssistantAutomationFlowTests: XCTestCase {
                 }
                 return {}
             }
-            let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
             XCTAssertEqual(doc.meta["presentation"], .string("modal"))
             XCTAssertEqual(doc.meta["width"], .int(420))
             XCTAssertEqual(doc.meta["closeButton"], .bool(true))
@@ -165,7 +165,7 @@ final class AIAssistantAutomationFlowTests: XCTestCase {
         screen.assertCalls(["ui.confirm", "ai.deleteAutomation"])
         XCTAssertEqual(screen.calls.actions.last?.args, [.string("deleteResult"), .int(42)])
 
-        try screen.reply("deleteResult", [.string("Could not delete")])
+        try screen.reply("deleteResult", [.record(["kind": .string("agent"), "message": .string("Could not delete")])])
         screen.assertCalls(["ui.confirm", "ai.deleteAutomation", "ui.info"])
         XCTAssertEqual(screen.calls.actions.last?.args, [.string("Could not delete")])
         XCTAssertEqual(screen.runtime.value(of: "pending"), .bool(false))

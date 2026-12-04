@@ -1,7 +1,10 @@
 meta background = "clear"
 meta acceptsFocus = false
 
-state content = []
-state smooth = false
+state label = ""
+state generation = nil
+state backingScale = 0.0
 
-Text(spans: content).smoothFonts(smooth).accessibility(role: "none")
+func content() = generation == nil ? [] : [["text": label, "host": "label", "gen": generation]]
+
+Text(spans: content()).smoothFonts(backingScale == 1).accessibility(role: "none")

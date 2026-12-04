@@ -27,30 +27,6 @@ func walletRecipientInfoEnvironment() -> LoomUIEnvironment? {
     }
 }
 
-private func walletRecipientInfoSpans(_ linkText: String?, linksPeer: Bool) -> [Value] {
-    func plain(_ text: String) -> Value {
-        .record(["text": .string(text), "color": .string("walletInfoGray")])
-    }
-    guard let linkText else {
-        return [plain(L.wallet.linkedRecipientRowItemNotLinked)]
-    }
-    let parts = L.wallet.linkedRecipientRowItemLinkedTo("%@").components(separatedBy: "%@")
-    var link: [String: Value] = ["text": .string(linkText), "color": .string("accent"), "weight": .string("medium")]
-    if linksPeer {
-        link["link"] = .string("peer")
-    }
-    var spans: [Value] = []
-    if let first = parts.first, !first.isEmpty {
-        spans.append(plain(first))
-    }
-    spans.append(.record(link))
-    let rest = parts.dropFirst().joined(separator: "%@")
-    if !rest.isEmpty {
-        spans.append(plain(rest))
-    }
-    return spans
-}
-
 func walletRecipientInfoContent(environment: WalletUIEnvironment, peer: EnginePeer?, address: String, linksPeer: Bool) -> (title: String, state: [String: Value]) {
     let linkText: String?
     let title: String
@@ -66,11 +42,10 @@ func walletRecipientInfoContent(environment: WalletUIEnvironment, peer: EnginePe
         title = L.wallet.linkedRecipientRowItemUnlinkedWallet
     }
     return (title, [
-        "info": .list(walletRecipientInfoSpans(linkText, linksPeer: linksPeer)),
+        "linkText": linkText.map(Value.string) ?? .null,
+        "linksPeer": .bool(linksPeer),
         "address": .string(address),
         "addressSpans": .list(walletAddressGridSpans(address, dimToken: "walletAddressDim")),
-        "copyLabel": .string(L.voiceOver.commonCopy),
-        "ok": .string(L.modal.ok),
         "glassAppearance": .string(theme.colors.isDark ? "dark" : "light"),
     ])
 }

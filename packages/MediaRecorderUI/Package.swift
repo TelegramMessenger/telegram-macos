@@ -11,7 +11,7 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("TGVideoCameraMovie", "../TGVideoCameraMovie"),
+    ("OpusBinding", "../../submodules/telegram-ios/submodules/OpusBinding"),
 ]
 
 let package = Package(
@@ -34,5 +34,13 @@ let package = Package(
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/MediaRecorderUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "MediaRecorderUITests",
+            dependencies: [
+                "MediaRecorderUI",
+                .product(name: "TelegramMedia", package: "TelegramMedia"),
+                .product(name: "SharedCore", package: "SharedCore"),
+            ],
+            path: "Tests/MediaRecorderUITests"),
     ]
 )

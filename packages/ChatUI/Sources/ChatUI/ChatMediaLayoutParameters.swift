@@ -37,7 +37,47 @@ public class ChatMediaLayoutParameters : Equatable {
     
     public var chatLocationInput:(Message)->ChatLocationInput = { _ in fatalError() }
     public var chatMode:ChatMode = .history
+
+    private var playsSingleAudioResource: Bool {
+        if chatMode.customChatContents?.kind.isAIAssistant == true { return true }
+        if let voice = self as? ChatMediaVoiceLayoutParameters { return voice.isWebpage }
+        if let music = self as? ChatMediaMusicLayoutParameters { return music.isWebpage }
+        if let video = self as? ChatMediaVideoMessageLayoutParameters { return video.isWebpage }
+        return false
+    }
     
+    private func singleAudioId(for message: Message) -> AnyHashable {
+        if let video = self as? ChatMediaVideoMessageLayoutParameters, video.isWebpage, let file = media as? TelegramMediaFile {
+            return AnyHashable(file.fileId)
+        }
+        return AnyHashable(message.chatStableId)
+    }
+
+    func toggleAudio(_ message: Message, resource: MediaResourceId, context: any AccountContextProtocol) -> Bool {
+        guard let controller = ChatMediaUIHooks.shared.getAudioPlayer(context) else { return false }
+        if playsSingleAudioResource {
+            guard let song = controller.currentSong, case let .single(wrapper) = song.entry,
+                  wrapper.resource.id == resource, wrapper.id == singleAudioId(for: message) else { return false }
+            return controller.playOrPause()
+        }
+        return controller.playOrPause(message.id)
+    }
+
+    func audioController(for message: Message, file: TelegramMediaFile, context: any AccountContextProtocol) -> APController {
+        let music = self as? ChatMediaMusicLayoutParameters
+        if playsSingleAudioResource {
+            let name = music != nil ? music?.title : (file.isInstantVideo ? L.audioController.videoMessage : L.audioController.voiceMessage)
+            let wrapper = APSingleWrapper(resource: file.resource, mimeType: file.mimeType, name: name,
+                                          performer: music != nil ? music?.performer : message.author?.displayTitle,
+                                          duration: file.duration, id: singleAudioId(for: message), file: file)
+            return APSingleResourceController(context: context, wrapper: wrapper, streamable: music != nil, volume: (self as? ChatMediaVideoMessageLayoutParameters)?.isWebpage == true ? 1 : FastSettings.volumeRate)
+        }
+        if music != nil {
+            return APChatMusicController(context: context, chatLocationInput: chatLocationInput(message), mode: chatMode, index: MessageIndex(message), volume: FastSettings.volumeRate)
+        }
+        return APChatVoiceController(context: context, chatLocationInput: chatLocationInput(message), mode: chatMode, index: MessageIndex(message), volume: FastSettings.volumeRate)
+    }
+
     public var getUpdatingMediaProgress:(MessageId)->Signal<Float?, NoError> = { _ in return .single(nil) }
     public var cancelOperation:(Message, Media)->Void = { _, _ in }
     

@@ -59,6 +59,7 @@ public enum DeveloperLoomUpdates {
 
 public enum DeveloperLoomTools {
     public static var showsDeveloper = false
+    public static var showsInGeneralSettings = false
     public static var openMockups: (() -> Void)?
     public static var resetOverrides: (() -> Void)?
     public static var resetPermissions: (() -> Void)?
@@ -236,6 +237,10 @@ enum DeveloperLoomLibrary {
             NSPasteboard.general.setString(report, forType: .string)
             Logger.shared.log("Accessibility", report)
             alert(for: context.window, header: "Accessibility Audit", info: lines.isEmpty ? report : "\(lines.count) issue(s), copied to the clipboard.\n\n" + lines.prefix(12).joined(separator: "\n"))
+        }
+
+        libraries.implementAction("developer.plugins") { _, _ in
+            SettingsPluginHooks.open?(context)
         }
 
         libraries.implementAction("developer.mockups") { _, _ in

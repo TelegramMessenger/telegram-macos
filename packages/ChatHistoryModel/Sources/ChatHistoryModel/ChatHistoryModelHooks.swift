@@ -40,6 +40,28 @@ public struct ChatHistoryModelHooks {
     public let peerNameColor: (Int) -> NSColor
     public let peerIsForum: (Peer) -> Bool
     public let verifyAlert: (Window, String, String, @escaping () -> Void) -> Void
+    public let replaceEmojis: (NSAttributedString) -> NSAttributedString
+    public let interactiveDiceEmojis: (AppConfiguration) -> [String]
+    public let filterVisibleMessages: (Account, [Message]) -> [Message]
+    public let expiredStoryMonochromeFile: () -> TelegramMediaFile?
+    public let messageReplyQuoteText: (EngineMessageReplyQuote) -> (text: String, entities: [MessageTextEntity])
+    public let replyChatListText: (Account, Message, Bool, EngineMessageReplyInnerSubject?) -> NSAttributedString
+    public let normalizeLanguageCode: (String) -> String
+    public let detectLanguage: (String) -> String?
+
+    public static func defaultNormalizeLanguageCode(_ code: String) -> String {
+        if code == "zh-CN" || code == "zh-TW" {
+            return code
+        }
+        var code = code
+        if code.contains("-") {
+            code = code.components(separatedBy: "-").first ?? code
+        }
+        if code == "nb" {
+            code = "no"
+        }
+        return code
+    }
 
     public init(applyMessageEntities: @escaping ([MessageAttribute], String, Message?, any AccountContextProtocol, CGFloat, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, NSColor, NSColor, NSColor, NSColor, Bool, Bool) -> NSAttributedString,
                 showAboutCocoonModal: @escaping (any AccountContextProtocol) -> Void,
@@ -49,7 +71,15 @@ public struct ChatHistoryModelHooks {
                 makeEmojiPicker: @escaping (any AccountContextProtocol, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, @escaping (String, CGRect?) -> Void) -> ViewController?,
                 peerNameColor: @escaping (Int) -> NSColor,
                 peerIsForum: @escaping (Peer) -> Bool,
-                verifyAlert: @escaping (Window, String, String, @escaping () -> Void) -> Void) {
+                verifyAlert: @escaping (Window, String, String, @escaping () -> Void) -> Void,
+                replaceEmojis: @escaping (NSAttributedString) -> NSAttributedString = { $0 },
+                interactiveDiceEmojis: @escaping (AppConfiguration) -> [String] = { _ in [] },
+                filterVisibleMessages: @escaping (Account, [Message]) -> [Message] = { _, messages in messages },
+                expiredStoryMonochromeFile: @escaping () -> TelegramMediaFile? = { nil },
+                messageReplyQuoteText: @escaping (EngineMessageReplyQuote) -> (text: String, entities: [MessageTextEntity]) = { ($0.text, $0.entities) },
+                replyChatListText: @escaping (Account, Message, Bool, EngineMessageReplyInnerSubject?) -> NSAttributedString = { _, message, _, _ in NSAttributedString(string: message.text) },
+                normalizeLanguageCode: @escaping (String) -> String = ChatHistoryModelHooks.defaultNormalizeLanguageCode,
+                detectLanguage: @escaping (String) -> String? = { _ in nil }) {
         self.applyMessageEntities = applyMessageEntities
         self.showAboutCocoonModal = showAboutCocoonModal
         self.getChatInterfaceTempState = getChatInterfaceTempState
@@ -59,6 +89,18 @@ public struct ChatHistoryModelHooks {
         self.peerNameColor = peerNameColor
         self.peerIsForum = peerIsForum
         self.verifyAlert = verifyAlert
+        self.replaceEmojis = replaceEmojis
+        self.interactiveDiceEmojis = interactiveDiceEmojis
+        self.filterVisibleMessages = filterVisibleMessages
+        self.expiredStoryMonochromeFile = expiredStoryMonochromeFile
+        self.messageReplyQuoteText = messageReplyQuoteText
+        self.replyChatListText = replyChatListText
+        self.normalizeLanguageCode = normalizeLanguageCode
+        self.detectLanguage = detectLanguage
+    }
+
+    static func resolveNormalizeLanguageCode(_ code: String) -> String {
+        return (_shared ?? .placeholder).normalizeLanguageCode(code)
     }
 
     private static var _shared: ChatHistoryModelHooks?

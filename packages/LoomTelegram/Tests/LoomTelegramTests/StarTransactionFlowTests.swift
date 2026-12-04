@@ -45,6 +45,20 @@ final class StarTransactionFlowTests: XCTestCase {
                 flow.publish = nil
             }
         }
+        libraries.implement("starTransaction.layoutTable") { args in
+            let rows = (args.first?.asList ?? []).compactMap { value -> Value? in
+                guard case let .record(row) = value else { return nil }
+                let span = row["span"] ?? .record(["text": row["right"] ?? ""])
+                let layout: [String: Value] = ["height": 36, "rightSpans": .list([span]), "badgeColor": "accent"]
+                return .record(row.merging(layout))
+            }
+            return ["rows": .list(rows), "tableWidth": 300, "tableLeftWidth": 110]
+        }
+        libraries.implement("starTransaction.descriptionText") { args in
+            ["spans": .list([.record(["text": args[0]])]), "speech": args[0]]
+        }
+        libraries.implement("starTransaction.groupedNumber") { .string($0[0].text) }
+        libraries.implement("starTransaction.speechPart") { .string($0[0].text) }
         libraries.implement("starTransaction.convertQuote") { _ in
             flow.calls.append("convertQuote")
             return flow.convertQuoteResult
@@ -122,7 +136,8 @@ final class StarTransactionFlowTests: XCTestCase {
             flow.confirms.append((event, title, text, button))
         }
 
-        let compiled = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let compiled = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                modules: LoomScreenBuild.moduleFiles(root: sourceURL.deletingLastPathComponent()))
         let binary = compiled.encoded()
         XCTAssertEqual(binary, try LoomScreenBuild.binary(at: sourceURL.deletingPathExtension().appendingPathExtension("loomb"), profile: .telegram))
         let document = try Document(data: binary)
@@ -136,6 +151,7 @@ final class StarTransactionFlowTests: XCTestCase {
         XCTAssertNil(document.meta["button"])
 
         let env = DefaultEnvironment(strings: strings ?? [
+            "Star.Transaction.Released.By": "Released by @%@",
             "Modal.Done": "OK",
             "Modal.Delete": "Delete",
             "Context.Copy": "Copy",
@@ -172,113 +188,14 @@ final class StarTransactionFlowTests: XCTestCase {
         return runtime
     }
 
-    private func rowValue(
-        id: String,
-        left: String? = "Left",
-        height: Double = 36,
-        icon: String = "",
-        iconSize: Int = 20,
-        iconFill: Bool = false,
-        rightSpans: [Value] = [.record(["text": .string("Right")])],
-        rightLines: Int = 0,
-        badgeText: String = "",
-        badgeColor: String = "accent",
-        badgeAction: String = "",
-        badgePayload: String = "",
-        badgeA11y: String = ""
-    ) -> Value {
-        .record([
-            "id": .string(id),
-            "hasLeft": .bool(left != nil),
-            "left": .string(left ?? ""),
-            "height": .double(height),
-            "icon": .string(icon),
-            "iconSize": .int(iconSize),
-            "iconFill": .bool(iconFill),
-            "rightSpans": .list(rightSpans),
-            "rightLines": .int(rightLines),
-            "badgeText": .string(badgeText),
-            "badgeColor": .string(badgeColor),
-            "badgeAction": .string(badgeAction),
-            "badgePayload": .string(badgePayload),
-            "badgeA11y": .string(badgeA11y),
-        ])
-    }
-
-    private func snapshot(
-        isGift: Bool = false,
-        isUniqueGift: Bool = false,
-        backdrop: String = "",
-        showScene: Bool = true,
-        artworkKind: String = "avatar",
-        artworkImage: String = "starTxPeer:100:80",
-        showSubscriptionBadge: Bool = false,
-        title: String = "Durger King",
-        hasAuthor: Bool = false,
-        authorText: String = "",
-        hasInfo: Bool = true,
-        infoSpans: [Value] = [.record(["text": .string("-100 "), "color": .string("red")]), .record(["text": .string("🤡"), "emoji": .string("starTx.star")])],
-        infoSize: Int = 15,
-        infoBottomPad: Int = 2,
-        hasResale: Bool = false,
-        resaleSpans: [Value] = [],
-        isRefund: Bool = false,
-        hasDesc: Bool = false,
-        descSpans: [Value] = [],
-        headerBottomPad: Int = 0,
-        afterHeaderGap: Int = 8,
-        tableLeftWidth: Double = 110,
-        rows: [Value] = [],
-        showProfileFooter: Bool = false,
-        savedToProfile: Bool = false,
-        showTosFooter: Bool = true,
-        buttonTitleKey: String = "Modal.Done",
-        buttonAction: String = "done",
-        prepaidUpgradeHash: String = "",
-        hasReference: Bool = false,
-        txId: String = "tx_12345",
-        nftLink: String = "",
-        canDeleteGift: Bool = false,
-        canTransferUnique: Bool = false
-    ) -> Value {
-        .record([
-            "ready": .bool(true),
-            "isGift": .bool(isGift),
-            "isUniqueGift": .bool(isUniqueGift),
-            "backdrop": .string(backdrop),
-            "showScene": .bool(showScene),
-            "artworkKind": .string(artworkKind),
-            "artworkImage": .string(artworkImage),
-            "showSubscriptionBadge": .bool(showSubscriptionBadge),
-            "title": .string(title),
-            "hasAuthor": .bool(hasAuthor),
-            "authorText": .string(authorText),
-            "hasInfo": .bool(hasInfo),
-            "infoSpans": .list(infoSpans),
-            "infoSize": .int(infoSize),
-            "infoBottomPad": .int(infoBottomPad),
-            "hasResale": .bool(hasResale),
-            "resaleSpans": .list(resaleSpans),
-            "isRefund": .bool(isRefund),
-            "hasDesc": .bool(hasDesc),
-            "descSpans": .list(descSpans),
-            "headerBottomPad": .int(headerBottomPad),
-            "afterHeaderGap": .int(afterHeaderGap),
-            "tableLeftWidth": .double(tableLeftWidth),
-            "rows": .list(rows),
-            "showProfileFooter": .bool(showProfileFooter),
-            "savedToProfile": .bool(savedToProfile),
-            "showTosFooter": .bool(showTosFooter),
-            "buttonTitleKey": .string(buttonTitleKey),
-            "buttonAction": .string(buttonAction),
-            "prepaidUpgradeHash": .string(prepaidUpgradeHash),
-            "hasReference": .bool(hasReference),
-            "txId": .string(txId),
-            "nftLink": .string(nftLink),
-            "canDeleteGift": .bool(canDeleteGift),
-            "canTransferUnique": .bool(canTransferUnique),
-            "headerA11yValue": .string("100 Stars"),
-        ])
+    private func transaction(_ fields: [String: Value] = [:]) -> Value {
+        let model: [String: Value] = [
+            "purpose": "payment", "peerKind": "peer", "accountId": "1", "serviceId": "777000",
+            "peer": ["id": "100", "name": "Durger King", "compact": "Durger King", "user": true],
+            "transactionPeer": ["id": "1"], "value": 100, "total": 100, "amountText": "100.0",
+            "showAnimatedScene": true, "date": "Nov 21, 2026", "txId": "", "linkPrefix": "https://t.me/", "urlPrefix": "t.me/"
+        ]
+        return .record(model.merging(fields) { _, new in new })
     }
 
     private func find(_ root: Element, id: String) -> Element? {
@@ -310,8 +227,12 @@ final class StarTransactionFlowTests: XCTestCase {
         let flow = Flow()
         let runtime = try makeRuntime(flow)
         let publish = try XCTUnwrap(flow.publish)
-        for (kind, id) in [("avatar", "peerAvatar"), ("webPhoto", "webPhoto"), ("paidMedia", "mediaPreview"), ("icon", "artworkIcon")] {
-            publish(snapshot(showScene: true, artworkKind: kind, artworkImage: "artwork"))
+        let artworks: [(String, [String: Value])] = [
+            ("peerAvatar", [:]), ("webPhoto", ["hasPhoto": true]),
+            ("mediaPreview", ["media": ["photo"], "messageId": 1]), ("artworkIcon", ["peer": .null, "peerKind": "appStore"])
+        ]
+        for (id, fields) in artworks {
+            publish(transaction(fields))
             _ = runtime.flush()
             let scene = try XCTUnwrap(find(runtime.root, id: "header-scene"))
             XCTAssertEqual(scene.style.image, "starTx:scene")
@@ -319,14 +240,14 @@ final class StarTransactionFlowTests: XCTestCase {
             let content = try XCTUnwrap(find(runtime.root, id: "header-content"))
             XCTAssertTrue(content.style.aboveNatives)
             for child in [id, "headerTitle", "headerInfo"] {
-                XCTAssertNotNil(find(content, id: child))
+                XCTAssertNotNil(find(content, id: child), "\(id) should contain \(child)")
             }
             let chrome = try XCTUnwrap(find(runtime.root, id: "header-chrome"))
             XCTAssertTrue(chrome.style.aboveNatives)
             XCTAssertNotNil(find(chrome, id: "dismiss"))
         }
 
-        publish(snapshot(isGift: true, isUniqueGift: true, backdrop: "gift:backdrop", showScene: true))
+        publish(transaction(["hasStarGift": true, "uniqueNumber": 1, "uniqueTitle": "Gift", "backdrop": "gift:backdrop"]))
         _ = runtime.flush()
         XCTAssertNil(find(runtime.root, id: "header-scene"))
         XCTAssertFalse(try XCTUnwrap(find(runtime.root, id: "header-content")).style.aboveNatives)
@@ -338,13 +259,10 @@ final class StarTransactionFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertNil(find(runtime.root, id: "header"))
 
-        let rows = [
-            rowValue(id: "peer", left: "To", icon: "starTxPeer:100:20", rightSpans: [.record(["text": .string("Durger King"), "link": .string("peer:100")])], rightLines: 1),
-            rowValue(id: "txId", left: "Transaction ID", rightSpans: [.record(["text": .string("tx_12345"), "mono": .bool(true), "link": .string("copy:tx_12345")])]),
-            rowValue(id: "txUrl", left: "Transaction URL", rightSpans: [.record(["text": .string("tonviewer.com/tx"), "link": .string("https://tonviewer.com/tx")])]),
-            rowValue(id: "date", left: "Date", rightSpans: [.record(["text": .string("Nov 21, 2026")])]),
-        ]
-        try XCTUnwrap(flow.publish)(snapshot(isRefund: true, rows: rows))
+        try XCTUnwrap(flow.publish)(transaction([
+            "refund": true, "txId": "tx_12345", "idTarget": "tx_12345",
+            "url": "tonviewer.com/tx", "urlTarget": "https://tonviewer.com/tx"
+        ]))
         _ = runtime.flush()
 
         XCTAssertEqual(find(runtime.root, id: "headerTitle")?.style.text, "Durger King")
@@ -375,14 +293,7 @@ final class StarTransactionFlowTests: XCTestCase {
     func testPaidMediaPreviewAffiliateAndDescLinks() throws {
         let flow = Flow()
         let runtime = try makeRuntime(flow)
-        let rows = [
-            rowValue(id: "affiliate", left: "Reason", rightSpans: [.record(["text": .string("Affiliate Program"), "link": .string("affiliate")])], rightLines: 1),
-        ]
-        let desc: [Value] = [
-            .record(["text": .string("Fee info ")]),
-            .record(["text": .string("Change Fee"), "link": .string("changeFee")]),
-        ]
-        try XCTUnwrap(flow.publish)(snapshot(artworkKind: "paidMedia", artworkImage: "media:paid", hasDesc: true, descSpans: desc, rows: rows))
+        try XCTUnwrap(flow.publish)(transaction(["messageId": 1, "media": ["photo"], "commission": 25]))
         _ = runtime.flush()
 
         let preview = try XCTUnwrap(find(runtime.root, id: "mediaPreview"))
@@ -410,29 +321,11 @@ final class StarTransactionFlowTests: XCTestCase {
     func testStarGiftConvertProfileToggleUpgradeAuthorAndDelete() throws {
         let flow = Flow()
         let runtime = try makeRuntime(flow)
-        let rows = [
-            rowValue(id: "peer", left: "From", icon: "starTxPeer:200:20", rightSpans: [.record(["text": .string("Alice"), "link": .string("peer:200")])], rightLines: 1, badgeText: "Send Gift", badgeAction: "sendGift", badgePayload: "200"),
-            rowValue(id: "value", left: "Value", icon: "icon.starCurrency", iconSize: 18, iconFill: true, rightSpans: [.record(["text": .string("50")])], badgeText: "Sell for 42 Stars", badgeAction: "convertStars"),
-            rowValue(id: "visibility", left: "Visibility", rightSpans: [.record(["text": .string("Shown")])], badgeText: "Hide", badgeAction: "displayOnMyPage"),
-        ]
-        try XCTUnwrap(flow.publish)(snapshot(
-            isGift: true,
-            artworkKind: "gift",
-            artworkImage: "",
-            title: "Red Rose",
-            hasAuthor: true,
-            authorText: "Released by @gifts",
-            hasInfo: false,
-            infoSpans: [],
-            rows: rows,
-            showProfileFooter: true,
-            savedToProfile: true,
-            showTosFooter: false,
-            buttonTitleKey: "Star.Transaction.Button.Upgrade",
-            buttonAction: "upgrade",
-            hasReference: true,
-            canDeleteGift: true
-        ))
+        try XCTUnwrap(flow.publish)(transaction([
+            "purpose": "starGift", "hasStarGift": true, "hasReference": true, "author": ["address": "gifts"],
+            "peer": ["id": "200", "compact": "Alice", "user": true], "ownerPeer": ["channel": false],
+            "gift": ["title": "Red Rose", "generic": ["price": 50], "saved": true, "convertStars": 42, "canUpgrade": true]
+        ]))
         _ = runtime.flush()
 
         XCTAssertNotNil(find(runtime.root, id: "giftSticker"))
@@ -440,11 +333,11 @@ final class StarTransactionFlowTests: XCTestCase {
         XCTAssertNotNil(find(runtime.root, id: "profileFooter"))
         XCTAssertNil(find(runtime.root, id: "tosFooter"))
 
-        flow.convertQuoteResult = .record(["allowed": .bool(false), "peerTitle": .string("Alice"), "stars": .int(42), "until": .string("Nov 28, 2026")])
+        flow.convertQuoteResult = .record(["deadline": 10, "now": 10, "peerTitle": .string("Alice"), "stars": .int(42), "until": .string("Nov 28, 2026")])
         try tap(runtime, "badge.value")
         XCTAssertEqual(flow.calls.suffix(2), ["convertQuote", "toast:Too late to convert"])
 
-        flow.convertQuoteResult = .record(["allowed": .bool(true), "peerTitle": .string("Alice"), "stars": .int(42), "until": .string("Nov 28, 2026")])
+        flow.convertQuoteResult = .record(["deadline": 10, "now": 9, "peerTitle": .string("Alice"), "stars": .int(42), "until": .string("Nov 28, 2026")])
         try tap(runtime, "badge.value")
         XCTAssertEqual(flow.confirms.last?.event, "convertConfirmed")
         XCTAssertEqual(flow.confirms.last?.title, "Convert Gift")
@@ -487,33 +380,12 @@ final class StarTransactionFlowTests: XCTestCase {
     func testUniqueGiftActionsPrepaidGiftUpgradeAndDisplayButton() throws {
         let flow = Flow()
         let runtime = try makeRuntime(flow)
-        let rows = [
-            rowValue(id: "peer", left: "Owner", icon: "starTxPeer:1:20", rightSpans: [.record(["text": .string("Me"), "link": .string("peer:1")])], rightLines: 1, badgeText: "Transfer", badgeAction: "transferUnique"),
-            rowValue(id: "attr.model.0", left: "Model", rightSpans: [.record(["text": .string("Gold")])], badgeText: "Rare", badgeColor: "#25a3b9"),
-        ]
-        try XCTUnwrap(flow.publish)(snapshot(
-            isGift: true,
-            isUniqueGift: true,
-            backdrop: "uniqueGiftBackdrop:1,2,3,0,,h,91.0",
-            showScene: false,
-            artworkKind: "gift",
-            artworkImage: "",
-            title: "Plush Pepe",
-            hasInfo: true,
-            infoSpans: [.record(["text": .string("Collectible #42"), "color": .string("white@0.6")])],
-            infoSize: 13,
-            infoBottomPad: 1,
-            hasResale: true,
-            resaleSpans: [.record(["text": .string("+500 "), "color": .string("white@0.8")]), .record(["text": .string("🤡"), "emoji": .string("starTx.star")])],
-            rows: rows,
-            showTosFooter: false,
-            buttonTitleKey: "Star.Transaction.Button.GiftUpgrade",
-            buttonAction: "giftUpgrade",
-            prepaidUpgradeHash: "prepaid_abc",
-            hasReference: true,
-            nftLink: "https://t.me/nft/PlushPepe-42",
-            canTransferUnique: true
-        ))
+        try XCTUnwrap(flow.publish)(transaction([
+            "purpose": "starGift", "hasStarGift": true, "uniqueNumber": 42, "uniqueTitle": "Plush Pepe",
+            "uniqueOwner": "1", "resale": true, "backdrop": "uniqueGiftBackdrop:1,2,3,0,,h,91.0",
+            "linkPrefix": "https://t.me/", "hasReference": true,
+            "gift": ["unique": ["total": 100, "issued": 42, "attributes": [["index": 0, "kind": "model", "name": "Gold", "rarity": "rare"]]]]
+        ]))
         _ = runtime.flush()
 
         XCTAssertNotNil(find(runtime.root, id: "resaleInfo"))
@@ -529,6 +401,11 @@ final class StarTransactionFlowTests: XCTestCase {
         runtime.handle("actionPicked", [.string("transferUnique")])
         try tap(runtime, "badge.peer")
         try tap(runtime, "badge.attr.model.0")
+        try XCTUnwrap(flow.publish)(transaction([
+            "purpose": "starGift", "transactionPeer": ["id": "200"],
+            "gift": ["hash": "prepaid_abc", "canUpgrade": true, "generic": ["upgradeStars": 0]]
+        ]))
+        _ = runtime.flush()
         try tap(runtime, "actionButton")
 
         XCTAssertEqual(flow.calls, [
@@ -542,21 +419,10 @@ final class StarTransactionFlowTests: XCTestCase {
             "giftUpgrade:closedAfterAction:prepaid_abc",
         ])
 
-        try XCTUnwrap(flow.publish)(snapshot(
-            isGift: true,
-            artworkKind: "gift",
-            artworkImage: "",
-            title: "Red Rose",
-            hasInfo: false,
-            infoSpans: [],
-            rows: [],
-            showProfileFooter: false,
-            savedToProfile: false,
-            showTosFooter: false,
-            buttonTitleKey: "Star.Transaction.StarGift.DisplayOnMyPage",
-            buttonAction: "displayOnMyPage",
-            hasReference: true
-        ))
+        try XCTUnwrap(flow.publish)(transaction([
+            "purpose": "starGift", "gift": ["title": "Red Rose", "convertStars": 42, "generic": ["price": 50]],
+            "hasReference": true
+        ]))
         _ = runtime.flush()
 
         try tap(runtime, "actionButton")

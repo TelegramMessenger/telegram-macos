@@ -36,13 +36,17 @@ final class WallpaperPickerFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["width"], .int(380))
         XCTAssertNotNil(libraries.violation(document, trust: .user))
 
-        var runtime: LoomRuntime? = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: [
+            "VoiceOver.Wallpaper.Item": "Wallpaper %1$d, %2$@",
+            "VoiceOver.Wallpaper.Gradient": "Gradient",
+        ])
+        var runtime: LoomRuntime? = LoomRuntime(document: document, environment: environment, lazy: false, libraries: libraries, trust: .app)
         runtime?.activateSources()
-        let selected = item("selected", kind: "wallpaper", preview: true, cloud: true, selected: true, thumb: "wallpaperPicker:file-1")
-        let deletable = item("other", kind: "wallpaper", preview: true, cloud: true, selected: false, thumb: "wallpaperPicker:file-2")
+        let selected = item("selected", kind: "pattern", preview: true, cloud: true, selected: true, thumb: "wallpaperPicker:file-1")
+        let deletable = item("other", kind: "photo", preview: true, cloud: true, selected: false, thumb: "wallpaperPicker:file-2")
         let builtin = item("builtin", kind: "builtin", preview: false, cloud: true, selected: false, colors: ["#dbddbb", "#6ba587"], thumb: "wallpaperPicker:builtin")
         let none = item("default", kind: "default", preview: false, cloud: false, selected: false)
-        let gradient = item("gradient", kind: "wallpaper", preview: true, cloud: false, selected: false, colors: ["#112233", "#445566"], rotation: 30)
+        let gradient = item("gradient", kind: "gradient", preview: true, cloud: false, selected: false, colors: ["#112233", "#445566"], rotation: 30)
         let gallery = Value.record(["ready": .bool(true), "items": .list([none, selected, builtin, deletable, gradient]), "phase": .int(0)])
         try XCTUnwrap(publish)(gallery)
         drainRuntime()
@@ -57,6 +61,7 @@ final class WallpaperPickerFlowTests: XCTestCase {
         }
         XCTAssertTrue(descendants { $0.kind == .media }.isEmpty)
         let tile = try XCTUnwrap(descendants { $0.style.id == "gradient" }.first)
+        XCTAssertEqual(tile.style.accessibilityLabel, "Wallpaper 5, Gradient")
         XCTAssertEqual(tile.style.pressScale, 1.03, accuracy: 0.0001)
         var chrome: Element?
         var drawn: LoomRecord?
@@ -116,7 +121,7 @@ final class WallpaperPickerFlowTests: XCTestCase {
 
     private func item(_ id: String, kind: String, preview: Bool, cloud: Bool, selected: Bool, colors: [String] = [], rotation: Int = 0, thumb: String = "") -> Value {
         .record([
-            "id": .string(id), "kind": .string(kind), "label": .string(id), "preview": .bool(preview), "cloud": .bool(cloud), "selected": .bool(selected),
+            "id": .string(id), "kind": .string(kind), "preview": .bool(preview), "cloud": .bool(cloud), "selected": .bool(selected),
             "colors": .list(colors.map { .string($0) }), "rotation": .int(rotation), "thumb": .string(thumb),
         ])
     }

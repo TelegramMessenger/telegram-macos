@@ -7,7 +7,7 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramMediaUtils
 import TelegramTheme
-import EntertainmentUI
+import InputDataUI
 import ChatModeTypes
 import TelegramUtils
 
@@ -45,6 +45,14 @@ public struct GroupCallScreenUIHooks {
     public let generateScamIconReversed: (NSColor, NSColor) -> CGImage
     public let reactionsListWidth: (Int, Int, Bool) -> CGFloat
     public let groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>
+    public let makeMessageEmojiPicker: (any AccountContextProtocol, @escaping (String) -> Void, @escaping (TelegramMediaFile) -> Void) -> LoomScreenController?
+    public var emojiesReactions: (any AccountContextProtocol, Int) -> Signal<ItemCollectionsView, NoError> = { _, _ in .complete() }
+    public var availableReactionsState: (any AccountContextProtocol) -> Signal<AvailableReactions?, NoError> = { _ in .single(nil) }
+    public var playCustomReactionEffect: (NSView, NSRect, any AccountContextProtocol, Int64) -> Void = { _, _, _, _ in }
+    public var hasPremiumStatusControl: (Peer, Bool) -> Bool = { _, _ in false }
+    public var premiumStatusControlSize: (Peer, Bool, Bool) -> NSSize? = { _, _, _ in nil }
+    public var requestMicrophonePermission: () -> Signal<Bool, NoError> = { .single(true) }
+    public var openMicrophoneSystemSettings: () -> Void = {}
 
     public init(forceUpdateStatusBarIconByDockTile: @escaping (any SharedAccountContextProtocol) -> Void,
                 getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> GroupCallContext?,
@@ -54,7 +62,8 @@ public struct GroupCallScreenUIHooks {
                 generateFakeIconReversed: @escaping (NSColor, NSColor) -> CGImage,
                 generateScamIconReversed: @escaping (NSColor, NSColor) -> CGImage,
                 reactionsListWidth: @escaping (Int, Int, Bool) -> CGFloat,
-                groupCallContext: @escaping (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>) {
+                groupCallContext: @escaping (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>,
+                makeMessageEmojiPicker: @escaping (any AccountContextProtocol, @escaping (String) -> Void, @escaping (TelegramMediaFile) -> Void) -> LoomScreenController? = { _, _, _ in nil }) {
         self.forceUpdateStatusBarIconByDockTile = forceUpdateStatusBarIconByDockTile
         self.getCrossAccountGroupCall = getCrossAccountGroupCall
         self.updateCurrentGroupCallValue = updateCurrentGroupCallValue
@@ -64,6 +73,7 @@ public struct GroupCallScreenUIHooks {
         self.generateScamIconReversed = generateScamIconReversed
         self.reactionsListWidth = reactionsListWidth
         self.groupCallContext = groupCallContext
+        self.makeMessageEmojiPicker = makeMessageEmojiPicker
     }
 
     private static var _shared: GroupCallScreenUIHooks?

@@ -42,7 +42,7 @@ enum StarAuctionListLoomLibrary {
             "sticker": .string(LoomStickerFiles.name(item.gift.file)),
             "round": .int(Int(item.round)),
             "totalRounds": .int(Int(item.totalRounds)),
-            "amount": .int(Int(item.amount)),
+            "amountText": .string(item.amount.formattedWithSeparator),
             "place": .int(Int(item.place)),
             "outbid": .bool(item.outbid),
             "date": .int(Int(item.date)),
@@ -53,26 +53,6 @@ enum StarAuctionListLoomLibrary {
         .record(["ready": .bool(true), "timeDifference": .double(timeDifference), "items": .list(items.map(record))])
     }
 
-    static func info(amount: Int, place: Int, outbid: Bool) -> Value {
-        let value = clown_space + Int64(amount).formattedWithSeparator
-        let text = outbid ? L.star.auctionActiveListOutbid(value) : L.star.auctionActiveListRanked(value, place)
-        let color: Value = outbid ? .string("red") : .string("text")
-        var spans: [Value] = []
-        for (index, part) in text.components(separatedBy: "**").enumerated() where !part.isEmpty {
-            let weight: Value = index % 2 == 1 ? .string("medium") : .null
-            let pieces = part.components(separatedBy: clown)
-            for (i, piece) in pieces.enumerated() {
-                if i > 0 {
-                    spans.append(.record(["text": .string(clown), "emoji": .string("lottie:star_currency_new:once:plain")]))
-                }
-                if !piece.isEmpty {
-                    spans.append(.record(["text": .string(piece), "weight": weight, "color": color]))
-                }
-            }
-        }
-        return .list(spans)
-    }
-
     static func make(context: any AccountContextProtocol, items: [Item]) -> LoomLibraries {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         libraries.implementSource("auctionList.state") { _, call, update in
@@ -81,10 +61,6 @@ enum StarAuctionListLoomLibrary {
             }
             update(state(items, timeDifference: context.timeDifference))
             return {}
-        }
-        libraries.implement("auctionList.info") { args in
-            guard args.count == 3 else { return .null }
-            return info(amount: args[0].asInt ?? 0, place: args[1].asInt ?? 0, outbid: args[2].isTruthy)
         }
         libraries.implement("auctionList.countdown") { args in .string(timerText(args.first?.asInt ?? 0)) }
         libraries.implementAction("auctionList.open") { args, _ in

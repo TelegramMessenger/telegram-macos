@@ -1,9 +1,6 @@
 import Cocoa
-import Localization
 import TelegramCore
 import WalletContext
-
-let walletCollectibleGiftTraitKeys = ["model", "backdrop", "symbol"]
 
 struct WalletCollectibleGiftTrait: Equatable {
     let name: String
@@ -28,20 +25,6 @@ func walletCollectibleTransferRoute(_ phase: WalletContext.Phase) -> WalletColle
         return .restoreSigningAccess
     } else {
         return .enterRecoveryPhrase
-    }
-}
-
-@available(macOS 10.15, *)
-func walletCollectibleKindText(_ kind: WalletContext.Collectible.Kind) -> String {
-    switch kind {
-    case .gift:
-        return L.wallet.collectibleDetailsControllerCollectibleGift
-    case .username:
-        return L.wallet.collectibleDetailsControllerUsername
-    case .anonymousNumber:
-        return L.wallet.collectibleDetailsControllerAnonymousNumber
-    case .other:
-        return L.wallet.collectibleDetailsControllerCollectible
     }
 }
 
@@ -74,30 +57,6 @@ enum WalletCollectibleActionRowItem {
         case removeColor
         case addToCard
         case removeFromCard
-
-        var title: String {
-            switch self {
-            case .transfer: return L.wallet.collectibleDetailsControllerActionTransfer
-            case .wear: return L.wallet.collectibleDetailsControllerActionWear
-            case .sell: return L.wallet.collectibleDetailsControllerActionSell
-            case .manageListing: return L.wallet.collectibleDetailsControllerManageListing
-            case .viewOnFragment: return L.wallet.collectibleDetailsControllerViewOnFragment
-            case .applyColor, .restrictedColor: return L.wallet.collectibleHeaderApplyColor
-            case .removeColor: return L.wallet.collectibleHeaderRemoveColor
-            case .addToCard: return L.wallet.collectibleHeaderAddToCard
-            case .removeFromCard: return L.wallet.collectibleHeaderRemoveFromCard
-            }
-        }
-
-        var menuTitle: String {
-            switch self {
-            case .applyColor, .restrictedColor: return L.wallet.collectablesApplyColor
-            case .removeColor: return L.wallet.collectablesRemoveColor
-            case .addToCard: return L.wallet.collectablesAddToCard
-            case .removeFromCard: return L.wallet.collectablesRemoveFromCard
-            case .transfer, .wear, .sell, .manageListing, .viewOnFragment: return title
-            }
-        }
 
         var image: NSImage? {
             switch self {

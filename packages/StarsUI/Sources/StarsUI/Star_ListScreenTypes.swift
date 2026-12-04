@@ -10,7 +10,7 @@ import TelegramUtils
 import TGUIKit
 
 public enum Star_TransactionType: Equatable {
-    public enum Source: Equatable {
+    public enum Source: String, Equatable {
         case peer
         case appstore
         case fragment

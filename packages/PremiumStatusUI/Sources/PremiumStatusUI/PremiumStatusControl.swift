@@ -25,7 +25,7 @@ public final class StarsEffectLayer: SimpleLayer {
     private let emitter = CAEmitterCell()
     private var currentColor: CGColor?
     private var currentSize: CGSize?
-    
+
     public var isPlaying: Bool = true {
         didSet {
             if self.isPlaying != oldValue {

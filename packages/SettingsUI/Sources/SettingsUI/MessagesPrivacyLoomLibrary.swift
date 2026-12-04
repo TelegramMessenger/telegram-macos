@@ -112,7 +112,7 @@ public enum MessagesPrivacyLoomLibrary {
         return [:]
     }
 
-    private static func selection(_ privacy: GlobalPrivacySettings.NonContactChatsPrivacy) -> Value {
+    static func selection(_ privacy: GlobalPrivacySettings.NonContactChatsPrivacy) -> Value {
         switch privacy {
         case .everybody:
             return .record(["mode": .string("everyone"), "price": .int(0), "nanos": .int(0)])

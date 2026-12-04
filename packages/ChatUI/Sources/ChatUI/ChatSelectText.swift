@@ -466,6 +466,7 @@ public class ChatSelectText : NSObject {
     private var beginInnerLocation:NSPoint = NSMakePoint(-1, -1)
     private var endInnerLocation:NSPoint = NSMakePoint(-1, -1)
     private let table: ChatSelectTextSource
+    private let historyScrollerGesture = ChatHistoryScrollerGesture()
     private var scrollListeners: [AnyObject] = []
     private var deselect:Bool = false
     private var started:Bool = false
@@ -543,12 +544,23 @@ public class ChatSelectText : NSObject {
 
         for type in [NSEvent.EventType.leftMouseDown, .rightMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp, .pressure] {
             window.set(mouseHandler: { [weak self, weak window] event -> KeyHandlerResult in
-                if let self, let window, !hasModals(window) {
-                    if let drawn = self.table as? ChatSelectTextDrawnSource, drawn.selectionHandle(event) {
-                        return .invoked
-                    }
-                    self.table.selectionPrepare(for: event)
+                guard let self, let window else { return .rejected }
+                let canSelect = !hasModals(window)
+                if self.historyScrollerGesture.handle(event, scroller: canSelect ? (self.table as? ChatLoomHistoryListHost)?.selectionScroller(for: event) : nil, willBegin: {
+                    self.started = false
+                    self.beginInnerLocation = .zero
+                    self.locationInWindow = nil
+                    self.startMessageId = nil
+                    self.isDragConfirmed = false
+                    self.inPressedState = false
+                }) {
+                    return .invoked
                 }
+                guard canSelect else { return .rejected }
+                if let drawn = self.table as? ChatSelectTextDrawnSource, drawn.selectionHandle(event) {
+                    return .invoked
+                }
+                self.table.selectionPrepare(for: event)
                 return .rejected
             }, with: self, for: type, priority: .supreme)
         }

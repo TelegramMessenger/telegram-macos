@@ -2,9 +2,8 @@ import AppKit
 import AVFoundation
 import SwiftSignalKit
 import TGUIKit
-import Localization
 
-enum StoryCaptureHoldHint: Equatable {
+enum StoryCaptureHoldHint: String {
     case zoom
     case lock
     case releaseToLock
@@ -19,15 +18,6 @@ enum StoryCaptureHoldHint: Equatable {
             self = .flip
         } else {
             self = .zoom
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .zoom: return L.storyCreationCamera.dragUpToZoom
-        case .lock: return L.storyCreationCamera.dragLeftToLock
-        case .releaseToLock: return L.storyCreationCamera.releaseToLock
-        case .flip: return L.storyCreationCamera.dragRightToSwitchCamera
         }
     }
 }

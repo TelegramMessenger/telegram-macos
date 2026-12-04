@@ -5,7 +5,6 @@ import LoomTelegram
 import XCTest
 
 // Legacy behaviour (S-175):
-// - Initial draft: the paid star first when starsAllowed == true; .all and .empty list every available reaction, .limited lists builtin + custom; .empty starts disabled (host initialState)
 // - Enable switch closes the picker and flips enabled; the editor, add row, max slider and stars switch show only while enabled (testEnabledScreenKeepsDraftWhileDisabled)
 // - Add row opens the channel-reactions emoji picker anchored at the row title with the current selection checked (testPickerTogglesBuiltinCustomAndPaidReactions)
 // - Picking an emoji toggles it in the live editor (channelReactions.toggle): removes its first occurrence when present, inserts it at the caret otherwise, as a typed edit that runs input; the picker's checked items follow every change (testPickerTogglesBuiltinCustomAndPaidReactions, testIgnoredEventsAndInputSync)
@@ -45,7 +44,7 @@ final class ChannelReactionsFlowTests: XCTestCase {
         var saved: LoomCall?
         var picked: LoomCall?
 
-        init(enabled: Bool = true, supportsPaid: Bool = true) throws {
+        init(enabled: Bool = true, supportsPaid: Bool = true, allowed: Value? = nil, catalogEmoji: String = "👍", paid: Bool = false) throws {
             var url = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { url.deleteLastPathComponent() }
             url.appendPathComponent("ChannelSettingsUI/Sources/ChannelSettingsUI/Loom/channel.reactions.loom")
@@ -56,7 +55,12 @@ final class ChannelReactionsFlowTests: XCTestCase {
             XCTAssertEqual(document.meta["returnKey"], .string("primary"))
             XCTAssertEqual(document.meta["buttonEnabled"], .string("canSave"))
             XCTAssertEqual(document.meta["analytics"], .string("peer_info.reactions"))
-            runtime = LoomRuntime(document: document, trust: .app)
+            runtime = LoomRuntime(document: document, initialState: [
+                "allowed": allowed ?? (enabled ? .list([.record(["emoji": .string(catalogEmoji)])]) : "empty"),
+                "paid": supportsPaid ? .bool(paid) : .null,
+                "paidId": "90",
+                "configuredLimit": 8,
+            ], trust: .app)
 
             let actions = [
                 "channelReactions.pick", "channelReactions.syncPicker", "channelReactions.closePicker",
@@ -69,6 +73,13 @@ final class ChannelReactionsFlowTests: XCTestCase {
                     if name == "channelReactions.save" { self?.saved = call }
                     if name == "channelReactions.pick" { self?.picked = call }
                 }
+            }
+            libraries.implementSource("channelReactions.available") { _, call, update in
+                if call.current.isNull {
+                    update(.list([.record(["reaction": .record(["emoji": .string(catalogEmoji)]), "fileId": "10"]),
+                                  .record(["reaction": "stars", "fileId": "80"])]))
+                }
+                return {}
             }
             libraries.implementSource("channelReactions.boostLevel") { [weak self] _, _, update in
                 self?.boostUpdate = update
@@ -94,14 +105,6 @@ final class ChannelReactionsFlowTests: XCTestCase {
             }
 
             runtime.adopt(libraries: libraries)
-            runtime.set("enabled", .bool(enabled))
-            runtime.set("supportsPaid", .bool(supportsPaid))
-            runtime.set("builtinIds", .list([.string("10"), .string("80")]))
-            runtime.set("paidId", .string("90"))
-            runtime.set("paidPickerId", .string("80"))
-            runtime.set("limit", .int(8))
-            runtime.set("text", .string("👍"))
-            runtime.set("entities", .list([Self.entity("10", emoji: "👍")]))
             runtime.activateSources()
             _ = runtime.flush()
         }
@@ -169,6 +172,27 @@ final class ChannelReactionsFlowTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [delivered], timeout: 1), .completed)
             _ = runtime.flush()
         }
+    }
+
+    func testInitialDraftUsesUTF16RangesAndPreservesEditsAcrossSourceReactivation() throws {
+        let family = "👨‍👩‍👧‍👦"
+        let allowed: Value = .list([.record(["emoji": "absent"]), .record(["emoji": .string(family)]),
+                                    .record(["customId": "9007199254740993"]), .record(["customId": "9007199254740993"])])
+        let screen = try Screen(allowed: allowed, catalogEmoji: family, paid: true)
+        XCTAssertEqual(screen.runtime.value(of: "text"), .string("⭐" + family + "🤡🤡"))
+        let expected: [Value] = [
+            .record(["type": "customEmoji", "fileId": "90", "text": "⭐", "offset": 0, "length": 1]),
+            .record(["type": "customEmoji", "fileId": "10", "text": .string(family), "offset": 1, "length": 11]),
+            .record(["type": "customEmoji", "fileId": "9007199254740993", "text": "🤡", "offset": 12, "length": 2]),
+            .record(["type": "customEmoji", "fileId": "9007199254740993", "text": "🤡", "offset": 14, "length": 2]),
+        ]
+        XCTAssertEqual(screen.runtime.value(of: "entities"), .list(expected))
+        screen.send("input", "emojies", "⭐", .list([expected[0]]))
+        screen.runtime.suspendSources()
+        screen.runtime.activateSources()
+        _ = screen.runtime.flush()
+        XCTAssertEqual(screen.runtime.value(of: "text"), .string("⭐"))
+        XCTAssertEqual(screen.runtime.value(of: "entities"), .list([expected[0]]))
     }
 
     func testEnabledScreenKeepsDraftWhileDisabled() throws {

@@ -29,10 +29,14 @@ enum BusinessIntroLoomLibrary {
             let disposable = (snapshots |> deliverOnMainQueue).start(next: { intro, random in
                 update(.record([
                     "ready": .bool(true),
-                    "title": .string(intro?.title ?? ""),
-                    "message": .string(intro?.text ?? ""),
-                    "sticker": .string(intro?.stickerFile.map(files.register) ?? ""),
-                    "random": .string(random.map(files.register) ?? ""),
+                    "intro": intro.map { intro in
+                        .record([
+                            "title": .string(intro.title),
+                            "text": .string(intro.text),
+                            "sticker": intro.stickerFile.map { .string(files.register($0)) } ?? .null,
+                        ])
+                    } ?? .null,
+                    "random": random.map { .string(files.register($0)) } ?? .null,
                     "titleLimit": .int(Int(titleLimit)),
                     "messageLimit": .int(Int(messageLimit)),
                 ]))

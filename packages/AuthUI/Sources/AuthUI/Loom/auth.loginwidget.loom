@@ -7,6 +7,7 @@ import auth
 import loginWidget
 
 state prompt = [:]
+state permissionBotMarker = ""
 state accountId = ""
 state urlAuth = false
 state reportsResult = false
@@ -218,7 +219,7 @@ FillScreen(bottom: 10) {
                     SwitchRow(title: l10n("LoginWidget.AllowMessages"), on: allowMessages, id: "allowMessages", enabled: ready())
                         .onTap { if ready() { allowMessages = !allowMessages } }
                 }
-                Text(spans: loginWidget.permissionSpans(prompt.bot)).font(.caption).color(.listGray)
+                Text(spans: loginWidget.permissionSpans(prompt.bot, l10n("LoginWidget.PermissionApplyTo", permissionBotMarker))).font(.caption).color(.listGray)
                     .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
             }
         }

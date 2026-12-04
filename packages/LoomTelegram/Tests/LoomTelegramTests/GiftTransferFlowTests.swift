@@ -11,12 +11,16 @@ final class GiftTransferFlowTests: XCTestCase {
         var cancelledQueries: [String] = []
     }
 
-    private func peer(_ id: String, _ title: String, status: String = "") -> Value {
-        .record(["id": .string(id), "title": .string(title), "status": .string(status), "statusColor": .string("secondary"), "avatar": .string("peer:" + id)])
+    private func peer(_ id: String, _ title: String, status: String = "", birthday: Bool = false, frequent: Bool = false) -> Value {
+        .record([
+            "id": .string(id), "title": .string(title), "avatar": .string("peer:" + id),
+            "presence": .string(status), "accent": false, "address": "",
+            "birthday": .bool(birthday), "frequent": .bool(frequent), "initial": .string(String(title.prefix(1)).uppercased()),
+        ])
     }
 
     private func search(_ query: String, searching: Bool = false, peers: [Value] = []) -> Value {
-        .record(["query": .string(query), "searching": .bool(searching), "peers": .list(peers)])
+        .record(["query": .string(query), "complete": .bool(!searching), "peers": .list(peers)])
     }
 
     private func runtime(_ stubs: Stubs, unlockAt: Int? = nil) throws -> LoomRuntime {
@@ -25,13 +29,12 @@ final class GiftTransferFlowTests: XCTestCase {
         let path = root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.gift.transfer.loom")
         let source = try String(contentsOf: path, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let alice = peer("1", "Alice", status: "online")
+        let alice = peer("1", "Alice", status: "online", birthday: true, frequent: true)
         libraries.implementSource("giftTransfer.recipients") { _, _, update in
             update(.record([
                 "ready": .bool(true),
-                "birthdays": .list([alice]),
-                "frequent": .list([alice, self.peer("2", "Bob")]),
-                "contacts": .list([.record(["letter": .string("C"), "peers": .list([self.peer("3", "Carol")])])]),
+                "frequent": .list([alice, self.peer("2", "Bob", frequent: true)]),
+                "contacts": .list([alice, self.peer("2", "Bob", frequent: true), self.peer("3", "Carol")]),
             ]))
             return {}
         }

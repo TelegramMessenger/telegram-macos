@@ -338,6 +338,8 @@ enum L {
         static func consentOriginDemo(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.Consent.OriginDemo", hash: 0x6dbe8a0c8dbf5761, [p1]) }
         static var consentOriginScreen: String { Localization.translate(key: "LoomDeveloper.Consent.OriginScreen", hash: 0xb75bada093ccfc8e) }
         static var consentOriginTyped: String { Localization.translate(key: "LoomDeveloper.Consent.OriginTyped", hash: 0xb92fa7a1495f9751) }
+        static func editedCopyPublisherChanges(_ p1: String, _ p2: String) -> String { Localization.translate(key: "LoomDeveloper.EditedCopyPublisherChanges", hash: 0xbbd767f39a337ed6, [p1, p2]) }
+        static func editedCopyYourEdits(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.EditedCopyYourEdits", hash: 0xf4324f9d5ba50026, [p1]) }
     }
 
     enum mainViewController {
@@ -400,6 +402,7 @@ enum L {
     }
 
     enum plugins {
+        static func editFailed(_ p1: String) -> String { Localization.translate(key: "Plugins.EditFailed", hash: 0x0c3290e469c235c6, [p1]) }
         static var showInSettings: String { Localization.translate(key: "Plugins.ShowInSettings", hash: 0xc5e95c52f6392f63) }
         static func studioInstallFailed(_ p1: String) -> String { Localization.translate(key: "Plugins.StudioInstallFailed", hash: 0x603840a599e2b18d, [p1]) }
         static func studioInstalled(_ p1: String) -> String { Localization.translate(key: "Plugins.StudioInstalled", hash: 0xc9c7832165915356, [p1]) }

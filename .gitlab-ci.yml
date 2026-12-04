@@ -27,6 +27,18 @@ variables:
     SKIP_APPS:
         value: ""
         description: "Beta: don't build or publish these apps in this pipeline (telegram, dictator, loom or all)"
+    TELEGRAM_DRY_RUN:
+        value: "0"
+        description: "Beta: 1 builds Telegram and runs the whole deploy into the beta-dry channel only, with no beta feed, channel posts, symbols or ship-gate record (use with DEPLOY_APPS=telegram SKIP_APPS=dictator,loom)"
+    TELEGRAM_NOTARIZE_ONCE:
+        value: "0"
+        description: "Deploy: x86_64 thins the x86_64 app from the notarized universal app instead of notarizing it again; all thins arm64 too (its archive keeps 2.6 MB of x86_64 Swift runtime); 0 notarizes every architecture"
+    TELEGRAM_UPLOAD_SPLIT:
+        value: "1"
+        description: "Deploy: copy each archive of 32 MB or more to the update host in this many parallel parts (1 to 16)"
+    TELEGRAM_STAGE_UPLOADS:
+        value: "0"
+        description: "Deploy: 1 copies each archive to the update host as a hidden file as soon as it is packed and publishes it after every variant is verified"
 
 localization:
     stage: verify
@@ -218,6 +230,8 @@ dictator-release:
     resource_group: telegram-mac-build
     stage: auxiliary
     dependencies: []
+    allow_failure:
+        exit_codes: 3
     except:
         - tags
     variables:
@@ -316,6 +330,7 @@ appstore:
 
 release:
     resource_group: telegram-mac-build
+    timeout: 3h
     tags:
         - release
     stage: deploy

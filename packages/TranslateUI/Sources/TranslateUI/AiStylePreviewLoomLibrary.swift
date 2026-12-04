@@ -10,10 +10,10 @@ import TelegramCore
 import TelegramMedia
 
 public struct StylePreviewInfo: Equatable {
-    var title: String
-    var description: String
-    var emojiFileId: Int64?
-    var authorUsername: String?
+    let title: String?
+    let description: String?
+    let emojiFileIds: [Int64?]
+    let authorUsername: String?
 }
 
 public func fetchAiStylePreviewInfo(context: any AccountContextProtocol, slug: String, analyticsContext: AnalyticsContext? = nil) -> Signal<StylePreviewInfo?, NoError> {
@@ -36,19 +36,12 @@ public func fetchAiStylePreviewInfo(context: any AccountContextProtocol, slug: S
         guard case let .Loaded(content) = resolved.webpage.content else {
             return nil
         }
-        var info = StylePreviewInfo(
-            title: content.title ?? slug,
-            description: content.text ?? "",
-            emojiFileId: nil,
-            authorUsername: content.author
-        )
-        for attr in content.attributes {
-            if case let .aiTextStyle(styleAttr) = attr {
-                info.emojiFileId = styleAttr.emojiFileId
-                break
+        let emojiFileIds = content.attributes.reduce(into: [Int64?]()) { ids, attribute in
+            if case let .aiTextStyle(style) = attribute {
+                ids.append(style.emojiFileId)
             }
         }
-        return info
+        return StylePreviewInfo(title: content.title, description: content.text, emojiFileIds: emojiFileIds, authorUsername: content.author)
     }
     return origin.preservingPresentation(signal)
 }
@@ -82,18 +75,19 @@ public enum AiStylePreviewLoomLibrary {
             let origin = preview.origin(for: context)
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
-            let limit: Int32 = context.appConfiguration.getGeneralValue("aicompose_tone_examples_num", orElse: 3)
-            update(.record(["limit": .int(Int(limit)), "installed": .bool(false)]))
+            let configuredLimit = context.appConfiguration.data?["aicompose_tone_examples_num"] as? Double
+            let limit = configuredLimit.map { Value.int(Int(Int32($0))) } ?? .null
+            update(.record(["limit": limit, "customSlugs": .list([])]))
 
             let signal = context.engine.messages.composeAIMessageStyles() |> take(1) |> deliverOnMainQueue
             let disposable = origin.preservingPresentation(signal).start(next: { styles in
-                let installed = styles.contains { style in
+                let customSlugs = styles.compactMap { style -> Value? in
                     if case let .custom(custom) = style.content {
-                        return custom.slug == preview.slug
+                        return .string(custom.slug)
                     }
-                    return false
+                    return nil
                 }
-                update(.record(["limit": .int(Int(limit)), "installed": .bool(installed)]))
+                update(.record(["limit": limit, "customSlugs": .list(customSlugs)]))
             })
             return { disposable.dispose() }
         }

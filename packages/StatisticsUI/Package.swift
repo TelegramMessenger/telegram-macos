@@ -12,7 +12,6 @@ let deps: [(String, String)] = [
     ("ShortPeerRow", "../ShortPeerRow"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("MessageTextUtils", "../MessageTextUtils"),
-    ("BoostUI", "../BoostUI"),
     ("GraphCore", "../../submodules/telegram-ios/submodules/GraphCore"),
     ("AppAnalytics", "../AppAnalytics"),
 ]

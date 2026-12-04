@@ -8,12 +8,12 @@ final class EditImageFlowTests: XCTestCase {
         "1. Borderless clear fixed-size modal over a blurred backdrop that replaces an editor already open (headerless, modalBackground clear, background clear, analytics media_editor.image, ready gate on data, returnKey done).",
         "2. Canvas & Reset: mounts Media(\"editImage.canvas\") (kept mounted and hidden when elementsHidden); shows RESET button when !elementsHidden && canReset, tapping invokes editImage.reset(); hides and ignores reset when canReset == false.",
         "3. Controls bar (EditImageControls, S-295): width 350 without cutout / 400 with cutout, height 40, #303030, cornerRadius 6; Cancel (Modal.Cancel), Rotate, Flip, Draw, Aspect Ratio, optional Cutout, Done (custom doneString or Navigation.Done).",
-        "4. Tool hover & selection: hovering swaps icon editImage:<kind>:normal <-> editImage:<kind>:hover; selected states (isRotated, isHorizontalFlipped, hasDrawings, hasDimensions) reflect in button accessibility values.",
+        "4. Tool hover & selection: hovering swaps icon editImage:<kind>:normal <-> editImage:<kind>:hover; the orientation, flip, drawings and crop ratio determine the button accessibility values.",
         "5. Rotate (button + Cmd+R): calls editImage.rotate().",
         "6. Flip (button): calls editImage.flip().",
         "7. Draw (button + Cmd+D): calls editImage.openDraw().",
-        "8. Aspect Ratio / Dimensions: a. Plain mode, hasDimensions == false: opens ui.menu(\"dimensionPicked\", ...) with all 9 SelectionRectDimensions.all items (original, square, 2x3, 3x5, 3x4, 4x5, 5x7, 9x16, 16x9); picking invokes editImage.setDimensions(choice). b. Plain mode, hasDimensions == true: directly calls editImage.setDimensions(\"none\") without opening a menu. c. Disabled sizes (.disableSizes, sizesDisabled == true): button stays visible, tap is a no-op, dimensionPicked is ignored.",
-        "9. Cutout: shown only when canCutOut == true; tap calls editImage.openCutout(\"cutoutApplied\"); cutoutApplied closes via ui.done(\"cutout\") without cancel; ignored when canCutOut == false.",
+        "8. Aspect Ratio / Dimensions: a. Plain mode with no crop ratio: opens ui.menu(\"dimensionPicked\", ...) with all 9 SelectionRectDimensions.all items (original, square, 2x3, 3x5, 3x4, 4x5, 5x7, 9x16, 16x9); picking invokes editImage.setDimensions(choice). b. Plain mode with a crop ratio: directly calls editImage.setDimensions(\"none\") without opening a menu. c. Fixed crop ratio (.disableSizes): button stays visible, tap is a no-op, dimensionPicked is ignored.",
+        "9. Cutout: shown when the caller enables cutout and the system supports it; tap calls editImage.openCutout(\"cutoutApplied\"); cutoutApplied closes via ui.done(\"cutout\") without cancel; ignored when unavailable.",
         "10. Save / Return key: a. Done button / Return key calls editImage.save(\"saveResult\"); blocked while isExporting == true. b. saveResult(\"saved\") closes via ui.done(\"saved\") without editImage.cancel(). c. saveResult(\"saveFailed\") stays open and shows ui.toast(EditImage.ModalController.SaveFailed). d. saveResult(\"editsChanged\") stays open and shows ui.toast(EditImage.ModalController.EditsChanged). e. [swift] EditImageSession.save: exportGeneration check, stale-edit check before and after confirm callback, url == originalUrl ? nil : currentData, export cancellation on close.",
         "11. Cancel / Escape / Backdrop click: Cancel button, Escape (key escape), backdropCancel, reset-backdrop and controls-backdrop (clicks inside the editor outside the image) invoke editImage.cancel() and ui.done(\"cancelled\") exactly once (tapping controls bar itself does not cancel); closing the modal from outside (dim click, close all) closes without the cancel callback, like legacy close(), and a result already produced is still delivered.",
         "12. Hidden chrome while child modal (EditImageCanvasController / EditImageCutoutController) is open: elementsHidden hides canvas, reset and controls and blocks all editing/save/backdrop actions; explicit close still dismisses.",
@@ -32,38 +32,35 @@ final class EditImageFlowTests: XCTestCase {
     }
 
     private func makeState(
-        ready: Bool = true,
-        canReset: Bool = true,
+        canReset: Bool? = nil,
         elementsHidden: Bool = false,
-        isRotated: Bool = false,
+        orientation: String? = nil,
         isHorizontalFlipped: Bool = false,
-        hasDrawings: Bool = false,
-        hasDimensions: Bool = false,
+        paintingCount: Int = 0,
+        entityCount: Int = 0,
         dimensions: String = "none",
-        sizesDisabled: Bool = false,
+        fixedDimensions: String? = nil,
+        didApplyInitialSettings: Bool = true,
         canCutOut: Bool = false,
-        doneString: String = "",
-        isExporting: Bool = false,
-        hasSelectedImage: Bool = false,
-        canUndo: Bool = false,
-        canRedo: Bool = false
+        cutoutAvailable: Bool = true,
+        doneString: String? = nil,
+        isExporting: Bool = false
     ) -> Value {
         .record([
-            "ready": .bool(ready),
-            "canReset": .bool(canReset),
+            "ready": .bool(true),
+            "canReset": canReset.map(Value.bool) ?? .null,
             "elementsHidden": .bool(elementsHidden),
-            "isRotated": .bool(isRotated),
+            "orientation": orientation.map(Value.string) ?? .null,
             "isHorizontalFlipped": .bool(isHorizontalFlipped),
-            "hasDrawings": .bool(hasDrawings),
-            "hasDimensions": .bool(hasDimensions),
+            "paintingCount": .int(paintingCount),
+            "entityCount": .int(entityCount),
             "dimensions": .string(dimensions),
-            "sizesDisabled": .bool(sizesDisabled),
+            "fixedDimensions": fixedDimensions.map(Value.string) ?? .null,
+            "didApplyInitialSettings": .bool(didApplyInitialSettings),
             "canCutOut": .bool(canCutOut),
-            "doneString": .string(doneString),
+            "cutoutAvailable": .bool(cutoutAvailable),
+            "doneString": doneString.map(Value.string) ?? .null,
             "isExporting": .bool(isExporting),
-            "hasSelectedImage": .bool(hasSelectedImage),
-            "canUndo": .bool(canUndo),
-            "canRedo": .bool(canRedo),
         ])
     }
 
@@ -238,7 +235,7 @@ final class EditImageFlowTests: XCTestCase {
     func testToolsHoverSelectionAndActions() throws {
         let harness = Harness()
         let (_, runtime) = try makeScreen(
-            initial: makeState(isRotated: true, isHorizontalFlipped: true, hasDrawings: true, hasDimensions: false, canCutOut: true),
+            initial: makeState(orientation: "up", isHorizontalFlipped: true, entityCount: 1, canCutOut: true),
             harness: harness
         )
 
@@ -270,7 +267,7 @@ final class EditImageFlowTests: XCTestCase {
 
     func testDimensionsMenuToggleAndDisabledSizes() throws {
         let harness = Harness()
-        let (_, runtime) = try makeScreen(initial: makeState(hasDimensions: false, sizesDisabled: false), harness: harness)
+        let (_, runtime) = try makeScreen(initial: makeState(), harness: harness)
 
         tap("tool-sizes", on: runtime)
         XCTAssertEqual(harness.lastMenuEvent, "dimensionPicked")
@@ -286,7 +283,7 @@ final class EditImageFlowTests: XCTestCase {
 
         harness.calls.removeAll()
         harness.lastMenuEvent = nil
-        harness.pushState?(makeState(hasDimensions: true, dimensions: "square", sizesDisabled: false))
+        harness.pushState?(makeState(dimensions: "square"))
         _ = runtime.flush()
 
         XCTAssertEqual(try XCTUnwrap(element("tool-sizes", in: runtime.root)).style.accessibilityValue, .bool(true))
@@ -296,9 +293,9 @@ final class EditImageFlowTests: XCTestCase {
 
         harness.calls.removeAll()
         harness.lastMenuEvent = nil
-        harness.pushState?(makeState(hasDimensions: true, dimensions: "square", sizesDisabled: true))
+        harness.pushState?(makeState(fixedDimensions: "square", didApplyInitialSettings: false))
         _ = runtime.flush()
-        XCTAssertNotNil(element("tool-sizes", in: runtime.root))
+        XCTAssertEqual(element("tool-sizes", in: runtime.root)?.style.accessibilityValue, .bool(true))
         tap("tool-sizes", on: runtime)
         XCTAssertTrue(runtime.handle("dimensionPicked", [.string("16x9")]))
         _ = runtime.flush()
@@ -312,6 +309,12 @@ final class EditImageFlowTests: XCTestCase {
         XCTAssertNil(element("tool-cutout", in: runtime.root))
         XCTAssertTrue(runtime.handle("cutout"))
         _ = runtime.flush()
+        XCTAssertTrue(harness.calls.isEmpty)
+
+        harness.pushState?(makeState(canCutOut: true, cutoutAvailable: false))
+        _ = runtime.flush()
+        XCTAssertNil(element("tool-cutout", in: runtime.root))
+        XCTAssertTrue(runtime.handle("cutout"))
         XCTAssertTrue(harness.calls.isEmpty)
 
         harness.pushState?(makeState(canCutOut: true))
@@ -456,7 +459,7 @@ final class EditImageFlowTests: XCTestCase {
 
     func testOverlayKeyboardAndClipboardHandlers() throws {
         let harness = Harness()
-        let (_, runtime) = try makeScreen(initial: makeState(hasSelectedImage: true, canUndo: true, canRedo: true), harness: harness)
+        let (_, runtime) = try makeScreen(initial: makeState(), harness: harness)
 
         XCTAssertTrue(runtime.handle("key", [.string("delete")]))
         XCTAssertTrue(runtime.handle("key", [.string("search")]))

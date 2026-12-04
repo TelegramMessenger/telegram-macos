@@ -1,5 +1,4 @@
 import Cocoa
-import ExternalVideoUtils
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -18,13 +17,12 @@ extension ChatLoomDrawnWebpage {
             layout.context.account.postbox.mediaBox.resourceStatus(representation.resource, approximateSynchronousValue: false)
                 |> map { ChatLoomDrawnRichSnapshot(articleStatus($0)) }
         }
-        let spinner = ExternalVideoLoader.isPlayable(layout.content) && ChatLoomDrawnRichStatus.snapshot("article:video:\(token)", item: item) {
-            sharedVideoLoader.status(for: layout.content)
-                |> map { status in
-                    if case .fetching? = status { return ChatLoomDrawnRichSnapshot(.Fetching(isActive: true, progress: 0)) }
+        let spinner = ChatMediaUIHooks.isExternalVideoPlayable(layout.content) && ChatLoomDrawnRichStatus.snapshot("article:video:\(token)", item: item) {
+            ChatMediaUIHooks.externalVideoIsFetching(layout.content)
+                |> map { fetching in
+                    if fetching { return ChatLoomDrawnRichSnapshot(.Fetching(isActive: true, progress: 0)) }
                     return ChatLoomDrawnRichSnapshot(.Local)
                 }
-                |> `catch` { _ in .single(ChatLoomDrawnRichSnapshot(.Local)) }
         }.map {
             if case .Fetching = $0.status { return true }
             return false
@@ -38,7 +36,7 @@ extension ChatLoomDrawnWebpage {
                 guard let radial = articleRadial(status) else { return false }
                 guard chrome.element(ChatLoomDrawnRichMediaStatus.dark(articleStatusID, radial, frame: rect)) else { return false }
             case .Local:
-                if !spinner, layout.isFullImageSize, let icon = ExternalVideoLoader.playIcon(layout.content) {
+                if !spinner, layout.isFullImageSize, let icon = ChatMediaUIHooks.externalVideoPlayIcon(layout.content) {
                     let iconFrame = frame.focus(icon.backingSize).offsetBy(dx: frame.minX, dy: frame.minY)
                     guard chrome.element(ChatLoomDrawnGeneratedImages.element("wpPlay", icon, iconFrame)) else { return false }
                 }

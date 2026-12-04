@@ -6,7 +6,7 @@ import navigate
 import passport
 import ui
 
-state data = ["ready": false, "mrzVersion": 0, "hasPrimary": false, "hasRelative": false, "hasBackside": false, "hasSelfie": false, "hasTranslation": false, "isMainNotFront": true, "idTitle": "", "idPlaceholder": "", "frontUploadDesc": "", "backUploadDesc": "", "frontUploadIcon": "icon.passportPassport", "showNativeName": false, "nativeTitle": "", "nativeDesc": "", "canDelete": false, "deleteTitle": "", "deleteConfirm": "", "deleteOption": "", "firstName": "", "middleName": "", "lastName": "", "firstNameNative": "", "middleNameNative": "", "lastNameNative": "", "gender": "", "genderLabel": "", "birthDay": "", "birthMonth": "", "birthYear": "", "citizenship": "", "citizenshipName": "", "residence": "", "residenceName": "", "identifier": "", "expiryDay": "", "expiryMonth": "", "expiryYear": "", "errors": [:], "frontDoc": nil, "backDoc": nil, "selfieDoc": nil, "translations": [], "canAddTranslation": true] from passport.identityState()
+state data = ["ready": false, "mrzVersion": 0, "hasPrimary": false, "hasRelative": false, "hasBackside": false, "hasSelfie": false, "hasTranslation": false, "documentKind": "", "showNativeName": false, "nativeLanguage": nil, "canDelete": false, "hasSavedDocument": false, "firstName": "", "middleName": "", "lastName": "", "firstNameNative": "", "middleNameNative": "", "lastNameNative": "", "gender": "", "birthDay": "", "birthMonth": "", "birthYear": "", "citizenship": "", "citizenshipName": "", "residence": "", "residenceName": "", "identifier": "", "expiryDay": "", "expiryMonth": "", "expiryYear": "", "errors": [:], "frontDoc": nil, "backDoc": nil, "selfieDoc": nil, "translations": [], "canAddTranslation": true] from passport.identityState()
 state firstName = ""
 state middleName = ""
 state lastName = ""
@@ -14,7 +14,6 @@ state firstNameNative = ""
 state middleNameNative = ""
 state lastNameNative = ""
 state gender = ""
-state genderLabel = ""
 state birthDay = ""
 state birthMonth = ""
 state birthYear = ""
@@ -34,6 +33,23 @@ state loaded = [:]
 state cleared = [:]
 
 func draft() = ["firstName": firstName, "middleName": middleName, "lastName": lastName, "firstNameNative": firstNameNative, "middleNameNative": middleNameNative, "lastNameNative": lastNameNative, "gender": gender, "birthday": birthDay + "." + birthMonth + "." + birthYear, "citizenship": citizenship, "residence": residence, "identifier": identifier, "expiryDate": expiryDay + "." + expiryMonth + "." + expiryYear]
+func genderLabel() = gender == "male" ? l10n("SecureId.Gender.Male") : (gender == "female" ? l10n("SecureId.Gender.Female") : "")
+
+func identifierTitle(kind) = kind == "passport" || kind == "internalPassport" ? l10n("SecureId.Identity.Passport.Placeholder")
+    : kind == "idCard" ? l10n("SecureId.Identity.CardId.Placeholder") : (kind == "driversLicense" ? l10n("SecureId.Identity.License.Placeholder") : "")
+
+func identifierPlaceholder(kind) = kind == "passport" || kind == "internalPassport" ? l10n("SecureId.Identity.Passport.InputPlaceholder")
+    : kind == "idCard" ? l10n("SecureId.Identity.CardId.InputPlaceholder") : (kind == "driversLicense" ? l10n("SecureId.Identity.License.InputPlaceholder") : "")
+
+func nativeLanguageName() {
+    let key = "Passport.Language." + data.nativeLanguage
+    let name = l10n(key)
+    return data.nativeLanguage == nil || name == key ? nil : name
+}
+
+func frontTitle() = data.hasBackside ? l10n("SecureId.Upload.Title.FrontSide") : l10n("SecureId.Upload.Title.MainPage")
+func frontIcon() = data.documentKind == "idCard" ? "icon.passportIdCard" : (data.documentKind == "driversLicense" ? "icon.passportDriverLicense" : "icon.passportPassport")
+
 func fieldError(id) = latinErrors[id] == true ? l10n("SecureId.InputError.LatinOnly") : (cleared[id] == true ? "" : (data.errors[id] ?? ""))
 
 on change(name) {
@@ -48,7 +64,6 @@ on change(name) {
             middleNameNative = data.middleNameNative
             lastNameNative = data.lastNameNative
             gender = data.gender
-            genderLabel = data.genderLabel
             birthDay = data.birthDay
             birthMonth = data.birthMonth
             birthYear = data.birthYear
@@ -137,9 +152,8 @@ on pick(id) {
     if id == "residence" { passport.pickCountry("residencePicked", l10n("SecureId.Identity.Placeholder.Residence"), residence) }
 }
 
-on genderPicked(code, label) {
+on genderPicked(code) {
     gender = code
-    genderLabel = label
     emit("edited")
 }
 
@@ -227,10 +241,12 @@ on identitySaved(ok, failedIds) {
 }
 
 on deleteTap() {
-    if data.deleteOption != "" {
-        ui.confirmOption("deleteConfirmed", data.deleteConfirm, l10n("Alert.OK"), data.deleteOption, l10n("Telegram.PassportController"), true)
+    let confirm = data.hasPrimary && !data.hasRelative ? l10n("SecureId.Delete.Confirm.PersonalDetails") : l10n("SecureId.Confirm.DeleteDocument")
+    let option = data.hasPrimary && data.hasRelative ? l10n("SecureId.Delete.PersonalDetails") : ""
+    if option != "" {
+        ui.confirmOption("deleteConfirmed", confirm, l10n("Alert.OK"), option, l10n("Telegram.PassportController"), true)
     } else {
-        ui.confirm("deleteConfirmedSingle", l10n("Telegram.PassportController"), data.deleteConfirm)
+        ui.confirm("deleteConfirmedSingle", l10n("Telegram.PassportController"), confirm)
     }
 }
 
@@ -294,7 +310,7 @@ component DateRow(label, day, month, year, dayId, monthId, yearId, error = "") {
     }.fillWidth()
 }
 
-component DocumentRow(doc, slot, confirmDelete = false) {
+component DocumentRow(doc, header, slot, confirmDelete = false) {
     VStack(spacing: 0) {
         HStack(spacing: 0) {
             ZStack {
@@ -304,8 +320,8 @@ component DocumentRow(doc, slot, confirmDelete = false) {
                 }
             }.frame(width: 60, height: 50).margin(trailing: 10)
             VStack(spacing: 4, alignment: .leading) {
-                Text(doc.header).font(.body).color(.text).lineLimit(1)
-                Text(doc.status).font(.body).color(doc.isError ? "red" : "secondary").lineLimit(1)
+                Text(header).font(.body).color(.text).lineLimit(1)
+                Text(doc.uploading ? l10n("SecureId.FileUpload.Progress", str(doc.uploadPercent) + "%") : doc.status).font(.body).color(doc.isError ? "red" : "secondary").lineLimit(1)
             }.fillWidth()
             ImageButton(image: "icon.stickerPackDelete", scale: 1.03).onTap { if confirmDelete { emit("removeFrontTap", doc.id) } else { passport.removeDocument(slot, doc.id) } }.id("delete_" + doc.id).accessibility(l10n("VoiceOver.Common.Delete")).padding(leading: 10)
         }.pixelCenter().padding(h: 20).frame(height: 60).fillWidth().id("row_" + doc.id)
@@ -336,26 +352,27 @@ ScrollView {
                 LegacyField(label: l10n("SecureId.Identity.Placeholder.FirstName"), text: $firstName, id: "firstName", placeholder: l10n("SecureId.Identity.InputPlaceholder.FirstName"), error: fieldError("firstName"))
                 LegacyField(label: l10n("SecureId.Identity.Placeholder.MiddleName"), text: $middleName, id: "middleName", placeholder: l10n("SecureId.Identity.InputPlaceholder.MiddleName"), error: fieldError("middleName"))
                 LegacyField(label: l10n("SecureId.Identity.Placeholder.LastName"), text: $lastName, id: "lastName", placeholder: l10n("SecureId.Identity.InputPlaceholder.LastName"), error: fieldError("lastName"))
-                LegacySelector(label: l10n("SecureId.Identity.Placeholder.Gender"), value: genderLabel, id: "gender", error: fieldError("gender"))
+                LegacySelector(label: l10n("SecureId.Identity.Placeholder.Gender"), value: genderLabel(), id: "gender", error: fieldError("gender"))
                 DateRow(label: l10n("SecureId.Identity.Placeholder.Birthday"), day: $birthDay, month: $birthMonth, year: $birthYear, dayId: "birthDay", monthId: "birthMonth", yearId: "birthYear", error: fieldError("birthday"))
                 LegacySelector(label: l10n("SecureId.Identity.Placeholder.Citizenship"), value: citizenshipName, id: "citizenship", error: fieldError("citizenship"))
                 LegacySelector(label: l10n("SecureId.Identity.Placeholder.Residence"), value: residenceName, id: "residence", error: fieldError("residence"))
                 if data.hasRelative {
-                    LegacyField(label: data.idTitle, text: $identifier, id: "identifier", placeholder: data.idPlaceholder, limit: 20, error: fieldError("identifier"))
+                    LegacyField(label: identifierTitle(data.documentKind), text: $identifier, id: "identifier", placeholder: identifierPlaceholder(data.documentKind), limit: 20, error: fieldError("identifier"))
                     DateRow(label: l10n("SecureId.Identity.Placeholder.ExpiryDate"), day: $expiryDay, month: $expiryMonth, year: $expiryYear, dayId: "expiryDay", monthId: "expiryMonth", yearId: "expiryYear", error: fieldError("expiryDate"))
                 }
                 if data.showNativeName {
                     SectionGap()
-                    Text(data.nativeTitle).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 7, trailing: 20).fillWidth()
+                    let language = nativeLanguageName()
+                    Text(language == nil ? l10n("SecureId.NameNative.HeaderEmpty") : l10n("SecureId.NameNative.Header", upper(language))).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 7, trailing: 20).fillWidth()
                     LegacyField(label: l10n("SecureId.Identity.Placeholder.FirstName"), text: $firstNameNative, id: "firstNameNative", placeholder: l10n("SecureId.Identity.InputPlaceholder.FirstName"), error: fieldError("firstNameNative"))
                     LegacyField(label: l10n("SecureId.Identity.Placeholder.MiddleName"), text: $middleNameNative, id: "middleNameNative", placeholder: l10n("SecureId.Identity.InputPlaceholder.MiddleName"), error: fieldError("middleNameNative"))
                     LegacyField(label: l10n("SecureId.Identity.Placeholder.LastName"), text: $lastNameNative, id: "lastNameNative", placeholder: l10n("SecureId.Identity.InputPlaceholder.LastName"), error: fieldError("lastNameNative"))
-                    Text(data.nativeDesc).font(.caption).color(.listGray).padding(leading: 20, top: 9, bottom: 2, trailing: 20).fillWidth()
+                    Text(language == nil ? l10n("SecureId.NameNative.Desc.Language", data.residenceName) : l10n("SecureId.NameNative.Desc.Empty")).font(.caption).color(.listGray).padding(leading: 20, top: 9, bottom: 2, trailing: 20).fillWidth()
                 }
             }
             if data.hasRelative {
                 if !data.hasPrimary {
-                    LegacyField(label: data.idTitle, text: $identifier, id: "identifier", placeholder: data.idPlaceholder, limit: 20, error: fieldError("identifier"))
+                    LegacyField(label: identifierTitle(data.documentKind), text: $identifier, id: "identifier", placeholder: identifierPlaceholder(data.documentKind), limit: 20, error: fieldError("identifier"))
                     DateRow(label: l10n("SecureId.Identity.Placeholder.ExpiryDate"), day: $expiryDay, month: $expiryMonth, year: $expiryYear, dayId: "expiryDay", monthId: "expiryMonth", yearId: "expiryYear", error: fieldError("expiryDate"))
                 }
                 SectionGap()
@@ -364,20 +381,20 @@ ScrollView {
                     Text(fieldError("scan")).font(.body).color(.red).padding(leading: 20, top: 2, bottom: 4, trailing: 20).fillWidth()
                 }
                 if data.frontDoc != nil {
-                    DocumentRow(doc: data.frontDoc, slot: "front", confirmDelete: true)
+                    DocumentRow(doc: data.frontDoc, header: frontTitle(), slot: "front", confirmDelete: true)
                 } else {
-                    UploadSideRow(id: "uploadFront", icon: data.frontUploadIcon, title: data.isMainNotFront ? l10n("SecureId.Upload.Title.MainPage") : l10n("SecureId.Upload.Title.FrontSide"), desc: data.frontUploadDesc, slot: "front")
+                    UploadSideRow(id: "uploadFront", icon: frontIcon(), title: frontTitle(), desc: data.hasBackside ? l10n("SecureId.Upload.Front") : l10n("SecureId.Upload.Main"), slot: "front")
                 }
                 if data.hasBackside {
                     if data.backDoc != nil {
-                        DocumentRow(doc: data.backDoc, slot: "back")
+                        DocumentRow(doc: data.backDoc, header: l10n("SecureId.Upload.Title.ReverseSide"), slot: "back")
                     } else {
-                        UploadSideRow(id: "uploadBack", icon: "icon.passportIdCardReverse", title: l10n("SecureId.Upload.Title.ReverseSide"), desc: data.backUploadDesc, slot: "back")
+                        UploadSideRow(id: "uploadBack", icon: "icon.passportIdCardReverse", title: l10n("SecureId.Upload.Title.ReverseSide"), desc: l10n("SecureId.Upload.Reverse"), slot: "back")
                     }
                 }
                 if data.hasSelfie {
                     if data.selfieDoc != nil {
-                        DocumentRow(doc: data.selfieDoc, slot: "selfie")
+                        DocumentRow(doc: data.selfieDoc, header: l10n("SecureId.Identity.Selfie"), slot: "selfie")
                     } else {
                         UploadSideRow(id: "uploadSelfie", icon: "icon.passportSelfie", title: l10n("SecureId.Identity.Selfie"), desc: l10n("SecureId.Upload.Selfie"), slot: "selfie")
                     }
@@ -388,8 +405,8 @@ ScrollView {
                     if fieldError("translation") != "" {
                         Text(fieldError("translation")).font(.body).color(.red).padding(leading: 20, top: 2, bottom: 4, trailing: 20).fillWidth()
                     }
-                    for doc in data.translations key doc.id {
-                        DocumentRow(doc: doc, slot: "translation")
+                    for doc, i in data.translations key doc.id {
+                        DocumentRow(doc: doc, header: l10n("SecureId.ScanNumber", i + 1), slot: "translation")
                     }
                     if data.canAddTranslation {
                         VStack(spacing: 0) {
@@ -407,7 +424,7 @@ ScrollView {
             if data.canDelete {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        RowTitle(text: data.deleteTitle, color: "red")
+                        RowTitle(text: data.hasSavedDocument ? l10n("SecureId.DeleteIdentity") : l10n("SecureId.Delete.PersonalDetails"), color: "red")
                         Spacer()
                     }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("deleteTap") }.id("delete")
                     Divider().padding(h: 20)

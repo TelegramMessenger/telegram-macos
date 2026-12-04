@@ -11,7 +11,6 @@ import TelegramTheme
 import TelegramUtils
 import TelegramIconsTheme
 import TelegramMediaUtils
-import SelectPeersUI
 import HiddenChats
 
 private let privateChatsIcon = generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsNotifyPrivateChats).precomposed(flipVertical: true))
@@ -48,19 +47,6 @@ public enum NotificationSettingsCategory: String {
             return channelsIcon
         case .stories:
             return storiesIcon
-        }
-    }
-
-    var selectSettings: SelectPeerSettings {
-        switch self {
-        case .privateChats:
-            return [.contacts, .remote, .bots]
-        case .groupChats:
-            return [.groups, .remote]
-        case .channels:
-            return [.channels, .remote]
-        case .stories:
-            return [.contacts, .remote]
         }
     }
 

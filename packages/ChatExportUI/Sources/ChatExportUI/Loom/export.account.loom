@@ -8,9 +8,11 @@ meta analytics = "export.account"
 import chatExport
 import fullExport
 import ui
+import "./export.settings.format.loom"
 
 state folder = nil
-state sections = []
+state defaultSections = 0
+state sections = nil
 state chatsExpanded = false
 state mediaExpanded = false
 state excluded = []
@@ -21,21 +23,21 @@ state encrypted = true
 state submitting = false
 
 func accountSections() = [
-    ["id": "personal", "title": "ExportData.PersonalInfo"],
-    ["id": "contacts", "title": "ExportData.Contacts"],
-    ["id": "stories", "title": "ExportData.Stories"]
+    ["id": "personal", "title": "ExportData.PersonalInfo", "mask": 1],
+    ["id": "contacts", "title": "ExportData.Contacts", "mask": 2],
+    ["id": "stories", "title": "ExportData.Stories", "mask": 512]
 ]
 func chatSections() = [
-    ["id": "personal_chats", "title": "ExportData.PersonalChats"],
-    ["id": "bot_chats", "title": "ExportData.BotChats"],
-    ["id": "private_groups", "title": "ExportData.PrivateGroups"],
-    ["id": "private_channels", "title": "ExportData.PrivateChannels"],
-    ["id": "public_groups", "title": "ExportData.PublicGroups"],
-    ["id": "public_channels", "title": "ExportData.PublicChannels"]
+    ["id": "personal_chats", "title": "ExportData.PersonalChats", "mask": 8],
+    ["id": "bot_chats", "title": "ExportData.BotChats", "mask": 16],
+    ["id": "private_groups", "title": "ExportData.PrivateGroups", "mask": 32],
+    ["id": "private_channels", "title": "ExportData.PrivateChannels", "mask": 64],
+    ["id": "public_groups", "title": "ExportData.PublicGroups", "mask": 128],
+    ["id": "public_channels", "title": "ExportData.PublicChannels", "mask": 256]
 ]
 func otherSections() = [
-    ["id": "sessions", "title": "ExportData.Sessions"],
-    ["id": "other", "title": "ExportData.Other"]
+    ["id": "sessions", "title": "ExportData.Sessions", "mask": 4],
+    ["id": "other", "title": "ExportData.Other", "mask": 1024]
 ]
 func media() = [
     ["id": "_id_export_photos", "title": "ChatExport.Photos"],
@@ -48,11 +50,18 @@ func media() = [
 ]
 func formats() = ["ExportData.FormatHtml", "ExportData.FormatJson", "ExportData.FormatBoth"]
 func selectedMedia() = filter(media(), item => !contains(excluded, item.id))
-func chatsOn() = filter(chatSections(), item => contains(sections, item.id))
+func selectedSections() = sections ?? map(
+    filter(accountSections() + chatSections() + otherSections(), item => floor(defaultSections / item.mask) % 2 == 1),
+    "id"
+)
+func chatsOn() {
+    let selected = selectedSections()
+    return filter(chatSections(), item => contains(selected, item.id))
+}
 
 on select(id) {
     if id == "size" {
-        ui.menu("sizePicked", map(sizes, mb => ["id": mb, "title": chatExport.size(mb).title, "checked": mb == size]))
+        ui.menu("sizePicked", map(sizes, mb => ["id": mb, "title": exportSizeText(mb).title, "checked": mb == size]))
     } else if id == "format" {
         ui.menu("formatPicked", map(range(3), i => ["id": i, "title": l10n(formats()[i]), "checked": i == format]))
     }
@@ -65,7 +74,8 @@ on folderPicked(value) { folder = value }
 on started() { ui.done() }
 
 on toggleSection(id) {
-    if contains(sections, id) { sections = filter(sections, s => s != id) } else { sections.append(id) }
+    let selected = selectedSections()
+    sections = contains(selected, id) ? filter(selected, s => s != id) : selected + [id]
 }
 
 on primary() {
@@ -74,13 +84,13 @@ on primary() {
             ui.shake("folder")
         } else {
             submitting = true
-            fullExport.start(sections, map(selectedMedia(), "id"), size, folder.path, format, encrypted)
+            fullExport.start(selectedSections(), map(selectedMedia(), "id"), size, folder.path, format, encrypted)
         }
     }
 }
 
-component SectionSwitch(item) {
-    SwitchRow(title: l10n(item.title), on: contains(sections, item.id), id: item.id).onTap { emit("toggleSection", item.id) }
+component SectionSwitch(item, selected) {
+    SwitchRow(title: l10n(item.title), on: contains(selected, item.id), id: item.id).onTap { emit("toggleSection", item.id) }
 }
 
 component CollapsibleRow(id, title, on, total, expanded) {
@@ -103,19 +113,21 @@ on toggleExpanded(id) {
 on toggleAll(id) {
     if id == "chats" {
         let ids = map(chatSections(), "id")
-        if count(chatsOn()) == 0 { sections = sections + ids } else { sections = filter(sections, s => !contains(ids, s)) }
+        let selected = selectedSections()
+        if count(chatsOn()) == 0 { sections = selected + ids } else { sections = filter(selected, s => !contains(ids, s)) }
     } else {
         excluded = count(selectedMedia()) == 0 ? [] : map(media(), "id")
     }
 }
 
 Screen {
+    let selected = selectedSections()
     SectionGap()
     Header(text: l10n("ExportData.AccountHeader"))
     Card {
         for item, i in accountSections() key item.id {
             if i > 0 { RowSeparator() }
-            SectionSwitch(item: item)
+            SectionSwitch(item: item, selected: selected)
         }
     }
 
@@ -125,7 +137,7 @@ Screen {
         if chatsExpanded {
             for item in chatSections() key item.id {
                 RowSeparator()
-                SectionSwitch(item: item)
+                SectionSwitch(item: item, selected: selected)
             }
         }
         RowSeparator()
@@ -143,7 +155,7 @@ Screen {
     }
 
     SectionGap()
-    let sizeText = chatExport.size(size)
+    let sizeText = exportSizeText(size)
     Header(text: l10n("ChatExport.SizeLimitHeader"))
     Card {
         SelectorRow(title: l10n("ChatExport.SizeLimit"), value: sizeText.title, id: "size")
@@ -155,7 +167,7 @@ Screen {
     Card {
         for item, i in otherSections() key item.id {
             if i > 0 { RowSeparator() }
-            SectionSwitch(item: item)
+            SectionSwitch(item: item, selected: selected)
         }
     }
 
@@ -167,7 +179,7 @@ Screen {
         Row(id: "folder") {
             RowTitle(text: l10n("ChatExport.Folder"))
             Spacer()
-            Text(folder.title ?? l10n("ChatExport.ChoosePath")).font(.row).color(.secondary).lineLimit(1).padding(top: 1)
+            Text(exportFolderTitle(folder.path) ?? l10n("ChatExport.ChoosePath")).font(.row).color(.secondary).lineLimit(1).padding(top: 1)
         }.onTap { chatExport.pickFolder("folderPicked") }
     }
     if folder != nil {

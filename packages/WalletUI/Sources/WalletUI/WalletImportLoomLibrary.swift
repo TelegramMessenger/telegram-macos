@@ -23,7 +23,6 @@ struct WalletWordSuggestions: Equatable {
 
 struct WalletImportState: Equatable {
     var words: [String]
-    var displayNumbers: [Int]
     var suggestions: WalletWordSuggestions? = nil
     var isImporting: Bool = false
     var mismatchedIndices: Set<Int> = []
@@ -121,12 +120,12 @@ private final class WalletImportSession {
         self.importFlow = WalletFlowAuthorization(walletContext: walletContext, reason: walletConfirmAccessFlowReason)
 
         let verificationIndices: [Int]
-        let initialDisplayNumbers: [Int]
+        let fieldCount: Int
         switch mode {
         case .importWallet, .enterRecoveryPhrase, .enableBackup:
             self.isVerification = false
             verificationIndices = []
-            initialDisplayNumbers = Array(1 ... 12)
+            fieldCount = 12
         case let .verify(words, keyRotation, _):
             self.isVerification = true
             if keyRotation, words.count == 24 {
@@ -136,7 +135,7 @@ private final class WalletImportSession {
             } else {
                 verificationIndices = Array(words.indices.shuffled().prefix(3)).sorted()
             }
-            initialDisplayNumbers = verificationIndices.map { $0 + 1 }
+            fieldCount = verificationIndices.count
         }
         if case .enableBackup = mode {
             self.isBackupEnableMode = true
@@ -145,7 +144,7 @@ private final class WalletImportSession {
         }
         self.verificationIndices = verificationIndices
         let hasPasteboard = !self.isVerification && NSPasteboard.general.availableType(from: [.string]) != nil
-        self.stateValue = Atomic(value: WalletImportState(words: Array(repeating: "", count: initialDisplayNumbers.count), displayNumbers: initialDisplayNumbers, hasPasteboardText: hasPasteboard))
+        self.stateValue = Atomic(value: WalletImportState(words: Array(repeating: "", count: fieldCount), hasPasteboardText: hasPasteboard))
         self.actionsDisposable.add(operationDisposable)
         self.actionsDisposable.add(walletStateDisposable)
     }
@@ -210,17 +209,10 @@ private final class WalletImportSession {
         return walletUIWindow(context, owner)
     }
 
-    private func canSubmit(_ state: WalletImportState) -> Bool {
-        if isVerification {
-            return walletIsPhraseValid(state, verification: true, isMnemonicWord: walletContext.isMnemonicWord) && !didCompleteVerification.with { $0 }
-        }
-        return walletCanSubmitImport(state, walletState: walletState, isMnemonicWord: walletContext.isMnemonicWord)
-    }
-
     private func currentRecord() -> Value {
-        let state = stateValue.with { $0 }
-        let invalid = Set(state.words.indices.filter { isInvalidWord(state, at: $0) })
-        return WalletImportLoomLibrary.record(state, mode: mode, canSubmit: canSubmit(state), invalidIndices: invalid)
+        WalletImportLoomLibrary.record(stateValue.with { $0 }, mode: mode, verificationIndices: verificationIndices,
+                                       walletState: walletState, didCompleteVerification: didCompleteVerification.with { $0 },
+                                       isMnemonicWord: walletContext.isMnemonicWord)
     }
 
     private func publish() {
@@ -346,7 +338,6 @@ private final class WalletImportSession {
                 words.append(contentsOf: Array(repeating: "", count: count - words.count))
             }
             current.words = words
-            current.displayNumbers = Array(1 ... count)
             current.suggestions = nil
             current.mismatchedIndices = current.mismatchedIndices.filter { $0 < count }
             return current
@@ -592,7 +583,6 @@ private final class WalletImportSession {
             self.updateState { current in
                 var current = current
                 current.words = Array(repeating: "", count: 24)
-                current.displayNumbers = Array(1 ... 24)
                 current.suggestions = nil
                 current.mismatchedIndices = []
                 return current
@@ -741,7 +731,6 @@ private final class WalletImportSession {
                     self.updateState { current in
                         var current = current
                         current.words = Array(repeating: "", count: current.words.count)
-                        current.displayNumbers = Array(1 ... current.words.count)
                         current.suggestions = nil
                         current.mismatchedIndices = []
                         return current
@@ -862,52 +851,49 @@ enum WalletImportLoomLibrary {
         }
     }
 
-    static func record(_ state: WalletImportState, mode: WalletImportMode, canSubmit: Bool, invalidIndices: Set<Int> = []) -> Value {
+    static func record(_ state: WalletImportState, mode: WalletImportMode, verificationIndices: [Int],
+                       walletState: WalletContext.State, didCompleteVerification: Bool, isMnemonicWord: (String) -> Bool) -> Value {
         let modeName: String
-        let isVerification: Bool
         switch mode {
         case .importWallet:
             modeName = "importWallet"
-            isVerification = false
         case .enterRecoveryPhrase:
             modeName = "enterRecoveryPhrase"
-            isVerification = false
         case .enableBackup:
             modeName = "enableBackup"
-            isVerification = false
         case .verify:
             modeName = "verify"
-            isVerification = true
         }
-        let showsPaste = !isVerification && state.hasPasteboardText && state.words.allSatisfy { $0.isEmpty }
-        let words: [Value] = state.words.indices.map { i in
-            .record([
-                "index": .int(i),
-                "number": .int(state.displayNumbers[i]),
-                "empty": .bool(state.words[i].isEmpty),
-                "mismatched": .bool(state.mismatchedIndices.contains(i)),
-                "invalid": .bool(invalidIndices.contains(i)),
-            ])
+        let phase: String
+        switch walletState.phase {
+        case .empty: phase = "empty"
+        case .wallet: phase = "wallet"
+        case .failed: phase = "failed"
+        case .creating: phase = "creating"
+        case .restoring: phase = "restoring"
         }
-        let suggestions: Value
-        if let s = state.suggestions, !s.words.isEmpty || s.isInvalid {
-            suggestions = .record([
-                "index": .int(s.index),
-                "invalid": .bool(s.isInvalid),
-                "chips": .int(s.words.count),
-            ])
-        } else {
-            suggestions = .null
+        let words: [Value] = state.words.map { word in
+            if word.isEmpty { return .string("empty") }
+            let normalized = walletNormalizeWord(word)
+            if normalized.isEmpty { return .string("whitespace") }
+            return .string(isMnemonicWord(normalized) ? "mnemonic" : "unknown")
         }
         return .record([
             "ready": .bool(true),
             "mode": .string(modeName),
-            "wordCount": .int(state.words.count),
-            "displayNumbers": .list(state.displayNumbers.map { .int($0) }),
+            "phase": .string(phase),
+            "hasActiveOperation": .bool(walletState.activeOperation != nil),
+            "isImporting": .bool(state.isImporting),
+            "didCompleteVerification": .bool(didCompleteVerification),
+            "hasPasteboardText": .bool(state.hasPasteboardText),
+            "verificationIndices": .list(verificationIndices.map { .int($0) }),
+            "mismatchedIndices": .list(state.mismatchedIndices.sorted().map { .int($0) }),
             "words": .list(words),
-            "showsPaste": .bool(showsPaste),
-            "canSubmit": .bool(canSubmit),
-            "suggestions": suggestions,
+            "suggestions": state.suggestions.map { .record([
+                "index": .int($0.index),
+                "invalid": .bool($0.isInvalid),
+                "chips": .int($0.words.count),
+            ]) } ?? .null,
         ])
     }
 

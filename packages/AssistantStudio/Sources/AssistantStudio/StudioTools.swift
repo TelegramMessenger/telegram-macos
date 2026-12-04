@@ -82,7 +82,10 @@ extension AssistantStudio {
         StudioToolSpec(name: "addon_request_permission", title: "Ask for a permission", subtitle: "The user answers in Telegram", rule: "confirm",
                        description: "Asks the user in Telegram to allow a permission the installed add-on declares (for example messages.read after they declined it at install). Returns whether they allowed it. You can never grant permissions yourself.",
                        parameters: ["id": idParameter, "permission": ["type": "string", "description": "A permission declared in plugin.json, e.g. messages.read or network:api.example.com."]],
-                       required: ["id", "permission"])
+                       required: ["id", "permission"]),
+        StudioToolSpec(name: "addon_edit_installed", title: "Edit an installed plugin", subtitle: "An editable copy in Loom Developer", rule: "confirm",
+                       description: "Makes a local copy of an installed plugin from any publisher as a Loom Developer project and opens it, so the user can fix a bug or change it with you. The copy runs instead of the original under the same id, is marked Modified, and keeps exactly the permissions the user gave the original; a permission it adds waits for the user's review in Telegram. Settings → Plugins → Restore Original brings the original back, and a publisher update never replaces the user's edits. Returns the project's id and folder: change its files with addon_read and addon_write while it is open in Loom Developer. For a plugin that already is a Loom Developer project it opens that project.",
+                       parameters: ["id": ["type": "string", "description": "The installed plugin's id, as addon_list shows it."]], required: ["id"])
     ]
 
     public static var toolNames: Set<String> { Set(specs.map(\.name)) }

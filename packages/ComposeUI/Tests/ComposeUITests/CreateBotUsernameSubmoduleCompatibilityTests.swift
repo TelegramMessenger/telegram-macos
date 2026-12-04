@@ -1,4 +1,6 @@
 import XCTest
+import Localization
+import LoomCore
 import TelegramCore
 @testable import ComposeUI
 
@@ -203,43 +205,56 @@ final class CreateBotUsernameSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertFalse(createBotCanCreate(name: "Durger King", username: tooShort, status: .valid))
     }
 
+    private final class English: LoomEnvironment {
+        func localized(_ key: String) -> String { _NSLocalizedString(key) }
+
+        func formatted(_ key: String, _ args: [Value]) -> String? {
+            translate(key: key, args.map { value -> CVarArg in
+                if case let .int(n) = value { return n }
+                return value.text
+            })
+        }
+    }
+
+    private func footer(_ status: CreateBotUsernameStatus, endings: CreateBotUsernameEndings) throws -> String {
+        let username = CreateBotUsername(typedText: "helperapp", endings: endings)
+        let record = CreateBotLoomLibrary.usernameRecord(username, premium: true, status: status, endings: endings)
+        let file = try XCTUnwrap(Bundle.module.url(forResource: "compose.createbot", withExtension: "loomb", subdirectory: "Loom"))
+        let document = try Document(data: Data(contentsOf: file))
+        let environment = English()
+        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["username": record], lazy: false, trust: .app)
+        var footer: String?
+        runtime.root.forEachDescendant { if $0.kind == .text { footer = $0.style.text } }
+        return try XCTUnwrap(footer)
+    }
+
     func testEndingListsAreJoinedLikeTheSubmoduleStrings() throws {
         let strings = try submoduleStrings()
         let endingFormat = try XCTUnwrap(strings["CreateBot.UsernameEnding"])
         let delimiter = try XCTUnwrap(strings["CreateBot.UsernameEndingDelimiter"])
         let finalDelimiter = try XCTUnwrap(strings["CreateBot.UsernameEndingFinalDelimiter"])
-        func expected(_ endings: [String]) -> String {
-            let items = endings.map { String(format: endingFormat, $0) }
-            guard let last = items.last else {
-                return ""
-            }
-            if items.count == 1 {
-                return last
-            }
-            return items.dropLast().joined(separator: delimiter) + finalDelimiter + last
-        }
-        for endings in [["bot"], ["ai", "app"], ["ai", "agent", "app", "game"]] {
-            XCTAssertEqual(createBotUsernameEndingsList(endings), expected(endings))
+        let hintFormat = try XCTUnwrap(strings["CreateBot.UsernameHint"])
+        for suffixes in [["ai"], ["ai", "app"], ["ai", "agent", "app", "game"]] {
+            let items = suffixes.map { String(format: endingFormat, $0) }
+            let last = try XCTUnwrap(items.last)
+            let list = items.count == 1 ? last : items.dropLast().joined(separator: delimiter) + finalDelimiter + last
+            let hint = String(format: hintFormat, String(format: endingFormat, "bot"), list)
+            XCTAssertEqual(try footer(.valid, endings: CreateBotUsernameEndings(configuredValue: suffixes)), hint.replacingOccurrences(of: "]()", with: "](premium)"))
         }
     }
 
     func testFooterTextsMatchTheSubmoduleStrings() throws {
         let strings = try submoduleStrings()
-        let list: ([String]) -> String = createBotUsernameEndingsList
-
-        let hintFormat = try XCTUnwrap(strings["CreateBot.UsernameHint"])
-        XCTAssertEqual(createBotUsernamePremiumHint(endings: self.endings, premiumLink: true), String(format: hintFormat, list(["bot"]), list(self.endings.premium)))
-        XCTAssertNil(createBotUsernamePremiumHint(endings: self.noConfiguredEndings, premiumLink: true))
-
-        let premiumRequiredFormat = try XCTUnwrap(strings["CreateBot.UsernameStatus.PremiumRequired"])
-        XCTAssertEqual(createBotUsernamePremiumRequiredText(ending: "app"), String(format: premiumRequiredFormat, list(["app"])))
-
+        XCTAssertEqual(try footer(.valid, endings: noConfiguredEndings), macEnglishStrings()["CreateBot.UsernameHint"])
+        let required = String(format: try XCTUnwrap(strings["CreateBot.UsernameStatus.PremiumRequired"]), "'app'")
+        let subscribe = try XCTUnwrap(macEnglishStrings()["CreateBot.ModalController.PremiumRequiredSubscribe"])
+        XCTAssertEqual(try footer(.premiumRequired, endings: endings), String(format: subscribe, required).replacingOccurrences(of: "]()", with: "](premium)"))
         let limitFormat = try XCTUnwrap(strings["CreateBot.UsernameStatus.SuffixLimit"])
-        let countOne = String(format: try XCTUnwrap(strings["CreateBot.UsernameStatus.SuffixLimitCount_1"]), Int32(1))
-        let countAny = String(format: try XCTUnwrap(strings["CreateBot.UsernameStatus.SuffixLimitCount_any"]), Int32(2))
-        XCTAssertEqual(createBotUsernameSuffixLimitText(limit: 1, endings: self.endings), String(format: limitFormat, countOne, list(self.endings.premium)))
-        XCTAssertEqual(createBotUsernameSuffixLimitText(limit: 2, endings: self.endings), String(format: limitFormat, countAny, list(self.endings.premium)))
-        XCTAssertEqual(createBotUsernameSuffixLimitText(limit: nil, endings: self.endings), String(format: limitFormat, countAny, list(self.endings.premium)))
+        for limit: Int32? in [1, 2, nil] {
+            let key = limit == 1 ? "CreateBot.UsernameStatus.SuffixLimitCount_1" : "CreateBot.UsernameStatus.SuffixLimitCount_any"
+            let count = String(format: try XCTUnwrap(strings[key]), limit ?? 2)
+            XCTAssertEqual(try footer(.suffixLimitExceeded(limit: limit), endings: endings), String(format: limitFormat, count, "'ai', 'agent', 'app' or 'game'"))
+        }
     }
 
     private func submoduleStrings() throws -> [String: String] {

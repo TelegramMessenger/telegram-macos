@@ -17,8 +17,8 @@ state maximum = 1
 state details = nil from starReactions.details()
 state balance = 0 from starReactions.balance()
 state channels = [] from starReactions.identities()
-state showMe = true
-state visibilityEdited = false
+state anonymous = false
+state showMe = nil
 state identity = nil
 state slider = nil
 state snappedAtBalance = false
@@ -29,19 +29,39 @@ func initialAmount() = min(50, maximum)
 func position() = slider ?? starReactions.sliderPosition(initialAmount(), maximum)
 func sliderRatio() = maximum > 1 ? max(0, min(1, (position() - 1) / (maximum - 1))) : 0
 func amount() = slider == nil ? initialAmount() : starReactions.amountAt(slider, maximum)
-func sender() = identity ?? details.identity ?? details.own
-func privacy() = showMe ? sender().id : nil
+func myReaction() = find(details.leaders ?? [], "mine")
+func sender() = identity ?? myReaction().peer ?? details.own
+func visibleIdentity() = showMe ?? !anonymous
+func privacy() = visibleIdentity() ? sender().id : nil
 func sendingOptions() = count(channels) == 0 ? [] : [details.own] + channels
-func colorsFor(value) = starReactions.colors(live ? value : nil)
-func displayLeaders() = slice(sortBy(
-    map(details.leaders ?? [], row => row.mine ? ["key": row.key, "peer": sender(), "amount": row.amount + (slider == nil ? 0 : amount()), "anonymous": !showMe] : row)
-    + (slider != nil && !any(details.leaders ?? [], row => row.mine) ? [["key": "mine", "peer": sender(), "amount": amount(), "anonymous": !showMe]] : []),
-    row => -row.amount), 0, 3)
+func tierColor(value) = value >= 10000 ? "#7c8695"
+    : value >= 2000 ? "#e6514e"
+    : value >= 500 ? "#ee7e20"
+    : value >= 250 ? "#e4a20a"
+    : value >= 100 ? "#5ab03d"
+    : value >= 50 ? "#3e9cdf" : "#985fdc"
+func colorsFor(value) {
+    let color = tierColor(value)
+    return live ? [color, color] : ["#ffac04", "#ffca35"]
+}
+func shortCount(value) = value < 1000 ? str(value) : starReactions.shortCount(value)
+func inlineStar(text, image) {
+    let marker = indexOf(text, "🤡")
+    let star = startsWith(image, "lottie:") || startsWith(image, "image:") ? ["text": "🤡", "emoji": image] : ["text": "🤡", "image": image]
+    return marker < 0 ? [["text": text]] : [["text": substring(text, 0, marker)], star, ["text": substring(text, marker + 1)]]
+}
+func displayLeaders() {
+    let top = slice(details.leaders ?? [], 0, 3)
+    let rows = map(top, (row, i) => row.mine
+        ? ["key": i, "peer": sender(), "amount": row.amount + (slider == nil ? 0 : amount()), "anonymous": !visibleIdentity()]
+        : ["key": i, "peer": row.peer, "amount": row.amount, "anonymous": row.anonymous])
+    let additional = slider != nil && !any(top, "mine") ? [["key": "mine", "peer": sender(), "amount": amount(), "anonymous": !visibleIdentity()]] : []
+    return slice(sortBy(rows + additional, row => -row.amount), 0, 3)
+}
 
 on change(name) {
-    if name == "details" && details.ready && !visibilityEdited {
-        showMe = details.showMe
-        visibilityEdited = true
+    if name == "details" && details.ready && showMe == nil {
+        showMe = !details.anonymous
     }
 }
 
@@ -77,7 +97,8 @@ on liveSliderWheel(progress) {
 }
 
 on chooseIdentity() {
-    ui.menu("identityPicked", map(sendingOptions(), peer => ["id": peer.id, "title": peer.title, "checked": sender().id == peer.id]))
+    let senderId = sender().id
+    ui.menu("identityPicked", map(sendingOptions(), peer => ["id": peer.id, "title": peer.title, "checked": senderId == peer.id]))
 }
 
 on identityPicked(id) {
@@ -87,14 +108,13 @@ on identityPicked(id) {
 
 on toggleVisibility() {
     if !live {
-        visibilityEdited = true
-        showMe = !showMe
+        showMe = !visibleIdentity()
         starReactions.updatePrivacy(privacy())
     }
 }
 
 on primary() {
-    if details.hasPeer && !sent {
+    if details.targetTitle != nil && !sent {
         if amount() > balance {
             starReactions.topUp(amount())
         } else {
@@ -127,7 +147,7 @@ component ReactionHeader(peer, hasChoices) {
                     .glass(radius: 18).accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }.id("dismiss")
             }
             Spacer()
-            Text(spans: starReactions.inlineStar(l10n("Star.Purchase.Balance", "🤡  " + str(balance)), "lottie:star_currency_new:once:plain"))
+            Text(spans: inlineStar(l10n("Star.Purchase.Balance", "🤡  " + str(balance)), "lottie:star_currency_new:once:plain"))
                 .font(.body).textAlign(.trailing).accessibility(l10n("Star.Purchase.Balance", str(balance))).id("balance")
         }.pixelCenter().padding(leading: 10, trailing: 12)
         Text(l10n("Stars.ReactScreen.Title")).font(size: 14, weight: .medium).textAlign(.center)
@@ -141,8 +161,11 @@ component AmountControl(value) {
     let knobX = max(2, min(292, 2 + floor(292 * ratio)))
     let label = format.number(value)
     let star = live ? "lottie:star_currency_new:still:tint" : "lottie:star_currency_new:once"
-    let badge = starReactions.badgeLayout(label)
-    let width = badge.width
+    let text = starReactions.badgeText(label)
+    let contentWidth = 32 + text.width
+    let width = max(100, contentWidth + 30)
+    let inset = round((width - contentWidth) / 2)
+    let contentHeight = max(30, text.height)
     let colors = colorsFor(value)
     ZStack(alignment: .leading) {
         VStack(spacing: 0) {
@@ -160,13 +183,13 @@ component AmountControl(value) {
         }.frame(height: 88)
         ZStack {
             Media("reactionBadge").frame(width: width, height: 58).value(tail).tint(colors[0]).id("amount-badge")
-            Media("reactionSparkles").frame(width: width, height: 48).offset(x: badge.inset - 20, y: -15)
-            if badge.spans != nil {
+            Media("reactionSparkles").frame(width: width, height: 48).offset(x: inset - 20, y: -15)
+            if text.spans != nil {
                 ZStack(alignment: .topLeading) {
                     Media(star).frame(width: 30, height: 30).color(.white)
-                        .margin(leading: badge.inset, top: badge.starTop)
-                    Text(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
-                        .margin(leading: badge.inset + 32, top: badge.textTop).id("amount-label")
+                        .margin(leading: inset, top: 8 + round((contentHeight - 30) / 2))
+                    Text(spans: text.spans).frame(width: text.width, height: text.height)
+                        .margin(leading: inset + 32, top: 10 + round((contentHeight - text.height) / 2)).id("amount-label")
                 }.frame(width: width, height: 58)
             } else {
                 HStack(spacing: 2) {
@@ -190,7 +213,7 @@ component SenderAvatar(row, visible) {
         }
         HStack(spacing: 0) {
             Image("icon.starReactionCount")
-            Text(starReactions.shortCount(row.amount)).font(size: 12, weight: .medium).color(.white).offset(x: 0.5)
+            Text(shortCount(row.amount)).font(size: 12, weight: .medium).color(.white).offset(x: 0.5)
         }.pixelCenter().padding(leading: 6, trailing: 8, top: 1.5, bottom: 3.5)
             .gradient(colors: colorsFor(row.amount), angle: 0).cornerRadius(10, curve: "continuous").border(.card, 2).clip().offset(y: 40)
     }.pixelCenter("round").frame(width: 70, height: 50)
@@ -232,7 +255,7 @@ component LivePreview(peer, value) {
         HStack(spacing: 0) {
             Image(peer.avatar).frame(width: 22, height: 22).cornerRadius(11)
             Text(peer.name).font(size: 13, weight: .medium).color(.white).lineLimit(1).frame(maxWidth: 150).padding(leading: 8)
-            Text(spans: starReactions.inlineStar("🤡" + str(value), "icon.starReactionPreview"))
+            Text(spans: inlineStar("🤡" + str(value), "icon.starReactionPreview"))
                 .font(.body).color(.white).padding(h: 3, v: 2).background("#00000033")
                 .cornerRadius(10, curve: "continuous").margin(leading: 4)
                 .accessibility(str(value) + " " + l10n("VoiceOver.Common.Stars"))
@@ -254,7 +277,8 @@ FillScreen(bottom: 0) {
             TopSenders(rows: leaders)
             SectionGap()
         }
-        Text(details.sent != nil ? l10n("Stars.ReactScreen.SentValue_other", details.sent) : l10n("Stars.ReactScreen.Info", details.title ?? ""))
+        let sentAmount = myReaction().amount
+        Text(sentAmount != nil ? l10n("Stars.ReactScreen.SentValue_other", sentAmount) : l10n("Stars.ReactScreen.Info", details.targetTitle ?? ""))
             .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: 20).fillWidth().id("info")
         if live {
             Spacer().frame(height: 12)
@@ -269,14 +293,14 @@ FillScreen(bottom: 0) {
             ZStack {
                 Divider().padding(h: 10).alignSelf(.top)
                 HStack(spacing: 10) {
-                    Checkbox(selected: showMe).accessibility(role: "none")
+                    Checkbox(selected: visibleIdentity()).accessibility(role: "none")
                     Text(l10n("Stars.ReactScreen.ShowMeInTop")).font(.body)
                 }.pixelCenter("round").offset(x: 1).frame(height: 40).onTap { emit("toggleVisibility") }
-                    .accessibility(l10n("Stars.ReactScreen.ShowMeInTop"), role: "checkBox", value: showMe).id("show-me")
+                    .accessibility(l10n("Stars.ReactScreen.ShowMeInTop"), role: "checkBox", value: visibleIdentity()).id("show-me")
             }.pixelCenter().fillWidth().frame(height: 50)
         }
         Button {
-            Text(spans: starReactions.inlineStar(l10n("Stars.ReactScreen.Send_other", "🤡  ", value), "image:Icon_Peer_Premium"))
+            Text(spans: inlineStar(l10n("Stars.ReactScreen.Send_other", "🤡  ", value), "image:Icon_Peer_Premium"))
                 .font(size: 13, weight: .medium).color(.accentText).textAlign(.center).padding(h: 20)
         }.fillWidth().frame(height: 40).justify(.center).pixelCenter("round").background(.accent)
             .cornerRadius(20, curve: "continuous").pressScale(1.03)

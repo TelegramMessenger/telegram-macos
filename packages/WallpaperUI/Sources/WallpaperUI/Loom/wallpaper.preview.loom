@@ -29,7 +29,7 @@ state data = [
     "hasPattern": false,
     "isMultiColor": false,
     "canShare": false,
-    "forBothTitle": "",
+    "forBothPeerName": nil,
     "forBoth": false,
     "requiresPremiumForBoth": false,
     "closeAllOnApply": true,
@@ -293,10 +293,11 @@ ZStack(alignment: .topLeading) {
                     checked: data.isBlurred
                 ).onTap { emit("toggleBlur") }
             }
-            if data.forBothTitle != "" {
+            let forBothTitle = data.forBothPeerName != nil ? l10n("Channel.Wallpaper.ApplyBoth", data.forBothPeerName) : ""
+            if forBothTitle != "" {
                 WallpaperPill(
                     id: "toggle-for-both",
-                    title: data.forBothTitle,
+                    title: forBothTitle,
                     icon: "wpCheck:\(data.forBoth ? 1 : 0)",
                     colors: [],
                     tint: data.forBoth ? data.forBothTintSelected : "#292b36",
@@ -360,7 +361,7 @@ ZStack(alignment: .topLeading) {
                                     .id("pattern-\(p.id)")
                                     .frame(width: 80, height: 80)
                                     .cornerRadius(12)
-                                    .accessibility(p.label, role: "radioButton", value: p.selected)
+                                    .accessibility(p.isNone ? l10n("Chat.WP.Pattern.None") : l10n("VoiceOver.Wallpaper.PatternItem", p.number), role: "radioButton", value: p.selected)
                                     .onTap { emit("selectPattern", p.id) }
                             }
                         }

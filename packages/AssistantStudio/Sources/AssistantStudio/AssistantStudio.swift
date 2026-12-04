@@ -28,6 +28,7 @@ public struct AssistantStudioEnvironment {
     public var screenChangesAvailable: () -> Bool = { false }
     public var compileReportingWarnings: ((String, String, @escaping LoomModuleResolver) throws -> (Document, [String]))?
     public var allowsDraftInstallation = true
+    public var editInstalled: ((String, @escaping (Result<LoomDeveloperProject, Error>) -> Void) -> Void)?
 
     public init(root: URL, renderDirectory: URL, registry: @escaping () -> LoomPluginRegistry?, runtime: @escaping () -> LoomPluginRuntime?,
                 compile: @escaping LoomPluginPackage.Compile = LoomPluginPackage.compileIsolated, presenter: AssistantStudioPresenter?) {
@@ -155,6 +156,7 @@ public final class AssistantStudio {
             case "addon_set_enabled": try setEnabled(params, finish)
             case "addon_remove": try remove(params, finish)
             case "addon_request_permission": try requestPermission(params, finish)
+            case "addon_edit_installed": try editInstalled(params, finish)
             default: throw StudioError("unknown tool \(name); tools: \(Self.specs.map(\.name).joined(separator: ", "))")
             }
         } catch {
@@ -269,7 +271,7 @@ public final class AssistantStudio {
             return ["id": id, "files": files.keys.sorted(), "tested": tested[id] == LoomPluginPackage.hash(files), "applied": ledger.item(id) != nil]
         }
         let others: [[String: Any]] = (registry?.records ?? []).filter { origin(of: $0.manifest.id) == nil }.map {
-            ["id": $0.manifest.id, "name": $0.manifest.name, "author": $0.manifest.author, "enabled": $0.enabled]
+            ["id": $0.manifest.id, "name": $0.manifest.name, "author": $0.manifest.author, "enabled": $0.enabled, "modified": $0.origin != nil]
         }
         return ["made_by_assistant": made, "drafts": draftsOut, "other_installed": others, "screen_changes_available": environment.screenChangesAvailable(),
                 "plugins_available": environment.runtime()?.available ?? false]
@@ -329,6 +331,17 @@ public final class AssistantStudio {
         drafts.linked[id] = nil
         linkedRuns[id] = nil
         linkedChanges[id] = nil
+    }
+
+    private func editInstalled(_ params: [String: Any], _ finish: @escaping (Result<Reply, Error>) -> Void) throws {
+        guard let id = params.string("id"), !id.isEmpty, id.utf8.count <= 100 else { throw StudioError("id is required") }
+        guard let edit = environment.editInstalled else { throw StudioError.unavailable("Telegram can't open Loom Developer right now") }
+        edit(id) { result in
+            finish(result.map { project in
+                ["id": project.pluginID, "name": project.name, "folder": project.folder.path,
+                 "note": "Opened in Loom Developer as the user's edited copy. Use addon_read and addon_write with this id while the project is open there; the user's Run reloads it."]
+            })
+        }
     }
 
     private func runLinked(_ params: [String: Any]) throws -> Reply? {

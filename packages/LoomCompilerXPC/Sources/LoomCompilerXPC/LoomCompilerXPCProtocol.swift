@@ -8,6 +8,8 @@ import Foundation
     func compileWidget(_ source: Data, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void)
     func compileWidgetPackage(_ source: Data, modules: LoomCompileModulesXPC, sourceID: String, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void)
     func compilePlugin(_ source: Data, modules: LoomCompileModulesXPC, sourceID: String, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void)
+    func diagnoseDeveloperPlugin(_ source: Data, modules: LoomCompileModulesXPC, sourceID: String, reply: @escaping ([[String: String]]?) -> Void)
+    func parseDeveloperRequest(_ data: Data, reply: @escaping (String?, String?, String?, [String: String]?) -> Void)
     func ping(reply: @escaping (Bool) -> Void)
     func compile(_ source: Data, prelude: Data?, trust: Int32, includeTelegramReads: Bool, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void)
     func compileWithModules(_ source: Data, prelude: Data?, trust: Int32, includeTelegramReads: Bool, modules: LoomCompileModulesXPC, sourceID: String?, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void)
@@ -21,8 +23,8 @@ public enum LoomCompilerXPCInterface {
     public static let maximumDocumentBytes = 4 * 1024 * 1024
     public static let maximumModuleBytes = 1024 * 1024
     public static let moduleTimeout: TimeInterval = 1
-    public static let requestWatchdog: TimeInterval = 2.5
-    public static let clientTimeout: TimeInterval = 3
+    public static let requestWatchdog: TimeInterval = 6
+    public static let clientTimeout: TimeInterval = 7
 
     public static let maximumWarnings = 32
     public static let maximumDiagnosticBytes = 512
@@ -99,6 +101,15 @@ public enum LoomCompilerXPCInterface {
 
     public static func service() -> NSXPCInterface {
         let interface = NSXPCInterface(with: LoomCompileServiceXPC.self)
+        #if !APP_STORE
+        let fields = NSSet(array: [NSDictionary.self, NSString.self]) as! Set<AnyHashable>
+        interface.setClasses(fields, for: #selector(LoomCompileServiceXPC.parseDeveloperRequest(_:reply:)), argumentIndex: 3, ofReply: true)
+        let reports = NSSet(array: [NSArray.self, NSDictionary.self, NSString.self]) as! Set<AnyHashable>
+        interface.setClasses(reports, for: #selector(LoomCompileServiceXPC.diagnoseDeveloperPlugin(_:modules:sourceID:reply:)), argumentIndex: 0, ofReply: true)
+        interface.setInterface(NSXPCInterface(with: LoomCompileModulesXPC.self),
+                               for: #selector(LoomCompileServiceXPC.diagnoseDeveloperPlugin(_:modules:sourceID:reply:)),
+                               argumentIndex: 1, ofReply: false)
+        #endif
         interface.setInterface(NSXPCInterface(with: LoomCompileModulesXPC.self),
                                for: #selector(LoomCompileServiceXPC.compileWithModules(_:prelude:trust:includeTelegramReads:modules:sourceID:reply:)),
                                argumentIndex: 4, ofReply: false)

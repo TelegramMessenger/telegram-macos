@@ -1,0 +1,35 @@
+[
+  {
+    "name": "Channel awaiting wallpapers below the required boost level",
+    "functions": {
+      "channelWallpapers.state": {
+        "ready": true, "loaded": false, "boostLevel": 1, "requiredLevel": 5, "badgeWidth": 45,
+        "iconWidth": 20, "tiles": [], "custom": null, "installedTheme": ""
+      }
+    },
+    "events": {"appear": [], "primary": [], "close": [], "imported": ["invalid", null]}
+  },
+  {
+    "name": "Group with an installed theme at the required boost level",
+    "state": {"isGroup": true},
+    "functions": {
+      "channelWallpapers.state": {
+        "ready": true, "loaded": true, "boostLevel": 5, "requiredLevel": 5, "badgeWidth": 45,
+        "iconWidth": 20, "custom": null, "installedTheme": "theme-wave",
+        "tiles": [{"id": "theme-wave", "emoji": "🌊", "sticker": "", "image": "", "colors": []}]
+      }
+    },
+    "events": {"appear": [], "primary": [], "close": []}
+  },
+  {
+    "name": "Channel with a removable custom wallpaper",
+    "functions": {
+      "channelWallpapers.state": {
+        "ready": true, "loaded": true, "boostLevel": 6, "requiredLevel": 5, "badgeWidth": 45,
+        "iconWidth": 20, "tiles": [], "installedTheme": "",
+        "custom": {"id": "custom", "emoji": "", "sticker": "", "image": "", "colors": []}
+      }
+    },
+    "events": {"primary": [], "close": []}
+  }
+]

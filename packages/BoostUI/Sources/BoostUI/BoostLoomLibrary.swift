@@ -18,12 +18,20 @@ public enum BoostLoomLibrary {
         avatars.update([peer])
 
         let isGroup = peer.isGroup || peer.isSupergroup
-        let samePeer = context.globalLocationId == .peer(peer.id)
+        let locationPeerId: Value
+        if case let .peer(id)? = context.globalLocationId {
+            locationPeerId = .string(id.description)
+        } else {
+            locationPeerId = .null
+        }
         let target = source.loomValue
         let linkPath = peer.addressName ?? "c/\(peer.id.id._internalGetInt64Value())"
         let link = context.meUrlPrefix + linkPath + "?boost"
         let config = AppActions.perform(.boostPremiumConfiguration, context) ?? BoostPlaceholderPremiumConfiguration()
-        let nameColors = context.peerNameColors.displayOrder.compactMap { context.peerNameColors.nameColorsChannelMinRequiredBoostLevel[$0] }
+        let peerNameColors = context.peerNameColors
+        let nameColors: [Value] = peerNameColors.displayOrder.map { color in
+            peerNameColors.nameColorsChannelMinRequiredBoostLevel[color].map { .int(Int($0)) } ?? .null
+        }
         let settings: Value = .record([
             "autoTranslation": .int(Int(config.minChannelAutotranslationLevel)),
             "audioTranscription": .int(Int(config.minGroupAudioTranscriptionLevel)),
@@ -35,7 +43,7 @@ public enum BoostLoomLibrary {
             "wallpaper": .int(Int(config.minChannelWallpaperLevel)),
             "customWallpaper": .int(Int(config.minChannelCustomWallpaperLevel)),
             "noAds": .int(Int(config.minChannelRestrictAdsLevel)),
-            "nameColors": .list(nameColors.map { .int(Int($0)) }),
+            "nameColors": .list(nameColors),
         ])
         let session = Session(context: context, peer: peer, boosts: boosts, myStatus: myStatus)
         let libraries = LoomLibraries([LoomTelegramLibraries.boost])
@@ -88,7 +96,8 @@ public enum BoostLoomLibrary {
                 "compactTitle": .string(peer.compactDisplayTitle),
                 "avatar": .string(LoomPeerAvatars.name(peer.id)),
                 "group": .bool(isGroup),
-                "samePeer": .bool(samePeer),
+                "peerId": .string(peer.id.description),
+                "locationPeerId": locationPeerId,
                 "infoOnly": .bool(infoOnly),
                 "creator": .bool(peer.groupAccess.isCreator),
                 "onlyFeatures": .bool(onlyFeatures),
@@ -149,16 +158,19 @@ public enum BoostLoomLibrary {
         }
 
         var snapshot: Value {
-            let slots = myStatus?.boosts ?? []
+            let slots: [Value] = (myStatus?.boosts ?? []).map { boost in
+                .record([
+                    "id": .int(Int(boost.slot)),
+                    "peerId": boost.peer.map { .string($0.id.description) } ?? .null,
+                ])
+            }
             return .record([
                 "level": .int(boosts.level),
                 "count": .int(boosts.boosts),
                 "floor": .int(boosts.currentLevelBoosts),
                 "next": boosts.nextLevelBoosts.map { .int($0) } ?? .null,
                 "boosted": .bool(boosts.boostedByMe),
-                "mine": .int(slots.filter { $0.peer?.id == peerId }.count),
-                "available": slots.first(where: { $0.peer == nil }).map { .int(Int($0.slot)) } ?? .null,
-                "occupied": .bool(slots.contains { $0.peer.map { $0.id != peerId } ?? false }),
+                "slots": .list(slots),
             ])
         }
 
@@ -210,7 +222,9 @@ private extension BoostChannelSource {
         case let .unblockText(value): (kind, amount) = ("unblockText", value)
         case let .unblockSlowmode(value): (kind, amount) = ("unblockSlowmode", value)
         case .reactions: (kind, amount) = ("reactions", 0)
-        case .basic, .story, .wearStatus: (kind, amount) = ("basic", 0)
+        case .basic: (kind, amount) = ("basic", 0)
+        case .story: (kind, amount) = ("story", 0)
+        case .wearStatus: (kind, amount) = ("wearStatus", 0)
         }
         return .record(["kind": .string(kind), "amount": .int(Int(amount))])
     }

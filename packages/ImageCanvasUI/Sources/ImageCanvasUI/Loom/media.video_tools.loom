@@ -23,6 +23,18 @@ state hud = ""
 state dragging = ""
 state closing = false
 
+func toolTitle(id) = l10n([
+    "enhance": "EditVideo.Export.Enhance",
+    "exposure": "EditVideo.Export.Brightness",
+    "contrast": "EditVideo.Export.Contrast",
+    "saturation": "EditVideo.Export.Saturation",
+    "warmth": "EditVideo.Export.Warmth",
+    "fade": "EditVideo.Export.Fade",
+    "highlights": "EditVideo.Export.Highlights",
+    "shadows": "EditVideo.Export.Shadows",
+    "vignette": "EditVideo.Export.Vignette"
+][id])
+
 func rowWidth() = min(width - 32, 440)
 func panelWidth() = min(width - 32, 560)
 func changed() = tools != initialTools || tint != initialTint
@@ -105,10 +117,10 @@ component ToolsRoundIcon(id, image, label, fill, opacity = 1) {
         .accessibility(label, role: "button")
 }
 
-component ToolRow(tool, value) {
+component ToolRow(tool, title, value) {
     ZStack(alignment: .topLeading) {
         HStack(spacing: 0) {
-            Text(tool.title).font(size: 13, weight: .bold).color(value == 0 ? "#ffffff80" : "#ffffff").lineLimit(1)
+            Text(title).font(size: 13, weight: .bold).color(value == 0 ? "#ffffff80" : "#ffffff").lineLimit(1)
             Spacer()
             Text(videoTools.valueText(value, tool.max)).font(size: 13, weight: .bold).color(.accent).lineLimit(1)
         }
@@ -121,8 +133,8 @@ component ToolRow(tool, value) {
             .frame(height: 26)
             .margin(leading: 14, top: 19, trailing: 14)
             .id("slider." + tool.id)
-            .accessibility(tool.title)
-            .onChange { emit("slide", tool.id, tool.title, sliderValue(newValue, tool.min, tool.max)) }
+            .accessibility(title)
+            .onChange { emit("slide", tool.id, title, sliderValue(newValue, tool.min, tool.max)) }
             .onScrub { emit("scrub", tool.id, phase) }
     }
         .fillWidth()
@@ -146,7 +158,7 @@ component TintSection(section, title) {
                     .borderColor(tint[section + "Color"] == swatch.id ? "#ffffff" : (swatch.id == "none" ? "#ffffff99" : "#ffffff00"))
                     .pressScale(1.03)
                     .id(section + "." + swatch.id)
-                    .accessibility(swatch.label, role: "button")
+                    .accessibility(swatch.id == "none" ? l10n("VoiceOver.Common.Clear") : l10n("VoiceOver.Common.Color") + " " + upper(swatch.color), role: "button")
                     .onTap { emit("tintColor", section, swatch.id) }
             }
         }
@@ -183,7 +195,7 @@ ZStack(alignment: .top) {
                 ScrollView(.vertical) {
                     VStack(spacing: 6) {
                         for tool in videoTools.tools() key tool.id {
-                            ToolRow(tool: tool, value: tools[tool.id] ?? 0)
+                            ToolRow(tool: tool, title: toolTitle(tool.id), value: tools[tool.id] ?? 0)
                         }
                     }
                         .fillWidth()

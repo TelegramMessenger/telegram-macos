@@ -1,6 +1,5 @@
 import Cocoa
 import TGUIKit
-import TGModernGrowingTextView
 import SwiftSignalKit
 import Postbox
 import TelegramCore

@@ -21,7 +21,7 @@ final class PaymentWebFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.done") { args, _ in done(args.first ?? .null) }
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: doc, environment: DefaultEnvironment(strings: [:]), initialState: state, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: doc, environment: try EnglishFlowEnvironment(), initialState: state, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -43,7 +43,8 @@ final class PaymentWebFlowTests: XCTestCase {
     func testThePageFillsTheModalAndClosesWhenItReportsCompletion() throws {
         var results: [Value] = []
         let runtime = try make(["title": .string("Checkout.WebConfirmation.Title"), "blocked": .bool(false)]) { results.append($0) }
-        XCTAssertEqual(runtime.value(of: "title"), .string("Checkout.WebConfirmation.Title"))
+        let title = try XCTUnwrap(runtime.value(of: "title")?.asString)
+        XCTAssertEqual(runtime.environment?.localized(title), "Complete Payment")
         let media = find(runtime.root) { $0.kind == .media }
         XCTAssertEqual(media.count, 1)
         XCTAssertEqual(media.first?.style.image, "paymentWeb:page")
@@ -57,6 +58,8 @@ final class PaymentWebFlowTests: XCTestCase {
     func testLockdownShowsTheExplanationAndNoPage() throws {
         let runtime = try make(["blocked": .bool(true)])
         XCTAssertTrue(find(runtime.root) { $0.kind == .media }.isEmpty)
-        XCTAssertEqual(find(runtime.root) { $0.kind == .text }.map { $0.style.text }, ["Lockdown.Blocked.Payments"])
+        let title = try XCTUnwrap(runtime.value(of: "title")?.asString)
+        XCTAssertEqual(runtime.environment?.localized(title), "New Card")
+        XCTAssertEqual(renderedFlowTexts(runtime), ["Payment pages are blocked by your Lockdown Mode settings."])
     }
 }

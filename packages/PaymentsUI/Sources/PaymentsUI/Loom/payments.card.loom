@@ -52,12 +52,13 @@ func shortVisa(b6) = any([
 func numberLength(number, brand) = brand == "amex" ? 15 : brand == "diners" ? 14 :
     brand == "visa" && count(number) >= 6 && shortVisa(bin(number, 6)) ? 13 : 16
 func cvcLength(brand) = brand == "amex" || brand == "unknown" ? 4 : 3
+func validCVC(code, brand) = text.digits(code) == code && count(code) >= (brand == "amex" ? 4 : 3) && count(code) <= cvcLength(brand)
 func doubledDigit(digit) = digit > 4 ? digit * 2 - 9 : digit * 2
 func luhnDigit(number, index) = (count(number) - index) % 2 == 0 ?
     doubledDigit(text.number(substring(number, index, index + 1))) : text.number(substring(number, index, index + 1))
 func validChecksum(number) = sum(range(count(number)), index => luhnDigit(number, index)) % 10 == 0
 func completeNumber(number, brand) = count(number) == numberLength(number, brand)
-func validNumber(number, brand) = brand != "unknown" && validChecksum(number)
+func validNumber(number, brand) = validChecksum(number)
 func formatNumber(input) = groupDigits(text.digits(input))
 func groupDigits(number) = groupNumber(number, brand(number))
 func groupNumber(number, brand) = groupTo(number, brand == "amex" ? [[0, 4], [4, 10], [10, 15]] : [[0, 4], [4, 8], [8, 12], [12, 16]], numberLength(number, brand))
@@ -159,7 +160,7 @@ on primary() {
             ui.shake("number")
         } else if count(expiry) != 5 || form.month == 0 || expiryError(expiry) != "" {
             ui.shake("expiry")
-        } else if count(cvc) != cvcLength(kind) || text.digits(cvc) != cvc {
+        } else if !validCVC(cvc, kind) {
             ui.shake("cvc")
         } else if hasHolder && trim(holder) == "" {
             ui.shake("holder")

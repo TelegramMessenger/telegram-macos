@@ -88,10 +88,7 @@ final class StarGiftNftFlowTests: XCTestCase {
         showBottomBlockchainInfo: Bool = false,
         showProfileVisibility: Bool = false,
         profileSaved: Bool = false,
-        rows: [Value] = [],
-        wearTitle: String = "",
-        wearInfo: String = "",
-        options: [Value] = []
+        rows: [Value] = []
     ) -> Value {
         let infoSpans: Value = hasSenderInfo ? .list([.record(["text": .string("From Alice"), "size": .double(13), "weight": .string("regular")])]) : .null
         let giftMessage: Value = hasGiftMessage ? .record([
@@ -157,9 +154,6 @@ final class StarGiftNftFlowTests: XCTestCase {
             "showProfileVisibility": .bool(showProfileVisibility),
             "profileSaved": .bool(profileSaved),
             "table": .record(["leftWidth": .double(96), "rows": .list(rows)]),
-            "wearTitle": .string(wearTitle),
-            "wearInfo": .string(wearInfo),
-            "options": .list(options),
         ])
     }
 
@@ -340,7 +334,7 @@ final class StarGiftNftFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["buttonState"], .string("button"))
         XCTAssertEqual(document.meta["width"], .int(340))
         XCTAssertEqual(document.meta["background"], .string("card"))
-        XCTAssertNil(document.meta["modalBackground"])
+        XCTAssertEqual(document.meta["modalBackground"], .string("none"))
 
         let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
         runtime.activateSources()
@@ -540,9 +534,6 @@ final class StarGiftNftFlowTests: XCTestCase {
     }
 
     func testNftModesUpgradeWearCraftAndConfirmingGuard() throws {
-        let options: [Value] = [
-            .record(["image": .string("icon.giftUnique"), "title": .string("Unique"), "text": .string("One of a kind")]),
-        ]
         let upgradeState = makeNftState(
             mode: "upgrade",
             converted: false,
@@ -552,8 +543,7 @@ final class StarGiftNftFlowTests: XCTestCase {
             analytics: "gifts.upgrade",
             okText: "Upgrade for 25 Stars",
             hasUniqueGift: false,
-            hasVariants: true,
-            options: options
+            hasVariants: true
         )
         let (runtime, calls) = try makeNftScreen(upgradeState)
 
@@ -569,10 +559,7 @@ final class StarGiftNftFlowTests: XCTestCase {
             mode: "previewWear",
             converted: false,
             analytics: "gifts.wear_preview",
-            okText: "Start Wearing",
-            wearTitle: "Wear Plush Pepe #42",
-            wearInfo: "Show off your collectible",
-            options: options
+            okText: "Start Wearing"
         )
         try XCTUnwrap(calls.publishState)(wearState)
         _ = runtime.flush()
@@ -715,7 +702,7 @@ final class StarGiftNftFlowTests: XCTestCase {
             return .record([
                 "amount": valid ? .int(Int(v * (currency == "ton" ? 1_000_000_000 : 1))) : .null,
                 "usd": .string(usd),
-                "receiveText": .string(v > 0 ? "You receive \(raw)" : "Commission 80%"),
+                "proceeds": .string(v > 0 ? raw : "80%"),
             ])
         }
         libraries.implementAction("ui.shake") { args, _ in
@@ -784,7 +771,7 @@ final class StarGiftNftFlowTests: XCTestCase {
         func draftValue(counter: String, counterColor: String) -> Value {
             .record([
                 "backdrop": .string("uniqueGiftBackdrop:1,2,3,0,,m,98.0,20.0"),
-                "fromText": .string("Gift from Me"),
+                "senderName": .string("Me"),
                 "titleText": .string("Plush Pepe #42"),
                 "titleColor": .string("#ffffffcc"),
                 "avatar": .string("peer:1"),
@@ -830,7 +817,8 @@ final class StarGiftNftFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["returnKey"], .string("send"))
         XCTAssertEqual(document.meta["analytics"], .string("gifts.purchase_message"))
 
-        let runtime = LoomRuntime(document: document, initialState: ["isPublic": .bool(false)], libraries: libraries, trust: .app)
+        let strings = DefaultEnvironment(strings: ["Chat.Service.StarGift.From": "Gift from %@"])
+        let runtime = LoomRuntime(document: document, environment: strings, initialState: ["isPublic": .bool(false)], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
 

@@ -91,19 +91,15 @@ enum PremiumLimitLoomLibrary {
         return .record([
             "ready": .bool(true),
             "blocked": .bool(blocked),
-            "title": .string(type.titleText),
-            "desc": .string(type.descText(limits)),
+            "kind": .string(type.subsource.rawValue),
+            "locked": .bool(limits.premium_purchase_blocked),
             "percent": .double(Double(max(0, min(1, type.percent(limits, counts: counts))))),
-            "freeTitle": .string(L.premium.limitFree),
-            "premiumTitle": .string(L.premium.limitPremium),
             "free": .string(free),
             "premium": .string(premium),
-            "lineLabel": .string([L.premium.limitFree + " " + free, L.premium.limitPremium + " " + premium].joined(separator: ", ")),
             "badge": .string(badge.name),
             "badgeWidth": .double(Double(badge.size.width)),
             "badgeHeight": .double(Double(badge.size.height)),
-            "accept": .string(type.acceptText),
-            "acceptWidth": .double(Double(textWidth(type.acceptText, font: .medium(.text)) + 10 + 24 + 100)),
+            "acceptWidth": .double(Double(textWidth(L.premium.limitIncrease, font: .medium(.text)) + 10 + 24 + 100)),
             "lottie": .string("lottie:\(lottie.rawValue):tint"),
         ])
     }

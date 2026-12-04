@@ -1,0 +1,66 @@
+import "./ai.agent.routines.loom"
+
+func projectRow(name, chats) =
+    ["id": name, "title": name, "kind": "project", "chats": chats ?? []]
+
+func agentRow(agent, chats) = [
+    "id": agent.id, "title": agent.name, "kind": "agent", "listed": agent.listed,
+    "unread": sum(chats, "unread"), "image": agent.image, "avatar": agent.avatar,
+]
+
+func taskRow(task) = ["id": task.id, "title": task.title, "kind": "task", "status": task.status, "seconds": task.seconds]
+
+func automationDetail(automation) {
+    let minutes = automation.everyMinutes
+    return automation.paused ? l10n("LocalAgent.HarnessModels.Paused")
+        : minutes <= 0 ? automation.nextRunText ?? ""
+        : minutes == 1440 ? l10n("LocalAgent.HarnessModels.Daily")
+        : minutes % 1440 == 0 ? l10n("LocalAgent.HarnessModels.EveryDays_other", minutes / 1440)
+        : minutes % 60 == 0 ? l10n("LocalAgent.HarnessModels.EveryHours_other", minutes / 60)
+        : l10n("LocalAgent.HarnessModels.EveryMinutes_other", minutes)
+}
+
+func automationRow(automation) = [
+    "id": automation.id, "title": automation.title, "kind": "automation", "watch": automation.kind == "watch",
+    "detail": automationDetail(automation), "paused": automation.paused,
+]
+
+func hookRow(hook) {
+    let chatCount = count(hook.chatNames)
+    let names = filter(hook.chatNames, name => name != nil)
+    return [
+        "id": hook.id, "kind": "hook", "paused": hook.paused,
+        "title": hook.title != "" ? hook.title : hookEventText(hook.event, hookChats(chatCount, [])),
+        "detail": hookEventText(hook.event, hookChats(chatCount, names)),
+    ]
+}
+
+func conversationSection(chat, fresh) =
+    chat.temporary ? "hidden"
+    : chat.pinned ? (chat.main ? "hidden" : "pinned")
+    : chat.group != nil || chat.agent != nil ? "hidden"
+    : chat.project != nil ? "project:" + chat.project
+    : chat.id == fresh ? "hidden"
+    : chat.unread > 0 ? "unread"
+    : chat.unread == 0 && !chat.blank ? "read" : "hidden"
+
+func sidebarData(model) {
+    let chats = sortBy(model.conversations, chat => 0 - chat.updated)
+    let current = first(model.conversations, chat => chat.id == model.current)
+    let fresh = current.disposable && current.blank && current.project == nil ? current.id : nil
+    let sections = groupBy(chats, chat => conversationSection(chat, fresh))
+    let agentChats = count(model.agents) == 0 ? [:] : groupBy(filter(chats, chat => chat.agent != nil), "agent")
+    return [
+        "current": model.current, "fresh": fresh, "currentAgent": current.agent, "groupsSupported": model.groupsSupported,
+        "results": filter(model.results, chat => !chat.main),
+        "sections": [
+            "pinned": sections.pinned ?? [],
+            "projects": map(model.projects, name => projectRow(name, sections["project:" + name])),
+            "groups": filter(chats, chat => chat.group != nil),
+            "recents": (sections.unread ?? []) + (sections.read ?? []),
+            "agents": map(model.agents, agent => agentRow(agent, agentChats[str(agent.id)])),
+            "tasks": map(model.tasks, task => taskRow(task)), "automations": map(model.automations, automation => automationRow(automation)),
+            "hooks": map(model.hooks, hook => hookRow(hook)),
+        ],
+    ]
+}

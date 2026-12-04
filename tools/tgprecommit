@@ -318,8 +318,18 @@ def owning_modules(paths):
     return data, owners, screens
 
 
+def is_markup(path):
+    name = os.path.basename(path)
+    if path.endswith(".test.loom"):
+        return False
+    return path.endswith((".loom", ".mock.json", ".md")) or name == "Localizable.strings" or (name.startswith("Strings+") and path.endswith(".swift"))
+
+
 def affected_tests(change):
     import tgdocs_modules as tm
+    changed = [path for path in change.paths(include_deleted=True) if not os.path.isdir(os.path.join(ROOT, path))]
+    if changed and all(is_markup(path) for path in changed):
+        return None, []
     paths = [p for p in change.paths((".swift", ".loom"), include_deleted=True) if p.startswith(("packages/", "Telegram-Mac/"))]
     if not paths:
         return [], []
@@ -418,7 +428,9 @@ def main(argv):
     elif change.paths((".swift",)):
         print("note  macOS 10.13: local builds don't prove availability; run tools/tgprecommit --1013 or tools/tgcheck --1013 <package> for new API uses")
     tests, runnable = affected_tests(change)
-    if tests:
+    if tests is None:
+        print("\nMarkup only: no tests. Look at it in the running Debug app (it reloads .loom and English strings live) and commit; CI compiles every screen (START_HERE section 4).")
+    elif tests:
         print("\nTests that cover this change:")
         for line in tests:
             print("  " + line)

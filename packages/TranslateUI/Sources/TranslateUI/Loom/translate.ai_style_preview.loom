@@ -9,25 +9,31 @@ meta analytics = "chat.ai_editor.style_preview"
 import aiStylePreview
 import ui
 
-state styleTitle = ""
-state description = ""
-state emojiId = nil
-state author = ""
+state slug = ""
+state styleTitle = nil
+state description = nil
+state emojiFileIds = []
+state author = nil
 state button = ["title": "AiStylePreview.AddStyle"]
 state exampleIndex = 0
 state refreshing = false
 state example = nil
-state status = ["limit": 0, "installed": false] from aiStylePreview.status()
-state response = nil from aiStylePreview.example(exampleIndex < status.limit ? exampleIndex : -1)
+state status = ["limit": 0, "customSlugs": []] from aiStylePreview.status()
+state response = nil from aiStylePreview.example(exampleIndex < exampleLimit() ? exampleIndex : -1)
 
-func subtitle() = description == "" ? l10n("AiStylePreview.DefaultDescription") : description
-func authorName() = substring(author, 0, 1) == "@" ? substring(author, 1) : author
+func exampleLimit() = status.limit ?? 3
+func isInstalled() = contains(status.customSlugs, slug)
+func subtitle() = (description ?? "") == "" ? l10n("AiStylePreview.DefaultDescription") : description
+func authorName() {
+    let name = author ?? ""
+    return substring(name, 0, 1) == "@" ? substring(name, 1) : name
+}
 func authorHandle() = "@" + authorName()
-func canRefresh() = !refreshing && response.example != nil && exampleIndex + 1 < status.limit
+func canRefresh() = !refreshing && response.example != nil && exampleIndex + 1 < exampleLimit()
 
 on change(name) {
     if name == "status" {
-        button["title"] = status.installed ? "Modal.OK" : "AiStylePreview.AddStyle"
+        button["title"] = isInstalled() ? "Modal.OK" : "AiStylePreview.AddStyle"
     }
     if name == "response" && response.index == exampleIndex {
         if response.example != nil { example = response.example }
@@ -36,7 +42,7 @@ on change(name) {
 }
 
 on primary() {
-    if !status.installed { ui.alert(l10n("AiStylePreview.OpenLinkOnTelegram")) }
+    if !isInstalled() { ui.alert(l10n("AiStylePreview.OpenLinkOnTelegram")) }
     ui.done()
 }
 
@@ -52,14 +58,16 @@ component ExampleBlock(label, text) {
 }
 
 Screen {
+    let displayTitle = styleTitle ?? slug
+    let emojiId = first(emojiFileIds)
     VStack(spacing: 0, alignment: .center) {
         if emojiId != nil {
             Media("emoji:\(emojiId)").frame(width: 80, height: 80).id("emoji")
             Spacer().frame(height: 10)
         }
-        Text(styleTitle).font(size: 22, weight: .semibold).lineLimit(1)
+        Text(displayTitle).font(size: 22, weight: .semibold).lineLimit(1)
         Text(subtitle()).font(size: 13).color(.secondary).lineLimit(3).textAlign(.center).padding(top: 6, bottom: 10)
-    }.padding(h: 20).fillWidth().pixelCenter("round").accessibility(styleTitle, role: "group", value: subtitle())
+    }.padding(h: 20).fillWidth().pixelCenter("round").accessibility(displayTitle, role: "group", value: subtitle())
 
     SectionGap()
 

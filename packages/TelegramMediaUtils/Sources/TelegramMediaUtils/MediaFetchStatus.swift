@@ -1,5 +1,4 @@
 import ImageDecodeXPC
-import DocumentXPC
 import Cocoa
 import SwiftSignalKit
 import TelegramCore

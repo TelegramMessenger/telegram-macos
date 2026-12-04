@@ -17,7 +17,9 @@ import MapKit
 import Localization
 import TelegramMediaUtils
 import ChatUI
+import EmojiReplacements
 import InputDataUI
+import SelectPeersUI
 
 func installStoriesUIHooks() {
     var hooks = StoriesHooks(generateLiveStreamBadge: { fontSize, outerColor in
@@ -48,6 +50,13 @@ func installStoriesUIHooks() {
     }
     hooks.dequeueLocationPinView = { mapView, annotation in
         return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
+    }
+    hooks.fixUndefinedEmojies = { text in
+        text.fixUndefinedEmojies()
+    }
+    hooks.selectStoryPrivacyPeers = { window, context, title, presentation, selectedPeerIds in
+        let behavior = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], customTheme: { .initialize(presentation) })
+        return selectModalPeers(window: window, context: context, title: title, behavior: behavior, selectedPeerIds: selectedPeerIds)
     }
     StoriesHooks.install(hooks)
 }

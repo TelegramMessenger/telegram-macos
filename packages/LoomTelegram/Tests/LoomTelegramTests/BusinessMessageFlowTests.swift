@@ -25,9 +25,10 @@ final class BusinessMessageFlowTests: XCTestCase {
         private final class Trace {
             var calls: [(String, [Value])] = []
             var updateShortcut: ((Value) -> Void)?
+            var updateRecipients: ((Value) -> Void)?
         }
 
-        init(kind: String, saved: [String: Value] = [:], shortcut: Value = .null) throws {
+        init(kind: String, saved: [String: Value] = [:], shortcut: Value = .null, environment: DefaultEnvironment = DefaultEnvironment()) throws {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let path = "BusinessUI/Sources/BusinessUI/Loom/business.message.loom"
@@ -56,10 +57,11 @@ final class BusinessMessageFlowTests: XCTestCase {
                 return { trace.updateShortcut = nil }
             }
             libraries.implementSource("businessMessage.recipients") { args, _, update in
+                trace.updateRecipients = update
                 update(.list((args[0].asList ?? []).map {
-                    .record(["id": $0, "avatar": .string("peer:\($0.text)"), "title": .string("Peer \($0.text)"), "status": .string("contact")])
+                    .record(["id": $0, "avatar": .string("peer:\($0.text)"), "title": .string("Peer \($0.text)"), "isContact": .bool(true)])
                 }))
-                return {}
+                return { trace.updateRecipients = nil }
             }
             libraries.implement("businessMessage.now") { _ in .int(1_800_000_000) }
             libraries.implement("businessMessage.dateLabel") { args in .string("Date \(args[0].text)") }
@@ -72,7 +74,7 @@ final class BusinessMessageFlowTests: XCTestCase {
             }
 
             let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-            runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: document, environment: environment, libraries: libraries, trust: .app)
             runtime.set("kind", .string(kind))
             runtime.activateSources()
             flush()
@@ -104,6 +106,11 @@ final class BusinessMessageFlowTests: XCTestCase {
 
         func updateShortcut(_ shortcut: Value) {
             trace.updateShortcut?(shortcut)
+            flush()
+        }
+
+        func updateRecipients(_ recipients: [Value]) {
+            trace.updateRecipients?(.list(recipients))
             flush()
         }
 
@@ -250,6 +257,42 @@ final class BusinessMessageFlowTests: XCTestCase {
         XCTAssertNotNil(flow.row("202"))
         flow.event("done")
         XCTAssertEqual(flow.calls.suffix(3).map(\.0), ["businessMessage.save", "ui.toast", "ui.done"])
+    }
+
+    func testRecipientSubtitlesUseTheLanguageAtDelivery() throws {
+        let recipients: [Value] = [
+            .record(["id": "1", "title": "Alice", "isContact": true]),
+            .record(["id": "2", "title": "Bob", "isContact": false]),
+            .record(["id": "3", "title": "New chats", "isContact": .null]),
+            .record(["id": "4", "title": "Older record", "status": "Saved subtitle"]),
+        ]
+        let ids: Value = .list(["1", "2", "3", "4"])
+        let environment = DefaultEnvironment(strings: ["Business.Message.Contact": "contact", "Business.Message.NonContact": "non contact"])
+        let flow = try Flow(kind: "away", saved: ["enabled": true, "exclude": ids], environment: environment)
+        flow.updateRecipients(recipients)
+
+        func texts(_ id: String) throws -> [String] {
+            let row = try XCTUnwrap(flow.row(id))
+            var texts: [String] = []
+            row.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+            return texts
+        }
+        XCTAssertEqual(try texts("1"), ["Alice", "contact"])
+        XCTAssertEqual(try texts("2"), ["Bob", "non contact"])
+        XCTAssertEqual(try texts("3"), ["New chats"])
+        XCTAssertEqual(try texts("4"), ["Older record", "Saved subtitle"])
+
+        environment.strings = ["Business.Message.Contact": "Updated contact", "Business.Message.NonContact": "Updated non contact"]
+        flow.runtime.refreshEnvironment()
+        _ = flow.runtime.flush()
+        XCTAssertEqual(try texts("1"), ["Alice", "contact"])
+        XCTAssertEqual(try texts("2"), ["Bob", "non contact"])
+
+        flow.updateRecipients(recipients)
+        XCTAssertEqual(try texts("1"), ["Alice", "Updated contact"])
+        XCTAssertEqual(try texts("2"), ["Bob", "Updated non contact"])
+        XCTAssertEqual(try texts("3"), ["New chats"])
+        XCTAssertEqual(try texts("4"), ["Older record", "Saved subtitle"])
     }
 
     func testGreetingInactivityAndShortcutRemoval() throws {

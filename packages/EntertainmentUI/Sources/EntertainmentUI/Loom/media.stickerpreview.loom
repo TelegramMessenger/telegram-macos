@@ -1,0 +1,36 @@
+import quickPreview
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state width = 500
+state height = 500
+state hasInitialMedia = false
+state preview = nil
+state released = false
+
+func currentPreview() = preview ?? (hasInitialMedia ? 0 : nil)
+
+if currentPreview() != nil {
+    Media("quickPreview:" + str(currentPreview())).frame(width: width, height: height).id("preview")
+}
+
+on appear() {
+    if currentPreview() != nil {
+        quickPreview.track("previewDragged", "previewReleased")
+    }
+}
+
+on previewDragged(next) {
+    if !released && next != nil && next != currentPreview() {
+        preview = next
+    }
+}
+
+on previewReleased(hasTarget) {
+    if !released {
+        released = true
+        ui.done(hasTarget)
+    }
+}

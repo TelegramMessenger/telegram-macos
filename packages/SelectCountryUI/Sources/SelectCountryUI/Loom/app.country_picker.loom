@@ -10,18 +10,30 @@ meta analytics = "app.country_picker"
 import countryPicker
 import ui
 
-state countries = [] from countryPicker.countries()
+state countryData = [] from countryPicker.countries()
+state countries = []
 state selected = []
 state limit = 10
 
-func isSelected(id) = any(selected, country => country.id == id)
+on change(slot) {
+    if slot == "countryData" { countries = filterEq(countryData, "hidden", false) }
+}
 
 on open(id) {
-    if isSelected(id) {
+    if !isEmpty(filterEq(selected, "id", id)) {
         selected = filter(selected, country => country.id != id)
     } else if count(selected) < limit {
         let country = find(countries, country => country.id == id)
-        if country != nil { selected.append(country) }
+        if country != nil {
+            selected.append([
+                "countryCodes": country.countryCodes,
+                "hidden": country.hidden,
+                "id": country.id,
+                "localizedName": country.localizedName,
+                "name": country.name,
+                "title": country.flag == "" ? country.name : "\(country.flag) \(country.name)",
+            ])
+        }
     }
 }
 
@@ -31,16 +43,17 @@ Screen {
     SectionGap().frame(height: 10)
     if count(countries) > 0 {
         Card {
+            let lastIndex = count(countries) - 1
             List(spacing: 0) {
                 for country, index in countries key country.id {
-                    let checked = isSelected(country.id)
+                    let checked = !isEmpty(filterEq(selected, "id", country.id))
                     let enabled = checked || count(selected) < limit
                     Row(id: country.id, enabled: enabled) {
                         Checkbox(selected: checked).padding(top: 2).frame(width: 22, height: 24).opacity(enabled ? 1 : 0.7).margin(trailing: 16)
-                        RowTitle(text: country.title, enabled: enabled).lineLimit(1).margin(trailing: 2)
+                        RowTitle(text: country.flag == "" ? country.name : "\(country.flag) \(country.name)", enabled: enabled).lineLimit(1).margin(trailing: 2)
                         Spacer()
                     }
-                    if index < count(countries) - 1 { RowSeparator(inset: 38) }
+                    if index < lastIndex { RowSeparator(inset: 38) }
                 }
             }
         }

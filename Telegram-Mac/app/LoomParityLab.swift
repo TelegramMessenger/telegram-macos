@@ -49,6 +49,7 @@ import BuildConfig
 import ChannelAdminUI
 import AvatarUI
 import PasscodeUI
+import MetalEngine
 import PollResultsUI
 import AuthUI
 import TelegramCallsCore
@@ -558,6 +559,11 @@ final class LoomParityLab {
         let tgTime = (CACurrentMediaTime() - tg0) * 1000
         let lm0 = CACurrentMediaTime()
         let loomWindow = loom.map { host(-11000, $0) }
+        #if arch(arm64)
+        if ProcessInfo.processInfo.environment["TG_LOOM_LAB_METAL"] == "1" {
+            (loomWindow ?? tgWindow).contentView?.layer?.addSublayer(MetalEngine.shared.rootLayer)
+        }
+        #endif
         CATransaction.flush()
         let loomTime = (CACurrentMediaTime() - lm0) * 1000
         DispatchQueue.main.asyncAfter(deadline: .now() + captureAfter) {

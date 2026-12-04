@@ -19,7 +19,8 @@ final class ChatListFolderIconFlowTests: XCTestCase {
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["size"], .string("fixed"))
         let icons: [Value] = (0..<12).map { index in
-            .record(["id": .int(index), "image": .string("folderEditor:icon:0:\(index)"), "label": .string("emoji \(index)")])
+            let emoji: Value = index == 0 ? .null : .string(index == 1 ? "" : "emoji \(index)")
+            return .record(["id": .int(index), "image": .string("folderEditor:icon:0:\(index)"), "emoji": emoji])
         }
         var selected: [Value] = []
         libraries.implementSource("folderIcon.icons") { _, _, update in
@@ -27,7 +28,8 @@ final class ChatListFolderIconFlowTests: XCTestCase {
             return {}
         }
         libraries.implementAction("folderIcon.select") { args, _ in selected.append(contentsOf: args) }
-        let runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: ["VoiceOver.Common.Emoji": "Emoji"])
+        let runtime = LoomRuntime(document: document, environment: environment, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
 
@@ -40,6 +42,8 @@ final class ChatListFolderIconFlowTests: XCTestCase {
         XCTAssertEqual(find("row:1", in: rootElement)?.frame.minY, 50)
         XCTAssertEqual(find("icon:0", in: rootElement)?.frame.size, CGSize(width: 40, height: 40))
         XCTAssertEqual(find("icon:4", in: rootElement)?.frame.minX, 160)
+        XCTAssertEqual(find("icon:0", in: rootElement)?.style.accessibilityLabel, "Emoji")
+        XCTAssertEqual(find("icon:1", in: rootElement)?.style.accessibilityLabel, "")
         XCTAssertEqual(find("icon:7", in: rootElement)?.style.accessibilityLabel, "emoji 7")
 
         let icon = try XCTUnwrap(find("icon:7", in: rootElement))

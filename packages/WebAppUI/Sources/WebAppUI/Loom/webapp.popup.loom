@@ -24,8 +24,13 @@ on primary() {
 
 component PopupButton(btn, index) {
     let isPrimary = index == 0
-    ModalWideButton(title: btn.title, color: isPrimary ? "accentText" : (btn.destructive ? "red" : popup.secondColor))
-        .glass(radius: 999, tint: isPrimary ? (btn.destructive ? "red" : "accent") : nil)
+    let destructive = btn.type == "destructive"
+    let title = btn.type == "ok" ? l10n("Alert.OK")
+        : btn.type == "close" ? l10n("Navigation.Close")
+        : btn.type == "cancel" ? l10n("Alert.Cancel")
+        : btn.title
+    ModalWideButton(title: title, color: isPrimary ? "accentText" : (destructive ? "red" : popup.secondColor))
+        .glass(radius: 999, tint: isPrimary ? (destructive ? "red" : "accent") : nil)
         .onTap { emit("pick", index) }
         .id("button-" + index)
 }

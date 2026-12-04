@@ -5,6 +5,7 @@ import TelegramCore
 import SwiftSignalKit
 import LocalAnimations
 import BoostUI
+import SelectPeersUI
 import TelegramMediaUtils
 import TelegramTheme
 
@@ -31,5 +32,18 @@ func installBoostUIHooks() {
         return NSImage(resource: .iconGiveawayRandom)
     }, iconGiveawayRandomResult: {
         return NSImage(resource: .iconGiveawayRandomResult)
+    }, selectGiveawayRecipients: { window, context, peerId, title, selected, chooseRandomly in
+        let behavior = SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, limit: 10, settings: [.remote, .excludeBots])
+        if let chooseRandomly = chooseRandomly {
+            behavior.additionTopItem = .init(title: chooseRandomly.title, color: chooseRandomly.color, icon: chooseRandomly.icon, callback: {
+                chooseRandomly.action()
+                closeSelectModalPeers(in: window)
+            })
+        }
+        return selectModalPeers(window: window, context: context, title: title, behavior: behavior, selectedPeerIds: selected)
+    }, selectGiveawayChannel: { window, context, isGroup, excludePeerIds, title in
+        let settings: SelectPeerSettings = isGroup ? [.channels, .groups] : [.channels]
+        let behavior = SelectChatsBehavior(settings: settings, excludePeerIds: excludePeerIds, limit: 1)
+        return selectModalPeers(window: window, context: context, title: title, behavior: behavior)
     }))
 }

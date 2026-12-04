@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import LoomTelegram
-import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -73,7 +72,7 @@ enum ChannelBotAdminLoomLibrary {
 
     static func make(context: any AccountContextProtocol, peer: Peer, admin: Peer, rights: String?) -> (libraries: LoomLibraries, images: LoomPeerAvatars) {
         let initial = ResolvedBotAdminRights(rights ?? "")?.chatAdminRights ?? [.canChangeInfo, .canDeleteMessages, .canBanUsers, .canInviteUsers, .canPinMessages]
-        let request = Request(context: context, peer: peer, admin: admin)
+        let request = Request(context: context, peerId: peer.id, admin: admin)
         let setup = setup(peer: peer, admin: admin, initial: initial)
         let avatars = LoomPeerAvatars(account: context.account)
         avatars.update([admin])
@@ -97,16 +96,14 @@ enum ChannelBotAdminLoomLibrary {
 
     private final class Request {
         let context: any AccountContextProtocol
-        let peer: Peer
         let admin: Peer
         var peerId: PeerId
         let disposable = MetaDisposable()
 
-        init(context: any AccountContextProtocol, peer: Peer, admin: Peer) {
+        init(context: any AccountContextProtocol, peerId: PeerId, admin: Peer) {
             self.context = context
-            self.peer = peer
             self.admin = admin
-            self.peerId = peer.id
+            self.peerId = peerId
         }
 
         deinit {
@@ -115,7 +112,6 @@ enum ChannelBotAdminLoomLibrary {
 
         func start(event: String, isAdmin: Bool, rights: TelegramChatAdminRightsFlags, rank: String?, call: LoomCall) {
             let context = self.context
-            let peer = self.peer
             let peerId = self.peerId
             let admin = self.admin
             let signal: Signal<PeerId, AddError>
@@ -162,20 +158,14 @@ enum ChannelBotAdminLoomLibrary {
                     reply(["ok": .bool(false), "inactive": .bool(true)])
                     return
                 }
-                let text: String
-                if error.0 != nil {
-                    text = L.unscoped.unknownError
-                } else if let error = error.1 {
-                    text = addBotErrorText(error)
-                } else if let error = error.3 {
-                    text = channelAdminRightsErrorText(error, isGroup: peer.isGroup || peer.isSupergroup)
+                if let error = error.3 {
+                    reply(["ok": .bool(false), "rightsError": .string(ChannelAdminLoomLibrary.code(error))])
                 } else {
-                    text = L.unscoped.unknownError
+                    reply(["ok": .bool(false), "memberError": .string(ChannelAdminLoomLibrary.code(error.1 ?? .generic))])
                 }
-                reply(["ok": .bool(false), "error": .string(text)])
             }, completed: {
                 if !replied {
-                    reply(["ok": .bool(false), "error": .string(L.unscoped.unknownError)])
+                    reply(["ok": .bool(false), "memberError": .string("generic")])
                 }
             }))
         }

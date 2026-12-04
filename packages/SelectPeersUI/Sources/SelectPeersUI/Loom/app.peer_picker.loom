@@ -16,12 +16,14 @@ meta structuralAnimation = 0
 
 import ui
 import selectPeers
+import "./select.peers.row.loom"
 
 state initData = ["ready": false, "selected": [], "limit": 1, "okTitle": "", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0] from selectPeers.initial()
 state list = ["ready": false, "revision": 0, "items": []] from selectPeers.entries()
 state subtitle = ""
 state query = ""
 state selected = []
+state trustText = []
 state initialized = false
 state interacted = false
 state confirming = false
@@ -30,16 +32,17 @@ state button = ["title": "", "enabled": false]
 func isSingle() = initData.limit == 1
 func isSelected(peerId) = any(selected, s => s.peerId == peerId)
 func selectedIds() = map(selected, s => s.peerId)
-func tokenItems() = map(selected, s => ["id": s.tokenId, "title": s.title])
+func tokenItems() = map(selected, s => ["id": s.tokenId, "title": s.title == "" ? l10n("Peer.DeletedUser") : s.title])
 func buttonFor() = [
-    "title": confirming ? l10n("SelectPeersController.Inviting") : initData.okTitle,
+    "title": confirming ? l10n("SelectPeersController.Inviting") : (initData.behaviorTitle ?? initData.okTitle),
     "enabled": !confirming && interacted && (!initData.preventsConcurrent || count(selected) > 0)
 ]
 
 on change(name) {
+    if name == "list" { trustText = trustLabels() }
     if name == "initData" && initData.ready && !initialized {
         initialized = true
-        selected = initData.selected
+        selected = map(initData.selected, s => selectedPeer(s.peerId, s.title))
         if count(selected) > 0 {
             interacted = true
         }
@@ -68,7 +71,7 @@ on togglePeer(peerId) {
         if lim > 0 && count(selected) >= lim {
             selectPeers.limitReached()
         } else {
-            selected.append(["peerId": item.peerId, "tokenId": item.tokenId, "title": item.shortTitle])
+            selected.append(selectedPeer(item.peerId, item.shortTitle))
             interacted = true
             if query != "" {
                 query = ""
@@ -145,46 +148,10 @@ component PeerEntryRow(item) {
     let picked = isSelected(item.peerId)
     VStack(spacing: 0) {
         if count(item.actions) == 0 {
-            PeerRow(
-                id: item.peerId,
-                avatar: item.avatar,
-                title: item.title,
-                status: item.status,
-                statusColor: item.statusColor,
-                badge: item.badge,
-                mark: item.mark,
-                markWidth: item.markWidth,
-                leftMark: item.leftMark,
-                trust: item.trust,
-                height: 42,
-                photo: 32,
-                enabled: item.enabled,
-                select: selectSide,
-                picked: picked,
-                passLeft: item.passLeft,
-                inset: 10
-            )
+            PickerPeerRow(item: item, labels: trustText, selectSide: selectSide, picked: picked, passLeft: item.passLeft)
         } else {
             HStack(spacing: 0) {
-                PeerRow(
-                    id: item.peerId,
-                    avatar: item.avatar,
-                    title: item.title,
-                    status: item.status,
-                    statusColor: item.statusColor,
-                    badge: item.badge,
-                    mark: item.mark,
-                    markWidth: item.markWidth,
-                    leftMark: item.leftMark,
-                    trust: item.trust,
-                    height: 42,
-                    photo: 32,
-                    enabled: item.enabled,
-                    select: selectSide,
-                    picked: picked,
-                    passLeft: item.passLeft,
-                    inset: 10
-                ).grow()
+                PickerPeerRow(item: item, labels: trustText, selectSide: selectSide, picked: picked, passLeft: item.passLeft).grow()
                 for a in item.actions key a.id {
                     HStack(spacing: 0) {
                         Button {
@@ -233,7 +200,9 @@ ScrollView {
         if list.ready {
             List(spacing: 0) {
                 for item in list.items key item.id {
-                    if item.kind == "requirements" {
+                    if item.kind == "peer" {
+                        PeerEntryRow(item: item)
+                    } else if item.kind == "requirements" {
                         VStack(spacing: 0, alignment: .leading) {
                             Divider()
                             Text(spans: item.spans).padding(leading: 10, trailing: 10, top: 4, bottom: 4)
@@ -245,11 +214,9 @@ ScrollView {
                         }.frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("tapActionButton", item.id, item.closes) }.id(item.id)
                     } else if item.kind == "separator" {
                         HStack(spacing: 0) {
-                            Text(item.title).font(size: 11.5).color(.secondary).lineLimit(1).padding(leading: 10, trailing: 10)
+                            Text(upper(item.title)).font(size: 11.5).color(.secondary).lineLimit(1).padding(leading: 10, trailing: 10)
                             Spacer()
                         }.pixelCenter("round").frame(height: 20).fillWidth().background(.surface).id(item.id)
-                    } else if item.kind == "peer" {
-                        PeerEntryRow(item: item)
                     } else if item.kind == "searchEmpty" {
                         VStack(spacing: 0) {
                             Spacer()

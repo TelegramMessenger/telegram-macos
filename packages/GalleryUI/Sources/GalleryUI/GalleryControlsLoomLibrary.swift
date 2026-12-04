@@ -3,7 +3,6 @@ import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import ExternalVideoUtils
 import TelegramMedia
 import TelegramMediaUtils
 import TelegramContext
@@ -180,7 +179,7 @@ final class GalleryControlsLoomLibrary {
                     noSave = cantSave
                 }
             } else if let webpage = message?.anyMedia as? TelegramMediaWebpage {
-                if case let .Loaded(content) = webpage.content, ExternalVideoLoader.isPlayable(content) {
+                if case let .Loaded(content) = webpage.content, GalleryHooks.shared.isExternalVideoPlayable(content) {
                     kind = "webVideo"
                 }
             } else {

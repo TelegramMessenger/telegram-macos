@@ -48,6 +48,7 @@ final class StoryFoundListFlowTests: XCTestCase {
             let page: Value = .record([
                 "ready": .bool(true), "loading": .bool(loading), "hasCache": .bool(hasCache),
                 "hasMore": .bool(hasMore), "totalCount": .int(total), "items": .list(items),
+                "accountPeerId": "1",
             ])
             recorder.results?(page)
             _ = runtime.flush()
@@ -77,10 +78,10 @@ final class StoryFoundListFlowTests: XCTestCase {
 
         let stories: [Value] = ["alice-1", "bob-1", "alice-2", "bob-2"].map { id in
             .record([
-                "id": .string(id), "thumbnail": .string("media:\(id)"), "avatar": .string("peer:1"),
+                "id": .string(id), "hasThumbnail": true, "peerId": "1",
                 "author": .string("Author"), "date": .string("Nov 21"), "duration": .int(65),
-                "streamable": .bool(true), "durationSpeech": .string("1 minute, 5 seconds"), "views": .int(12), "viewsText": .string("12"),
-                "privacy": .null, "livePhoto": .bool(false),
+                "streamable": .bool(true), "durationSpeech": .string("1 minute, 5 seconds"), "views": .int(12),
+                "privacyBase": .null, "livePhoto": .bool(false),
             ])
         }
         fixture.page(stories, hasMore: true, total: 14)

@@ -37,7 +37,7 @@ struct PeerInfoLoomEditEntry: PeerInfoEntry {
 
     func appendingActions(_ run: [PeerInfoEntry]) -> PeerInfoLoomEditEntry {
         let card = PeerInfoEditCard(section: Self.actionCardSection(run.first { Self.actionKind($0) != .gap } ?? run[0]),
-                                    kind: "rows", fields: [], rowRange: rows.count ..< rows.count + run.count)
+                                    fields: [], rowRange: rows.count ..< rows.count + run.count)
         return PeerInfoLoomEditEntry(session: session, rows: rows + run, cards: cards + [card], contactEditTheme: contactEditTheme,
                                      environment: environment, contactEditPeer: contactEditPeer)
     }
@@ -53,8 +53,7 @@ struct PeerInfoLoomEditEntry: PeerInfoEntry {
             return PeerInfoRowItem(size, height: 0, stableId: stableId)
         }
         let session = arguments.loomEditSession
-        let kind = field.id == .title || field.id == .about ? "info" : "names"
-        let card = PeerInfoEditCard(section: field.section, kind: kind, fields: [field])
+        let card = PeerInfoEditCard(section: field.section, fields: [field])
         let row = PeerInfoEditFieldModel(size, stableId: stableId, field: field)
         return PeerInfoLoomEditItem(size, stableId: stableId, context: arguments.context, environment: environment,
                                    session: session, cards: [card], rows: [row],

@@ -14,7 +14,7 @@ import videoEditor
 import videoTrim
 
 state width = 720
-state editor = ["muted": false, "hasAudio": false, "crop": false, "paint": false, "tools": false, "quality": "HD", "explicitQuality": false, "qualityEnabled": true, "qualities": [], "changed": false] from videoEditor.state()
+state editor = ["muted": false, "hasAudio": false, "degrees": 0, "mirrored": false, "hasCropRect": false, "paintingCount": 0, "entityCount": 0, "toolValues": [], "levels": []] from videoEditor.state()
 state scrubber = nil from videoTrim.state("scrubber", scrubberWidth())
 state trimFocus = ""
 state closing = false
@@ -23,9 +23,20 @@ func rowWidth() = min(width - 32, 440)
 func scrubberWidth() = min(width - 32, 720)
 func icon(name, on) = "canvas:videoEditor:" + name + (on ? ":on" : "")
 
+func hasCrop() = editor.hasCropRect || editor.degrees != 0 || editor.mirrored
+func hasPaint() = editor.paintingCount > 0 || editor.entityCount > 0
+func hasTools() = editor.shadowsColor != nil || editor.highlightsColor != nil || any(editor.toolValues, v => v != 0)
+func changed() = editor.changedFromInitial ?? (editor.trimmed || editor.muted || hasCrop() || hasPaint() || hasTools() || editor.selectedQuality != nil)
+func qualityEnabled() = !(editor.muted && editor.hasAudio)
+func qualityIcon() {
+    let level = first(editor.levels, q => q.id == (editor.selectedQuality ?? editor.bestQuality))
+    let label = level == nil || level.resolution == 1080 ? "HD" : str(level.resolution)
+    return icon("quality:" + label, editor.selectedQuality != nil)
+}
+
 on done() {
     if !closing {
-        if editor.changed {
+        if changed() {
             closing = true
             videoEditor.finish()
             ui.done()
@@ -37,7 +48,7 @@ on done() {
 
 on cancel() {
     if !closing {
-        if editor.changed {
+        if changed() {
             ui.confirm("discard", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
         } else {
             emit("discard")
@@ -80,9 +91,17 @@ on key(name) {
     }
 }
 
+func qualityMenuItem(level) = [
+    "id": str(level.id),
+    "title": "\(level.resolution)p",
+    "checked": level.id == editor.selectedQuality
+]
+
 on quality() {
-    if editor.qualityEnabled {
-        ui.menu("qualityPicked", editor.qualities)
+    if qualityEnabled() {
+        let available = reverse(filter(editor.levels, q => q.id <= editor.bestQuality))
+        let auto = ["id": "auto", "title": l10n("Video.Quality.Auto"), "checked": editor.selectedQuality == nil]
+        ui.menu("qualityPicked", editor.bestQuality == nil ? [] : [auto] + map(available, q => qualityMenuItem(q)))
     }
 }
 
@@ -140,15 +159,15 @@ VStack(spacing: 0, alignment: .center) {
             .frame(width: rowWidth(), height: 40)
 
         HStack(spacing: 10) {
-            EditorGlassIcon(id: "crop", image: icon("crop", editor.crop), label: l10n("VoiceOver.Common.Crop"))
+            EditorGlassIcon(id: "crop", image: icon("crop", hasCrop()), label: l10n("VoiceOver.Common.Crop"))
                 .onTap { videoEditor.crop() }
-            EditorGlassIcon(id: "paint", image: icon("paint", editor.paint), label: l10n("VoiceOver.Common.Draw"))
+            EditorGlassIcon(id: "paint", image: icon("paint", hasPaint()), label: l10n("VoiceOver.Common.Draw"))
                 .onTap { videoEditor.paint() }
-            EditorGlassIcon(id: "tools", image: icon("tools", editor.tools), label: l10n("EditVideo.Controller.Tools"))
+            EditorGlassIcon(id: "tools", image: icon("tools", hasTools()), label: l10n("EditVideo.Controller.Tools"))
                 .onTap { videoEditor.tools() }
-            EditorGlassIcon(id: "quality", image: "canvas:videoEditor:quality:" + editor.quality + (editor.explicitQuality ? ":on" : ""), label: l10n("EditVideo.Controller.Quality"))
-                .opacity(editor.qualityEnabled ? 1 : 0.4)
-                .disabled(!editor.qualityEnabled)
+            EditorGlassIcon(id: "quality", image: qualityIcon(), label: l10n("EditVideo.Controller.Quality"))
+                .opacity(qualityEnabled() ? 1 : 0.4)
+                .disabled(!qualityEnabled())
                 .onTap { emit("quality") }
         }
             .frame(height: 40)

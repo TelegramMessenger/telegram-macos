@@ -286,14 +286,14 @@ final class StoryMediaFlowTests: XCTestCase {
     }
 
     static func story(_ id: String, views: String = "", privacy: Value = .null, duration: String = "") -> Value {
-        .record(["id": .string(id), "art": .string("storyTile:\(id)"), "duration": .string(duration), "streamable": .bool(false), "live": .bool(false), "views": .string(views), "privacy": privacy, "tl": .double(0), "tr": .double(0), "bl": .double(0), "br": .double(0), "label": .string("Story"), "value": .string("")])
+        .record(["id": .string(id), "art": .string("storyTile:\(id)"), "duration": .string(duration), "streamable": .bool(false), "live": .bool(false), "views": .string(views), "privacy": privacy, "tl": .double(0), "tr": .double(0), "bl": .double(0), "br": .double(0), "date": .string("Nov 21"), "seenCount": .null, "spokenDuration": .null])
     }
 
-    static func grid(rows: [[Value]], selected: [String]? = nil, empty: String = "", header: String = "", standalone: Bool = false, selectedImage: Value = .null) -> Value {
+    static func grid(rows: [[Value]], selected: [String]? = nil, empty: String = "", showArchiveHeader: Bool = false, standalone: Bool = false, selectedImage: Value = .null) -> Value {
         var selection: [String: Value] = [:]
         for id in selected ?? [] { selection[id] = .bool(true) }
         return .record([
-            "standalone": .bool(standalone), "transparent": .bool(false), "albums": .bool(false), "header": .string(header), "top": .double(0), "bottom": .double(0),
+            "standalone": .bool(standalone), "transparent": .bool(false), "albums": .bool(false), "showArchiveHeader": .bool(showArchiveHeader), "top": .double(0), "bottom": .double(0),
             "empty": .string(empty), "selecting": .bool(selected != nil), "selected": .record(LoomRecord(selection)), "selectedImage": selectedImage,
             "block": .double(600), "left": .double(0), "tileWidth": .double(149), "tileHeight": .double(201), "radius": .double(20),
             "ink": .string("text"), "gray": .string("secondary"), "accent": .string("accent"), "fill": .string("card"), "accentText": .string("accentText"),
@@ -394,8 +394,8 @@ final class StoryMediaFlowTests: XCTestCase {
 
     func testArchiveHeaderShowsAboveTheGrid() throws {
         let flow = try Flow(screen: "stories.media.grid")
-        flow.updateGrid(Self.grid(rows: [[Self.story("a")]], header: "Only you", standalone: true))
-        XCTAssertEqual(try flow.text(in: "header"), "Only you")
+        flow.updateGrid(Self.grid(rows: [[Self.story("a")]], showArchiveHeader: true, standalone: true))
+        XCTAssertEqual(try flow.text(in: "header"), "Only you can see archived stories unless you choose to post them to your profile.")
     }
 
     func testStoryMenuItems() throws {
@@ -558,7 +558,7 @@ final class StoryMediaFlowTests: XCTestCase {
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let url = root.appendingPathComponent("StoriesUI/Sources/StoriesUI/Loom/\(screen).loom")
             let document = try LoomCompiler.compile(String(contentsOf: url, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
-            let environment = DefaultEnvironment(strings: ["StoryMedia.DeleteConfirm_other": "Are you sure you want to delete %d stories?"])
+            let environment = DefaultEnvironment(strings: ["StoryMedia.DeleteConfirm_other": "Are you sure you want to delete %d stories?", "StoryMedia.ArchiveText": "Only you can see archived stories unless you choose to post them to your profile."])
             runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: environment, lazy: screen != "stories.media.grid", libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()

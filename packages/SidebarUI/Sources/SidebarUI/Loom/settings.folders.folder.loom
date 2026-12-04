@@ -14,14 +14,17 @@ import navigate
 state data = [
     "ready": false,
     "isNew": false,
+    "isAllChats": false,
     "changed": false,
     "isPremium": false,
     "isShared": false,
-    "isEmpty": true,
-    "isFullfilled": false,
-    "hasAddInclude": true,
-    "hasAddExclude": true,
-    "hasIncludePeers": false,
+    "categoryMask": 0,
+    "allCategoryMask": 31,
+    "categoryPeers": [:],
+    "includePeerCount": 0,
+    "excludePeerIds": [],
+    "defaultLimit": 0,
+    "premiumLimit": 0,
     "title": "",
     "titleEntities": [],
     "titleSpans": [],
@@ -30,15 +33,11 @@ state data = [
     "icon": "",
     "includePeers": [],
     "excludePeers": [],
-    "includeCategoryIds": [],
-    "excludeAllIds": [],
     "color": nil,
-    "colorHex": "",
     "colors": [],
-    "inviteLinksLoaded": false,
-    "inviteLinks": [],
+    "inviteLinks": nil,
     "creatingLink": false,
-    "linkSaving": ""
+    "linkSaving": nil
 ] from folderEditor.state()
 state doneBar = ["title": "Navigation.Done", "enabled": true]
 state title = ""
@@ -49,11 +48,30 @@ state showAllExclude = false
 state hoveredAvatar = ""
 state deletingLink = ""
 
+func selectedCategories(peers) = filter(peers, "id")
+
+func includedRows(c) = selectedCategories([c.bots, c.nonContacts, c.contacts, c.channels, c.groups]) + data.includePeers
+func excludedRows(c) = selectedCategories([c.excludeArchived, c.excludeRead, c.excludeMuted]) + data.excludePeers
+func includeCategoryIds(c) = map(selectedCategories([c.contacts, c.nonContacts, c.groups, c.channels, c.bots]), "id")
+func excludedIds(c) = map(selectedCategories([c.excludeMuted, c.excludeRead, c.excludeArchived]), "id") + data.excludePeerIds
+
+func hasPeerRules(c) = data.includePeerCount > 0 || count(data.excludePeerIds) > 0 || c.excludeMuted != nil || c.excludeRead != nil
+func isEmptyFolder(c) = !data.isAllChats && data.categoryMask == 0 && !hasPeerRules(c)
+func matchesAllChats(c) = data.isAllChats || (data.categoryMask == data.allCategoryMask && !hasPeerRules(c) && c.excludeArchived != nil)
+func peerLimit() = data.isPremium ? data.premiumLimit : data.defaultLimit
+func canAddInclude() = !data.isAllChats && (data.includePeerCount < peerLimit() || data.categoryMask != data.allCategoryMask)
+func canAddExclude(c) = !data.isAllChats && (count(data.excludePeerIds) < peerLimit() || c.excludeRead == nil || c.excludeMuted == nil || c.excludeArchived == nil)
+
+func linkSlug(url) {
+    let prefix = "https://t.me/addlist/"
+    return startsWith(url, prefix) ? substring(url, count(prefix)) : url
+}
+
 on syncData() {
     doneBar = ["title": data.isNew ? "ChatList.Filter.Done" : "Navigation.Done", "enabled": true]
     if data.titleRevision != syncedTitleRev {
         syncedTitleRev = data.titleRevision
-        title = data.title
+        title = data.isAllChats ? l10n("ChatList.Filter.AllChats") : data.title
         titleEntities = data.titleEntities
     }
 }
@@ -93,9 +111,9 @@ on done() {
     let len = utf16(title)
     if len == 0 || len > 12 {
         ui.shake("name")
-    } else if data.isFullfilled {
+    } else if matchesAllChats(data.categoryPeers) {
         ui.toast(l10n("ChatList.Filter.Error.LikeChats"))
-    } else if data.isEmpty {
+    } else if isEmptyFolder(data.categoryPeers) {
         ui.toast(l10n("ChatList.Filter.Error.Empty"))
         ui.shake("addInclude")
     } else {
@@ -148,31 +166,23 @@ on openFolderTagsPremium() {
 }
 
 on shakeRows(prefix, ids) {
-    if count(ids) > 0 { ui.shake(prefix + ids[0]) }
-    if count(ids) > 1 { ui.shake(prefix + ids[1]) }
-    if count(ids) > 2 { ui.shake(prefix + ids[2]) }
-    if count(ids) > 3 { ui.shake(prefix + ids[3]) }
-    if count(ids) > 4 { ui.shake(prefix + ids[4]) }
-    if count(ids) > 5 { ui.shake(prefix + ids[5]) }
-    if count(ids) > 6 { ui.shake(prefix + ids[6]) }
-    if count(ids) > 7 { ui.shake(prefix + ids[7]) }
-    if count(ids) > 8 { ui.shake(prefix + ids[8]) }
-    if count(ids) > 9 { ui.shake(prefix + ids[9]) }
-    if count(ids) > 10 { ui.shake(prefix + ids[10]) }
+    for id in slice(ids, 0, 11) { ui.shake(prefix + id) }
 }
 
 on shareInvite() {
     if !data.creatingLink {
+        let included = includeCategoryIds(data.categoryPeers)
+        let excluded = excludedIds(data.categoryPeers)
         if utf16(title) == 0 {
             ui.shake("name")
-        } else if count(data.includeCategoryIds) > 0 {
-            emit("shakeRows", "inc.", data.includeCategoryIds)
+        } else if count(included) > 0 {
+            emit("shakeRows", "inc.", included)
             ui.toast(l10n("ChatList.Filter.InviteLink.IncludeExcludeError"))
-        } else if !data.hasIncludePeers {
+        } else if (data.includePeerCount ?? 0) == 0 {
             ui.toast(l10n("ChatList.Filter.Error.Empty"))
             ui.shake("addInclude")
-        } else if count(data.excludeAllIds) > 0 {
-            emit("shakeRows", "exc.", data.excludeAllIds)
+        } else if count(excluded) > 0 {
+            emit("shakeRows", "exc.", excluded)
             ui.toast(l10n("ChatList.Filter.InviteLink.IncludeExcludeError"))
         } else {
             folderEditor.createInviteLink("inviteError")
@@ -221,11 +231,23 @@ component ThumbIcon(name, textInset, thumbInset, height) {
     }.justify(.start).padding(leading: thumbInset).frame(width: textInset, height: height).pixelCenter("round")
 }
 
+func peerTitle(p) = p.categoryName == nil ? p.title : l10n([
+    "groups": "ChatList.Filter.Groups",
+    "channels": "ChatList.Filter.Channels",
+    "contacts": "ChatList.Filter.Contacts",
+    "nonContacts": "ChatList.Filter.NonContacts",
+    "bots": "ChatList.Filter.Bots",
+    "excludeMuted": "ChatList.Filter.MutedChats",
+    "excludeRead": "ChatList.Filter.ReadChats",
+    "excludeArchived": "ChatList.Filter.Archive"
+][p.categoryName])
+
 component FilterPeerRow(p, rowId, kind, removeTitle, last) {
+    let title = peerTitle(p)
     ZStack(alignment: .bottom) {
         HStack(spacing: 0) {
             ZStack {
-                Image(p.avatar).frame(width: 30, height: 30)
+                Image("peer:" + p.id).frame(width: 30, height: 30)
                 Button {
                     Image("icon.pipCloseWhite").opacity(hoveredAvatar == rowId ? 1 : 0)
                 }.spacing(0).justify(.center).pixelCenter().frame(width: 30, height: 30)
@@ -236,17 +258,22 @@ component FilterPeerRow(p, rowId, kind, removeTitle, last) {
                     .accessibility(l10n("VoiceOver.Common.Remove"), role: "button")
                     .id(rowId + ".remove")
             }.frame(width: 30, height: 30)
-            Text(p.title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(leading: 10)
+            Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(leading: 10)
             Spacer()
         }.padding(h: 14).frame(height: 44).fillWidth().pixelCenter().pressColor("#00000000")
             .onTap { emit("openPeer", p.id) }
             .onMenu { emit("peerMenu", kind, p.id) }
-            .accessibility(p.title, role: "button")
+            .accessibility(title, role: "button")
             .accessibilityAction(removeTitle) { emit("removePeer", kind, p.id) }
             .id(rowId)
         if !last { RowSeparator(inset: 40) }
     }
 }
+
+let swatchTitleKeys = [
+    "VoiceOver.Color.Red", "VoiceOver.Color.Orange", "VoiceOver.Color.Violet", "VoiceOver.Color.Green",
+    "VoiceOver.Color.Cyan", "VoiceOver.Color.Blue", "VoiceOver.Color.Pink"
+]
 
 component ColorSwatch(c, selected) {
     ZStack {
@@ -254,18 +281,18 @@ component ColorSwatch(c, selected) {
         Image(c.fill).frame(width: 35, height: 35).scale(selected ? 0.8 : 1).animation(duration: 0.2, curve: "easeOut")
     }.frame(width: 45, height: 45).pressOpacity(1)
         .onTap { emit("pickColor", c.index) }
-        .accessibility(l10n("VoiceOver.Common.Color") + ", " + l10n("VoiceOver.Color." + c.name), role: "radioButton", value: selected ? l10n("VoiceOver.Common.Selected") : "")
+        .accessibility(l10n("VoiceOver.Common.Color") + ", " + l10n(swatchTitleKeys[c.index]), role: "radioButton", value: selected ? l10n("VoiceOver.Common.Selected") : "")
         .id("color." + str(c.index))
 }
 
 SettingsScreen {
     if data.ready {
-        let includePeers = data.includePeers
-        let excludePeers = data.excludePeers
-        let visibleInclude = showAllInclude || count(includePeers) <= 11 ? includePeers : slice(includePeers, 0, 11)
-        let visibleExclude = showAllExclude || count(excludePeers) <= 11 ? excludePeers : slice(excludePeers, 0, 11)
-        let hasIncludeToggle = count(includePeers) > 11
-        let hasExcludeToggle = count(excludePeers) > 11
+        let includePeers = includedRows(data.categoryPeers)
+        let includeCount = count(includePeers)
+        let visibleInclude = showAllInclude || includeCount <= 11 ? includePeers : slice(includePeers, 0, 11)
+        let excludePeers = excludedRows(data.categoryPeers)
+        let excludeCount = count(excludePeers)
+        let visibleExclude = showAllExclude || excludeCount <= 11 ? excludePeers : slice(excludePeers, 0, 11)
 
         SectionGap()
         if data.isNew {
@@ -302,25 +329,25 @@ SettingsScreen {
         SectionGap()
         Header(text: l10n("ChatList.Filter.Include.Header"))
         Card(trailing: 0) {
-            if data.hasAddInclude {
+            if canAddInclude() {
                 ZStack(alignment: .bottom) {
                     Row(id: "addInclude", height: 41) {
                         ThumbIcon(name: "icon.chatFilterAdd", textInset: 46, thumbInset: 4, height: 41)
                         RowTitle(text: l10n("ChatList.Filter.Include.AddChat"), color: "accent")
                         Spacer()
                     }.onTap { folderEditor.addInclude() }
-                    if count(visibleInclude) > 0 { RowSeparator(inset: 46) }
+                    if includeCount > 0 { RowSeparator(inset: 46) }
                 }
             }
             List(spacing: 0) {
                 for p, i in visibleInclude key p.id {
-                    FilterPeerRow(p: p, rowId: "inc." + p.id, kind: "include", removeTitle: l10n("ChatList.Filter.Include.RemoveChat"), last: i == count(visibleInclude) - 1 && !hasIncludeToggle)
+                    FilterPeerRow(p: p, rowId: "inc." + p.id, kind: "include", removeTitle: l10n("ChatList.Filter.Include.RemoveChat"), last: includeCount <= 11 && i == includeCount - 1)
                 }
             }
-            if hasIncludeToggle {
+            if includeCount > 11 {
                 Row(id: "showAllInclude", height: 41) {
                     ThumbIcon(name: showAllInclude ? "icon.chatSearchDown" : "icon.chatSearchUp", textInset: 52, thumbInset: 4, height: 41)
-                    RowTitle(text: showAllInclude ? l10n("ChatList.Filter.Hide_other", count(includePeers) - 11) : l10n("ChatList.Filter.ShowMore_other", count(includePeers) - 11), color: "accent")
+                    RowTitle(text: showAllInclude ? l10n("ChatList.Filter.Hide_other", includeCount - 11) : l10n("ChatList.Filter.ShowMore_other", includeCount - 11), color: "accent")
                     Spacer()
                 }.onTap { showAllInclude = !showAllInclude }
             }
@@ -331,25 +358,25 @@ SettingsScreen {
             SectionGap()
             Header(text: l10n("ChatList.Filter.Exclude.Header"))
             Card(trailing: 0) {
-                if data.hasAddExclude {
+                if canAddExclude(data.categoryPeers) {
                     ZStack(alignment: .bottom) {
                         Row(id: "addExclude", height: 41) {
                             ThumbIcon(name: "icon.chatFilterAdd", textInset: 46, thumbInset: 2, height: 41)
                             RowTitle(text: l10n("ChatList.Filter.Exclude.AddChat"), color: "accent")
                             Spacer()
                         }.onTap { folderEditor.addExclude() }
-                        if count(visibleExclude) > 0 { RowSeparator(inset: 46) }
+                        if excludeCount > 0 { RowSeparator(inset: 46) }
                     }
                 }
                 List(spacing: 0) {
                     for p, i in visibleExclude key p.id {
-                        FilterPeerRow(p: p, rowId: "exc." + p.id, kind: "exclude", removeTitle: l10n("ChatList.Filter.Exclude.RemoveChat"), last: i == count(visibleExclude) - 1 && !hasExcludeToggle)
+                        FilterPeerRow(p: p, rowId: "exc." + p.id, kind: "exclude", removeTitle: l10n("ChatList.Filter.Exclude.RemoveChat"), last: excludeCount <= 11 && i == excludeCount - 1)
                     }
                 }
-                if hasExcludeToggle {
+                if excludeCount > 11 {
                     Row(id: "showAllExclude", height: 41) {
                         ThumbIcon(name: showAllExclude ? "icon.chatSearchDown" : "icon.chatSearchUp", textInset: 52, thumbInset: 4, height: 41)
-                        RowTitle(text: showAllExclude ? l10n("ChatList.Filter.Hide_other", count(excludePeers) - 11) : l10n("ChatList.Filter.ShowMore_other", count(excludePeers) - 11), color: "accent")
+                        RowTitle(text: showAllExclude ? l10n("ChatList.Filter.Hide_other", excludeCount - 11) : l10n("ChatList.Filter.ShowMore_other", excludeCount - 11), color: "accent")
                         Spacer()
                     }.onTap { showAllExclude = !showAllExclude }
                 }
@@ -357,13 +384,15 @@ SettingsScreen {
             Footer(text: l10n("ChatList.Filter.Exclude.Desc"))
         }
 
+        let color = data.color == nil ? nil : data.colors[abs(data.color) % count(data.colors)]
+
         SectionGap()
         HStack(spacing: 3, alignment: .top) {
             Text(l10n("ChatList.Folder.ColorTitle")).font(.caption).color(.listGray)
-            if data.color != nil {
+            if color != nil {
                 HStack(spacing: 0) {
-                    Text(spans: data.titleSpans).font(size: 11, weight: .bold).color(data.colorHex).lineLimit(1)
-                }.padding(h: 3, v: 2).background(data.colorHex, opacity: 0.1).cornerRadius(5).margin(top: -1, bottom: -3).id("colorTagPreview")
+                    Text(spans: data.titleSpans).font(size: 11, weight: .bold).color(color.hex).lineLimit(1)
+                }.padding(h: 3, v: 2).background(color.hex, opacity: 0.1).cornerRadius(5).margin(top: -1, bottom: -3).id("colorTagPreview")
             }
             Spacer()
         }.padding(leading: 34, top: 4, bottom: 7, trailing: 20).fillWidth()
@@ -372,12 +401,12 @@ SettingsScreen {
             ZStack(alignment: .bottom) {
                 Wrap(spacing: 0) {
                     for c in data.colors key c.index {
-                        ColorSwatch(c: c, selected: data.color == c.index)
+                        ColorSwatch(c: c, selected: color.index == c.index)
                     }
                 }.padding(5).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "radioGroup").id("colorSwatches")
-                if data.color != nil { RowSeparator() }
+                if color != nil { RowSeparator() }
             }
-            if data.color != nil {
+            if color != nil {
                 Row(id: "resetColor", height: 41) {
                     RowTitle(text: l10n("ChatList.Folder.ColorReset"), color: "red")
                     Spacer()
@@ -394,21 +423,21 @@ SettingsScreen {
                     ThumbIcon(name: "icon.folderShareCreate", textInset: 52, thumbInset: 4, height: 41)
                     RowTitle(text: count(data.inviteLinks) > 0 ? l10n("ChatList.Filter.InviteLink") : l10n("ChatList.Filter.InviteLink.Share"), color: "accent")
                     Spacer()
-                    if data.creatingLink || !data.inviteLinksLoaded { RowLoading() }
+                    if data.creatingLink || data.inviteLinks == nil { RowLoading() }
                 }.onTap { emit("shareInvite") }
                 if count(data.inviteLinks) > 0 { RowSeparator(inset: 52) }
             }
             List(spacing: 0) {
-                for link, i in data.inviteLinks key link.slug {
+                for link, i in data.inviteLinks key linkSlug(link.url) {
                     ZStack(alignment: .bottom) {
-                        Row(id: "link." + link.slug, height: 49) {
+                        Row(id: "link." + linkSlug(link.url), height: 49) {
                             ThumbIcon(name: link.revoked ? "icon.folderShareRevokedLink" : "icon.folderShareLink", textInset: 52, thumbInset: 4, height: 49)
                             VStack(spacing: 3, alignment: .leading) {
                                 RowTitle(text: link.title == "" ? link.url : link.title).lineLimit(1)
                                 Text(l10n("ChatList.Filter.InviteLink.Desc_other", link.chatCount)).font(.body).color(.secondary).lineLimit(4)
                             }.justify(.spaceBetween).padding(top: 5, bottom: 5).fillHeight()
                             Spacer()
-                            if data.linkSaving == link.url { RowLoading() }
+                            if (data.linkSaving ?? "") == link.url { RowLoading() }
                         }.onTap { emit("openLink", link.url) }
                             .onMenu {
                                 ui.menu("linkMenu", [

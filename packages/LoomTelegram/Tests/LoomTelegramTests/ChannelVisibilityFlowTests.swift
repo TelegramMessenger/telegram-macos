@@ -44,7 +44,7 @@ final class ChannelVisibilityFlowTests: XCTestCase {
         ])
     }
 
-    private func screen(_ stub: Stub, data: Value? = nil) throws -> LoomRuntime {
+    private func screen(_ stub: Stub, data: Value? = nil, strings: [String: String] = [:]) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = root.appendingPathComponent("ChannelSettingsUI/Sources/ChannelSettingsUI/Loom/channel.visibility.loom")
@@ -71,7 +71,7 @@ final class ChannelVisibilityFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["done"], .string("Navigation.Done"))
         XCTAssertEqual(document.meta["doneState"], .string("bar"))
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.visibility"))
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: strings), libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -168,7 +168,9 @@ final class ChannelVisibilityFlowTests: XCTestCase {
 
     func testUsernameCheckStatusAndFragment() throws {
         let stub = Stub()
-        let runtime = try screen(stub, data: data())
+        let runtime = try screen(stub, data: data(), strings: [
+            "Channel.Username.UsernamePurchaseAvailable": "[Purchase on Fragment](fragment)",
+        ])
         XCTAssertEqual(stub.checked.last, .null)
         XCTAssertTrue(enabled(runtime))
         try tap("public", in: runtime)
@@ -178,19 +180,45 @@ final class ChannelVisibilityFlowTests: XCTestCase {
         runtime.set("username", "new_name")
         _ = runtime.flush()
         XCTAssertEqual(stub.checked.last, "new_name")
-        try XCTUnwrap(stub.check)(["name": "new_name", "status": "checking", "text": "", "color": "text"])
+        try XCTUnwrap(stub.check)(["name": "new_name", "status": "checking", "format": "", "color": "text"])
         _ = runtime.flush()
         XCTAssertFalse(ids(runtime).contains("status"))
         XCTAssertFalse(enabled(runtime))
-        try XCTUnwrap(stub.check)(["name": "new_name", "status": "purchaseAvailable", "text": "[fragment]", "color": "secondary"])
+        try XCTUnwrap(stub.check)(["name": "new_name", "status": "purchaseAvailable", "format": "", "color": "secondary"])
         _ = runtime.flush()
-        XCTAssertTrue(ids(runtime).contains("status"))
+        let message = try XCTUnwrap(elements(runtime.root).first { $0.style.id == "status" })
+        XCTAssertEqual(message.style.text, "[Purchase on Fragment](fragment)")
         XCTAssertFalse(enabled(runtime))
-        XCTAssertTrue(runtime.handle("link", ["fragment"]))
+        runtime.perform(action: try XCTUnwrap(message.style.onLink), on: message, arguments: ["fragment"])
         XCTAssertEqual(stub.calls["fragment"]?.last, ["new_name"])
-        try XCTUnwrap(stub.check)(["name": "new_name", "status": "available", "text": "ok", "color": "accent"])
+        try XCTUnwrap(stub.check)(["name": "new_name", "status": "available", "format": "", "color": "accent"])
         _ = runtime.flush()
         XCTAssertTrue(enabled(runtime))
+    }
+
+    func testRenderedUsernameValidationMessages() throws {
+        let stub = Stub()
+        let runtime = try screen(stub, data: data(), strings: englishScreenStrings())
+        let check = try XCTUnwrap(stub.check)
+        let cases = [
+            ("checking", "new_name", "", ""),
+            ("available", "new_name", "", "new_name is available"),
+            ("available", "another_name", "", "another_name is available"),
+            ("purchaseAvailable", "purchasable", "", "This link is already taken."),
+            ("taken", "taken_name", "", "This username is already taken."),
+            ("invalid", "invalid", "", "This username is invalid."),
+            ("invalid", "_first", "underscoreStart", "A username can't start with an underscore."),
+            ("invalid", "last_", "underscoreEnd", "A username can't end with an underscore."),
+            ("invalid", "1first", "digitStart", "Usernames can't start with a number."),
+            ("invalid", "bad.name", "invalidCharacters", "This username is invalid."),
+            ("invalid", "tiny", "tooShort", "Usernames must have at least 5 characters."),
+        ]
+        for (status, name, format, expected) in cases {
+            check(["status": .string(status), "name": .string(name), "format": .string(format)])
+            _ = runtime.flush()
+            let messages = elements(runtime.root).filter { $0.style.id == "status" }.map { $0.style.text }
+            XCTAssertEqual(messages, expected.isEmpty ? [] : [expected], name)
+        }
     }
 
     func testCollectibleUsernamesToggleAndReorder() throws {

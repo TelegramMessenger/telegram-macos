@@ -1,3 +1,4 @@
+import AssistantStudioLab
 import AppKit
 import Foundation
 import LoomCore
@@ -271,6 +272,7 @@ class StudioTestCase: XCTestCase {
     var agent: Agent!
 
     override func setUpWithError() throws {
+        StudioLabEnvironment.installFixtureMetadata()
         LoomCompilation.useInProcessCompiler()
         root = FileManager.default.temporaryDirectory.appendingPathComponent("assistant-studio-tests-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

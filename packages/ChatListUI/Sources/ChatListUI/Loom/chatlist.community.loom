@@ -1,17 +1,18 @@
 meta analytics = "community.chats"
 meta background = "card"
 title "CommunityList.DefaultTitle"
-meta rightButton = "more"
-meta search = "searching"
+meta widthState = "width"
+meta autoFocus = false
 
 import community
 import communityList
 import ui
+import "./chatlist.header-button.view.loom"
 
-state data = ["title": "", "ready": false, "items": [], "admin": false, "addAllowed": false, "pending": 0, "collapsed": false, "selected": "", "frozen": false] from communityList.state()
+state data = ["title": "", "ready": false, "items": [], "admin": false, "addAllowed": false, "pending": 0, "collapsed": false, "selected": "", "frozen": false, "compact": false, "foldersSidebar": false] from communityList.state()
 state title = ""
-state headerInset = 50
-state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More"]
+state width = 300
+state windowControlsInset = 70
 state searching = false
 state query = ""
 state externalPeer = ""
@@ -47,6 +48,10 @@ func menuItems() = adminItems() + addItems() + (data.admin || canAdd() ? [["sepa
 on change(name) {
     if name == "data" { title = data.title }
     if name == "searching" && !searching { emit("search", "") }
+}
+
+on searchFocus(focused) {
+    searching = focused
 }
 
 on rightButton() { ui.menu("communityMenu", menuItems()) }
@@ -139,6 +144,7 @@ on globalSearch(text, peer, public) {
     messageSource = "all"
     searching = true
     page = 0
+    ui.focus("search")
 }
 
 on searchFilter(id) {
@@ -175,6 +181,7 @@ on searchResult(id) {
         if match.message == nil && !tagged && filter == "chats" {
             searching = false
             emit("search", "")
+            ui.unfocus()
         }
     }
 }
@@ -184,11 +191,52 @@ on scrollEnd() {
 }
 
 on key(name) {
-    if name == "search" {
+    if name == "search" && !data.compact {
         searching = true
+        ui.focus("search")
+    } else if name == "escape" && searching {
+        searching = false
+        ui.unfocus()
     } else if searching && name == "return" && count(matches.items) > 0 {
         emit("searchResult", matches.items[0].id)
     } else { ui.pass() }
+}
+
+component CommunityBack() {
+    ChatListHeaderButton(image: data.compact ? "icon.instantViewBack" : "icon.chatListBack",
+                         label: l10n("VoiceOver.Common.BackTo", l10n("PeerList.Title.Chats")), id: "community-back")
+        .onTap { ui.done() }
+}
+
+component CommunityMore() {
+    ChatListHeaderButton(image: "icon.chatListComposeOptions", label: l10n("VoiceOver.ChatList.CommunityOptions"), id: "community-more")
+        .onTap { emit("rightButton") }.onMenu { emit("rightButton") }.onLongPress { emit("rightButton") }
+}
+
+component CommunityHeader() {
+    VStack(spacing: 0) {
+        if data.compact {
+            ZStack { CommunityBack().margin(top: 30, bottom: 6) }.fillWidth()
+        } else {
+            let titleSideInset = max(48, windowControlsInset + (data.foldersSidebar ? 48 : 10))
+            ZStack {
+                Text(title != "" ? title : l10n("CommunityList.DefaultTitle")).font(size: 13, weight: .medium)
+                    .color(.text).lineLimit(1).textAlign(.center).frame(maxWidth: max(1, width - 2 * titleSideInset))
+                    .fillWidth().margin(leading: titleSideInset, trailing: titleSideInset).id("community-title")
+                HStack(spacing: 0) {
+                    if data.foldersSidebar { CommunityBack() }
+                    Spacer()
+                    CommunityMore()
+                }.frame(height: 50).margin(leading: data.foldersSidebar ? windowControlsInset + 10 : 10, trailing: 10).fillWidth()
+            }.frame(height: 50).fillWidth()
+            HStack(spacing: 10) {
+                if !searching && !data.foldersSidebar { CommunityBack() }
+                SearchField(l10n("ChatList.Search.Placeholder"), text: $query).frame(height: 30).fillWidth()
+                    .background(.card).border(.separator, 1, opacity: 0.75).id("search")
+                    .onChange { emit("search", newValue) }.onFocus { emit("searchFocus", focused && (responder || query != "")) }
+            }.frame(height: 30).margin(leading: 10, bottom: 10, trailing: 10).fillWidth()
+        }
+    }.fillWidth().border(.separator, bottom: searching ? 0 : 1)
 }
 
 component SectionTitle(text) {
@@ -198,9 +246,9 @@ component SectionTitle(text) {
     }.pixelCenter("round").padding(leading: 10, trailing: 10).frame(height: 26).fillWidth().background(.surface)
 }
 
-component CountBadge(text, fill) {
+component CountBadge(text, fill, ink = "accentText") {
     HStack(spacing: 0) {
-        Text(text).font(size: 11, weight: .medium).color("accentText").lineLimit(1).padding(h: 5)
+        Text(text).font(size: 11, weight: .medium).color(ink).lineLimit(1).padding(h: 5)
     }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(fill).cornerRadius(10, curve: "drawn").accessibility(role: "none")
 }
 
@@ -217,9 +265,9 @@ component PendingRow() {
 }
 
 component PreviewChat(chat) {
+    let selected = data.selected == chat.id
     ZStack(alignment: .topLeading) {
-        if data.selected == chat.id { Rect(.highlight).fillWidth().fillHeight().transition("none") }
-        ChatListRow(id: chat.id, avatar: chat.avatar, title: chat.title, text: chat.text, date: chat.date)
+        ChatListRow(id: chat.id, avatar: chat.avatar, title: chat.title, text: chat.text, date: chat.date, selected: selected)
             .accessibilityAction(data.admin && !data.frozen ? l10n("ChatList.RemoveFromCommunity") : "") { emit("remove", chat.id) }
         if chat.hidden {
             Image("icon.communityHidden").frame(width: 20, height: 20).margin(leading: 42, top: 42).zIndex(1)
@@ -227,7 +275,9 @@ component PreviewChat(chat) {
         if chat.unread > 0 || chat.markedUnread {
             HStack(spacing: 0) {
                 Spacer()
-                CountBadge(text: chat.unread > 0 ? "\(chat.unread)" : " ", fill: chat.badgeMuted ? "chatBadgeMuted" : "chatBadge")
+                CountBadge(text: chat.unread > 0 ? "\(chat.unread)" : " ",
+                           fill: selected ? "chatBadgeSelected" : (chat.badgeMuted ? "chatBadgeMuted" : "chatBadge"),
+                           ink: selected ? "chatBadgeSelectedText" : "accentText")
             }.margin(top: 40, trailing: 10).fillWidth()
         }
     }.fillWidth()
@@ -251,8 +301,8 @@ component SearchResult(item) {
 }
 
 VStack(spacing: 0) {
-    if searching {
-        Spacer().frame(height: 50)
+    CommunityHeader()
+    if searching && !data.compact {
         ScrollView(axis: .horizontal) {
             HStack(spacing: 6) {
                 let taggedFilters = (externalPeer != "" ? [["id": "thisChat", "key": "Chat.Hashtag.ThisChat"]] : []) + [
@@ -275,16 +325,7 @@ VStack(spacing: 0) {
                         .id("filter-\(item.id)").onTap { emit("searchFilter", item.id) }
                 }
             }.padding(leading: 10, trailing: 10)
-        }.frame(height: 34).background(.background).offset(y: headerInset).zIndex(1)
-    } else {
-        Button {
-            HStack(spacing: 6) {
-                Image("icon.searchField")
-                Text(l10n("SearchField.Search")).font(.body).color(.secondary)
-            }
-        }.justify(.center).frame(height: 30).fillWidth().background(.surface).cornerRadius(10)
-            .margin(leading: 10, top: 5, bottom: 5, trailing: 10).offset(y: headerInset).zIndex(1)
-            .id("search").onTap { searching = true }
+        }.frame(height: 34).background(.background)
     }
     ZStack(alignment: .bottom) {
         if searching && count(matches.items) == 0 {

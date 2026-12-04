@@ -52,6 +52,7 @@ public enum InputTextViewAppActions {
 
 public struct InputTextViewHooks {
     public let checkSendingAbility: (NSEvent) -> Bool
+    public var detectLanguage: (String) -> String? = { _ in nil }
 
     public init(checkSendingAbility: @escaping (NSEvent) -> Bool) {
         self.checkSendingAbility = checkSendingAbility

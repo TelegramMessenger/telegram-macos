@@ -24,7 +24,7 @@ final class GroupsInCommonFlowTests: XCTestCase {
     }
 
     private func peer(_ id: String, title: String) -> Value {
-        .record(["id": .string(id), "title": .string(title), "avatar": .string("peer:\(id)")])
+        .record(["id": .string(id), "title": .string(title)])
     }
 
     func testStandaloneGroupsOpenAndScrollRequestsNextPage() throws {
@@ -33,9 +33,9 @@ final class GroupsInCommonFlowTests: XCTestCase {
 
     func testThemedProfileGroupsOpenAndScrollRequestsNextPage() throws {
         try checkGroupsFlow(standalone: false, theme: .record([
-            "text": .string("#ffffffff"),
-            "background": .string("#293354ff"),
-            "border": .string("#ffffff26"),
+            "text": [1, 1, 1, 1],
+            "background": [0.16, 0.2, 0.33, 1],
+            "border": [1, 1, 1, 0.15],
         ]))
     }
 
@@ -55,7 +55,7 @@ final class GroupsInCommonFlowTests: XCTestCase {
         let runtime = LoomRuntime(document: document, initialState: ["standalone": .bool(standalone)], lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "data"), .record(["ready": .bool(false), "peers": .list([]), "canLoadMore": .bool(false), "theme": .null]))
+        XCTAssertEqual(runtime.value(of: "data"), .null)
         XCTAssertNil(row("11", in: runtime.root))
         XCTAssertTrue(runtime.handle("scrollEnd"))
         XCTAssertEqual(pageRequests, 0)
@@ -63,7 +63,7 @@ final class GroupsInCommonFlowTests: XCTestCase {
         let update = try XCTUnwrap(emitState)
         let first = peer("11", title: "Hiking")
         let second = peer("12", title: "Reading")
-        update(.record(["ready": .bool(true), "peers": .list([first, second]), "canLoadMore": .bool(true), "theme": theme]))
+        update(.record(["peers": .list([first, second]), "hasMore": .bool(true), "theme": theme]))
         _ = runtime.flush()
         let visible = try XCTUnwrap(row("12", in: runtime.root))
         runtime.perform(action: try XCTUnwrap(visible.style.onTap), on: visible)
@@ -72,7 +72,7 @@ final class GroupsInCommonFlowTests: XCTestCase {
         XCTAssertEqual(pageRequests, 1)
 
         let third = peer("13", title: "Photography")
-        let final = Value.record(["ready": .bool(true), "peers": .list([second, third]), "canLoadMore": .bool(false), "theme": theme])
+        let final = Value.record(["peers": .list([second, third]), "hasMore": .bool(false), "theme": theme])
         update(final)
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "data"), final)

@@ -107,6 +107,7 @@ enum L {
         static var activityRunsDone: String { Localization.translate(key: "AIAssistant.ActivityRuns.Done", hash: 0xc67fce0a5afe8137) }
         static var activityRunsStopped: String { Localization.translate(key: "AIAssistant.ActivityRuns.Stopped", hash: 0xb2e6d7b608a96536) }
         static var activityRunsWorkingNow: String { Localization.translate(key: "AIAssistant.ActivityRuns.WorkingNow", hash: 0x29110be86a4359e0) }
+        static var chatContentsAssistant: String { Localization.translate(key: "AIAssistant.ChatContents.Assistant", hash: 0x2fde88a4a06a86b4) }
         static var conversationsGeneral: String { Localization.translate(key: "AIAssistant.Conversations.General", hash: 0x5da63d83bf1f27a6) }
         static var conversationsNewChat: String { Localization.translate(key: "AIAssistant.Conversations.NewChat", hash: 0xb8c702b731cd8745) }
         static var conversationsTemporaryChat: String { Localization.translate(key: "AIAssistant.Conversations.TemporaryChat", hash: 0xb637abf5c59e3ef2) }

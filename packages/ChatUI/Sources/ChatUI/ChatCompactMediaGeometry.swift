@@ -91,7 +91,7 @@ struct ChatCompactMediaGeometry: Equatable {
     }
 
     init(width: CGFloat, size: CGSize, incoming: Bool, hasBubble: Bool, blockWidth: CGFloat, date: CGSize,
-         state: CGSize?, read: CGSize?, sending: Bool = false, failed: CGSize? = nil, caption: LoomHostTextLayout?, reply: ChatCompactReply? = nil, chrome: ChatCompactCardGeometry.Chrome, reactions: CGSize? = nil, reactionsInside: Bool = false, invert: Bool = false, comments: CGSize? = nil, visibilityBadge: CGSize? = nil) {
+         state: CGSize?, read: CGSize?, sending: Bool = false, failed: CGSize? = nil, caption: LoomHostTextLayout?, reply: ChatCompactReply? = nil, chrome: ChatCompactCardGeometry.Chrome, reactions: CGSize? = nil, reactionsInside: Bool = false, invert: Bool = false, comments: CGSize? = nil, visibilityBadge: CGSize? = nil, overlayOnLeft: Bool = false) {
         let layout = ChatCompactRowGeometry.self
         let inner = ChatHistoryMetrics.defaultContentInnerInset
         let invert = invert && caption != nil
@@ -152,11 +152,12 @@ struct ChatCompactMediaGeometry: Equatable {
             self.caption = nil
         }
 
-        stamp = ChatRowGeometry.timestampFrame(.init(rowWidth: width, size: stampSize, rightInset: layout.rightInset,
+        let stampFrame = ChatRowGeometry.timestampFrame(.init(rowWidth: width, size: stampSize, rightInset: layout.rightInset,
                                                       topOffset: top, bubbleFrame: bubble, contentFrame: media,
                                                       isBubbled: true, hasBubble: hasBubble, isIncoming: incoming,
                                                       bubbleInset: layout.bubbleInset, additionInset: layout.additionInset, isOverlay: overlay,
                                                       commentsHeight: commentsHeight))
+        stamp = overlay && overlayOnLeft ? stampFrame.offsetBy(dx: media.minX + media.maxX - stampFrame.minX - stampFrame.maxX, dy: 0) : stampFrame
         let leading: CGFloat = overlay ? 4 : 0
         let shifted = right.offsetBy(dx: stamp.minX + leading, dy: stamp.minY)
         self.date = shifted.date ?? .zero

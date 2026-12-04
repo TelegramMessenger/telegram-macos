@@ -18,7 +18,7 @@ final class RTMPStartFlowTests: XCTestCase {
     private let streamKey = "sample-stream-key"
 
     private var credentials: Value {
-        .record(["status": .string("ready"), "reference": .string("test-reference"), "keyLength": .int(streamKey.count)])
+        .record(["reference": .string("test-reference"), "keyLength": .int(streamKey.count)])
     }
 
     private func source() throws -> String {
@@ -128,7 +128,7 @@ final class RTMPStartFlowTests: XCTestCase {
     func testFailureShowsErrorAndClosingCancelsTheSource() throws {
         let calls = Calls()
         var runtime: LoomRuntime? = try screen(calls)
-        try XCTUnwrap(calls.update)(.record(["status": .string("error")]))
+        try XCTUnwrap(calls.update)(.record(["failed": .bool(true)]))
         _ = runtime?.flush()
         let root = try XCTUnwrap(runtime?.root)
         XCTAssertTrue(texts(root).contains("UnknownError"))

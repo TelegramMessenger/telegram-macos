@@ -125,14 +125,6 @@ func walletSendIsSelfTransfer(_ state: WalletSendState) -> Bool {
 }
 
 @available(macOS 10.15, *)
-func walletSendIsInsufficient(_ state: WalletSendState) -> Bool {
-    if state.amount > 0, !state.isLoading, let balance = state.balance, state.amount > balance {
-        return true
-    }
-    return false
-}
-
-@available(macOS 10.15, *)
 func walletSendFeesAreCovered(_ state: WalletSendState, amount: Int64) -> Bool {
     guard !walletSendIsSelfTransfer(state) else {
         return false
@@ -186,25 +178,6 @@ func walletSendFeeRequest(_ state: WalletSendState) -> WalletSendFeeRequest? {
 }
 
 @available(macOS 10.15, *)
-func walletSendShowsFee(_ state: WalletSendState) -> Bool {
-    guard !state.isSending, state.amount > 0, state.resolved != nil else {
-        return false
-    }
-    guard let balance = state.balance, state.amount <= balance else {
-        return false
-    }
-    if !walletSendIsSelfTransfer(state) {
-        guard let gaslessInfo = state.gaslessInfo else {
-            return false
-        }
-        if !walletShouldSendAll(state), WalletContext.isGaslessEligible(amount: state.amount, gaslessInfo: gaslessInfo, minimumAmount: state.gaslessMinAmount) {
-            return false
-        }
-    }
-    return true
-}
-
-@available(macOS 10.15, *)
 func walletSendFeeReadiness(_ state: WalletSendState, request: WalletSendFeeRequest) -> WalletSendFeeReadiness {
     guard walletSendFeeRequest(state) == request else {
         return .changed
@@ -226,41 +199,9 @@ func walletSendInitialFee(_ state: WalletSendState) -> Int64? {
     return estimate.fee
 }
 
-enum WalletSendFeeDisplay: Equatable {
-    case loading
-    case value(Int64)
-    case unavailable
-}
-
 @available(macOS 10.15, *)
 func walletSendRecipientIsLoading(_ state: WalletSendState) -> Bool {
     return state.isPeerMode && state.resolved == nil && state.isResolving
-}
-
-@available(macOS 10.15, *)
-func walletSendFeeDisplay(_ state: WalletSendState) -> WalletSendFeeDisplay? {
-    if state.resolved == nil {
-        guard state.isPeerMode, state.amount > 0, let gaslessInfo = state.gaslessInfo else {
-            return nil
-        }
-        if !walletShouldSendAll(state), WalletContext.isGaslessEligible(amount: state.amount, gaslessInfo: gaslessInfo, minimumAmount: state.gaslessMinAmount) {
-            return nil
-        }
-        return state.isResolving && state.isLoading ? .loading : .unavailable
-    }
-    guard walletSendShowsFee(state) else {
-        return nil
-    }
-    guard let request = walletSendFeeRequest(state) else {
-        return state.isLoading ? .loading : .unavailable
-    }
-    guard let estimate = state.feeEstimate else {
-        return .loading
-    }
-    if let fee = estimate.fee {
-        return .value(fee)
-    }
-    return estimate.request == request ? .unavailable : .loading
 }
 
 @available(macOS 10.15, *)
@@ -1695,11 +1636,19 @@ enum WalletSendLoomLibrary {
         return L.wallet.sendControllerSendPrefix + amountTitle
     }
 
+    static func fiatButtonAmount(_ state: WalletSendState, inputText: String) -> String? {
+        guard state.mode == .fiat, let rate = state.rate, rate.isFinite, rate > 0 else {
+            return nil
+        }
+        return walletAmountGrouped(inputText)
+    }
+
     static func buttonSubtitle(_ state: WalletSendState) -> String {
-        guard state.isPeerMode, !state.isSending, state.amount > 0, state.mode == .fiat, let rate = state.rate, rate.isFinite, rate > 0 else {
+        guard state.isPeerMode, !state.isSending, state.amount > 0, state.mode == .fiat,
+              let amount = fiatButtonAmount(state, inputText: formattedInputText(state)) else {
             return ""
         }
-        return "~" + walletAmountGrouped(walletSendInputText(amount: state.amount, mode: .fiat, rate: rate, fiatFractionDigits: walletFiatFractionDigits(state.currency))) + " " + state.currency.code
+        return "~" + amount + " " + state.currency.code
     }
 
     static func themeKey() -> String {
@@ -1725,63 +1674,53 @@ enum WalletSendLoomLibrary {
     }
 
     static func record(_ state: WalletSendState, presentationRevision: Int, buttonRevision: Int, ratePill: Value, recipient: Value, recipientHeight: Value) -> Value {
-        let isInsufficient = walletSendIsInsufficient(state)
-        let showsBalance = state.balance != 0 && (state.amount > 0 || state.balance.map { $0 > 0 } == true)
-        let showsInlineDeposit = isInsufficient && showsBalance
-        let comment = (state.isPeerMode ? walletTransactionComment(state.comment) : nil) ?? ""
-        let balanceText = L.wallet.sendControllerBalance(state.balance.map { walletGramsUnitText(formatTonAmountText($0, maxDecimalPositions: 2)) } ?? "–")
-
-        let feeKind: String
-        let feeText: String
-        switch walletSendFeeDisplay(state) {
-        case nil:
-            feeKind = ""
-            feeText = ""
-        case .loading:
-            feeKind = "loading"
-            feeText = ""
-        case let .value(fee):
-            feeKind = "value"
-            feeText = formatGramsText(fee, maxDecimalPositions: 5)
-        case .unavailable:
-            feeKind = "unavailable"
-            feeText = ""
+        let inputText = formattedInputText(state)
+        let request = walletSendFeeRequest(state)
+        let estimate = state.feeEstimate.map { estimate in
+            Value.record([
+                "matchesRequest": .bool(estimate.request == request),
+                "amount": estimate.fee.map { .string(formatTonAmountText($0, maxDecimalPositions: 5)) } ?? .null,
+            ])
         }
-
-        let canDeposit: Bool
+        let gaslessEligible = state.gaslessInfo.map {
+            WalletContext.isGaslessEligible(amount: state.amount, gaslessInfo: $0, minimumAmount: state.gaslessMinAmount)
+        }
+        let hasWallet: Bool
         if case .wallet = state.walletPhase {
-            canDeposit = true
+            hasWallet = true
         } else {
-            canDeposit = false
+            hasWallet = false
         }
 
         return .record([
             "ready": .bool(true),
             "themeKey": .string(themeKey()),
             "isPeerMode": .bool(state.isPeerMode),
-            "resolvingUnknown": .bool(state.isPeerMode && state.selectedPeer == nil && state.isResolving),
+            "hasSelectedPeer": .bool(state.selectedPeer != nil),
+            "hasRecipient": .bool(state.resolved != nil),
+            "isResolving": .bool(state.isResolving),
             "presentationRevision": .int(presentationRevision),
             "buttonRevision": .int(buttonRevision),
             "ratePill": ratePill,
             "recipientHeight": recipientHeight,
             "recipient": recipient,
-            "hasAmountSection": .bool(state.resolved != nil || state.isPeerMode),
-            "amountText": .string(formattedInputText(state)),
+            "amount": .int(Int(state.amount)),
+            "amountText": .string(inputText),
             "amountRevision": .int(state.revision),
-            "hasAmount": .bool(state.amount > 0),
-            "isInsufficient": .bool(isInsufficient),
-            "showsBalance": .bool(showsBalance),
-            "showsInlineDeposit": .bool(showsInlineDeposit),
-            "balanceText": .string(balanceText),
-            "comment": .string(comment),
-            "hasComment": .bool(state.comment?.isEmpty == false),
-            "feeKind": .string(feeKind),
-            "feeText": .string(feeText),
-            "canDeposit": .bool(canDeposit),
-            "canSend": .bool(walletCanSend(state)),
+            "gramAmount": .string(formatTonAmountText(state.amount, maxDecimalPositions: state.mode == .fiat ? 2 : 9)),
+            "fiatAmount": fiatButtonAmount(state, inputText: inputText).map(Value.string) ?? .null,
+            "currency": .string(state.currency.code),
+            "balance": state.balance.map { .int(Int($0)) } ?? .null,
+            "balanceAmount": state.balance.map { .string(formatTonAmountText($0, maxDecimalPositions: 2)) } ?? .null,
+            "comment": .string(state.comment ?? ""),
+            "isLoading": .bool(state.isLoading),
+            "hasWallet": .bool(hasWallet),
+            "isResolvingSigningAccess": .bool(state.isResolvingSigningAccess),
             "isSending": .bool(state.isSending),
-            "buttonTitle": .string(buttonTitle(state)),
-            "buttonSubtitle": .string(buttonSubtitle(state)),
+            "isSelfTransfer": .bool(walletSendIsSelfTransfer(state)),
+            "gaslessEligible": gaslessEligible.map(Value.bool) ?? .null,
+            "hasFeeRequest": .bool(request != nil),
+            "feeEstimate": estimate ?? .null,
         ])
     }
 }

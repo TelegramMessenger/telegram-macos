@@ -51,10 +51,6 @@ private func run() throws {
     let root = URL(fileURLWithPath: arguments[0])
     let screen = arguments[1]
     let snapshot = try ScreenSnapshot(file: URL(fileURLWithPath: arguments[2]))
-    let examples = try examples(for: screen, fixture: arguments[3].isEmpty ? nil : URL(fileURLWithPath: arguments[3]))
-    guard !examples.isEmpty, Set(examples.map(\.name)).count == examples.count else {
-        throw EquivalenceError("Expected at least one example and unique names")
-    }
     let themeDirectory = root.appendingPathComponent("tools/loom/theme")
     let themes = LoomTheme.importThemes(from: themeDirectory).filter { ["Day", "Night"].contains($0.name) }
     guard themes.count == 2 else { throw EquivalenceError("Missing Day or Night theme") }
@@ -67,6 +63,10 @@ private func run() throws {
         let primary = code == "en" ? english : LocalizationComponent(code: code, strings: strings)
         let pluginStrings = englishStrings.filter { $0.key.hasPrefix("Plugins.") }.merging(bundled.filter { $0.key.hasPrefix("Plugins.") }) { _, translated in translated }
         applyUILocalization(LocalizationSettings(primary: primary, secondary: code == "en" ? nil : english))
+        let examples = try examples(for: screen, fixture: arguments[3].isEmpty ? nil : URL(fileURLWithPath: arguments[3]))
+        guard !examples.isEmpty, Set(examples.map(\.name)).count == examples.count else {
+            throw EquivalenceError("Expected at least one example and unique names")
+        }
         for zoneName in FixtureDomain.timeZones {
             guard let zone = TimeZone(identifier: zoneName) else { throw EquivalenceError("Invalid time zone: " + zoneName) }
             let environment = Catalog(code: code, zone: zone, pluginStrings: pluginStrings)

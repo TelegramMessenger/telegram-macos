@@ -2,7 +2,6 @@ import Cocoa
 import AppAnalytics
 import InAppSettings
 import InputDataUI
-import LocalAgent
 import LoomCore
 import LoomTelegram
 import Postbox
@@ -46,6 +45,7 @@ enum GeneralSettingsLoomLibrary {
             "sending": .string(FastSettings.sendingType == .cmdEnter ? "cmdEnter" : "enter"),
             "profileId": .bool(FastSettings.canViewPeerId),
             "plugins": .bool(SettingsPluginHooks.showsInSettings),
+            "loomDeveloper": .bool(DeveloperLoomTools.showsInGeneralSettings),
         ]
         for (field, key) in spellingKeys {
             fields[field] = .bool(UserDefaults.standard.bool(forKey: key))
@@ -68,7 +68,7 @@ enum GeneralSettingsLoomLibrary {
 
         libraries.implementSource("generalSettings.state") { _, _, update in
             let base: Signal<BaseApplicationSettings, NoError> = .single(context.sharedContext.baseSettings) |> then(baseAppSettings(accountManager: accountManager))
-            let signal = combineLatest(base, additionalSettings(accountManager: accountManager), AIAssistantService.shared.assistantTabVisibility, revision.get())
+            let signal = combineLatest(base, additionalSettings(accountManager: accountManager), SettingsHooks.shared.assistantTabVisibility(), revision.get())
             let disposable = (signal |> deliverOnMainQueue).start(next: { base, additional, showAssistant, _ in
                 update(record(base: base, additional: additional, showAssistant: showAssistant))
             })
@@ -136,6 +136,9 @@ enum GeneralSettingsLoomLibrary {
             case "calls": controller = LoomScreens.controller("calls.settings", context: context)
             case "plugins":
                 SettingsPluginHooks.open?(context)
+                return
+            case "loomDeveloper":
+                LoomDeveloperWindow.open(context: context)
                 return
             default: controller = nil
             }

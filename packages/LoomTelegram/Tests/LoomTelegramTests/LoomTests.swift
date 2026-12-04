@@ -1079,9 +1079,9 @@ final class WalletSettingsFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["ready"]?.asString, "info")
         XCTAssertEqual(doc.meta["analytics"]?.asString, "wallet.settings")
         func drain() { drainMainQueue() }
-        let previous: Value = .list([.record(["id": .string("w1"), "address": .string("UQBx Kd3p"), "spoken": .string("UQBx Kd3p"), "balance": .string("1 TON"), "when": .string("today"), "date": .string("")])])
+        let previous: Value = .list([.record(["id": .string("w1"), "address": .string("UQBxKd3p"), "groups": .list([.string("UQBx"), .string("Kd3p")]), "amount": .string("1"), "lastUsedAt": .int(0), "date": .null])])
         func info(_ fields: [String: Value]) -> Value {
-            var record: [String: Value] = ["ready": .bool(true), "phase": .string("wallet"), "reveal": .bool(false), "enter": .bool(false), "canEnableBackup": .bool(false), "backupEnabled": .bool(false), "previous": .list([])]
+            var record: [String: Value] = ["ready": .bool(true), "phase": .string("wallet"), "canSign": .bool(false), "canExportPhrase": .bool(false), "canEnableBackup": .bool(false), "backupEnabled": .bool(false), "todayStart": .int(0), "previous": .list([])]
             for (k, v) in fields { record[k] = v }
             return .record(record)
         }
@@ -1100,7 +1100,7 @@ final class WalletSettingsFlowTests: XCTestCase {
             runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
         }
 
-        current = info(["reveal": .bool(true), "canEnableBackup": .bool(true), "backupEnabled": .bool(true), "previous": previous])
+        current = info(["canExportPhrase": .bool(true), "canEnableBackup": .bool(true), "backupEnabled": .bool(true), "previous": previous])
         var full: LoomRuntime? = LoomRuntime(document: doc, initialState: [:], libraries: libraries, trust: .app)
         full!.activateSources()
         _ = full!.flush()
@@ -1116,7 +1116,7 @@ final class WalletSettingsFlowTests: XCTestCase {
         drain()
         XCTAssertEqual(calls.last, "wallet.delete")
 
-        push?(info(["enter": .bool(true)]))
+        push?(info([:]))
         _ = full!.flush()
         XCTAssertTrue(ids(full!).contains("enter_phrase"))
         XCTAssertFalse(ids(full!).contains("show_phrase"))
@@ -1745,13 +1745,13 @@ final class ProxyFlowTests: XCTestCase {
         }
         var cancelled = 0
         libraries.implementSource("proxy.settings") { _, _, update in
-            update(.record(["enabled": .bool(true), "active": .bool(true), "hasServers": .bool(true), "calls": .bool(false), "callsAllowed": .bool(true)]))
+            update(.record(["enabled": .bool(true), "selectedKind": .string("socks5"), "serverCount": .int(2), "calls": .bool(false)]))
             return { cancelled += 1 }
         }
         libraries.implementSource("proxy.servers") { _, _, update in
             update(.list([
-                .record(["id": .string("a"), "kind": .string("socks5"), "host": .string("1.2.3.4"), "port": .string("1080"), "address": .string(""), "current": .bool(true), "waiting": .bool(false), "connection": .string("online"), "availability": .string("available"), "ping": .int(42)]),
-                .record(["id": .string("b"), "kind": .string("mtp"), "host": .string("5.6.7.8"), "port": .string("443"), "address": .string(""), "current": .bool(false), "waiting": .bool(false), "connection": .string(""), "availability": .string("unavailable"), "ping": .int(0)]),
+                .record(["id": .string("a"), "kind": .string("socks5"), "host": .string("1.2.3.4"), "port": .int(1080), "address": .string(""), "selected": .bool(true), "active": .bool(true), "network": .string("online"), "availability": .string("available"), "seconds": .double(0.042)]),
+                .record(["id": .string("b"), "kind": .string("mtp"), "host": .string("5.6.7.8"), "port": .int(443), "address": .string(""), "selected": .bool(false), "active": .bool(false), "network": .null, "availability": .string("unavailable"), "seconds": .null]),
             ]))
             return { cancelled += 1 }
         }
@@ -1795,16 +1795,16 @@ final class ProxyFlowTests: XCTestCase {
         var secretText = ""
         libraries.implementSource("proxy.preview") { args, _, update in
             let shown = args[1].text != "" && args[2].text != ""
-            update(.record(["shown": .bool(shown), "qr": .string(shown ? "proxyqr:test" : "")]))
+            update(.record(["qr": .string(shown ? "proxyqr:test" : "")]))
             return {}
         }
         libraries.implementAction("proxy.check") { args, call in
-            var fails: [Value] = []
-            if args[2].text.isEmpty { fails.append(.string("host")) }
-            if args[3].text.isEmpty && args[1].text != "web" { fails.append(.string("port")) }
-            if args[1].text != "socks5" && secretText.isEmpty { fails.append(.string("secret")) }
-            let problem = args[1].text == "mtp" && secretText == "zz" ? "ProxySettings.IncorrectSecret" : ""
-            call.send(args[0].text, [.record(["invalid": .list(fails), "problem": .string(problem), "changed": .bool(true)])])
+            call.send(args[0].text, [.record([
+                "kind": args[1], "host": args[2], "port": .int(args[1].text == "web" ? 443 : Int(args[3].text) ?? 0),
+                "secretEmpty": .bool(secretText.isEmpty), "secretParsed": .bool(!secretText.isEmpty),
+                "addressParsed": .bool(!args[2].text.isEmpty), "convertedAddressValid": .bool(true),
+                "convertedSecretValid": .bool(secretText != "zz"), "changed": .bool(true),
+            ])])
         }
         libraries.implementAction("proxy.clearSecrets") { _, _ in calls.append("clearSecrets"); secretText = "" }
         libraries.implementAction("proxy.save") { args, call in calls.append("save:" + joined(args)); call.send("saved", []) }
@@ -1874,9 +1874,9 @@ final class ProxyFlowTests: XCTestCase {
             let port = args[2].text
             let hasSecret = (args[5].asInt ?? 0) > 0
             if host.isEmpty || (kind != "web" && port.isEmpty) || (kind != "socks5" && !hasSecret) {
-                update(.record(["shown": .bool(false), "qr": .string("")]))
+                update(.record(["qr": .string("")]))
             } else {
-                update(.record(["shown": .bool(true), "qr": .string("proxyqr:draft:\(kind):\(host):\(kind == "web" ? "443" : port)")]))
+                update(.record(["qr": .string("proxyqr:draft:\(kind):\(host):\(kind == "web" ? "443" : port)")]))
             }
             return {}
         }
@@ -1926,7 +1926,7 @@ final class ProxyFlowTests: XCTestCase {
             return found
         }
 
-        let newSocks = make(["canChangeKind": .bool(true), "kind": .string("socks5")])
+        let newSocks = make(["kind": .string("socks5")])
         XCTAssertEqual(ids(newSocks), ["mtp", "socks5", "web", "host", "port", "username", "password"])
         XCTAssertEqual(texts(newSocks), [
             "PROXYSETTINGS.TYPE",
@@ -1944,7 +1944,7 @@ final class ProxyFlowTests: XCTestCase {
         XCTAssertEqual(newFields.map(\.secure), [false, false, false, true])
         XCTAssertNil(qrImage(newSocks))
 
-        let socks = make(["canChangeKind": .bool(true), "kind": .string("socks5"), "host": .string("185.12.40.7"), "port": .string("1080"), "username": .string("alice"), "hasPassword": .bool(true), "edits": .int(1)])
+        let socks = make(["kind": .string("socks5"), "host": .string("185.12.40.7"), "port": .string("1080"), "username": .string("alice"), "hasPassword": .bool(true), "edits": .int(1)])
         XCTAssertEqual(ids(socks), ["mtp", "socks5", "web", "host", "port", "username", "password", "copy"])
         XCTAssertEqual(texts(socks), [
             "PROXYSETTINGS.TYPE",
@@ -1963,7 +1963,7 @@ final class ProxyFlowTests: XCTestCase {
         XCTAssertEqual(qr.style.accessibilityLabel, "VoiceOver.Common.QRCode")
         XCTAssertEqual(qr.style.accessibilityRole, "image")
 
-        let mtp = make(["canChangeKind": .bool(true), "kind": .string("mtp"), "host": .string("proxy.example.org"), "port": .string("443"), "edits": .int(1)])
+        let mtp = make(["kind": .string("mtp"), "host": .string("proxy.example.org"), "port": .string("443"), "edits": .int(1)])
         XCTAssertEqual(ids(mtp), ["mtp", "socks5", "web", "host", "port", "secret", "copy"])
         XCTAssertEqual(checkedKind(mtp), ["mtp"])
         XCTAssertEqual(texts(mtp), [
@@ -1982,7 +1982,7 @@ final class ProxyFlowTests: XCTestCase {
         XCTAssertEqual(mtpFields.map(\.limit), [400, 10, 255])
         XCTAssertEqual(mtpFields.map(\.secure), [false, false, false])
 
-        let web = make(["canChangeKind": .bool(true), "kind": .string("web"), "host": .string("web.example.net/tg"), "edits": .int(1)])
+        let web = make(["kind": .string("web"), "host": .string("web.example.net/tg"), "edits": .int(1)])
         XCTAssertEqual(ids(web), ["mtp", "socks5", "web", "host", "secret", "copy"])
         XCTAssertEqual(checkedKind(web), ["web"])
         XCTAssertEqual(texts(web), [
@@ -2001,7 +2001,7 @@ final class ProxyFlowTests: XCTestCase {
         XCTAssertEqual(webFields.map(\.limit), [400, 255])
         XCTAssertEqual(webFields.map(\.secure), [false, true])
 
-        let edit = make(["canChangeKind": .bool(false), "kind": .string("socks5"), "host": .string("10.0.0.2"), "port": .string("9050"), "username": .string("bob")])
+        let edit = make(["savedKind": .string("socks5"), "kind": .string("socks5"), "host": .string("10.0.0.2"), "port": .string("9050"), "username": .string("bob")])
         XCTAssertEqual(ids(edit), ["host", "port", "username", "password", "copy"])
         XCTAssertEqual(texts(edit), [
             "PROXYSETTINGS.CONNECTIONHEADER",
@@ -2201,8 +2201,8 @@ final class AIProfileFlowTests: XCTestCase {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let text = try String(contentsOf: root.appendingPathComponent("AIAssistantUI/Sources/AIAssistantUI/Loom/\(id).loom"), encoding: .utf8)
-        XCTAssertThrowsError(try LoomCompiler.compile(text, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user), "aiProfile functions need app trust")
-        return try Document(data: LoomCompiler.compile(text, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        XCTAssertThrowsError(try LoomCompiler.compile(text, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user, modules: aiAssistantLoomModules), "aiProfile functions need app trust")
+        return try Document(data: LoomCompiler.compile(text, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
     }
 
     private func find(_ id: String, in root: Element) -> Element? {

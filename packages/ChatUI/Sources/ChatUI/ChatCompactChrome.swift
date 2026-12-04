@@ -55,8 +55,11 @@ enum ChatCompactChrome {
             || (delivery && namespace == Namespaces.Message.Local && !message.flags.isDisjoint(with: [.Unsent, .Failed]))
     }
 
-    static func isSecretFileSticker(_ message: Message, file: TelegramMediaFile) -> Bool {
-        ChatCompactTextEntry.secret(message) && file.isAnimatedSticker && file.stickerReference == nil
+    static func showsSticker(_ file: TelegramMediaFile, in message: Message) -> Bool {
+        if file.isAnimatedSticker {
+            return !ChatCompactTextEntry.secret(message) || file.stickerReference != nil
+        }
+        return file.isChatStaticSticker || file.isVideoSticker
     }
 
     static func isViewOnceVoiceOrRound(_ message: Message) -> Bool {
@@ -375,8 +378,7 @@ extension ChatCompactChrome {
         if chat == .channel {
             let profiles = (message.peers[message.id.peerId] as? TelegramChannel).map { if case let .broadcast(info) = $0.info { return info.flags.contains(.messagesShouldHaveProfiles) } else { return false } } ?? false
             let channel = channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, overlay: overlay, interactiveMedia: interactiveMedia, profiles: profiles, lead: lead)
-            if channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute })
-                || (interaction.mode != .scheduled && message.flags.isDisjoint(with: [.Unsent, .Sending, .Failed])) { return nil }
+            if channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
             if let author = message.author, author.id != message.id.peerId, let main = message.peers[message.id.peerId] as? TelegramChannel, case let .broadcast(info) = main.info,
                info.flags.contains(.messagesShouldHaveProfiles) {
                 let header = fillsName(itemType) ? authorHeader(author, interaction: interaction, presentation: presentation, isIncoming: isIncoming, itemType: itemType) : nil

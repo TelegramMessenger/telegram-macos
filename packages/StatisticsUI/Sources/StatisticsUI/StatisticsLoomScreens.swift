@@ -1,10 +1,32 @@
 import AppAnalytics
+import CoreGraphics
+import Foundation
 import InputDataUI
 import LoomCore
 import Postbox
 import TGUIKit
 import TelegramContext
 import TelegramCore
+
+public struct StatisticsBoostHooks {
+    public var showGiveaway: (any AccountContextProtocol, PeerId, PrepaidGiveaway?, Bool) -> Void = { _, _, _, _ in }
+    public var showBoostChannel: (any AccountContextProtocol, Peer, ChannelBoostStatus, MyBoostStatus?, Bool) -> Void = { _, _, _, _, _ in }
+    public var counterBadgeWidth: (String) -> CGFloat = { _ in 0 }
+    public var lightningIcon: () -> CGImage? = { nil }
+    public var giveawayTypeImage: (Int) -> CGImage? = { _ in nil }
+
+    public init() {}
+
+    private static var installed: StatisticsBoostHooks?
+
+    public static var shared: StatisticsBoostHooks {
+        return installed ?? StatisticsBoostHooks()
+    }
+
+    public static func install(_ hooks: StatisticsBoostHooks) {
+        installed = hooks
+    }
+}
 
 public extension AppAction where Input == PeerId, Output == ViewController? {
     static var statisticsMakeStarMonetizationController: Self { .init("statistics.makeStarMonetizationController") }
@@ -86,7 +108,7 @@ public enum StatisticsLoomScreens {
                 return nil
             }
             return LoomScreenConfiguration(
-                state: ["tabs": sections.tabs],
+                libraries: sections.libraries,
                 configure: { controller in
                     guard let screen = controller as? LoomScreenController else { return }
                     screen.sectionControllers = sections.controllers

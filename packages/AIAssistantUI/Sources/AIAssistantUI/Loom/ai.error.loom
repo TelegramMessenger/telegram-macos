@@ -1,0 +1,18 @@
+func agentMessageText(message) =
+    contains(message, "connection to Hermes failed") || contains(message, "connection to the agent failed")
+        ? l10n("AIAssistant.ChatContents.AnswerInterrupted")
+    : contains(message, "daily request limit") || contains(message, "AI requests is used up")
+        ? l10n("AIAssistant.ChatContents.DailyLimit")
+    : message
+
+func clientErrorText(error) =
+    error.kind == "unavailable" ? l10n("LocalAgent.Client.LocalAgentIsNotRunningOpenDictatorOn")
+    : error.kind == "agent" ? l10n("LocalAgent.Client.LocalAgentFailed", error.message)
+    : error.kind == "stopped" ? l10n("LocalAgent.Client.Stopped")
+    : error.kind == "transport" ? l10n("LocalAgent.Client.CouldNotReachTheLocalAgent", error.message)
+    : error
+
+func assistantErrorText(error) =
+    error.kind == "unavailable" ? l10n("AIAssistant.ChatContents.DictatorUnavailable")
+    : error.kind == "agent" ? agentMessageText(error.message)
+    : clientErrorText(error)

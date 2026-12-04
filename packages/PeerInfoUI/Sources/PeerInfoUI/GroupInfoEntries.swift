@@ -414,11 +414,9 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
         }
         pushViewController(setup)
     }
-    func toggleForum(_ enabled: Bool, _ convert: Bool, _ limit: TopicsLimitedReason?) {
-        
-        
+    func openForumSettings(_ limit: TopicsLimitedReason?) {
         let context = self.context
-        if let limit = limit {
+        if let limit {
             let text: String
             switch limit {
             case let .participants(minimum):
@@ -427,32 +425,24 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
                 text = L.peerInfo.topicsLimitedDiscussionGroups
             }
             showModalText(for: context.window, text: text)
-        } else {
-            manageStep?(.toggleForum)
-            if convert {
-                let upgrade = upgradeToSupergroup()
-                
-                _ = showModalProgress(signal: context.engine.peers.convertGroupToSupergroup(peerId: peerId), for: context.window).start(next: { [weak self] peerId in
-                    upgrade(peerId, {
-                        if let self, let controller = LoomScreens.controller("forum.settings", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) {
-                            self.pushViewController(controller)
-                        }
-                    })
-                }, error: { error in
-                    switch error {
-                    case .tooManyChannels:
-                        AppActions.perform(.featureShowInactiveChannels, context, (.upgrade, nil))
-                    case .generic:
-                        alert(for: context.window, info: L.unscoped.unknownError)
-                    }
-                })
-                
-            } else if let controller = LoomScreens.controller("forum.settings", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) {
-                pushViewController(controller)
+            return
+        }
+
+        manageStep?(.toggleForum)
+        let upgrade = upgradeToSupergroup()
+        weak var settings: ViewController?
+        let upgraded: (PeerId) -> Void = { [weak navigation = pullNavigation()] peerId in
+            guard let navigation, let settings, navigation.controller === settings else { return }
+            upgrade(peerId) { [weak navigation] in
+                navigation?.push(settings, false, style: ViewControllerStyle.none)
             }
         }
+        if let controller = LoomScreens.controller("forum.settings", context: context, native: ["peerId": peerId, "upgraded": upgraded]) {
+            settings = controller
+            pushViewController(controller)
+        }
     }
-    
+
     func blacklist() {
         manageStep?(.openPermissions)
         if let controller = LoomScreens.controller("peer.permissions", context: context, native: ["peerId": peerId]) { pushViewController(controller) }
@@ -1048,7 +1038,7 @@ enum GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     case groupAboutDescription(section:Int, viewType: PeerInfoViewType)
     case groupStickerset(section:Int, packName: String, viewType: PeerInfoViewType)
     case preHistory(section:Int, enabled: Bool, viewType: PeerInfoViewType)
-    case toggleForum(section:Int, enabled: Bool, convert: Bool, limit: TopicsLimitedReason?, viewType: PeerInfoViewType)
+    case toggleForum(section:Int, limit: TopicsLimitedReason?, viewType: PeerInfoViewType)
     case forumInfo(section:Int, text: String, viewType: PeerInfoViewType)
     case groupManagementInfoLabel(section:Int, text: String, viewType: PeerInfoViewType)
     case members(section:Int, count: Int32, viewType: PeerInfoViewType)
@@ -1085,7 +1075,7 @@ enum GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .groupAboutDescription(section, _): return .groupAboutDescription(section: section, viewType: viewType)
         case let .groupStickerset(section, packName, _): return .groupStickerset(section: section, packName: packName, viewType: viewType)
         case let .preHistory(section, enabled, _): return .preHistory(section: section, enabled: enabled, viewType: viewType)
-        case let .toggleForum(section, enabled, convert, limit, _): return .toggleForum(section: section, enabled: enabled, convert: convert, limit: limit, viewType: viewType)
+        case let .toggleForum(section, limit, _): return .toggleForum(section: section, limit: limit, viewType: viewType)
         case let .forumInfo(section, text, _): return .forumInfo(section: section, text: text, viewType: viewType)
         case let .groupManagementInfoLabel(section, text, _): return .groupManagementInfoLabel(section: section, text: text, viewType: viewType)
         case let .members(section, count, _): return .members(section: section, count: count, viewType: viewType)
@@ -1210,8 +1200,8 @@ enum GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             } else {
                 return false
             }
-        case let .toggleForum(sectionId, enabled, convert, limit, viewType):
-            if case .toggleForum(sectionId, enabled, convert, limit, viewType) = entry {
+        case let .toggleForum(sectionId, limit, viewType):
+            if case .toggleForum(sectionId, limit, viewType) = entry {
                 return true
             } else {
                 return false
@@ -1478,7 +1468,7 @@ enum GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return sectionId
         case let .preHistory(sectionId, _, _):
             return sectionId
-        case let .toggleForum(sectionId, _, _, _, _):
+        case let .toggleForum(sectionId, _, _):
             return sectionId
         case let .forumInfo(sectionId, _, _):
             return sectionId
@@ -1551,7 +1541,7 @@ enum GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return (sectionId * 100000) + stableIndex
         case let .preHistory(sectionId, _, _):
             return (sectionId * 100000) + stableIndex
-        case let .toggleForum(sectionId, _, _, _, _):
+        case let .toggleForum(sectionId, _, _):
             return (sectionId * 100000) + stableIndex
         case let .forumInfo(sectionId, _, _):
             return (sectionId * 100000) + stableIndex
@@ -1682,11 +1672,11 @@ enum GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return PeerInfoLoomEditEntry.fieldItem(initialSize, stableId: stableId.hashValue, field: editField, arguments: arguments)
         case let .preHistory(_, enabled, viewType):
             return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.preHistory, icon: theme.icons.profile_group_discussion, type: .context(enabled ? L.peerInfo.preHistoryVisible : L.peerInfo.preHistoryHidden), viewType: viewType, action: arguments.preHistorySetup)
-        case let .toggleForum(_, enabled, convert, limit, viewType):
+        case let .toggleForum(_, limit, viewType):
             return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.forum, icon: theme.icons.profile_group_topics, type: .nextContext(""), viewType: viewType, action: {
-                arguments.toggleForum(!enabled, convert, limit)
+                arguments.openForumSettings(limit)
             }, enabled: limit == nil, disabledAction: {
-                arguments.toggleForum(!enabled, convert, limit)
+                arguments.openForumSettings(limit)
             })
         case let .forumInfo(_, text, viewType):
             return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: text, viewType: viewType)
@@ -1928,7 +1918,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments
                         if count < minParticipants {
                             topicsLimitedReason = .participants(minParticipants)
                         }
-                        actionBlock.append(.toggleForum(section: GroupInfoSection.type.rawValue, enabled: false, convert: true, limit: topicsLimitedReason, viewType: .singleItem))
+                        actionBlock.append(.toggleForum(section: GroupInfoSection.type.rawValue, limit: topicsLimitedReason, viewType: .singleItem))
                     }
                     
                 }
@@ -2003,7 +1993,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments
 
                 
                 if access.isCreator, canSetupTopics {
-                    actionBlock.append(.toggleForum(section: GroupInfoSection.type.rawValue, enabled: TelegramUtilsHooks.shared.peerIsForum(channel), convert: false, limit: topicsLimitedReason, viewType: .singleItem))
+                    actionBlock.append(.toggleForum(section: GroupInfoSection.type.rawValue, limit: topicsLimitedReason, viewType: .singleItem))
                 }
                 applyBlock(actionBlock)
                 

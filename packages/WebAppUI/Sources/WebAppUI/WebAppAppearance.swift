@@ -17,7 +17,6 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AvatarUI
 import AlertsUI
 import LocalAnimations
 import FilePanels

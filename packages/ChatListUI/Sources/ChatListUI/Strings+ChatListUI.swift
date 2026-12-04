@@ -355,10 +355,6 @@ enum L {
         static var separatorTopics: String { Localization.translate(key: "Search.Separator.Topics", hash: 0x4a1455eb657be58f) }
     }
 
-    enum searchField {
-        static var search: String { Localization.translate(key: "SearchField.Search", hash: 0x558e93b602a1505a) }
-    }
-
     enum separator {
         static var clear: String { Localization.translate(key: "Separator.Clear", hash: 0x5b78ca95440c38f7) }
         static var showLess: String { Localization.translate(key: "Separator.ShowLess", hash: 0x22d943eb4c7306fc) }

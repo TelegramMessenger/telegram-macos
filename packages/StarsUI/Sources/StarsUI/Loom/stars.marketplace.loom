@@ -32,7 +32,7 @@ func attributeTitle(kind, total) = total == 0 ? l10n("Gift.Marketplace.Attr.\(ki
 func marketplaceSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
 let marketplaceEdgeColors = [color("card", opacity: 0.75), color("card", opacity: 0.75)] + map(range(33), i => color("card", opacity: 0.75 * (1 - marketplaceSmootherstep(i / 32))))
 let marketplaceEdgeStops = [0, 77 / 107] + map(range(33), i => 77 / 107 + 30 / 107 * (i / 32))
-func remaining(g) = max(0, g.unlockAt - floor(now + data.timeOffset))
+func balanceCaption() = trim(l10n("Star.Purchase.Balance", ""))
 func pixels(value) = floor(value * backingScale) / backingScale
 func chipWidth(chip) = marketplace.textWidth(chip.title, 13, "medium") + chipArrowWidth + 21 + (chip.icon != "" ? 14 : 0)
 func sortTitle(id) = id == "value" ? "Price" : (id == "number" ? "Number" : "Date")
@@ -183,7 +183,7 @@ component MarketplaceBalance(balanceWidth) {
     let amountWidth = max(0, balanceWidth - 40)
     VStack(spacing: 1, alignment: .trailing) {
         if data.grams == nil {
-            Text(data.balanceLabel).font(size: 12).lineLimit(1)
+            Text(balanceCaption()).font(size: 12).lineLimit(1)
         }
         BalanceAmount(amount: data.stars, icon: "marketplaceIcon:balanceStar", maxWidth: amountWidth)
         if data.grams != nil {
@@ -191,7 +191,7 @@ component MarketplaceBalance(balanceWidth) {
         }
     }.padding(leading: 12, top: 6, trailing: 12).justify(.start).pixelCenter().frame(width: balanceWidth, height: 44)
         .glass(radius: 22, interactive: true)
-        .accessibility(data.balanceLabel, role: "button", value: balanceLabel).id("balance")
+        .accessibility(balanceCaption(), role: "button", value: balanceLabel).id("balance")
         .onTap { emit("openBalance") }
         .onMenu { if data.grams != nil { emit("openBalance") } }
 }
@@ -210,7 +210,7 @@ component MarketplaceHeader() {
     let textLimit = max(0, width / 3 - 24)
     let amountLimit = max(0, textLimit - 16)
     let amountWidth = 16 + max(marketplace.textWidth(data.stars, 12, "medium", amountLimit), marketplace.textWidth(data.grams ?? "", 12, "medium", amountLimit))
-    let labelWidth = data.grams == nil ? marketplace.textWidth(data.balanceLabel, 12, "regular", textLimit) : 0
+    let labelWidth = data.grams == nil ? marketplace.textWidth(balanceCaption(), 12, "regular", textLimit) : 0
     let balanceWidth = ceil(24 + max(labelWidth, amountWidth))
     let titleWidth = max(0, width - 2 * max(56, balanceWidth + 16))
     ZStack(alignment: .topLeading) {
@@ -238,28 +238,34 @@ component CraftSection(title) {
 }
 
 component CraftTile(g, tile) {
-    let seconds = remaining(g)
-    let chance = "+\(g.chance)%"
+    let chance = "+\(parseInt((g.chancePermille ?? 0) / 10))%"
+    let title = "\(g.title) #\(g.number)"
     let chanceWidth = marketplace.textWidth(chance, 9, "medium") + 6
+    let sticker = "giftSticker:" + g.id
+    let ribbon = "giftRibbon:" + g.id
+    let lettering = "giftLettering:" + g.id
+    let tint = data.glass ? g.tint : ""
+    let unlockAt = g.unlockAt ?? 0
+    let seconds = max(0, unlockAt - floor(now + data.timeOffset))
     ZStack(alignment: .topLeading) {
-        if g.tint != "" {
-            Rect().frame(width: tile - 2, height: 108).glass(radius: 10, tint: g.tint).offset(x: 1, y: 1)
+        if tint != "" {
+            Rect().frame(width: tile - 2, height: 108).glass(radius: 10, tint: tint).offset(x: 1, y: 1)
         }
         if g.backdrop != "" {
             Image(g.backdrop).frame(width: tile - 2, height: 108).offset(x: 1, y: 1).accessibility(role: "none")
         }
-        Media(g.sticker).frame(width: 60, height: 60).offset(x: round((tile - 60) / 2), y: 15)
+        Media(sticker).frame(width: 60, height: 60).offset(x: round((tile - 60) / 2), y: 15)
         if data.glass {
             Rect().frame(width: 58, height: 58).glass(radius: 0, tintAlpha: 0.2, appearance: "dark")
                 .mask(image: "icon.giftRibbon").offset(x: tile - 56, y: -2)
         }
-        Image(g.ribbonArt).frame(width: 58, height: 58).contentMode(.stretch).offset(x: tile - 56, y: -2)
-        Image(g.ribbonText).frame(width: 58, height: 58).contentMode(.stretch).offset(x: tile - 56, y: -2)
+        Image(ribbon).frame(width: 58, height: 58).contentMode(.stretch).offset(x: tile - 56, y: -2)
+        Image(lettering).frame(width: 58, height: 58).contentMode(.stretch).offset(x: tile - 56, y: -2)
         VStack(spacing: 0) { Text(chance).font(size: 9, weight: .medium).color(.white) }
             .padding(top: 1).frame(width: chanceWidth, height: 16).background("white@0.2").cornerRadius(8).offset(x: 5, y: 5)
     }.frame(width: tile, height: 110).cornerRadius(14).opacity(seconds > 0 ? 0.8 : 1).pressScale(1.03).pressOpacity(1)
         .id(g.id).onTap { emit("ownedGift", g.id, seconds) }
-        .accessibility(g.label, role: "button", value: seconds > 0 ? "\(chance), \(l10n("VoiceOver.Common.Locked"))" : chance)
+        .accessibility(title, role: "button", value: seconds > 0 ? "\(chance), \(l10n("VoiceOver.Common.Locked"))" : chance)
 }
 
 ScrollView {

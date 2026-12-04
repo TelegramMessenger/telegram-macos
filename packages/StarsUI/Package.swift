@@ -12,7 +12,6 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("InlineStickers", "../InlineStickers"),
-    ("Reactions", "../Reactions"),
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
     ("AvatarUI", "../AvatarUI"),
@@ -22,14 +21,10 @@ let deps: [(String, String)] = [
     ("LocalAnimations", "../LocalAnimations"),
     ("PremiumStatusUI", "../PremiumStatusUI"),
     ("SceneEffects", "../SceneEffects"),
-    ("DustLayer", "../DustLayer"),
     ("InAppPurchaseManager", "../InAppPurchaseManager"),
     ("PremiumUI", "../PremiumUI"),
-    ("LokiRng", "../../submodules/telegram-ios/submodules/Utils/LokiRng"),
     ("InputTextView", "../InputTextView"),
-    ("SelectPeersUI", "../SelectPeersUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("MessageUtils", "../MessageUtils"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 

@@ -47,12 +47,16 @@ public enum PasscodeLoomLibrary {
         libraries.implementAction("passcode.checkNew") { args, call in
             let code = secret(call, "passcode.new")
             let again = secret(call, "passcode.again")
-            let mismatch = !code.isEmpty && !again.isEmpty && code != again
-            let reserved = !code.isEmpty && code == AppEncryptionParameters.defaultKey()
-            call.send(args[0].text, [.bool(code.isEmpty), .bool(again.isEmpty), .bool(mismatch), .bool(reserved), .bool(args[1].isTruthy)])
+            call.send(args[0].text, [
+                .bool(code.isEmpty),
+                .bool(again.isEmpty),
+                .bool(code != again),
+                .bool(code == AppEncryptionParameters.defaultKey()),
+                .bool(args[1].isTruthy),
+            ])
         }
-        libraries.implementSource("passcode.walletProtectionEnabled") { _, _, update in
-            guard case .disable = mode else { return {} }
+        libraries.implementSource("passcode.walletProtectionEnabled") { args, _, update in
+            guard args.first?.isTruthy == true else { return {} }
             let disposable = (PasscodeCredentialHooks.shared.walletProtection() |> take(1) |> deliverOnMainQueue).start(next: { protection in
                 update(.bool(protection?.enabled ?? false))
             })

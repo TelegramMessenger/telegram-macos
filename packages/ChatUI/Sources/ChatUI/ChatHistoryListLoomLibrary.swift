@@ -1074,7 +1074,7 @@ final class ChatLoomHistoryList {
         }
         let fastPlan: SparsePublication? = {
             let shift = list.count - lastList.count
-            guard ChatHistoryUpdateProbe.allowsSparsePublication, !contextChanged, !selectionChanged, forced.isEmpty, stale.isEmpty, retry.isEmpty,
+            guard ChatHistoryUpdateProbe.allowsSparsePublication, !contextChanged, !selectionChanged, stale.isEmpty, retry.isEmpty,
                   shift >= 0, shift <= 16, lastList.count == self.order.count, lastList.count == self.rows.count,
                   (previousCandidates == nil) == (list.count <= candidateLimit) else { return nil }
             let previousCount = lastList.count
@@ -1107,7 +1107,7 @@ final class ChatLoomHistoryList {
                 guard index < previousCount else { return nil }
                 result.insert(moved(index))
             }
-            for key in previousSignals {
+            for key in previousSignals.union(forced) {
                 guard let index = self.positions[key], index < previousCount else { return nil }
                 result.insert(moved(index))
             }
@@ -1784,6 +1784,12 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
         }
         let previous = root.onEmit
         root.onEmit = { [weak self] name, arguments in
+            if name == "widgetNetworkNotice" {
+                guard let key = arguments.first?.asInt, let row = self?.drawnRowItem(for: key) as? ChatCompactWidgetMediaItem,
+                      row.chatInteraction.presentation.selectionState == nil else { return }
+                row.showNetworkNotice()
+                return
+            }
             if name == "richSlide" {
                 guard arguments.count == 3, let key = arguments[0].asInt, let first = arguments[1].asInt,
                       let page = arguments[2].asInt,
@@ -1815,7 +1821,9 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
             guard let native = self?.interaction?.native, arguments.count == 3, let key = arguments[0].asInt,
                   case let .string(kind) = arguments[1] else { return }
             if kind == "menu" {
-                _ = native.showMenu(key: key)
+                if let event = self?.root.menuEvent {
+                    _ = native.showMenu(key: key, event: event)
+                }
             } else if kind == "action", let index = arguments[2].asInt {
                 native.performAccessibilityAction(key: key, index: index)
             } else if let self, let row = self.drawnRowItem(for: key), let reply = row.compactReply,
@@ -1952,6 +1960,9 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
 
     func drawnCanMultiselect(_ item: HostedRowItem, location: NSPoint) -> Bool? {
         guard interaction?.native != nil, rowView(for: item) == nil, let target = drawnTarget(for: item) else { return nil }
+        if let widget = item as? ChatCompactWidgetMediaItem, widget.geometry.media.contains(target.local(root.convert(location, from: nil))) {
+            return false
+        }
         if let photo = item as? ChatCompactMediaItem, photo.isBubbled, photo.chatInteraction.mode == .history,
            photo.parent.id.namespace == Namespaces.Message.Cloud, photo.messages.count == 1,
            photo.captionMessage == nil, photo.media is TelegramMediaImage,

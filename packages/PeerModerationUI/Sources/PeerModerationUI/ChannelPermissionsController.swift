@@ -16,89 +16,76 @@ import ChatUI
 import LoomCore
 
 public func stringForGroupPermission(right: TelegramChatBannedRightsFlags, channel: TelegramChannel?) -> String {
+    let key = groupPermissionTitleKey(right)
+    return key.isEmpty ? "" : translate(key: key, [])
+}
+
+public func groupPermissionTitleKey(_ right: TelegramChatBannedRightsFlags) -> String {
     if right.contains(.banSendText) {
-        return L.channel.banUserPermissionSendMessages
+        return "Channel.BanUser.PermissionSendMessages"
     } else if right.contains(.banSendMedia) {
-        return L.channel.banUserPermissionSendMedia
+        return "Channel.BanUser.PermissionSendMedia"
     } else if right.contains(.banSendGifs) {
-        return L.channel.banUserPermissionSendStickersAndGifs
+        return "Channel.BanUser.PermissionSendStickersAndGifs"
     } else if right.contains(.banEmbedLinks) {
-        return L.channel.banUserPermissionEmbedLinks
+        return "Channel.BanUser.PermissionEmbedLinks"
     } else if right.contains(.banSendPolls) {
-        return L.channel.banUserPermissionSendPolls
+        return "Channel.BanUser.PermissionSendPolls"
     } else if right.contains(.banChangeInfo) {
-        return L.channel.banUserPermissionChangeGroupInfo
+        return "Channel.BanUser.PermissionChangeGroupInfo"
     } else if right.contains(.banAddMembers) {
-        return L.channel.banUserPermissionAddMembers
+        return "Channel.BanUser.PermissionAddMembers"
     } else if right.contains(.banPinMessages) {
-        return L.channel.editAdminPermissionPinMessages
+        return "Channel.EditAdmin.Permission.PinMessages"
     } else if right.contains(.banEditRank) {
-        return L.channelPermissions.editOwnTags
+        return "ChannelPermissions.EditOwnTags"
     } else if right.contains(.banManageTopics) {
-        return L.channel.editAdminPermissionCreateTopics
+        return "Channel.EditAdmin.Permission.CreateTopics"
     } else if right.contains(.banSendPhotos) {
-        return L.channel.editAdminPermissionSendPhotos
+        return "Channel.EditAdmin.Permission.SendPhotos"
     } else if right.contains(.banSendVideos) {
-        return L.channel.editAdminPermissionSendVideos
+        return "Channel.EditAdmin.Permission.SendVideos"
     } else if right.contains(.banSendStickers) {
-        return L.channel.banUserPermissionSendStickersAndGifs
+        return "Channel.BanUser.PermissionSendStickersAndGifs"
     } else if right.contains(.banSendMusic) {
-        return L.channel.editAdminPermissionSendMusic
+        return "Channel.EditAdmin.Permission.SendMusic"
     } else if right.contains(.banSendFiles) {
-        return L.channel.editAdminPermissionSendFiles
+        return "Channel.EditAdmin.Permission.SendFiles"
     } else if right.contains(.banSendVoice) {
-        return L.channel.editAdminPermissionSendVoice
+        return "Channel.EditAdmin.Permission.SendVoice"
     } else if right.contains(.banSendInstantVideos) {
-        return L.channel.editAdminPermissionSendInstantVideo
+        return "Channel.EditAdmin.Permission.SendInstantVideo"
     } else if right.contains(.banSendReactions) {
-        return L.channelPermissions.sendReactions
+        return "ChannelPermissions.SendReactions"
     } else {
         return ""
     }
 
 }
 
-func compactStringForGroupPermission(right: TelegramChatBannedRightsFlags, channel: TelegramChannel?) -> String {
-    if right.contains(.banSendText) {
-        return L.groupPermission.noSendMessages
-    } else if right.contains(.banSendMedia) {
-        return L.groupPermission.noSendMedia
-    } else if right.contains(.banSendPhotos) {
-        return L.groupPermission.noPhotos
-    } else if right.contains(.banSendVideos) {
-        return L.groupPermission.noVideos
-    } else if right.contains(.banSendMusic) {
-        return L.groupPermission.noMusic
-    } else if right.contains(.banSendFiles) {
-        return L.groupPermission.noFiles
-    } else if right.contains(.banSendVoice) {
-        return L.groupPermission.noVoiceMessages
-    } else if right.contains(.banSendInstantVideos) {
-        return L.groupPermission.noVideoMessages
-    } else if right.contains(.banSendGifs) {
-        return L.groupPermission.noSendGifs
-    } else if right.contains(.banEmbedLinks) {
-        return L.groupPermission.noSendLinks
-    } else if right.contains(.banSendPolls) {
-        return L.groupPermission.noSendPolls
-    } else if right.contains(.banSendReactions) {
-        return L.channelPermissions.noReactions
-    } else if right.contains(.banChangeInfo) {
-        return L.groupPermission.noChangeInfo
-    } else if right.contains(.banAddMembers) {
-        return L.groupPermission.noAddMembers
-    } else if right.contains(.banPinMessages) {
-        return L.groupPermission.noPinMessages
-    } else if right.contains(.banEditRank) {
-        return L.channelPermissions.noEditTags
-    } else if right.contains(.banManageTopics) {
-        return L.groupPermission.noTopics
-    } else {
-        return ""
+func groupPermissionName(_ right: TelegramChatBannedRightsFlags) -> String {
+    switch right {
+    case .banSendText: return "text"
+    case .banSendMedia: return "media"
+    case .banSendGifs: return "gifs"
+    case .banEmbedLinks: return "links"
+    case .banSendPolls: return "polls"
+    case .banChangeInfo: return "changeInfo"
+    case .banAddMembers: return "addMembers"
+    case .banPinMessages: return "pinMessages"
+    case .banEditRank: return "editRank"
+    case .banManageTopics: return "topics"
+    case .banSendPhotos: return "photos"
+    case .banSendVideos: return "videos"
+    case .banSendStickers: return "stickers"
+    case .banSendMusic: return "music"
+    case .banSendFiles: return "files"
+    case .banSendVoice: return "voice"
+    case .banSendInstantVideos: return "videoMessages"
+    case .banSendReactions: return "reactions"
+    default: return ""
     }
 }
-
-
 
 public func groupPermissionDependencies(_ right: TelegramChatBannedRightsFlags) -> TelegramChatBannedRightsFlags {
     if right.contains(.banEmbedLinks) {

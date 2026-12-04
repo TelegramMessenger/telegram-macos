@@ -6,10 +6,22 @@ import premiumPrivacy
 import ui
 
 state readTime = false
-state peerName = ""
+state peer = nil
 state submitted = false
 state animateShimmer = true
 state successNotice = ""
+
+func userName(user) =
+    user.anonymous ? l10n("ChatList.AuthorHidden") :
+    (user.firstName ?? "") != "" ? user.firstName :
+    (user.lastName ?? "") != "" ? user.lastName :
+    (user.phone ?? "") != "" ? user.phone :
+    user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " "
+
+func peerName(peer) =
+    peer == nil ? "" :
+    peer.kind == "user" ? userName(peer) :
+    (peer.title ?? "") != "" ? peer.title : " "
 
 on privacyUpdated(sharedReadTime) {
     successNotice = sharedReadTime ? l10n("Premium.ShowStatus.Success.ReadTime") : l10n("Premium.ShowStatus.Success.LastSeen")
@@ -34,11 +46,12 @@ on subscribe() {
 Screen {
     SectionGap().frame(height: 10)
     VStack(spacing: 0) {
+        let name = peerName(peer)
         ZStack {
             Rect().background(.accent).cornerRadius(35, curve: "continuous").frame(width: 70, height: 70)
             Media(readTime ? "lottie:show_status_read:tint:loop" : "lottie:show_status_profile:tint:loop").frame(width: 70, height: 70).color(.accentText)
         }.padding(bottom: 10)
-        Text(l10n(readTime ? "Premium.ShowStatus.ShowYourReadDate.Info" : "Premium.ShowStatus.ShowYourLastSeen.Info", peerName))
+        Text(l10n(readTime ? "Premium.ShowStatus.ShowYourReadDate.Info" : "Premium.ShowStatus.ShowYourLastSeen.Info", name))
             .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
         TextButton(title: l10n(readTime ? "Premium.ShowStatus.ShowMyReadTime" : "Premium.ShowStatus.ShowMyStatus"), weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40, scale: 1.03)
             .fillWidth().margin(h: 20).onTap { emit("updatePrivacy") }.id("privacy")
@@ -48,7 +61,7 @@ Screen {
             Rect().background(.separator).frame(width: 60, height: 1)
         }.frame(height: 40).pixelCenter("round")
         Text(l10n("Premium.ShowStatus.UpgradeToPremium")).font(.title).color(.text).textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
-        Text(l10n(readTime ? "Premium.ShowStatus.UpgradeToPremium.Read.Info" : "Premium.ShowStatus.UpgradeToPremium.LastSeen.Info", peerName))
+        Text(l10n(readTime ? "Premium.ShowStatus.UpgradeToPremium.Read.Info" : "Premium.ShowStatus.UpgradeToPremium.LastSeen.Info", name))
             .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
         Button {
             ZStack {

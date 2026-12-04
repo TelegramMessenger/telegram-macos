@@ -1,9 +1,11 @@
+import IdentifiedEquatable
 import Foundation
 import Postbox
 import TelegramCore
 
-extension TelegramPeerPhoto : @retroactive Equatable {
-    public static func ==(lhs: TelegramPeerPhoto, rhs: TelegramPeerPhoto) -> Bool {
+extension TelegramPeerPhoto : @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: TelegramPeerPhoto) -> Bool {
+        let lhs = self
         if lhs.date != rhs.date {
             return false
         }

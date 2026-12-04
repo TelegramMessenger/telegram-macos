@@ -83,7 +83,21 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
         screen.viewDidAppear(false)
         window.center()
         window.makeKeyAndOrderFront(nil)
+        #if !APP_STORE
+        workspace.startBridge()
+        #endif
         return host
+    }
+
+    public static func openProject(context: any AccountContextProtocol, folder: URL) {
+        guard let host = present(context: context) else { return }
+        host.workspace.open(folder.standardizedFileURL.path)
+    }
+
+    public static func showChanges(context: any AccountContextProtocol, folder: URL, title: String, text: String) {
+        guard let host = present(context: context) else { return }
+        host.workspace.open(folder.standardizedFileURL.path)
+        host.workspace.showReadOnly(text, notice: L.loomDeveloper.editedCopyChanges(title))
     }
 
     public static func run(projectFolder: URL) {
@@ -111,7 +125,7 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
             (.L, [.command, .shift], .high, "library"),
             (.Return, [.command, .option], .high, "preview"),
         ]
-        for (key, modifiers, priority, name) in shortcuts {
+        shortcuts.forEach { key, modifiers, priority, name in
             window.set(handler: { [weak screen] _ in
                 screen?.handle("shortcut", [.string(name)]) == true ? .invoked : .rejected
             }, with: self, for: key, priority: priority, modifierFlags: modifiers)
@@ -123,6 +137,10 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
     }
 
     public func windowWillClose(_ notification: Notification) {
+        #if !APP_STORE
+        workspace.bridge?.stop()
+        workspace.bridge = nil
+        #endif
         window.removeAllHandlers(for: self)
         screen.viewWillDisappear(false)
         screen.viewDidDisappear(false)

@@ -21,7 +21,7 @@ state width = 280
 state profileName = ""
 state phone = ""
 state avatar = ""
-state fee = "" from walletGiftDeposit.fee()
+state feeAmount = "" from walletGiftDeposit.fee()
 
 on primary() { ui.done(true) }
 
@@ -34,6 +34,7 @@ ScrollView {
         let gifts = l10n("PeerMedia.Gifts")
         let contact = profileName + (phone == "" ? "" : ", " + phone)
         let path = profile + " › " + gifts
+        let fee = feeAmount == "" ? "" : l10n("Wallet.SendController.NetworkFee") + " " + l10n(feeAmount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", feeAmount)
         let feeLabel = fee == "" ? "" : ", " + fee
 
         VStack(spacing: 0, alignment: .center) {

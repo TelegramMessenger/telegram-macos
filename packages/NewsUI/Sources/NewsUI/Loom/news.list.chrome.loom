@@ -31,7 +31,7 @@ component NewsPill(tab, p, top) {
         if p.title != nil && !p.refreshing {
             ZStack(alignment: .top) {
                 HStack(spacing: 0, alignment: .center) {
-                    Text(p.title).font(size: 15, weight: .semibold).color(.accent).lineLimit(1)
+                    Text(p.title).font(size: 15, weight: .semibold).color(.accent).lineLimit(1).offset(x: -1.5, y: 1)
                 }.pixelCenter().padding(horizontal: 16).frame(height: 36)
                     .glass(radius: 999, shadow: true, border: true)
                     .pressScale(1.03)

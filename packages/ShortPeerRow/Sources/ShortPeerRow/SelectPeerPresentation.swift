@@ -1,10 +1,11 @@
 import Cocoa
 import TelegramCore
+import IdentifiedEquatable
 import Postbox
 import SwiftSignalKit
 import TelegramUtils
 
-public final class SelectPeerPresentation : Equatable {
+public final class SelectPeerPresentation : ValueEquatable {
     
     public struct Comment : Equatable {
         public let string: String
@@ -23,7 +24,8 @@ public final class SelectPeerPresentation : Equatable {
     public let comment: Comment
     public let multipleSelection: Bool
     private let someFlagsAsNotice: Bool
-    public static func ==(lhs:SelectPeerPresentation, rhs:SelectPeerPresentation) -> Bool {
+    public func isValueEqual(to rhs: SelectPeerPresentation) -> Bool {
+        let lhs = self
         return lhs.selected == rhs.selected && lhs.orderedSelected == rhs.orderedSelected && lhs.limit == rhs.limit && lhs.someFlagsAsNotice == rhs.someFlagsAsNotice && lhs.inputQueryResult == rhs.inputQueryResult && lhs.comment == rhs.comment && lhs.multipleSelection == rhs.multipleSelection && lhs.premiumRequired == rhs.premiumRequired
     }
     

@@ -10,7 +10,7 @@ import AlertsUI
 import BuildConfig
 
 final class ColdStartLock {
-    let lockModel = ColdStartLockModel()
+    let lockModel = ColdStartLockModel(coldStart: true)
     var windowProvider: () -> Window? = { nil }
     var closeImpl: () -> Void = {}
     private let verification = PasscodeVerification()
@@ -81,7 +81,7 @@ final class ColdStartLock {
             guard let self else { return }
             self.performVerification(self.deviceKeyRecovery.loggingOutcome(of: self.retry), submittedPasscode: false)
         }, waiting: { [weak self] in
-            self?.showUnavailable(text: L.deviceKeyRecovery.waiting + "\n\n" + L.deviceKeyRecovery.automaticContinuation, state: state)
+            self?.showUnavailable(.waiting, state: state)
         }) {
             if deviceKeyRecovery.isWaiting {
                 lockModel.setVerifying(false, animated: false)
@@ -104,53 +104,53 @@ final class ColdStartLock {
         case .opening:
             showOpening()
         case let .unavailable(status), let .unrecoverable(status):
-            showUnavailable(text: recoveryText(status), state: state)
+            showUnavailable(recoveryReason(status), state: state)
         }
     }
 
-    private func recoveryText(_ status: AppEncryptionStatus) -> String {
+    private func recoveryReason(_ status: AppEncryptionStatus) -> ColdStartLockModel.Recovery {
         switch status {
         case .deviceKeyUnavailable:
-            return L.coldStart.passlockControllerKeyUnavailable
+            return .deviceKeyUnavailable
         case .databaseUnavailable:
-            return L.coldStart.passlockControllerDiskUnavailable
+            return .databaseUnavailable
         case .deviceKeyMissing:
-            return L.coldStart.passlockControllerKeyMissing
+            return .deviceKeyMissing
         case .deviceKeyMismatch:
-            return L.coldStart.passlockControllerKeyMismatch
+            return .deviceKeyMismatch
         case .deviceKeyDamaged:
-            return L.coldStart.passlockControllerKeyDamaged
+            return .deviceKeyDamaged
         case .damaged:
-            return L.coldStart.passlockControllerEncryptionKeyDamaged
+            return .damaged
         default:
-            return L.coldStart.recoveryNotReady
+            return .notReady
         }
     }
 
     private func showOpening() {
         lockModel.isLogoutVisible = false
-        lockModel.showRecovery(text: L.coldStart.recoveryOpening, retryTitle: nil, retry: nil, actions: [(title: L.appDelegate.quit, action: { [weak self] in
+        lockModel.showRecovery(.opening, actions: [(kind: .quit, action: { [weak self] in
             self?.quit()
         })])
     }
 
-    private func showUnavailable(text: String, state: ColdStartLockState) {
+    private func showUnavailable(_ reason: ColdStartLockModel.Recovery, state: ColdStartLockState) {
         lockModel.isLogoutVisible = false
-        var actions: [(title: String, action: () -> Void)] = []
+        var actions: [(kind: ColdStartLockModel.RecoveryAction, action: () -> Void)] = []
         if state.offersReset {
-            actions.append((title: L.coldStart.recoveryReset, action: { [weak self] in
+            actions.append((kind: .reset, action: { [weak self] in
                 self?.presentReset()
             }))
         }
         if state.offersQuit {
-            actions.append((title: L.appDelegate.quit, action: { [weak self] in
+            actions.append((kind: .quit, action: { [weak self] in
                 self?.quit()
             }))
         }
         let retry: (() -> Void)? = state.offersRetry ? { [weak self] in
             self?.performRetry()
         } : nil
-        lockModel.showRecovery(text: text, retryTitle: retry == nil ? nil : L.coldStart.passlockControllerTryAgain, retry: retry, actions: actions)
+        lockModel.showRecovery(reason, retry: retry, actions: actions)
     }
 
     private func recheckBeforeErase(_ erase: @escaping () -> Void) {

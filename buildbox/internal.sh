@@ -3,7 +3,7 @@ set -euo pipefail
 
 DEPLOY_DIR="${TELEGRAM_DEPLOY_DIR:-$PWD/../deploy}"
 export PATH="$PATH:$DEPLOY_DIR"
-if [ -n "${TELEGRAM_FEED_CHANNEL:-}" ]; then
+if [ -n "${TELEGRAM_FEED_CHANNEL:-}" ] || [ "${TELEGRAM_DRY_RUN:-0}" = 1 ]; then
     export PATH="$DEPLOY_DIR:$PATH"
 fi
 export PATH="$PATH:$HOME/.fastlane/bin"
@@ -13,11 +13,26 @@ export PATH="$PATH:/opt/homebrew/bin"
 
 tag="$1"
 BUILD_OUTPUT="${TELEGRAM_BUILD_ROOT:-$HOME}/build-$tag"
+case "${TELEGRAM_DRY_RUN:-0}" in
+    0) ;;
+    1)
+        if [ "$tag" != Beta ] || [ -n "${TELEGRAM_FEED_CHANNEL:-}" ]; then
+            echo "TELEGRAM_DRY_RUN=1 deploys only Beta builds, and only to its own channel, not TELEGRAM_FEED_CHANNEL" >&2
+            exit 1
+        fi
+        dry_run_channel="${TELEGRAM_DRY_RUN_CHANNEL:-beta-dry}"
+        echo "TELEGRAM_DRY_RUN=1: building Beta as usual, then deploying it to the $dry_run_channel channel only: no beta feed, no Telegram channel posts, no symbols, no Loom baseline and no ship-gate record"
+        ;;
+    *) echo "TELEGRAM_DRY_RUN must be 0 or 1" >&2; exit 1 ;;
+esac
 export TELEGRAM_CACHE_NAMESPACE="${TELEGRAM_CACHE_NAMESPACE:-${tag}${TELEGRAM_EXTRA_CONDITION:+-$TELEGRAM_EXTRA_CONDITION}}"
 
 if [ -z "${SHIP_GATE:-}" ]; then
     case " $(printf '%s' "${SKIP_APPS:-}" | tr ',[:upper:]' ' [:lower:]') " in
-        *" telegram "*|*" all "*) echo "SKIP_APPS=$SKIP_APPS: Telegram $tag is not built in this pipeline"; exit 0 ;;
+        *" telegram "*|*" all "*)
+            echo "SKIP_APPS=$SKIP_APPS: Telegram $tag is not built in this pipeline"
+            bash ./buildbox/preserve-symbols.sh skipped "$BUILD_OUTPUT" "$PWD" "$tag"
+            exit 0 ;;
     esac
 fi
 
@@ -66,6 +81,13 @@ export TELEGRAM_VERIFIED_SOURCE_APP="$BUILD_OUTPUT/Telegram.app"
 if [ "${TELEGRAM_NO_PUBLISH:-0}" = 1 ]; then
     echo "TELEGRAM_NO_PUBLISH=1: Telegram.app $tag is built and verified at $BUILD_OUTPUT; not collecting symbols, deploying or recording a publish"
     rm -f "$BUILD_OUTPUT.app-size.pending"
+    exit 0
+fi
+if [ "${TELEGRAM_DRY_RUN:-0}" = 1 ]; then
+    bash ./buildbox/preserve-symbols.sh skipped "$BUILD_OUTPUT" "$PWD" "$tag"
+    rm -f "$BUILD_OUTPUT.app-size.pending"
+    TELEGRAM_FEED_CHANNEL="$dry_run_channel" ALLOW_ARCHIVE_REPLACE=1 sh ./scripts/time-step.sh deploy bash "deploy-$tag.sh" "$BUILD_OUTPUT" "$PWD" Telegram.app "$HOME/.credentials/dsa-$tag"
+    echo "TELEGRAM_DRY_RUN=1: Telegram $tag is deployed to $dry_run_channel only"
     exit 0
 fi
 if [ "${TELEGRAM_DEFER_SYMBOLS:-0}" = 1 ] && [ -z "${TELEGRAM_FEED_CHANNEL:-}" ]; then

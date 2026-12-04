@@ -23,6 +23,13 @@ public enum AIAssistantConnection: Equatable {
         return status.paired && status.phase == .ready && status.ready
     }
 
+    public var chatStatusText: String {
+        if isOnline, status?.hasKey == true {
+            return L.aiAssistant.chatContentsAssistant
+        }
+        return statusText
+    }
+
     public var statusText: String {
         switch self {
         case .notRunning:

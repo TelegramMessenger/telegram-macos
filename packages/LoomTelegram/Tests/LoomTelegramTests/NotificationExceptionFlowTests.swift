@@ -14,10 +14,13 @@ final class NotificationExceptionFlowTests: XCTestCase {
         "Remove exception (remove) removes it and closes",
     ]
 
-    private func source() throws -> String {
+    private func document(_ libraries: LoomLibraries, trust: LoomTrust = .app) throws -> Document {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.notificationexception.loom"), encoding: .utf8)
+        let file = root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.notificationexception.loom")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        return try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: trust,
+                                        modules: LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent()))
     }
 
     private func elements(_ runtime: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
@@ -54,12 +57,15 @@ final class NotificationExceptionFlowTests: XCTestCase {
     private static let modern = ["default", "none"] + (0..<12).map { "modern.\($0)" }
     private static let classic = (0..<8).map { "classic.\($0)" }
 
-    private func tones(_ ids: [String]) -> Value {
-        .list(ids.map { .record(["id": .string($0), "title": .string("T " + $0)]) })
-    }
-
-    private func settings(mute: String = "default", categoryMute: String = "on", previews: String = "default", categoryPreviews: Bool = true, sound: String = "default", soundsLoaded: Bool = true, canAdd: Bool = true, cloud: [String] = ["cloud.7", "cloud.8"]) -> Value {
-        .record(["ready": .bool(true), "mute": .string(mute), "categoryMute": .string(categoryMute), "previews": .string(previews), "categoryPreviews": .bool(categoryPreviews), "sound": .string(sound), "soundsLoaded": .bool(soundsLoaded), "canAdd": .bool(canAdd), "cloud": tones(cloud), "modern": tones(Self.modern), "classic": tones(Self.classic)])
+    private func settings(mute: String = "default", enabled: Bool = true, categoryStoryMute: String = "unmuted", previews: String = "default", displayPreviews: Bool = true, sound: String = "default", maxSaved: Int = 3, cloud: [String]? = ["cloud.7", "cloud.8"]) -> Value {
+        let files = cloud?.map { id in
+            Value.record(["id": .string(id), "fileName": .string(id + ".m4a"), "stem": .string(id), "voice": false])
+        }
+        return .record(["ready": true, "now": 100, "mute": .string(mute), "muteUntil": 101, "storyMute": .string(mute),
+                        "enabled": .bool(enabled), "categoryStoryMute": .string(categoryStoryMute), "displayPreviews": .string(previews),
+                        "hideSender": .string(previews), "categoryDisplayPreviews": .bool(displayPreviews), "categoryHideSender": "default",
+                        "tone": .string(sound), "categoryTone": "default", "appTone": "modern.0", "maxSaved": .int(maxSaved),
+                        "cloud": files.map(Value.list) ?? .null])
     }
 
     private final class Harness {
@@ -98,7 +104,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
     }
 
     private func runtime(_ h: Harness, stories: Bool = false, isNew: Bool = false, automatic: Bool = false) throws -> LoomRuntime {
-        let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
+        let doc = try Document(data: document(h.libraries).encoded())
         let runtime = LoomRuntime(document: doc, initialState: ["peer": .string("42"), "stories": .bool(stories), "isNew": .bool(isNew), "automatic": .bool(automatic)], lazy: false, libraries: h.libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -106,7 +112,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
     }
 
     func testCompilesOnlyForApps() throws {
-        XCTAssertThrowsError(try LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .user))
+        XCTAssertThrowsError(try document(LoomTelegramLibraries.registry(), trust: .user))
     }
 
     func testNothingShowsUntilTheSettingsArrive() throws {
@@ -120,7 +126,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
 
     func testExistingMessageExceptionPicksStayPendingUntilDone() throws {
         let h = Harness()
-        h.settings = settings(mute: "off", previews: "off", sound: "modern.3")
+        h.settings = settings(mute: "muted", previews: "hide", sound: "modern.3")
         let runtime = try runtime(h)
         XCTAssertEqual(ids(runtime), ["remove", "alwaysOn", "alwaysOff", "cloud.7", "cloud.8", "upload"] + Self.modern + Self.classic, "a muted chat hides the preview section but keeps the tones")
         XCTAssertEqual(checked(runtime), ["alwaysOff", "modern.3"])
@@ -138,7 +144,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
 
     func testDoneWithoutChangesSavesNothingAndRemoveCloses() throws {
         let h = Harness()
-        h.settings = settings(mute: "on")
+        h.settings = settings(mute: "unmuted")
         let runtime = try runtime(h)
         XCTAssertEqual(checked(runtime), ["alwaysOn", "previewOn", "default"], "previews follow the category, the chat's own sound is Default")
         XCTAssertTrue(runtime.handle("primary"))
@@ -148,7 +154,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
 
     func testNewExceptionStartsFlippedFromTheDefault() throws {
         let h = Harness()
-        h.settings = settings(categoryMute: "on", categoryPreviews: false)
+        h.settings = settings(displayPreviews: false)
         let runtime = try runtime(h, isNew: true)
         XCTAssertFalse(ids(runtime).contains("remove"), "a new exception can't be removed")
         XCTAssertEqual(checked(runtime), ["alwaysOff", "default"], "the category notifies, so a new exception starts muted")
@@ -156,7 +162,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
         XCTAssertEqual(h.calls, ["saveException 'off' '' ''", "done"], "Done writes the flipped mute without a tap")
 
         let own = Harness()
-        own.settings = settings(mute: "on", categoryMute: "off")
+        own.settings = settings(mute: "unmuted", enabled: false)
         let kept = try self.runtime(own, isNew: true)
         XCTAssertEqual(checked(kept), ["alwaysOn", "previewOn", "default"], "a chat with its own mute keeps it")
         XCTAssertTrue(kept.handle("primary"))
@@ -165,7 +171,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
 
     func testStoriesHideTonesWhenOffAndFollowAutomatic() throws {
         let h = Harness()
-        h.settings = settings(categoryMute: "default")
+        h.settings = settings(categoryStoryMute: "default")
         let runtime = try runtime(h, stories: true)
         XCTAssertEqual(ids(runtime), ["remove", "alwaysOn", "alwaysOff"], "stories off end after the mute card")
         XCTAssertTrue(texts(runtime).contains("NotificationSettings.Exception.StoriesHeader"))
@@ -174,7 +180,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
         XCTAssertTrue(texts(runtime).contains("NotificationSettings.Exception.AuthorNameHeader"))
 
         let auto = Harness()
-        auto.settings = settings(categoryMute: "default", previews: "off")
+        auto.settings = settings(categoryStoryMute: "default", previews: "hide")
         let automatic = try self.runtime(auto, stories: true, automatic: true)
         XCTAssertEqual(checked(automatic), ["alwaysOn", "previewOff", "default"], "an automatic peer is on by default and can't be removed")
         XCTAssertTrue(automatic.handle("primary"))
@@ -183,7 +189,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
 
     func testMutedStoriesEndsAtTheFinalSectionGap() throws {
         let harness = Harness()
-        harness.settings = settings(mute: "off")
+        harness.settings = settings(mute: "muted")
         let runtime = try runtime(harness, stories: true)
         LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 340, height: 760))
         let scroll = try XCTUnwrap(elements(runtime, { $0.kind == .scroll }).first)
@@ -211,7 +217,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
         XCTAssertEqual(h.menus, [["Context.Remove:remove:destructive:menu_delete"]])
         try tap(runtime, "upload")
         XCTAssertEqual(checked(runtime), ["alwaysOn", "previewOn", "default"], "the uploaded tone is checked once the list has it")
-        h.settings = settings(sound: "cloud.5", canAdd: false, cloud: ["cloud.7", "cloud.9"])
+        h.settings = settings(sound: "cloud.5", maxSaved: 2, cloud: ["cloud.7", "cloud.9"])
         h.push?(h.settings)
         XCTAssertEqual(checked(runtime), ["alwaysOn", "previewOn", "cloud.9"])
         XCTAssertFalse(ids(runtime).contains("upload"), "Upload hides at the saved tones limit")
@@ -221,7 +227,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
 
     func testCloudToneDoesNotFallBackUntilTheSoundListLoads() throws {
         let harness = Harness()
-        harness.settings = settings(sound: "cloud.5", soundsLoaded: false, cloud: [])
+        harness.settings = settings(sound: "cloud.5", cloud: nil)
         let runtime = try runtime(harness)
         XCTAssertEqual(checked(runtime), ["alwaysOn", "previewOn"])
 
@@ -234,7 +240,7 @@ final class NotificationExceptionFlowTests: XCTestCase {
 
     func testNoUploadedTonesAndNoRoomLeavesOnlyTheTexts() throws {
         let h = Harness()
-        h.settings = settings(canAdd: false, cloud: [])
+        h.settings = settings(maxSaved: 0, cloud: [])
         let runtime = try runtime(h)
         XCTAssertEqual(ids(runtime), ["remove", "alwaysOn", "alwaysOff", "previewOn", "previewOff"] + Self.modern + Self.classic)
         XCTAssertTrue(texts(runtime).contains("NotificationSound.Tones.Info"))

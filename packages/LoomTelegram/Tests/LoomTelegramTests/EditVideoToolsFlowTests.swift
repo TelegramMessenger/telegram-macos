@@ -28,12 +28,12 @@ final class EditVideoToolsFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implement("videoTools.tools") { _ in
             .list([
-                ["id": "enhance", "title": "Enhance", "min": 0, "max": 100],
-                ["id": "exposure", "title": "Brightness", "min": -100, "max": 100]
+                ["id": "enhance", "min": 0, "max": 100],
+                ["id": "exposure", "min": -100, "max": 100]
             ])
         }
         libraries.implement("videoTools.swatches") { _ in
-            .list([["id": "none", "color": "#00000000", "label": "Clear"], ["id": "ff4d4d", "color": "#ff4d4d", "label": "Red"]])
+            .list([["id": "none", "color": "#00000000"], ["id": "ff4d4d", "color": "#ff4d4d"]])
         }
         libraries.implement("videoTools.valueText") { args in .string(args[0].asInt == 0 ? "" : "v\(args[0].asInt ?? 0)") }
         libraries.implementAction("videoTools.render") { args, _ in calls.renders.append(args) }
@@ -43,7 +43,8 @@ final class EditVideoToolsFlowTests: XCTestCase {
         let document = try Document(data: compiled.encoded())
         let tools: Value = ["enhance": 0, "exposure": 0]
         let tint: Value = ["shadowsColor": "none", "shadowsIntensity": 50, "highlightsColor": "none", "highlightsIntensity": 50]
-        let runtime = LoomRuntime(document: document, initialState: ["tools": tools, "tint": tint, "initialTools": tools, "initialTint": tint], lazy: false, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: ["EditVideo.Export.Brightness": "Brightness"])
+        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["tools": tools, "tint": tint, "initialTools": tools, "initialTint": tint], lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return (runtime, calls)

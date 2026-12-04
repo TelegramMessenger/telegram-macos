@@ -13,6 +13,13 @@ state width = 380
 
 func call(id) = first(data.calls, c => c.id == id)
 
+func callDuration(seconds) = seconds < 60 ? l10nPlural("Call.ShortSeconds", seconds) : l10nPlural("Call.ShortMinutes", floor(seconds / 60))
+
+func callStatus(c) =
+    c.conference ? l10n("Call.Status.GroupCall") :
+    c.failed ? l10n("Call.Recent.Missed") :
+    (c.outgoing ? l10n("Call.Recent.Outgoing") : l10n("Call.Recent.Incoming")) + (c.durationSeconds > 0 ? " (\(callDuration(c.durationSeconds)))" : "")
+
 on open(id) {
     let c = call(id)
     if c != nil && !c.ended { recentCalls.call(id, "callFailed") }
@@ -66,7 +73,7 @@ component CallRow(c, separator) {
                 }
                 HStack(spacing: 0, alignment: .top) {
                     ZStack { Image("icon.callOutgoing") }.padding(top: 2, trailing: 4)
-                    Text(c.status).font(.body).color(.secondary).lineLimit(1)
+                    Text(callStatus(c)).font(.body).color(.secondary).lineLimit(1)
                 }
             }.padding(leading: 10)
             Spacer()

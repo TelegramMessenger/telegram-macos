@@ -31,16 +31,16 @@ final class WalletOnchainGiftUITests: WalletUITestCase {
         let offer = WalletOnchainGiftAction.Offer(offerAddress: "escrow", counterpartyAddress: "server wallet")
         let owner = StarGift.UniqueGift.Owner.address("other wallet")
         let cases: [(WalletOnchainGiftAction, String)] = [
-            (.offerCreate(offer, price: 10, amount: 12, serviceFee: 2, expiresAt: nil), "Recipient"),
-            (.offerCancel(offer, price: 10, refundAmount: 9, fine: 0), "Recipient"),
-            (.offerDecline(offer, price: nil, refundAmount: 10), "Seller"),
-            (.offerExpire(offer, price: nil, refundAmount: 10), "Seller"),
-            (.offerAccept(offer, isBuyer: true, price: 10, serviceFee: 2), "Seller"),
-            (.offerAccept(offer, isBuyer: false, price: 10, serviceFee: 2), "Buyer"),
+            (.offerCreate(offer, price: 10, amount: 12, serviceFee: 2, expiresAt: nil), "recipient"),
+            (.offerCancel(offer, price: 10, refundAmount: 9, fine: 0), "recipient"),
+            (.offerDecline(offer, price: nil, refundAmount: 10), "seller"),
+            (.offerExpire(offer, price: nil, refundAmount: 10), "seller"),
+            (.offerAccept(offer, isBuyer: true, price: 10, serviceFee: 2), "seller"),
+            (.offerAccept(offer, isBuyer: false, price: 10, serviceFee: 2), "buyer"),
         ]
-        for (action, title) in cases {
+        for (action, role) in cases {
             let details = try XCTUnwrap(WalletOnchainGiftOfferDetails(action, giftOwner: owner, walletAddress: nil))
-            XCTAssertEqual(details.counterpartyTitle, title)
+            XCTAssertEqual(details.counterpartyRole, role)
             XCTAssertEqual(details.counterpartyAddress, "server wallet")
         }
     }

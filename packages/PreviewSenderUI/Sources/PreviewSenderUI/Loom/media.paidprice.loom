@@ -15,7 +15,8 @@ state maximum = 0 from paidPrice.maximum()
 state amount = ""
 state resolved = false
 
-func priceColor(price) = price > 0 && price <= maximum ? "text" : "red"
+func maximumPrice() = maximum ?? 10000
+func priceColor(price) = price > 0 && price <= maximumPrice() ? "text" : "red"
 
 component PaidPriceField(value) {
     HStack(spacing: 6) {
@@ -31,9 +32,10 @@ on input(id, raw) {
     if id == "amount" && !resolved {
         let digits = text.digits(raw)
         let price = digits - 0
-        if price > maximum {
+        let limit = maximumPrice()
+        if price > limit {
             ui.shake("amount")
-            amount = str(max(0, maximum))
+            amount = str(max(0, limit))
         } else {
             amount = digits
         }
@@ -49,7 +51,7 @@ on key(name) {
 on primary() {
     if !resolved {
         let price = text.digits(amount) - 0
-        if price > 0 && price <= maximum {
+        if price > 0 && price <= maximumPrice() {
             resolved = true
             ui.done(text.number(str(price)))
         } else {

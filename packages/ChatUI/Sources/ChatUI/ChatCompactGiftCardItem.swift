@@ -58,8 +58,7 @@ class ChatCompactPillCardItem: ChatCompactServiceCardItem {
         guard ChatLoomDrawnCard.valid(frame) else { return nil }
         if let pill {
             guard let pillSize = ChatLoomDrawnCard.measured(pill) else { return nil }
-            let center = ChatLoomDrawnService.centeringWidth(rowWidth: width, list: renderType == .list)
-            let origin = CGPoint(x: ChatLoomDrawnCard.centeredX(pillSize.width, in: center) + verticalOffset, y: 6)
+            let origin = CGPoint(x: ChatLoomDrawnCard.centeredX(pillSize.width, in: width) + verticalOffset, y: 6)
             guard ChatLoomDrawnCard.valid(CGRect(origin: origin, size: pillSize)) else { return nil }
             card.open("pill", frame: CGRect(origin: origin, size: pillSize))
             let block = pill.autoBlockImage

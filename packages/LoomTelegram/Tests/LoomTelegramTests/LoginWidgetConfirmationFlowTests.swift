@@ -68,7 +68,8 @@ final class LoginWidgetConfirmationFlowTests: XCTestCase {
             return { calls.cancelled.append(request) }
         }
         libraries.implement("loginWidget.permissionSpans") { args in
-            .list([.record(["text": args[0], "color": .string("link")])])
+            XCTAssertEqual(args[1], "Permission for [bot-marker]().")
+            return .list([.record(["text": args[0], "color": .string("link")])])
         }
         libraries.implementAction("loginWidget.chooseAccount") { args, _ in calls.accounts.append(args) }
         libraries.implementAction("loginWidget.phoneConsent") { args, _ in calls.consent.append(args) }
@@ -80,7 +81,9 @@ final class LoginWidgetConfirmationFlowTests: XCTestCase {
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["width"], .int(340))
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
-        let runtime = LoomRuntime(document: document, initialState: [
+        let environment = DefaultEnvironment(strings: ["LoginWidget.PermissionApplyTo": "Permission for [%1$@]()."])
+        let runtime = LoomRuntime(document: document, environment: environment, initialState: [
+            "permissionBotMarker": "bot-marker",
             "prompt": prompt, "accountId": .string("a"), "urlAuth": .bool(urlAuth), "reportsResult": .bool(reportsResult),
         ], libraries: libraries, trust: .app)
         runtime.activateSources()

@@ -49,6 +49,39 @@ public final class LoomCompilerClient {
         return connection?.remoteObjectProxyWithErrorHandler(failed) as? LoomCompileServiceXPC
     }
 
+    #if !APP_STORE
+    public func parseDeveloperRequest(_ data: Data, reply: @escaping (String?, String?, String?, [String: String]?) -> Void) {
+        guard data.count <= 8 << 20, let remote = proxy({ _ in reply(nil, nil, nil, nil) }) else {
+            reply(nil, nil, nil, nil)
+            return
+        }
+        remote.parseDeveloperRequest(data, reply: reply)
+    }
+    public func diagnoseDeveloperPlugin(_ source: String, sourceID: String, modules: @escaping LoomModuleResolver) throws -> [[String: Any]] {
+        guard LoomPlatform.allows(.user), source.utf8.count <= LoomCompilerXPCInterface.maximumSourceBytes,
+              !coolingDown else { throw LoomCompilation.Failure(message: "The Loom compiler is unavailable for this source.") }
+        let response = LoomCompilerReply<[[String: String]]?>()
+        guard let remote = proxy({ _ in response.resolve(nil) }) else { throw LoomCompilation.Failure(message: "The Loom compiler service is unavailable.") }
+        let host = LoomCompileModuleHost(modules)
+        remote.diagnoseDeveloperPlugin(Data(source.utf8), modules: host, sourceID: sourceID) { response.resolve($0) }
+        defer { withExtendedLifetime(host) {} }
+        guard let outcome = response.wait(timeout: LoomCompilerXPCInterface.clientTimeout) else {
+            reset(throttled: true)
+            throw LoomCompilation.Failure(message: "The Loom compiler service timed out.", transient: true)
+        }
+        guard let rows = outcome, rows.count <= LoomCompilerXPCInterface.maximumWarnings + 1 else { throw LoomCompilation.Failure(message: "Invalid compiler diagnostics.") }
+        return try rows.map { row in
+            guard row.count == 5, let severity = row["severity"], ["error", "warning"].contains(severity),
+                  let file = row["file"], file.utf8.count <= 4096,
+                  let message = row["message"], message.utf8.count <= LoomCompilerXPCInterface.maximumDiagnosticBytes,
+                  let line = row["line"].flatMap(Int.init), (0...LoomCompilerXPCInterface.maximumModuleBytes).contains(line),
+                  let column = row["column"].flatMap(Int.init), (0...LoomCompilerXPCInterface.maximumModuleBytes).contains(column)
+            else { throw LoomCompilation.Failure(message: "Invalid compiler diagnostic.") }
+            return ["severity": severity, "file": file, "line": line, "column": column, "message": message]
+        }
+    }
+    #endif
+
     private func reset(throttled: Bool) {
         lock.lock()
         let c = connection

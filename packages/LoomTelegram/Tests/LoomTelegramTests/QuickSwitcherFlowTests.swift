@@ -71,15 +71,15 @@ final class QuickSwitcherFlowTests: XCTestCase {
         libraries.implementAction("ui.focus") { args, _ in calls.focused.append(args.first?.text ?? "") }
         libraries.implementAction("ui.pass") { _, _ in calls.passed += 1 }
         let document = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, initialState: ["mode": .string(mode)], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: try DefaultEnvironment(strings: englishScreenStrings()), initialState: ["mode": .string(mode)], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func peer(_ id: String, _ title: String, secret: Bool = false, forum: Bool = false, account: String = "", premium: Bool = false) -> Value {
+    private func peer(_ id: String, _ title: String, secret: Bool = false, forum: Bool = false, account: String = "", premium: Bool = false, saved: Bool = false) -> Value {
         .record([
-            "kind": "peer", "id": .string(id), "title": .string(title), "avatar": .string("peer:\(id)"),
+            "kind": "peer", "id": .string(id), "title": .string(title), "saved": .bool(saved), "avatar": .string("peer:\(id)"),
             "secret": .bool(secret), "forum": .bool(forum), "separator": .bool(true),
             "mark": "", "markWidth": .int(16), "leftMark": "", "account": .string(account), "premium": .bool(premium),
         ])
@@ -202,7 +202,7 @@ final class QuickSwitcherFlowTests: XCTestCase {
         try type(runtime, "t.me/news/5")
         XCTAssertEqual(calls.peersQueries, ["", "t.me/news/5"])
         let update = try XCTUnwrap(calls.emitPeers)
-        update(list([peer("7", "Saved Messages"), peer("31", "News")]))
+        update(list([peer("7", "My Account", saved: true), peer("31", "News")]))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "highlighted"), "7")
         XCTAssertNil(element("row_recently", in: runtime))
@@ -219,6 +219,22 @@ final class QuickSwitcherFlowTests: XCTestCase {
         key(runtime, "down")
         XCTAssertEqual(calls.actions, [])
         XCTAssertEqual(calls.passed, 0)
+    }
+
+    func testSavedMessagesAndAccountRowsRenderTheirAccessibleTitles() throws {
+        for (mode, ownTitle) in [("quick", "Saved Messages"), ("accounts", "My Account")] {
+            let calls = Calls()
+            let runtime = try makeRuntime(calls, mode: mode)
+            try XCTUnwrap(calls.emitPeers)(list([peer("7", "My Account", saved: mode == "quick"), peer("8", "Alice")]))
+            _ = runtime.flush()
+            for (id, title) in [("row_7", ownTitle), ("row_8", "Alice")] {
+                let row = try XCTUnwrap(element(id, in: runtime))
+                var texts: [String] = []
+                row.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+                XCTAssertEqual(texts, [title])
+                XCTAssertEqual(row.style.accessibilityLabel, title)
+            }
+        }
     }
 
     func testClickOpensTheRow() throws {

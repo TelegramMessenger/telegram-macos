@@ -52,6 +52,7 @@ let package = Package(
                 "ChannelAdminUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "rnoise", package: "rnoise"),
             ]),
     ]

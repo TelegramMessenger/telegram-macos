@@ -324,10 +324,13 @@ class LoomPublishTests(unittest.TestCase):
 
     def test_a_host_contract_change_needs_an_app_build(self):
         self.publish_baseline()
+        self.assertEqual(self.main("check-update-abi", "--flavour", "beta"), (0, ""))
         self.fixture.write("packages/Loom/Sources/LoomCore/Document.swift", b"let formatVersion = 9\n")
         self.fixture.commit("engine")
+        preflight = self.main("check-update-abi", "--flavour", "beta", "--build", "100")
         self.fixture.compile({"chat.info": b"chat-v2"})
         status, output = self.publish_update()
+        self.assertEqual(preflight, (status, output))
         self.assertEqual(status, publish.NEEDS_APP_BUILD, output)
         self.assertIn("needs a new app build", output)
         self.assertIn("packages/Loom/Sources/LoomCore/Document.swift", output)

@@ -27,8 +27,12 @@ final class FeaturedStickerPacksFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
     }
 
-    private static func pack(_ id: String, installed: Bool = false, thumbnail: String = "") -> Value {
-        .record(["id": .string(id), "title": .string("Pack " + id), "shortName": .string("short" + id), "count": .int(24), "installed": .bool(installed), "thumbnail": .string(thumbnail)])
+    private static func pack(_ id: String, thumbnail: String = "") -> Value {
+        .record(["id": .string(id), "collectionKey": .string("0:" + id), "title": .string("Pack " + id), "shortName": .string("short" + id), "count": .int(24), "thumbnail": .string(thumbnail)])
+    }
+
+    private static func packs(_ items: [Value], installedIds: [String: Value] = [:]) -> Value {
+        .record(["ready": .bool(true), "items": .list(items), "installedIds": .record(installedIds)])
     }
 
     private final class Harness {
@@ -63,7 +67,7 @@ final class FeaturedStickerPacksFlowTests: XCTestCase {
         let h = Harness()
         let runtime = try runtime(h)
         XCTAssertEqual(ids(runtime), [])
-        h.push?(.record(["ready": .bool(true), "items": .list([Self.pack("1", thumbnail: "sticker:5"), Self.pack("2", installed: true), Self.pack("3")])]))
+        h.push?(Self.packs([Self.pack("1", thumbnail: "sticker:5"), Self.pack("2"), Self.pack("3")], installedIds: ["0:2": .bool(true), "1:3": .bool(true)]))
         XCTAssertEqual(ids(runtime), ["pack-1", "add-1", "pack-2", "add-2", "pack-3", "add-3"])
         XCTAssertEqual(elements(runtime, { $0.kind == .image && $0.style.id.hasPrefix("add-") }).map { $0.style.image }, ["icon.stickersAddFeatured", "icon.stickersAddedFeatured", "icon.stickersAddFeatured"])
         XCTAssertEqual(elements(runtime, { $0.kind == .media }).map { $0.style.image }, ["sticker:5"])
@@ -75,7 +79,7 @@ final class FeaturedStickerPacksFlowTests: XCTestCase {
     func testEmptyListShowsNoCard() throws {
         let h = Harness()
         let runtime = try runtime(h)
-        h.push?(.record(["ready": .bool(true), "items": .list([])]))
+        h.push?(Self.packs([]))
         XCTAssertEqual(ids(runtime), [])
         XCTAssertTrue(elements(runtime, { $0.kind == .text }).isEmpty)
     }
@@ -83,7 +87,7 @@ final class FeaturedStickerPacksFlowTests: XCTestCase {
     func testTappingAPackOpensItsPreview() throws {
         let h = Harness()
         let runtime = try runtime(h)
-        h.push?(.record(["ready": .bool(true), "items": .list([Self.pack("1"), Self.pack("2", installed: true)])]))
+        h.push?(Self.packs([Self.pack("1"), Self.pack("2")], installedIds: ["0:2": .bool(true)]))
         try tap(runtime, "pack-2")
         try tap(runtime, "pack-1")
         XCTAssertEqual(h.calls, ["open short2", "open short1"])

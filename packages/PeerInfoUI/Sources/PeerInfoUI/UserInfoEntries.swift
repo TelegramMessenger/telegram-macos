@@ -1481,9 +1481,9 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     case info(sectionId:Int, peerView: PeerView, editable:Bool, updatingPhotoState:PeerInfoUpdatingPhotoState?, stories: PeerExpiringStoryListContext.State?, savedMuicProfileState: ProfileSavedMusicContext.State?, isAgent: Bool, mutedByDefault: Bool, viewType: PeerInfoViewType)
     case personalChannel(sectionId:Int, item: UserInfoPersonalChannel, viewType: PeerInfoViewType)
     case setFirstName(sectionId:Int, text: String, viewType: PeerInfoViewType)
-    case setLastName(sectionId:Int, text: String, placeholder: String, viewType: PeerInfoViewType)
-    case setNotes(sectionId:Int, note: CachedUserData.Note, placeholder: String, viewType: PeerInfoViewType)
-    case setNotesInfo(sectionId:Int, text: String, viewType: PeerInfoViewType)
+    case setLastName(sectionId:Int, text: String, isBot: Bool, viewType: PeerInfoViewType)
+    case setNotes(sectionId:Int, note: CachedUserData.Note, viewType: PeerInfoViewType)
+    case setNotesInfo(sectionId:Int, viewType: PeerInfoViewType)
     case agent(sectionId: Int, index: Int, row: AgentProfileRow, viewType: PeerInfoViewType)
     case about(sectionId:Int, text: String, launchApp: Bool, agentSetup: Bool = false, viewType: PeerInfoViewType)
     case aboutInfo(sectionId:Int, text: String, viewType: PeerInfoViewType)
@@ -1542,9 +1542,9 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return viewType
         case .setLastName(_, _, _, let viewType):
             return viewType
-        case .setNotes(_, _, _, let viewType):
+        case .setNotes(_, _, let viewType):
             return viewType
-        case .setNotesInfo(_, _, let viewType):
+        case .setNotesInfo(_, let viewType):
             return viewType
         case let .agent(_, _, _, viewType):
             return viewType
@@ -1646,9 +1646,9 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .info(sectionId, peerView, editable, updatingPhotoState, stories, savedMusic, isAgent, mutedByDefault, _): return .info(sectionId: sectionId, peerView: peerView, editable: editable, updatingPhotoState: updatingPhotoState, stories: stories, savedMuicProfileState: savedMusic, isAgent: isAgent, mutedByDefault: mutedByDefault, viewType: viewType)
         case let .personalChannel(sectionId, item, _): return .personalChannel(sectionId: sectionId, item: item, viewType: viewType)
         case let .setFirstName(sectionId, text, _): return .setFirstName(sectionId: sectionId, text: text, viewType: viewType)
-        case let .setLastName(sectionId, text, placeholder, _): return .setLastName(sectionId: sectionId, text: text, placeholder: placeholder, viewType: viewType)
-        case let .setNotes(sectionId, note, placeholder, _): return .setNotes(sectionId: sectionId, note: note, placeholder: placeholder, viewType: viewType)
-        case let .setNotesInfo(sectionId, text, _): return .setNotesInfo(sectionId: sectionId, text: text, viewType: viewType)
+        case let .setLastName(sectionId, text, isBot, _): return .setLastName(sectionId: sectionId, text: text, isBot: isBot, viewType: viewType)
+        case let .setNotes(sectionId, note, _): return .setNotes(sectionId: sectionId, note: note, viewType: viewType)
+        case let .setNotesInfo(sectionId, _): return .setNotesInfo(sectionId: sectionId, viewType: viewType)
         case let .botStarsBalance(sectionId, text, _): return .botStarsBalance(sectionId: sectionId, text: text, viewType: viewType)
         case let .botTonBalance(sectionId, text, _): return .botTonBalance(sectionId: sectionId, text: text, viewType: viewType)
         case let .botPermissionsHeader(sectionId, text, _): return .botPermissionsHeader(sectionId: sectionId, text: text, viewType: viewType)
@@ -1787,23 +1787,23 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             default:
                 return false
             }
-        case let .setLastName(sectionId, text, placeholder, viewType):
+        case let .setLastName(sectionId, text, isBot, viewType):
             switch entry {
-            case .setLastName(sectionId, text, placeholder, viewType):
+            case .setLastName(sectionId, text, isBot, viewType):
                 return true
             default:
                 return false
             }
-        case let .setNotes(sectionId, text, placeholder, viewType):
+        case let .setNotes(sectionId, text, viewType):
             switch entry {
-            case .setNotes(sectionId, text, placeholder, viewType):
+            case .setNotes(sectionId, text, viewType):
                 return true
             default:
                 return false
             }
-        case let .setNotesInfo(sectionId, text, viewType):
+        case let .setNotesInfo(sectionId, viewType):
             switch entry {
-            case .setNotesInfo(sectionId, text, viewType):
+            case .setNotesInfo(sectionId, viewType):
                 return true
             default:
                 return false
@@ -2251,9 +2251,9 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return (sectionId * 1000) + stableIndex
         case let .setLastName(sectionId, _, _, _):
             return (sectionId * 1000) + stableIndex
-        case let .setNotes(sectionId, _, _, _):
+        case let .setNotes(sectionId, _, _):
             return (sectionId * 1000) + stableIndex
-        case let .setNotesInfo(sectionId, _, _):
+        case let .setNotesInfo(sectionId, _):
             return (sectionId * 1000) + stableIndex
         case let .botEditUsername(sectionId, _, _):
             return (sectionId * 1000) + stableIndex
@@ -2390,19 +2390,19 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case .setFirstName, .setLastName:
             return PeerInfoLoomEditEntry.fieldItem(initialSize, stableId: stableId.hashValue, field: editField,
                                                    arguments: arguments, editTheme: contactEditTheme)
-        case let .setNotes(_, note, placeholder, viewType):
+        case let .setNotes(_, note, viewType):
             
             let attrs = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: note.entities), associatedMedia: [:])
             let inputState = ChatTextInputState(inputText: note.text, selectionRange: note.text.length ..< note.text.length, attributes: attrs)
             
-            return InputTextDataRowItem(initialSize, stableId: stableIndex, context: arguments.context, state: inputState.textInputState(), viewType: viewType, inputPlaceholder: placeholder, canMakeTransformations: true, filter: { $0 }, updateState: { updated in
+            return InputTextDataRowItem(initialSize, stableId: stableIndex, context: arguments.context, state: inputState.textInputState(), viewType: viewType, inputPlaceholder: L.peerInfo.notesPlaceholder, canMakeTransformations: true, filter: { $0 }, updateState: { updated in
                 let textState = updated.textInputState()
                 let text = textState.inputText
                 let entities = textState.messageTextEntities()
                 arguments.updateEditingNames(firstName: state.editingState?.editingFirstName, lastName: state.editingState?.editingLastName, notes: .init(text: text, entities: entities))
             }, limit: 128, hasEmoji: true, allowsContentMutation: arguments.profileEditAllowsContentMutation, customTheme: contactEditTheme)
-        case let .setNotesInfo(_, text, viewType):
-            return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: .markdown(text, linkHandler: { _ in }),
+        case let .setNotesInfo(_, viewType):
+            return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: .markdown(L.peerInfo.notesDescription, linkHandler: { _ in }),
                                                 viewType: viewType, textColor: contactEditTheme?.grayTextColor ?? theme.colors.listGrayText)
         case let .botEditUsername(_, text, viewType):
             return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.botEditUsername, icon: theme.icons.peerInfoBotUsername, type: .nextContext("@\(text)"), viewType: viewType, action: arguments.openEditBotUsername)
@@ -2764,7 +2764,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
     
     if editing {
         headerBlock.append(.setFirstName(sectionId: sectionId, text: state.editingState?.editingFirstName ?? "", viewType: .singleItem))
-        headerBlock.append(.setLastName(sectionId: sectionId, text: state.editingState?.editingLastName ?? "", placeholder: peerViewMainPeer(view)?.isBot == true ? L.peerInfo.descriptionPlaceholder : L.peerInfo.lastNamePlaceholder, viewType: .singleItem))
+        headerBlock.append(.setLastName(sectionId: sectionId, text: state.editingState?.editingLastName ?? "", isBot: peerViewMainPeer(view)?.isBot == true, viewType: .singleItem))
     }
     
     applyBlock(headerBlock)
@@ -2778,7 +2778,6 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
             UserInfoEntry<Context>.setNotes(
                 sectionId: sectionId,
                 note: state.editingState?.editingNotes ?? .init(text: "", entities: []),
-                placeholder: L.peerInfo.notesPlaceholder,
                 viewType: .singleItem
             )
         )
@@ -2786,7 +2785,6 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
         entries.append(
             UserInfoEntry<Context>.setNotesInfo(
                 sectionId: sectionId,
-                text: L.peerInfo.notesDescription,
                 viewType: .textBottomItem
             )
         )

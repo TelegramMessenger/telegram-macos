@@ -648,6 +648,7 @@ struct ChatLoomTextBubble {
         let suffix: String
         let text: Text
         var morph = false
+        var updatesImmediately = false
     }
 
     enum Region: String {
@@ -1069,7 +1070,14 @@ struct ChatLoomTextBubble {
                 return nil
             }
             let morph = part.morph || part.suffix == "ptv" || part.suffix == "pa"
-            let flags: Value = morph ? .record(LoomRecord(shape: Self.morphFlagsShape, values: [.string(part.suffix)])) : part.text.flags
+            let flags: Value
+            if part.updatesImmediately {
+                flags = .record(LoomRecord(["immediate": .bool(true)]))
+            } else if morph {
+                flags = .record(LoomRecord(shape: Self.morphFlagsShape, values: [.string(part.suffix)]))
+            } else {
+                flags = part.text.flags
+            }
             return partValue(part.text, flags: flags, spans: spans[partStart + index])
         }
         let markValues = extras.marks.enumerated().map { index, mark -> Value in
@@ -1400,6 +1408,7 @@ final class ChatLoomDrawnRows {
 
     func mediaControl(source: String, size: NSSize) -> LoomNativeControl? {
         if source == ChatLoomDrawnStarsReactionEffect.source { return ChatLoomDrawnStarsReactionEffect() }
+        if let control = ChatDrawnWidgetControl.make(owner: self, source: source, size: size) { return control }
         if let control = ChatLoomDrawnRowChrome.control(source: source, owner: self, size: size) { return control }
         if let control = ChatLoomDrawnService.mediaControl(owner: self, source: source, size: size) { return control }
         if let control = ChatLoomDrawnAudioLive.live(for: self)?.control(source: source, size: size) { return control }

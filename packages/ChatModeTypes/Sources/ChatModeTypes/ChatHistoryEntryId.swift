@@ -1,9 +1,10 @@
 import Foundation
+import IdentifiedEquatable
 import Postbox
 import TelegramCore
 import TelegramUtils
 
-public enum ChatHistoryEntryId : Hashable {
+public enum ChatHistoryEntryId : Hashable, ValueEquatable {
     case message(Message)
     case groupedPhotos(groupInfo: MessageGroupInfo)
     case unread
@@ -63,7 +64,8 @@ public enum ChatHistoryEntryId : Hashable {
         }
     }
     
-    public static func ==(lhs:ChatHistoryEntryId, rhs: ChatHistoryEntryId) -> Bool {
+    public func isValueEqual(to rhs: ChatHistoryEntryId) -> Bool {
+        let lhs = self
         switch lhs {
         case .message(let lhsMessage):
             if case .message(let rhsMessage) = rhs {

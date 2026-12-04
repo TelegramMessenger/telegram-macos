@@ -1,5 +1,4 @@
 import Cocoa
-import TelegramMediaUtils
 import LoomNative
 import CoreGraphics
 import QuartzCore
@@ -7,12 +6,7 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramMedia
 import TelegramContext
-import Reactions
-import TelegramUtils
-import LocalAnimations
-import InlineStickers
 import TelegramTheme
-import InlineStickerLayer
 
 public func PlayConfetti(for window: Window, playEffect: Bool = false, stars: Bool = false) {
     let contentView = window.contentView!
@@ -324,7 +318,7 @@ public final class CustomReactionEffectView: View {
                 return .single(nil)
             }
         } |> map { data in
-            let data = data ?? LocalAnimatedSticker.custom_reaction.data
+            let data = data ?? SceneEffectsHooks.shared.customReactionFallbackData()
             if let data = data {
                 return LottieAnimation(compressed: data, key: .init(key: .bundle("custom_\(arc4random64())"), size: size, backingScale: Int(System.backingScale), fitzModifier: nil), cachePurpose: .none, playPolicy: .onceEnd)
             } else {
@@ -332,29 +326,7 @@ public final class CustomReactionEffectView: View {
             }
         } |> deliverOnMainQueue
                 
-        let fileSignal: Signal<(TelegramMediaFile?, LottieAnimation?), NoError> = context.inlinePacksContext.load(fileId: fileId) |> mapToSignal { file in
-            if let file = file, let emoji = file.customEmojiText {
-                return context.reactions.stateValue
-                |> take(1) |> mapToSignal { value in
-                    if let reaction = value?.reactions.first(where: { $0.value == .builtin(emoji) }) {
-                        if let animation = reaction.aroundAnimation?._parse() {
-                            return context.account.postbox.mediaBox.resourceData(animation.resource)
-                            |> take(1)
-                            |> map { data in
-                                if data.complete, let data = data.read() {
-                                    return (file, LottieAnimation(compressed: data, key: .init(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
-                                } else {
-                                    return (file, nil)
-                                }
-                            }
-                        }
-                    }
-                    return .single((file, nil))
-                }
-            } else {
-                return .single((file, nil))
-            }
-        }
+        let fileSignal: Signal<(TelegramMediaFile?, LottieAnimation?), NoError> = SceneEffectsHooks.shared.loadCustomReactionFileAndAnimation(context, fileId, size)
         
         let combined = combineLatest(signal, fileSignal)
                                      |> deliverOnMainQueue
@@ -373,7 +345,7 @@ public final class CustomReactionEffectView: View {
                     self?.backgroundView.set(animation)
                     self?.playPattern(fileId, statusFile, mirrored: mirrored)
                 } else {
-                    if !isDefaultStatusesPackId(statusFile.emojiReference) {
+                    if !SceneEffectsHooks.shared.isDefaultStatusesPack(statusFile) {
                         self?.backgroundView.set(animation)
                     }
                     self?.playStrikeAnimation(fileId, statusFile)
@@ -412,9 +384,8 @@ public final class CustomReactionEffectView: View {
             }
             let container = SimpleLayer(frame: NSMakeRect(center.x - side / 2, center.y - side / 2, side, side))
             container.opacity = 0
-            let sublayer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: NSMakeSize(side, side), checkStatus: true)
+            let sublayer = SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, NSMakeSize(side, side))
             sublayer.frame = container.bounds
-            sublayer.isPlayable = true
             container.addSublayer(sublayer)
             self.layer?.addSublayer(container)
             
@@ -461,9 +432,7 @@ public final class CustomReactionEffectView: View {
             
 
             
-            let sublayer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
-           
-            sublayer.isPlayable = true
+            let sublayer = SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, size)
             
             let particle = ParticleReactionLayer(sublayer: sublayer, size: CGSize(width: size.width, height: size.height), position: point, mass: Float.random(in: topMassRange), velocity: Vector2(x: 0, y: Float.random(in: velocityYRange)), angularVelocity: Float.random(in: angularVelocityRange))
             self.particles.append(particle)

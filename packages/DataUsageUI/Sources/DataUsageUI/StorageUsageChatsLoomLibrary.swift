@@ -3,7 +3,6 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import Localization
 import TelegramContext
 import InputDataUI
 import ShortPeerRow
@@ -85,7 +84,7 @@ enum StorageUsageChatsLoomLibrary {
         let records: [Value] = sorted.map { row in
             .record([
                 "id": .string(String(row.peer.id.toInt64())),
-                "title": .string(row.peer.id == accountPeerId ? L.peer.savedMessages : row.peer.displayTitle),
+                "title": row.peer.id == accountPeerId ? .null : .string(row.peer.displayTitle),
                 "avatar": .string(LoomPeerAvatars.savedLookName(row.peer.id, accountPeerId: accountPeerId)),
                 "size": .string(String.prettySized(with: row.bytes, round: true)),
                 "bytes": .int(Int(row.bytes)),

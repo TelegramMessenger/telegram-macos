@@ -8,13 +8,14 @@ import account
 import boost
 import ui
 
-state status = ["level": 0, "count": 0, "floor": 0, "next": nil, "boosted": false, "mine": 0, "available": nil, "occupied": false] from boost.status()
+state status = ["level": 0, "count": 0, "floor": 0, "next": nil, "boosted": false, "slots": []] from boost.status()
 state premium = false from account.isPremium()
 state peerTitle = ""
 state compactTitle = ""
 state avatar = ""
 state group = false
-state samePeer = false
+state peerId = ""
+state locationPeerId = nil
 state infoOnly = false
 state creator = false
 state onlyFeatures = false
@@ -25,6 +26,10 @@ state heading = ""
 state applying = false
 
 func admin() = infoOnly && creator
+func samePeer() = locationPeerId == peerId
+func appliedBoostCount() = count(status.slots, slot => slot.peerId == peerId)
+func firstFreeSlot() = find(status.slots, slot => slot.peerId == nil).id
+func hasSlotsOnOtherPeers() = any(status.slots, slot => slot.peerId != nil && slot.peerId != peerId)
 func baseTitle() = group ? "ChannelBoost.Title.Group" : "ChannelBoost.Title.Channel"
 func adminTitle() = [
     "nameColor": "ChannelBoost.EnableColors", "nameIcon": "ChannelBoost.NameIcon",
@@ -35,7 +40,7 @@ func adminTitle() = [
 ][target.kind] ?? baseTitle()
 func titleForStatus() =
     status.next == nil ? l10n("ChannelBoost.MaxLevelReached") :
-    status.boosted ? (samePeer ? l10n("ChannelBoost.YouBoostedChannel", compactTitle) : l10n("ChannelBoost.YouBoostedOtherChannel")) :
+    status.boosted ? (samePeer() ? l10n("ChannelBoost.YouBoostedChannel", compactTitle) : l10n("ChannelBoost.YouBoostedOtherChannel")) :
     admin() ? l10n(adminTitle()) :
     status.level == 0 ? l10n(baseTitle()) :
     l10n(group ? "ChannelBoost.HelpUpgradeGroup" : "ChannelBoost.HelpUpgradeChannel")
@@ -64,45 +69,53 @@ func overviewText() =
         remaining() == 0 ? l10n("ChannelBoost.EnabledStoriesForChannelText") : l10n("ChannelBoost.EnableStoriesMoreRequired", more())) :
     infoOnly ? infoText() :
     remaining() == 0 ? reached() : l10n("ChannelBoost.BoostedChannelMoreRequired.New", more())
-func description() =
-    target.amount > status.mine && target.kind == "unblockText" ? l10n("ChannelBoost.UnblockText.Group.Full_other", target.amount - status.mine) :
-    target.amount > status.mine && target.kind == "unblockSlowmode" ? l10n("ChannelBoost.UnblockSlowmode.Group.Full_other", target.amount - status.mine) :
-    overviewText()
+func description() {
+    let unblock = target.kind == "unblockText" || target.kind == "unblockSlowmode"
+    let missing = unblock ? target.amount - appliedBoostCount() : 0
+    return missing > 0 ?
+        l10n(target.kind == "unblockText" ? "ChannelBoost.UnblockText.Group.Full_other" : "ChannelBoost.UnblockSlowmode.Group.Full_other", missing) :
+        overviewText()
+}
 
 func progress() = status.next == nil ? 1 : min(1, max(0, (status.count - status.floor) / max(1, status.next - status.floor)))
 func levels() = (onlyFeatures ? range(1, 11) : range(status.level + 1, 11)) +
     (!group && settings.noAds > 10 && (onlyFeatures || status.level < 10) ? [settings.noAds] : [])
-func perk(kind, title, show) = ["kind": kind, "title": title, "show": show]
-func nameColors(level) = count(settings.nameColors, required => required == 1 && required <= level)
+func perk(kind, title) = ["kind": kind, "title": title]
+func nameColors(level) = level >= 1 ? count(settings.nameColors, required => required == 1) : 0
 func linkColors(level) = count(settings.nameColors, required => required <= level)
-func perks(level) = filter([
-    perk("autoTranslation", l10n("ChannelBoost.Autotranslation"), !group && level >= settings.autoTranslation),
-    perk("story", l10n("ChannelBoost.Table.StoriesPerDay_other", level), true),
-    perk("reaction", l10n("ChannelBoost.Table.CustomReactions_other", level), !group),
-    perk("nameColor", l10n("ChannelBoost.Table.NameColor_other", nameColors(level)), !group && nameColors(level) > 0),
-    perk("audioTranscription", l10n("ChannelBoost.Table.AudioTranscription"), group && level >= settings.audioTranscription),
-    perk("profileColor", l10n(group ? "ChannelBoost.Table.ProfileColor.Group_other" : "ChannelBoost.Table.ProfileColor_other", 8 * min(level - settings.profileColor + 1, 2)), level >= settings.profileColor),
-    perk("profileIcon", l10n(group ? "ChannelBoost.Table.ProfileLogo.Group" : "ChannelBoost.Table.ProfileLogo"), level >= settings.profileIcon),
-    perk("emojiPack", l10n("ChannelBoost.Table.EmojiPack"), group && level >= settings.emojiPack),
-    perk("linkColor", l10n("ChannelBoost.Table.StyleForHeaders_other", linkColors(level)), !group && linkColors(level) > 0),
-    perk("linkIcon", l10n("ChannelBoost.Table.HeadersLogo"), !group && level >= settings.linkIcon),
-    perk("emojiStatus", l10n("ChannelBoost.Table.EmojiStatus"), level >= settings.emojiStatus),
-    perk("wallpaper", l10n(group ? "ChannelBoost.Table.Wallpaper.Group_other" : "ChannelBoost.Table.Wallpaper_other", 8), level >= settings.wallpaper),
-    perk("customWallpaper", l10n(group ? "ChannelBoost.Table.CustomWallpaper.Group" : "ChannelBoost.Table.CustomWallpaper"), level >= settings.customWallpaper),
-    perk("noAds", l10n("ChannelBoost.Table.NoAds"), !group && level >= settings.noAds)
-], "show")
+func perks(level) {
+    let names = group ? 0 : nameColors(level)
+    let links = group ? 0 : linkColors(level)
+    return filter([
+        !group && level >= settings.autoTranslation ? perk("autoTranslation", l10n("ChannelBoost.Autotranslation")) : nil,
+        perk("story", l10n("ChannelBoost.Table.StoriesPerDay_other", level)),
+        !group ? perk("reaction", l10n("ChannelBoost.Table.CustomReactions_other", level)) : nil,
+        names > 0 ? perk("nameColor", l10n("ChannelBoost.Table.NameColor_other", names)) : nil,
+        group && level >= settings.audioTranscription ? perk("audioTranscription", l10n("ChannelBoost.Table.AudioTranscription")) : nil,
+        level >= settings.profileColor ? perk("profileColor", l10n(group ? "ChannelBoost.Table.ProfileColor.Group_other" : "ChannelBoost.Table.ProfileColor_other", 8 * min(level - settings.profileColor + 1, 2))) : nil,
+        level >= settings.profileIcon ? perk("profileIcon", l10n(group ? "ChannelBoost.Table.ProfileLogo.Group" : "ChannelBoost.Table.ProfileLogo")) : nil,
+        group && level >= settings.emojiPack ? perk("emojiPack", l10n("ChannelBoost.Table.EmojiPack")) : nil,
+        links > 0 ? perk("linkColor", l10n("ChannelBoost.Table.StyleForHeaders_other", links)) : nil,
+        !group && level >= settings.linkIcon ? perk("linkIcon", l10n("ChannelBoost.Table.HeadersLogo")) : nil,
+        level >= settings.emojiStatus ? perk("emojiStatus", l10n("ChannelBoost.Table.EmojiStatus")) : nil,
+        level >= settings.wallpaper ? perk("wallpaper", l10n(group ? "ChannelBoost.Table.Wallpaper.Group_other" : "ChannelBoost.Table.Wallpaper_other", 8)) : nil,
+        level >= settings.customWallpaper ? perk("customWallpaper", l10n(group ? "ChannelBoost.Table.CustomWallpaper.Group" : "ChannelBoost.Table.CustomWallpaper")) : nil,
+        !group && level >= settings.noAds ? perk("noAds", l10n("ChannelBoost.Table.NoAds")) : nil
+    ], entry => entry != nil)
+}
 
 on appear() { heading = titleForStatus() }
 on change(name) { if name == "status" { heading = titleForStatus() } }
 
 on accept() {
     if !applying {
+        let slot = firstFreeSlot()
         if status.next == nil {
             ui.done()
-        } else if status.available != nil {
+        } else if slot != nil {
             applying = true
-            boost.apply(status.available)
-        } else if status.occupied {
+            boost.apply(slot)
+        } else if hasSlotsOnOtherPeers() {
             boost.reassign()
             ui.done()
         } else if premium {
@@ -181,7 +194,7 @@ FillScreen(bottom: onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
         }
     } else {
         VStack(spacing: 0) {
-            if !samePeer {
+            if !samePeer() {
                 Button {
                     Image(avatar).frame(width: 30, height: 30)
                     Text(peerTitle).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: 300)

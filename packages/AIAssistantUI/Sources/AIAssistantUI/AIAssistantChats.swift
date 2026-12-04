@@ -120,6 +120,9 @@ public final class AIAssistantChats {
     private let usingToolsPipe = ValuePipe<Void>()
 
     private static let flushOnQuit: NSObjectProtocol = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+        for chats in instances.values {
+            chats.loadedContents.all.forEach { $0.flushComposer() }
+        }
         AIAssistantHistory.flushAll()
     }
 
@@ -130,10 +133,11 @@ public final class AIAssistantChats {
         AIDuckRigLayer.reducesMotion = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
         self.context = context
         self.store = AIAssistantConversations(directory: AIAssistantChats.directory(context.account.basePath))
-        AIAssistantMediaCache.removeLegacyCopies(directory: AIAssistantChats.directory(context.account.basePath), mediaBox: context.account.postbox.mediaBox)
+        AIAssistantMediaCache.removeLeftoverCopies(directory: AIAssistantChats.directory(context.account.basePath), mediaBox: context.account.postbox.mediaBox)
         self.currentPromise = ValuePromise(store.current, ignoreRepeated: true)
         storageObserver = NotificationCenter.default.addObserver(forName: LocalAgentPasscodeGate.didChange, object: nil, queue: .main) { [weak self] _ in
             guard let self, !LocalAgentPasscodeGate.shared.isLocked, self.store.reloadIfUnavailable() else { return }
+            self.probeLaunch(restoreSelection: false)
             self.currentPromise.set(self.store.current)
             self.changesPipe.putNext(())
         }
@@ -210,9 +214,11 @@ public final class AIAssistantChats {
             return known
         }
         let history = AIAssistantHistory(directory: store.historyDirectory(id))
-        storedBlank[id] = history.isBlank
-        storedEmpty[id] = history.records.isEmpty
-        return history.isBlank
+        let hasDraft = FileManager.default.fileExists(atPath: AIAssistantComposerDraft.file(in: history.directory).path)
+        let blank = !hasDraft && history.isBlank
+        storedBlank[id] = blank
+        storedEmpty[id] = !hasDraft && history.records.isEmpty
+        return blank
     }
 
     private func isEmpty(_ id: Int32) -> Bool {
@@ -233,9 +239,11 @@ public final class AIAssistantChats {
         }
     }
 
-    private func probeLaunch() {
-        launch = AIAssistantLaunchChat(current: store.current, settled: !store.isStorageAvailable)
-        guard !launch.settled else {
+    private func probeLaunch(restoreSelection: Bool = true) {
+        if restoreSelection {
+            launch = AIAssistantLaunchChat(current: store.current, settled: !store.isStorageAvailable)
+        }
+        guard store.isStorageAvailable else {
             return
         }
         var directories: [Int32: URL] = [:]
@@ -293,7 +301,7 @@ public final class AIAssistantChats {
                 changed()
             }
         }
-        for (id, probe) in results where probe.attention && store.conversation(id)?.isDisposable == true && store.conversation(id)?.created == created[id] && loadedContents.peek(id) == nil {
+        for (id, probe) in results where probe.attention && store.conversation(id)?.created == created[id] && loadedContents.peek(id) == nil {
             _ = contents(id)
         }
     }

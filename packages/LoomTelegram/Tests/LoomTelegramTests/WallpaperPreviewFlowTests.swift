@@ -51,7 +51,7 @@ final class WallpaperPreviewFlowTests: XCTestCase {
         hasPattern: Bool = false,
         isMultiColor: Bool = false,
         canShare: Bool = true,
-        forBothTitle: String = "",
+        forBothPeerName: String? = nil,
         forBoth: Bool = false,
         requiresPremiumForBoth: Bool = false,
         closeAllOnApply: Bool = true,
@@ -63,8 +63,8 @@ final class WallpaperPreviewFlowTests: XCTestCase {
         invert: Bool = false
     ) -> Value {
         let patterns: [Value] = [
-            .record(["id": .string("none"), "isNone": .bool(true), "selected": .bool(!hasPattern), "thumb": .string(""), "label": .string("None")]),
-            .record(["id": .string("101"), "isNone": .bool(false), "selected": .bool(hasPattern), "thumb": .string("wpPat:101:k"), "label": .string("Pattern 1")]),
+            .record(["id": .string("none"), "isNone": .bool(true), "selected": .bool(!hasPattern), "thumb": .string("")]),
+            .record(["id": .string("101"), "isNone": .bool(false), "selected": .bool(hasPattern), "thumb": .string("wpPat:101:k"), "number": .int(1)]),
         ]
         return .record([
             "ready": .bool(true),
@@ -85,7 +85,7 @@ final class WallpaperPreviewFlowTests: XCTestCase {
             "hasPattern": .bool(hasPattern),
             "isMultiColor": .bool(isMultiColor),
             "canShare": .bool(canShare),
-            "forBothTitle": .string(forBothTitle),
+            "forBothPeerName": forBothPeerName.map(Value.string) ?? .null,
             "forBoth": .bool(forBoth),
             "requiresPremiumForBoth": .bool(requiresPremiumForBoth),
             "closeAllOnApply": .bool(closeAllOnApply),
@@ -132,7 +132,12 @@ final class WallpaperPreviewFlowTests: XCTestCase {
 
         let compiled = try LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded()
         let doc = try Document(data: compiled)
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: [
+            "Channel.Wallpaper.ApplyBoth": "Apply for Me and %@",
+            "Chat.WP.Pattern.None": "None",
+            "VoiceOver.Wallpaper.PatternItem": "Pattern %1$d",
+        ])
+        let runtime = LoomRuntime(document: doc, environment: environment, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return (
@@ -404,18 +409,18 @@ final class WallpaperPreviewFlowTests: XCTestCase {
 
     func testChatForBothPremiumGateAndCleanup() throws {
         var h: (runtime: LoomRuntime, push: (Value) -> Void, calls: () -> [String], disposed: () -> Bool)? = try makeHarness(initial: sampleState(
-            forBothTitle: "Apply for me and Alice",
+            forBothPeerName: "Alice",
             forBoth: false,
             requiresPremiumForBoth: true,
             closeAllOnApply: true
         ))
         let getDisposed = h!.disposed
         tap(h!.runtime, "toggle-for-both")
-        h!.push(sampleState(forBothTitle: "Apply for me and Alice", forBoth: true, requiresPremiumForBoth: true, closeAllOnApply: true))
+        h!.push(sampleState(forBothPeerName: "Alice", forBoth: true, requiresPremiumForBoth: true, closeAllOnApply: true))
         tap(h!.runtime, "apply")
         XCTAssertEqual(h!.calls(), ["toggleForBoth", "openPremium"])
 
-        h!.push(sampleState(forBothTitle: "Apply for me and Alice", forBoth: true, requiresPremiumForBoth: false, closeAllOnApply: true))
+        h!.push(sampleState(forBothPeerName: "Alice", forBoth: true, requiresPremiumForBoth: false, closeAllOnApply: true))
         tap(h!.runtime, "share")
         tap(h!.runtime, "apply")
         XCTAssertEqual(h!.calls(), ["toggleForBoth", "openPremium", "share", "apply", "ui.closeModals"])
@@ -472,8 +477,8 @@ final class WallpaperPreviewFlowTests: XCTestCase {
         XCTAssertNil(ids["toggle-for-both"])
         XCTAssertNil(ids["fetching-progress"])
 
-        let h = try makeHarness(initial: sampleState(forBothTitle: "Apply for me and Alice", forBoth: false, requiresPremiumForBoth: true))
-        XCTAssertNotNil(elementsById(h.runtime.root)["toggle-for-both"])
+        let h = try makeHarness(initial: sampleState(forBothPeerName: "Alice", forBoth: false, requiresPremiumForBoth: true))
+        XCTAssertEqual(elementsById(h.runtime.root)["toggle-for-both"]?.style.accessibilityLabel, "Apply for Me and Alice")
         tap(h.runtime, "apply")
         XCTAssertEqual(h.calls(), ["apply", "ui.closeModals"])
     }

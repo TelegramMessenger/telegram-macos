@@ -12,7 +12,6 @@ import ColorPalette
 import DateUtils
 import TelegramIconsTheme
 import InputView
-import InputTextView
 import SwiftSignalKit
 import Postbox
 import TelegramCore

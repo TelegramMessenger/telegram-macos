@@ -10,6 +10,10 @@ enum ChatCompactFrameGolden {
         ProcessInfo.processInfo.environment["SCREENLAB_COMPACT_GOLDEN"] == "check"
     }
 
+    static var isRecordEnabled: Bool {
+        ProcessInfo.processInfo.environment["SCREENLAB_COMPACT_GOLDEN"] == "record"
+    }
+
     private static let ignoredEnvironment = ["CHECK", "LEGACY", "NO_COMPACT", "RENDER", "HOLD", "GOLDEN", "REPO", "DRAWN_COUNTS", "LEAKS", "DRAWN_VERIFY", "FRAMES", "DUMP", "DARK"]
 
     static func key(scene: String) -> String {
@@ -146,6 +150,24 @@ enum ChatCompactFrameGolden {
         items.compactMap { item in
             guard ChatLoomHistoryList.isCompactMessageRow(item) else { return nil }
             return item as? ChatHistoryMessageRow
+        }
+    }
+
+    static func recordMissing(_ items: [HostedRowItem], width: CGFloat, scene: String) {
+        let key = key(scene: scene)
+        let target = url(key: key)
+        guard load(key: key) == nil else {
+            print("compact-golden kept existing fixture \(target.lastPathComponent) for \(key)")
+            return
+        }
+        let rows = compactRows(items).map { row in
+            ([rowKey(row)] + snapshot(row, width: width).map { "\($0.name)=\($0.value)" }).joined(separator: "\t")
+        }
+        do {
+            try (["key \(key)"] + rows).joined(separator: "\n").appending("\n").write(to: target, atomically: true, encoding: .utf8)
+            print("compact-golden recorded \(rows.count) rows fixture \(target.lastPathComponent) for \(key)")
+        } catch {
+            print("compact-golden could not write \(target.path): \(error)")
         }
     }
 

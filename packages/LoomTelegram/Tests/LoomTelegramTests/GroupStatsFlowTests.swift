@@ -7,6 +7,7 @@ final class GroupStatsFlowTests: XCTestCase {
     private final class Flow {
         let runtime: LoomRuntime
         let environment = DefaultEnvironment(strings: [
+            "Stats.GroupMembers": "Members",
             "Stats.ShowMore_other": "Show %d More",
             "Stats.GroupTopPosterMessages_other": "%d messages",
             "Stats.GroupTopPosterChars_other": "%d characters per message",
@@ -15,7 +16,7 @@ final class GroupStatsFlowTests: XCTestCase {
         var peerRequests: [[Value]] = []
         var updateStats: ((Value) -> Void)?
 
-        init() throws {
+        init(unavailable: Set<String> = []) throws {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let path = root.appendingPathComponent("StatisticsUI/Sources/StatisticsUI/Loom/statistics.groups.loom")
@@ -35,7 +36,7 @@ final class GroupStatsFlowTests: XCTestCase {
             libraries.implementSource("peers.get") { [weak self] args, _, update in
                 let ids = args.first?.asList ?? []
                 self?.peerRequests.append(ids)
-                update(.list(ids.filter { $0 != "unavailable" }.map { id in
+                update(.list(ids.filter { !unavailable.contains($0.text) }.map { id in
                     .record(["id": id, "title": .string("Member " + id.text), "avatar": .string("peer:" + id.text)])
                 }))
                 return {}
@@ -49,11 +50,16 @@ final class GroupStatsFlowTests: XCTestCase {
         }
 
         func update(_ fields: [String: Value]) throws {
-            let tile: Value = .record(["id": 0, "title": "Title", "value": "1", "detail": "", "tint": ""])
-            let row: Value = .record(["id": 0, "tiles": .list([tile])])
             let defaults: [String: Value] = [
-                "ready": .bool(true), "loading": .bool(false), "dates": "01.06.2026 – 08.06.2026",
-                "overview": .record(["id": "overview", "state": "overview", "rows": .list([row])]), "graphs": .list([]), "posters": .list([]), "admins": .list([]), "inviters": .list([]), "peerIds": .list([]),
+                "dates": ["start": "01.06.2026", "end": "08.06.2026"],
+                "overview": [
+                    "members": ["current": 1, "previous": 1, "value": "1", "deltaMagnitude": "0"],
+                    "messages": ["current": 0],
+                ],
+                "charts": .record([:]),
+                "posters": [],
+                "admins": [],
+                "inviters": [],
             ]
             try XCTUnwrap(updateStats)(.record(defaults.merging(fields) { _, new in new }))
             _ = runtime.flush()
@@ -75,25 +81,26 @@ final class GroupStatsFlowTests: XCTestCase {
         }
     }
 
-    private func member(_ id: String) -> Value {
-        .record(["id": .string(id), "metrics": .list([
-            .record(["key": "Stats.GroupTopPosterMessages_other", "count": .int(24)]),
-            .record(["key": "Stats.GroupTopPosterChars_other", "count": .int(43)]),
-        ])])
+    private func member(_ id: String, messageCount: Int = 24, hasTitle: Bool = true) -> Value {
+        [
+            "id": .string(id), "hasTitle": .bool(hasTitle), "messageCount": .int(messageCount), "averageChars": 43,
+            "deletedCount": 3, "kickedCount": 1, "bannedCount": 0, "inviteCount": 2,
+        ]
     }
 
     func testLoadingStatesTransitionIntoTheOverview() throws {
         let flow = try Flow()
         XCTAssertNil(flow.element("overview"))
-        func skeleton(_ id: String, _ titleKey: String) -> Value {
-            .record(["id": .string(id), "titleKey": .string(titleKey), "chart": .record(["id": .string(id), "state": "skeleton", "source": .string("chart:\(id)#1")])])
+        func skeleton(_ id: String, series: Int) -> Value {
+            ["id": .string(id), "state": "skeleton", "source": .string("chart:\(id)#1"), "seriesCount": .int(series)]
         }
-        let tile: Value = .record(["id": 0, "title": "0", "value": "0", "detail": "", "tint": ""])
-        let row: Value = .record(["id": 0, "tiles": .list([tile])])
-        try flow.update(["loading": .bool(true), "overview": .record(["id": "overview", "state": "skeleton", "rows": .list([row])]),
-                         "graphs": .list([skeleton("growthGraph", "Stats.GroupGrowthTitle"), skeleton("membersGraph", "Stats.GroupMembersTitle")])])
+        try flow.update([
+            "dates": .null,
+            "charts": ["growthGraph": skeleton("growthGraph", series: 1), "membersGraph": skeleton("membersGraph", series: 2)],
+        ])
         XCTAssertNotNil(flow.element("overview"))
         XCTAssertNotNil(flow.element("overviewTile0"))
+        XCTAssertNotNil(flow.element("overviewTile3"))
         XCTAssertNotNil(flow.element("growthGraph"))
         XCTAssertNotNil(flow.element("membersGraph"))
         XCTAssertNil(flow.element("posters-1"))
@@ -101,7 +108,8 @@ final class GroupStatsFlowTests: XCTestCase {
         try flow.update([:])
         XCTAssertNotNil(flow.element("overview"))
         XCTAssertNotNil(flow.element("overviewTile0"))
-        XCTAssertTrue(flow.elements().contains { $0.style.text == "Title" })
+        XCTAssertTrue(flow.elements().contains { $0.style.text == "Members" })
+        XCTAssertNil(flow.element("overviewTile1"))
         XCTAssertNil(flow.element("growthGraph"))
         XCTAssertNil(flow.element("loading"))
     }
@@ -109,8 +117,8 @@ final class GroupStatsFlowTests: XCTestCase {
     func testRankingExpansionIsIndependentAndSurvivesUpdates() throws {
         let flow = try Flow()
         let ids = (1...12).map { String($0) }
-        let ranking = Value.list(ids.map(member))
-        let stats: [String: Value] = ["posters": ranking, "admins": ranking, "inviters": ranking, "peerIds": .list(ids.map(Value.string))]
+        let ranking = Value.list(ids.map { member($0) })
+        let stats: [String: Value] = ["posters": ranking, "admins": ranking, "inviters": ranking]
         try flow.update(stats)
         XCTAssertEqual(flow.peerRequests.last, ids.map(Value.string))
         XCTAssertNotNil(flow.element("posters-10"))
@@ -125,7 +133,7 @@ final class GroupStatsFlowTests: XCTestCase {
         XCTAssertNil(flow.element("inviters-12"))
 
         try flow.tap("reveal-admins")
-        try flow.update(stats.merging(["dates": "02.06.2026 – 09.06.2026"]) { _, new in new })
+        try flow.update(stats.merging(["dates": ["start": "02.06.2026", "end": "09.06.2026"]]) { _, new in new })
         XCTAssertNotNil(flow.element("posters-12"))
         XCTAssertNotNil(flow.element("admins-12"))
         XCTAssertNil(flow.element("inviters-12"))
@@ -136,10 +144,15 @@ final class GroupStatsFlowTests: XCTestCase {
     }
 
     func testRankingsKeepServerOrderAndSkipUnknownPeers() throws {
-        let flow = try Flow()
-        let ids: [Value] = ["823456789012345678", "unavailable", "3"]
-        try flow.update(["posters": .list(ids.map { member($0.text) }), "peerIds": .list(ids)])
-        XCTAssertEqual(flow.elements().map(\.style.id).filter { $0.hasPrefix("posters-") }, ["posters-823456789012345678", "posters-3"])
+        let flow = try Flow(unavailable: ["7"])
+        let rows = [
+            member("823456789012345678"), member("7"), member("3"), member("-2"), member("-19"),
+            member("823456789012345677"), member("11", messageCount: 0), member("12", hasTitle: false),
+        ]
+        try flow.update(["posters": .list(rows)])
+        XCTAssertEqual(flow.peerRequests.last, ["-19", "-2", "3", "7", "823456789012345677", "823456789012345678"])
+        XCTAssertEqual(flow.elements().map(\.style.id).filter { $0.hasPrefix("posters-") },
+                       ["posters-823456789012345678", "posters-3", "posters--2", "posters--19", "posters-823456789012345677"])
         XCTAssertNil(flow.element("reveal-posters"))
         let row = try XCTUnwrap(flow.element("posters-823456789012345678"))
         XCTAssertTrue(flow.elements(row).contains { $0.style.text == "24 messages, 43 characters per message" })
@@ -150,14 +163,14 @@ final class GroupStatsFlowTests: XCTestCase {
     func testChartRevisionsRenderInTheSameCard() throws {
         let flow = try Flow()
         func graph(_ state: String, _ version: Int) -> Value {
-            .record(["id": "growthGraph", "titleKey": "Stats.GroupGrowthTitle", "chart": .record(["id": "growthGraph", "state": .string(state), "source": .string("chart:growthGraph#\(version)")])])
+            ["id": "growthGraph", "state": .string(state), "source": .string("chart:growthGraph#\(version)")]
         }
         for (state, version) in [("skeleton", 1), ("chart", 2), ("error", 3)] {
-            try flow.update(["graphs": .list([graph(state, version)])])
+            try flow.update(["charts": ["growthGraph": graph(state, version)]])
             let chart = try XCTUnwrap(flow.element("growthGraph"))
             XCTAssertTrue(flow.elements(chart).contains { $0.kind == .chart && $0.style.id == "chart:growthGraph#\(version)" })
         }
-        try flow.update(["graphs": .list([])])
+        try flow.update(["charts": ["growthGraph": graph("empty", 4)]])
         XCTAssertNil(flow.element("growthGraph"))
         XCTAssertTrue(flow.profileCalls.isEmpty)
     }

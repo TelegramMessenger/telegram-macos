@@ -39,7 +39,7 @@ enum CustomEmojiLoomLibrary {
                 "title": .string(pack.info.title),
                 "shortName": .string(pack.info.shortName),
                 "count": .int(Int(pack.count)),
-                "thumbnail": .string(pack.thumbnail.flatMap { files?.register($0) } ?? ""),
+                "thumbnail": .string(pack.count > 0 ? pack.thumbnail.flatMap { files?.register($0) } ?? "" : ""),
             ])
         })])
     }
@@ -55,7 +55,7 @@ enum CustomEmojiLoomLibrary {
             let disposable = (postbox.combinedView(keys: [key]) |> deliverOnMainQueue).start(next: { view in
                 let entries = (view.views[key] as? ItemCollectionInfosView)?.entriesByNamespace[namespace] ?? []
                 let packs = entries.compactMap { entry -> Pack? in
-                    guard let info = entry.info as? StickerPackCollectionInfo, entry.count > 0 else { return nil }
+                    guard let info = entry.info as? StickerPackCollectionInfo else { return nil }
                     return Pack(info: info, topItem: entry.firstItem as? StickerPackItem, count: entry.count)
                 }
                 update(record(packs, files: files))

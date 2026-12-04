@@ -117,6 +117,78 @@ fi
 sh ./buildbox/stop-leftover-builds.sh
 
 HARNESS_VERSION="${CI_PIPELINE_IID:-$(date -u +%Y%m%d%H%M)}"
+GOLDEN_ASSETS="${DICTATOR_GOLDEN_OUTPUT:-$TELEGRAM_BUILD_ROOT/golden-assets}"
+GOLDEN_BUILDER="${DICTATOR_GOLDEN_BUILDER_HOME:-$TELEGRAM_BUILD_ROOT/golden-builder}"
+export GOLDEN_DECODER_CACHE="${GOLDEN_DECODER_CACHE:-$TELEGRAM_BUILD_ROOT/golden-zstd-1.5.7}"
+GOLDEN_SEED_VERSION=2026-12-03
+GOLDEN_SEED_SHA256=d05c150cd0f35c1a32fdab2ae0a86c13e0f753584671d632f0f71230b0891e81
+seed_golden_assets() {
+    local seed="$TELEGRAM_BUILD_ROOT/golden-seed-$GOLDEN_SEED_VERSION.tar"
+    local url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/dictator-golden-seed/$GOLDEN_SEED_VERSION/golden-assets.tar"
+    curl -fsSL --retry 3 --header "JOB-TOKEN: $CI_JOB_TOKEN" -o "$seed.part" "$url" || return 1
+    if [ "$(shasum -a 256 "$seed.part" | cut -d' ' -f1)" != "$GOLDEN_SEED_SHA256" ]; then
+        rm -f "$seed.part"
+        echo "warning: the golden seed $GOLDEN_SEED_VERSION has the wrong SHA-256" >&2
+        return 1
+    fi
+    mkdir -p "$GOLDEN_ASSETS"
+    tar -xkf "$seed.part" -C "$GOLDEN_ASSETS" || { rm -f "$seed.part"; return 1; }
+    rm -f "$seed.part"
+    touch "$GOLDEN_ASSETS/.seed-$GOLDEN_SEED_VERSION"
+}
+if [ -z "${DICTATOR_GOLDEN_CATALOG:-}" ] && [ "${DICTATOR_GOLDEN:-build}" = build ] && [ ! -f "$GOLDEN_ASSETS/.seed-$GOLDEN_SEED_VERSION" ] && [ -n "${CI_JOB_TOKEN:-}" ]; then
+    seed_started=$(date +%s)
+    if seed_golden_assets; then
+        echo "build-timing: harness-golden-seed $(( $(date +%s) - seed_started ))s (exit 0)"
+        echo "Seeded the golden layers $GOLDEN_SEED_VERSION from the package registry"
+    else
+        echo "warning: the golden seed $GOLDEN_SEED_VERSION didn't download, so golden-build builds the missing layers"
+    fi
+fi
+if [ -z "${DICTATOR_GOLDEN_CATALOG:-}" ] && [ "${DICTATOR_GOLDEN:-build}" = build ]; then
+    if sh ./scripts/time-step.sh harness-layers env AGENT_HARNESS_HOME="$GOLDEN_BUILDER" "$HARNESS/scripts/golden-build.sh" "$HARNESS_VERSION" "$GOLDEN_ASSETS"; then
+        export DICTATOR_GOLDEN_CATALOG="$GOLDEN_ASSETS/$HARNESS_VERSION/manifest.json"
+    elif [ -n "${DICTATOR_GOLDEN_REQUIRED:-}" ]; then
+        echo "error: the Dictator golden layers didn't build" >&2
+        exit 1
+    else
+        echo "warning: the Dictator golden layers didn't build, so Dictator $HARNESS_VERSION sets up new computers from Debian with background installs"
+    fi
+fi
+if [ -n "${DICTATOR_GOLDEN_CATALOG:-}" ] && [ "$(plutil -extract build raw -expect string "$DICTATOR_GOLDEN_CATALOG")" != "$HARNESS_VERSION" ]; then
+    echo "The golden catalog must match Dictator build $HARNESS_VERSION" >&2
+    exit 1
+fi
+MEMORY_MODELS_PAIR=""
+if python3 -I "$HARNESS/scripts/pack-memory-models.py" --build "$HARNESS_VERSION" --out "$GOLDEN_ASSETS/memory-models" --from "$GOLDEN_BUILDER/models"; then
+    MEMORY_MODELS_PAIR="$GOLDEN_ASSETS/memory-models/dictator-memory-models-$(python3 -I -c 'import runpy, sys; print(runpy.run_path(sys.argv[1])["fingerprint"]())' "$HARNESS/scripts/pack-memory-models.py").json"
+else
+    echo "warning: Deep Memory's search models weren't packed, so Dictator $HARNESS_VERSION downloads them from huggingface.co when Telegram doesn't have them"
+fi
+
+publish_assets() {
+    local arguments=(--build "$HARNESS_VERSION" --channel-id "$harness_versions_channel_id" --channel-name "${harness_versions_channel_name:-qwekfojklhr}" --records "$TELEGRAM_BUILD_ROOT/dictator-assets-published")
+    if [ -n "${DICTATOR_GOLDEN_CATALOG:-}" ]; then
+        arguments+=(--catalog "$DICTATOR_GOLDEN_CATALOG" --assets "$GOLDEN_ASSETS")
+    fi
+    if [ -n "$MEMORY_MODELS_PAIR" ]; then
+        arguments+=(--pair "$MEMORY_MODELS_PAIR")
+    fi
+    local mirror="${beta_env:-}"
+    if [ "${HARNESS_FEED:-}" = stable ]; then
+        mirror="${stable_env:-}"
+    fi
+    if [ -n "$mirror" ] && [ -z "${DICTATOR_ASSETS_SKIP_MIRROR:-}" ]; then
+        arguments+=(--mirror-folder "$mirror")
+        if [ "${HARNESS_FEED:-}" = stable ] && [ -n "${beta_env:-}" ]; then
+            arguments+=(--mirror-copy-from "$beta_env")
+        fi
+    fi
+    if ! curl -s -o /dev/null "${TELEHARNESS_BOT_API:-http://localhost:8081}" && [ -f "$PWD/../deploy/crash-service/ensure.sh" ]; then
+        bash "$PWD/../deploy/crash-service/ensure.sh" || true
+    fi
+    ssh_address="${ssh_address:-}" ssh_host="${ssh_host:-}" python3 -I ./buildbox/dictator-assets-publish.py "${arguments[@]}"
+}
 
 if [ -n "${HARNESS_DICTATOR_ONLY:-}" ]; then
     echo "Dictator only: Telegram is not built here, the Telegram build of this push comes from its own job"
@@ -151,6 +223,7 @@ HARNESS_ZIP="$ARTIFACTS/Dictator-$HARNESS_VERSION.app.zip"
 for nested in agent-desktop agent-desktop-macos-helper; do
     codesign --verbose --force --timestamp --options runtime --keychain "$KEYCHAIN_NAME" --sign "$IDENTITY" "$HARNESS_APP/Contents/MacOS/$nested"
 done
+codesign --verbose --force --timestamp --options runtime --keychain "$KEYCHAIN_NAME" --sign "$IDENTITY" "$HARNESS_APP/Contents/Helpers/dictator-unzstd"
 codesign --verbose --force --timestamp --options runtime --keychain "$KEYCHAIN_NAME" --sign "$IDENTITY" --identifier org.telegram.agent-harness.setup "$HARNESS_APP/Contents/Helpers/dictator"
 codesign --verbose --force --timestamp --options runtime --keychain "$KEYCHAIN_NAME" --sign "$IDENTITY" --entitlements "Telegram-Mac/LoomCompileService/LoomCompileService.entitlements" "$HARNESS_APP/Contents/XPCServices/LoomCompileService.xpc"
 codesign --verbose --force --timestamp --options runtime --keychain "$KEYCHAIN_NAME" --sign "$IDENTITY" --entitlements "$HARNESS/App/AgentHarnessApp.entitlements" "$HARNESS_APP"
@@ -171,6 +244,9 @@ export bot_id bot_token harness_files_channel_id harness_files_channel_name
 if [ -z "${HARNESS_DICTATOR_ONLY:-}" ]; then
     bash ./buildbox/harness-publish.sh "$archive_path" "$TELEGRAM_HARNESS_BUILD" "$BUILD_OUTPUT/Telegram.app" "$HOME/.credentials/dsa-$tag/dsa_priv.pem" "$harness_telegram_versions_channel_id" "Telegram harness" "${harness_telegram_versions_channel_name:-lkqweflkqwe}" \
         || echo "warning: Telegram harness $TELEGRAM_HARNESS_BUILD is built and notarized but was not published as an update"
+fi
+if [ -n "${DICTATOR_GOLDEN_CATALOG:-}$MEMORY_MODELS_PAIR" ]; then
+    publish_assets || echo "warning: Dictator $HARNESS_VERSION's setup files are not all in the updates channel; Dictator falls back to HTTPS or the slower setup for what's missing"
 fi
 published="$CI_BUILD_LOG_DIR/dictator-published.txt"
 rm -f "$published"

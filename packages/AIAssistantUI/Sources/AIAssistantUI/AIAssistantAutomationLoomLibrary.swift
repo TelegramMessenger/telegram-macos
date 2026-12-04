@@ -104,7 +104,7 @@ private final class AIAssistantAutomationRequest {
 
     func perform(_ event: String, call: LoomCall, result: [Value], operation: @escaping (LocalAgentClient) -> Result<Void, LocalAgentError>) {
         disposable.set((AIAssistantService.shared.perform(operation) |> deliverOnMainQueue).start(error: { error in
-            call.send(event, [.string(AIAssistantChatContents.describe(error))] + result)
+            call.send(event, [error.loomValue] + result)
         }, completed: {
             call.send(event, [.string("")] + result)
         }))

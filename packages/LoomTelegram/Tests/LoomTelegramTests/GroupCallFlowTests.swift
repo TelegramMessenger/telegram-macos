@@ -44,8 +44,7 @@ final class GroupCallFlowTests: XCTestCase {
         var fields: [String: Value] = [
             "ready": .bool(true),
             "title": .string("Design Sync"),
-            "statusText": .string("3 participants"),
-            "statusCount": .string("3"),
+            "participantCount": .int(3),
             "speakingNames": .string(""),
             "isRecording": .bool(false),
             "isStream": .bool(false),
@@ -58,7 +57,7 @@ final class GroupCallFlowTests: XCTestCase {
             "subscribedToScheduled": .bool(false),
             "noStream": .bool(false),
             "noStreamTimedOut": .bool(false),
-            "noStreamErrorText": .string(""),
+            "streamPeerName": .null,
             "mode": .string("voice"),
             "networkState": .string("connected"),
             "isMuted": .bool(true),
@@ -401,7 +400,7 @@ final class GroupCallFlowTests: XCTestCase {
         XCTAssertEqual(h.calls, ["toggleReminder:false"])
 
         h.calls.removeAll()
-        h.update(baseData(["isStream": .bool(true), "noStream": .bool(true), "noStreamTimedOut": .bool(true), "noStreamErrorText": .string("Stream offline")]))
+        h.update(baseData(["isStream": .bool(true), "noStream": .bool(true), "noStreamTimedOut": .bool(true)]))
         XCTAssertNotNil(h.ids()["no-stream-error"])
         try h.tap("speak-btn")
         XCTAssertEqual(h.calls, ["toggleWindowFullScreen"])
@@ -433,7 +432,7 @@ final class GroupCallFlowTests: XCTestCase {
         let waiting: [String: Value] = [
             "isStream": .bool(true),
             "noStream": .bool(true),
-            "noStreamErrorText": .string("The stream has not started yet."),
+            "streamPeerName": .string("Design Sync"),
         ]
         let h = try Harness(self, initial: baseData(waiting))
         h.layout(width: 720, height: 560)
@@ -626,6 +625,17 @@ final class GroupCallFlowTests: XCTestCase {
         XCTAssertEqual(long.scrollOffset.y, long.contentSize.height - frame.height, accuracy: 1)
         XCTAssertGreaterThanOrEqual(try h.frame("message-8").minY, frame.minY)
         XCTAssertEqual(frame.maxY - (try h.frame("message-8").maxY), 5, accuracy: 1)
+    }
+
+    func testStatusCounterUsesThePublishedCountOnlyForUnscheduledCalls() throws {
+        let h = try Harness(self, initial: baseData())
+        XCTAssertEqual(h.ids()["call-status"]?.style.counterCount, "3")
+        h.update(baseData(["isScheduled": .bool(true)]))
+        XCTAssertEqual(h.ids()["call-status"]?.style.counterCount, "0")
+        h.update(baseData(["participantCount": .null]))
+        XCTAssertEqual(h.ids()["call-status"]?.style.counterCount, "0")
+        h.update(baseData(["participantCount": .int(0)]))
+        XCTAssertEqual(h.ids()["call-status"]?.style.counterCount, "0")
     }
 
     func testTitleSitsAboveAndStatusBelowTheTitleBarMiddle() throws {

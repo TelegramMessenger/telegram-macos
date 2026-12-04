@@ -28,11 +28,11 @@ final class InstantViewFlowTests: XCTestCase {
         view.handle("openPage", [.string("0:2")])
         XCTAssertEqual(view.calls, [.init("push", [.string("0:2")])], LegacyBehavior.open)
 
-        view.update(["id": .string("0:2"), "title": .string("Second site"), "canBack": .bool(true)])
+        view.update(["id": .string("0:2"), "websiteName": .string("Second site"), "stackDepth": .int(2)])
         XCTAssertEqual(view.element("title")?.style.text, "Second site")
         try view.tap("back")
         XCTAssertEqual(view.calls.last, .init("back"), LegacyBehavior.back)
-        view.update(["id": .string("0:1"), "title": .string("First site"), "canBack": .bool(false)])
+        view.update(["id": .string("0:1"), "websiteName": .string("First site"), "stackDepth": .int(1)])
         XCTAssertNil(view.element("back"))
         XCTAssertEqual(view.element("title")?.style.text, "First site")
     }
@@ -54,14 +54,14 @@ final class InstantViewFlowTests: XCTestCase {
         XCTAssertEqual(view.calls, [])
 
         view.url = "https://example.com/second"
-        view.update(["id": .string("0:2"), "canBack": .bool(true)])
+        view.update(["id": .string("0:2"), "stackDepth": .int(2)])
         try view.tap("browser")
         view.runReplies()
         XCTAssertEqual(view.calls, [.init("browser", [.string("https://example.com/second")]), .init("back")])
 
         view.calls.removeAll()
         view.url = "https://example.com/first"
-        view.update(["id": .string("0:1"), "canBack": .bool(false)])
+        view.update(["id": .string("0:1"), "stackDepth": .int(1)])
         try view.tap("browser")
         view.runReplies()
         XCTAssertEqual(view.calls, [.init("browser", [.string("https://example.com/first")]), .init("done")], LegacyBehavior.browser)
@@ -71,7 +71,7 @@ final class InstantViewFlowTests: XCTestCase {
         let view = try Reader()
         view.url = "https://example.com/first"
         try view.tap("browser")
-        view.update(["id": .string("0:2"), "canBack": .bool(true)])
+        view.update(["id": .string("0:2"), "stackDepth": .int(2)])
         view.runReplies()
         XCTAssertEqual(view.calls, [.init("browser", [.string("https://example.com/first")])])
     }
@@ -184,11 +184,11 @@ final class InstantViewFlowTests: XCTestCase {
         XCTAssertNil(view.element("gutterLeading"))
         XCTAssertEqual(view.element("pages")?.style.offsetX, 0)
         XCTAssertEqual(view.element("pages")?.style.offsetY, 0)
-        view.update(["canBack": .bool(true)])
+        view.update(["stackDepth": .int(2)])
         view.handle("key", [.string("escape")])
         XCTAssertEqual(view.calls, [.init("back")])
         view.calls.removeAll()
-        view.update(["canBack": .bool(false)])
+        view.update(["stackDepth": .int(1)])
         view.handle("key", [.string("escape")])
         XCTAssertEqual(view.calls, [.init("done")])
         view.calls.removeAll()
@@ -219,7 +219,7 @@ final class InstantViewFlowTests: XCTestCase {
     func testHeaderUsesLegacyButtonPositionsAndProgressBand() throws {
         let view = try Reader()
         let layout = LayoutEngine(measurer: FixedMeasurer())
-        view.update(["canBack": .bool(true), "progress": .double(0.4)])
+        view.update(["stackDepth": .int(2), "progress": .double(0.4)])
         for width in [500, 720, 901] {
             view.runtime.set("width", .int(width))
             _ = view.runtime.flush()
@@ -264,7 +264,7 @@ final class InstantViewFlowTests: XCTestCase {
         var menuEvent = ""
         var cancellations: [String] = []
         private var reader: [String: Value] = [
-            "id": .string("0:1"), "title": .string("First site"), "canBack": .bool(false),
+            "id": .string("0:1"), "websiteName": .string("First site"), "stackDepth": .int(1),
             "scrolled": .bool(false), "progress": .int(0), "fullScreen": .bool(false), "spaceScroll": .bool(true)
         ]
         private var updateReader: ((Value) -> Void)?

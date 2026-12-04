@@ -11,16 +11,19 @@ final class LoomDeveloperTests: StudioTestCase {
         var reviews: [LoomDeveloperAccess] = []
         var opened: [String] = []
         var closed: [String] = []
+        var holdReview = false
+        var pendingReview: LoomPluginInstall?
 
         init(registry: LoomPluginRegistry) { self.registry = registry }
 
-        func install(_ plan: LoomPluginInstall, access: LoomDeveloperAccess, completion: @escaping (Result<Set<String>, Error>) -> Void) {
+        func install(_ plan: LoomPluginInstall, access: LoomDeveloperAccess, attribution: String, completion: @escaping (Result<Set<String>, Error>) -> Void) {
             reviews.append(access)
             guard let registry else { return }
             switch access {
             case .full, .app:
                 completion(Result { try registry.installDevelopment(plan, trust: plan.package.trust) })
             case .user:
+                if holdReview { pendingReview = plan; return }
                 completion(Result { try registry.install(plan, consent: []); return [] })
             }
         }
@@ -113,6 +116,139 @@ final class LoomDeveloperTests: StudioTestCase {
         runner.uninstall(project.key)
         XCTAssertNil(registry.record(project.pluginID))
     }
+
+    func testPairedToolCannotInheritFullGrantsOrChangeAccess() throws {
+        let project = try projects.create(kind: "panel", name: "Tool")
+        runner.run(project.key)
+        wait { self.runner.phase == .running }
+        XCTAssertEqual(host.reviews, [.full])
+        runner.stop()
+        try projects.requireToolConsent(project.key)
+        runner.setAccess(.app, for: project.key)
+        XCTAssertEqual(LoomDeveloperProjects(root: projects.root).access(project.key), .user)
+        runner.run(project.key)
+        wait { self.runner.phase == .failed }
+        XCTAssertEqual(host.reviews, [.full, .user])
+        XCTAssertThrowsError(try projects.toolFile(project.key, path: "account.json"))
+        let page = try projects.create(kind: "page", name: "Standalone Screen")
+        try projects.changeToolFile(page.key, path: "documents/main.loom", bytes: Data("Text(\"Welcome\").id(\"title\")".utf8))
+        try projects.changeToolFile(page.key, path: "tests/main.test.loom", bytes: nil)
+        XCTAssertFalse(try projects.files(page.key).keys.contains("tests/main.test.loom"))
+        XCTAssertThrowsError(try projects.changeToolFile(page.key, path: "../plugin.json", bytes: Data()))
+        var changes = 0
+        XCTAssertThrowsError(try projects.changeToolFile(page.key, path: "plugin.json", bytes: nil) { changes += 1 })
+        XCTAssertThrowsError(try projects.changeToolFile(page.key, path: "tests/missing.test.loom", bytes: nil) { changes += 1 })
+        XCTAssertThrowsError(try projects.changeToolFile(page.key, path: "documents/main.loom", bytes: Data(repeating: 65, count: 1 << 20)) { changes += 1 })
+        XCTAssertEqual(changes, 0)
+        XCTAssertTrue(runner.log.allSatisfy { $0.projectKey == project.key })
+    }
+
+    func testStoppingAToolRunAfterTheManifestIDChangesDisablesTheInstalledPlugin() throws {
+        let project = try projects.create(kind: "empty", name: "Original")
+        try projects.requireToolConsent(project.key)
+        runner.run(project.key)
+        wait { self.runner.phase == .running }
+
+        let replacement = "dev.renamed"
+        let manifest = try projects.read(project.key, path: "plugin.json").replacingOccurrences(of: project.pluginID, with: replacement)
+        try projects.changeToolFile(project.key, path: "plugin.json", bytes: Data(manifest.utf8))
+        runner.reloadIfChanged()
+        wait { self.runner.phase == .failed }
+        XCTAssertNil(registry.record(replacement))
+        runner.stop()
+        XCTAssertEqual(registry.record(project.pluginID)?.enabled, false)
+        XCTAssertEqual(host.closed, [project.pluginID])
+    }
+
+    func testStoppingAToolRunInvalidatesItsPendingConsent() throws {
+        let project = try projects.create(kind: "panel", name: "Pending")
+        try projects.requireToolConsent(project.key)
+        host.holdReview = true
+        runner.run(project.key)
+        wait { self.host.pendingReview != nil }
+        let plan = try XCTUnwrap(host.pendingReview)
+        runner.stop()
+        XCTAssertThrowsError(try registry.install(plan, consent: plan.added))
+        XCTAssertNil(registry.record(project.pluginID))
+    }
+
+    func testToolLinksReuseDirectoryIdentityAndKeepProjectRootsSeparate() throws {
+        let parent = try projects.create(kind: "empty", name: "Parent")
+        let alternate = parent.folder.deletingLastPathComponent().appendingPathComponent("PARENT")
+        if FileManager.default.fileExists(atPath: alternate.path) {
+            XCTAssertEqual(try projects.link(alternate, forTool: true).key, parent.key)
+        }
+        let nested = parent.folder.appendingPathComponent("documents/sample")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: nested.appendingPathComponent("plugin.json"))
+        XCTAssertThrowsError(try projects.link(nested, forTool: true))
+        XCTAssertEqual(projects.toolProjects().map(\.key), [parent.key])
+        let second = try projects.link(nested)
+        XCTAssertTrue(projects.toolProjects().isEmpty)
+        try projects.delete(second.key)
+        XCTAssertEqual(projects.toolProjects().map(\.key), [parent.key])
+    }
+
+    func testLinkedRootIsPinnedAcrossReopenAndLegacyAliasesKeepTheirSettings() throws {
+        let a = root.appendingPathComponent("a", isDirectory: true)
+        let b = root.appendingPathComponent("b", isDirectory: true)
+        for folder in [a, b] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: folder.appendingPathComponent("plugin.json"))
+        }
+        let alias = root.appendingPathComponent("alias", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: a)
+        let selected = try projects.link(alias, forTool: true)
+        XCTAssertEqual(selected.folder.path, a.standardizedFileURL.path)
+        try JSONEncoder().encode([alias.path]).write(to: projects.root.appendingPathComponent("linked.json"))
+        var settings = projects.runSettings(alias.path)
+        settings.access = .user
+        settings.denied = ["messages.read"]
+        try projects.saveRunSettings(settings, for: alias.path)
+        try projects.markEditedCopy(alias.path, pluginID: "dev.edited")
+        let reopened = LoomDeveloperProjects(root: projects.root)
+        XCTAssertNil(reopened.registrationError)
+        XCTAssertEqual(reopened.list().map(\.key), [selected.key])
+        XCTAssertEqual(reopened.runSettings(selected.key).denied, ["messages.read"])
+        XCTAssertEqual(reopened.runSettings(selected.key).access, .user)
+        XCTAssertEqual(reopened.editedCopyID(selected.key), "dev.edited")
+        try FileManager.default.removeItem(at: alias)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: b)
+        XCTAssertEqual(LoomDeveloperProjects(root: projects.root).list().map(\.key), [selected.key])
+    }
+
+    func testProtectedRootsAndUnreadableSettings() throws {
+        for folder in [try XCTUnwrap(root), projects.root, projects.projectsFolder, URL(fileURLWithPath: "/"), FileManager.default.homeDirectoryForCurrentUser] {
+            XCTAssertThrowsError(try projects.toolFolder(folder))
+        }
+        let project = try projects.create(kind: "empty", name: "Manual")
+        let damaged = Data("unreadable".utf8)
+        let settingsURL = projects.root.appendingPathComponent("run-settings.json")
+        try damaged.write(to: settingsURL)
+        var error: String?
+        runner.onSettingsError = { error = $0 }
+        runner.setAccess(.full, for: project.key)
+        XCTAssertNotNil(error)
+        XCTAssertThrowsError(try projects.requireToolConsent(project.key))
+        XCTAssertThrowsError(try projects.returnToManual(project.key))
+        XCTAssertEqual(try Data(contentsOf: settingsURL), damaged)
+        XCTAssertEqual(projects.access(project.key), .user)
+    }
+
+    #if !APP_STORE
+    func testToolInspectionRendersOnlyTheProjectPreview() throws {
+        let project = try projects.create(kind: "empty", name: "Preview")
+        let package = try LoomPluginPackage(files: projects.packageFiles(project.key), development: true, compile: LoomPluginPackage.compileInProcess)
+        let tree = try LoomDeveloperInspection.preview(package, screenshot: false)
+        let elements = try XCTUnwrap(tree["elements"] as? [[String: Any]])
+        XCTAssertTrue(elements.contains { $0["id"] as? String == "title" && $0["text"] as? String == "Preview" })
+        XCTAssertTrue(elements.allSatisfy { ($0["frame"] as? [Int])?.count == 4 })
+        let image = try LoomDeveloperInspection.preview(package, screenshot: true)
+        let png = try XCTUnwrap((image["base64"] as? String).flatMap { Data(base64Encoded: $0) })
+        XCTAssertTrue(png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]))
+        XCTAssertLessThanOrEqual(png.count, 4 << 20)
+    }
+    #endif
 
     func testOrdinaryInstallOfTheSamePackageStillAsks() throws {
         let project = try projects.create(kind: "panel", name: "Asks")

@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Foundation
 import TelegramCore
 import Postbox
@@ -102,21 +103,24 @@ public extension TelegramChatBannedRights {
     }
 }
 
-public func <(lhs:RenderedChannelParticipant, rhs: RenderedChannelParticipant) -> Bool {
-    let lhsInvitedAt: Int32
-    let rhsInvitedAt: Int32
+extension RenderedChannelParticipant : @retroactive ValueComparable {
+    public func isValueLess(than rhs: RenderedChannelParticipant) -> Bool {
+        let lhs = self
+        let lhsInvitedAt: Int32
+        let rhsInvitedAt: Int32
     
-    switch lhs.participant {
-    case .creator:
-        lhsInvitedAt = Int32.min
-    case .member(_, let invitedAt, _, _, _, _):
-        lhsInvitedAt = invitedAt
+        switch lhs.participant {
+        case .creator:
+            lhsInvitedAt = Int32.min
+        case .member(_, let invitedAt, _, _, _, _):
+            lhsInvitedAt = invitedAt
+        }
+        switch rhs.participant {
+        case .creator:
+            rhsInvitedAt = Int32.min
+        case .member(_, let invitedAt, _, _, _, _):
+            rhsInvitedAt = invitedAt
+        }
+        return lhsInvitedAt < rhsInvitedAt
     }
-    switch rhs.participant {
-    case .creator:
-        rhsInvitedAt = Int32.min
-    case .member(_, let invitedAt, _, _, _, _):
-        rhsInvitedAt = invitedAt
-    }
-    return lhsInvitedAt < rhsInvitedAt
 }

@@ -54,6 +54,13 @@ enum ChatListLoomRows {
         }
     }
 
+    static func selectionKey(_ id: UIChatListEntryId, folderId: Int32) -> String {
+        if case let .chatId(itemId, peerId, _) = id {
+            return key(.chatId(itemId, peerId, folderId))
+        }
+        return key(id)
+    }
+
     private static func itemKey(_ id: EngineChatList.Item.Id) -> String {
         switch id {
         case let .chatList(peerId): return "p\(peerId.toInt64())"

@@ -18,13 +18,36 @@ state botUsername = ""
 state openAutomatically = true
 state managerAvatar = "" from createBot.managerAvatar()
 state premium = false from account.isPremium()
-state username = ["text": "", "premium": false, "available": false, "footer": "", "error": false, "link": false] from createBot.username(botUsername, premium)
+state username = ["text": "", "premium": false, "available": false, "issue": nil, "error": false] from createBot.username(botUsername, premium)
 state submitting = false
 state submittedName = ""
 state finished = false
 state canSubmit = false
 
 func canCreate() = !finished && !submitting && managerAvatar != "" && botName != "" && username.text == botUsername && username.premium == premium && username.available
+
+func quoted(ending) = "'" + ending + "'"
+func endingsList(endings) {
+    let items = map(endings, ending => quoted(ending))
+    return count(items) == 0 ? "" : count(items) == 1 ? items[0]
+        : l10n("CreateBot.Username.EndingsOr", join(slice(items, 0, count(items) - 1), ", "), last(items))
+}
+func premiumLink(issue) = issue.kind == "premiumHint" || issue.kind == "premiumRequired"
+func requiredText(issue) = l10n("CreateBot.Username.PremiumRequired", quoted(issue.ending))
+func issueText(issue, footer) = issue.kind == "hint" ? l10n("CreateBot.UsernameHint")
+    : issue.kind == "premiumHint" ? l10n("CreateBot.Username.PremiumHint", quoted(issue.freeEnding), endingsList(issue.endings), footer ? l10n("CreateBot.Username.PremiumLink") : l10n("CreateBot.Username.Premium"))
+    : issue.kind == "premiumRequired" ? (footer ? l10n("CreateBot.ModalController.PremiumRequiredSubscribe", requiredText(issue)) : requiredText(issue))
+    : issue.kind == "suffixLimit" ? l10n("CreateBot.Username.SuffixLimit", l10n("CreateBot.Username.Count_other", issue.limit), endingsList(issue.endings))
+    : issue.kind == "tooShort" ? l10n("Error.Username.MinimumLength")
+    : issue.kind == "tooLong" ? l10n("CreateBot.ModalController.UsernameTooLong_other", issue.limit)
+    : issue.kind == "startsWithNumber" ? l10n("Error.Username.NumberStart")
+    : issue.kind == "invalid" ? l10n("Error.Username.Invalid")
+    : issue.kind == "taken" ? l10n("Error.Username.AlreadyTaken")
+    : l10n("UnknownError")
+func footerText(issue) {
+    let text = issue == nil ? "" : issueText(issue, true)
+    return premiumLink(issue) ? replace(text, "]()", "](premium)") : text
+}
 
 on input(id, text) {
     if id == "bot_name" { botName = text }
@@ -67,7 +90,7 @@ on created(peerId, error) {
                     ui.alert(l10n("CreateBot.LimitReached", error.standardLimit, error.premiumLimit), l10n("Premium.Limit.Increase"), "increaseLimit")
                 }
             } else {
-                if error.kind == "failed" { ui.info(error.text) }
+                if error.kind == "failed" { ui.info(issueText(error.issue, false)) }
             }
         }
     }
@@ -119,9 +142,9 @@ Screen {
         InputRow(text: $botUsername, id: "bot_username", limit: 32, prefix: "@", suffix: createBot.suffix(botUsername))
     }
     if username.error {
-        Text(username.footer).font(.caption).color(.red).markdown(username.link).onLink { emit("link", url) }
+        Text(footerText(username.issue)).font(.caption).color(.red).markdown(premiumLink(username.issue)).onLink { emit("link", url) }
             .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
     } else {
-        Footer(text: username.footer)
+        Footer(text: footerText(username.issue))
     }
 }

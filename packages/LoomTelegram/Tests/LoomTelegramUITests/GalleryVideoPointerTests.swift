@@ -104,11 +104,9 @@ final class GalleryVideoPointerTests: XCTestCase {
                 let fraction = try XCTUnwrap(hover)
                 XCTAssertEqual(fraction, Double(localX / progress.width), accuracy: 1e-15)
                 XCTAssertEqual(Int((fraction * duration).rounded()), expectedTime)
-                data["previewVisible"] = .bool(true)
+                data["previewFrame"] = ["sequence": 1, "width": 100, "height": 56]
                 data["previewFraction"] = .double(fraction)
-                data["previewTime"] = .int(expectedTime)
-                data["previewWidth"] = .int(100)
-                data["previewHeight"] = .int(56)
+                data["previewDuration"] = .double(duration)
                 updateState?(.record(data))
                 view.updateNow()
                 let preview = try XCTUnwrap(view.element(id: "previewCard"))

@@ -19,8 +19,8 @@ final class ChannelMembersFlowTests: XCTestCase {
         var calls: [String] = []
     }
 
-    private func row(_ id: String, label: String = "", labelColor: String = "", removable: Bool = true, editTag: Bool = false, removing: Bool = false) -> Value {
-        .record(["id": .string(id), "title": .string("User " + id), "avatar": .string("peer:" + id), "status": .string("online"), "label": .string(label), "labelColor": .string(labelColor), "removable": .bool(removable), "editTag": .bool(editTag), "removing": .bool(removing)])
+    private func row(_ id: String, role: String = "member", rank: String? = nil, presence: String? = "online", isBot: Bool = false, labelColor: String = "", removable: Bool = true, editTag: Bool = false, removing: Bool = false) -> Value {
+        .record(["id": .string(id), "title": .string("User " + id), "avatar": .string("peer:" + id), "presence": presence.map(Value.string) ?? .null, "isBot": .bool(isBot), "rank": rank.map(Value.string) ?? .null, "role": .string(role), "labelColor": .string(labelColor), "removable": .bool(removable), "editTag": .bool(editTag), "removing": .bool(removing)])
     }
 
     private func runtime(_ stubs: Stubs, state: Value) throws -> LoomRuntime {
@@ -77,6 +77,22 @@ final class ChannelMembersFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
+    func testRanksAndPresenceFallbacks() throws {
+        let cases: [(Value, [String])] = [
+            (row("1", role: "owner", labelColor: "accent"), ["User 1", "online", "Chat.OwnerBadge"]),
+            (row("1", role: "admin", presence: nil, isBot: true, labelColor: "green"), ["User 1", "Presence.bot", "Chat.AdminBadge"]),
+            (row("1", role: "admin", rank: "", presence: nil, labelColor: "green"), ["User 1"]),
+            (row("1", rank: "Guide", presence: "Online", isBot: true), ["User 1", "Online", "Guide"]),
+        ]
+        for (member, expected) in cases {
+            let screen = try runtime(Stubs(), state: state(others: [member]))
+            let item = try XCTUnwrap(element(screen, "1"))
+            var texts: [String] = []
+            item.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+            XCTAssertEqual(texts, expected)
+        }
+    }
+
     func testLoadingSpinner() throws {
         let runtime = try runtime(Stubs(), state: .record(["ready": .bool(false), "isChannel": .bool(true), "canAdd": .bool(false), "hideMembers": .null, "contacts": .list([]), "others": .list([])]))
         XCTAssertNotNil(element(runtime, "loading"))
@@ -84,7 +100,7 @@ final class ChannelMembersFlowTests: XCTestCase {
 
     func testGroupSectionsMenuAndActions() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, state: state(hide: .bool(false), contacts: [row("1", label: "owner", labelColor: "#976fff", removable: false)], others: [row("2", editTag: true)]))
+        let runtime = try runtime(stubs, state: state(hide: .bool(false), contacts: [row("1", role: "owner", labelColor: "#976fff", removable: false)], others: [row("2", editTag: true)]))
         XCTAssertEqual(runtime.value(of: "heading"), .string("PeerInfo.Members"))
         XCTAssertNotNil(element(runtime, "hideMembers"))
         try tap(runtime, "hideMembers")

@@ -411,7 +411,7 @@ final class WebappBrowserSession {
     var recordSignal: Signal<Value, NoError> {
         return statePromise.get() |> deliverOnMainQueue |> map { [weak self] snapshot in
             guard let self else {
-                return .record(["fullscreen": .bool(false), "selectedId": .string(""), "shakeId": .string(""), "shakeSeq": .int(0), "tabs": .list([])])
+                return .record(["fullscreen": .bool(false), "shakeId": .string(""), "shakeSeq": .int(0), "tabs": .list([])])
             }
             return self.makeRecord(snapshot)
         }
@@ -819,14 +819,9 @@ final class WebappBrowserSession {
         if !peers.isEmpty {
             images.update(peers)
         }
-        var selectedId = ""
         let tabValues: [Value] = snapshot.tabs.map { tab in
             let id = tabId(for: tab.unique)
-            if tab.selected {
-                selectedId = id
-            }
             let peer = tab.peer?._asPeer()
-            let avatar = peer.map { LoomPeerAvatars.name($0.id) } ?? ""
             let siteIcon: String
             if tab.external?.isSite == true {
                 let key = "browserSite:\(id):\(tab.selected ? 1 : 0):\(snapshot.themeVersion):\(snapshot.faviconVersion)"
@@ -845,122 +840,89 @@ final class WebappBrowserSession {
                 siteIcon = ""
             }
 
-            let marks = Self.peerMarks(peer)
-            let subtitle = tab.external?.subtitle ?? ""
-            let urlSpans: Value
-            if subtitle.isEmpty, let rawUrl = tab.external?.url, let parsed = URL(string: rawUrl),
-               let (result, host) = urlWithoutScheme(from: parsed), tab.external?.title != host {
-                urlSpans = .list(Self.makeUrlSpans(result: result, host: host))
-            } else {
-                urlSpans = .null
-            }
-
-            let spinnerOverlay: Bool
-            let hasLoadError: Bool
+            let page = tab.external
+            let loadingState: String
             switch tab.loadingState {
-            case .loading:
-                spinnerOverlay = true
-                hasLoadError = false
-            case .error:
-                spinnerOverlay = false
-                hasLoadError = true
-            case .none:
-                spinnerOverlay = false
-                hasLoadError = false
+            case .none: loadingState = "none"
+            case .loading: loadingState = "loading"
+            case .error: loadingState = "error"
             }
-            let hasError = hasLoadError || tab.external?.error != nil
-            let bgColor = tab.external?.backgroundColor.flatMap(Self.hexString) ?? "card"
-
             return .record([
                 "id": .string(id),
-                "title": .string(tab.titleText),
-                "subtitle": .string(subtitle),
-                "urlSpans": urlSpans,
-                "url": .string(tab.external?.url ?? ""),
-                "avatar": .string(avatar),
+                "selected": .bool(tab.selected),
+                "origin": Self.originRecord(tab.data),
+                "pageTitle": page?.title.map(Value.string) ?? .null,
+                "subtitle": page?.subtitle.map(Value.string) ?? .null,
+                "pageURL": Self.urlRecord(page?.url),
+                "peer": peer.map(Self.peerRecord) ?? .null,
                 "siteIcon": .string(siteIcon),
-                "isPeer": .bool(peer != nil),
-                "badge": .string(marks.badge),
-                "mark": .string(marks.mark),
-                "markWidth": .int(marks.markWidth),
-                "leftMark": .string(marks.leftMark),
-                "badgeWidth": .int(marks.badgeWidth),
-                "isLoading": .bool(tab.isLoading),
-                "spinnerOverlay": .bool(spinnerOverlay),
-                "hasError": .bool(hasError),
+                "loadingState": .string(loadingState),
+                "pageLoading": .bool(page?.isLoading == true),
+                "pageError": .bool(page?.error != nil),
                 "pageReady": .bool(snapshot.pageReadyIds.contains(id)),
-                "isBackButton": .bool(tab.external?.isBackButton == true),
-                "needConfirmation": .bool(tab.external?.needConfirmation == true),
-                "bgColor": .string(bgColor),
+                "isBackButton": .bool(page?.isBackButton == true),
+                "needConfirmation": .bool(page?.needConfirmation == true),
+                "backgroundColor": page?.backgroundColor.flatMap(Self.colorComponents) ?? .null,
             ])
         }
 
         return .record([
             "fullscreen": .bool(snapshot.fullscreen),
-            "selectedId": .string(selectedId),
             "shakeId": .string(snapshot.shakeId),
             "shakeSeq": .int(snapshot.shakeSeq),
             "tabs": .list(tabValues),
         ])
     }
 
-    private static func peerMarks(_ peer: Peer?) -> (badge: String, mark: String, markWidth: Int, leftMark: String, badgeWidth: Int) {
-        guard let peer else { return ("", "", 16, "", 0) }
-        let id = String(peer.id.toInt64())
-        var badge = ""
-        var mark = ""
-        var markWidth = 16
-        var leftMark = ""
-        if PremiumStatusControl.hasControl(peer, left: false) {
-            if peer.emojiStatus != nil, !peer.isScam, !peer.isFake {
-                mark = "peerStatus:\(id)"
-                markWidth = Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16)
-            } else if peer.isVerified {
-                badge = "icon.peerVerified"
-            } else if peer.isScam {
-                badge = "icon.peerScam"
-            } else if peer.isFake {
-                badge = "icon.peerFake"
-            } else if peer.isPremium {
-                badge = "icon.peerPremium"
-            }
+    private static func originRecord(_ data: BrowserTabData.Data) -> Value {
+        switch data {
+        case let .mainapp(peer, _), let .simple(peer, _, _, _), let .webapp(peer, _, _, _, _, _, _, _):
+            return ["kind": "bot", "title": .string(peer._asPeer().displayTitle)]
+        case let .straight(_, _, title, _):
+            return ["kind": "straight", "title": .string(title)]
+        case let .tonsite(url):
+            let host = URL(string: url).map { $0.host ?? "" }
+            return ["kind": "tonsite", "url": .string(url), "host": host.map(Value.string) ?? .null]
+        case .instantView:
+            return ["kind": "instantView"]
+        case .game:
+            return ["kind": "game"]
         }
-        if PremiumStatusControl.hasControl(peer, left: true) {
-            leftMark = "peerStatus:\(id):left"
-        }
-        let verificationSize = PremiumStatusControl.controlSize(peer, false, left: true)
-        let statusSize = PremiumStatusControl.controlSize(peer, false, left: false)
-        let reserved = Int(ceil(WebAppTitleLayout.reservedWidth(verificationSize: verificationSize, statusSize: statusSize, statusSpacing: 3)))
-        return (badge, mark, markWidth, leftMark, reserved)
     }
 
-    private static func makeUrlSpans(result: String, host: String) -> [Value] {
-        guard let range = result.range(of: host) else {
-            return [.record(["text": .string(result), "color": .string("secondary")])]
+    private static func urlRecord(_ raw: String?) -> Value {
+        guard let raw, let url = URL(string: raw), let parts = urlWithoutScheme(from: url) else { return .null }
+        guard let match = parts.url.range(of: parts.host) else {
+            return ["host": .string(parts.host), "text": .string(parts.url)]
         }
-        var spans: [Value] = []
-        let prefix = String(result[..<range.lowerBound])
-        if !prefix.isEmpty {
-            spans.append(.record(["text": .string(prefix), "color": .string("secondary")]))
-        }
-        spans.append(.record(["text": .string(host), "color": .string("text")]))
-        let suffix = String(result[range.upperBound...])
-        if !suffix.isEmpty {
-            spans.append(.record(["text": .string(suffix), "color": .string("secondary")]))
-        }
-        return spans
+        return [
+            "host": .string(parts.host),
+            "prefix": .string(String(parts.url[..<match.lowerBound])),
+            "suffix": .string(String(parts.url[match.upperBound...])),
+        ]
     }
 
-    private static func hexString(_ color: NSColor) -> String? {
+    private static func peerRecord(_ peer: Peer) -> Value {
+        let verification = PremiumStatusControl.controlSize(peer, false, left: true)
+        let status = PremiumStatusControl.controlSize(peer, false, left: false)
+        return [
+            "id": .string(String(peer.id.toInt64())),
+            "emojiStatus": .bool(peer.emojiStatus != nil),
+            "verified": .bool(peer.isVerified),
+            "scam": .bool(peer.isScam),
+            "fake": .bool(peer.isFake),
+            "premium": .bool(peer.isPremium),
+            "verificationWidth": verification.map { .double(Double($0.width)) } ?? .null,
+            "statusWidth": status.map { .double(Double($0.width)) } ?? .null,
+        ]
+    }
+
+    private static func colorComponents(_ color: NSColor) -> Value? {
         guard let srgb = color.usingColorSpace(.sRGB) else { return nil }
-        let r = Int(round(min(max(srgb.redComponent, 0), 1) * 255))
-        let g = Int(round(min(max(srgb.greenComponent, 0), 1) * 255))
-        let b = Int(round(min(max(srgb.blueComponent, 0), 1) * 255))
-        let a = Int(round(min(max(srgb.alphaComponent, 0), 1) * 255))
-        if a < 255 {
-            return String(format: "#%02x%02x%02x%02x", r, g, b, a)
-        }
-        return String(format: "#%02x%02x%02x", r, g, b)
+        return [
+            .double(Double(srgb.redComponent)), .double(Double(srgb.greenComponent)),
+            .double(Double(srgb.blueComponent)), .double(Double(srgb.alphaComponent)),
+        ]
     }
 }
 

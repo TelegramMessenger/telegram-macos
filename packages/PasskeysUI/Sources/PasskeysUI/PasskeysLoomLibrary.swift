@@ -19,7 +19,8 @@ public enum PasskeysLoomLibrary {
             return {}
         }
         libraries.implement("passkeys.limit") { _ in
-            .int(Int(context.appConfiguration.getGeneralValue("passkeys_account_passkeys_max", orElse: 5)))
+            guard let value = context.appConfiguration.data?["passkeys_account_passkeys_max"] as? Double else { return .null }
+            return .int(Int(Int32(value)))
         }
         libraries.implementSource("passkeys.create") { args, _, update in
             guard let attempt = args.first?.asInt, attempt > 0 else { return {} }
@@ -94,7 +95,7 @@ public enum PasskeysLoomLibrary {
             "id": .string(passkey.id),
             "name": .string(passkey.name),
             "date": .string(stringForFullDate(timestamp: passkey.date)),
-            "emoji": .string(passkey.emojiId.map { "emoji:\($0)" } ?? ""),
+            "emojiId": passkey.emojiId.map { .int(Int($0)) } ?? .null,
         ])
     }
 }

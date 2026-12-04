@@ -15,17 +15,35 @@ import ui
 import wallet
 import walletHome
 
-state home = ["ready": false, "banners": [], "actionsEnabled": false, "sendEnabled": false, "actionsInk": "#ffffff", "protect": false, "settingUp": false, "hasTabs": false, "tab": "transactions", "collectiblesGrid": false, "collectibles": [], "transferStars": [], "transferSheen": ["times": [0, 1], "x": [0, 0], "o": [0, 0]], "collectiblesLoading": false, "giftFooter": false, "transactions": [], "hasPendingEffects": false, "canLoadMore": false, "loadingMore": false, "smallFooter": "", "zeroFees": "", "terms": ""] from walletHome.state()
+state home = ["ready": false, "tab": "transactions", "collectibles": [], "transactions": []] from walletHome.state()
 state glare = false
 state glareJob = nil
 state glareArmed = false from walletHome.shimmer("shimmerPlay")
-state headerTitle = "" from walletHome.headerTitle()
-state headerSubtitle = "" from walletHome.headerSubtitle()
+state headerCollapsed = false from walletHome.cardCollapsed()
+state headerTitle = ""
+state headerSubtitle = ""
 state bar = ["image": "icon.chatActionsActive"]
 state offset = 0
 state width = 400
 
-on rightButton() { ui.menu("menuPicked", walletHome.menu()) }
+func currencyItem(currency, selected) = ["title": currency.name + " (" + currency.code + ")", "id": "currency:" + currency.code, "checked": currency.code == selected]
+
+func currencyMenu(menu) {
+    let top = ["USD", "EUR", "RUB", "CNY", "AED"]
+    let codes = contains(top, menu.selectedCurrency) ? top : [menu.selectedCurrency] + top
+    let preferred = map(codes, code => first(menu.currencies, c => c.code == code))
+    let others = sortBy(filter(menu.currencies, c => !contains(codes, c.code)), "name")
+    return map(preferred, c => currencyItem(c, menu.selectedCurrency)) + [["separator": true]] + map(others, c => currencyItem(c, menu.selectedCurrency))
+}
+
+func menuItems(menu) = menu == nil ? [] :
+    (menu.phase == "wallet" ? [["title": l10n("Wallet.Controller.Currency") + ": " + menu.selectedCurrency, "icon": "menu_globe", "items": currencyMenu(menu)]] : [])
+    + [["title": l10n("Wallet.Controller.PasscodeAndTouchId"), "id": "passcode", "icon": "menu_lock"],
+       ["title": l10n("Wallet.Controller.KeysAndBackup"), "id": "keys", "icon": "menu_cloud"]]
+    + (menu.hasConnectedApps ? [["title": l10n("Wallet.Controller.ConnectedApps"), "id": "apps", "icon": "menu_apps"]] : [])
+    + [["separator": true], ["title": l10n("Wallet.Controller.HowItWorks"), "id": "info", "icon": "menu_show_info"]]
+
+on rightButton() { ui.menu("menuPicked", menuItems(walletHome.menu())) }
 
 on menuPicked(id) {
     if substring(id, 0, 9) == "currency:" {
@@ -53,21 +71,41 @@ on shimmerPlay(wait, length) {
 
 on link(url) { wallet.openUrl(url) }
 
-func collectiblesTab() = home.hasTabs && home.tab == "collectibles"
+on change(name) {
+    if name == "home" || name == "headerCollapsed" {
+        let showBalance = headerCollapsed && home.phase == "wallet" && home.balanceText != nil
+        headerTitle = showBalance ? home.balanceText + " GRAM" : ""
+        headerSubtitle = showBalance ? (home.fiatText ?? "") : ""
+    }
+}
+
+func banners() = (home.waltHasBalance ? [["id": "walt", "amount": ""]] : [])
+    + (home.earnings >= 10000000000 ? [["id": "earnings", "amount": home.earningsText]] : [])
+    + (home.previousBalance > 0 ? [["id": "previousWallets", "amount": home.previousBalanceText]] : [])
+
+func settingUp() = contains(["creating", "empty", "restoring"], home.phase)
+func hasTabs() = home.hasCollectibles || home.canLoadMoreCollectibles
+func selectedTab() = hasTabs() ? home.tab : "transactions"
+func loadingTransactions() = home.loadingMore || home.continuousLoading
+func loadingCollectibles() = home.refreshingCollectibles || home.loadingMoreCollectibles
 
 component Chevron() {
     Image("next").padding(leading: 6)
 }
 
 component BannerRow(banner, last) {
+    let prefix = banner.id == "walt" ? l10n("Wallet.Controller.WaltFundsBanner") :
+        (banner.id == "earnings" ? l10n("Wallet.Controller.EarningsBannerPrefix") : l10n("Wallet.Controller.PreviousWalletsBannerPrefix"))
+    let suffix = banner.id == "walt" ? "" :
+        (banner.id == "earnings" ? l10n("Wallet.Controller.EarningsBannerSuffix") : l10n("Wallet.Controller.PreviousWalletsBannerSuffix"))
     ZStack(alignment: .bottom) {
         HStack(spacing: 0) {
-            Text(banner.prefix).font(size: 14, weight: "medium").color(.text).lineLimit(1).offset(y: 1)
+            Text(prefix).font(size: 14, weight: "medium").color(.text).lineLimit(1).offset(y: 1)
             if banner.amount != "" {
                 Image("walletHome:asset:Wallet_TransactionGram").frame(width: 18, height: 18).margin(trailing: 3)
                 Text(banner.amount).font(size: 14, weight: "medium").color(.accent).lineLimit(1).offset(y: 1)
             }
-            Text(banner.suffix).font(size: 14, weight: "medium").color(.text).lineLimit(1).offset(y: 1)
+            Text(suffix).font(size: 14, weight: "medium").color(.text).lineLimit(1).offset(y: 1)
             Spacer()
             Chevron()
         }.padding(h: 14).frame(height: 46).fillWidth()
@@ -353,7 +391,7 @@ component TransactionRow(tx, first, last) {
 }
 
 component ActionButton(id, event, title, enabled) {
-    TextButton(title: title, size: 14, weight: "medium", color: home.actionsInk, height: 44)
+    TextButton(title: title, size: 14, weight: "medium", color: home.accentLightness > 0.8 ? "#000000" : "#ffffff", height: 44)
         .fillWidth().grow().glass(radius: 999, tint: .accent, interactive: true).opacity(enabled ? 1 : 0.6)
         .disabled(!enabled).accessibility(title, role: "button").id(id).onTap { if event == "receive" { walletHome.receive() } else { walletHome.send() } }
 }
@@ -392,10 +430,11 @@ component InfoParagraph(icon, title, text) {
 FillScreen(bottom: 24) {
     if home.ready {
         SectionGap().frame(height: 10)
-        if count(home.banners) > 0 {
+        if count(banners()) > 0 {
             Card(trailing: 0) {
-                for banner, i in home.banners key banner.id {
-                    BannerRow(banner: banner, last: i == count(home.banners) - 1)
+                let visibleBanners = banners()
+                for banner, i in visibleBanners key banner.id {
+                    BannerRow(banner: banner, last: i == count(visibleBanners) - 1)
                 }
             }
             SectionGap().frame(height: 10)
@@ -405,13 +444,13 @@ FillScreen(bottom: 24) {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 10) {
-                    ActionButton(id: "actionReceive", event: "receive", title: l10n("Wallet.Controller.AddFunds"), enabled: home.actionsEnabled)
-                    ActionButton(id: "actionSend", event: "send", title: l10n("Wallet.Controller.Send"), enabled: home.sendEnabled)
+                    ActionButton(id: "actionReceive", event: "receive", title: l10n("Wallet.Controller.AddFunds"), enabled: home.hasAddress)
+                    ActionButton(id: "actionSend", event: "send", title: l10n("Wallet.Controller.Send"), enabled: home.hasAddress && !home.resolvingSigningAccess)
                 }.frame(height: 44).fillWidth()
                 if glare { ActionsGlare().id("glare") }
             }.fillWidth().id("actions")
         }.padding(h: 20).zIndex(1)
-        if home.protect {
+        if home.hasTwoStepAuth == false && count(home.transactions) > 0 {
             SectionGap().frame(height: 12)
             Card {
                 Row(id: "protect") {
@@ -422,34 +461,34 @@ FillScreen(bottom: 24) {
                 }.onTap { walletHome.openAccountProtection() }
             }
         }
-        if home.settingUp {
+        if settingUp() {
             SectionGap().frame(height: 12)
             Footer(text: l10n("Wallet.Controller.SettingUp"))
         }
-        if home.hasTabs {
+        if hasTabs() {
             SectionGap().frame(height: 12)
             VStack(spacing: 0) {
                 Segments(titles: [l10n("Wallet.Controller.Transactions"), l10n("Wallet.Controller.Collectibles")], selected: home.tab == "collectibles" ? 1 : 0)
                     .fillWidth().id("tabs").onChange { walletHome.selectTab(newValue == 1 ? "collectibles" : "transactions") }
             }.padding(h: 20)
         }
-        if collectiblesTab() {
+        if selectedTab() == "collectibles" {
             SectionGap().frame(height: 12)
-            if home.collectiblesGrid {
+            if home.hasCollectibles {
                 let tile = max(0, floor((width - 40 - 20) / 3))
                 VStack(spacing: 0, alignment: .leading) {
                     LazyGrid(columns: 3, spacing: 10, rowSpacing: 10, cellHeight: tile) {
-                        for c in home.collectibles key c.id {
-                            Media(c.media).frame(width: tile, height: tile).id("collectible_" + c.id)
+                        for address in home.collectibles key address {
+                            Media("wallet.collectible:" + address).frame(width: tile, height: tile).id("collectible_" + address)
                         }
                     }.frame(width: tile * 3 + 20).id("collectibles")
                 }.padding(h: 20).fillWidth()
             } else {
                 Card(trailing: 0) {
-                    LoadMoreRow(loading: home.collectiblesLoading, id: "loadMoreCollectibles").onTap { walletHome.loadMore() }
+                    LoadMoreRow(loading: loadingCollectibles(), id: "loadMoreCollectibles").onTap { walletHome.loadMore() }
                 }
             }
-            if home.giftFooter {
+            if home.phase == "wallet" && home.hasGifts {
                 Text(l10n("Wallet.Controller.StickerGridFooter")).font(size: 13).color(.secondary).textAlign(.center).padding(leading: 32, top: 6, bottom: 5, trailing: 32).fillWidth()
             }
         } else if count(home.transactions) > 0 {
@@ -461,19 +500,20 @@ FillScreen(bottom: 24) {
                             TransactionRow(tx: tx, first: i == 0, last: i == count(home.transactions) - 1 && !home.canLoadMore)
                         }
                         if home.canLoadMore {
-                            LoadMoreRow(loading: home.loadingMore, id: "loadMore").onTap { walletHome.showMoreTransactions() }
+                            LoadMoreRow(loading: loadingTransactions(), id: "loadMore").onTap { walletHome.showMoreTransactions() }
                         }
                     }
                 }.background(.card).cornerRadius(20).clip(!home.hasPendingEffects).fillWidth()
             }.padding(h: 20)
-            Text(home.smallFooter).font(size: 11.5).color(.listGray).padding(leading: 34, top: 7, trailing: 34).fillWidth()
+            let minimum = l10n(home.minimumAmount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", home.minimumAmount)
+            Text(l10n("Wallet.Controller.SmallTransactionsHidden", minimum)).font(size: 11.5).color(.listGray).padding(leading: 34, top: 7, trailing: 34).fillWidth()
         } else {
-            SectionGap().frame(height: home.settingUp ? 8 : 26)
+            SectionGap().frame(height: settingUp() ? 8 : 26)
             InfoParagraph(icon: "walletHome:asset:Wallet_InfoFast:accent", title: l10n("Wallet.Controller.InstantTransfers"), text: l10n("Wallet.Controller.InstantTransfersInfo"))
-            InfoParagraph(icon: "walletHome:asset:Wallet_InfoCheap:accent", title: l10n("Wallet.Controller.ZeroFees"), text: home.zeroFees)
+            InfoParagraph(icon: "walletHome:asset:Wallet_InfoCheap:accent", title: l10n("Wallet.Controller.ZeroFees"), text: l10n("Wallet.Controller.ZeroFeesInfo_other", home.freeTransfers))
             InfoParagraph(icon: "walletHome:asset:Wallet_InfoVerified:accent", title: l10n("Wallet.Controller.BlockchainVerified"), text: l10n("Wallet.Controller.BlockchainVerifiedInfo"))
             SectionGap().frame(height: 9)
-            Text(home.terms).font(size: 13).color(.listGray).markdown("links").onLink { emit("link", url) }.textAlign(.center).padding(leading: 20, top: 3, trailing: 20, bottom: 2).fillWidth()
+            Text(l10n("Wallet.Controller.TermsAgreement", "https://telegram.org/tos")).font(size: 13).color(.listGray).markdown("links").onLink { emit("link", url) }.textAlign(.center).padding(leading: 20, top: 3, trailing: 20, bottom: 2).fillWidth()
         }
     }
-}.loadMore(threshold: 240, loading: home.loadingMore || home.collectiblesLoading, token: [home.tab, count(home.transactions)])
+}.loadMore(threshold: 240, loading: loadingTransactions() || loadingCollectibles(), token: [selectedTab(), count(home.transactions)])

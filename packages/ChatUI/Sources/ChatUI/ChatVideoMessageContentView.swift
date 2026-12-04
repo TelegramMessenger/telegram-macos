@@ -167,14 +167,10 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
                 if parent.autoclearTimeout != nil, parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
                     self.reportMediaOpen()
                     showSingleTimeMedia(context: context, message: parent)
-                } else if let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(parent.id) {
+                } else if parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
                 } else {
-                    let controller:APController
-                    if parameters.isWebpage, let wrapper = singleWrapper {
-                        controller = APSingleResourceController(context: context, wrapper: wrapper, streamable: false)
-                    } else {
-                        controller = APChatVoiceController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
-                    }
+                    guard let file = parameters.media as? TelegramMediaFile else { return }
+                    let controller = parameters.audioController(for: parent, file: file, context: context)
                     
                     self.reportMediaOpen()
                     parameters.showPlayer(controller)

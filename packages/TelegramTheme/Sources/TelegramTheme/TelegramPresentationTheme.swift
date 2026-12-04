@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import Svg
 import GZIP
@@ -12,7 +13,7 @@ import ThemeSettings
 #if !SHARE
 #endif
 
-public struct ActivitiesTheme : Equatable {
+public struct ActivitiesTheme : ValueEquatable {
     public let textColor:NSColor
     public let backgroundColor:NSColor
     public init(textColor:NSColor, backgroundColor:NSColor) {
@@ -20,7 +21,9 @@ public struct ActivitiesTheme : Equatable {
         self.backgroundColor = backgroundColor
     }
     
-    public static func ==(lhs: ActivitiesTheme, rhs: ActivitiesTheme) -> Bool {
+    public func isValueEqual(to rhs: ActivitiesTheme) -> Bool {
+    
+        let lhs = self
         return lhs.textColor.argb == rhs.textColor.argb && lhs.backgroundColor.argb == rhs.backgroundColor.argb
     }
 }

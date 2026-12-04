@@ -11,7 +11,6 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("PremiumStatusUI", "../PremiumStatusUI"),
-    ("StatisticsUI", "../StatisticsUI"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("FilePanels", "../FilePanels"),

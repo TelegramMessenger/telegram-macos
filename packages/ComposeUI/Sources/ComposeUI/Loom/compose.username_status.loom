@@ -1,0 +1,15 @@
+component PublicUsernameStatus(validation) {
+    let status = validation.status
+    let text = status == "checking" ? l10n("ChannelVisibility.Checking")
+        : status == "underscoreStart" ? l10n("Error.Username.UnderscopeStart")
+        : status == "underscoreEnd" ? l10n("Error.Username.UnderscopeEnd")
+        : status == "digitStart" ? l10n("Error.Username.NumberStart")
+        : status == "tooShort" ? l10n("Error.Username.MinimumLength")
+        : status == "available" ? l10n("UsernameSettings.available", validation.username)
+        : status == "taken" ? l10n("Error.Username.AlreadyTaken")
+        : status == "purchaseAvailable" ? l10n("Channel.Username.UsernamePurchaseAvailable")
+        : l10n("Error.Username.Invalid")
+    let color = status == "checking" || status == "available" || status == "purchaseAvailable" ? "listGray" : "red"
+    Text(text).font(.caption).color(color).markdown().onLink { emit("link", url) }
+        .padding(leading: 36, top: 9, bottom: 2, trailing: 20)
+}

@@ -281,6 +281,10 @@ enum TelegramLoomPlugins {
     }
 
     static func installDeveloperHooks() {
+        LoomPluginArchive.installAssetService()
+        #if !APP_STORE
+        LoomDeveloperHooks.externalToolsEnabled = true
+        #endif
         DeveloperLoomTools.showsDeveloper = true
         LoomDeveloperHooks.runHost = { developmentHost(for: $0) }
         LoomDeveloperHooks.linkStudioProject = { context, id, folder, changed in
@@ -304,7 +308,44 @@ enum TelegramLoomPlugins {
                     AIAssistantAttachment.Command(text: "stop", description: "Stop the running project", run: request.stop),
                 ]
             )
-            return AIAssistantEmbeddedChat.make(context: context, window: window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat)
+            return AIAssistantEmbeddedChat.make(context: context, window: window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
+        }
+        LoomDeveloperHooks.dictatorState = {
+            let service = AIAssistantService.shared
+            return combineLatest(queue: .mainQueue(), DictatorInstaller.shared.state, service.enabled, service.assistantTabVisibility)
+                |> map { state, enabled, ready in
+                    let task: (String, Int)
+                    switch state.task {
+                    case .idle: task = ("", 0)
+                    case .checking: task = ("checking", 0)
+                    case let .downloading(percent): task = ("downloading", percent)
+                    case .installing: task = ("installing", 0)
+                    case .quitting: task = ("quitting", 0)
+                    case .removing: task = ("removing", 0)
+                    }
+                    var error = ""
+                    if case let .failed(text) = state.notice {
+                        error = text
+                    }
+                    return LoomDeveloperDictatorState(supported: DictatorInstaller.runsOnThisMac, installed: state.app != nil, running: state.app?.running ?? false, enabled: enabled, ready: ready, task: task.0, progress: task.1, error: error)
+                }
+                |> distinctUntilChanged
+        }
+        LoomDeveloperHooks.dictatorAction = { context, window, action in
+            switch action {
+            case "install":
+                DictatorInstaller.shared.install(account: context.account, openRelease: { link in
+                    DictatorReleaseLink.open?(context, link)
+                })
+            case "open":
+                DictatorInstaller.shared.open()
+            case "settings":
+                if let controller = DictatorModalController(context: context) {
+                    showModal(with: controller, for: window)
+                }
+            default:
+                break
+            }
         }
     }
 
@@ -446,16 +487,20 @@ private final class TelegramLoomDevelopmentHost: LoomDeveloperRunHost {
 
     var registry: LoomPluginRegistry? { account?.registry }
 
-    func install(_ plan: LoomPluginInstall, access: LoomDeveloperAccess, completion: @escaping (Result<Set<String>, Error>) -> Void) {
+    func install(_ plan: LoomPluginInstall, access: LoomDeveloperAccess, attribution: String, completion: @escaping (Result<Set<String>, Error>) -> Void) {
         guard let interface = account?.interface else {
             completion(.failure(LoomPluginError.unavailable("Plugins are unavailable right now")))
+            return
+        }
+        guard plan.previous?.origin == nil else {
+            interface.reviewDevelopment(plan, attribution: attribution, completion: completion)
             return
         }
         switch access {
         case .full, .app:
             interface.installDevelopment(plan, completion: completion)
         case .user:
-            interface.reviewDevelopment(plan, attribution: "Loom Developer", completion: completion)
+            interface.reviewDevelopment(plan, attribution: attribution, completion: completion)
         }
     }
 
@@ -568,6 +613,18 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             })
         }
         pluginInterface.undo = { [weak studio] in studio?.undo($0) }
+        pluginInterface.editInDeveloper = { [weak self] id in self?.editInDeveloper(id, completion: nil) }
+        pluginInterface.showChanges = { [weak self] id in self?.showEditedCopyChanges(id) }
+        pluginInterface.editedCopyRemoved = { folder in
+            _ = try? LoomDeveloperProjects(root: LoomDeveloperHooks.root()).delete(folder.standardizedFileURL.path)
+        }
+        studio.environment.editInstalled = { [weak self] id, completion in
+            guard let self else {
+                completion(.failure(LoomPluginError.unavailable("Plugins are unavailable right now")))
+                return
+            }
+            self.editInDeveloper(id, completion: completion)
+        }
         runtime.showNotification = { [weak context] title, text in
             guard let context else { return }
             guard #available(macOS 10.14, *), !NSApp.isActive else {
@@ -735,6 +792,58 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                     return ActionDisposable { task.cancel() }
                 }
             }
+    }
+
+    func editInDeveloper(_ id: String, completion: ((Result<LoomDeveloperProject, Error>) -> Void)?) {
+        guard let context, runtime.available else {
+            completion?(.failure(LoomPluginError.unavailable("Plugins are unavailable right now")))
+            return
+        }
+        let projects = LoomDeveloperProjects(root: LoomDeveloperHooks.root())
+        LoomDeveloperEditedCopy.open(id, registry: runtime.registry, projects: projects) { [weak self, weak context] result in
+            guard let self, let context else { return }
+            switch result {
+            case let .success(.created(project)), let .success(.existing(project)):
+                self.interface.refresh()
+                LoomDeveloperWindow.openProject(context: context, folder: project.folder)
+                completion?(.success(project))
+            case let .failure(error):
+                if let completion {
+                    completion(.failure(error))
+                } else {
+                    showModalText(for: context.window, text: L.plugins.editFailed((error as? LocalizedError)?.errorDescription ?? "\(error)"))
+                }
+            }
+        }
+    }
+
+    func showEditedCopyChanges(_ id: String) {
+        guard runtime.available, let record = runtime.registry.record(id), let origin = record.origin,
+              let update = origin.update, let folder = record.developmentFolder else { return }
+        runtime.registry.keptSources(id) { [weak context] result in
+            guard let context else { return }
+            switch result {
+            case let .success(sources):
+                let publisherTitle = L.loomDeveloper.editedCopyPublisherChanges(origin.version.description, update.version.description)
+                let editsTitle = L.loomDeveloper.editedCopyYourEdits(origin.version.description)
+                DispatchQueue.global(qos: .userInitiated).async { [weak context] in
+                    let copy = (try? LoomDeveloperProjects(root: LoomDeveloperHooks.root()).files(folder.standardizedFileURL.path)) ?? [:]
+                    let text = [
+                        publisherTitle,
+                        LoomPluginSourceDiff.unified(from: sources.original, to: sources.update),
+                        "",
+                        editsTitle,
+                        LoomPluginSourceDiff.unified(from: sources.original, to: copy),
+                    ].joined(separator: "\n")
+                    DispatchQueue.main.async { [weak context] in
+                        guard let context else { return }
+                        LoomDeveloperWindow.showChanges(context: context, folder: folder, title: record.manifest.name + " " + update.version.description, text: text)
+                    }
+                }
+            case let .failure(error):
+                showModalText(for: context.window, text: L.plugins.editFailed((error as? LocalizedError)?.errorDescription ?? "\(error)"))
+            }
+        }
     }
 
     func showSettings() {

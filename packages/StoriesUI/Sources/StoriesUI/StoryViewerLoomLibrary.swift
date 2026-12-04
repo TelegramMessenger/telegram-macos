@@ -4,7 +4,6 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ColorPalette
-import TGModernGrowingTextView
 import InAppSettings
 import FoundationUtils
 import AlertsUI
@@ -630,6 +629,13 @@ private func storyReactionsValues(context: any AccountContextProtocol, peerId: P
     } |> deliverOnMainQueue
 }
 
+enum StoryTooltipKind: String {
+    case reactionSent, stickerSent, gifSent, videoSent, audioSent, mediaSent, photoSent, messageSent
+    case savedToProfile, savedToProfileChannel, removedFromProfile, removedFromProfileChannel, linkCopied
+    case archive, unarchive, saveToGalleryPremium, stealthModeActivate, stealthModeActive, noViews
+    case closeFriends, contacts, selectedContacts, custom
+}
+
 enum StoryTooltipSource {
     case reaction(StoryReactionAction)
     case media([Media])
@@ -637,7 +643,7 @@ enum StoryTooltipSource {
     case addedToProfile(Peer)
     case removedFromProfile(Peer)
     case linkCopied
-    case justText(String)
+    case notice(StoryTooltipKind, argument: String? = nil, animation: MenuAnimation? = nil)
     case tooltip(String, MenuAnimation)
 }
 
@@ -791,7 +797,8 @@ public enum StoryViewerLoomLibrary {
 
     private struct TooltipSpec {
         let revision: Int
-        let text: String
+        let kind: StoryTooltipKind
+        let argument: String?
         let iconKey: String
         let file: TelegramMediaFile
         let colorAnimation: Bool
@@ -1883,39 +1890,40 @@ public enum StoryViewerLoomLibrary {
                 return
             }
 
-            let title: String
+            let kind: StoryTooltipKind
+            var argument: String?
             let mediaFile: TelegramMediaFile
             let hasButton: Bool
             var colorAnimation = false
             switch source {
             case let .media(medias):
                 if medias.count > 1 {
-                    title = L.story.tooltipReactionSent
+                    kind = .reactionSent
                 } else if let media = medias.first {
                     if let file = media as? TelegramMediaFile {
                         if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
-                            title = L.story.tooltipStickerSent
+                            kind = .stickerSent
                         } else if file.isVideo && file.isAnimated {
-                            title = L.story.tooltipGifSent
+                            kind = .gifSent
                         } else if file.isVideo {
-                            title = L.story.tooltipVideoSent
+                            kind = .videoSent
                         } else if file.isMusic || file.isMusicFile {
-                            title = L.story.tooltipAudioSent
+                            kind = .audioSent
                         } else {
-                            title = L.story.tooltipMediaSent
+                            kind = .mediaSent
                         }
                     } else if media is TelegramMediaImage {
-                        title = L.story.tooltipPhotoSent
+                        kind = .photoSent
                     } else {
-                        title = L.story.tooltipMediaSent
+                        kind = .mediaSent
                     }
                 } else {
-                    title = L.story.tooltipMediaSent
+                    kind = .mediaSent
                 }
                 mediaFile = MenuAnimation.menu_success.file
                 hasButton = true
             case let .reaction(reaction):
-                title = L.story.tooltipReactionSent
+                kind = .reactionSent
                 var file: TelegramMediaFile?
                 switch reaction.item {
                 case let .custom(_, f):
@@ -1929,27 +1937,30 @@ public enum StoryViewerLoomLibrary {
                 mediaFile = file ?? MenuAnimation.menu_success.file
                 hasButton = true
             case .text:
-                title = L.story.tooltipMessageSent
+                kind = .messageSent
                 mediaFile = MenuAnimation.menu_success.file
                 hasButton = true
             case let .addedToProfile(peer):
-                title = peer.isChannel ? L.story.tooltipSavedToProfileChannel : L.story.tooltipSavedToProfile
+                kind = peer.isChannel ? .savedToProfileChannel : .savedToProfile
                 mediaFile = MenuAnimation.menu_success.file
                 hasButton = false
             case let .removedFromProfile(peer):
-                title = peer.isChannel ? L.story.tooltipRemovedFromProfileChannel : L.story.tooltipRemovedFromProfile
+                kind = peer.isChannel ? .removedFromProfileChannel : .removedFromProfile
                 mediaFile = MenuAnimation.menu_success.file
                 hasButton = false
             case .linkCopied:
-                title = L.story.tooltipLinkCopied
+                kind = .linkCopied
                 mediaFile = MenuAnimation.menu_success.file
                 hasButton = false
-            case let .justText(text):
-                title = text
-                mediaFile = MenuAnimation.menu_success.file
+            case let .notice(notice, value, animation):
+                kind = notice
+                argument = value
+                mediaFile = (animation ?? .menu_success).file
                 hasButton = false
+                colorAnimation = animation != nil
             case let .tooltip(text, animation):
-                title = text
+                kind = .custom
+                argument = text
                 mediaFile = animation.file
                 hasButton = false
                 colorAnimation = true
@@ -1961,7 +1972,8 @@ public enum StoryViewerLoomLibrary {
             tooltipFiles[iconKey] = (mediaFile, colorAnimation)
             currentTooltip = TooltipSpec(
                 revision: rev,
-                text: title,
+                kind: kind,
+                argument: argument,
                 iconKey: iconKey,
                 file: mediaFile,
                 colorAnimation: colorAnimation,
@@ -2055,7 +2067,6 @@ public enum StoryViewerLoomLibrary {
                 "title": .string(peer.compactDisplayTitle),
                 "avatar": .string(LoomPeerAvatars.name(peer.id)),
                 "mediaKey": .string(mediaName),
-                "spoken": .string(peer.compactDisplayTitle + ", " + L.voiceOver.commonStory),
             ])
         }
 
@@ -2078,7 +2089,8 @@ public enum StoryViewerLoomLibrary {
             if let t = currentTooltip {
                 tooltipValue = .record([
                     "revision": .int(t.revision),
-                    "text": .string(t.text),
+                    "kind": .string(t.kind.rawValue),
+                    "argument": t.argument.map(Value.string) ?? .null,
                     "icon": .string(t.iconKey),
                     "hasButton": .bool(t.hasButton),
                     "entryId": .string(String(t.entryId.toInt64())),
@@ -2577,22 +2589,21 @@ public enum StoryViewerLoomLibrary {
 
             let toggleHide: (Peer, Bool) -> Void = { [weak self] peer, value in
                 context.engine.peers.updatePeerStoriesHidden(id: peer.id, isHidden: value)
-                let text = !value ? L.story.tooltipUnarchive(peer.compactDisplayTitle) : L.story.tooltipArchive(peer.compactDisplayTitle)
-                self?.showTooltip(.justText(text))
+                self?.showTooltip(.notice(value ? .archive : .unarchive, argument: peer.compactDisplayTitle))
             }
 
             let saveGalleryPremium: () -> Void = { [weak self] in
-                self?.showTooltip(.tooltip(L.story.tooltipSaveToGalleryPremium, MenuAnimation.menu_save_as))
+                self?.showTooltip(.notice(.saveToGalleryPremium, animation: .menu_save_as))
             }
 
             let enableStealth: () -> Void = { [weak self] in
                 _ = context.engine.messages.enableStoryStealthMode().start()
-                self?.showTooltip(.tooltip(L.story.tooltipStealthModeActivate("5", "25"), MenuAnimation.menu_eye_slash))
+                self?.showTooltip(.notice(.stealthModeActivate, animation: .menu_eye_slash))
             }
 
             let activeStealthMode: () -> Void = { [weak self] in
                 if let timestamp = self?.interactions.presentation.stealthMode.activeUntilTimestamp {
-                    self?.showTooltip(.tooltip(L.story.tooltipStealthModeActive(smartTimeleftText(Int(timestamp - context.timestamp))), MenuAnimation.menu_eye_slash))
+                    self?.showTooltip(.notice(.stealthModeActive, argument: smartTimeleftText(Int(timestamp - context.timestamp)), animation: .menu_eye_slash))
                 }
             }
 
@@ -2747,7 +2758,7 @@ public enum StoryViewerLoomLibrary {
                 },
                 showViewers: { [weak self] story in
                     if story.storyItem.views?.seenCount == 0 {
-                        self?.showTooltip(.tooltip(L.story.alertNoViews, MenuAnimation.menu_clear_history))
+                        self?.showTooltip(.notice(.noViews, animation: .menu_clear_history))
                     } else if let peerId = story.peer?.id,
                               let list = self?.stageControl.stageView.storyViewList,
                               let controller = StoryViewersModalController(context: context, list: list, peerId: peerId, isChannel: story.peer?._asPeer().isChannel == true, story: story.storyItem, presentation: darkAppearance, callback: { peerId in
@@ -2809,19 +2820,19 @@ public enum StoryViewerLoomLibrary {
                 toggleHide: toggleHide,
                 showFriendsTooltip: { [weak self] _, story in
                     guard let peer = story.peer?._asPeer() else { return }
-                    let text: String
+                    let kind: StoryTooltipKind
                     let icon: MenuAnimation
                     if story.storyItem.isCloseFriends {
-                        text = L.story.tooltipCloseFriends(peer.compactDisplayTitle)
+                        kind = .closeFriends
                         icon = MenuAnimation.menu_add_to_favorites
                     } else if story.storyItem.isContacts {
-                        text = L.story.tooltipContacts(peer.compactDisplayTitle)
+                        kind = .contacts
                         icon = MenuAnimation.menu_create_group
                     } else {
                         icon = MenuAnimation.menu_create_group
-                        text = L.story.tooltipSelectedContacts(peer.compactDisplayTitle)
+                        kind = .selectedContacts
                     }
-                    self?.showTooltip(.tooltip(text, icon))
+                    self?.showTooltip(.notice(kind, argument: peer.compactDisplayTitle, animation: icon))
                 },
                 showTooltipText: { [weak self] text, animation in
                     self?.showTooltip(.tooltip(text, animation))

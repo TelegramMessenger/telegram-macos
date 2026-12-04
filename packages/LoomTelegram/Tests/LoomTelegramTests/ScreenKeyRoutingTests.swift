@@ -58,10 +58,11 @@ final class ScreenKeyRoutingTests: XCTestCase {
         return found.sorted { $0.path < $1.path }
     }
 
-    private func runtime(_ source: String, passes: @escaping () -> Void) throws -> LoomRuntime {
+    private func runtime(_ source: String, file: URL? = nil, passes: @escaping () -> Void) throws -> LoomRuntime {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.pass") { _, _ in passes() }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let modules = file.map { LoomScreenBuild.moduleFiles(root: $0.deletingLastPathComponent()) }
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: modules, sourceID: file?.path).encoded())
         let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
         _ = runtime.flush()
         return runtime
@@ -80,7 +81,7 @@ final class ScreenKeyRoutingTests: XCTestCase {
             let source = try String(contentsOf: url, encoding: .utf8)
             guard source.contains("TimePicker(") else { continue }
             var passed = 0
-            let runtime = try self.runtime(source, passes: { passed += 1 })
+            let runtime = try self.runtime(source, file: url, passes: { passed += 1 })
             guard runtime.document.hasKeyFields else { continue }
             let id = url.deletingPathExtension().lastPathComponent
             withFields.append(id)
@@ -102,7 +103,7 @@ final class ScreenKeyRoutingTests: XCTestCase {
             let id = url.deletingPathExtension().lastPathComponent
             let source = try String(contentsOf: url, encoding: .utf8)
             var passed = 0
-            let runtime = try self.runtime(source, passes: { passed += 1 })
+            let runtime = try self.runtime(source, file: url, passes: { passed += 1 })
             let takesFieldKeys = runtime.document.handlers.contains { $0.name == "fieldKey" }
             let takesKeys = runtime.document.handlers.contains { $0.name == "key" }
             if takesKeys || takesFieldKeys { checked += 1 }

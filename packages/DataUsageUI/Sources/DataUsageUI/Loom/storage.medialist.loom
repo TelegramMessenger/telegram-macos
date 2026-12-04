@@ -15,6 +15,14 @@ state audio = ["id": "", "playing": false] from media.audio()
 state pendingClear = ""
 state paintSelected = false
 
+func tileTitle(item) = item.kind == "gif" ? l10n("Chat.List.GIF")
+    : item.kind == "video" ? l10n("VoiceOver.Common.Video") : l10n("VoiceOver.Common.Photo")
+
+func rowTitle(item) = item.name ?? (item.kind == "photo" ? l10n("StorageUsage.Media.Photo")
+    : item.kind == "voice" ? l10n("StorageUsage.Media.Voice")
+    : item.kind == "videoMessage" ? l10n("StorageUsage.Media.VideoMessage")
+    : item.kind == "video" ? l10n("StorageUsage.Media.Video") : l10n("StorageUsage.Media.File"))
+
 func gridColumns(w) = max(1, min(4, floor(w / 92)))
 func gridTile(w, columns) = ceil(w / columns)
 func menuItem(item, action, title, icon, destructive) = [
@@ -74,6 +82,7 @@ component AudioControl(item, interactive) {
 }
 
 component FileRow(item, separated) {
+    let title = rowTitle(item)
     ZStack(alignment: .leading) {
         if data.editing {
             HStack {
@@ -98,7 +107,7 @@ component FileRow(item, separated) {
             }.frame(width: 30, height: 30).animation(duration: 0.2, curve: "easeInOut")
             Spacer().frame(width: 14)
             ZStack(alignment: .topLeading) {
-                Text(item.title).font(size: 13, weight: .medium).lineLimit(1).padding(top: 4)
+                Text(title).font(size: 13, weight: .medium).lineLimit(1).padding(top: 4)
                 Text(item.date).font(.body).color(.secondary).lineLimit(1).alignSelf(.bottomLeading).padding(bottom: 4)
             }.frame(height: 42).grow().animation(duration: 0.2, curve: "easeInOut")
             Spacer().frame(width: data.editing ? 24 : 58)
@@ -110,7 +119,7 @@ component FileRow(item, separated) {
                 .margin(leading: data.editing ? 92 : 58, trailing: 14).alignSelf(.bottom)
         }
     }.frame(height: 42).fillWidth().background(.card).pressColor(.highlight)
-        .accessibility(item.title, value: data.editing ? item.picked : "\(item.size), \(item.date)",
+        .accessibility(title, value: data.editing ? item.picked : "\(item.size), \(item.date)",
             role: data.editing ? "checkBox" : "button", help: data.editing ? "\(item.size), \(item.date)" : "")
         .onTap { if data.editing { storageMedia.select(item.id, "toggle") } else { emit("menu", item) } }
         .onMenu { emit("menu", item) }.id(item.id)
@@ -141,7 +150,7 @@ component Tile(item, tile, columns, bottomLeft, bottomRight) {
             }
         }
     }.frame(width: tile, height: tile).pressOpacity(1).tapOnPress(data.editing)
-        .accessibility(item.title, value: data.editing ? item.picked : item.date, role: data.editing ? "checkBox" : "button", help: data.editing ? item.date : "")
+        .accessibility(tileTitle(item), value: data.editing ? item.picked : item.date, role: data.editing ? "checkBox" : "button", help: data.editing ? item.date : "")
         .onTap {
             if data.editing {
                 paintSelected = !item.picked

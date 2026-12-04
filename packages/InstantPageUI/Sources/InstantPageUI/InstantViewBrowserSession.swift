@@ -42,7 +42,7 @@ public final class InstantViewBrowserSession {
         chrome.set(Chrome(isBackButton: false, title: article.defaultBarTitle))
         stack.onCurrentChanged = { [weak self] article in
             guard let self else { return }
-            self.chrome.set(Chrome(isBackButton: self.stack.canBack, title: article.stackTitle))
+            self.chrome.set(Chrome(isBackButton: self.stack.canBack, title: article.websiteName ?? ""))
         }
         appearanceDisposable.set((ivAppearance(postbox: context.account.postbox) |> deliverOnMainQueue).start(next: { [weak self] appearance in
             self?.fontSerif = appearance.fontSerif

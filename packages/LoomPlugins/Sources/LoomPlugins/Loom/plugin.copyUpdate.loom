@@ -1,0 +1,17 @@
+state heading = ""
+state detail = ""
+state changesTitle = "Show Changes"
+state switchTitle = "Use New Version"
+state keepTitle = "Keep Editing"
+
+VStack(spacing: 12, alignment: .leading) {
+    Text(heading).font(size: 17, weight: .semibold).color(.text).fillWidth().id("heading")
+    Text(detail).font(size: 13).color(.secondary).fillWidth().id("detail")
+    Spacer()
+    HStack(spacing: 10) {
+        Button(changesTitle) { emit("changes") }.id("changes")
+        Spacer()
+        Button(switchTitle) { emit("switch") }.id("switch")
+        Button(keepTitle) { emit("keep") }.id("keep")
+    }.fillWidth()
+}.padding(20).fillWidth().fillHeight().background(.background)

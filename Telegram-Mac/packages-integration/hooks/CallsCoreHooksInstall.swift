@@ -5,10 +5,12 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramMediaUtils
+import TelegramVoip
 import TgVoipWebrtc
 import TelegramContext
 import AlertsUI
 import CallsUI
+import CallVideoLayer
 
 func installCallsCoreUIHooks() {
     installCallsCoreHooks(.init(presentScreenCapturePicker: { devices, microIsOff, context, select in
@@ -36,6 +38,32 @@ func installCallsCoreUIHooks() {
             } else {
                 handler(false)
             }
+        })
+    }, isCallVideoOptimized: {
+        CallVideoTuning.isOptimized
+    }, makeMetalVideoSource: { stream in
+        MetalVideoMakeSource(videoStreamSignal: stream)
+    }, makeMetalVideoView: { source in
+        guard let videoSource = source as? VideoSource else {
+            return nil
+        }
+        let videoView = MetalVideoMakeView(videoSource: videoSource)
+        return PresentationCallVideoView(holder: videoView, view: videoView, setOnFirstFrameReceived: { [weak videoView] f in
+            videoView?.firstFrameRendered = {
+                f?(0)
+            }
+        }, getOrientation: {
+            .rotation0
+        }, getAspect: {
+            return 0
+        }, setVideoContentMode: { [weak videoView] gravity in
+            videoView?.setGravity(gravity)
+        }, setOnOrientationUpdated: { _ in
+        }, setOnIsMirroredUpdated: { _ in
+        }, setIsPaused: { [weak videoView] paused in
+            videoView?.isPaused = paused
+        }, renderToSize: { [weak videoView] size, animated in
+            videoView?.updateLayout(size: size, transition: animated ? .animated(duration: 0.3, curve: .easeOut) : .immediate)
         })
     }))
 }

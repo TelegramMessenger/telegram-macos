@@ -9,9 +9,13 @@ enum L {
     enum chatList {
         static var filterAddChats: String { Localization.translate(key: "ChatList.Filter.AddChats", hash: 0x8c2ef61d7edfa1a9) }
         static var filterAllChats: String { Localization.translate(key: "ChatList.Filter.AllChats", hash: 0x277433d809c3cc97) }
+        static var filterArchive: String { Localization.translate(key: "ChatList.Filter.Archive", hash: 0x3dcf490d5a09d52b) }
+        static var filterBots: String { Localization.translate(key: "ChatList.Filter.Bots", hash: 0x985d2b060c18757b) }
+        static var filterChannels: String { Localization.translate(key: "ChatList.Filter.Channels", hash: 0xedf1ec31eeccbe72) }
         static var filterConfirmRemoveHeader: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.Header", hash: 0xfb833e698058c013) }
         static var filterConfirmRemoveOK: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.OK", hash: 0x7ffecbcc320bcf06) }
         static var filterConfirmRemoveText: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.Text", hash: 0x55760f8e6e7bdf21) }
+        static var filterContacts: String { Localization.translate(key: "ChatList.Filter.Contacts", hash: 0xf19539a2071e3415) }
         static var filterDelete: String { Localization.translate(key: "ChatList.Filter.Delete", hash: 0x01e5b64871eab99a) }
         static var filterDiscardHeader: String { Localization.translate(key: "ChatList.Filter.Discard.Header", hash: 0x9a3260d202bb0ed2) }
         static var filterDiscardOK: String { Localization.translate(key: "ChatList.Filter.Discard.OK", hash: 0x1cce9ac8273e79bc) }
@@ -25,6 +29,7 @@ enum L {
         static var filterExcludeHeader: String { Localization.translate(key: "ChatList.Filter.Exclude.Header", hash: 0x3f31c52dd82cd8d2) }
         static func filterExcludeLimitReachedNew(_ p1: Int) -> String { Localization.translate(key: "ChatList.Filter.Exclude.LimitReached.New", hash: 0x95297bcfa8735a05, [p1]) }
         static var filterExcludeRemoveChat: String { Localization.translate(key: "ChatList.Filter.Exclude.RemoveChat", hash: 0x0f70192a61655be9) }
+        static var filterGroups: String { Localization.translate(key: "ChatList.Filter.Groups", hash: 0x2e6880b42a5391f3) }
         static var filterHeader: String { Localization.translate(key: "ChatList.Filter.Header", hash: 0xba02ca4d6ca68496) }
         static func filterHide(_ p1: Int) -> String { Localization.translate(key: "ChatList.Filter.Hide_other", pluralHashes: .init(zeroHolder: 0x2ff097741c7b0c2d, zero: 0x3e94ea658866468d, one: 0x7d13fa79323ea5a1, two: 0x290974263ac81dfb, few: 0x23c29813afcf3259, many: 0x7b994a6ba5667d8e, other: 0x97d119894fccbb4f), [p1]) }
         static var filterIncludeAddChat: String { Localization.translate(key: "ChatList.Filter.Include.AddChat", hash: 0xf053250b73b702d4) }
@@ -46,10 +51,13 @@ enum L {
         static var filterListHeader: String { Localization.translate(key: "ChatList.Filter.List.Header", hash: 0x2b38cd0dd8fe0538) }
         static var filterListTitle: String { Localization.translate(key: "ChatList.Filter.List.Title", hash: 0x91a29a3d8fc998fc) }
         static var filterMuteAll: String { Localization.translate(key: "ChatList.Filter.MuteAll", hash: 0x52819f69670553b4) }
+        static var filterMutedChats: String { Localization.translate(key: "ChatList.Filter.MutedChats", hash: 0xa091afd4ca35590a) }
         static var filterNameHeader: String { Localization.translate(key: "ChatList.Filter.Name.Header", hash: 0xac2b60c4bf08c849) }
         static var filterNamePlaceholder: String { Localization.translate(key: "ChatList.Filter.Name.Placeholder", hash: 0x8cfe5d85b2e3b268) }
         static var filterNewTitle: String { Localization.translate(key: "ChatList.Filter.NewTitle", hash: 0x9d93325b48ef17b3) }
+        static var filterNonContacts: String { Localization.translate(key: "ChatList.Filter.NonContacts", hash: 0x6362fc2b6427f364) }
         static var filterReadAll: String { Localization.translate(key: "ChatList.Filter.ReadAll", hash: 0xa23a2b9e672430e5) }
+        static var filterReadChats: String { Localization.translate(key: "ChatList.Filter.ReadChats", hash: 0xe2f7debcbc51fda1) }
         static var filterRecommendedAdd: String { Localization.translate(key: "ChatList.Filter.Recommended.Add", hash: 0x874273803d6ec991) }
         static var filterRecommendedHeader: String { Localization.translate(key: "ChatList.Filter.Recommended.Header", hash: 0x25d25bb72b90cb49) }
         static var filterShare: String { Localization.translate(key: "ChatList.Filter.Share", hash: 0xcb981c8e5a47de74) }

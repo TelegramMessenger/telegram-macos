@@ -8,6 +8,27 @@ import TelegramCore
 import TGUIKit
 
 enum PremiumShowStatusLoomLibrary {
+    static func peerRecord(_ peer: EnginePeer) -> Value {
+        switch peer {
+        case let .user(user):
+            return .record([
+                "kind": .string("user"),
+                "anonymous": .bool(user.id.isAnonymousSavedMessages),
+                "firstName": user.firstName.map(Value.string) ?? .null,
+                "lastName": user.lastName.map(Value.string) ?? .null,
+                "phone": user.phone.map(Value.string) ?? .null,
+            ])
+        case let .legacyGroup(group):
+            return .record(["title": .string(group.title)])
+        case let .channel(channel):
+            return .record(["title": .string(channel.title)])
+        case let .community(community):
+            return .record(["title": .string(community.title)])
+        case .secretChat:
+            return .record([:])
+        }
+    }
+
     static func make(context: any AccountContextProtocol) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.premiumPrivacy])
         libraries.implementAction("premiumPrivacy.update") { args, call in

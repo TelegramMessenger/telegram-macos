@@ -476,6 +476,7 @@ final class InstantPageFlowTests: XCTestCase {
                 update(.int(0))
                 return {}
             }
+            libraries.implement("instantPage.containsRTL") { _ in .bool(false) }
             libraries.implement("instantPage.parseLink") { args in
                 let url = args.first?.asString ?? ""
                 if let range = url.range(of: "#") {
@@ -879,10 +880,10 @@ final class InstantPageFlowTests: XCTestCase {
                     .record([
                         "id": .string("block_rel_0"), "kind": .string("relatedArticle"),
                         "articleIndex": .int(0), "title": .string("Next Story"), "titleFontSize": .double(18),
-                        "description": .string("Author"), "hasDescription": .bool(true), "descFontSize": .double(15),
+                        "author": .string("Author"), "descFontSize": .double(15),
                         "hasCover": .bool(false), "itemKey": .string(""),
                         "url": .string("https://example.com/related"), "webpageId": .string("0:88"),
-                        "rtl": .bool(false), "isLast": .bool(true),
+                        "isLast": .bool(true),
                         "topSpacing": .double(0), "bottomSpacing": .double(25),
                         "detailsPath": emptyDetails, "embedDepth": .int(0), "embedBarX": .double(0)
                     ])

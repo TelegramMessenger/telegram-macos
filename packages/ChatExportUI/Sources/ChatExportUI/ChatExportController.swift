@@ -1,5 +1,4 @@
 import Cocoa
-import ShortPeerRow
 import TGUIKit
 import SwiftSignalKit
 import Postbox
@@ -15,7 +14,6 @@ import FilePanels
 import MessageTextUtils
 import TelegramUtils
 import ColorPalette
-import AppAnalytics
 
 func exportString(_ key: String) -> String {
     switch key {
@@ -23,18 +21,8 @@ func exportString(_ key: String) -> String {
     case "Title": return L.chatExport.title
     case "MediaHeader": return L.chatExport.mediaHeader
     case "MediaSection": return L.chatExport.mediaSection
-    case "Photos": return L.chatExport.photos
-    case "VideoFiles": return L.chatExport.videoFiles
-    case "VoiceMessages": return L.chatExport.voiceMessages
-    case "VideoMessages": return L.chatExport.videoMessages
-    case "Stickers": return L.chatExport.stickers
-    case "GIFs": return L.chatExport.gifs
-    case "Files": return L.chatExport.files
     case "SizeLimitHeader": return L.chatExport.sizeLimitHeader
     case "SizeLimit": return L.chatExport.sizeLimit
-    case "SizeLimitInfo": return L.chatExport.sizeLimitInfo
-    case "SizeLimitInfoUnlimited": return L.chatExport.sizeLimitInfoUnlimited
-    case "Unlimited": return L.chatExport.unlimited
     case "MessagesProgressNoTotal": return L.chatExport.messagesProgressNoTotal
     case "PathHeader": return L.chatExport.pathHeader
     case "Folder": return L.chatExport.folder
@@ -55,47 +43,27 @@ func exportString(_ key: String) -> String {
 
 struct MediaTypeDescriptor {
     public let identifier: String
-    public let title: String
     public let option: ChatExportMediaTypes
 }
 
-var mediaTypeDescriptors: [MediaTypeDescriptor] {
-    return [
-        MediaTypeDescriptor(identifier: "_id_export_photos", title: exportString("Photos"), option: .photos),
-        MediaTypeDescriptor(identifier: "_id_export_video_files", title: exportString("VideoFiles"), option: .videoFiles),
-        MediaTypeDescriptor(identifier: "_id_export_voice", title: exportString("VoiceMessages"), option: .voiceMessages),
-        MediaTypeDescriptor(identifier: "_id_export_video_messages", title: exportString("VideoMessages"), option: .videoMessages),
-        MediaTypeDescriptor(identifier: "_id_export_stickers", title: exportString("Stickers"), option: .stickers),
-        MediaTypeDescriptor(identifier: "_id_export_gifs", title: exportString("GIFs"), option: .gifs),
-        MediaTypeDescriptor(identifier: "_id_export_files", title: exportString("Files"), option: .files)
-    ]
-}
+let mediaTypeDescriptors = [
+    MediaTypeDescriptor(identifier: "_id_export_photos", option: .photos),
+    MediaTypeDescriptor(identifier: "_id_export_video_files", option: .videoFiles),
+    MediaTypeDescriptor(identifier: "_id_export_voice", option: .voiceMessages),
+    MediaTypeDescriptor(identifier: "_id_export_video_messages", option: .videoMessages),
+    MediaTypeDescriptor(identifier: "_id_export_stickers", option: .stickers),
+    MediaTypeDescriptor(identifier: "_id_export_gifs", option: .gifs),
+    MediaTypeDescriptor(identifier: "_id_export_files", option: .files)
+]
 
 private let unlimitedSizeLimit: Int32 = -1
 let sizeLimitPresets: [Int32] = [10, 50, 100, 500, 1024, 2048, unlimitedSizeLimit]
-
-func sizeLimitTitle(_ mb: Int32) -> String {
-    if mb == unlimitedSizeLimit {
-        return exportString("Unlimited")
-    }
-    if mb >= 1024 && mb % 1024 == 0 {
-        return "\(mb / 1024) GB"
-    }
-    return "\(mb) MB"
-}
 
 func sizeLimitBytes(_ mb: Int32) -> Int64 {
     if mb == unlimitedSizeLimit {
         return Int64.max
     }
     return Int64(mb) * 1024 * 1024
-}
-
-func sizeLimitInfoText(_ mb: Int32) -> String {
-    if mb == unlimitedSizeLimit {
-        return exportString("SizeLimitInfoUnlimited")
-    }
-    return exportString("SizeLimitInfo").replacingOccurrences(of: "{size}", with: sizeLimitTitle(mb))
 }
 
 func rangeDateTitle(_ date: Date) -> String {

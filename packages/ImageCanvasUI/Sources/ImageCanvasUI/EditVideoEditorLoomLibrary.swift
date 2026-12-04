@@ -154,13 +154,6 @@ final class EditVideoEditorSession {
         return data.isMuted && hasAudio
     }
 
-    var hasChanges: Bool {
-        if let initialData = initialData {
-            return data != initialData
-        }
-        return data.hasChanges(duration: duration)
-    }
-
     private var isPlaying: Bool {
         return player.rate != 0
     }
@@ -170,27 +163,23 @@ final class EditVideoEditorSession {
         return seconds.isFinite ? seconds : data.trimStart
     }
 
-    private var effectiveQuality: EditVideoQuality {
-        return data.quality ?? EditVideoQuality.bestAvailable(for: displaySize)
-    }
-
     private func publish() {
-        let best = EditVideoQuality.bestAvailable(for: displaySize)
-        let qualities: [Value] = [.record(["id": .string("auto"), "title": .string(L.video.qualityAuto), "checked": .bool(data.quality == nil)])]
-            + EditVideoQuality.allCases.reversed().filter { $0.rawValue <= best.rawValue }.map { quality in
-                .record(["id": .string("\(quality.rawValue)"), "title": .string(quality.title), "checked": .bool(data.quality == quality)])
-            }
         state.set(.record([
             "muted": .bool(data.isMuted),
             "hasAudio": .bool(hasAudio),
-            "crop": .bool(data.hasCrop),
-            "paint": .bool(data.hasPaint),
-            "tools": .bool(data.hasTools),
-            "quality": .string(effectiveQuality.shortTitle),
-            "explicitQuality": .bool(data.quality != nil),
-            "qualityEnabled": .bool(!isGif),
-            "qualities": .list(qualities),
-            "changed": .bool(hasChanges),
+            "hasCropRect": .bool(data.crop != nil),
+            "degrees": .int(data.orientation.degrees),
+            "mirrored": .bool(data.orientation.mirrored),
+            "paintingCount": .int(data.paintings.count),
+            "entityCount": .int(data.entities.count),
+            "toolValues": .list(data.tools.values.map(Value.int)),
+            "shadowsColor": data.tint.shadowsColor.map { .int(Int($0)) } ?? .null,
+            "highlightsColor": data.tint.highlightsColor.map { .int(Int($0)) } ?? .null,
+            "trimmed": .bool(data.isTrimmed(duration: duration)),
+            "changedFromInitial": initialData.map { .bool(data != $0) } ?? .null,
+            "selectedQuality": data.quality.map { .int($0.rawValue) } ?? .null,
+            "bestQuality": .int(EditVideoQuality.bestAvailable(for: displaySize).rawValue),
+            "levels": .list(EditVideoQuality.allCases.map { .record(["id": .int($0.rawValue), "resolution": .int($0.resolution)]) }),
         ]))
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import ColorPalette
+import IdentifiedEquatable
 
 
 struct PieChartParticle {
@@ -324,7 +325,7 @@ public class PieChartView : Control {
     
     
     
-    public struct Item : Comparable, Identifiable {
+    public struct Item : ValueComparable, Identifiable {
         public var id: AnyHashable
         public var index: Int
         public var count: Int
@@ -342,7 +343,8 @@ public class PieChartView : Control {
         public var stableId: AnyHashable {
             return id
         }
-        public static func <(lhs: Item, rhs: Item) -> Bool {
+        public func isValueLess(than rhs: Item) -> Bool {
+            let lhs = self
             return lhs.index < rhs.index
         }
     }

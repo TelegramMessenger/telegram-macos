@@ -1,12 +1,13 @@
 import Cocoa
 import Foundation
+import IdentifiedEquatable
 public enum ScrollDirection {
     case top;
     case bottom;
     case none;
 }
 
-public struct ScrollPosition : Equatable {
+public struct ScrollPosition : ValueEquatable {
     public private(set) var rect:NSRect
     public private(set) var visibleRows: NSRange
     public private(set) var direction:ScrollDirection
@@ -17,8 +18,11 @@ public struct ScrollPosition : Equatable {
     }
 }
 
-public func ==(lhs:ScrollPosition, rhs:ScrollPosition) -> Bool {
-    return NSEqualRects(lhs.rect, rhs.rect) && lhs.direction == rhs.direction && NSEqualRanges(lhs.visibleRows, rhs.visibleRows)
+extension ScrollPosition {
+    public func isValueEqual(to rhs: ScrollPosition) -> Bool {
+        let lhs = self
+        return NSEqualRects(lhs.rect, rhs.rect) && lhs.direction == rhs.direction && NSEqualRanges(lhs.visibleRows, rhs.visibleRows)
+    }
 }
 
 open class ScrollView: NSScrollView{

@@ -691,10 +691,14 @@ component ArticleBlock(b) {
             .fillWidth()
             .id(b.id)
     } else if b.kind == "relatedArticle" {
+        let description = b.author != nil && b.dateText != nil
+            ? l10n("InstantPage.RelatedArticleAuthorAndDateTitle", b.author, b.dateText)
+            : (b.author ?? b.dateText ?? b.description ?? "")
+        let rtl = doc.rtl || instantPage.containsRTL(b.title) || instantPage.containsRTL(description)
         VStack(spacing: 0, alignment: .leading) {
             Button {
                 HStack(spacing: 10, alignment: .top) {
-                    if b.hasCover && b.rtl {
+                    if b.hasCover && rtl {
                         Image(b.coverImage)
                             .frame(width: 44, height: 44)
                             .contentMode("fill")
@@ -703,23 +707,23 @@ component ArticleBlock(b) {
                             .accessibility(role: "none")
                             .id("\(b.id)_cover")
                     }
-                    VStack(spacing: 14, alignment: b.rtl ? .trailing : .leading) {
+                    VStack(spacing: 14, alignment: rtl ? .trailing : .leading) {
                         Text(b.title)
                             .font(size: b.titleFontSize, design: fontDesign(false))
                             .color(doc.textColor)
-                            .textAlign(b.rtl ? .trailing : .leading)
+                            .textAlign(rtl ? .trailing : .leading)
                             .lineLimit(3)
                             .fillWidth()
-                        if b.hasDescription {
-                            Text(b.description)
+                        if description != "" {
+                            Text(description)
                                 .font(size: b.descFontSize, design: fontDesign(false))
                                 .color(doc.secondaryColor)
-                                .textAlign(b.rtl ? .trailing : .leading)
+                                .textAlign(rtl ? .trailing : .leading)
                                 .lineLimit(2)
                                 .fillWidth()
                         }
                     }.grow()
-                    if b.hasCover && !b.rtl {
+                    if b.hasCover && !rtl {
                         Image(b.coverImage)
                             .frame(width: 44, height: 44)
                             .contentMode("fill")
@@ -737,14 +741,14 @@ component ArticleBlock(b) {
                 .background("clear")
                 .pressColor(doc.grayBg)
                 .pressOpacity(1)
-                .accessibility(b.title, role: "button", value: b.description)
+                .accessibility(b.title, role: "button", value: description)
                 .id("article_\(b.articleIndex)")
                 .onTap { emit("openUrl", b.url, b.webpageId) }
             Rect()
                 .fill(doc.controlColor)
                 .frame(height: 1)
                 .fillWidth()
-                .margin(leading: b.isLast || b.rtl ? 0 : 17, trailing: b.isLast || !b.rtl ? 0 : 17)
+                .margin(leading: b.isLast || rtl ? 0 : 17, trailing: b.isLast || !rtl ? 0 : 17)
         }
             .padding(top: b.topSpacing, bottom: b.bottomSpacing)
             .fillWidth()
@@ -780,12 +784,13 @@ component ArticleBlock(b) {
     } else if b.kind == "media" {
         VStack(spacing: 0, alignment: .center) {
             if b.blocked {
+                let blockedText = l10n("Lockdown.Blocked.WebEmbeds")
                 VStack(spacing: 0, alignment: .center) {
-                    Text(b.blockedText)
+                    Text(blockedText)
                         .font(size: 14)
                         .color(.secondary)
                         .textAlign("center")
-                        .accessibility(b.blockedText, role: "staticText")
+                        .accessibility(blockedText, role: "staticText")
                         .fillWidth()
                 }
                     .padding(12)

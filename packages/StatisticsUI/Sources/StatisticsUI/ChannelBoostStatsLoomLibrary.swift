@@ -1,5 +1,4 @@
 import Cocoa
-import BoostUI
 import Colors
 import InputDataUI
 import Localization
@@ -88,15 +87,11 @@ enum ChannelBoostStatsLoomLibrary {
             } else {
                 prepaid = nil
             }
-            if let giveaway = GiveawayModalController(context: context, peerId: peerId, prepaid: prepaid, isGroup: isGroup) {
-                showModal(with: giveaway, for: context.window)
-            }
+            StatisticsBoostHooks.shared.showGiveaway(context, peerId, prepaid, isGroup)
         }
         libraries.implementAction("channelBoostStats.boost") { args, _ in
             guard let peer = latestPeer, let status = latestStatus else { return }
-            if let boost = BoostChannelModalController(context: context, peer: peer, boosts: status, myStatus: latestMyStatus, onlyFeatures: args.first?.isTruthy == true) {
-                showModal(with: boost, for: context.window)
-            }
+            StatisticsBoostHooks.shared.showBoostChannel(context, peer, status, latestMyStatus, args.first?.isTruthy == true)
         }
         libraries.implementAction("channelBoostStats.openProfile") { args, _ in
             guard let id = args.first?.asString.flatMap(Int64.init),
@@ -142,7 +137,7 @@ enum ChannelBoostStatsLoomLibrary {
                 "boosts": .int(status.boosts),
                 "current": .int(status.currentLevelBoosts),
                 "next": status.nextLevelBoosts.map(Value.int) ?? .null,
-                "counterWidth": .double(Double(BoostLoomLibrary.counterBadgeWidth(String(status.boosts)))),
+                "counterWidth": .double(Double(StatisticsBoostHooks.shared.counterBadgeWidth(String(status.boosts)))),
                 "levelLabelWidth": .double(Double(levelLabelWidth)),
                 "premiumCount": .int(Int(status.premiumAudience?.value ?? 0)),
                 "premiumFraction": .double(status.premiumAudience.flatMap { $0.total > 0 ? $0.value / $0.total : nil } ?? 0),
@@ -164,66 +159,42 @@ enum ChannelBoostStatsLoomLibrary {
     }
 
     private static func prepaidRecord(_ prepaid: ChannelBoostStatsPrepaid) -> Value {
-        let title: String
-        let subtitle: String
-        let art: String
+        var fields: [String: Value] = ["id": .string(String(prepaid.id)), "quantity": .int(Int(prepaid.quantity))]
         let count: Int32
         switch prepaid.prize {
         case let .premium(months):
-            title = L.giveaway.typePrepaidTitle(Int(prepaid.quantity))
-            subtitle = L.giveaway.typePrepaidDesc(Int(months))
-            art = "boostStats:premium:\(months % 7)"
+            fields["months"] = .int(Int(months))
+            fields["art"] = .string("boostStats:premium:\(months % 7)")
             count = prepaid.quantity
         case let .stars(stars, boosts):
-            title = L.giveaway.starsPrepaidTitle(Int(stars))
-            subtitle = L.giveaway.starsPrepaidDesc(Int(prepaid.quantity))
-            art = "boostStats:stars"
+            fields["stars"] = .int(Int(stars))
+            fields["art"] = .string("boostStats:stars")
             count = boosts
         }
-        return .record([
-            "id": .string(String(prepaid.id)), "title": .string(title), "subtitle": .string(subtitle),
-            "art": .string(art), "countArt": .string("boostStats:prepaidCount:\(count)"),
-        ])
+        fields["countArt"] = .string("boostStats:prepaidCount:\(count)")
+        return .record(fields)
     }
 
     private static func boosterRecord(_ booster: ChannelBoostStatsBooster) -> Value {
-        let months = Int(round(Double(Int64(booster.expires) - Int64(booster.date)) / (86400 * 30)))
-        let date = stringForFullDate(timestamp: booster.expires)
-        let title: String
-        let subtitle: String
-        let avatar: String
+        var fields: [String: Value] = [
+            "id": .string(booster.id), "slug": booster.slug.map(Value.string) ?? .null,
+            "expires": .string(stringForFullDate(timestamp: booster.expires)), "multiplier": .int(Int(booster.multiplier)),
+            "giveaway": .bool(booster.flags.contains(.isGiveaway)), "gift": .bool(booster.flags.contains(.isGift)),
+        ]
         if let peer = booster.peer {
-            title = peer._asPeer().displayTitle
-            subtitle = L.stats.boostsExpiresOn(date)
-            avatar = LoomPeerAvatars.name(peer.id)
+            fields["peerId"] = .string(String(peer.id.toInt64()))
+            fields["name"] = .string(peer._asPeer().displayTitle)
+            fields["avatar"] = .string(LoomPeerAvatars.name(peer.id))
         } else if let stars = booster.stars {
-            title = L.channelBoost.boosterStars(Int(stars))
-            subtitle = L.stats.boostsExpiresOn(date)
-            avatar = "boostStats:starsAvatar"
+            fields["stars"] = .int(Int(stars))
+            fields["avatar"] = .string("boostStats:starsAvatar")
         } else {
-            if booster.flags.contains(.isUnclaimed) {
-                title = L.channelBoost.boosterUnclaimed
-            } else if booster.flags.contains(.isGiveaway) {
-                title = L.channelBoost.boosterToBeDistributed
-            } else {
-                title = L.voiceOver.chatUnknown
-            }
-            subtitle = "\(L.channelBoost.boosterDuration(months)) • \(date)"
-            avatar = "boostStats:anonymous:\(months > 11 ? 0 : months > 5 ? 5 : 3)"
+            let months = Int(round(Double(Int64(booster.expires) - Int64(booster.date)) / (86400 * 30)))
+            fields["months"] = .int(months)
+            fields["unclaimed"] = .bool(booster.flags.contains(.isUnclaimed))
+            fields["avatar"] = .string("boostStats:anonymous:\(months > 11 ? 0 : months > 5 ? 5 : 3)")
         }
-        let reason: String
-        if booster.flags.contains(.isGiveaway) {
-            reason = L.giveaway.boosterReasonGiveaway
-        } else if booster.flags.contains(.isGift) {
-            reason = L.giveaway.boosterReasonGift
-        } else {
-            reason = ""
-        }
-        return .record([
-            "id": .string(booster.id), "peerId": booster.peer.map { .string(String($0.id.toInt64())) } ?? .null,
-            "slug": booster.slug.map(Value.string) ?? .null, "title": .string(title), "subtitle": .string(subtitle),
-            "avatar": .string(avatar), "multiplier": .int(Int(booster.multiplier)), "reason": .string(reason),
-        ])
+        return .record(fields)
     }
 }
 
@@ -241,13 +212,13 @@ private final class ChannelBoostStatsImages: LoomImageSource {
         case "giveaway": image = theme.icons.stats_boost_giveaway.highlight(color: theme.colors.text)
         case "info": image = theme.icons.stats_boost_info.highlight(color: theme.colors.text)
         case "more": image = theme.icons.profile_more.highlight(color: theme.colors.text)
-        case "lightning": image = BoostHooks.shared.iconBoostLighting().precomposed()
+        case "lightning": image = StatisticsBoostHooks.shared.lightningIcon()
         case "multiplier": image = TelegramThemeHooks.shared.image(.iconBoosterMultiplier).precomposed(.white)
         case "gifts": image = TelegramThemeHooks.shared.image(.iconBoostGiveaway).precomposed(theme.colors.accent, flipVertical: true)
         case "stars": image = TelegramThemeHooks.shared.image(.iconGiveawayStars).precomposed(flipVertical: true)
         case "premium":
             guard parts.count == 3, let index = Int(parts[2]), (0..<7).contains(index) else { return nil }
-            image = generateGiveawayTypeImage(TelegramThemeHooks.shared.image(.iconGiveawayRandom), colorIndex: index)
+            image = StatisticsBoostHooks.shared.giveawayTypeImage(index)
         case "prepaidCount":
             guard parts.count == 3 else { return nil }
             let accent = theme.colors.accent

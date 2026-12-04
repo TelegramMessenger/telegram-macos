@@ -7,7 +7,7 @@ public struct StudioToolGuard {
         case deny(String)
     }
 
-    public static let persistingTools: Set<String> = ["addon_apply", "addon_rollback", "addon_set_enabled", "addon_remove", "addon_request_permission"]
+    public static let persistingTools: Set<String> = ["addon_apply", "addon_rollback", "addon_set_enabled", "addon_remove", "addon_request_permission", "addon_edit_installed"]
     public static let draftTools: Set<String> = ["addon_new", "addon_write"]
     static let projectFree: Set<String> = ["addon_capabilities", "addon_new"]
     static let hidden: Set<Unicode.Scalar> = Set((0x202A...0x202E).compactMap(Unicode.Scalar.init) + (0x2066...0x2069).compactMap(Unicode.Scalar.init)

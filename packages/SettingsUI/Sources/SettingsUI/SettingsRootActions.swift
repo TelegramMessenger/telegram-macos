@@ -10,7 +10,6 @@ import SwiftSignalKit
 import InAppSettings
 import TelegramTheme
 import TelegramContext
-import Reactions
 import TelegramUtils
 import TelegramMediaUtils
 import ShortPeerRow
@@ -18,7 +17,6 @@ import InputDataUI
 import LoomCore
 import AlertsUI
 import LocalAnimations
-import ProxyUtils
 import ChatModeTypes
 import CurrencyFormat
 import HiddenChats
@@ -166,7 +164,7 @@ extension SettingsRootLoom {
     func setStatus(_ control: Control, _ peer: TelegramUser) {
         let context = self.context
         let callback: (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void = { file, starGift, timeout, fromRect in
-            context.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift)
+            SettingsHooks.shared.setReactionStatus(context, file, peer, context.timestamp, timeout, fromRect, starGift)
         }
         if control.popover == nil, let controller = LoomScreens.controller(
             "premium.status",

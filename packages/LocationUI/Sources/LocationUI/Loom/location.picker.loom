@@ -10,13 +10,12 @@ import ui
 import locationPicker
 
 state destination = "chat"
-state story = false
 state initialFocus = nil
 state height = 500 from locationPicker.height()
 state mode = "normal"
-state pinRaised = false
-state pick = ["kind": "user", "location": nil]
-state locateHidden = true
+state pinRaised = nil
+state pick = nil
+state locateHidden = nil
 state userLocation = nil
 state searchLocation = nil
 state searchReady = false
@@ -24,39 +23,62 @@ state expandedLocation = nil
 state query = ""
 state pending = nil
 state selected = false
-state venues = ["loading": true, "searching": false, "items": []] from locationPicker.venues(venueLocation(), query, venueReady())
-state choices = ["exact": nil, "city": nil] from locationPicker.storyChoices(story ? selectedLocation() : nil)
+state selectedChoiceTitle = nil
+state venueRows = []
+state venues = ["loading": true, "query": "", "items": []] from locationPicker.venues(venueLocation(), query, venueReady())
+state choices = ["exact": nil, "city": nil] from locationPicker.storyChoices(isStory() ? selectedLocation() : nil)
 state address = nil from locationPicker.address(addressLocation())
 
+func isStory() = destination == "story"
+func initialStoryPick() = isStory() && initialFocus != nil
+func pickKind() = pick == nil ? (initialStoryPick() ? "custom" : "user") : pick.kind
+func pickedLocation() = pick == nil && initialStoryPick() ? [...initialFocus, "accuracy": 0.0] : pick.location
+func raised() = pinRaised ?? (initialFocus != nil)
 func expanded() = mode == "expanded"
-func selectedLocation() = expanded() ? expandedLocation : pick.location
-func venueLocation() = story ? selectedLocation() : searchLocation
-func venueReady() = story || searchReady
-func addressLocation() = !story && !expanded() && pick.kind == "custom" ? pick.location : nil
+func selectedLocation() = expanded() ? expandedLocation : pickedLocation()
+func venueLocation() = isStory() ? selectedLocation() : searchLocation
+func venueReady() = isStory() || searchReady
+func addressLocation() = !isStory() && !expanded() && pickKind() == "custom" ? pickedLocation() : nil
 func sameSpot(a, b) = a != nil && b != nil && a.latitude == b.latitude && a.longitude == b.longitude
-func storyRows() = !expanded() && choices.exact != nil && sameSpot(pick.location, choices.exact)
+func storyRows() = !expanded() && choices.exact != nil && sameSpot(pickedLocation(), choices.exact)
 func storyList() = choices.city != nil ? [choices.city, choices.exact] : [choices.exact]
 
-func hasVenues() = count(venues.items) > 0 || venues.searching
-func hasExpand() = story || (destination == "chat" && (venues.loading || hasVenues()) && !(!expanded() && pick.kind == "custom"))
+func hasVenues() = count(venueRows) > 0 || venues.query != ""
+func hasExpand() = isStory() || (destination == "chat" && (venues.loading || hasVenues()) && !(!expanded() && pickKind() == "custom"))
 func barHeight() = hasExpand() ? 50 : 0
-func expandedRowsHeight() = 110 + (count(venues.items) > 0 ? count(venues.items) * 60 : height)
+func expandedRowsHeight() = 110 + (count(venueRows) > 0 ? count(venueRows) * 60 : height)
 func normalRowsHeight() = storyRows() ? count(storyList()) * 60 : 60
-func listHeight() = expanded() ? min(expandedRowsHeight(), height - barHeight() - 50) : (story ? min(120, max(60, normalRowsHeight())) : 60)
+func listHeight() = expanded() ? min(expandedRowsHeight(), height - barHeight() - 50) : (isStory() ? min(120, max(60, normalRowsHeight())) : 60)
 func mapHeight() = height - listHeight() - barHeight()
 
-func pinLift() = pick.kind == "user" ? "user" : (pick.location == nil ? "lifted" : "dropped")
+func pinLift() = pickKind() == "user" ? "user" : (pickedLocation() == nil ? "lifted" : "dropped")
 func pinBase() = floor(height / 2) - 70
 func pinShift() = expanded() ? 25 - floor(height / 2) : 0
-func locateState() = locateHidden ? "hidden" : (expanded() ? "disabled" : (pick.kind == "user" ? "located" : "locate"))
+func locateState() = (locateHidden ?? !initialStoryPick()) ? "hidden" : (expanded() ? "disabled" : (pickKind() == "user" ? "located" : "locate"))
 
 func myTitle() = destination == "chat" ? l10n("Location.Send.MyLocation") : (destination == "business" ? l10n("Location.Set.Location") : l10n("Location.SelectMyLocation"))
 func thisTitle() = destination == "chat" ? l10n("Location.Send.ThisLocation") : (destination == "business" ? l10n("Location.Set.Location") : l10n("Location.SelectThisLocation"))
 func accuracyText() = venueLocation() == nil ? l10n("Location.Send.Locating") : l10n("Location.Send.AccurateTo", locationPicker.distance(venueLocation().accuracy))
-func addressText() = address == nil ? l10n("Location.Send.Locating") : (address == "" ? l10n("Location.Send.ThisLocation.Unknown") : address)
-func currentTitle() = expanded() || pick.kind == "user" ? myTitle() : thisTitle()
-func currentStatus() = expanded() || pick.kind == "user" ? accuracyText() : addressText()
-func barTitle() = expanded() ? l10n("Location.Send.HideNearby") : (story ? l10n("Location.ModalController.SearchPlaces") : l10n("Location.Send.ShowNearby"))
+func joinAddress(parts) = join(filter(parts, part => part != nil), ", ")
+func addressText() {
+    let full = joinAddress([address.street, address.city, address.country])
+    return address == nil ? l10n("Location.Send.Locating") : (full == "" ? l10n("Location.Send.ThisLocation.Unknown") : full)
+}
+func choiceTitle(choice) {
+    let place = choice.placemark
+    let exact = joinAddress([place.street, place.city])
+    return choice.id == "city" ? joinAddress([place.city, place.country]) : (exact == "" ? (place.country ?? l10n("Story.LocationChoices.Location")) : exact)
+}
+func choiceSubtitle(choice) = choice.id == "city" ? l10n("Story.LocationChoices.City") : (choice.placemark.street == nil ? l10n("Story.LocationChoices.Location") : l10n("Story.LocationChoices.Street"))
+func currentTitle() = expanded() || pickKind() == "user" ? myTitle() : thisTitle()
+func currentStatus() = expanded() || pickKind() == "user" ? accuracyText() : addressText()
+func barTitle() = expanded() ? l10n("Location.Send.HideNearby") : (isStory() ? l10n("Location.ModalController.SearchPlaces") : l10n("Location.Send.ShowNearby"))
+
+on change(name) {
+    if name == "venues" {
+        venueRows = filterEq(venues.items, "reference", "external")
+    }
+}
 
 on appear() {
     if initialFocus != nil {
@@ -96,14 +118,14 @@ on mapEvent(event) {
             searchLocation = userLocation
             searchReady = true
         }
-        if !pinRaised {
+        if !raised() {
             locationPicker.focus("user")
         }
     } else if event.event == "drag" {
         pinRaised = true
     } else if event.event == "will" {
         if !expanded() {
-            if pinRaised {
+            if raised() {
                 emit("setPick", "custom", nil)
             } else {
                 emit("setPick", "user", userLocation)
@@ -111,7 +133,7 @@ on mapEvent(event) {
         }
     } else if event.event == "did" {
         if !expanded() {
-            if pinRaised {
+            if raised() {
                 emit("setPick", "custom", ["latitude": event.latitude, "longitude": event.longitude, "accuracy": 0])
             } else {
                 emit("setPick", "user", userLocation)
@@ -127,7 +149,7 @@ on mapEvent(event) {
         if !expanded() {
             emit("setPick", "custom", spot)
         }
-        if event.request && story {
+        if event.request && isStory() {
             mode = "normal"
             emit("setPick", "custom", spot)
         }
@@ -136,7 +158,7 @@ on mapEvent(event) {
         pinRaised = false
     } else if event.event == "collapse" {
         if expanded() {
-            if story && pinRaised {
+            if isStory() && raised() {
                 emit("collapse", "custom", ["latitude": event.latitude, "longitude": event.longitude, "accuracy": 0])
             } else {
                 emit("collapse", "user", userLocation)
@@ -148,10 +170,10 @@ on mapEvent(event) {
 }
 
 on toggleNearby() {
-    if story || !venues.loading {
+    if isStory() || !venues.loading {
         if !expanded() {
-            emit("setMode", "expanded", story ? pick.location : userLocation)
-        } else if story && expandedLocation != nil && expandedLocation != userLocation {
+            emit("setMode", "expanded", isStory() ? pickedLocation() : userLocation)
+        } else if isStory() && expandedLocation != nil && expandedLocation != userLocation {
             emit("collapse", "custom", expandedLocation)
         } else {
             emit("collapse", "user", userLocation)
@@ -165,7 +187,7 @@ on sendCurrent() {
 
 on requestSend(venue) {
     if !selected {
-        if story {
+        if isStory() {
             emit("confirmed", venue)
         } else {
             locationPicker.confirm("confirmed", venue)
@@ -186,7 +208,7 @@ on trySend() {
     if !selected && (location != nil || venue != nil) {
         selected = true
         pending = nil
-        if story {
+        if isStory() {
             locationPicker.storyVenue("storyResolved", location, venue)
         } else {
             ui.done(["kind": "location", "location": location, "venue": venue])
@@ -202,6 +224,7 @@ on pickChoice(id) {
     if !selected {
         selected = true
         pending = nil
+        selectedChoiceTitle = choiceTitle(choices[id])
         ui.done(["kind": "choice", "id": id])
     }
 }
@@ -255,7 +278,7 @@ component PickerRow(title, status, separator = false) {
 component VenueRow(v) {
     HStack(spacing: 10) {
         ZStack {
-            if v.icon != "" {
+            if v.icon != nil {
                 Image(v.icon).frame(width: 50, height: 50)
             }
         }.frame(width: 50, height: 50).background(v.color).cornerRadius(25)
@@ -263,7 +286,7 @@ component VenueRow(v) {
             Text(v.title).font(size: 13, weight: .medium).color(.text).lineLimit(1)
             Text(v.address).font(.body).color(.secondary).lineLimit(1)
         }.fillWidth()
-    }.padding(h: 10).frame(height: 60).fillWidth().accessibility(v.title, role: "button", value: v.address)
+    }.padding(h: 10).frame(height: 60).fillWidth().accessibility(v.title, role: "button", value: v.address ?? "")
 }
 
 VStack(spacing: 0) {
@@ -287,11 +310,11 @@ VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
                 }.padding(h: 10, v: 10).frame(height: 50).fillWidth()
-                if count(venues.items) > 0 {
-                    for v in venues.items key v.id {
+                if count(venueRows) > 0 {
+                    for v in venueRows key v.id {
                         VenueRow(v: v)
                             .id(v.id)
-                            .onTap { if v.sendable { emit("requestSend", v.id) } }
+                            .onTap { if v.message == "mapLocation" { emit("requestSend", v.id) } }
                     }
                 } else {
                     EmptyState().frame(height: max(0, listHeight() - 110)).id("empty")
@@ -302,7 +325,7 @@ VStack(spacing: 0) {
         VStack(spacing: 0) {
             if storyRows() {
                 for c in storyList() key c.id {
-                    PickerRow(title: c.title, status: c.subtitle)
+                    PickerRow(title: choiceTitle(c), status: choiceSubtitle(c))
                         .id("choice-" + c.id)
                         .onTap { emit("pickChoice", c.id) }
                 }
@@ -316,7 +339,7 @@ VStack(spacing: 0) {
 
     if hasExpand() {
         ZStack {
-            if !story && (venues.loading || !hasVenues()) {
+            if !isStory() && (venues.loading || !hasVenues()) {
                 Spinner().color(.accent).frame(width: 20, height: 20)
             } else {
                 Text(barTitle()).font(size: 14, weight: .medium).color(.accent).offset(y: 1)

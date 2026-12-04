@@ -96,10 +96,15 @@ final class ImageSourceTests: XCTestCase {
         let registered = ["icon.storyMediaDelete", "icon.messageActionForward"]
         theme.images = { registered.contains($0) ? FakeImageSource.image($0) : nil }
         var context = LoomUIContext(theme: theme, localize: { $0 })
+        var publish: ((Value) -> Void)?
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implement("peerMedia.selectedText") { _ in .string("1 selected") }
+        libraries.implementSource("peerMedia.tabs") { _, _, update in
+            publish = update
+            return { publish = nil }
+        }
         context.libraries = libraries
         let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), images: images, trust: .app, startsSources: false, rendersInitially: false)
+        view.startSources()
         view.structuralAnimation = 0.2
 
         let tinted = ["peer:delete:white", "peer:forward:white"]
@@ -111,9 +116,9 @@ final class ImageSourceTests: XCTestCase {
             "foreground": .string("#ffffff"), "secondary": .string("#c1bfd9"),
         ])
         func show(_ artwork: Value, surface: Value) {
-            view.runtime.set("data", .record([
-                "ids": .list([.int(-1)]), "loaded": .bool(true), "profile": .bool(true), "panel": .bool(true),
-                "selecting": .bool(true), "selected": .int(1), "canDelete": .bool(true), "canForward": .bool(true),
+            publish?(.record([
+                "ids": .list([.int(-1)]), "loaded": .bool(true), "profile": .bool(true), "mode": .int(-1),
+                "hasMessageSelection": .bool(true), "selected": .int(1), "canDelete": .bool(true), "canForward": .bool(true),
                 "selectionIcons": artwork, "surface": surface,
             ]))
             view.updateNow()

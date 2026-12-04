@@ -321,6 +321,8 @@ private func makeHistoryEntries(from fromView: ChatHistoryView?, to toView: Chat
                 item = widget
             } else if let activity = ChatCompactActivityItem.make(initialSize, entry: entry.entry, interaction: interaction, presentation: presentation) {
                 item = activity
+            } else if let widget = ChatCompactWidgetMediaItem.makeWidget(initialSize, entry: entry.entry, interaction: interaction, presentation: presentation) {
+                item = widget
             } else if let audio = ChatCompactGroupedAudioItem.make(initialSize, entry: entry.entry, interaction: interaction, presentation: presentation) {
                 item = audio
             } else if let audio = ChatCompactMediaAudioItem.make(initialSize, entry: entry.entry, interaction: interaction, presentation: presentation) {

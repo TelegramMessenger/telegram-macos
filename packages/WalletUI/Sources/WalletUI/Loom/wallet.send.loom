@@ -18,29 +18,31 @@ state data = [
     "ready": false,
     "themeKey": "",
     "isPeerMode": false,
-    "resolvingUnknown": false,
+    "hasSelectedPeer": false,
+    "hasRecipient": false,
+    "isResolving": false,
     "presentationRevision": 0,
     "buttonRevision": 0,
     "ratePill": ["shown": false, "animates": false, "revision": 0, "text": "", "titleWidth": 0, "titleHeight": 0, "gram": false, "a11y": "", "key": "", "spinSince": 1],
     "recipientHeight": nil,
     "recipient": nil,
-    "hasAmountSection": false,
+    "amount": 0,
     "amountText": "",
     "amountRevision": 0,
-    "hasAmount": false,
-    "isInsufficient": false,
-    "showsBalance": false,
-    "showsInlineDeposit": false,
-    "balanceText": "",
+    "gramAmount": "",
+    "fiatAmount": nil,
+    "currency": "",
+    "balance": nil,
+    "balanceAmount": nil,
     "comment": "",
-    "hasComment": false,
-    "feeKind": "",
-    "feeText": "",
-    "canDeposit": false,
-    "canSend": false,
+    "isLoading": true,
+    "hasWallet": false,
+    "isResolvingSigningAccess": false,
     "isSending": false,
-    "buttonTitle": "Wallet.SendController.Continue",
-    "buttonSubtitle": ""
+    "isSelfTransfer": false,
+    "gaslessEligible": nil,
+    "hasFeeRequest": false,
+    "feeEstimate": nil
 ] from walletSend.state()
 
 state amountText = ""
@@ -64,9 +66,33 @@ state appliedRevision = -1
 state button = ["title": "Wallet.SendController.Continue", "enabled": false]
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
 
+func grams(amount) = l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount)
+func balanceCoversAmount(d) = d.balance != nil && d.balance - d.amount >= 0
+func insufficientFunds(d) = d.amount > 0 && !d.isLoading && d.balance != nil && !balanceCoversAmount(d)
+func showsBalance(d) = d.balance != 0 && (d.amount > 0 || d.balance > 0)
+func canSend(d) = d.amount > 0 && d.hasRecipient && !d.isLoading && !d.isResolvingSigningAccess && !d.isSending && balanceCoversAmount(d)
+func peerComment(d) = d.isPeerMode ? trim(d.comment) : ""
+
+func estimateKind(estimate) = estimate == nil ? "loading" : estimate.amount != nil ? "value" :
+    estimate.matchesRequest ? "unavailable" : "loading"
+
+func feeKind(d) {
+    let requiresFee = d.isSelfTransfer || d.gaslessEligible == false
+    let pendingRecipient = d.isResolving && d.isLoading ? "loading" : "unavailable"
+    return d.amount <= 0 || !requiresFee ? "" :
+        !d.hasRecipient ? (d.isPeerMode ? pendingRecipient : "") :
+        d.isSending || !balanceCoversAmount(d) ? "" :
+        d.hasFeeRequest ? estimateKind(d.feeEstimate) : d.isLoading ? "loading" : "unavailable"
+}
+
+func buttonSubtitle(d) = d.isPeerMode && !d.isSending && d.amount > 0 && d.fiatAmount != nil ? "~" + d.fiatAmount + " " + d.currency : ""
+func buttonTitle(d) = !d.ready ? "Wallet.SendController.Continue" :
+    (!d.isPeerMode ? l10n("Wallet.SendController.Continue") : d.isSending ? l10n("Wallet.SendController.Sending") :
+        l10n("Wallet.SendController.SendPrefix") + (d.amount > 0 ? grams(d.gramAmount) : l10n("Wallet.SendController.Grams")))
+
 on change(name) {
     if name == "data" {
-        button = ["title": data.buttonTitle, "enabled": data.canSend]
+        button = ["title": buttonTitle(data), "enabled": canSend(data)]
         if data.amountRevision != appliedRevision {
             appliedRevision = data.amountRevision
             amountText = data.amountText
@@ -98,10 +124,10 @@ on primary() {
 
 on rightButton() {
     let depositItem = ["id": "deposit", "title": l10n("Wallet.SendController.DepositFunds"), "icon": "menu_plus"]
-    let commentItem = ["id": "comment", "title": l10n(data.comment != "" ? "Wallet.SendController.EditComment" : "Wallet.SendController.AddComment"), "icon": "menu_message"]
-    if data.canDeposit && data.isPeerMode {
+    let commentItem = ["id": "comment", "title": l10n(peerComment(data) != "" ? "Wallet.SendController.EditComment" : "Wallet.SendController.AddComment"), "icon": "menu_message"]
+    if data.hasWallet && data.isPeerMode {
         ui.menu("moreAction", [depositItem, commentItem])
-    } else if data.canDeposit {
+    } else if data.hasWallet {
         ui.menu("moreAction", [depositItem])
     } else if data.isPeerMode {
         ui.menu("moreAction", [commentItem])
@@ -124,7 +150,7 @@ on close() {
     if data.isSending {
         walletSend.cancelSend()
         walletSend.close()
-    } else if data.hasAmount || amountText != "" || data.hasComment {
+    } else if data.amount > 0 || amountText != "" || data.comment != "" {
         walletSend.confirmDiscard("discardConfirmed", "discardCancelled")
     } else {
         walletSend.close()
@@ -140,14 +166,16 @@ on discardCancelled() {
 }
 
 component SendButton(d) {
+    let title = buttonTitle(d)
+    let subtitle = buttonSubtitle(d)
     ZStack(alignment: .bottom) {
         ModalBarEdge(edge: "card", height: 70).accessibility(role: "none")
         VStack(spacing: 0, alignment: .center) {
             Button {
                 Media("walletSend:buttonTitle").value(d.buttonRevision).fillWidth().frame(height: 40).accessibility(role: "none")
-            }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!d.canSend).onTap { emit("primary") }
+            }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!canSend(d)).onTap { emit("primary") }
                 .glass(radius: 999, tint: .accent, interactive: true, clip: true)
-                .accessibility(d.buttonSubtitle != "" ? d.buttonTitle + ", " + d.buttonSubtitle : d.buttonTitle, role: "button")
+                .accessibility(subtitle != "" ? title + ", " + subtitle : title, role: "button")
                 .id("sendButton")
         }.padding(leading: 20, trailing: 20, bottom: 20).frame(height: 60).fillWidth()
     }.frame(height: 70).fillWidth()
@@ -277,7 +305,7 @@ ZStack(alignment: .bottom) {
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
             SectionGap().frame(height: 14)
-            if data.resolvingUnknown {
+            if data.isPeerMode && !data.hasSelectedPeer && data.isResolving {
                 Card {
                     Row(id: "recipient") {
                         RowTitle(text: l10n("Wallet.SendController.Resolving"))
@@ -288,7 +316,11 @@ ZStack(alignment: .bottom) {
             } else if data.recipientHeight != nil {
                 RecipientRow(r: data.recipient, live: recipientLive, since: recipientSince, finish: recipientFinish, times: recipientTimes, ys: recipientY, scales: recipientScale, flat: recipientFlat, one: recipientOne)
             }
-            if data.hasAmountSection {
+            if data.hasRecipient || data.isPeerMode {
+                let comment = peerComment(data)
+                let insufficient = insufficientFunds(data)
+                let balanceVisible = showsBalance(data)
+                let fee = feeKind(data)
                 SectionGap().frame(height: 36)
                 Media("walletSend:amount").value(data.presentationRevision).frame(height: 52).fillWidth().id("amount")
                     .onChange { emit("input", "amount", newValue) }.onTap { emit("submit", "amount") }
@@ -296,23 +328,23 @@ ZStack(alignment: .bottom) {
                     RatePill(pill: data.ratePill, seconds: data.ratePill.animates ? (reduce ? 0.15 : 0.46) : 0, reduce: reduce, times: rateTimes, left: rateLeft, right: rateRight, stretch: rateStretch, flat: rateFlat, one: rateOne)
                         .opacity(data.ratePill.shown ? 1 : 0).scale(data.ratePill.shown ? 1 : 0.01).animation(duration: 0.2, curve: "easeInOut")
                 }.frame(height: 26).fillWidth().id("rate")
-                if data.comment == "" || data.isInsufficient {
+                if comment == "" || insufficient {
                     SectionGap().frame(height: 10)
-                    FundsStatusRow(isInsufficient: data.isInsufficient, showsDeposit: data.showsInlineDeposit, height: 22, id: "insufficient", buttonId: "insufficientDeposit")
+                    FundsStatusRow(isInsufficient: insufficient, showsDeposit: insufficient && balanceVisible, height: 22, id: "insufficient", buttonId: "insufficientDeposit")
                 }
-                if data.comment != "" {
-                    SectionGap().frame(height: data.isInsufficient ? 8 : 15)
-                    CommentBubbleRow(comment: data.comment, themeKey: data.themeKey)
+                if comment != "" {
+                    SectionGap().frame(height: insufficient ? 8 : 15)
+                    CommentBubbleRow(comment: comment, themeKey: data.themeKey)
                     SectionGap().frame(height: 12)
                 }
-                if data.showsBalance {
+                if balanceVisible {
                     HStack(spacing: 0) {
-                        Text(data.balanceText).font(.body).color(.secondary).lineLimit(1).frame(maxWidth: 292)
+                        Text(l10n("Wallet.SendController.Balance", data.balanceAmount == nil ? "–" : grams(data.balanceAmount))).font(.body).color(.secondary).lineLimit(1).frame(maxWidth: 292)
                     }.justify(.center).pixelCenter("round").frame(height: 24).fillWidth().id("balance")
                 } else {
                     FundsStatusRow(isInsufficient: false, showsDeposit: true, height: 24, id: "deposit", buttonId: "depositButton")
                 }
-                FeesRow(kind: data.feeKind, text: data.feeText)
+                FeesRow(kind: fee, text: fee == "value" ? grams(data.feeEstimate.amount) : "")
             }
             SectionGap().frame(height: 18)
             if drawsFooter {

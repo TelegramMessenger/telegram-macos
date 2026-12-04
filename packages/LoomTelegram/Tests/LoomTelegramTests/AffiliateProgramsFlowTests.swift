@@ -64,21 +64,21 @@ final class AffiliateProgramsFlowTests: XCTestCase {
 
     private let connectedID = "connected:example"
 
-    private func program(_ id: String, title: String, fee: Int, months: Int?, link: String = "", peer: String? = nil) -> Value {
+    private func program(_ id: String, title: String, fee: Int, months: Int?, linkURL: String? = nil, peer: String? = nil) -> Value {
         .record(["id": .string(id), "peerId": .string(peer ?? id), "title": .string(title), "avatar": .string("peer:\(peer ?? id)"),
-                 "commission": .int(fee), "bonus": .int(0), "months": months.map(Value.int) ?? .null, "linkId": .string(link)])
+                 "commission": .int(fee), "bonus": .int(0), "months": .int(months ?? Int(Int32.max)),
+                 "linkURL": linkURL.map(Value.string) ?? .null])
     }
 
     private func snapshot(withLink: Bool = true, empty: Bool = false) -> Value {
-        let link = withLink ? connectedID : ""
-        let connected = program(connectedID, title: "Joined App", fee: 125, months: nil, link: link, peer: "101")
-        let signedUp = program("101", title: "Joined App", fee: 125, months: nil, link: link)
+        let linkURL = withLink ? "example" : nil
+        let connected = program(connectedID, title: "Joined App", fee: 125, months: nil, linkURL: linkURL, peer: "101")
+        let signedUp = program("101", title: "Joined App", fee: 125, months: nil, linkURL: linkURL)
         let other = program("202", title: "New App", fee: 200, months: 6)
         let newest = program("303", title: "Newest App", fee: 50, months: 24)
         return .record([
             "connected": .list(withLink ? [connected] : []),
             "suggested": .record(["profitability": .list(empty ? [] : [signedUp, other]), "date": .list([newest]), "revenue": .list([])]),
-            "hasSuggestions": .bool(true),
         ])
     }
 

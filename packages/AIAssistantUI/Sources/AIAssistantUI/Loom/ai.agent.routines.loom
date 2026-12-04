@@ -1,0 +1,56 @@
+func routineInterval(minutes) =
+    minutes <= 0 ? l10n("AIRoutine.EditorController.Once")
+    : minutes == 10080 ? l10n("AIRoutine.EditorController.EveryWeek")
+    : minutes % 10080 == 0 ? l10n("AIRoutine.EditorController.EveryWeeks_other", minutes / 10080)
+    : minutes == 1440 ? l10n("AIRoutine.EditorController.EveryDay")
+    : minutes % 1440 == 0 ? l10n("AIRoutine.EditorController.EveryDays_other", minutes / 1440)
+    : minutes == 60 ? l10n("AIRoutine.EditorController.EveryHour")
+    : minutes % 60 == 0 ? l10n("AIRoutine.EditorController.EveryHours_other", minutes / 60)
+    : minutes == 1 ? l10n("AIRoutine.EditorController.EveryMinute")
+    : l10n("AIRoutine.EditorController.EveryMinutes_other", minutes)
+
+func hookChats(chatCount, names) =
+    chatCount == 0 ? nil
+    : chatCount == 1 ? (first(names) ?? l10n("AIRoutine.EditorController.SingleChat_other", 1))
+    : chatCount == 2 && count(names) == 2 ? l10n("AIRoutine.EditorController.TwoChats", names[0], names[1])
+    : l10n("AIRoutine.EditorController.ChatCount_other", chatCount)
+
+let hookLabels = [
+    "before_send": "AIRoutine.EditorController.BeforeYouSendAMessage",
+    "before_edit": "AIRoutine.EditorController.BeforeYouEditAMessage",
+    "before_caption": "AIRoutine.EditorController.BeforeYouSendACaption",
+    "before_poll_send": "AIRoutine.EditorController.BeforeYouSendAPoll",
+    "mention_received": "AIRoutine.EditorController.WhenSomeoneMentionsYou",
+    "message_sent": "AIRoutine.EditorController.AfterYouSendAMessage",
+    "link_opened": "AIRoutine.EditorController.WhenYouOpenALink",
+    "reaction_received": "AIRoutine.EditorController.WhenSomeoneReactsToYourMessage",
+]
+
+func hookEventText(event, chats) {
+    let place = chats != nil ? l10n("AIRoutine.EditorController.InChat", chats) : ""
+    let privatePlace = chats != nil ? place : l10n("AIRoutine.EditorController.InPrivateChat")
+    return hookLabels[event] != nil ? l10n(hookLabels[event]) + place
+        : event == "before_story_post" ? l10n("AIRoutine.EditorController.BeforeYouPostAStory")
+        : event == "message_received" ? l10n("AIRoutine.EditorController.WhenAMessageArrives") + privatePlace
+        : event == "voice_received" ? l10n("AIRoutine.EditorController.WhenAVoiceMessageArrives") + privatePlace
+        : event == "chat_opened" ? (chats != nil ? l10n("AIRoutine.EditorController.WhenYouOpen", chats) : l10n("AIRoutine.EditorController.WhenYouOpenAChat"))
+        : event == "member_joined" ? (chats != nil ? l10n("AIRoutine.EditorController.WhenSomeoneJoins", chats) : l10n("AIRoutine.EditorController.WhenSomeoneJoinsAGroup"))
+        : event == "call_ended" ? l10n("AIRoutine.EditorController.WhenACallEnds")
+        : event == "gift_received" ? l10n("AIRoutine.EditorController.WhenYouReceiveAGift")
+        : event == "download_finished" ? l10n("AIRoutine.EditorController.WhenADownloadFinishes")
+        : event == "story_posted" ? l10n("AIRoutine.EditorController.WhenYouPostAStory")
+        : event
+}
+
+func routineTitle(routine) =
+    routine.kind == "hook" ? (routine.title != "" ? routine.title : hookEventText(routine.event, hookChats(routine.chatCount, [])))
+    : routine.title == "" ? l10n("AIRoutine.EditorController.Routine")
+    : routine.kind == "watch" ? l10n("AIRoutine.EditorController.Watch", routine.title)
+    : routine.title
+
+func routineDescription(routine) =
+    routine.kind == "hook" ? hookEventText(routine.event, hookChats(routine.chatCount, routine.chatNames))
+    : routine.kind == "watch" ? l10n("AIRoutine.EditorController.WhenAMessageArrivesIn", routine.title)
+    : routine.nextRunText == nil ? routineInterval(routine.everyMinutes)
+    : routine.everyMinutes <= 0 ? l10n("AIRoutine.EditorController.OnceAt", routine.nextRunText)
+    : l10n("AIRoutine.EditorController.RepeatAround", routineInterval(routine.everyMinutes), routine.nextRunText)

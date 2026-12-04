@@ -20,7 +20,7 @@ final class JoinGroupCallFlowTests: XCTestCase {
         }
     }
 
-    private func make(names: [String], hasInviter: Bool = true, action: @escaping (String) -> Void = { _ in }) throws -> LoomRuntime {
+    private func make(names: [String], hasInviter: Bool = true, environment: LoomEnvironment = Localization(), action: @escaping (String) -> Void = { _ in }) throws -> LoomRuntime {
         var directory = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { directory.deleteLastPathComponent() }
         let path = directory.appendingPathComponent("CallsUI/Sources/CallsUI/Loom/calls.joinconference.loom")
@@ -31,7 +31,7 @@ final class JoinGroupCallFlowTests: XCTestCase {
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["analytics"], .string("group_call.conference_invitation"))
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
-        let runtime = LoomRuntime(document: document, environment: Localization(), libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: environment, libraries: libraries, trust: .app)
         runtime.set("hasInviter", .bool(hasInviter))
         runtime.set("names", .list(names.map(Value.string)))
         runtime.set("avatars", .list(names.prefix(3).enumerated().map { .string($0.offset == 0 ? "peer:\($0.offset)" : "peerStack:15:\($0.offset)") }))
@@ -48,6 +48,7 @@ final class JoinGroupCallFlowTests: XCTestCase {
             ([], "GroupCall.Join.None"),
             (["Ada"], "GroupCall.Join.Single:Ada"),
             (["Ada", "Bea"], "GroupCall.Join.Double:Ada:Bea"),
+            (["Ada", "Bea", "Cam"], "GroupCall.Join.Multiple:Ada:Bea:GroupCall.Join.Multiple.Others_other:1"),
             (["Ada", "Bea", "Cam", "Dan"], "GroupCall.Join.Multiple:Ada:Bea:GroupCall.Join.Multiple.Others_other:2"),
         ] {
             let runtime = try make(names: names)
@@ -66,6 +67,19 @@ final class JoinGroupCallFlowTests: XCTestCase {
         }
         let runtime = try make(names: ["Ada"], hasInviter: false)
         XCTAssertFalse(allElements(runtime.root).contains { $0.kind == .text || $0.kind == .media || $0.kind == .image && $0.style.image.hasPrefix("peer") })
+    }
+
+    func testInvitationTextForEachParticipantCount() throws {
+        let environment = try englishFlowEnvironment()
+        for (names, expected) in [
+            ([], "No one has joined this call yet."),
+            (["Ada"], "**Ada** already joined this call."),
+            (["Ada", "Bea"], "**Ada** and **Bea** already joined this call."),
+            (["Ada", "Bea", "Cam", "Dan"], "**Ada**, **Bea** and 2 others already joined this call."),
+        ] {
+            let runtime = try make(names: names, environment: environment)
+            XCTAssertEqual(runtime.renderedTexts(), ["Group Call", "You are invited to join a group call.", expected])
+        }
     }
 
     func testCloseDoesNotJoin() throws {

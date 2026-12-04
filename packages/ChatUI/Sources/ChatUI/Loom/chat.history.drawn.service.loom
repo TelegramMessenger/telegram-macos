@@ -39,6 +39,8 @@ component ServiceLayer(l, ins = 0) {
             }.offset(x: l.x, y: l.y)
         } else if l.t == "media" {
             Media(l.s).frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+        } else if l.t == "walletTransfer" {
+            Media(l.s).frame(width: l.w, height: l.h).offset(x: l.x, y: l.y).id("walletTransfer")
         }
     }
 }

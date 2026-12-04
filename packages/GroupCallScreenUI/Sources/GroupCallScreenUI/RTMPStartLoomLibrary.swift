@@ -10,7 +10,7 @@ public enum RTMPStartLoomLibrary {
     public static func install(_ libraries: LoomLibraries) {
         let credentialsByReference = Atomic<[String: GroupCallStreamCredentials]>(value: [:])
         libraries.implementSource("rtmp.credentials") { args, call, update in
-            update(.record(["status": .string("loading")]))
+            update(.null)
             guard let view = call.origin as? NSView,
                   let context = LoomScreenController.owner(of: view)?.account as? any AccountContextProtocol,
                   let peerId = args.first?.asInt else { return {} }
@@ -22,9 +22,9 @@ public enum RTMPStartLoomLibrary {
                     current[reference] = credentials
                     return current
                 }
-                update(.record(["status": .string("ready"), "reference": .string(reference), "keyLength": .int(credentials.streamKey.count)]))
+                update(.record(["reference": .string(reference), "keyLength": .int(credentials.streamKey.count)]))
             }, error: { _ in
-                update(.record(["status": .string("error")]))
+                update(.record(["failed": .bool(true)]))
             })
             return {
                 disposable.dispose()

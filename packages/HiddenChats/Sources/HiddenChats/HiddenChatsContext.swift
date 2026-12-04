@@ -2,7 +2,6 @@ import Foundation
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import HiddenSpace
 
 public final class HiddenChatsContext {
     private static let lock = NSLock()
@@ -36,7 +35,7 @@ public final class HiddenChatsContext {
     }
 
     private struct PrivateSpace {
-        let slot: HiddenSpaceSlot
+        let slot: any HiddenChatsSpaceSlot
         var peerIds: Set<PeerId>
         var addHintDismissed: Bool
     }
@@ -68,7 +67,7 @@ public final class HiddenChatsContext {
         return HiddenChatsContext.prefsFilePrefix + String(self.accountId.int64)
     }
 
-    private func migrateLegacyFiles(in slot: HiddenSpaceSlot) {
+    private func migrateLegacyFiles(in slot: any HiddenChatsSpaceSlot) {
         for (legacy, current, label) in [(self.legacyChatsFileName, self.chatsFileName, HiddenChatsContext.chatsLabel), (self.legacyPrefsFileName, self.prefsFileName, HiddenChatsContext.prefsLabel)] {
             guard let data = slot.readPaddedSealedFile(name: legacy, label: label) else {
                 continue
@@ -430,7 +429,7 @@ public final class HiddenChatsContext {
         return self.privateValue.with { $0?.slot.index }
     }
 
-    public func enterPrivate(slot: HiddenSpaceSlot) {
+    public func enterPrivate(slot: any HiddenChatsSpaceSlot) {
         if !HiddenChatsEntry.shared.occupiedSlots.contains(slot.index) {
             HiddenChatsEntry.shared.setSlot(slot.index, occupied: true)
         }
@@ -459,9 +458,9 @@ public final class HiddenChatsContext {
         self.privatePromise.set(nil)
     }
 
-    public func changePhrase(to phrase: String, store: HiddenSpaceStore) throws {
+    public func changePhrase(to phrase: String, store: any HiddenChatsSpaceStore) throws {
         guard let current = self.privateValue.with({ $0 }) else {
-            throw HiddenSpaceError.slotChanged
+            throw HiddenChatsEntry.shared.slotChangedError()
         }
         let updated = try store.changePhrase(of: current.slot, to: phrase)
         _ = self.privateValue.modify { value in
@@ -472,7 +471,7 @@ public final class HiddenChatsContext {
         }
     }
 
-    public func deleteSpace(store: HiddenSpaceStore) -> Signal<Never, NoError> {
+    public func deleteSpace(store: any HiddenChatsSpaceStore) -> Signal<Never, NoError> {
         guard let current = self.privateValue.with({ $0 }) else {
             return .complete()
         }

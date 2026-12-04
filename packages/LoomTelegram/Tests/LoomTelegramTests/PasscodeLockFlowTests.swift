@@ -37,14 +37,14 @@ final class PasscodeLockFlowTests: XCTestCase {
         return root
     }
 
-    private func state(entry: Bool = true, logout: Bool = true, touchId: Bool = false, verifying: Bool = false, recovery: String = "", retry: String = "") -> Value {
+    private func state(logout: Bool = true, touchId: Bool = false, verifying: Bool = false, recovery: String? = nil, canRetry: Bool = false) -> Value {
         .record([
-            "entry": .bool(entry),
+            "coldStart": .bool(false),
             "logout": .bool(logout),
             "touchId": .bool(touchId),
             "verifying": .bool(verifying),
-            "recovery": .string(recovery),
-            "retry": .string(retry),
+            "recovery": recovery.map(Value.string) ?? .null,
+            "canRetry": .bool(canRetry),
             "actions": .list([]),
         ])
     }
@@ -246,7 +246,7 @@ final class PasscodeLockFlowTests: XCTestCase {
         XCTAssertNotNil(find(runtime, "passcode"))
         try tap(runtime, "touchId")
         XCTAssertEqual(calls, ["touchId"])
-        push(runtime, state(entry: false, touchId: true, recovery: "KeyMissing"))
+        push(runtime, state(touchId: true, recovery: "deviceKeyMissing"))
         XCTAssertNil(find(runtime, "touchId"))
         XCTAssertNil(find(runtime, "passcode"))
     }
@@ -286,10 +286,10 @@ final class PasscodeLockFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["logOut"])
 
         calls = []
-        push(runtime, state(entry: false, recovery: "KeyMissing"))
+        push(runtime, state(recovery: "deviceKeyMissing"))
         XCTAssertNil(find(runtime, "passcode"))
         XCTAssertNil(find(runtime, "retry"))
-        XCTAssertEqual(find(runtime, "recovery")?.style.text, "KeyMissing")
+        XCTAssertEqual(find(runtime, "recovery")?.style.text, "Passcode.LockController.KeyMissing")
         let recoveryLink = try XCTUnwrap(find(runtime, "logout"))
         runtime.perform(action: try XCTUnwrap(recoveryLink.style.onLink), on: recoveryLink, arguments: [.string("")])
         _ = runtime.flush()
@@ -297,8 +297,8 @@ final class PasscodeLockFlowTests: XCTestCase {
     }
 
     func testTheRecoveryPanelRetries() throws {
-        let runtime = try makeRuntime(state(entry: false, recovery: "EncryptionKeyDamaged", retry: "Try Again"))
-        XCTAssertTrue(texts(runtime).contains("Try Again"))
+        let runtime = try makeRuntime(state(recovery: "damaged", canRetry: true))
+        XCTAssertTrue(texts(runtime).contains("Passcode.LockController.TryAgain"))
         try tap(runtime, "retry")
         XCTAssertEqual(calls, ["retry"])
         push(runtime, state())

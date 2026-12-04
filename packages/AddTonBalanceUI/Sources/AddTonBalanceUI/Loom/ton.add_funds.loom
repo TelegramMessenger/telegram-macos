@@ -5,12 +5,20 @@ meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "ton.add_funds"
 
+import format
 import navigate
-import tonFunding
 import ui
 
 state tonAmount = 0
 state submitted = false
+
+func fundingAmount(nanotons) {
+    let amount = format.currency(nanotons, "TON")
+    let parts = split(amount, ".")
+    let hundredths = substring(parts[1], 0, 2)
+    let fraction = endsWith(hundredths, "0") ? substring(hundredths, 0, 1) : hundredths
+    return amount == nil ? nil : parts[0] + (hundredths == "00" ? "" : "." + fraction)
+}
 
 on primary() {
     if !submitted {
@@ -23,7 +31,7 @@ on primary() {
 Screen {
     StickerHeaderContent(source: "lottie:diamond", bottom: 10) {
         Text {
-            Span(l10n("Fragment.Ton.AddFunds.Header.Amount", tonFunding.amount(tonAmount)))
+            Span(l10n("Fragment.Ton.AddFunds.Header.Amount", fundingAmount(tonAmount)))
             Span("\n\n").font(size: 13, weight: .regular)
             Span(l10n("Fragment.Ton.AddFunds.Header.Info")).font(size: 13, weight: .regular)
         }.font(size: 18, weight: .medium).color(.text).textAlign(.center).padding(top: 10).fillWidth().id("funding-header")

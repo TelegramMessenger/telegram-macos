@@ -4,12 +4,13 @@ import InputDataUI
 import Postbox
 import TGUIKit
 import LoomCore
+import LoomTelegram
 import TelegramContext
 
 enum ChannelStatsSectionsLoomLibrary {
     struct Sections {
         let controllers: [ViewController]
-        let tabs: Value
+        let libraries: LoomLibraries
         let origin: AnalyticsContext
     }
 
@@ -40,17 +41,18 @@ enum ChannelStatsSectionsLoomLibrary {
         }
 
         let candidates: [(ViewController?, String)] = [
-            (onlyMonetization ? nil : statistics, "Stats.Statistics"),
-            (onlyMonetization ? nil : boosts, "Stats.Boosts"),
-            (monetizationController, "Stats.Monetization"),
-            (starsController, "Stats.Stars"),
+            (onlyMonetization ? nil : statistics, "statistics"),
+            (boosts, "boosts"),
+            (monetizationController, "monetization"),
+            (starsController, "stars"),
         ]
-        let present = candidates.compactMap { controller, title in controller.map { ($0, title) } }
-        let tabs: Value = .record([
-            "titles": .list(present.map { .string($0.1) }),
-            "selected": .int(0),
-            "label": .string("VoiceOver.Stats.Sections"),
-        ])
-        return Sections(controllers: present.map { $0.0 }, tabs: tabs, origin: origin)
+        let present = candidates.compactMap { controller, id in controller.map { ($0, id) } }
+        let available = Value.list(present.map { .string($0.1) })
+        let libraries = LoomLibraries([LoomTelegramLibraries.statsSections])
+        libraries.implementSource("statsSections.available") { _, _, update in
+            update(available)
+            return {}
+        }
+        return Sections(controllers: present.map { $0.0 }, libraries: libraries, origin: origin)
     }
 }

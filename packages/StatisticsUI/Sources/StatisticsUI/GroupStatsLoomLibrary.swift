@@ -1,8 +1,6 @@
 import AppAnalytics
-import Cocoa
-import GraphCore
+import Foundation
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -17,69 +15,68 @@ import TelegramUtils
 enum GroupStatsLoomLibrary {
     struct Graph {
         let id: String
-        let titleKey: String
         let value: StatsGraph
         let type: ChartItemType
 
         var seriesCount: Int { id == "growthGraph" ? 1 : 2 }
-
-        static func collection(_ json: String) throws -> ChartsCollection {
-            guard let data = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
-                throw CocoaError(.propertyListReadCorrupt)
-            }
-            return try ChartsCollection(from: data)
-        }
-    }
-
-    struct Member {
-        let id: PeerId
-        let metrics: [(key: String, count: Int32)]
-
-        var record: Value {
-            .record([
-                "id": .string(String(id.toInt64())),
-                "metrics": .list(metrics.filter { $0.count > 0 }.map { .record(["key": .string($0.key), "count": .int(Int($0.count))]) }),
-            ])
-        }
     }
 
     struct Snapshot {
-        var dates: String?
-        var overview: [ChannelOverviewItem] = []
+        var dates: Value?
+        var overview: [String: Value] = [:]
         var graphs: [Graph] = []
-        var posters: [Member] = []
-        var admins: [Member] = []
-        var inviters: [Member] = []
+        var posters: [GroupStatsTopPoster] = []
+        var admins: [GroupStatsTopAdmin] = []
+        var inviters: [GroupStatsTopInviter] = []
+        var namedPeers: Set<PeerId> = []
 
         func record(charts: StatisticsLoomCharts, loadDetails: @escaping (StatsGraph, Int64) -> Signal<StatsGraph?, NoError>) -> Value {
-            let ids = Set((posters + admins + inviters).map(\.id))
-            let loading = dates == nil
-            let overview: Value
-            let charted: [Value]
-            if loading {
-                overview = charts.overviewSkeleton("overview", count: 4)
-                charted = [("growthGraph", "Stats.GroupGrowthTitle", 1), ("membersGraph", "Stats.GroupMembersTitle", 2)].map { id, titleKey, series in
-                    .record(["id": .string(id), "titleKey": .string(titleKey), "chart": charts.set(id, .skeleton(seriesCount: series))])
-                }
+            let chartRecords: [String: Value]
+            if dates == nil {
+                chartRecords = [
+                    "growthGraph": charts.set("growthGraph", .skeleton(seriesCount: 1)),
+                    "membersGraph": charts.set("membersGraph", .skeleton(seriesCount: 2)),
+                ]
             } else {
-                overview = charts.overview("overview", items: self.overview)
-                charted = graphs.compactMap { graph in
+                chartRecords = Dictionary(uniqueKeysWithValues: graphs.map { graph in
                     let chart = charts.update(graph.id, graph: graph.value, type: graph.type, seriesCount: graph.seriesCount, loadDetails: loadDetails)
-                    guard case let .record(r) = chart, r["state"] != .string("empty") else { return nil }
-                    return .record(["id": .string(graph.id), "titleKey": .string(graph.titleKey), "chart": chart])
-                }
+                    return (graph.id, chart)
+                })
             }
+            let colors = theme.colors
             return .record([
-                "ready": .bool(true),
-                "loading": .bool(loading),
-                "dates": .string(dates ?? ""),
-                "overview": overview,
-                "graphs": .list(charted),
-                "posters": .list(posters.map(\.record)),
-                "admins": .list(admins.map(\.record)),
-                "inviters": .list(inviters.map(\.record)),
-                "peerIds": .list(ids.map { $0.toInt64() }.sorted().map { .string(String($0)) }),
+                "dates": dates ?? .null,
+                "overview": .record(overview),
+                "overviewColors": .record([
+                    "textMatchesGreen": .bool(colors.text == colors.greenUI),
+                    "textMatchesRed": .bool(colors.text == colors.redUI),
+                    "redMatchesGreen": .bool(colors.redUI == colors.greenUI),
+                ]),
+                "charts": .record(chartRecords),
+                "posters": .list(posters.map { poster in
+                    .record(peerFields(poster.peerId, counts: [
+                        "messageCount": poster.messageCount,
+                        "averageChars": poster.averageChars,
+                    ]))
+                }),
+                "admins": .list(admins.map { admin in
+                    .record(peerFields(admin.peerId, counts: [
+                        "deletedCount": admin.deletedCount,
+                        "kickedCount": admin.kickedCount,
+                        "bannedCount": admin.bannedCount,
+                    ]))
+                }),
+                "inviters": .list(inviters.map { inviter in
+                    .record(peerFields(inviter.peerId, counts: ["inviteCount": inviter.inviteCount]))
+                }),
             ])
+        }
+
+        private func peerFields(_ id: PeerId, counts: [String: Int32]) -> [String: Value] {
+            var fields = counts.mapValues { Value.int(Int($0)) }
+            fields["id"] = .string(String(id.toInt64()))
+            fields["hasTitle"] = .bool(namedPeers.contains(id))
+            return fields
         }
     }
 
@@ -91,15 +88,15 @@ enum GroupStatsLoomLibrary {
         let charts = StatisticsLoomCharts(window: { [weak context] in context?.window })
         libraries.implementSource("groupsStats.state") { _, _, update in
             let statsContext = GroupStatsContext(postbox: account.postbox, network: account.network, accountPeerId: account.peerId, peerId: peerId)
-            let graphSources: [(id: String, titleKey: String, value: KeyPath<GroupStats, StatsGraph>, type: ChartItemType, load: () -> Void)] = [
-                ("growthGraph", "Stats.GroupGrowthTitle", \.growthGraph, .lines, statsContext.loadGrowthGraph),
-                ("membersGraph", "Stats.GroupMembersTitle", \.membersGraph, .lines, statsContext.loadMembersGraph),
-                ("newMembersBySourceGraph", "Stats.GroupNewMembersBySourceTitle", \.newMembersBySourceGraph, .bars, statsContext.loadNewMembersBySourceGraph),
-                ("languagesGraph", "Stats.GroupLanguagesTitle", \.languagesGraph, .pie, statsContext.loadLanguagesGraph),
-                ("messagesGraph", "Stats.GroupMessagesTitle", \.messagesGraph, .bars, statsContext.loadMessagesGraph),
-                ("actionsGraph", "Stats.GroupActionsTitle", \.actionsGraph, .lines, statsContext.loadActionsGraph),
-                ("topHoursGraph", "Stats.GroupTopHoursTitle", \.topHoursGraph, .hourlyStep, statsContext.loadTopHoursGraph),
-                ("topWeekdaysGraph", "Stats.GroupTopWeekdaysTitle", \.topWeekdaysGraph, .area, statsContext.loadTopWeekdaysGraph),
+            let graphSources: [(id: String, value: KeyPath<GroupStats, StatsGraph>, type: ChartItemType, load: () -> Void)] = [
+                ("growthGraph", \.growthGraph, .lines, statsContext.loadGrowthGraph),
+                ("membersGraph", \.membersGraph, .lines, statsContext.loadMembersGraph),
+                ("newMembersBySourceGraph", \.newMembersBySourceGraph, .bars, statsContext.loadNewMembersBySourceGraph),
+                ("languagesGraph", \.languagesGraph, .pie, statsContext.loadLanguagesGraph),
+                ("messagesGraph", \.messagesGraph, .bars, statsContext.loadMessagesGraph),
+                ("actionsGraph", \.actionsGraph, .lines, statsContext.loadActionsGraph),
+                ("topHoursGraph", \.topHoursGraph, .hourlyStep, statsContext.loadTopHoursGraph),
+                ("topWeekdaysGraph", \.topWeekdaysGraph, .area, statsContext.loadTopWeekdaysGraph),
             ]
             var requested: [String: String] = [:]
             let signal = statsContext.state |> deliverOnMainQueue |> mapToSignal { state -> Signal<Snapshot, NoError> in
@@ -117,7 +114,7 @@ enum GroupStatsLoomLibrary {
                     } else {
                         requested[source.id] = nil
                     }
-                    return Graph(id: source.id, titleKey: source.titleKey, value: graph, type: source.type)
+                    return Graph(id: source.id, value: graph, type: source.type)
                 }
                 return snapshot(stats, graphs: graphs, postbox: account.postbox)
             }
@@ -136,48 +133,46 @@ enum GroupStatsLoomLibrary {
         return (libraries, images, origin)
     }
 
-    static func period(_ minDate: Int32, _ maxDate: Int32) -> String {
-        let from = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(minDate)))
-        let to = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(maxDate)))
-        return "\(from) – \(to)"
+    static func period(_ minDate: Int32, _ maxDate: Int32) -> Value {
+        .record([
+            "start": .string(dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(minDate)))),
+            "end": .string(dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(maxDate)))),
+        ])
+    }
+
+    private static func overviewValue(_ value: StatsValue) -> Value {
+        .record([
+            "current": .double(value.current),
+            "previous": .double(value.previous),
+            "value": .string(compactCount(value.current)),
+            "deltaMagnitude": .string(compactCount(abs(value.current - value.previous))),
+        ])
+    }
+
+    private static func compactCount(_ value: Double) -> String {
+        guard let integer = Int(exactly: value.rounded(.towardZero)), integer < 1_000_000_000_000_000 else { return "" }
+        return integer.prettyNumber
     }
 
     private static func snapshot(_ stats: GroupStats, graphs: [Graph], postbox: Postbox) -> Signal<Snapshot, NoError> {
-        let posters = stats.topPosters.filter { $0.messageCount > 0 }.map { poster in
-            Member(id: poster.peerId, metrics: [("Stats.GroupTopPosterMessages_other", poster.messageCount), ("Stats.GroupTopPosterChars_other", poster.averageChars)])
-        }
-        let admins = stats.topAdmins.filter { $0.deletedCount > 0 || $0.kickedCount > 0 || $0.bannedCount > 0 }.map { admin in
-            Member(id: admin.peerId, metrics: [
-                ("Stats.GroupTopAdminDeletions_other", admin.deletedCount),
-                ("Stats.GroupTopAdminKicks_other", admin.kickedCount),
-                ("Stats.GroupTopAdminBans_other", admin.bannedCount),
-            ])
-        }
-        let inviters = stats.topInviters.filter { $0.inviteCount > 0 }.map { inviter in
-            Member(id: inviter.peerId, metrics: [("Stats.GroupTopInviterInvites_other", inviter.inviteCount)])
-        }
-        let ids = Set((posters + admins + inviters).map(\.id))
-        let overview: [(String, String, StatsValue, Bool)] = [
-            ("members", "Stats.GroupMembers", stats.members, stats.members.current > 0),
-            ("messages", "Stats.GroupMessages", stats.messages, stats.messages.current != 0),
-            ("viewers", "Stats.GroupViewers", stats.viewers, stats.viewers.current > 0),
-            ("posters", "Stats.GroupPosters", stats.posters, stats.posters.current > 0),
-        ]
+        let ids = Set(stats.topPosters.map(\.peerId) + stats.topAdmins.map(\.peerId) + stats.topInviters.map(\.peerId))
         let snapshot = Snapshot(
             dates: period(stats.period.minDate, stats.period.maxDate),
-            overview: overview.filter { $0.3 }.map { ChannelOverviewItem(title: _NSLocalizedString($0.1), value: $0.2.attributedString) },
+            overview: [
+                "members": overviewValue(stats.members),
+                "messages": overviewValue(stats.messages),
+                "viewers": overviewValue(stats.viewers),
+                "posters": overviewValue(stats.posters),
+            ],
             graphs: graphs,
-            posters: posters,
-            admins: admins,
-            inviters: inviters
+            posters: stats.topPosters,
+            admins: stats.topAdmins,
+            inviters: stats.topInviters
         )
         guard !ids.isEmpty else { return .single(snapshot) }
         return postbox.transaction { transaction in
-            let displayable = Set(ids.filter { transaction.getPeer($0)?.rawDisplayTitle.isEmpty == false })
             var result = snapshot
-            result.posters = posters.filter { displayable.contains($0.id) }
-            result.admins = admins.filter { displayable.contains($0.id) }
-            result.inviters = inviters.filter { displayable.contains($0.id) }
+            result.namedPeers = Set(ids.filter { transaction.getPeer($0)?.rawDisplayTitle.isEmpty == false })
             return result
         }
     }

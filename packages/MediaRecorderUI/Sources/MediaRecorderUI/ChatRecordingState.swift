@@ -13,7 +13,6 @@ import TelegramUtils
 import TelegramMedia
 import TelegramMediaUtils
 import ObjcUtils
-import TGVideoCameraMovie
 import AVFoundation
 public enum ChatRecordingStatus : Equatable {
     case paused(duration: Double)

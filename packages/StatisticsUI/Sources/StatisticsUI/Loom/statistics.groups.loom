@@ -7,12 +7,80 @@ meta priority = "medium"
 import groupsStats
 import peers
 
-state data = ["ready": false, "loading": true, "dates": "", "overview": nil, "graphs": [], "posters": [], "admins": [], "inviters": [], "peerIds": []] from groupsStats.state()
-state members = [] from peers.get(data.peerIds)
+state data = nil from groupsStats.state()
+state members = [] from peers.get(rankingPeerIds(data))
 state expanded = ["posters": false, "admins": false, "inviters": false]
 
-func known(ranking) = filter(ranking, member => find(members, p => p.id == member.id) != nil)
-func status(member) = join(map(member.metrics, metric => l10n(metric.key, metric.count)), ", ")
+func rankedPosters(stats) = filter(stats.posters, member => member.hasTitle && member.messageCount > 0)
+func rankedAdmins(stats) = filter(stats.admins, member => member.hasTitle && (member.deletedCount > 0 || member.kickedCount > 0 || member.bannedCount > 0))
+func rankedInviters(stats) = filter(stats.inviters, member => member.hasTitle && member.inviteCount > 0)
+
+func rankedIds(stats) {
+    let ids = unique(map(rankedPosters(stats), "id") + map(rankedAdmins(stats), "id") + map(rankedInviters(stats), "id"))
+    let negative = sortBy(filter(ids, id => startsWith(id, "-")), id => padStart(substring(id, 1), 19, "0"))
+    let positive = sortBy(filter(ids, id => !startsWith(id, "-")), id => padStart(id, 19, "0"))
+    return reverse(negative) + positive
+}
+
+func rankingPeerIds(stats) = stats == nil ? [] : rankedIds(stats)
+func known(ranking, peers) = filter(ranking, member => peers[member.id] != nil)
+func metricText(key, value) = value > 0 ? l10n(key, value) : nil
+
+func status(id, member) {
+    let metrics = id == "posters" ? [
+        metricText("Stats.GroupTopPosterMessages_other", member.messageCount),
+        metricText("Stats.GroupTopPosterChars_other", member.averageChars)
+    ] : id == "admins" ? [
+        metricText("Stats.GroupTopAdminDeletions_other", member.deletedCount),
+        metricText("Stats.GroupTopAdminKicks_other", member.kickedCount),
+        metricText("Stats.GroupTopAdminBans_other", member.bannedCount)
+    ] : [metricText("Stats.GroupTopInviterInvites_other", member.inviteCount)]
+    return join(filter(metrics, text => text != nil), ", ")
+}
+
+func overviewTile(item, index, colors) {
+    let value = item.value
+    let change = value.current - value.previous
+    let percentage = value.previous > 0 && change != 0 ? " (" + fixed(abs(change / value.previous) * 100, 2) + "%)" : ""
+    let detail = change == 0 ? "" : (change > 0 ? "+" : "-") + value.deltaMagnitude + percentage
+    let spoken = detail == "" ? value.value : value.value + " " + detail
+    let merged = change < 0 ? colors.textMatchesRed : colors.textMatchesGreen
+    let tint = detail == "" || merged ? "" : change < 0 && !colors.redMatchesGreen ? "red" : "green"
+    return ["id": index, "title": item.title, "value": merged ? spoken : value.value, "spokenValue": spoken,
+            "detail": merged ? "" : detail, "tint": tint]
+}
+
+func loadedOverviewTiles(values, colors) {
+    let items = [
+        ["title": l10n("Stats.GroupMembers"), "value": values.members, "visible": values.members.current > 0],
+        ["title": l10n("Stats.GroupMessages"), "value": values.messages, "visible": values.messages.current != 0],
+        ["title": l10n("Stats.GroupViewers"), "value": values.viewers, "visible": values.viewers.current > 0],
+        ["title": l10n("Stats.GroupPosters"), "value": values.posters, "visible": values.posters.current > 0]
+    ]
+    return map(filter(items, "visible"), (item, index) => overviewTile(item, index, colors))
+}
+
+func groupOverview(stats, loading) {
+    let tiles = loading ? map([0, 1, 2, 3], index => ["id": index, "title": "0", "value": "0", "spokenValue": "0", "detail": "", "tint": ""])
+                        : loadedOverviewTiles(stats.overview, stats.overviewColors)
+    return ["id": "overview", "state": loading ? "skeleton" : "overview",
+            "rows": map(chunk(tiles, 2), (row, index) => ["id": index * 2, "tiles": row])]
+}
+
+func groupGraphs(charts, loading) {
+    let graphs = [
+        ["id": "growthGraph", "titleKey": "Stats.GroupGrowthTitle"],
+        ["id": "membersGraph", "titleKey": "Stats.GroupMembersTitle"],
+        ["id": "newMembersBySourceGraph", "titleKey": "Stats.GroupNewMembersBySourceTitle"],
+        ["id": "languagesGraph", "titleKey": "Stats.GroupLanguagesTitle"],
+        ["id": "messagesGraph", "titleKey": "Stats.GroupMessagesTitle"],
+        ["id": "actionsGraph", "titleKey": "Stats.GroupActionsTitle"],
+        ["id": "topHoursGraph", "titleKey": "Stats.GroupTopHoursTitle"],
+        ["id": "topWeekdaysGraph", "titleKey": "Stats.GroupTopWeekdaysTitle"]
+    ]
+    let candidates = loading ? slice(graphs, 0, 2) : graphs
+    return filter(candidates, graph => charts[graph.id] != nil && charts[graph.id].state != "empty")
+}
 
 component DatedHeader(text, dates) {
     HStack(spacing: 0, alignment: .bottom) {
@@ -22,20 +90,20 @@ component DatedHeader(text, dates) {
     }.padding(leading: 34, top: 4, bottom: 7, trailing: 34)
 }
 
-component ChartSection(graph) {
+component ChartSection(graph, chart) {
     SectionGap()
     Header(text: l10n(graph.titleKey))
-    StatsChart(chart: graph.chart).id(graph.id)
+    StatsChart(chart: chart).id(graph.id)
 }
 
-component Ranking(id, title, entries) {
+component Ranking(id, title, dates, entries, peers) {
     let visible = expanded[id] ? entries : slice(entries, 0, 10)
     let remaining = count(entries) - count(visible)
-    DatedHeader(text: title, dates: data.dates)
+    DatedHeader(text: title, dates: dates)
     Card(trailing: remaining > 0 ? 0 : 1) {
         for member, i in visible key member.id {
-            let peer = find(members, p => p.id == member.id)
-            PeerRow(id: id + "-" + member.id, avatar: peer.avatar, title: peer.title, status: status(member), height: 56, photo: 36)
+            let peer = peers[member.id][0]
+            PeerRow(id: id + "-" + member.id, avatar: peer.avatar, title: peer.title, status: status(id, member), height: 56, photo: 36)
                 .onTap { groupsStats.openProfile(member.id) }
             if i < count(visible) - 1 || remaining > 0 {
                 RowSeparator(inset: 46)
@@ -54,34 +122,37 @@ component Ranking(id, title, entries) {
 }
 
 FillScreen(bottom: 0) {
-    if data.ready {
+    if data != nil {
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {
+                let loading = data.dates == nil
+                let dates = loading ? "" : data.dates.start + " – " + data.dates.end
                 SectionGap()
-                if data.loading {
+                if loading {
                     Header(text: l10n("Stats.GroupOverview"))
                 } else {
-                    DatedHeader(text: l10n("Stats.GroupOverview"), dates: data.dates)
+                    DatedHeader(text: l10n("Stats.GroupOverview"), dates: dates)
                 }
-                StatisticsOverview(overview: data.overview).id("overview")
-                for graph in data.graphs key graph.id { ChartSection(graph: graph) }
-                if !data.loading {
-                    let posters = known(data.posters)
-                    let admins = known(data.admins)
-                    let inviters = known(data.inviters)
+                StatisticsOverview(overview: groupOverview(data, loading)).id("overview")
+                for graph in groupGraphs(data.charts, loading) key graph.id { ChartSection(graph: graph, chart: data.charts[graph.id]) }
+                if !loading {
+                    let peerIndex = groupBy(members, "id")
+                    let posters = known(rankedPosters(data), peerIndex)
+                    let admins = known(rankedAdmins(data), peerIndex)
+                    let inviters = known(rankedInviters(data), peerIndex)
                     SectionGap()
                     if count(posters) > 0 {
-                        Ranking(id: "posters", title: l10n("Stats.GroupTopPostersTitle"), entries: posters)
+                        Ranking(id: "posters", title: l10n("Stats.GroupTopPostersTitle"), dates: dates, entries: posters, peers: peerIndex)
                     }
                     if count(admins) > 0 {
                         if count(posters) > 0 { SectionGap() }
-                        Ranking(id: "admins", title: l10n("Stats.GroupTopAdminsTitle"), entries: admins)
+                        Ranking(id: "admins", title: l10n("Stats.GroupTopAdminsTitle"), dates: dates, entries: admins, peers: peerIndex)
                     } else {
                         SectionGap()
                     }
                     if count(inviters) > 0 {
                         if count(posters) > 0 && count(admins) > 0 { SectionGap() }
-                        Ranking(id: "inviters", title: l10n("Stats.GroupTopInvitersTitle"), entries: inviters)
+                        Ranking(id: "inviters", title: l10n("Stats.GroupTopInvitersTitle"), dates: dates, entries: inviters, peers: peerIndex)
                     }
                     if count(inviters) == 0 || (count(posters) > 0 && count(admins) > 0) {
                         SectionGap()

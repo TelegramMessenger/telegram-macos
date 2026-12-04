@@ -3,9 +3,11 @@ import entertainmentSidebar
 meta background = "clear"
 meta acceptsFocus = false
 
-state cornerRadius = 20
+state macOS26 = true
 state canSendMessages = nil from entertainmentSidebar.canSendMessages()
 state canShow = false
+
+func cornerRadius() = macOS26 ? 20 : 8
 
 on checkAvailability(chatEligible) {
     canShow = chatEligible && canSendMessages == true
@@ -30,6 +32,6 @@ on paneDidDisappear(animated) {
 ZStack {
     ZStack {
         Media("entertainment:picker").fillWidth().fillHeight().id("picker")
-    }.fillWidth().fillHeight().cornerRadius(cornerRadius).cornerRadius(curve: "continuous").clip()
+    }.fillWidth().fillHeight().cornerRadius(cornerRadius()).cornerRadius(curve: "continuous").clip()
 //TODOLOOM(K-004)
-}.fillWidth().fillHeight().glass(radius: cornerRadius, tint: "background", tintAlpha: 0.55, shadow: true, border: true)
+}.fillWidth().fillHeight().glass(radius: cornerRadius(), tint: "background", tintAlpha: 0.55, shadow: true, border: true)

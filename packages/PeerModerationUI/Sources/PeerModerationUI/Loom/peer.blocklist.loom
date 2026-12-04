@@ -17,6 +17,9 @@ state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Co
 func barHidden() = !data.channel || !data.canBan
 func barState() = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": barHidden() || (count(data.peers) == 0 && !searching)], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": barHidden()]]
 func peer(id) = find(data.peers, p => p.id == id)
+func statusText(status) = status.restrictedBy != nil ? l10n(status.blocked ? "Channel.Blacklist.BlockedBy" : "Channel.Blacklist.RestrictedBy", status.restrictedBy)
+    : status.botAccess != nil ? l10n(status.botAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
+    : status.presence ?? l10n("Peer.Status.recently")
 func menuItems(p) = (data.isChannel ? [] : [["title": l10n("Channel.Blacklist.Context.AddToGroup"), "id": "returnToGroup", "icon": "menu_plus"], ["separator": true]])
     + [["title": l10n("Channel.Blacklist.Context.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]]
 
@@ -92,7 +95,7 @@ Screen {
                 List(spacing: 0) {
                     for p, i in data.peers key p.id {
                         if i > 0 { RowSeparator(inset: editing ? 104 : 66) }
-                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: p.status, height: 50, photo: 36, enabled: !p.removing, deleting: editing, deletable: p.editable)
+                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: 50, photo: 36, enabled: !p.removing, deleting: editing, deletable: p.editable)
                     }
                 }.loadMore(loading: data.loading, token: count(data.peers))
             }

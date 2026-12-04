@@ -96,11 +96,8 @@ enum AffiliateLinkLoomLibrary {
         libraries.implement("affiliateLink.displayLink") { args in
             .string(String(decoding: args[0].text.utf16.prefix(16_384), as: UTF16.self))
         }
-
-        libraries.implement("affiliateLink.linkText") { args in
-            .string(args[0].text
-                .replacingOccurrences(of: "{commission}", with: args[1].text)
-                .replacingOccurrences(of: "{bot}", with: args[2].text))
+        libraries.implement("affiliateLink.replacePlaceholder") { args in
+            .string(args[0].text.replacingOccurrences(of: args[1].text, with: args[2].text))
         }
         return (libraries, avatars)
     }

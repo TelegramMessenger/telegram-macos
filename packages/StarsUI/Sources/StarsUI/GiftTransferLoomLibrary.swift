@@ -49,12 +49,13 @@ public enum GiftTransferLoomLibrary {
                 listedPeers = Set(sortedContacts.map(\.id)).union(frequentIds)
                 avatars.update((frequentPeers + sortedContacts).map { $0._asPeer() })
                 let presences = contacts.presences.merging(frequent.1, uniquingKeysWith: { contact, _ in contact })
-                let makeRow: (EnginePeer) -> Value = { peer in row(peer, presence: presences[peer.id], context: context) }
+                let makeRow: (EnginePeer) -> Value = { peer in
+                    row(peer, presence: presences[peer.id], context: context, birthday: birthdays.contains(peer.id), frequent: frequentIds.contains(peer.id))
+                }
                 update(.record([
                     "ready": .bool(true),
-                    "birthdays": .list(sortedContacts.filter { birthdays.contains($0.id) }.map(makeRow)),
                     "frequent": .list(frequentPeers.map(makeRow)),
-                    "contacts": .list(contactSections(sortedContacts.filter { !frequentIds.contains($0.id) }, makeRow: makeRow)),
+                    "contacts": .list(sortedContacts.map(makeRow)),
                 ]))
             })
             return { disposable.dispose() }
@@ -63,7 +64,7 @@ public enum GiftTransferLoomLibrary {
         libraries.implementSource("giftTransfer.search") { args, _, update in
             let query = args[0].text
             searchPeers = []
-            update(searchValue(query, searching: !query.isEmpty))
+            update(searchValue(query, complete: false))
             guard !query.isEmpty else { return {} }
 
             let local = context.engine.contacts.searchLocalPeers(query: query.lowercased())
@@ -80,7 +81,7 @@ public enum GiftTransferLoomLibrary {
                 }
                 searchPeers = seen
                 avatars.update(peers.map { $0._asPeer() })
-                update(searchValue(query, searching: !remote.1, peers: peers.map { row($0, presence: nil, context: context) }))
+                update(searchValue(query, complete: remote.1, peers: peers.map { row($0, presence: nil, context: context) }))
             })
             return { disposable.dispose() }
         }
@@ -168,48 +169,29 @@ public enum GiftTransferLoomLibrary {
         }
     }
 
-    private static func row(_ peer: EnginePeer, presence: EnginePeer.Presence?, context: any AccountContextProtocol) -> Value {
-        let status: String
-        let statusColor: String
+    private static func row(_ peer: EnginePeer, presence: EnginePeer.Presence?, context: any AccountContextProtocol, birthday: Bool = false, frequent: Bool = false) -> Value {
+        let title = peer._asPeer().displayTitle
+        let presenceText: String?
+        let accent: Bool
         if case .user = peer, let presence {
             let (text, _, color) = userPresenceText(presence._asPresence(), timeDifference: context.timeDifference, relativeTo: Int32(Date().timeIntervalSince1970))
-            status = text
-            statusColor = color == theme.colors.accent ? "accent" : "secondary"
+            presenceText = text
+            accent = color == theme.colors.accent
         } else {
-            status = peer.addressName.flatMap { $0.isEmpty ? nil : "@" + $0 } ?? ""
-            statusColor = "secondary"
+            presenceText = nil
+            accent = false
         }
-        return .record([
-            "id": .string(String(peer.id.toInt64())),
-            "title": .string(peer._asPeer().displayTitle),
-            "status": .string(status),
-            "statusColor": .string(statusColor),
-            "avatar": .string(LoomPeerAvatars.name(peer.id)),
-        ])
+        let initial = title.first.flatMap { $0.isLetter ? String($0).uppercased() : nil }
+        return peerShape.make(
+            .bool(accent), .string(peer.addressName ?? ""), .string(LoomPeerAvatars.name(peer.id)),
+            .bool(birthday), .bool(frequent), .string(String(peer.id.toInt64())), .string(initial ?? ""),
+            presenceText.map(Value.string) ?? .null, .string(title)
+        )
     }
 
-    private static func contactSections(_ contacts: [EnginePeer], makeRow: (EnginePeer) -> Value) -> [Value] {
-        var letters: [String] = []
-        var groups: [String: [Value]] = [:]
-        var other: [Value] = []
-        for peer in contacts {
-            let row = makeRow(peer)
-            if let first = peer._asPeer().displayTitle.first, first.isLetter {
-                let letter = String(first).uppercased()
-                if groups[letter] == nil { letters.append(letter) }
-                groups[letter, default: []].append(row)
-            } else {
-                other.append(row)
-            }
-        }
-        if !other.isEmpty {
-            letters.append("#")
-            groups["#"] = other
-        }
-        return letters.map { .record(["letter": .string($0), "peers": .list(groups[$0] ?? [])]) }
-    }
+    private static let peerShape = LoomShape.builder(["accent", "address", "avatar", "birthday", "frequent", "id", "initial", "presence", "title"])
 
-    private static func searchValue(_ query: String, searching: Bool, peers: [Value] = []) -> Value {
-        .record(["query": .string(query), "searching": .bool(searching), "peers": .list(peers)])
+    private static func searchValue(_ query: String, complete: Bool, peers: [Value] = []) -> Value {
+        .record(["query": .string(query), "complete": .bool(complete), "peers": .list(peers)])
     }
 }

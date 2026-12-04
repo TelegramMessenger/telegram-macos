@@ -13,10 +13,15 @@ final class DownloadSettingsFlowTests: XCTestCase {
         "every change re-renders from the saved category and the autoplay preferences (autoDownload.state)",
     ]
 
-    private func source() throws -> String {
+    private func document(libraries: LoomLibraries, trust: LoomTrust = .app) throws -> Document {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("DataUsageUI/Sources/DataUsageUI/Loom/settings.auto_download.loom"), encoding: .utf8)
+        let directory = root.appendingPathComponent("DataUsageUI/Sources/DataUsageUI/Loom")
+        let file = directory.appendingPathComponent("settings.auto_download.loom")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: trust,
+                                                modules: LoomScreenBuild.moduleFiles(root: directory))
+        return try Document(data: document.encoded())
     }
 
     private func elements(_ runtime: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
@@ -40,23 +45,18 @@ final class DownloadSettingsFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
     }
 
-    private static let steps: [Value] = ["1 MB", "5 MB", "10 MB", "50 MB", "100 MB", "300 MB", "500 MB", "2 GB"].map { .string($0) }
+    private static let steps: [Value] = [1, 5, 10, 50, 100, 300, 500, 2000].map { .int($0 * 1_048_576) }
 
     private static func state(private p: Bool = true, groups: Bool = false, channels: Bool = true, limit: Int? = 3, isVideo: Bool = false, preload: Bool = true) -> Value {
-        let labels = steps.map { $0.text }
-        return .record([
+        .record([
             "ready": .bool(true),
             "privateChats": .bool(p),
             "groupChats": .bool(groups),
             "channels": .bool(channels),
-            "hasLimit": .bool(limit != nil),
-            "steps": .list(steps),
-            "sizeIndex": .int(limit ?? 0),
-            "sizeLabel": .string(limit.map { labels[$0] } ?? ""),
+            "fileSize": limit.map { steps[$0] } ?? .null,
+            "sizeLimits": .list(steps),
             "isVideo": .bool(isVideo),
-            "preloadEnabled": .bool((limit ?? 0) >= 1),
             "preload": .bool(preload),
-            "limitMB": .string(limit.map { labels[$0].replacingOccurrences(of: " MB", with: "") } ?? ""),
         ])
     }
 
@@ -85,7 +85,7 @@ final class DownloadSettingsFlowTests: XCTestCase {
     }
 
     private func runtime(_ h: Harness) throws -> LoomRuntime {
-        let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
+        let doc = try document(libraries: h.libraries)
         XCTAssertEqual(doc.meta["commandBackKeyPassThrough"], .bool(true))
         XCTAssertEqual(doc.meta["swipeBackUsesDistanceThreshold"], .bool(true))
         let runtime = LoomRuntime(document: doc, initialState: [:], libraries: h.libraries, trust: .app)
@@ -95,7 +95,7 @@ final class DownloadSettingsFlowTests: XCTestCase {
     }
 
     func testCompilesOnlyForApps() throws {
-        XCTAssertThrowsError(try LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .user))
+        XCTAssertThrowsError(try document(libraries: LoomTelegramLibraries.registry(), trust: .user))
     }
 
     func testNothingUntilTheStateLoads() throws {

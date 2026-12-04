@@ -25,6 +25,10 @@ final class ComplicatedReportFlowTests: XCTestCase {
         ["kind": "comment", "title": "Details", "id": "AAI=", "optional": .bool(optional)]
     }
 
+    private func response(_ page: Value) -> Value {
+        ["received": true, "page": page]
+    }
+
     private func screen(_ calls: Calls, page: Value) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
@@ -93,21 +97,21 @@ final class ComplicatedReportFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "choice"), secondOption)
 
         let next = optionsPage([firstOption])
-        try XCTUnwrap(calls.reply)(next)
+        try XCTUnwrap(calls.reply)(response(next))
         _ = runtime.flush()
         XCTAssertEqual(calls.opened, [next])
         XCTAssertEqual(calls.cancellations, 1)
         XCTAssertEqual(runtime.value(of: "choice"), .some(.null))
 
         try tap("option.1", in: runtime)
-        try XCTUnwrap(calls.reply)(next)
+        try XCTUnwrap(calls.reply)(response(next))
         _ = runtime.flush()
         XCTAssertEqual(calls.options, [secondOption, secondOption])
         XCTAssertEqual(calls.opened, [next, next])
 
         let nested = try screen(calls, page: next)
         try tap("option.0", in: nested)
-        try XCTUnwrap(calls.reply)(commentPage(optional: false))
+        try XCTUnwrap(calls.reply)(response(commentPage(optional: false)))
         _ = nested.flush()
         XCTAssertEqual(calls.options, [secondOption, secondOption, firstOption])
         XCTAssertEqual(calls.opened, [next, next, commentPage(optional: false)])
@@ -118,14 +122,14 @@ final class ComplicatedReportFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try screen(calls, page: optionsPage([firstOption]))
         try tap("option.0", in: runtime)
-        try XCTUnwrap(calls.reply)(["kind": "empty"])
+        try XCTUnwrap(calls.reply)(["received": false])
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "choice"), .some(.null))
         XCTAssertTrue(calls.opened.isEmpty)
         XCTAssertTrue(calls.results.isEmpty)
 
         try tap("option.0", in: runtime)
-        try XCTUnwrap(calls.reply)(["kind": "done"])
+        try XCTUnwrap(calls.reply)(response(.null))
         _ = runtime.flush()
         try tap("option.0", in: runtime)
         XCTAssertEqual(calls.options, [firstOption, firstOption])

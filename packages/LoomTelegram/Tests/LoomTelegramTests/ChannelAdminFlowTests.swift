@@ -47,7 +47,7 @@ final class ChannelAdminFlowTests: XCTestCase {
     private func screen(_ calls: Calls, info: Value, participant: Value, rank: String? = nil) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChannelAdminUI/Sources/ChannelAdminUI/Loom/channel.admin.loom"), encoding: .utf8)
+        let url = root.appendingPathComponent("ChannelAdminUI/Sources/ChannelAdminUI/Loom/channel.admin.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("channelAdmin.info") { _, _, update in update(info); return {} }
         libraries.implementSource("peers.get") { args, _, update in
@@ -68,7 +68,9 @@ final class ChannelAdminFlowTests: XCTestCase {
         libraries.implementAction("ui.info") { args, _ in calls.infos.append(args[0].text) }
         libraries.implementAction("ui.toast") { args, _ in calls.toasts.append(args[0].text) }
         libraries.implementAction("ui.done") { _, _ in calls.done += 1 }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary)
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.admins.rights"))
         let rankValue: Value = rank.map { .string($0) } ?? .null

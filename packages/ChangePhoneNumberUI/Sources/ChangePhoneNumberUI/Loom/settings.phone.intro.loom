@@ -6,19 +6,19 @@ meta ready = "ready"
 import changePhoneIntro
 import ui
 
-state intro = ["ready": false, "phone": nil, "sticker": false] from changePhoneIntro.state()
+state intro = ["peer": nil, "showsSticker": false, "stickerAvailable": nil] from changePhoneIntro.state()
 state ready = false
 state title = ""
 
 on change(name) {
     if name == "intro" {
-        title = intro.phone ?? ""
-        ready = intro.ready
+        title = intro.peer.formattedPhone ?? ""
+        ready = intro.peer != nil
     }
 }
 
 VStack(spacing: 0) {
-    if intro.sticker {
+    if intro.showsSticker && intro.stickerAvailable {
         Media("lottie:change_sim").frame(width: 120, height: 120).accessibility(role: "none")
     }
     Text(l10n("ChangePhoneNumber.Intro.Description")).font(.body).color(.secondary).textAlign(.center).markdown().padding(h: 30, top: 10)

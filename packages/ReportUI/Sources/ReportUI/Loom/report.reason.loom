@@ -11,7 +11,10 @@ meta analytics = "report.reason"
 import report
 import ui
 
+state selectedComment = ""
+
 on pick(reason) {
+    selectedComment = str(reason) == "custom" ? nil : ""
     report.select(reason)
     ui.done()
 }

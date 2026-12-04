@@ -17,7 +17,7 @@ final class ChatListLoomForumHeader: View {
 
     private struct LayoutKey: Equatable {
         let labels: Labels
-        let width: CGFloat
+        let size: CGSize
         let appearance: ObjectIdentifier
         let language: ObjectIdentifier
         let smoothText: Bool
@@ -32,6 +32,7 @@ final class ChatListLoomForumHeader: View {
     private var statusFrame: CGRect = .zero
     private var spokenStatus: String?
     private var labels = Labels(title: "", status: "", sidebar: false)
+    private var titleSideInset: CGFloat?
     private var lastLayout: LayoutKey?
     var openProfile: (() -> Void)?
     var contextMenu: (() -> ContextMenu?)? {
@@ -73,6 +74,13 @@ final class ChatListLoomForumHeader: View {
         labels = Labels(title: title, status: status, sidebar: sidebar)
         let spoken = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(NSAttributedString(string: status)))
         spokenStatus = spoken.isEmpty ? nil : spoken
+        updateContents()
+    }
+
+    func setTitleSideInset(_ inset: CGFloat?) {
+        guard titleSideInset != inset else { return }
+        titleSideInset = inset
+        lastLayout = nil
         updateContents()
     }
 
@@ -149,16 +157,16 @@ final class ChatListLoomForumHeader: View {
     private func updateContents(appearance: Appearance = appAppearance) {
         screen.view.frame = bounds
         options.view.frame = CGRect(x: bounds.width - 40, y: round((bounds.height - 30) / 2), width: 30, height: 30)
-        let key = LayoutKey(labels: labels, width: bounds.width, appearance: ObjectIdentifier(appearance.presentation),
+        let key = LayoutKey(labels: labels, size: bounds.size, appearance: ObjectIdentifier(appearance.presentation),
                             language: ObjectIdentifier(appearance.language), smoothText: backingScaleFactor == 1)
         guard key != lastLayout else { return }
         lastLayout = key
         options.update(image: "icon.chatListComposeOptions", label: optionsLabel)
-        let textWidth = max(1, bounds.width - 130)
-        let minX = labels.sidebar ? 0 : Window.controlsInset + 15
+        let minX = titleSideInset == nil && !labels.sidebar ? Window.controlsInset + 15 : 0
+        let textWidth = max(1, bounds.width - 2 * (titleSideInset ?? 65))
         let colors = appearance.presentation.colors
         func position(_ size: CGSize, top: CGFloat) -> CGRect {
-            let x = max(minX, round((bounds.width - size.width) / 2))
+            let x = max(minX, round(bounds.midX - size.width / 2))
             return CGRect(origin: CGPoint(x: x, y: top), size: size)
         }
         func record(_ frame: CGRect) -> Value {
@@ -167,11 +175,13 @@ final class ChatListLoomForumHeader: View {
         screen.performPresentationUpdate(appearance: appearance) { palette in
             let title = label(labels.title, id: "title", font: .medium(.text), color: colors.text, width: textWidth, palette: palette)
             let status = label(labels.status, id: "status", font: .normal(.text), color: colors.grayText, width: textWidth, palette: palette)
-            statusFrame = position(status.size, top: 11 + title.size.height)
+            let labelsHeight = title.size.height + (status.size.height > 0 ? status.size.height + 1 : 0)
+            let titleTop = titleSideInset == nil ? 10 : floorToScreenPixels(backingScaleFactor, max(0, (bounds.height - labelsHeight) / 2))
+            statusFrame = position(status.size, top: titleTop + title.size.height + 1)
             screen.view.runtime.set("header", .record([
                 "titleSpans": title.spans,
                 "statusSpans": status.spans,
-                "titleFrame": record(position(title.size, top: 10)),
+                "titleFrame": record(position(title.size, top: titleTop)),
                 "statusFrame": record(statusFrame),
                 "smoothText": .bool(key.smoothText),
             ]))

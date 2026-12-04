@@ -147,8 +147,8 @@ private final class AppWalletUIEnvironment: WalletUIEnvironment {
         LoomScreens.open("settings.passcode_settings", context: context, native: ["installsForWallet": true], presentation: .push)
     }
 
-    func rarityBadge(_ rarity: StarGift.UniqueGift.Attribute.Rarity) -> (text: String, color: NSColor?) {
-        (text: rarity.badgeText, color: rarity.badgeColor)
+    func rarityBadgeColor(_ rarity: StarGift.UniqueGift.Attribute.Rarity) -> NSColor? {
+        rarity.badgeColor
     }
 
     func openGiftValue(_ gift: StarGift.UniqueGift) {
@@ -1401,6 +1401,23 @@ func preloadWalletPeerCard(context: AccountContext, card: WalletCard) {
 @available(macOS 10.15, *)
 func widgetWalletAvailable(_ context: AccountContext) -> Bool {
     context.walletContext != nil && WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable
+}
+
+@available(macOS 10.15, *)
+func openWidgetWallet(context: AccountContext, message: Message, call: WidgetSandbox.WalletCall, complete: @escaping (Result<WidgetSandbox.WidgetRequestAnswer, WidgetSandbox.WidgetRequestFailure>) -> Void) {
+    let bot: TelegramUser?
+    if let id = message.inlineBotAttribute?.peerId {
+        bot = message.peers[id] as? TelegramUser
+    } else if let author = message.forwardInfo?.author as? TelegramUser, author.botInfo != nil {
+        bot = author
+    } else {
+        bot = message.author as? TelegramUser
+    }
+    guard let bot else { complete(.failure(.notAllowed)); return }
+    let messageId = message.id
+    openWidgetWallet(context: context, bot: bot, call: call, queryAnswer: { queryType, data in
+        context.engine.messages.requestBotWidgetQueryAnswer(messageId: messageId, data: data, queryType: queryType)
+    }, complete: complete)
 }
 
 @available(macOS 10.15, *)

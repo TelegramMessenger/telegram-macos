@@ -2,7 +2,13 @@
 
 The short reference for building or changing an app screen. The walkthrough with a worked example is [START_HERE §5](../../START_HERE.md#5-creating-a-new-screen). For the language, run `loom docs start`, then `state`, `layout`, `lists`, `overlays` and `recipes`. For the components, run `loom docs prelude` ([prelude.md](../../../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.md)).
 
-## The loop
+## Changing a screen: seconds, not minutes
+
+Edit `packages/<Pkg>/Sources/<Pkg>/Loom/<id>.loom` in the checkout. The running Debug app re-renders the open screen within a second, and English strings in `Localizable.strings` reload live too. Look at it with `tools/tgdev/tgdev shot --window <id> -o shot.png`, then commit. For a new string, also run `python3 -B tools/l10n gen` (about 2 s).
+
+Don't build or relaunch the app, and don't run `loom check`, `loom test`, flow tests, `compile-screens` or `--affected` for a markup-only change. CI compiles every screen, and `tools/tgprecommit` says "Markup only: no tests". Run tests only when Swift changes: the library, host or engine ([START_HERE §4](../../START_HERE.md#4-fixing-a-ui-bug)).
+
+## New screen: the full loop
 
 ```
 export PATH="$PWD/tools/loom:$PATH"

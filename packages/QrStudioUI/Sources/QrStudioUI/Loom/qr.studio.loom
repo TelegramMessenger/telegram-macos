@@ -45,13 +45,9 @@ state data = [
     "fillColors": [],
     "fillKey": "",
     "emojiPickerKey": "",
-    "cardAccessibility": "",
     "hasPaidPrice": false,
-    "paidPrice": 0,
     "codeRemoveFee": false,
     "codeExpires": false,
-    "colorsTitle": "",
-    "giftsTitle": "",
     "themeRows": [],
     "paletteRows": [],
     "giftsLoaded": false,
@@ -82,7 +78,8 @@ state pill = [
     "detailH": 0,
     "dotX": 0,
     "dotY": 0,
-    "accessibility": "",
+    "price": nil,
+    "remainingSeconds": 0,
     "bump": 0,
     "fade": 0.2,
     "smooth": false
@@ -98,6 +95,24 @@ func bounceTimes() = [0, 0.1463, 0.1707, 0.1951, 0.2195, 0.2439, 0.2683, 0.2927,
 
 func iconStyle() = data.glassIsDark ? "dark" : "light"
 func headerIconStyle() = data.panelIsDark ? "dark" : "light"
+
+func pillClock(seconds) = "\(floor(seconds / 60)):\(padStart(str(seconds % 60), 2, "0"))"
+
+func pillAccessibility() = pill.kind == 0
+    ? (pill.price == nil ? "" : l10n("QrStudio.Controller.PillRemoveFee", str(pill.price)))
+    : l10n("QrStudio.Controller.PillFree") + ", " + (pill.kind == 2
+        ? l10n("QrStudio.Controller.PillExpiresIn", pillClock(pill.remainingSeconds))
+        : l10n("QrStudio.Controller.PillPermanent"))
+
+func toastText(kind) = kind == "premiumEmoji" ? l10n("QrStudio.Controller.PremiumEmoji")
+    : kind == "codeExpiresInMinute" ? l10n("QrStudio.Controller.CodeExpiresInMinute")
+    : kind == "codeFree" ? l10n("QrStudio.Controller.CodeFree")
+    : kind == "codePermanent" ? l10n("QrStudio.Controller.CodePermanent")
+    : kind == "codeReset" ? l10n("QrStudio.Controller.CodeReset")
+    : kind == "feeRestored" ? l10n("QrStudio.Controller.FeeRestored")
+    : kind == "linkCopied" ? l10n("QrStudio.Controller.LinkCopied")
+    : kind == "imageCopied" ? l10n("QrStudio.Controller.ImageCopied")
+    : l10n("QrStudio.Controller.SomethingWentWrong")
 
 func shareMenuItems() = [
     ["id": "share", "title": l10n("QrStudio.Controller.MenuShare"), "icon": "menu_share"],
@@ -218,7 +233,7 @@ component SwatchCell(item, isTheme) {
         .frame(width: 58, height: 58)
         .pressScale(1.03)
         .id(isTheme ? "theme-\(item.id)" : "palette-\(item.id)")
-        .accessibility(item.label, role: "radioButton", value: selected)
+        .accessibility(isTheme ? item.id : l10n("VoiceOver.Common.Color"), role: "radioButton", value: selected)
         .onTap {
             if isTheme {
                 qrStudio.selectTheme(item.id)
@@ -453,7 +468,7 @@ ZStack(alignment: .topLeading) {
             .offset(x: 50, y: sheetOpen ? data.cardOpenY + sheetPull * 0.6 : data.cardRestY)
             .animation(spring: sheetOpen ? 0.42 : 0.34, bounce: sheetOpen ? 0.1 : 0.04)
             .id("card")
-            .accessibility(data.cardAccessibility, role: "image")
+            .accessibility(l10n("VoiceOver.Common.QRCode") + (data.username == "" ? "" : ", @" + data.username), role: "image")
             .onTap {
                 if sheetOpen {
                     emit("closeSheet")
@@ -472,7 +487,7 @@ ZStack(alignment: .topLeading) {
                     .offset(x: floor((400 - pill.width - 20) / 2))
                     .animation(spring: 0.5, bounce: 0)
                     .id("code-pill")
-                    .accessibility(pill.accessibility, role: "button")
+                    .accessibility(pillAccessibility(), role: "button")
                     .onTap { emit("tapCodePill") }
                     .onMenu {
                         if data.codeRemoveFee {
@@ -586,7 +601,7 @@ ZStack(alignment: .topLeading) {
                                 Spacer().frame(height: 18)
                             }
                             if count(data.paletteRows) > 0 {
-                                Text(data.colorsTitle)
+                                Text(upper(l10n("QrStudio.ColorsTabView.Title")))
                                     .font(size: 13, weight: .semibold)
                                     .color(data.panelSecondary)
                                     .lineLimit(1)
@@ -675,7 +690,7 @@ ZStack(alignment: .topLeading) {
                         ScrollView {
                             VStack(spacing: 0, alignment: .center) {
                                 Spacer().frame(height: 16)
-                                Text(data.giftsTitle)
+                                Text(upper(l10n("QrStudio.GiftsTabView.Title")))
                                     .font(size: 13, weight: .semibold)
                                     .color(data.panelSecondary)
                                     .lineLimit(1)
@@ -727,18 +742,20 @@ ZStack(alignment: .topLeading) {
 
         if data.toast != nil {
             let toast = data.toast
+            let canSubscribe = toast.kind == "premiumEmoji"
             HStack(spacing: 12) {
                 Image("qrStudio:toast:\(toast.icon)")
                     .frame(width: 30, height: 30)
                     .accessibility(role: "none")
-                Text(toast.text)
+                Text(toastText(toast.kind))
                     .font(size: 14)
                     .color("#ffffff")
                     .lineLimit(2)
-                    .frame(maxWidth: toast.action != "" ? 200 : 270)
-                if toast.action != "" {
+                    .frame(maxWidth: canSubscribe ? 200 : 270)
+                if canSubscribe {
+                    let title = l10n("QrStudio.Controller.Subscribe")
                     Button {
-                        Text(toast.actionTitle)
+                        Text(title)
                             .font(size: 14, weight: .semibold)
                             .color("#73baff")
                             .lineLimit(1)
@@ -746,8 +763,8 @@ ZStack(alignment: .topLeading) {
                         .spacing(0)
                         .pressScale(1.03)
                         .id("toast-action")
-                        .accessibility(toast.actionTitle, role: "button")
-                        .onTap { emit("toastAction", toast.action) }
+                        .accessibility(title, role: "button")
+                        .onTap { emit("toastAction", "subscribe") }
                 }
             }
                 .pixelCenter()

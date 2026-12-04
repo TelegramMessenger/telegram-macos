@@ -8,16 +8,13 @@ import InputDataUI
 import Localization
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
 import ShortPeerRow
-import SelectPeersUI
 import HiddenChats
 import LoomCore
 import LoomTelegram
 
 enum NotificationCategoryLoomLibrary {
     private final class Store {
-        var settings: GlobalNotificationSettingsSet = .defaultSettings
         var exceptions: [PeerId] = []
         var automatic: [PeerId] = []
         var peers: [PeerId: EnginePeer] = [:]
@@ -81,7 +78,6 @@ enum NotificationCategoryLoomLibrary {
                 automaticPeers = .single([])
             }
             let disposable = combineLatest(queue: .mainQueue(), globalNotificationSettings(postbox: context.account.postbox), appNotificationSettings(accountManager: context.sharedContext.accountManager), context.engine.peers.notificationSoundList(), exceptionsContext.exceptions(for: category), exceptionsContext.loaded, automaticPeers).start(next: { settings, inApp, soundList, exceptions, loaded, automatic in
-                store.settings = settings
                 store.exceptions = exceptions.map { $0.peer.id }
                 store.automatic = automatic.map { $0.id }
                 var peers: [PeerId: EnginePeer] = [:]
@@ -136,8 +132,7 @@ enum NotificationCategoryLoomLibrary {
             })
         }
         libraries.implementAction("notifications.addException") { _, _ in
-            let behavior = SelectChatsBehavior(settings: category.selectSettings, excludePeerIds: store.exceptions, limit: 1)
-            _ = (selectModalPeers(window: context.window, context: context, title: L.notificationSettings.exceptionsAdd, behavior: behavior) |> deliverOnMainQueue).start(next: { peerIds in
+            _ = (SettingsHooks.shared.selectNotificationExceptionPeer(context.window, context, category, store.exceptions, L.notificationSettings.exceptionsAdd) |> deliverOnMainQueue).start(next: { peerIds in
                 guard let peerId = peerIds.first else {
                     return
                 }
@@ -204,79 +199,45 @@ enum NotificationCategoryLoomLibrary {
     private static func record(category: NotificationSettingsCategory, settings: GlobalNotificationSettingsSet, inAppTone: PeerMessageSound, soundList: NotificationSoundList?, exceptions: [NotificationException], loaded: Bool, automatic: [EnginePeer]) -> Value {
         let messageSettings = category.messageSettings(settings)
         let story = messageSettings.storySettings
-        let previews = category == .stories ? story.hideSender != .hide : messageSettings.displayPreviews
-        let sound = effectiveCategorySound(category == .stories ? story.sound : messageSettings.sound)
+        let sound = category == .stories ? story.sound : messageSettings.sound
+        let file: Value
+        if case let .cloud(id) = sound, let item = soundList?.sounds.first(where: { $0.file.fileId.id == id }) {
+            file = NotificationLoomModel.cloudFile(item)
+        } else {
+            file = .null
+        }
         let now = Int32(Date().timeIntervalSince1970)
         return .record([
             "ready": .bool(true),
             "loaded": .bool(loaded),
+            "now": .int(Int(now)),
             "enabled": .bool(messageSettings.enabled),
-            "storyMute": .string(name(story.mute)),
-            "previews": .bool(previews),
-            "sound": .string(localizedPeerNotificationSoundString(sound: sound, default: inAppTone, list: soundList?.sounds)),
-            "exceptions": .list(exceptions.map { peerRecord($0.peer, settings: $0.settings, automatic: false, now: now) }),
-            "automatic": .list(automatic.map { peerRecord($0, settings: .defaultSettings, automatic: true, now: now) }),
+            "storyMute": .string(NotificationLoomModel.name(story.mute)),
+            "hideSender": .string(NotificationLoomModel.name(story.hideSender)),
+            "displayPreviews": .bool(messageSettings.displayPreviews),
+            "tone": .string(NotificationSoundLoomLibrary.id(sound)),
+            "appTone": .string(NotificationSoundLoomLibrary.id(inAppTone)),
+            "defaultCloud": .string(NotificationSoundLoomLibrary.id(defaultCloudPeerNotificationSound)),
+            "file": file,
+            "exceptions": .list(exceptions.map { peerRecord($0, now: now) }),
+            "automatic": .list(automatic.map { .record(["id": .string(String($0.id.toInt64())), "title": .string($0._asPeer().displayTitle)]) }),
         ])
     }
 
-    private static func peerRecord(_ peer: EnginePeer, settings: TelegramPeerNotificationSettings, automatic: Bool, now: Int32) -> Value {
-        var mute = "default"
-        var until: Int32 = 0
-        switch settings.muteState {
-        case .default:
-            break
-        case .unmuted:
-            mute = "unmuted"
-        case let .muted(value):
-            mute = "muted"
-            until = value
-        }
+    private static func peerRecord(_ exception: NotificationException, now: Int32) -> Value {
+        let settings = exception.settings
+        let mute = NotificationLoomModel.mute(settings.muteState)
+        let date = mute.until.flatMap { $0 > now && $0 < Int32.max - 1 ? stringForMediumDate(timestamp: $0) : nil }
         return .record([
-            "id": .string(String(peer.id.toInt64())),
-            "title": .string(peer._asPeer().displayTitle),
-            "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "automatic": .bool(automatic),
-            "mute": .string(mute),
-            "forever": .bool(mute == "muted" && until >= Int32.max - 1),
-            "mutedNow": .bool(mute == "muted" && until > now),
-            "until": .string(mute == "muted" && until > now ? stringForMediumDate(timestamp: until) : ""),
-            "sound": .bool(settings.messageSound != .default),
-            "previews": .string(name(settings.displayPreviews)),
-            "hideSender": .string(name(settings.storySettings.hideSender)),
-            "storyMute": .string(name(settings.storySettings.mute)),
+            "id": .string(String(exception.peer.id.toInt64())),
+            "title": .string(exception.peer._asPeer().displayTitle),
+            "mute": .string(mute.name),
+            "muteUntil": mute.until.map { .int(Int($0)) } ?? .null,
+            "date": date.map(Value.string) ?? .null,
+            "tone": .string(NotificationSoundLoomLibrary.id(settings.messageSound)),
+            "previews": .string(NotificationLoomModel.name(settings.displayPreviews)),
+            "hideSender": .string(NotificationLoomModel.name(settings.storySettings.hideSender)),
+            "storyMute": .string(NotificationLoomModel.name(settings.storySettings.mute)),
         ])
-    }
-
-    private static func name(_ mute: PeerStoryNotificationSettings.Mute) -> String {
-        switch mute {
-        case .default:
-            return "default"
-        case .muted:
-            return "muted"
-        case .unmuted:
-            return "unmuted"
-        }
-    }
-
-    private static func name(_ previews: PeerNotificationDisplayPreviews) -> String {
-        switch previews {
-        case .default:
-            return "default"
-        case .show:
-            return "show"
-        case .hide:
-            return "hide"
-        }
-    }
-
-    private static func name(_ hideSender: PeerStoryNotificationSettings.HideSender) -> String {
-        switch hideSender {
-        case .default:
-            return "default"
-        case .show:
-            return "show"
-        case .hide:
-            return "hide"
-        }
     }
 }

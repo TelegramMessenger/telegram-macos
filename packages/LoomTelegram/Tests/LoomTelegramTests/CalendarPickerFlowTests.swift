@@ -41,31 +41,25 @@ final class CalendarPickerFlowTests: XCTestCase {
         let current = 200
         let future = 300
         let hidden = 400
-        let years: Value = [["title": "2026", "id": 2026], ["title": "1900", "id": 1900]]
-        let birthdayYears: Value = [["title": "—", "id": 4], ["title": "2026", "id": 2026], ["title": "1900", "id": 1900]]
+        let years: Value = .list((1900...2026).reversed().map { ["title": .string(String($0)), "id": .int($0)] })
+        var birthdayYears: Value { .list([["title": "—", "id": 4]] + (years.asList ?? [])) }
         var calls: [Call] = []
         var constrained = false
         var birthday = false
 
         func month(_ value: Value) -> Value {
             guard let month = value.asInt else { return .null }
-            let offset = month == past ? 0 : 2
-            let weeks: [Value] = (0 ..< 6).map { week in
-                .list((0 ..< 7).map { column in
-                    let day = week * 7 + column - offset + 1
-                    guard (1 ... 30).contains(day) else { return .null }
-                    let enabled = constrained ? ((12 ... 19).contains(day) && month == current) : (month != current || day <= 12)
-                    return ["number": .int(day), "date": .int(month + day), "title": .string("Day \(day)"), "enabled": .bool(enabled), "today": .bool(month == current && day == 12)]
-                })
-            }
+            let year = month == hidden ? 4 : month == past ? 1900 : 2026
             return [
-                "title": .string(month == hidden ? "February —" : "Month \(month)"),
-                "previous": month == current && !constrained ? .int(past) : month == future ? .int(current) : .null,
-                "next": month == past ? .int(current) : month == current && constrained ? .int(future) : .null,
-                "weekdays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
-                "years": constrained ? [] : birthday ? birthdayYears : years,
-                "weeks": .list(weeks),
-                "showsYearMenu": .bool(!constrained),
+                "start": .int(month), "year": .int(year), "monthNumber": .int(month == past ? 1 : 2),
+                "monthName": "February", "yearName": .string(String(year)), "weekday": .int(month == past ? 2 : 4),
+                "previousMonth": .int(month == future ? current : past), "nextMonth": .int(month == past ? current : future),
+                "currentMonth": .int(current), "currentYear": 2026, "today": .int(current + 12),
+                "nextYearMonth": .int(future), "nextYearDay": .int(future + 12),
+                "limit": constrained ? .int(current + 19) : .null,
+                "lowYear": 1900, "noYear": 4, "canBeNoYear": .bool(birthday), "onlyFuture": .bool(constrained),
+                "symbols": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+                "days": .list((1...30).map { ["date": .int(month + $0), "title": .string("Day \($0)")] }),
             ]
         }
     }
@@ -74,22 +68,26 @@ final class CalendarPickerFlowTests: XCTestCase {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let file = root.appendingPathComponent("CalendarUI/Sources/CalendarUI/Loom/calendar.picker.loom")
-        let source = try String(contentsOf: file, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implement("calendarPicker.month") { fixture.month($0[0]) }
         libraries.implement("calendarPicker.changeYear") { args in
             fixture.calls.append(Call("calendarPicker.changeYear", args))
+            let candidate: Value
             switch args[2].asInt {
-            case 1900: return ["month": .int(fixture.past), "day": .int(fixture.past + 28)]
-            case 2026: return ["month": .int(fixture.current), "day": .int(fixture.current + 12)]
-            case 4 where fixture.birthday, nil where fixture.birthday: return ["month": .int(fixture.hidden), "day": .int(fixture.hidden + 29)]
+            case 1900: candidate = ["month": .int(fixture.past), "day": .int(fixture.past + 28)]
+            case 2026: candidate = ["month": .int(fixture.current), "day": .int(fixture.current + 12)]
+            case 4 where fixture.birthday, nil where fixture.birthday: candidate = ["month": .int(fixture.hidden), "day": .int(fixture.hidden + 29)]
             default: return .null
             }
+            return ["candidate": candidate, "dayNumber": 1, "lastDayNumber": 31, "today": ["day": .int(fixture.current + 12), "month": .int(fixture.current)],
+                    "year": args[2].asInt.map(Value.int) ?? 4, "noYear": 4, "lowYear": 1900, "currentYear": 2026,
+                    "canBeNoYear": .bool(fixture.birthday), "onlyFuture": .bool(fixture.constrained)]
         }
         for name in ["ui.menu", "ui.done", "ui.pass"] {
             libraries.implementAction(name) { args, _ in fixture.calls.append(Call(name, args)) }
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let document = try Document(data: XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary))
         let environment = DefaultEnvironment(strings: ["Date.Today": "Today", "VoiceOver.Common.Selected": "Selected"])
         let runtime = LoomRuntime(document: document, environment: environment, initialState: [
             "month": .int(month ?? fixture.current),

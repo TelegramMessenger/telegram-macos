@@ -11,11 +11,11 @@ import TelegramUtils
 import TGUIKit
 
 enum EntertainmentSidebarLoomLibrary {
-    static var cornerRadius: Int {
+    static var macOS26: Bool {
         if #available(macOS 26.0, *) {
-            return 20
+            return true
         }
-        return 8
+        return false
     }
 
     static func make(context: any AccountContextProtocol, entertainment: ViewController) -> (libraries: LoomLibraries, media: LoomNativeControlFactory) {

@@ -29,18 +29,18 @@ final class DeleteGroupMessagesFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("groupMessageModeration.options") { _, _, update in
             update(.record([
-                "ready": .bool(true), "reaction": .bool(reaction), "messageCount": .int(authors.count),
-                "groupTitle": .string("Lab Group"), "authorName": .string("Alice"),
+                "ready": .bool(true), "reactionAuthor": reaction ? .string("alice") : .null, "messageCount": .int(authors.count),
+                "groupTitle": .string("Lab Group"),
                 "peerIds": .list(authors.map(Value.string)),
-                "peers": .list(authors.map { .record(["id": .string($0), "title": .string($0), "avatar": .string("peer:\($0)")]) }),
-                "canBan": .bool(canBan), "canDeleteReactions": .bool(canDeleteReactions), "canRestrict": .bool(true),
+                "firstPeerCompactTitle": authors.first.map { .string($0.capitalized) } ?? .null,
+                "peers": .list(authors.map { .record(["id": .string($0), "title": .string($0)]) }),
+                "canBan": .bool(canBan), "canDeleteReactions": .bool(canDeleteReactions), "defaultBans": [16], "textRight": 1, "mediaRight": 2,
                 "rights": .list([
                     self.right(1, "Send text"),
-                    self.right(2, "Send media", media: true, dependencies: [4, 8]),
-                    self.right(16, "Change info", enabled: false),
+                    self.right(2, "Send media", dependencies: [4, 8]),
+                    self.right(16, "Change info"),
                 ]),
                 "mediaRights": .list([self.right(4, "Photos"), self.right(8, "Links", dependencies: [1])]),
-                "initialRights": .list([.int(1), .int(2), .int(4), .int(8), .int(16)]),
             ]))
             return {}
         }
@@ -62,8 +62,8 @@ final class DeleteGroupMessagesFlowTests: XCTestCase {
         return runtime
     }
 
-    private func right(_ id: Int, _ title: String, enabled: Bool = true, media: Bool = false, dependencies: [Int] = []) -> Value {
-        .record(["id": .int(id), "title": .string(title), "enabled": .bool(enabled), "media": .bool(media), "dependencies": .list(dependencies.map(Value.int))])
+    private func right(_ id: Int, _ title: String, dependencies: [Int] = []) -> Value {
+        .record(["id": .int(id), "titleKey": .string(title), "dependencies": .list(dependencies.map(Value.int))])
     }
 
     private func row(_ runtime: LoomRuntime, _ id: String) -> Element? {
@@ -165,9 +165,9 @@ final class DeleteGroupMessagesFlowTests: XCTestCase {
         try tap(runtime, "permission.media")
         XCTAssertNotNil(row(runtime, "permission.8"))
         try tap(runtime, "permission.8")
-        XCTAssertEqual(runtime.value(of: "allowedRights"), .list([.int(2), .int(4), .int(16)]))
+        XCTAssertEqual(runtime.value(of: "allowedRights"), .list([.int(2), .int(16), .int(4)]))
         try tap(runtime, "permission.16")
-        XCTAssertEqual(runtime.value(of: "allowedRights"), .list([.int(2), .int(4), .int(16)]))
+        XCTAssertEqual(runtime.value(of: "allowedRights"), .list([.int(2), .int(16), .int(4)]))
         let mediaSwitch = try XCTUnwrap(row(runtime, "permission.media.switch"))
         runtime.perform(action: try XCTUnwrap(mediaSwitch.style.onChange), on: mediaSwitch, arguments: [.bool(false)])
         runtime.handle("primary")
@@ -181,8 +181,8 @@ final class DeleteGroupMessagesFlowTests: XCTestCase {
         let runtime = try screen(calls)
         XCTAssertNil(row(runtime, "community"))
         calls.updateCommunity?(.record([
-            "available": .bool(true), "chatCount": .int(3), "creatorIds": .list([.string("chat")]),
-            "chats": .list([.record(["title": .string("Lab Channel"), "members": .int(22)])]),
+            "canBan": .bool(true), "joinedIds": ["b", "c"], "creatorIds": .list([.string("chat")]),
+            "chats": ["chat": ["title": "Lab Channel", "members": 22]],
         ]))
         try tap(runtime, "community")
         runtime.handle("primary")

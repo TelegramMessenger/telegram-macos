@@ -19,44 +19,25 @@ final class WebappBrowserFlowTests: XCTestCase {
         id: String,
         title: String,
         subtitle: String = "",
-        urlSpans: Value = .null,
-        avatar: String = "peer:1",
-        siteIcon: String = "",
-        isPeer: Bool = true,
-        isLoading: Bool = false,
-        spinnerOverlay: Bool = false,
-        hasError: Bool = false,
+        loadingState: String = "none",
         pageReady: Bool = true,
         isBackButton: Bool = false,
-        needConfirmation: Bool = false,
-        bgColor: String = "card"
-    ) -> Value {
-        .record([
+        needConfirmation: Bool = false
+    ) -> [String: Value] {
+        [
             "id": .string(id),
-            "title": .string(title),
+            "origin": ["kind": "bot", "title": .string(title)],
+            "peer": ["id": "1"],
             "subtitle": .string(subtitle),
-            "urlSpans": urlSpans,
-            "url": .string(""),
-            "avatar": .string(avatar),
-            "siteIcon": .string(siteIcon),
-            "isPeer": .bool(isPeer),
-            "badge": .string(""),
-            "mark": .string(""),
-            "markWidth": .int(16),
-            "leftMark": .string(""),
-            "badgeWidth": .int(0),
-            "isLoading": .bool(isLoading),
-            "spinnerOverlay": .bool(spinnerOverlay),
-            "hasError": .bool(hasError),
+            "loadingState": .string(loadingState),
             "pageReady": .bool(pageReady),
             "isBackButton": .bool(isBackButton),
             "needConfirmation": .bool(needConfirmation),
-            "bgColor": .string(bgColor),
-        ])
+        ]
     }
 
     private func stateRecord(
-        tabs: [Value],
+        tabs: [[String: Value]],
         selectedId: String,
         fullscreen: Bool = false,
         shakeId: String = "",
@@ -64,10 +45,13 @@ final class WebappBrowserFlowTests: XCTestCase {
     ) -> Value {
         .record([
             "fullscreen": .bool(fullscreen),
-            "selectedId": .string(selectedId),
             "shakeId": .string(shakeId),
             "shakeSeq": .int(shakeSeq),
-            "tabs": .list(tabs),
+            "tabs": .list(tabs.map { tab in
+                var fields = tab
+                fields["selected"] = .bool(tab["id"] == .string(selectedId))
+                return .record(fields)
+            }),
         ])
     }
 
@@ -213,14 +197,14 @@ final class WebappBrowserFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["closeTab:t2", "moreMenu:fs-more"])
         calls.removeAll()
 
-        let loadingTab = tab(id: "t3", title: "Loading", isLoading: true, spinnerOverlay: true, pageReady: false)
+        let loadingTab = tab(id: "t3", title: "Loading", loadingState: "loading", pageReady: false)
         pushState?(stateRecord(tabs: [loadingTab], selectedId: "t3"))
         _ = runtime.flush()
         XCTAssertNotNil(element("loading", in: runtime.root))
         XCTAssertNil(element("content", in: runtime.root))
         XCTAssertNil(element("error", in: runtime.root))
 
-        let errorTab = tab(id: "t4", title: "Failed", hasError: true, pageReady: false)
+        let errorTab = tab(id: "t4", title: "Failed", loadingState: "error", pageReady: false)
         pushState?(stateRecord(tabs: [errorTab], selectedId: "t4"))
         _ = runtime.flush()
         XCTAssertNotNil(element("error", in: runtime.root))

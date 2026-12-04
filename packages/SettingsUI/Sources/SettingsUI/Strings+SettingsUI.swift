@@ -340,6 +340,7 @@ enum L {
         static var callSettingsText: String { Localization.translate(key: "GeneralSettings.CallSettings.Text", hash: 0x8668b9aa5c60962c) }
         static var chatBackground: String { Localization.translate(key: "GeneralSettings.ChatBackground", hash: 0xf7014d9fff4363d2) }
         static var copyRTF: String { Localization.translate(key: "GeneralSettings.CopyRTF", hash: 0xa5497b866701388b) }
+        static var customization: String { Localization.translate(key: "GeneralSettings.Customization", hash: 0x5907129e5976cba3) }
         static var emoji: String { Localization.translate(key: "GeneralSettings.Emoji", hash: 0xd13cd79f7a98b077) }
         static var emojiPrediction: String { Localization.translate(key: "GeneralSettings.EmojiPrediction", hash: 0x01950b880fd59d92) }
         static var emojiReplacements: String { Localization.translate(key: "GeneralSettings.EmojiReplacements", hash: 0x6361ffcbb4cbfea0) }
@@ -352,6 +353,7 @@ enum L {
         static var inputSettings: String { Localization.translate(key: "GeneralSettings.InputSettings", hash: 0x995df200177f685c) }
         static var interfaceHeader: String { Localization.translate(key: "GeneralSettings.InterfaceHeader", hash: 0xc4d9c8ae1f2da7a1) }
         static var liteMode: String { Localization.translate(key: "GeneralSettings.LiteMode", hash: 0x813d985a800468e9) }
+        static var loomDeveloperInfo: String { Localization.translate(key: "GeneralSettings.LoomDeveloper.Info", hash: 0xa543e8d9feba92f7) }
         static var previewChatsInfo: String { Localization.translate(key: "GeneralSettings.PreviewChats.Info", hash: 0x79beaeec58c405bc) }
         static var previewChatsText: String { Localization.translate(key: "GeneralSettings.PreviewChats.Text", hash: 0x98d321067dd92f7b) }
         static var sendByCmdEnter: String { Localization.translate(key: "GeneralSettings.SendByCmdEnter", hash: 0x7511f4c70975e9ea) }
@@ -476,11 +478,14 @@ enum L {
         static var applied: String { Localization.translate(key: "LoomDeveloper.Applied", hash: 0xe9cfd293735db6cd) }
         static var assistant: String { Localization.translate(key: "LoomDeveloper.Assistant", hash: 0x34a2b2e6c3e6ef0a) }
         static var assistantHint: String { Localization.translate(key: "LoomDeveloper.AssistantHint", hash: 0xbf1922a89add842f) }
+        static var assistantNoProjectText: String { Localization.translate(key: "LoomDeveloper.AssistantNoProject.Text", hash: 0xca0342c153a4e846) }
+        static var assistantNoProjectTitle: String { Localization.translate(key: "LoomDeveloper.AssistantNoProject.Title", hash: 0x7957bd6a219d5b44) }
         static var browseDemos: String { Localization.translate(key: "LoomDeveloper.BrowseDemos", hash: 0x7f67747431ee13c7) }
         static var browseScreens: String { Localization.translate(key: "LoomDeveloper.BrowseScreens", hash: 0xd56788c13430e01b) }
         static var cancel: String { Localization.translate(key: "LoomDeveloper.Cancel", hash: 0xc7976a95e7675869) }
         static var chooseTemplate: String { Localization.translate(key: "LoomDeveloper.ChooseTemplate", hash: 0xbd84d4207c81c8bd) }
         static var clear: String { Localization.translate(key: "LoomDeveloper.Clear", hash: 0xcedffaac5b43a33b) }
+        static var connectedTools: String { Localization.translate(key: "LoomDeveloper.ConnectedTools", hash: 0x837e535cd6662046) }
         static var consentAllowAndRun: String { Localization.translate(key: "LoomDeveloper.Consent.AllowAndRun", hash: 0x9494f1b735816c19) }
         static var consentApp: String { Localization.translate(key: "LoomDeveloper.Consent.App", hash: 0xfede45f81ec44b8e) }
         static func consentAppExplain(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.Consent.App.Explain", hash: 0xba7addd3ab305231, [p1]) }
@@ -504,9 +509,26 @@ enum L {
         static func demosInfo(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.DemosInfo", hash: 0x7626a651fa351bb1, [p1]) }
         static func demosLoading(_ p1: String, _ p2: String) -> String { Localization.translate(key: "LoomDeveloper.DemosLoading", hash: 0xf286001bac47d8f2, [p1, p2]) }
         static var demosUpdate: String { Localization.translate(key: "LoomDeveloper.DemosUpdate", hash: 0xc5d9ae3e5dafd948) }
+        static var dictatorConnectText: String { Localization.translate(key: "LoomDeveloper.Dictator.ConnectText", hash: 0x562d9e7cc54e0c00) }
+        static var dictatorConnectTitle: String { Localization.translate(key: "LoomDeveloper.Dictator.ConnectTitle", hash: 0xeb2cacc67f33f093) }
+        static func dictatorDownloading(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.Dictator.Downloading", hash: 0xab57c273cb7fc853, [p1]) }
+        static var dictatorInstall: String { Localization.translate(key: "LoomDeveloper.Dictator.Install", hash: 0x4dbf5dd55936ac4d) }
+        static var dictatorInstallText: String { Localization.translate(key: "LoomDeveloper.Dictator.InstallText", hash: 0xc3161034aaa994b6) }
+        static var dictatorInstallTitle: String { Localization.translate(key: "LoomDeveloper.Dictator.InstallTitle", hash: 0x61c826d41480ecc4) }
+        static var dictatorInstalling: String { Localization.translate(key: "LoomDeveloper.Dictator.Installing", hash: 0x372a93f27618efe2) }
+        static var dictatorOpen: String { Localization.translate(key: "LoomDeveloper.Dictator.Open", hash: 0x123f04bf145ae18d) }
+        static var dictatorPreparing: String { Localization.translate(key: "LoomDeveloper.Dictator.Preparing", hash: 0x581f6a1550352e24) }
+        static var dictatorSettings: String { Localization.translate(key: "LoomDeveloper.Dictator.Settings", hash: 0x5d9217c94d5441ec) }
+        static var dictatorStoppedText: String { Localization.translate(key: "LoomDeveloper.Dictator.StoppedText", hash: 0x1799b56d153ad325) }
+        static var dictatorStoppedTitle: String { Localization.translate(key: "LoomDeveloper.Dictator.StoppedTitle", hash: 0x5cd4d8ada562c78d) }
+        static var dictatorUnsupportedText: String { Localization.translate(key: "LoomDeveloper.Dictator.UnsupportedText", hash: 0x6228dbae2e93d3a9) }
+        static var dictatorUnsupportedTitle: String { Localization.translate(key: "LoomDeveloper.Dictator.UnsupportedTitle", hash: 0xcfc9a46eaed0bdb7) }
         static var duplicate: String { Localization.translate(key: "LoomDeveloper.Duplicate", hash: 0x8edf8120c4bc83be) }
         static var duplicateAsProject: String { Localization.translate(key: "LoomDeveloper.DuplicateAsProject", hash: 0x6b1e9951a9d10179) }
         static var duplicateFile: String { Localization.translate(key: "LoomDeveloper.DuplicateFile", hash: 0x22c53c1afaddbd1a) }
+        static func editedCopyChanges(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.EditedCopyChanges", hash: 0x401bf68179259e9b, [p1]) }
+        static func editedCopyGreeting(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.EditedCopyGreeting", hash: 0xcad1800e4f85e69d, [p1]) }
+        static func editedCopyTitle(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.EditedCopyTitle", hash: 0x070e7dab803bc119, [p1]) }
         static var entries: String { Localization.translate(key: "LoomDeveloper.Entries", hash: 0x3bd41d8f06cec40d) }
         static var export: String { Localization.translate(key: "LoomDeveloper.Export", hash: 0xcbf3e5e1bd8f3aa0) }
         static var fieldAuthor: String { Localization.translate(key: "LoomDeveloper.FieldAuthor", hash: 0xbda43f0310690de6) }
@@ -540,6 +562,7 @@ enum L {
         static var navProjects: String { Localization.translate(key: "LoomDeveloper.NavProjects", hash: 0xc763027c5134f0dd) }
         static var navScreens: String { Localization.translate(key: "LoomDeveloper.NavScreens", hash: 0x543577145dc16ffe) }
         static var newProjectMenu: String { Localization.translate(key: "LoomDeveloper.NewProjectMenu", hash: 0x19a0acfbdfe9fa0b) }
+        static var noConnectedTools: String { Localization.translate(key: "LoomDeveloper.NoConnectedTools", hash: 0xb65444dd833f6696) }
         static var noEvents: String { Localization.translate(key: "LoomDeveloper.NoEvents", hash: 0xe169f925d4e310c0) }
         static var noJournal: String { Localization.translate(key: "LoomDeveloper.NoJournal", hash: 0x96852eb3b301af68) }
         static var noLog: String { Localization.translate(key: "LoomDeveloper.NoLog", hash: 0x1d3888a6fabe4798) }
@@ -549,9 +572,30 @@ enum L {
         static var openExisting: String { Localization.translate(key: "LoomDeveloper.OpenExisting", hash: 0x4873cada7dd1ede5) }
         static var permissions: String { Localization.translate(key: "LoomDeveloper.Permissions", hash: 0x13eac306f0882e22) }
         static var preview: String { Localization.translate(key: "LoomDeveloper.Preview", hash: 0x4dc7be5c1ee742bf) }
+        static var promoAddonsText: String { Localization.translate(key: "LoomDeveloper.Promo.Addons.Text", hash: 0xf6c31431b6188048) }
+        static var promoAddonsTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Addons.Title", hash: 0x82b467c2c406d12a) }
+        static var promoAssistantText: String { Localization.translate(key: "LoomDeveloper.Promo.Assistant.Text", hash: 0x1d0e4b4c9b0799f1) }
+        static var promoAssistantTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Assistant.Title", hash: 0x31877087b2c45558) }
+        static var promoBackgroundText: String { Localization.translate(key: "LoomDeveloper.Promo.Background.Text", hash: 0x7b25a5e610d2f598) }
+        static var promoBackgroundTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Background.Title", hash: 0x49a236820bd2c316) }
+        static var promoExamplesText: String { Localization.translate(key: "LoomDeveloper.Promo.Examples.Text", hash: 0x1c7c65f2a8e82477) }
+        static var promoExamplesTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Examples.Title", hash: 0xee0d5586f3fe59aa) }
+        static var promoExportText: String { Localization.translate(key: "LoomDeveloper.Promo.Export.Text", hash: 0x83a6a29b9cd46167) }
+        static var promoExportTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Export.Title", hash: 0xf1c6ea170bee286b) }
+        static var promoGamesText: String { Localization.translate(key: "LoomDeveloper.Promo.Games.Text", hash: 0xa1f4c805ab79e1eb) }
+        static var promoGamesTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Games.Title", hash: 0x3e7814e3f6d90780) }
+        static var promoPrivacyText: String { Localization.translate(key: "LoomDeveloper.Promo.Privacy.Text", hash: 0xec3099bc7556757a) }
+        static var promoPrivacyTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Privacy.Title", hash: 0x4c2c1d5bef292168) }
+        static var promoRunText: String { Localization.translate(key: "LoomDeveloper.Promo.Run.Text", hash: 0x6646206c3684ca07) }
+        static var promoRunTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Run.Title", hash: 0x0ee567506b698e03) }
+        static var promoScreensText: String { Localization.translate(key: "LoomDeveloper.Promo.Screens.Text", hash: 0x08659dcd2bec0f1f) }
+        static var promoScreensTitle: String { Localization.translate(key: "LoomDeveloper.Promo.Screens.Title", hash: 0x0d369ce516493578) }
+        static var promoShowLess: String { Localization.translate(key: "LoomDeveloper.Promo.ShowLess", hash: 0x5dc271e9be2c7580) }
+        static var promoShowMore: String { Localization.translate(key: "LoomDeveloper.Promo.ShowMore", hash: 0x745d85e4f68e0b37) }
         static var recent: String { Localization.translate(key: "LoomDeveloper.Recent", hash: 0xe9a963fb80145b73) }
         static var rename: String { Localization.translate(key: "LoomDeveloper.Rename", hash: 0x34a8098a109fe668) }
         static var renameFile: String { Localization.translate(key: "LoomDeveloper.RenameFile", hash: 0x990546864ab7a5cc) }
+        static var returnToManual: String { Localization.translate(key: "LoomDeveloper.ReturnToManual", hash: 0x61a8afb3b4e8839e) }
         static var reveal: String { Localization.translate(key: "LoomDeveloper.Reveal", hash: 0x7121e03b3a87f671) }
         static var revertApplied: String { Localization.translate(key: "LoomDeveloper.RevertApplied", hash: 0x2d3bb124c30fb427) }
         static var revertBundled: String { Localization.translate(key: "LoomDeveloper.RevertBundled", hash: 0xa570a1c5b0c8f002) }
@@ -590,6 +634,31 @@ enum L {
         static func toastDeleted(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.ToastDeleted", hash: 0x72e350886be1c718, [p1]) }
         static func toastRedone(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.ToastRedone", hash: 0xc5a78eec5a4ef4e0, [p1]) }
         static func toastUndone(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.ToastUndone", hash: 0xf49e45709dc706da, [p1]) }
+        static var toolAllow: String { Localization.translate(key: "LoomDeveloper.ToolAllow", hash: 0x582435acd9680da0) }
+        static var toolDeny: String { Localization.translate(key: "LoomDeveloper.ToolDeny", hash: 0xa71229371ca83408) }
+        static var toolPairReplacement: String { Localization.translate(key: "LoomDeveloper.ToolPairReplacement", hash: 0x140193af51cb89e4) }
+        static func toolPairRequest(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.ToolPairRequest", hash: 0x4017881f5a2769b4, [p1]) }
+        static var toolSetupAdd: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Add", hash: 0xbf853339be6bf147) }
+        static var toolSetupAdded: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Added", hash: 0x36156178a6c3d54b) }
+        static var toolSetupClaudeAdded: String { Localization.translate(key: "LoomDeveloper.ToolSetupClaudeAdded", hash: 0x6c16bedc5fb766c1) }
+        static var toolSetupClaudeAlready: String { Localization.translate(key: "LoomDeveloper.ToolSetupClaudeAlready", hash: 0xcc2e39e498f4c64b) }
+        static var toolSetupClaudeCode: String { Localization.translate(key: "LoomDeveloper.ToolSetup.ClaudeCode", hash: 0x9ead64d06f957e24) }
+        static var toolSetupClaudeDesktop: String { Localization.translate(key: "LoomDeveloper.ToolSetup.ClaudeDesktop", hash: 0xf063a6d5a30bad28) }
+        static var toolSetupClaudeDesktopDetail: String { Localization.translate(key: "LoomDeveloper.ToolSetup.ClaudeDesktop.Detail", hash: 0x03d2609e1b677277) }
+        static var toolSetupClaudeFailed: String { Localization.translate(key: "LoomDeveloper.ToolSetupClaudeFailed", hash: 0x76ddd6bbdebb6b75) }
+        static var toolSetupClaudeMissing: String { Localization.translate(key: "LoomDeveloper.ToolSetupClaudeMissing", hash: 0x426ad3f69c84c76b) }
+        static var toolSetupCodex: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Codex", hash: 0x520406acfef33480) }
+        static var toolSetupCommandDetail: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Command.Detail", hash: 0xbf33f049b7d590aa) }
+        static var toolSetupConnected: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Connected", hash: 0xa253e3af31968cfa) }
+        static var toolSetupCopied: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Copied", hash: 0x6405b9003f5bb644) }
+        static var toolSetupCopyCommand: String { Localization.translate(key: "LoomDeveloper.ToolSetup.CopyCommand", hash: 0x567854c2349502a6) }
+        static var toolSetupCopyJSON: String { Localization.translate(key: "LoomDeveloper.ToolSetup.CopyJSON", hash: 0x886c701b421a28d6) }
+        static var toolSetupFooter: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Footer", hash: 0x991c05ef65e072b1) }
+        static var toolSetupOther: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Other", hash: 0x75a1163f7a2e9974) }
+        static var toolSetupOtherDetail: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Other.Detail", hash: 0xc73448f3bfdffeed) }
+        static var toolSetupText: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Text", hash: 0xdd0ca66a017aba80) }
+        static var toolSetupTitle: String { Localization.translate(key: "LoomDeveloper.ToolSetup.Title", hash: 0x49ce9302fb2fa11b) }
+        static func toolsOpenFolder(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.ToolsOpenFolder", hash: 0x187d540ae3f65e71, [p1]) }
         static var undo: String { Localization.translate(key: "LoomDeveloper.Undo", hash: 0x853f82cde64e07e6) }
         static var undoAccess: String { Localization.translate(key: "LoomDeveloper.UndoAccess", hash: 0x220cf8cb4d48a5d6) }
         static func undoAddEntry(_ p1: String) -> String { Localization.translate(key: "LoomDeveloper.UndoAddEntry", hash: 0xc8389311a7240cd8, [p1]) }
@@ -637,6 +706,7 @@ enum L {
     }
 
     enum navigation {
+        static var close: String { Localization.translate(key: "Navigation.Close", hash: 0x0f8046ea7253d2de) }
         static var done: String { Localization.translate(key: "Navigation.Done", hash: 0x229df821c93d785c) }
         static var edit: String { Localization.translate(key: "Navigation.Edit", hash: 0xef7c7d2439fca390) }
         static var next: String { Localization.translate(key: "Navigation.Next", hash: 0xc0c0e8a8b69c8b4c) }
@@ -728,10 +798,15 @@ enum L {
 
     enum notificationSound {
         static var title: String { Localization.translate(key: "NotificationSound.Title", hash: 0x04cb879ea9e95d5f) }
+        static var toneVoice: String { Localization.translate(key: "NotificationSound.Tone.Voice", hash: 0xab8e2a726d104f55) }
         static var tonesInfo: String { Localization.translate(key: "NotificationSound.Tones.Info", hash: 0xd473dd247e079b09) }
         static func tonesSizeError(_ p1: String) -> String { Localization.translate(key: "NotificationSound.Tones.SizeError", hash: 0xa8de69be7a64bde1, [p1]) }
         static var tonesTitle: String { Localization.translate(key: "NotificationSound.Tones.Title", hash: 0xdf28e0f164d79f6d) }
         static var tonesUpload: String { Localization.translate(key: "NotificationSound.Tones.Upload", hash: 0xe4723960d89f2593) }
+    }
+
+    enum notificationsSound {
+        static var note: String { Localization.translate(key: "NotificationsSound.Note", hash: 0xe5ddb19bf4908d3e) }
     }
 
     enum peer {
@@ -746,6 +821,8 @@ enum L {
         static var confirmClearHistoryUser: String { Localization.translate(key: "peerInfo.Confirm.ClearHistory.User", hash: 0x34f847f9b43daebc) }
         static var confirmClearHistoryUserBothSides: String { Localization.translate(key: "peerInfo.Confirm.ClearHistory.UserBothSides", hash: 0x222172004fd645f5) }
         static var contextOpenPhoto: String { Localization.translate(key: "PeerInfo.Context.OpenPhoto", hash: 0x3e7076d6e63f8b7a) }
+        static var notificationsDefault: String { Localization.translate(key: "PeerInfo.NotificationsDefault", hash: 0xb51ca7470a9f89e6) }
+        static func notificationsDefaultSound(_ p1: String) -> String { Localization.translate(key: "PeerInfo.NotificationsDefaultSound", hash: 0x1d8d27b049f62efa, [p1]) }
     }
 
     enum personalChannel {
@@ -763,7 +840,6 @@ enum L {
         static func permissionRead(_ p1: String) -> String { Localization.translate(key: "Plugins.Permission.Read", hash: 0xcc79f5b0839aef05, [p1]) }
         static func permissionReadExplain(_ p1: String) -> String { Localization.translate(key: "Plugins.Permission.Read.Explain", hash: 0x1eccd44206071667, [p1]) }
         static var permissions: String { Localization.translate(key: "Plugins.Permissions", hash: 0x0285f50aac6a673d) }
-        static var title: String { Localization.translate(key: "Plugins.Title", hash: 0xfbed539fda37069b) }
     }
 
     enum privacy {
@@ -1070,6 +1146,7 @@ enum L {
         static func months(_ p1: Int) -> String { Localization.translate(key: "Timer.Months_other", pluralHashes: .init(zeroHolder: 0xfa1d18c169255f03, zero: 0x3114e033f42a7ef1, one: 0x9b8ed332bb61cb4a, two: 0xce784e9968e9d4e4, few: 0xa0ecbe12faf77519, many: 0xd9706b35fd68f3c5, other: 0xbdf5813645e4fc1e), [p1]) }
         static func seconds(_ p1: Int) -> String { Localization.translate(key: "Timer.Seconds_other", pluralHashes: .init(zeroHolder: 0x30a1c6cb95268464, zero: 0x80898bb2b612916f, one: 0x239a88219293a14d, two: 0x87f0d1d5b33365c6, few: 0x00293052586a664d, many: 0x1ebb81dfb46b6306, other: 0x5b107c9a82eb7979), [p1]) }
         static func weeks(_ p1: Int) -> String { Localization.translate(key: "Timer.Weeks_other", pluralHashes: .init(zeroHolder: 0x49245a0568a97151, zero: 0x497b5dfff7c8aa50, one: 0x1fdf7b0e78d2817b, two: 0xe157b51c829b016f, few: 0x7d0da76277328b93, many: 0x7b03888db4dcbcc5, other: 0x7be20bc51259c6bc), [p1]) }
+        static func years(_ p1: Int) -> String { Localization.translate(key: "Timer.Years_other", pluralHashes: .init(zeroHolder: 0x6e7a3fc1aa83d539, zero: 0x321cf298a8cdf2d2, one: 0x7ac6aeed3111aaaf, two: 0x3d94a802ceea1597, few: 0xebb0f0d4e89d9d7e, many: 0x5ebadda502c67554, other: 0xfc0b1d8b6ded4095), [p1]) }
     }
 
     enum twoStep {

@@ -39,7 +39,7 @@ final class ExportProgressFlowTests: XCTestCase {
     private func screen(_ id: String, _ calls: Calls, state: [String: Value] = [:]) throws -> (LoomRuntime, Document) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatExportUI/Sources/ChatExportUI/Loom/\(id).loom"), encoding: .utf8)
+        let file = root.appendingPathComponent("ChatExportUI/Sources/ChatExportUI/Loom/\(id).loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("exportProgress.state") { _, _, update in
             calls.update = update
@@ -53,12 +53,9 @@ final class ExportProgressFlowTests: XCTestCase {
         for name in ["cancel", "copyPassword", "showInFinder"] {
             libraries.implementAction("exportProgress." + name) { _, _ in calls.actions.append(name) }
         }
-        libraries.implement("chatExport.size") { args in
-            .record(["title": .string("\(args[0].text) MB"), "caption": .string("Up to \(args[0].text) MB")])
-        }
         libraries.implementAction("chatExport.pickFolder") { args, call in
             calls.actions.append("pickFolder")
-            call.send(args[0].text, [.record(["path": .string("/Users/lab/Exports"), "title": .string("Exports")])])
+            call.send(args[0].text, [.record(["path": .string("/Users/lab/Exports")])])
         }
         libraries.implementAction("fullExport.start") { args, call in
             calls.starts.append(args)
@@ -67,12 +64,16 @@ final class ExportProgressFlowTests: XCTestCase {
         libraries.implementAction("ui.menu") { args, _ in calls.menus.append((args[0].text, args[1])) }
         libraries.implementAction("ui.shake") { args, _ in calls.shakes.append(args[0].text) }
         libraries.implementAction("ui.done") { args, _ in calls.results.append(args.first ?? .null) }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary)
         let strings: [String: String] = [
             "ChatExport.DownloadingFiles": "DOWNLOADING FILES",
             "ChatExport.Downloading": "DOWNLOADING",
+            "ChatExport.MessagesProgress": "{done} of {total} messages",
             "ChatExport.Failed": "Failed",
             "Context.ShowInFinder": "Show In Finder",
+            "EncryptedExport.Encrypting": "Encrypting %@",
             "ExportData.OverallHeader": "PROGRESS",
             "EncryptedExport.EncryptedDescription": "Encrypted.",
             "EncryptedExport.RegularDescription": "Regular.",
@@ -118,13 +119,16 @@ final class ExportProgressFlowTests: XCTestCase {
     }
 
     private func chat(_ fields: [String: Value]) -> Value {
-        var record: [String: Value] = ["ready": .bool(true), "password": .bool(false), "peerTitle": .string("Lab Chat"), "downloadsMedia": .bool(true), "progress": .double(0.42), "line": .string("42 of 100 messages (42%)"), "mediaProgress": .double(0.05), "mediaText": .string("photo_1.jpg"), "closed": .bool(false)]
+        var record: [String: Value] = [
+            "ready": true, "password": false, "peerTitle": "Lab Chat", "downloadsMedia": true, "phase": "progress",
+            "processed": 42, "total": 100, "media": .record(["fraction": 0.05, "name": "photo_1.jpg"]),
+        ]
         for (key, value) in fields { record[key] = value }
         return .record(LoomRecord(record))
     }
 
     private func full(_ fields: [String: Value]) -> Value {
-        var record: [String: Value] = ["ready": .bool(true), "password": .bool(false), "downloadsMedia": .bool(true), "failure": .null, "result": .bool(false), "peerId": .null, "peerIds": .list([]), "chatStatus": .string(""), "prepProgress": .double(0.05), "prepText": .string("Preparing…"), "messageProgress": .double(0.05), "messageLine": .string("Waiting"), "mediaProgress": .double(0.05), "mediaText": .string("Waiting"), "failed": .list([]), "finished": .bool(false), "closed": .bool(false)]
+        var record: [String: Value] = ["ready": true, "phase": "preparing", "password": false, "downloadsMedia": true, "failed": .list([])]
         for (key, value) in fields { record[key] = value }
         return .record(LoomRecord(record))
     }
@@ -145,11 +149,41 @@ final class ExportProgressFlowTests: XCTestCase {
         XCTAssertNotNil(element("export_password", in: runtime))
         try tap("export_copy_password", in: runtime)
         XCTAssertEqual(calls.actions, ["copyPassword"])
-        calls.update?(chat(["closed": .bool(true)]))
-        calls.update?(chat(["closed": .bool(true)]))
+        calls.update?(chat(["phase": "completed"]))
+        calls.update?(chat(["phase": "completed"]))
         XCTAssertEqual(calls.results, [.null])
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertEqual(calls.actions, ["copyPassword"])
+    }
+
+    func testMessageBarPreservesTheFloatWidthForEveryPercent() throws {
+        let calls = Calls()
+        let (runtime, _) = try screen("export.account.progress", calls)
+        for processed in 0...100 {
+            calls.update?(full(["phase": "progress", "peerId": "1", "processed": .int(processed), "total": 100]))
+            let messages = try XCTUnwrap(element("messages", in: runtime))
+            var widths: [CGFloat] = []
+            messages.forEachDescendant { element in
+                if let width = element.style.widthPercent { widths.append(width) }
+            }
+            let percent = Int(Double(processed) / 100 * 100)
+            XCTAssertEqual(widths, [CGFloat(max(0.05, Float(percent) / 100))], "processed = \(processed)")
+        }
+    }
+
+    func testEncryptionPercentAtEachFloatBoundary() throws {
+        let calls = Calls()
+        let (runtime, _) = try screen("chat.export.progress", calls)
+        for percent in 0...100 {
+            let fraction = Float(percent) / 100
+            for value in [fraction.nextDown, fraction, fraction.nextUp] {
+                calls.update?(chat(["phase": "encrypting", "fraction": .double(Double(value))]))
+                let expected = max(0, min(100, Int(value * 100)))
+                let row = try XCTUnwrap(element("messages", in: runtime))
+                XCTAssertEqual(row.style.accessibilityValue, .string("\(max(5, min(99, expected)))%"), "\(value)")
+                XCTAssertTrue(texts(in: runtime).contains("Encrypting \(expected)%"), "\(value)")
+            }
+        }
     }
 
     func testChatProgressCancelStopsTheExport() throws {
@@ -175,7 +209,7 @@ final class ExportProgressFlowTests: XCTestCase {
         XCTAssertTrue(texts(in: runtime).contains("PROGRESS"))
         XCTAssertNil(element("messages", in: runtime))
 
-        calls.update?(full(["peerId": .string("101"), "peerIds": .list([.string("101")]), "chatStatus": .string("3 / 10"), "messageLine": .string("5 of 9 messages")]))
+        calls.update?(full(["peerId": .string("101"), "phase": "progress", "chatIndex": 3, "chatCount": 10, "processed": 5, "total": 9]))
         _ = runtime.flush()
         drain()
         XCTAssertEqual(calls.peerArgs.last, [.list([.string("101")])])
@@ -187,18 +221,18 @@ final class ExportProgressFlowTests: XCTestCase {
         XCTAssertTrue(texts(in: runtime).contains("DOWNLOADING FILES"))
         XCTAssertNotNil(element("messages", in: runtime))
         XCTAssertNotNil(element("media", in: runtime))
-        calls.update?(full(["peerId": .string("101"), "peerIds": .list([.string("101")]), "downloadsMedia": .bool(false)]))
+        calls.update?(full(["peerId": .string("101"), "phase": "progress", "downloadsMedia": .bool(false)]))
         XCTAssertTrue(texts(in: runtime).contains("DOWNLOADING"))
         XCTAssertNil(element("media", in: runtime))
 
-        calls.update?(full(["closed": .bool(true), "finished": .bool(true), "result": .bool(true)]))
+        calls.update?(full(["phase": "completed"]))
         XCTAssertEqual(calls.results, [.null])
     }
 
     func testAccountProgressFailuresTurnTheButtonIntoOK() throws {
         let calls = Calls()
         let (runtime, _) = try screen("export.account.progress", calls)
-        calls.update?(full(["result": .bool(true), "finished": .bool(true), "peerIds": .list([.string("202")]), "failed": .list([.record(["peerId": .string("202"), "reason": .string("Access denied")])])]))
+        calls.update?(full(["phase": "completed", "failed": .list([.record(["peerId": .string("202"), "reason": .string("Access denied")])])]))
         calls.updatePeers?(.list([.record(["id": .string("202"), "title": .string("Closed Channel"), "avatar": .string("")])]))
         XCTAssertTrue(calls.results.isEmpty)
         XCTAssertEqual(button(runtime)["title"], .string("Modal.OK"))
@@ -215,7 +249,7 @@ final class ExportProgressFlowTests: XCTestCase {
 
         let other = Calls()
         let (failed, _) = try screen("export.account.progress", other)
-        other.update?(full(["failure": .string("Takeout expired"), "finished": .bool(true)]))
+        other.update?(full(["failure": "Takeout expired", "phase": "failed"]))
         XCTAssertNotNil(element("failure", in: failed))
         XCTAssertTrue(texts(in: failed).contains("Takeout expired"))
         XCTAssertNil(element("result", in: failed))

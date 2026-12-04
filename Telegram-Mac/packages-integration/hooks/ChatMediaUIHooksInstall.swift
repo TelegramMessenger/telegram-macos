@@ -8,6 +8,7 @@ import InputDataUI
 import ModelPreviewUI
 import ModelPreviewCore
 import EntertainmentUI
+import ExternalVideoUtils
 import GalleryUI
 
 extension ModelPreviewBubbleView: @retroactive ChatModelPreviewView {
@@ -41,6 +42,25 @@ func installChatMediaUIHooks() {
         return StickerPackPreviewModalController(context, peerId: peerId, references: references.map(mapChatMediaStickerPackPreviewSource), analyticsContext: analyticsContext)
     }
     ChatMediaUIHooks.install(hooks)
+    ChatMediaUIHooks.isExternalVideoPlayable = { content in
+        return ExternalVideoLoader.isPlayable(content)
+    }
+    ChatMediaUIHooks.externalVideoPlayIcon = { content in
+        return ExternalVideoLoader.playIcon(content)
+    }
+    ChatMediaUIHooks.externalVideoIsFetching = { content in
+        return sharedVideoLoader.status(for: content)
+            |> map { status in
+                if case .fetching? = status {
+                    return true
+                }
+                return false
+            }
+            |> `catch` { _ in .single(false) }
+    }
+    ChatMediaUIHooks.fetchExternalVideo = { content in
+        _ = sharedVideoLoader.fetch(for: content).start()
+    }
     installChatModelPreviewHooks()
 }
 

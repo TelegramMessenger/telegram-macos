@@ -12,6 +12,10 @@ enum L {
         static var switchAdTitle: String { Localization.translate(key: "Business.SwitchAd.Title", hash: 0x1ce05c818aa1e2f1) }
     }
 
+    enum chatList {
+        static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
+    }
+
     enum giftLink {
         static var useSuccess: String { Localization.translate(key: "GiftLink.UseSuccess", hash: 0xa1ca36bb55c94e09) }
     }
@@ -22,6 +26,10 @@ enum L {
 
     enum payments {
         static var invoiceNotExists: String { Localization.translate(key: "Payments.Invoice.NotExists", hash: 0x796b6db5285deb01) }
+    }
+
+    enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
     }
 
     enum premium {
