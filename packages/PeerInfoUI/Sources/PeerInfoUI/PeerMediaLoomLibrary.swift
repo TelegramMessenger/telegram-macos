@@ -76,6 +76,7 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
         "mode": .null, "hasSearchablePage": .bool(false), "searching": .bool(false),
         "storySelecting": .bool(false), "hasMessageSelection": .bool(false), "selected": .null,
         "reporting": .bool(false), "canDelete": .bool(false), "canForward": .bool(false),
+        "supportsEditing": .bool(false), "supportsMessageSelection": .bool(false), "actions": .list([]),
     ]
     private var started = false
     private let selectionDisposable = MetaDisposable()
@@ -115,6 +116,7 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
     private let savedMessagesSearch = SavedPeersMediaSearch()
     private let savedSearch = PeerMediaSavedSearch()
     private let editing = ValuePromise<Bool>(false, ignoreRepeated: true)
+    private var canEditMembers = false
     private var selectedIds: Set<MessageId>?
     private var selecting = false
     private var isCaptureProtected = false
@@ -431,6 +433,11 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
     }
 
     private func presentationChanged(_ selection: Selection) {
+        guard selection == Selection(interactions.presentation) else { return }
+        if selection.isSelecting && !supportsEditing {
+            stopSelection()
+            return
+        }
         if selection.ids != selectedIds {
             selectedIds = selection.ids
             updateBasicActions(selection.ids)
@@ -465,15 +472,23 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
     }
 
     private func selectingChanged(_ selecting: Bool) {
-        (controllers[.stories] as? StoryMediaController<Context>)?.toggleSelection()
-        (controllers[.archiveStories] as? StoryMediaController<Context>)?.toggleSelection()
+        (mode.flatMap { controllers[$0] } as? StoryMediaController<Context>)?.toggleSelection()
+        if !selecting {
+            editing.set(false)
+        }
         if let current = mode.flatMap({ controllers[$0] }), current.isLoaded(), let table = pageScrollable(current) {
             table.pageScrollToTop(animated: true, completion: { [weak self] _ in
-                self?.editing.set(selecting)
+                guard let self else { return }
+                self.editing.set(self.interactions.presentation.isSelecting && self.mode == .members && self.canEditMembers)
             })
         } else {
-            editing.set(selecting)
+            editing.set(selecting && mode == .members && canEditMembers)
         }
+    }
+
+    private func stopSelection() {
+        interactions.update { $0.withoutSelectionState() }
+        presentationChanged(Selection(interactions.presentation))
     }
 
     private func pageScrollable(_ controller: ViewController) -> PageScrollable? {
@@ -905,13 +920,62 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
             PeerMediaMyStories.toggleSelection(in: controllers)
             return
         }
-        let selecting = interactions.presentation.selectionState != nil
-        interactions.update { selecting ? $0.withoutSelectionState() : $0.withSelectionState() }
+        if interactions.presentation.selectionState != nil {
+            stopSelection()
+        } else {
+            startSelection()
+        }
     }
 
     private func startSelection() {
-        guard interactions.presentation.selectionState == nil else { return }
+        guard supportsEditing, interactions.presentation.selectionState == nil else { return }
         interactions.update { $0.withSelectionState() }
+        presentationChanged(Selection(interactions.presentation))
+    }
+
+    private var supportsEditing: Bool {
+        guard let mode, let current = controllers[mode] else { return false }
+        return peerMediaSupportsMessageSelection(mode) || (mode == .members && canEditMembers) || current is StoryMediaController<Context>
+    }
+
+    private func updateMembersEditingAvailability(_ value: Bool) {
+        guard canEditMembers != value else { return }
+        canEditMembers = value
+        if mode == .members {
+            if !value { stopSelection() }
+            updateActions()
+        }
+    }
+
+    private func menuItems() -> [ContextMenuItem] {
+        if myStoriesOnly {
+            return myStoriesController.map { PeerMediaMyStories.menu(for: $0).contextItems } ?? []
+        }
+        let current = mode.flatMap { controllers[$0] }
+        let items: [ContextMenuItem]
+        if mode == .gifts {
+            items = giftsExternalArguments?.menuItems() ?? []
+        } else if let stories = current as? StoryMediaController<Context> {
+            items = stories.profileMenuItems(select: { [weak self] in self?.startSelection() })
+        } else {
+            items = current?.menuItems() ?? []
+        }
+        if !items.isEmpty { return items }
+        guard supportsEditing else { return [] }
+        return [ContextMenuItem(L.chat.contextEdit1, handler: { [weak self] in
+            self?.startSelection()
+        }, itemImage: MenuAnimation.menu_edit.value)]
+    }
+
+    private func updateActions() {
+        set([
+            "supportsEditing": .bool(supportsEditing),
+            "supportsMessageSelection": .bool(peerMediaSupportsMessageSelection(mode)),
+            "actions": .list(menuItems().map { item in
+                .record(["separator": .bool(item.isSeparatorItem), "edit": .bool(item.title == L.chat.contextEdit1),
+                         "enabled": .bool(item.isEnabled), "handler": .bool(item.handler != nil), "submenu": .bool(item.submenu != nil)])
+            }),
+        ])
     }
 
     func tabMenuItems(_ index: Int) -> [ContextMenuItem] {
@@ -928,26 +992,9 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
             myStoriesMenuButton("more")?.showContextMenu()
             return
         }
-        guard let screen = screenProvider() else { return }
-        let current = mode.flatMap { controllers[$0] }
-        let pageItems: [ContextMenuItem]?
-        if mode == .gifts {
-            pageItems = giftsExternalArguments?.menuItems()
-        } else if let stories = current as? StoryMediaController<Context> {
-            pageItems = stories.profileMenuItems(select: { [weak self] in self?.startSelection() })
-        } else {
-            pageItems = current?.menuItems()
-        }
-        var items: [ContextMenuItem] = []
-        if let pageItems, !pageItems.isEmpty {
-            items.append(ContextSeparatorItem())
-            items.append(contentsOf: pageItems)
-        } else {
-            items.append(ContextMenuItem(L.chat.contextEdit1, handler: { [weak self] in
-                self?.startSelection()
-            }, itemImage: MenuAnimation.menu_edit.value))
-        }
-        screen.showMenu(items)
+        let items = menuItems()
+        guard items.contains(where: { !$0.isSeparatorItem }) else { return }
+        screenProvider()?.showMenu(items)
     }
 
     private var myStoriesController: PeerMediaMyStoriesPage? {
@@ -1021,7 +1068,12 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
             searchDisposable.set(nil)
             closeSearch()
         }
+        if !(peerMediaSupportsMessageSelection(self.mode) && peerMediaSupportsMessageSelection(mode)) {
+            stopSelection()
+        }
         self.mode = mode
+        _ = controller(for: "\(mode.rawValue)")
+        updateActions()
         if isProfileIntended, pendingProfileMode == nil {
             profileReadyPageMode.set(mode)
         }
@@ -1053,7 +1105,9 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
         guard mode != nil else { return }
         searchDisposable.set(nil)
         closeSearch()
+        stopSelection()
         mode = nil
+        updateActions()
         modeValue.set(nil)
         screenProvider()?.searchIsLoading = false
         set(["mode": .null, "hasSearchablePage": .bool(false), "searching": .bool(false), "hasMessageSelection": .bool(false)])
@@ -1205,6 +1259,18 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
         }
         guard let controller = makeController(mode) else { return nil }
         controllers[mode] = controller
+        if let page = controller as? LoomScreenController {
+            let updated = page.onStateUpdate
+            page.onStateUpdate = { [weak self, weak page] in
+                updated?()
+                guard let self, let page else { return }
+                if mode == .members {
+                    self.updateMembersEditingAvailability(page.loomView?.runtime.value(of: "canEdit")?.isTruthy == true)
+                }
+                if self.mode == mode { self.updateActions() }
+            }
+        }
+        if self.mode == mode { updateActions() }
         controller.analyticsContext = origin
         if isProfileIntended {
             controller.navigationController = navigationProvider()
@@ -1256,9 +1322,10 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
             }
             if !myStoriesOnly {
                 stories.parentToggleSelection = { [weak self] in
-                    self?.toggleSelection()
+                    guard let self, self.mode == mode else { return }
+                    self.toggleSelection()
                 }
-                if selecting {
+                if self.mode == mode && selecting {
                     stories.toggleSelection()
                 }
             }

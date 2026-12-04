@@ -129,7 +129,11 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
         func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
 
-        func send(ids: [Int], loaded: Bool = true, bot: Bool = false, channel: Bool = false, initial: Int? = nil, mode: Int? = nil, hasSearchablePage: Bool = false, searching: Bool = false, selecting: Bool = false, selected: Int = 0, reporting: Bool = false, canDelete: Bool = false, canForward: Bool = false, profile: Bool = false, fallback: Int? = nil, myStoriesOnly: Bool = false, surface: Value = .null, selectionIcons: Value = .null) {
+        func send(ids: [Int], loaded: Bool = true, bot: Bool = false, channel: Bool = false, initial: Int? = nil, mode: Int? = nil, hasSearchablePage: Bool = false, searching: Bool = false, selecting: Bool = false, selected: Int = 0, reporting: Bool = false, canDelete: Bool = false, canForward: Bool = false, profile: Bool = false, fallback: Int? = nil, myStoriesOnly: Bool = false, surface: Value = .null, selectionIcons: Value = .null, supportsEditing: Bool? = nil, actions: [Value]? = nil) {
+            let currentMode = mode ?? ids.first
+            let messageSelection = currentMode.map { [-1, 1, 2, 3, 4, 5].contains($0) } ?? false
+            let editable = supportsEditing ?? (messageSelection || currentMode.map { [-3, -6, -2].contains($0) } == true)
+            let menu = actions ?? (editable ? [.record(["edit": true, "enabled": true, "handler": true, "submenu": false])] : [])
             push?(.record([
                 "ids": .list(ids.map(Value.int)), "loaded": .bool(loaded), "bot": .bool(bot), "channel": .bool(channel),
                 "initial": initial.map(Value.int) ?? .null, "fallback": fallback.map(Value.int) ?? .null,
@@ -138,6 +142,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
                 "selected": !myStoriesOnly && selecting ? .int(selected) : .null,
                 "canDelete": .bool(canDelete), "canForward": .bool(canForward), "reporting": .bool(reporting),
                 "profile": .bool(profile), "myStoriesOnly": .bool(myStoriesOnly), "surface": surface, "selectionIcons": selectionIcons,
+                "supportsEditing": .bool(editable), "supportsMessageSelection": .bool(messageSelection), "actions": .list(menu),
             ]))
             _ = runtime.flush()
         }
@@ -640,6 +645,52 @@ final class PeerMediaPageFlowTests: XCTestCase {
         h.send(ids: [-3, -1], mode: -1, selecting: true, selected: 2, canDelete: true, canForward: true)
         XCTAssertNotNil(element(h, "selectionPanel"), Self.legacyBehaviors[9])
         XCTAssertEqual(h.runtime.value(of: "bottom")?.asInt, 70, Self.legacyBehaviors[9])
+    }
+
+    func testUnsupportedPagesHideEditingAndIgnoreStaleBarEvents() throws {
+        for profile in [false, true] {
+            for mode in [-5, -4, 0, 6, 7, 8, 9] {
+                let h = try Harness()
+                h.send(ids: [mode], mode: mode, selecting: true, selected: 2, profile: profile, supportsEditing: false)
+                let action = try XCTUnwrap(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last)
+                XCTAssertEqual(action.id, "more")
+                XCTAssertTrue(action.hidden)
+                XCTAssertNil(element(h, "selectionPanel"))
+                XCTAssertEqual(h.runtime.value(of: "bottom"), .int(0))
+                _ = h.runtime.handle("barButton", [.string("more")])
+                _ = h.runtime.handle("barButton", [.string("select")])
+                XCTAssertTrue(h.actions.isEmpty)
+            }
+        }
+    }
+
+    func testMemberEligibilityRefreshesMoreWithoutChangingTabs() throws {
+        for profile in [false, true] {
+            let h = try Harness()
+            h.send(ids: [-3, -1], mode: -3, profile: profile, supportsEditing: false)
+            XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last?.hidden, true)
+            let selections = h.selected
+            h.send(ids: [-3, -1], mode: -3, profile: profile, supportsEditing: true)
+            XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last?.hidden, false)
+            h.send(ids: [-3, -1], mode: -3, selecting: true, profile: profile, supportsEditing: true)
+            XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last?.id, "select")
+            XCTAssertNil(element(h, "selectionPanel"))
+            h.send(ids: [-3, -1], mode: -3, profile: profile, supportsEditing: false)
+            XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last?.hidden, true)
+            XCTAssertEqual(h.selected, selections)
+        }
+    }
+
+    func testChildActionsRemainAvailableWithoutSelectionSupport() throws {
+        let h = try Harness()
+        let separator = Value.record(["separator": true])
+        h.send(ids: [-5], mode: -5, supportsEditing: false, actions: [separator])
+        XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last?.hidden, true)
+        h.send(ids: [-5], mode: -5, supportsEditing: false, actions: [separator, .record(["enabled": true, "handler": true])])
+        XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last?.hidden, false)
+        _ = h.runtime.handle("barButton", [.string("more")])
+        XCTAssertEqual(h.actions, ["more"])
+        XCTAssertNil(element(h, "selectionPanel"))
     }
 
     func testVisibilityReachesTheLibrary() throws {
