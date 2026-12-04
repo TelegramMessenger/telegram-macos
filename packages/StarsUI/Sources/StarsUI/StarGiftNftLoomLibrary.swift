@@ -228,6 +228,8 @@ public enum StarGiftNftLoomLibrary {
         acceptsOnchainGift: Bool = false,
         onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)? = nil,
         disableCycling: Bool = false,
+        giftMenuItems: (() -> [ContextMenuItem])? = nil,
+        openCrafting: Bool = false,
         paletteIdentity: @escaping () -> Int
     ) -> Configuration {
         let session = Session(
@@ -245,7 +247,12 @@ public enum StarGiftNftLoomLibrary {
             disableCycling: disableCycling,
             paletteIdentity: paletteIdentity
         )
+        session.profileGiftMenu = giftMenuItems
+        session.openCrafting = openCrafting
         let libraries = LoomLibraries([LoomTelegramLibraries.starGiftNft, LoomTelegramLibraries.giftCrafting])
+        libraries.implementAction("starGiftNft.openProfileMenu") { _, call in
+            session.openProfileMenu(call: call)
+        }
         libraries.implementSource("giftCrafting.state") { _, _, update in
             let id = session.addCraftingObserver(update)
             return { session.removeCraftingObserver(id) }
@@ -337,7 +344,7 @@ public enum StarGiftNftLoomLibrary {
             metadata: session.opensWithoutButton ? ["analytics": .string(source.analyticsScreen.rawValue), "buttonHeight": .int(0)] : ["analytics": .string(source.analyticsScreen.rawValue)],
             onClose: { session.teardown() },
             hostTextRegistry: session.hostTextRegistry,
-            refreshHeader: { session.refreshHeader() }
+            refreshHeader: { session.refreshOnAppear() }
         )
     }
 
@@ -740,6 +747,8 @@ public enum StarGiftNftLoomLibrary {
         var opensWithoutButton: Bool {
             state.okText(context).isEmpty
         }
+        var profileGiftMenu: (() -> [ContextMenuItem])?
+        var openCrafting = false
         private var started = false
         private var observers: [UUID: (Value) -> Void] = [:]
         private var cycleTimer: SwiftSignalKit.Timer?
@@ -845,6 +854,14 @@ public enum StarGiftNftLoomLibrary {
             syncCycleTimer()
             syncOwnerAndOriginalSubscriptions()
             refreshHeader()
+        }
+
+        func refreshOnAppear() {
+            refreshHeader()
+            if openCrafting, let gift = state.gift.unique {
+                openCrafting = false
+                openCraftAbout(gift: gift, window: context.window)
+            }
         }
 
         func refreshHeader() {
@@ -1907,6 +1924,35 @@ public enum StarGiftNftLoomLibrary {
             }
         }
 
+        func openProfileMenu(call: LoomCall) {
+            guard case .quickLook = state.source, let profileGiftMenu, let view = call.origin as? LoomView else { return }
+            let profileItems = profileGiftMenu()
+            guard !profileItems.isEmpty else { return }
+            prepareStarGiftDetailMenu(profileItems, perform: { [weak self] action in
+                guard let self else { return }
+                let analyticsContext = Analytics.shared.captureContext(engine: self.context.engine, peerId: self.context.peerId, inherited: self.resolveScreen(call)?.analyticsContext ?? Analytics.shared.unresolvedContext())
+                let presentation = analyticsContext.beginPresentation()
+                defer { withExtendedLifetime(presentation) {} }
+                self.closeModal()
+                action()
+            })
+            let pinItem = starGiftDetailPinMenuItem(owner: state.gift.unique?.owner, accountPeerId: context.peerId, isCreator: state.owner?._asPeer().groupAccess.isCreator == true, pinnedInfo: state.pinnedInfo, savedToProfile: state.profileVisibility?.saved, togglePin: { [weak self] in
+                self?.performAction(id: "pin", event: "", call: call)
+            })
+            var items = starGiftDetailMenuItems(profileItems, includeDetailPin: giftsContext.collectionId != nil, pinItem: pinItem)
+            let additionalIds: Set<String> = ["sell", "unlist", "editPrice", "makeOffer"]
+            let additional = buildMenuItems(uniqueGift: state.gift.unique).compactMap { value -> ContextMenuItem? in
+                guard case let .record(record) = value, let id = record["id"]?.asString, additionalIds.contains(id), let title = record["title"]?.asString else { return nil }
+                let icon = record["icon"]?.asString.flatMap(LocalAnimatedSticker.init(rawValue:))
+                return ContextMenuItem(title, handler: { [weak self] in
+                    self?.performAction(id: id, event: "", call: call)
+                }, itemImage: icon?.value)
+            }
+            if !items.isEmpty, !additional.isEmpty { items.append(ContextSeparatorItem()) }
+            items.append(contentsOf: additional)
+            view.showMenu(items)
+        }
+
         func performAction(id: String, event: String, call: LoomCall) {
             let window = resolveWindow(call)
             let uniqueGift = state.gift.unique
@@ -2734,6 +2780,7 @@ public enum StarGiftNftLoomLibrary {
             return .record([
                 "ready": .bool(true),
                 "mode": .string(state.source.modeName),
+                "hasProfileMenu": .bool(state.source.modeName == "quickLook" && profileGiftMenu != nil),
                 "converted": .bool(state.converted),
                 "acceptsOnchainGift": .bool(state.acceptsOnchainGift),
                 "isConfirmingOnchainSale": .bool(state.isConfirmingOnchainSale),

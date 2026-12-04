@@ -1,6 +1,7 @@
 import AlertsUI
 import AppAnalytics
 import Cocoa
+import DateUtils
 import Foundation
 import HiddenChats
 import InlineStickerLayer
@@ -156,6 +157,10 @@ enum PeerMediaGiftsLoomLibrary {
         libraries.implementAction("peerMediaGifts.openGift") { args, call in
             guard let key = args.first?.asString else { return }
             session.openGift(giftKey: key, call: call)
+        }
+        libraries.implementAction("peerMediaGifts.openGiftMenu") { args, call in
+            guard let key = args.first?.asString, let view = call.origin as? LoomView else { return }
+            view.showMenu(session.giftMenuItems(giftKey: key, call: call))
         }
         libraries.implementAction("peerMediaGifts.togglePin") { args, _ in
             guard let key = args.first?.asString else { return }
@@ -524,8 +529,19 @@ enum PeerMediaGiftsLoomLibrary {
             showModal(with: controller, for: context.window, morphSource: morphSource)
         }
 
-        func openGift(giftKey: String, call: LoomCall) {
+        func openGift(giftKey: String, call: LoomCall, openCrafting: Bool = false) {
             guard !hasPresentedGiftModal, let option = currentGiftsByKey[giftKey], let toPeer = state.peer else { return }
+            let giftMenu: (() -> [ContextMenuItem])? = toPeer.id == context.peerId || toPeer._asPeer().groupAccess.isCreator ? { [weak self] in
+                guard let self, let reference = option.reference,
+                      let currentKey = self.currentGiftsByKey.first(where: { $0.value.reference == reference })?.key else { return [] }
+                let items = self.giftMenuItems(giftKey: currentKey, call: call)
+                prepareStarGiftDetailMenu(items, perform: { [weak self] action in
+                    guard let self else { return }
+                    self.presentedGiftModal = nil
+                    action()
+                })
+                return items
+            } : nil
             let hiddenChats = HiddenChatsContext.context(for: context.account).current
             let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
             let view = call.origin as? LoomView
@@ -621,7 +637,9 @@ enum PeerMediaGiftsLoomLibrary {
                         upgradeStars: option.upgradeStars
                     ),
                     giftsContext: activeGiftsContext(),
-                    pinnedInfo: option.reference.flatMap { .init(pinnedInfo: option.pinnedToTop, reference: $0) }
+                    pinnedInfo: option.reference.flatMap { .init(pinnedInfo: option.pinnedToTop, reference: $0) },
+                    giftMenuItems: giftMenu,
+                    openCrafting: openCrafting
                 ) {
                     presentGiftModal(controller, morphSource: morphSource)
                 }
@@ -633,11 +651,88 @@ enum PeerMediaGiftsLoomLibrary {
                     transaction: transaction,
                     purpose: purpose,
                     reference: option.reference,
-                    profileContext: activeGiftsContext()
+                    profileContext: activeGiftsContext(),
+                    giftMenuItems: giftMenu
                 ) {
                     presentGiftModal(modal, morphSource: morphSource)
                 }
             }
+        }
+
+        func giftMenuItems(giftKey: String, call: LoomCall) -> [ContextMenuItem] {
+            guard let gift = currentGiftsByKey[giftKey], let reference = gift.reference, let owner = state.peer,
+                  owner.id == context.peerId || owner._asPeer().groupAccess.isCreator else { return [] }
+            let window = window(for: call)
+            let withCurrent: (@escaping (Session, String) -> Void) -> () -> Void = { [weak self] action in
+                return { [weak self] in
+                    guard let self, let owner = self.state.peer,
+                          owner.id == self.context.peerId || owner._asPeer().groupAccess.isCreator,
+                          let key = self.currentGiftsByKey.first(where: { $0.value.reference == reference })?.key else { return }
+                    action(self, key)
+                }
+            }
+            let collection = ContextMenuItem(L.peerMedia.giftsCollectionContextAddToCollection, itemImage: MenuAnimation.menu_add_to_folder.value)
+            let submenu = ContextMenu()
+            submenu.addItem(ContextMenuItem(L.peerMedia.giftsCollectionContextNewCollection, handler: withCurrent { session, key in
+                session.createCollection(giftKey: key, window: window)
+            }, itemImage: MenuAnimation.menu_folder_add.value))
+            for value in state.collections {
+                if submenu.items.count == 1 { submenu.addItem(ContextSeparatorItem()) }
+                let item = ContextMenuItem(value.title, handler: withCurrent { session, key in
+                    guard let gift = session.currentGiftsByKey[key], session.state.collections.contains(where: { $0.id == value.id }) else { return }
+                    let contains = session.state.contains(collectionId: value.id, gift: gift)
+                    session.toggleGiftInCollection(collectionId: value.id, giftKey: key)
+                    showModalText(for: window, text: contains ? L.peerMedia.giftsCollectionAlertRemoved(value.title) : L.peerMedia.giftsCollectionAlertAdded(value.title))
+                }, state: state.contains(collectionId: value.id, gift: gift) ? .on : nil)
+                submenu.addItem(item)
+            }
+            collection.submenu = submenu
+            let visibility = withCurrent { session, key in session.toggleVisibility(giftKey: key) }
+            guard let unique = gift.gift.unique else {
+                return genericGiftMenuItems(collections: collection, savedToProfile: gift.savedToProfile, toggleVisibility: visibility, delete: nil)
+            }
+            var items: [ContextMenuItem] = [collection, ContextSeparatorItem()]
+            if state.selectedCollection == -1 {
+                items.append(ContextMenuItem(gift.pinnedToTop ? L.chatList.contextUnpin : L.chatList.contextPin, handler: withCurrent { session, key in
+                    session.togglePin(giftKey: key)
+                }, itemImage: gift.pinnedToTop ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
+            }
+            let wearing: Bool
+            if case let .starGift(id, _, _, _, _, _, _, _, _)? = owner.emojiStatus?.content { wearing = id == unique.id } else { wearing = false }
+            items.append(ContextMenuItem(wearing ? L.gift.contextTakeOff : L.gift.contextWear, handler: withCurrent { session, key in
+                session.toggleWear(giftKey: key)
+            }, itemImage: wearing ? MenuAnimation.menu_wearoff.value : MenuAnimation.menu_wear.value))
+            items.append(ContextMenuItem(L.modal.copyLink, handler: withCurrent { session, key in
+                session.copyGiftLink(giftKey: key)
+                showModalText(for: window, text: L.context.alertCopied)
+            }, itemImage: MenuAnimation.menu_copy_link.value))
+            items.append(ContextMenuItem(L.story.myInputShare, handler: withCurrent { session, key in
+                guard let gift = session.currentGiftsByKey[key]?.gift.unique else { return }
+                AppActions.perform(.starsShareLink, session.context, (gift.link(session.context), window))
+            }, itemImage: MenuAnimation.menu_share.value))
+            if owner.id == context.peerId, unique.flags.contains(.isThemeAvailable) {
+                items.append(ContextMenuItem(L.gift.contextMenuSetAsTheme, handler: withCurrent { session, key in
+                    guard let gift = session.currentGiftsByKey[key]?.gift.unique else { return }
+                    session.actionsDisposable.add(setStarGiftAsChatTheme(context: session.context, window: window, gift: gift, completion: {}))
+                }, itemImage: MenuAnimation.menu_change_colors.value))
+            }
+            if unique.craftChancePermille != nil {
+                items.append(ContextMenuItem(L.starGift.craftMenuItem, handler: withCurrent { session, key in
+                    session.openGift(giftKey: key, call: call, openCrafting: true)
+                }, itemImage: MenuAnimation.menu_craft.value))
+            }
+            if !unique.usesOnchainSale, !StarsHooks.shared.restrictGiftResaleToStars,
+               (AppActions.perform(.starsGiftMoveToGiftsAction, context, (window, unique)) ?? nil) != nil {
+                items.append(ContextMenuItem(L.gift.transferMoveToGifts, handler: withCurrent { session, key in
+                    guard let gift = session.currentGiftsByKey[key]?.gift.unique, !gift.usesOnchainSale, !StarsHooks.shared.restrictGiftResaleToStars else { return }
+                    (AppActions.perform(.starsGiftMoveToGiftsAction, session.context, (window, gift)) ?? nil)?()
+                }, itemImage: MenuAnimation.menu_replace.value))
+            }
+            items.append(ContextMenuItem(gift.savedToProfile ? L.gift.contextHide : L.gift.contextShow, handler: visibility, itemImage: gift.savedToProfile ? MenuAnimation.menu_eye_slash.value : MenuAnimation.menu_eye.value))
+            items.append(ContextMenuItem(L.gift.contextTransfer, handler: withCurrent { session, key in
+                session.transferGift(giftKey: key, call: call)
+            }, itemImage: MenuAnimation.menu_transfer.value))
+            return items
         }
 
         func togglePin(giftKey: String) {
@@ -668,6 +763,22 @@ enum PeerMediaGiftsLoomLibrary {
             let transferStars = option.transferStars
             let starsState = state.starsState
             let targetContext = activeGiftsContext() ?? giftsContext
+            if unique.hostPeerId != nil, unique.giftAddress != nil {
+                let lockedPresentation = analyticsContext.beginPresentation()
+                if StarsHooks.shared.restrictGiftResaleToStars {
+                    alert(for: window, header: L.starGift.actionLockedTitle, info: L.starGift.actionLockedText, onDeinit: { lockedPresentation.end() })
+                } else {
+                    verifyAlert(for: window, header: L.starGift.actionLockedTitle, information: L.starGift.actionLockedText, ok: L.starGift.actionLockedOpen, successHandler: { _ in
+                        LinkHooks.shared.openExternalLink(L.starGift.actionLockedURL, false)
+                    }, onDeinit: { lockedPresentation.end() })
+                }
+                return
+            }
+            if let date = option.canTransferDate, date > context.timestamp {
+                let unavailablePresentation = analyticsContext.beginPresentation()
+                alert(for: window, header: L.gift.transferUnavailableTitle, info: L.gift.transferUnavailableText(stringForFullDate(timestamp: date)), onDeinit: { unavailablePresentation.end() })
+                return
+            }
 
             if let transferController = giftTransferController(
                 context: context,

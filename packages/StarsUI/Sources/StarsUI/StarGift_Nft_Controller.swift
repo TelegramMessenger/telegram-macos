@@ -19,7 +19,9 @@ public func StarGift_Nft_Controller(
     toPeerId: PeerId? = nil,
     acceptsOnchainGift: Bool = false,
     onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)? = nil,
-    disableCycling: Bool = false
+    disableCycling: Bool = false,
+    giftMenuItems: (() -> [ContextMenuItem])? = nil,
+    openCrafting: Bool = false
 ) -> ModalViewController? {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
     let configuration = StarGiftNftLoomLibrary.make(
@@ -35,6 +37,8 @@ public func StarGift_Nft_Controller(
         acceptsOnchainGift: acceptsOnchainGift,
         onPurchase: onPurchase,
         disableCycling: disableCycling,
+        giftMenuItems: giftMenuItems,
+        openCrafting: openCrafting,
         paletteIdentity: { environment.context.theme.identity }
     )
     let controller = LoomScreens.make(

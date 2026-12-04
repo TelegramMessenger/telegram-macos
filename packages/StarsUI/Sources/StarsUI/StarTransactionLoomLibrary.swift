@@ -47,6 +47,7 @@ public enum StarTransactionLoomLibrary {
         profileContext: ProfileGiftsContext? = nil,
         currency: CurrencyAmount.Currency = .stars,
         transactionUpdates: Signal<StarsContext.State.Transaction, NoError>? = nil,
+        giftMenuItems: (() -> [ContextMenuItem])? = nil,
         showAnimatedScene: Bool = true
     ) -> Configuration {
         let session = Session(
@@ -61,7 +62,11 @@ public enum StarTransactionLoomLibrary {
             transactionUpdates: transactionUpdates,
             showAnimatedScene: showAnimatedScene
         )
+        session.profileGiftMenu = giftMenuItems
         let libraries = LoomLibraries([LoomTelegramLibraries.starTransaction])
+        libraries.implementAction("starTransaction.openGiftMenu") { _, call in
+            session.openGiftMenu(call: call)
+        }
         libraries.implementSource("starTransaction.details") { _, _, update in
             session.start(update: update)
         }
@@ -213,10 +218,10 @@ public enum StarTransactionLoomLibrary {
         static let badgeInlineExtra: CGFloat = 16
         static let badgeVerticalPadding: CGFloat = 4
 
-        func badgeLayout() -> LoomHostTextLayout? {
+        func badgeLayout(width: CGFloat) -> LoomHostTextLayout? {
             guard !badgeText.isEmpty else { return nil }
             let text = NSAttributedString.initialize(string: badgeText, color: badgeColor ?? theme.colors.accent, font: .normal(.small))
-            return TextSystem.shapeAttributedText(text, maxWidth: .greatestFiniteMagnitude, alignment: .natural, lineLimit: 1)
+            return TextSystem.shapeAttributedText(text, maxWidth: max(1, width), alignment: .natural)
         }
 
         func rightColumnWidth(rightWidth: CGFloat, basicWidth: CGFloat, hasLeft: Bool) -> CGFloat {
@@ -299,6 +304,8 @@ public enum StarTransactionLoomLibrary {
         let transactionUpdates: Signal<StarsContext.State.Transaction, NoError>?
         let showAnimatedScene: Bool
 
+        var profileGiftMenu: (() -> [ContextMenuItem])?
+        private var updateSnapshot: (() -> Void)?
         var revision = 0
         var state: State
         var starsState: StarsContext.State?
@@ -364,6 +371,16 @@ public enum StarTransactionLoomLibrary {
             let disposable = DisposableSet()
             var lastState = state
             update(snapshotValue())
+            updateSnapshot = { [weak self] in
+                guard let self else { return }
+                update(self.snapshotValue())
+            }
+            if canConvertGift {
+                let remaining = conversionDeadline - Int64(context.timestamp)
+                disposable.add((Signal<Void, NoError>.single(()) |> delay(Double(max(0, remaining)), queue: .mainQueue())).start(next: { [weak self] in
+                    self?.updateSnapshot?()
+                }))
+            }
 
             var lastAppearance = appAppearance
             disposable.add((appearanceSignal |> deliverOnMainQueue).startStrict(next: { [weak self] appearance in
@@ -427,7 +444,8 @@ public enum StarTransactionLoomLibrary {
                 }))
             }
 
-            return {
+            return { [weak self] in
+                self?.updateSnapshot = nil
                 disposable.dispose()
             }
         }
@@ -498,13 +516,66 @@ public enum StarTransactionLoomLibrary {
             }
         }
 
+        private var conversionPeriod: Int32 {
+            context.appConfiguration.getGeneralValue("stargifts_convert_period_max", orElse: 90 * 24 * 60 * 60)
+        }
+
+        private var conversionDeadline: Int64 {
+            starGiftConversionDeadline(date: state.transaction.date, period: conversionPeriod)
+        }
+
+        private var canManageGift: Bool {
+            guard let reference, case let .starGift(gift, _, _, _, _, _, converted, fromProfile, upgraded, _, _, _, _, _, _, _, _, _, _, _, refunded, _, _, _) = purpose,
+                  gift.generic != nil, !upgraded, !refunded, !converted || fromProfile,
+                  case let .peer(owner) = state.transaction.peer else { return false }
+            if case let .peer(peerId, _) = reference, peerId.namespace == Namespaces.Peer.CloudChannel {
+                return owner.id == peerId && owner._asPeer().groupAccess.canManageGifts
+            }
+            return owner.id == context.peerId
+        }
+
+        private var canConvertGift: Bool {
+            guard canManageGift,
+                  case let .starGift(_, amount, _, _, _, _, converted, _, upgraded, _, _, _, _, _, _, _, _, _, _, _, refunded, _, _, _) = purpose else { return false }
+            return starGiftCanConvert(date: state.transaction.date, period: conversionPeriod, timestamp: context.timestamp, amount: amount, converted: converted, upgraded: upgraded, refunded: refunded)
+        }
+
+        func openGiftMenu(call: LoomCall) {
+            guard canManageGift, let view = call.origin as? LoomView,
+                  case let .starGift(gift, _, _, _, _, savedToProfile, converted, fromProfile, upgraded, _, _, _, _, _, _, _, _, _, _, _, refunded, _, _, _) = purpose,
+                  case let .peer(owner) = state.transaction.peer else { return }
+            let canDelete = starGiftCanDelete(gift: gift, reference: reference, owner: owner, accountPeerId: context.peerId, converted: converted, fromProfile: fromProfile, upgraded: upgraded, refunded: refunded)
+            let delete: (() -> Void)? = canDelete ? { call.send("actionPicked", [.string("deleteGift")]) } : nil
+            if let profileGiftMenu {
+                var items = profileGiftMenu()
+                guard !items.isEmpty else { return }
+                prepareStarGiftDetailMenu(items, perform: { [weak self] action in
+                    guard let self else { return }
+                    let analyticsContext = Analytics.shared.captureContext(engine: self.context.engine, peerId: self.context.peerId, inherited: self.screen(for: call)?.analyticsContext ?? Analytics.shared.unresolvedContext())
+                    let presentation = analyticsContext.beginPresentation()
+                    defer { withExtendedLifetime(presentation) {} }
+                    call.send("closedAfterAction", [])
+                    action()
+                })
+                if let delete {
+                    items.append(ContextSeparatorItem())
+                    items.append(ContextMenuItem(L.gift.viewContextDelete, handler: delete, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+                }
+                view.showMenu(items)
+            } else {
+                view.showMenu(genericGiftMenuItems(collections: nil, savedToProfile: savedToProfile, toggleVisibility: {
+                    call.send("toggleProfile", [])
+                }, delete: delete))
+            }
+        }
+
         func convertQuote() -> Value {
-            guard reference != nil, let peer = initialPeer,
+            guard canConvertGift, case let .peer(owner) = state.transaction.peer,
                   case let .starGift(_, convertStars, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = purpose,
                   let convertStars else {
                 return .null
             }
-            let periodMax = context.appConfiguration.getGeneralValue("stargifts_convert_period_max", orElse: 300) + (state.transaction.date - Int32(context.timeDifference))
+            let periodMax = conversionDeadline
             let dateFormatter = makeNewDateFormatter()
             dateFormatter.dateStyle = .medium
             dateFormatter.timeStyle = .none
@@ -512,7 +583,7 @@ public enum StarTransactionLoomLibrary {
             return .record([
                 "deadline": .int(Int(periodMax)),
                 "now": .int(Int(context.timestamp)),
-                "peerTitle": .string(peer._asPeer().displayTitle),
+                "peerTitle": .string((initialPeer ?? owner)._asPeer().displayTitle),
                 "stars": .int(Int(convertStars)),
                 "until": .string(until),
             ])
@@ -571,13 +642,17 @@ public enum StarTransactionLoomLibrary {
         }
 
         func convertToStars(call: LoomCall) {
-            guard let reference else { return }
+            guard let reference, canConvertGift else {
+                updateSnapshot?()
+                return
+            }
             if let profileContext {
                 profileContext.convertStarGift(reference: reference)
             } else {
                 _ = context.engine.payments.convertStarGift(reference: reference).start()
             }
             PlayConfetti(for: window(for: call), stars: true)
+            call.send("convertedToStars", [])
         }
 
         func toggleProfileVisibility() {
@@ -805,6 +880,7 @@ public enum StarTransactionLoomLibrary {
                 "starrefPeer": Self.peerValue(state.starrefPeer), "paidPeer": Self.peerValue(state.paidPeer),
                 "ownerPeer": Self.peerValue(state.ownerPeer), "author": Self.peerValue(state.author),
                 "hasReference": .bool(reference != nil), "referenceChannel": referenceChannel,
+                "canManageGift": .bool(canManageGift), "canConvertGift": .bool(canConvertGift),
                 "flagGift": .bool(tx.flags.contains(.isGift)), "refund": .bool(tx.flags.contains(.isRefund)),
                 "reaction": .bool(tx.flags.contains(.isReaction)), "resale": .bool(tx.flags.contains(.isStarGiftResale)),
                 "auction": .bool(tx.flags.contains(.isStarGiftAuctionBid)),
@@ -941,19 +1017,13 @@ public enum StarTransactionLoomLibrary {
             let maxLeft = leftSizes.compactMap { $0?.width }.max().map { $0 + 20 } ?? 0
             let rightWidth = tableWidth - 40 - maxLeft
             let basicWidth = tableWidth - 40
-            var badgesByText: [Data: (color: NSColor?, layout: LoomHostTextLayout)] = [:]
-            let badgeLayouts = rowModels.map { row -> LoomHostTextLayout? in
-                guard !row.badgeText.isEmpty else { return nil }
-                let key = Data(row.badgeText.utf8)
-                if let badge = badgesByText[key], badge.color == row.badgeColor {
-                    return badge.layout
-                }
-                guard let layout = row.badgeLayout() else { return nil }
-                badgesByText[key] = (row.badgeColor, layout)
-                return layout
+            let badgeLayouts = rowModels.indices.map { index -> LoomHostTextLayout? in
+                let row = rowModels[index]
+                let width = row.rightColumnWidth(rightWidth: rightWidth, basicWidth: basicWidth, hasLeft: leftSizes[index] != nil) - 10
+                return row.badgeLayout(width: width)
             }
             let badgeWrapped = rowModels.indices.map { index in
-                rowModels[index].isBadgeWrapped(rightWidth: rightWidth, basicWidth: basicWidth, hasLeft: leftSizes[index] != nil,
+                (badgeLayouts[index]?.lines.count ?? 0) > 1 || rowModels[index].isBadgeWrapped(rightWidth: rightWidth, basicWidth: basicWidth, hasLeft: leftSizes[index] != nil,
                                                 badgeWidth: badgeLayouts[index]?.size.width ?? 0)
             }
             let rightLayouts = rowModels.indices.map { index in

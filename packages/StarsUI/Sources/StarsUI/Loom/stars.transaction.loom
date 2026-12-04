@@ -35,7 +35,7 @@ func presentation(m) {
         "showProfileFooter": button.key != "Modal.Done" && (m.gift.hash ?? "") == "" && m.gift.canUpgrade,
         "showTosFooter": button.key == "Modal.Done" && m.purpose != "tonGift" && !m.currencyTon,
         "savedToProfile": m.gift.saved, "prepaidUpgradeHash": m.gift.hash ?? "", "hasReference": m.hasReference,
-        "canDeleteGift": deletableGift(m), "canTransferUnique": m.uniqueOwner == m.accountId, "nftLink": unique ? m.linkPrefix + "nft/" + replace(replace(m.uniqueTitle, " ", ""), "’", "") + "-" + str(m.uniqueNumber) : ""]
+        "canManageGift": m.canManageGift, "canDeleteGift": deletableGift(m), "canTransferUnique": m.uniqueOwner == m.accountId, "nftLink": unique ? m.linkPrefix + "nft/" + replace(replace(m.uniqueTitle, " ", ""), "’", "") + "-" + str(m.uniqueNumber) : ""]
 }
 
 on change(slot) {
@@ -52,8 +52,8 @@ func uniqueActionsMenu() = [
 on openActions() {
     if tx.isUniqueGift {
         ui.menu("actionPicked", uniqueActionsMenu())
-    } else if tx.canDeleteGift {
-        ui.menu("actionPicked", [["title": l10n("Gift.View.Context.Delete"), "id": "deleteGift", "destructive": true, "icon": "menu_delete"]])
+    } else if tx.canManageGift {
+        starTransaction.openGiftMenu()
     }
 }
 
@@ -150,6 +150,9 @@ on convertStars() {
 
 on convertConfirmed() {
     starTransaction.convertToStars()
+}
+
+on convertedToStars() {
     ui.done()
     ui.toast(l10n("Star.Transaction.StarGift.ConvertToStars.Alert"))
 }
@@ -295,7 +298,7 @@ ScrollView {
                         .onTap { ui.done() }
                         .id("dismiss")
                     Spacer()
-                    if tx.isUniqueGift || tx.canDeleteGift {
+                    if tx.isUniqueGift || tx.canManageGift {
                         ImageButton(image: tx.isUniqueGift ? "icon.chatActionsWhite" : "icon.chatActionsText", width: 36, height: 36, scale: 1.03)
                             .glass(radius: 999)
                             .tapOnPress()

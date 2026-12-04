@@ -9,7 +9,7 @@ final class PeerMediaGiftsFlowTests: XCTestCase {
         "the owner or channel creator drags collections along the strip; All and Add stay fixed and the new order is saved with reorderCollections: testCollectionReorderKeepsAllAndAddFixed",
         "a collection chip's right click (owner or creator only) offers Add Gifts, Rename, Share (when the peer has a public username) and Delete, which asks to confirm: testCollectionsGiftsMenusAndConfirmations",
         "gifts fill a grid of 3 per row, 2 below 411 pt; tapping a gift opens the collectible or the gift transaction modal, morphing from the card: testCollectionsGiftsMenusAndConfirmations",
-        "a gift's right click (only gifts with a reference) offers Add to Collection (New Collection plus every collection, checked when the gift is in it, toggling it with an Added or Removed toast), Pin or Unpin (unique gifts in All), Wear or Take Off, Copy Link with a toast, Show or Hide, and Transfer for unique gifts: testCollectionsGiftsMenusAndConfirmations",
+        "a referenced gift's right click routes through the shared profile/detail menu only for its owner or channel creator; stale or unreferenced gifts do not dispatch: testCollectionsGiftsMenusAndConfirmations",
         "scrolling to the end loads the next page of the selected collection: testCollectionsGiftsMenusAndConfirmations",
         "an owned non-empty collection under stargifts_collection_gifts_limit shows the floating Add Gifts button; an owned empty collection shows the empty state with its Add Gifts button: testCollectionsGiftsMenusAndConfirmations",
         "the profile bar menu (Add Collection, channel gift notifications, sort by date or value in All, the gift type and visibility filters) is built by the library and handed to PeerMediaLoomLibrary through PeerMediaGiftsExternalArguments with setAlbum and setProfileColors: PeerMediaGiftsLoomLibrary.menuItems",
@@ -129,6 +129,7 @@ final class PeerMediaGiftsFlowTests: XCTestCase {
         libraries.implementAction("peerMediaGifts.openAddGifts") { args, _ in calls.append("openAddGifts:\(args[0].asInt ?? -99)") }
         libraries.implementAction("peerMediaGifts.toggleGiftInCollection") { args, _ in calls.append("toggleInCol:\(args[0].asInt ?? -99):\(args[1].text)") }
         libraries.implementAction("peerMediaGifts.openGift") { args, _ in calls.append("openGift:\(args[0].text)") }
+        libraries.implementAction("peerMediaGifts.openGiftMenu") { args, _ in calls.append("giftMenu:\(args[0].text)") }
         libraries.implementAction("peerMediaGifts.togglePin") { args, _ in calls.append("pin:\(args[0].text)") }
         libraries.implementAction("peerMediaGifts.toggleWear") { args, _ in calls.append("wear:\(args[0].text)") }
         libraries.implementAction("peerMediaGifts.transferGift") { args, _ in calls.append("transfer:\(args[0].text)") }
@@ -175,41 +176,27 @@ final class PeerMediaGiftsFlowTests: XCTestCase {
         calls.removeAll()
         runtime.perform(action: try XCTUnwrap(uniqueCard.style.onMenu), on: uniqueCard)
         drainMainQueue()
-        XCTAssertEqual(lastMenu?.event, "giftMenuPicked")
-        XCTAssertEqual(lastMenu?.items.first(where: { $0.reply == "wear" })?.icon, "menu_wear")
-        XCTAssertEqual(lastMenu?.items.first?.submenu.count, 4)
-        XCTAssertEqual(lastMenu?.items.first?.submenu[2].checked, true)
-        XCTAssertEqual(lastMenu?.items.first?.submenu[3].checked, false)
+        XCTAssertEqual(calls, ["giftMenu:u1"])
+        XCTAssertNil(lastMenu)
 
-        XCTAssertTrue(runtime.handle("giftMenuPicked", [.string("pin")]))
-        XCTAssertTrue(runtime.handle("giftMenuPicked", [.string("wear")]))
-        XCTAssertTrue(runtime.handle("giftMenuPicked", [.string("copy")]))
-        XCTAssertTrue(runtime.handle("giftMenuPicked", [.string("visibility")]))
-        XCTAssertTrue(runtime.handle("giftMenuPicked", [.string("transfer")]))
-        XCTAssertTrue(runtime.handle("giftMenuPicked", [.string("newCollection")]))
-        XCTAssertTrue(runtime.handle("giftMenuPicked", [.string("c:1")]))
-        XCTAssertTrue(runtime.handle("giftMenuPicked", [.string("c:2")]))
+        calls.removeAll()
+        pushState?(stateRecord(access: false))
+        _ = runtime.flush()
+        XCTAssertTrue(runtime.handle("giftMenu", [.string("u1")]))
         drainMainQueue()
-        XCTAssertEqual(calls, [
-            "menu:giftMenuPicked",
-            "pin:u1",
-            "wear:u1",
-            "copy:u1",
-            "toast:Context.Alert.Copied",
-            "visibility:u1",
-            "transfer:u1",
-            "create:u1",
-            "toggleInCol:1:u1",
-            "toast:PeerMedia.Gifts.Collection.Alert.Removed",
-            "toggleInCol:2:u1",
-            "toast:PeerMedia.Gifts.Collection.Alert.Added",
-        ])
+        XCTAssertTrue(calls.isEmpty)
+
+        pushState?(stateRecord(gifts: [giftRecord(key: "missing", hasReference: false)]))
+        _ = runtime.flush()
+        XCTAssertTrue(runtime.handle("giftMenu", [.string("missing")]))
+        drainMainQueue()
+        XCTAssertTrue(calls.isEmpty)
 
         pushState?(stateRecord(wornGiftId: "u1"))
         _ = runtime.flush()
         XCTAssertTrue(runtime.handle("giftMenu", [.string("u1")]))
         drainMainQueue()
-        XCTAssertEqual(lastMenu?.items.first(where: { $0.reply == "wear" })?.icon, "menu_wearoff")
+        XCTAssertEqual(calls, ["giftMenu:u1"])
 
         calls.removeAll()
         runtime.perform(action: try XCTUnwrap(favChip.style.onMenu), on: favChip)
