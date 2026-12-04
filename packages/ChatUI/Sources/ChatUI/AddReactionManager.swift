@@ -682,6 +682,9 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
                 let reaction = ReactionView(frame: NSMakeRect(x, y, itemSize.width, itemSize.height), context: context, reaction: reaction, add: add, addLarge: addLarge, canSendReactions: canSendReactions, theme: presentation, message: message, parentWindow: parentWindow)
                 
                 self.documentView.addSubview(reaction)
+                if self.finishAppear != nil {
+                    reaction.layer?.opacity = 0
+                }
                 x += size.width + 3
             }
             if x < frame.width {
@@ -949,6 +952,9 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             for (view, _) in revealed {
                 view.layer?.opacity = 1
                 view.layer?.transform = CATransform3DIdentity
+            }
+            for view in self.documentView.subviews {
+                view.layer?.opacity = 1
             }
             self.aboveTextView?.layer?.mask = nil
             self.aboveTextView?.layer?.opacity = 1
