@@ -321,10 +321,11 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         }
     }
 
-    private let persistentToolbar = PersistentNavigationToolbarView(frame: .zero)
-    private let persistentEdgeBlur = EdgeEffectView(frame: .zero)
-    private let persistentTransitionBackdrop = View(frame: .zero)
-    private let persistentTransitionMaskLayer = CALayer()
+    private lazy var persistentToolbar = PersistentNavigationToolbarView(frame: .zero)
+    private lazy var persistentEdgeBlur = EdgeEffectView(frame: .zero)
+    private lazy var persistentTransitionBackdrop = View(frame: .zero)
+    private lazy var persistentTransitionMaskLayer = CALayer()
+    private var persistentChromeInstalled = false
     private var forwardStack: [ViewController] = []
     private var persistentToolbarActive = false
 
@@ -860,7 +861,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     public var navigationBarLeftPosition: CGFloat = 0 {
         didSet {
             navigationBar.needsLayout = true
-            persistentToolbar.needsLayout = true
+            if persistentChromeInstalled {
+                persistentToolbar.needsLayout = true
+            }
         }
     }
     
@@ -870,16 +873,6 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
         containerView.frame = bounds
         self.view.addSubview(containerView, positioned: .below, relativeTo: self.view.subviews.first)
-        persistentTransitionBackdrop.frame = bounds
-        persistentTransitionBackdrop.isHidden = true
-        persistentTransitionBackdrop.isEventLess = true
-        self.view.addSubview(persistentTransitionBackdrop, positioned: .below, relativeTo: containerView)
-        persistentToolbar.navigation = self
-        persistentToolbar.isHidden = true
-        persistentEdgeBlur.isEventLess = true
-        persistentEdgeBlur.isHidden = true
-        self.view.addSubview(persistentEdgeBlur, positioned: .above, relativeTo: containerView)
-        self.view.addSubview(persistentToolbar, positioned: .above, relativeTo: persistentEdgeBlur)
         controller._frameRect = controllerFrame(for: controller)
         if self.applyAppearOnLoad {
             controller.viewWillAppear(false)
@@ -947,6 +940,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         }
         if let centerView = centerView {
             navigationBar.switchCenterView(centerView, animation: animation)
+            if persistentToolbarActive {
+                persistentToolbar.hostCenterView(controller.persistentToolbarCenterView, ownerBar: navigationBar)
+            }
         }
         if let rightView = rightView {
             navigationBar.switchRightView(rightView, animation: animation)
@@ -962,9 +958,11 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         containerView.frame = NSMakeRect(0, 0, size.width, size.height)
-        persistentTransitionBackdrop.frame = NSMakeRect(0, 0, size.width, size.height)
-        if containerView.layer?.mask === persistentTransitionMaskLayer {
-            updatePersistentTransitionMaskFrame()
+        if persistentChromeInstalled {
+            persistentTransitionBackdrop.frame = NSMakeRect(0, 0, size.width, size.height)
+            if containerView.layer?.mask === persistentTransitionMaskLayer {
+                updatePersistentTransitionMaskFrame()
+            }
         }
         CATransaction.commit()
 
@@ -1066,6 +1064,31 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         loomNavigation.pop()
     }
 
+    private func installPersistentChrome() {
+        guard !persistentChromeInstalled else { return }
+        persistentChromeInstalled = true
+        persistentTransitionBackdrop.frame = bounds
+        persistentTransitionBackdrop.isHidden = true
+        persistentTransitionBackdrop.isEventLess = true
+        view.addSubview(persistentTransitionBackdrop, positioned: .below, relativeTo: containerView)
+        persistentToolbar.navigation = self
+        persistentToolbar.isHidden = true
+        persistentEdgeBlur.isEventLess = true
+        persistentEdgeBlur.isHidden = true
+        view.addSubview(persistentEdgeBlur, positioned: .above, relativeTo: containerView)
+        view.addSubview(persistentToolbar, positioned: .above, relativeTo: persistentEdgeBlur)
+    }
+
+    private func raisePersistentToolbar() {
+        let views = view.subviews
+        guard let container = views.firstIndex(of: containerView),
+              let blur = views.firstIndex(of: persistentEdgeBlur),
+              let toolbar = views.firstIndex(of: persistentToolbar),
+              blur < container || toolbar < blur else { return }
+        view.addSubview(persistentEdgeBlur, positioned: .above, relativeTo: containerView)
+        view.addSubview(persistentToolbar, positioned: .above, relativeTo: persistentEdgeBlur)
+    }
+
     public func clearForwardStack() {
         guard !forwardStack.isEmpty else { return }
         let stale = forwardStack
@@ -1077,6 +1100,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
 
     public func refreshPersistentToolbarHistory() {
+        guard persistentChromeInstalled else { return }
         let canBack = (toolbarHistoryProvider?.canNavigateBack ?? false) || stackCount > 2
         let canForward = !forwardStack.isEmpty || (toolbarHistoryProvider?.canNavigateForward ?? false)
         persistentToolbar.updateHistoryState(canGoBack: canBack, canGoForward: canForward)
@@ -1100,6 +1124,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
 
     private func setPersistentTransitionBackdropActive(_ active: Bool, color: NSColor? = nil) {
+        if active {
+            installPersistentChrome()
+        }
+        guard persistentChromeInstalled else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -1130,8 +1158,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
 
     private func layoutPersistentToolbar(for target: ViewController, transition: ContainedViewLayoutTransition) {
+        guard persistentChromeInstalled else { return }
         let pillOnly = target.persistentToolbarShowsOnlyHistoryControls
-        let active = target.usesPersistentToolbar && (target.barHeight > 0 || pillOnly)
+        let active = persistentToolbarActive && target.usesPersistentToolbar && (target.barHeight > 0 || pillOnly)
         guard active else {
             persistentEdgeBlur.isHidden = true
             persistentToolbar.isHidden = true
@@ -1161,12 +1190,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             persistentEdgeBlur.isHidden = false
         }
 
-        if persistentEdgeBlur.superview === self.view {
-            self.view.addSubview(persistentEdgeBlur, positioned: .above, relativeTo: containerView)
-        }
-        if persistentToolbar.superview === self.view {
-            self.view.addSubview(persistentToolbar, positioned: .above, relativeTo: persistentEdgeBlur)
-        }
+        raisePersistentToolbar()
     }
 
     private func syncPersistentToolbar(for target: ViewController, style: ViewControllerStyle, transition: ContainedViewLayoutTransition) {
@@ -1174,19 +1198,22 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         let active = target.usesPersistentToolbar && (target.barHeight > 0 || pillOnly)
         persistentToolbarActive = active
         if active {
+            installPersistentChrome()
             persistentToolbar.showsOnlyHistoryControls = pillOnly
             persistentToolbar.setPillAppearance(tint: nil, colored: false)
             if !pillOnly {
                 let text = target.centerBarView.text?.string ?? target.defaultBarTitle
                 persistentToolbar.setTitle(text, style: style)
                 let ownerBar = existingContainerOf(target)?.navigationBar
+                persistentToolbar.hostCenterView(target.persistentToolbarCenterView, ownerBar: ownerBar)
                 persistentToolbar.hostRightView(target.rightBarView, ownerBar: ownerBar)
             }
             layoutPersistentToolbar(for: target, transition: transition)
             refreshPersistentToolbarHistory()
-        } else {
+        } else if persistentChromeInstalled {
             persistentToolbar.showsOnlyHistoryControls = false
             persistentToolbar.setPillAppearance(tint: nil, colored: false)
+            persistentToolbar.releaseCenterView()
             persistentToolbar.releaseRightView()
             persistentToolbar.isHidden = true
             persistentEdgeBlur.isHidden = true
@@ -1195,7 +1222,11 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     public func performPersistentToolbarBack() {
         guard !isLocked else { return }
-        if stackCount > 2, controller.usesPersistentToolbar, stack[stackCount - 2].usesPersistentToolbar {
+        if stackCount > 2 {
+            guard controller.usesPersistentToolbar, stack[stackCount - 2].usesPersistentToolbar, controller.canReopenWithForward else {
+                back(forceAnimated: true)
+                return
+            }
             guard controller.invokeNavigationBack() else { return }
             let popped = controller
             removeNavigationTop()
@@ -1657,17 +1688,20 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         for (_, container) in controllerContainers {
             container.updateLocalizationAndTheme(theme: theme)
         }
-        persistentToolbar.updateLocalizationAndTheme(theme: theme)
-        if !persistentTransitionBackdrop.isHidden {
-            persistentTransitionBackdrop.backgroundColor = controller.backdorColor
+        if persistentChromeInstalled {
+            persistentToolbar.updateLocalizationAndTheme(theme: theme)
+            if !persistentTransitionBackdrop.isHidden {
+                persistentTransitionBackdrop.backgroundColor = controller.backdorColor
+            }
+            layoutPersistentToolbar(for: controller, transition: .immediate)
         }
-        layoutPersistentToolbar(for: controller, transition: .immediate)
     }
     
 
     open func invokeBack(animated:Bool = true, forceAnimated: Bool = false, animationStyle: ViewControllerStyle = .pop, checkLock: Bool = true) {
         if !isLocked, let last = stack.last, !checkLock || last.invokeNavigationBack() {
             if stackCount > 1 {
+                clearForwardStack()
                 let controller = stack[stackCount - 2]
                 removeNavigationTop()
                 last.didRemovedFromStack()
@@ -1987,10 +2021,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                         window.abortSwiping()
                         return .failed
                     }
-                    if persistentSwipe && self.stackCount > 2 {
-                        self.performPersistentToolbarBack()
-                    } else if (active as? NavigationBackBehavior)?.committedSwipeBackBypassesBackHandler == true {
+                    if (active as? NavigationBackBehavior)?.committedSwipeBackBypassesBackHandler == true {
                         self.invokeBack(forceAnimated: true, checkLock: false)
+                    } else if persistentSwipe && self.stackCount > 2 {
+                        self.performPersistentToolbarBack()
                     } else {
                         self.back(forceAnimated: true)
                     }
@@ -2068,7 +2102,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             }
 
             return .nothing
-        }, with: self.containerView, identifier: "\(self.description)")
+        }, with: self.containerView, identifier: "\(self.description)", prefersEasySwipe: { [weak self] in
+            guard let self, let previous = self.previousController else { return false }
+            return self.controller.usesPersistentToolbar && previous.usesPersistentToolbar
+        })
         
         if controller.redirectUserInterfaceCalls {
             controller.viewDidAppear(animated)

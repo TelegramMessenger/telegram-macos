@@ -49,6 +49,25 @@ final class SettingsNavigationHistory: NavigationToolbarHistoryProvider {
         screenToSection[screenId] != nil || screenId.hasPrefix("business.")
     }
 
+    private static let toolbarScreenPrefixes = [
+        "settings.", "storage.", "sessions.", "stickers.", "proxy.",
+        "appearance.", "business.", "passport.", "hiddenchats."
+    ]
+
+    private static let protectedScreenPrefixes = [
+        "settings.twostep", "settings.passcode", "passport.", "hiddenchats."
+    ]
+
+    func showsToolbar(for controller: ViewController) -> Bool {
+        guard let id = (controller as? LoomScreenController)?.screenId, id != "settings.root" else { return false }
+        return id == "calls.settings" || SettingsNavigationHistory.toolbarScreenPrefixes.contains(where: id.hasPrefix)
+    }
+
+    func canReopenWithForward(_ controller: ViewController) -> Bool {
+        guard let id = (controller as? LoomScreenController)?.screenId else { return false }
+        return !SettingsNavigationHistory.protectedScreenPrefixes.contains(where: id.hasPrefix)
+    }
+
     private var sections: [String] = []
     private var cursor: Int = -1
     private var replaying = false
@@ -102,10 +121,14 @@ final class SettingsNavigationHistory: NavigationToolbarHistoryProvider {
     }
 
     var canNavigateForward: Bool {
-        cursor >= 0 && cursor + 1 < sections.count
+        !isSingleLayout() && cursor >= 0 && cursor + 1 < sections.count
     }
 
     func navigateBack(in navigation: NavigationViewController) {
+        if isSingleLayout() {
+            navigation.back()
+            return
+        }
         if cursor > 0 {
             cursor -= 1
             let target = sections[cursor]
@@ -113,15 +136,11 @@ final class SettingsNavigationHistory: NavigationToolbarHistoryProvider {
             openSection(target)
             replaying = false
             navigation.refreshPersistentToolbarHistory()
-            return
-        }
-        if isSingleLayout() {
-            navigation.back()
         }
     }
 
     func navigateForward(in navigation: NavigationViewController) {
-        guard cursor >= 0 && cursor + 1 < sections.count else { return }
+        guard canNavigateForward else { return }
         cursor += 1
         let target = sections[cursor]
         replaying = true

@@ -6,6 +6,18 @@ public protocol NavigationToolbarHistoryProvider: AnyObject {
     var canNavigateForward: Bool { get }
     func navigateBack(in navigation: NavigationViewController)
     func navigateForward(in navigation: NavigationViewController)
+    func showsToolbar(for controller: ViewController) -> Bool
+    func canReopenWithForward(_ controller: ViewController) -> Bool
+}
+
+private final class BackForwardAccessibilityButton: NSAccessibilityElement {
+    var onPress: (() -> Void)?
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isAccessibilityEnabled(), let onPress else { return false }
+        onPress()
+        return true
+    }
 }
 
 private final class BackForwardSegmentContentView: View {
@@ -138,6 +150,8 @@ private final class BackForwardSegmentPill: Control {
     private let contentView: BackForwardSegmentContentView
     private var trackingAreaRef: NSTrackingArea?
     private var startedSegment: BackForwardSegmentContentView.Segment?
+    private let backAccessibility = BackForwardAccessibilityButton()
+    private let forwardAccessibility = BackForwardAccessibilityButton()
 
     var onBack: (() -> Void)?
     var onForward: (() -> Void)?
@@ -177,6 +191,32 @@ private final class BackForwardSegmentPill: Control {
 
     override var mouseDownCanMoveWindow: Bool {
         return false
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        return false
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, !TGUIKitAccessibility.isVisuallyHidden(self) else { return [] }
+        let half = bounds.width / 2
+        let buttons = [
+            (backAccessibility, "VoiceOver.Common.Back", canGoBack, onBack, CGFloat(0)),
+            (forwardAccessibility, "VoiceOver.Common.Next", canGoForward, onForward, half)
+        ]
+        for (element, label, enabled, action, x) in buttons {
+            element.setAccessibilityParent(self)
+            element.setAccessibilityRole(.button)
+            element.setAccessibilityLabel(localizedString(label))
+            element.setAccessibilityEnabled(enabled)
+            element.setAccessibilityFrameInParentSpace(NSRect(x: x, y: 0, width: half, height: bounds.height))
+            element.onPress = action
+        }
+        return [backAccessibility, forwardAccessibility]
+    }
+
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        return accessibilityChildren()?.first { ($0 as? NSAccessibilityElement)?.accessibilityFrame().contains(point) == true } ?? self
     }
 
     override func updateLocalizationAndTheme(theme: PresentationTheme) {
@@ -290,6 +330,18 @@ private final class PersistentTitleLabel: View {
         return true
     }
 
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && !title.isEmpty && !TGUIKitAccessibility.isVisuallyHidden(self)
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .staticText
+    }
+
+    override func accessibilityValue() -> Any? {
+        return title
+    }
+
     override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         backgroundColor = .clear
@@ -348,14 +400,17 @@ public final class PersistentNavigationToolbarView: View {
     private var titleLabel = PersistentTitleLabel(frame: .zero)
     private weak var hostedRightView: BarView?
     private weak var hostedRightOwner: NavigationBarView?
+    private weak var hostedCenterView: BarView?
+    private weak var hostedCenterOwner: NavigationBarView?
 
     private var currentTitle: String = ""
 
     var showsOnlyHistoryControls: Bool = false {
         didSet {
             if showsOnlyHistoryControls != oldValue {
-                titleContainer.isHidden = showsOnlyHistoryControls
+                updateTitleVisibility()
                 if showsOnlyHistoryControls {
+                    releaseCenterView()
                     releaseRightView()
                 }
             }
@@ -438,6 +493,36 @@ public final class PersistentNavigationToolbarView: View {
         relayoutRightView()
     }
 
+    private func updateTitleVisibility() {
+        titleContainer.isHidden = showsOnlyHistoryControls || hostedCenterView != nil
+    }
+
+    func hostCenterView(_ centerView: BarView?, ownerBar: NavigationBarView?) {
+        guard hostedCenterView !== centerView || (centerView != nil && centerView?.superview !== self) else { return }
+        releaseCenterView()
+        guard let centerView else { return }
+        hostedCenterView = centerView
+        hostedCenterOwner = ownerBar
+        addSubview(centerView, positioned: .below, relativeTo: backForwardPill)
+        updateTitleVisibility()
+        layoutToolbar(animated: false)
+    }
+
+    func releaseCenterView() {
+        guard let centerView = hostedCenterView else { return }
+        let owner = hostedCenterOwner
+        hostedCenterView = nil
+        hostedCenterOwner = nil
+        if centerView.superview === self {
+            centerView.removeFromSuperview()
+            if let owner {
+                owner.addSubview(centerView, positioned: .below, relativeTo: owner.subviews.first)
+                owner.needsLayout = true
+            }
+        }
+        updateTitleVisibility()
+    }
+
     func releaseRightView() {
         guard let rightView = hostedRightView else { return }
         let owner = hostedRightOwner
@@ -461,6 +546,7 @@ public final class PersistentNavigationToolbarView: View {
         backgroundColor = .clear
         backForwardPill.updateLocalizationAndTheme(theme: theme)
         titleLabel.updateLocalizationAndTheme(theme: theme)
+        hostedCenterView?.updateLocalizationAndTheme(theme: theme)
         hostedRightView?.updateLocalizationAndTheme(theme: theme)
     }
 
@@ -479,6 +565,11 @@ public final class PersistentNavigationToolbarView: View {
         let pillFrame = NSRect(x: pillX, y: pillY, width: pillSize.width, height: pillSize.height)
         transition.updateFrame(view: backForwardPill, frame: pillFrame)
         backForwardPill.layout()
+
+        if let centerView = hostedCenterView, centerView.superview === self {
+            transition.updateFrame(view: centerView, frame: bounds)
+            centerView.updateLayout(size: bounds.size, transition: transition)
+        }
 
         var rightWidth: CGFloat = 0
         if let rightView = hostedRightView, rightView.superview === self {

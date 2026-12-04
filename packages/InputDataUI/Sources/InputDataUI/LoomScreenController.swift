@@ -991,17 +991,23 @@ open class LoomScreenController: ViewController {
     }
 
     open override var usesPersistentToolbar: Bool {
-        guard !isModalScreen, modal == nil, bar.height > 0, let id = screenId, id != "settings.root" else { return false }
-        return id.hasPrefix("settings.")
-            || id.hasPrefix("storage.")
-            || id.hasPrefix("sessions.")
-            || id.hasPrefix("stickers.")
-            || id.hasPrefix("proxy.")
-            || id.hasPrefix("appearance.")
-            || id.hasPrefix("business.")
-            || id.hasPrefix("passport.")
-            || id.hasPrefix("hiddenchats.")
-            || id == "calls.settings"
+        guard !isModalScreen, modal == nil, bar.height > 0 else { return false }
+        if let persistentToolbarChoice { return persistentToolbarChoice }
+        guard let navigationController else { return false }
+        let choice = navigationController.toolbarHistoryProvider?.showsToolbar(for: self) ?? false
+        persistentToolbarChoice = choice
+        return choice
+    }
+
+    private var persistentToolbarChoice: Bool?
+
+    open override var persistentToolbarCenterView: BarView? {
+        centerBarView as? LoomSectionsBar
+    }
+
+    open override var canReopenWithForward: Bool {
+        guard onClose == nil, afterDisappear == nil, !document.handlers.contains(where: { $0.name == "removed" }) else { return false }
+        return navigationController?.toolbarHistoryProvider?.canReopenWithForward(self) ?? false
     }
 
     var contentTopInset: CGFloat {

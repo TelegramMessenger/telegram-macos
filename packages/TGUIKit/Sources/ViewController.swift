@@ -147,6 +147,14 @@ open class ViewController: LoomController, LoomPopoverController, NativeDragCont
         return false
     }
 
+    open var persistentToolbarCenterView: BarView? {
+        return nil
+    }
+
+    open var canReopenWithForward: Bool {
+        return false
+    }
+
     open func setTransitionBackgroundHidden(_ hidden: Bool) {
     }
     
