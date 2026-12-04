@@ -344,7 +344,11 @@ struct PeerInfoLoomRowsEntry: PeerInfoEntry {
             }
             rows.append(row)
         }
-        rows.forEach(PeerInfoCardAppearance.applyCardLayout(to:))
+        let ownProfile = arguments.peerId == arguments.context.peerId
+        let cardLayout = ownProfile ? PeerInfoCardAppearance.ownProfileCardLayout : PeerInfoCardAppearance.cardLayout
+        for row in rows {
+            PeerInfoCardAppearance.applyCardLayout(to: row, layout: cardLayout, force: ownProfile)
+        }
         for case let row as TextAndLabelItem in rows where arguments.isTextRowExpanded(row.stableId) {
             row.hasMore = nil
         }

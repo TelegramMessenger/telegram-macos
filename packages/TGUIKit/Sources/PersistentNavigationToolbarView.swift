@@ -46,6 +46,14 @@ private final class BackForwardSegmentContentView: View {
         }
     }
 
+    var overrideTextColor: NSColor? = nil {
+        didSet {
+            if overrideTextColor != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         backgroundColor = .clear
@@ -67,7 +75,7 @@ private final class BackForwardSegmentContentView: View {
         let w = bounds.width
         let h = bounds.height
         let half = w / 2
-        let text = presentation.colors.text
+        let text = overrideTextColor ?? presentation.colors.text
 
         ctx.clear(bounds)
         let capsule = CGPath(roundedRect: bounds, cornerWidth: h / 2, cornerHeight: h / 2, transform: nil)
@@ -142,6 +150,11 @@ private final class BackForwardSegmentPill: Control {
     var canGoForward: Bool {
         get { contentView.canGoForward }
         set { contentView.canGoForward = newValue }
+    }
+
+    func setAppearance(tint: NSColor?, colored: Bool) {
+        glassView.customTint = tint
+        contentView.overrideTextColor = colored ? .white : nil
     }
 
     required init(frame frameRect: NSRect) {
@@ -337,6 +350,30 @@ public final class PersistentNavigationToolbarView: View {
     private weak var hostedRightOwner: NavigationBarView?
 
     private var currentTitle: String = ""
+
+    var showsOnlyHistoryControls: Bool = false {
+        didSet {
+            if showsOnlyHistoryControls != oldValue {
+                titleContainer.isHidden = showsOnlyHistoryControls
+                if showsOnlyHistoryControls {
+                    releaseRightView()
+                }
+            }
+        }
+    }
+
+    func setPillAppearance(tint: NSColor?, colored: Bool) {
+        backForwardPill.setAppearance(tint: tint, colored: colored)
+    }
+
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        if showsOnlyHistoryControls {
+            let local = convert(point, from: superview)
+            guard backForwardPill.frame.contains(local) else { return nil }
+            return backForwardPill.hitTest(local)
+        }
+        return super.hitTest(point)
+    }
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

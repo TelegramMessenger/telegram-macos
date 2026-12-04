@@ -55,6 +55,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private var generation = 0
     private let destination = ValuePromise<Value>(.null, ignoreRepeated: true)
     private lazy var navigationHistory = SettingsNavigationHistory(
+        ownPeerId: context.peerId,
         isSingleLayout: { [weak self] in self?.context.layout == .single },
         openSection: { [weak self] id in self?.openSectionFromHistory(id) }
     )

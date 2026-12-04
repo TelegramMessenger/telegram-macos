@@ -143,6 +143,10 @@ open class ViewController: LoomController, LoomPopoverController, NativeDragCont
         return false
     }
 
+    open var persistentToolbarShowsOnlyHistoryControls: Bool {
+        return false
+    }
+
     open func setTransitionBackgroundHidden(_ hidden: Bool) {
     }
     

@@ -177,7 +177,7 @@ extension PeerInfoLoomRowsItem {
                 "moreH": .double(Double(moreSize.height)),
                 "shadowX": .double(Double(width - 114)),
                 "shadowY": .double(Double(moreBottom - 20)),
-                "cardRadius": .double(row.profileStyle ? Double(PeerInfoCardAppearance.cardLayout.cornerRadius) : 20),
+                "cardRadius": .double(row.profileStyle ? Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius) : 20),
             ]
             if let labelSpans = register("label", row.displayedLabelText, row.labelLayout) {
                 record["labelSpans"] = labelSpans
@@ -267,6 +267,7 @@ extension PeerInfoLoomRowsItem {
             "pressColor": .string(pressColor),
             "accessibilityLabel": .string(accessibilityLabel),
             "accessibilityValue": .string(accessibilityValue),
+            "cardRadius": .double(Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius)),
         ])
     }
 
@@ -354,6 +355,7 @@ extension PeerInfoLoomRowsItem {
             "pressColor": .string(ink == nil ? "" : Self.cardPressColor),
             "accessibilityLabel": .string(accessibilityLabel),
             "accessibilityValue": .string(accessibilityValue),
+            "cardRadius": .double(Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius)),
         ])
     }
 
@@ -511,6 +513,7 @@ extension PeerInfoLoomRowsItem {
             "borderWidth": .double(Double(max(0, row.blockWidth - insets.left - insets.right))),
             "topRadius": .double(row.cardCorners.contains(.topLeft) ? radius : 0),
             "bottomRadius": .double(row.cardCorners.contains(.bottomLeft) ? radius : 0),
+            "cardRadius": .double(radius),
         ])
     }
 
@@ -648,7 +651,7 @@ extension PeerInfoLoomRowsItem {
                     }
                 }
                 details["borderWidth"] = .double(Double(max(0, row.blockWidth - titleX - insets.right)))
-                let radius = Double(PeerInfoCardAppearance.cardLayout.cornerRadius)
+                let radius = Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius)
                 details["topRadius"] = .double(row.cardCorners.contains(.topLeft) ? radius : 0)
                 details["bottomRadius"] = .double(row.cardCorners.contains(.bottomLeft) ? radius : 0)
             }
@@ -671,6 +674,7 @@ extension PeerInfoLoomRowsItem {
             "pressColor": .string(!row.enabled ? "" : ink != nil && row is PeerInfoActionRowItem ? Self.cardPressColor : "highlight"),
             "height": .double(Double(height)),
             "border": .bool(border),
+            "cardRadius": .double(Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius)),
         ].merging(details) { _, detail in detail })
     }
 

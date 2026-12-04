@@ -1124,8 +1124,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         }
     }
 
+    public func updatePersistentToolbarAppearance(tint: NSColor?, colored: Bool) {
+        guard persistentToolbarActive else { return }
+        persistentToolbar.setPillAppearance(tint: tint, colored: colored)
+    }
+
     private func layoutPersistentToolbar(for target: ViewController, transition: ContainedViewLayoutTransition) {
-        let active = target.usesPersistentToolbar && target.barHeight > 0
+        let pillOnly = target.persistentToolbarShowsOnlyHistoryControls
+        let active = target.usesPersistentToolbar && (target.barHeight > 0 || pillOnly)
         guard active else {
             persistentEdgeBlur.isHidden = true
             persistentToolbar.isHidden = true
@@ -1134,20 +1140,26 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         let insets = target.insets
         let keepLeft = frame.width == target.stake.keepLeft ? 0 : target.stake.keepLeft
         let keepTop = frame.width == target.stake.keepLeft ? 0 : target.stake.keepTop()
-        let barOffset = headerInset(for: target) + keepTop + insets.top
+        let topOffset = target.extendsBehindNavigationHeaders ? barOffset(for: target) : headerInset(for: target)
+        let barOffsetY = topOffset + keepTop + insets.top
+        let toolbarHeight = target.barHeight > 0 ? target.barHeight : NavigationBarStyle.defaultHeight
         let barWidth = max(0, bounds.width - keepLeft - insets.left - insets.right - slotLeadingInset - slotTrailingInset)
-        let barFrame = NSMakeRect(keepLeft + insets.left + slotLeadingInset, barOffset, barWidth, target.barHeight)
+        let barFrame = NSMakeRect(keepLeft + insets.left + slotLeadingInset, barOffsetY, barWidth, toolbarHeight)
         transition.updateFrame(view: persistentToolbar, frame: barFrame)
         persistentToolbar.isHidden = false
         persistentToolbar.layout()
 
-        let blurRect = NSMakeRect(keepLeft + insets.left, barOffset, max(0, bounds.width - keepLeft - insets.left - insets.right), target.barHeight)
-        transition.updateFrame(view: persistentEdgeBlur, frame: blurRect)
-        let blursContentUnderBar = !target.barIsReal && System.blurEnabled
-        let fadeSize = max(1, blurRect.height * 0.6)
-        let blur = blursContentUnderBar ? EdgeEffectView.Blur(rect: blurRect, edgeSize: fadeSize) : nil
-        persistentEdgeBlur.update(color: presentation.colors.listBackground, blur: blur, alpha: 0.6, edge: .bottom, edgeSize: fadeSize, rect: blurRect, transition: transition)
-        persistentEdgeBlur.isHidden = false
+        if pillOnly {
+            persistentEdgeBlur.isHidden = true
+        } else {
+            let blurRect = NSMakeRect(keepLeft + insets.left, barOffsetY, max(0, bounds.width - keepLeft - insets.left - insets.right), toolbarHeight)
+            transition.updateFrame(view: persistentEdgeBlur, frame: blurRect)
+            let blursContentUnderBar = !target.barIsReal && System.blurEnabled
+            let fadeSize = max(1, blurRect.height * 0.6)
+            let blur = blursContentUnderBar ? EdgeEffectView.Blur(rect: blurRect, edgeSize: fadeSize) : nil
+            persistentEdgeBlur.update(color: presentation.colors.listBackground, blur: blur, alpha: 0.6, edge: .bottom, edgeSize: fadeSize, rect: blurRect, transition: transition)
+            persistentEdgeBlur.isHidden = false
+        }
 
         if persistentEdgeBlur.superview === self.view {
             self.view.addSubview(persistentEdgeBlur, positioned: .above, relativeTo: containerView)
@@ -1158,16 +1170,23 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
 
     private func syncPersistentToolbar(for target: ViewController, style: ViewControllerStyle, transition: ContainedViewLayoutTransition) {
-        let active = target.usesPersistentToolbar && target.barHeight > 0
+        let pillOnly = target.persistentToolbarShowsOnlyHistoryControls
+        let active = target.usesPersistentToolbar && (target.barHeight > 0 || pillOnly)
         persistentToolbarActive = active
         if active {
-            let text = target.centerBarView.text?.string ?? target.defaultBarTitle
-            persistentToolbar.setTitle(text, style: style)
-            let ownerBar = existingContainerOf(target)?.navigationBar
-            persistentToolbar.hostRightView(target.rightBarView, ownerBar: ownerBar)
+            persistentToolbar.showsOnlyHistoryControls = pillOnly
+            persistentToolbar.setPillAppearance(tint: nil, colored: false)
+            if !pillOnly {
+                let text = target.centerBarView.text?.string ?? target.defaultBarTitle
+                persistentToolbar.setTitle(text, style: style)
+                let ownerBar = existingContainerOf(target)?.navigationBar
+                persistentToolbar.hostRightView(target.rightBarView, ownerBar: ownerBar)
+            }
             layoutPersistentToolbar(for: target, transition: transition)
             refreshPersistentToolbarHistory()
         } else {
+            persistentToolbar.showsOnlyHistoryControls = false
+            persistentToolbar.setPillAppearance(tint: nil, colored: false)
             persistentToolbar.releaseRightView()
             persistentToolbar.isHidden = true
             persistentEdgeBlur.isHidden = true

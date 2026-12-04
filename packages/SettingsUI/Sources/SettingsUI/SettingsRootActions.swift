@@ -23,7 +23,7 @@ import HiddenChats
 
 final class SettingsNavigationHistory: NavigationToolbarHistoryProvider {
     private static let trackableSections: Set<String> = [
-        "info", "general", "notifications", "privacy", "data",
+        "info", "stories", "general", "notifications", "privacy", "data",
         "sessions", "appearance", "language", "stickers", "filters",
         "proxy", "update", "passport"
     ]
@@ -53,10 +53,12 @@ final class SettingsNavigationHistory: NavigationToolbarHistoryProvider {
     private var cursor: Int = -1
     private var replaying = false
 
+    private let ownPeerId: PeerId
     private let isSingleLayout: () -> Bool
     private let openSection: (String) -> Void
 
-    init(isSingleLayout: @escaping () -> Bool, openSection: @escaping (String) -> Void) {
+    init(ownPeerId: PeerId, isSingleLayout: @escaping () -> Bool, openSection: @escaping (String) -> Void) {
+        self.ownPeerId = ownPeerId
         self.isSingleLayout = isSingleLayout
         self.openSection = openSection
     }
@@ -90,6 +92,8 @@ final class SettingsNavigationHistory: NavigationToolbarHistoryProvider {
         if let screenId = (controller as? LoomScreenController)?.screenId,
            let section = SettingsNavigationHistory.screenToSection[screenId] {
             recordSection(section)
+        } else if let peerController = controller as? SettingsPeerInfoController, peerController.peerId == ownPeerId {
+            recordSection("stories")
         }
     }
 
