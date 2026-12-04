@@ -1818,8 +1818,8 @@ private func installSettingsAppActions() {
         guard let context = context as? AccountContext else { return }
         StoryModalController.ShowStories(context: context, isHidden: input.0, initialId: input.1, singlePeer: input.2, analyticsContext: input.3)
     }
-    AppActions.register(.settingsMakeBirthdayCalendarController) { context, select in
-        calendarPickerController(context: context, options: .init(modalHeight: 310, lowYear: 1900, canBeNoYear: true), select: select) as? ModalViewController
+    AppActions.register(.settingsMakeBirthdayCalendarController) { context, input in
+        calendarPickerController(context: context, current: input.0, options: .init(modalHeight: 310, lowYear: 1900, canBeNoYear: true), select: input.1) as? ModalViewController
     }
     AppActions.register(.settingsShowPremiumLimit) { context, limit in
         let type: PremiumLimitController.LimitType

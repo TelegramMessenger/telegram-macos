@@ -521,9 +521,9 @@ enum SelectivePrivacyLoomLibrary {
             _ = showModalProgress(signal: signal, for: context.window).start()
         }
         libraries.implementAction("selectivePrivacy.birthday") { _, _ in
-            guard let controller = AppActions.perform(.settingsMakeBirthdayCalendarController, context, { date in
+            guard let controller = AppActions.perform(.settingsMakeBirthdayCalendarController, context, (Date(), { date in
                 AppActions.perform(.settingsUpdateBirthday, context, date)
-            }) ?? nil else { return }
+            })) ?? nil else { return }
             showModal(with: controller, for: context.window)
         }
         libraries.implementAction("selectivePrivacy.save") { args, _ in

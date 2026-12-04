@@ -57,6 +57,22 @@ final class SettingsAppActionsTests: XCTestCase {
         super.tearDown()
     }
 
+    func testSavedBirthdayDatesPreserveTheSelectedDayAndOptionalYear() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        for (day, month, year): (Int, Int, Int32?) in [(12, 5, 1994), (29, 2, 2000), (29, 2, nil)] {
+            let birthday = TelegramBirthday(day: Int32(day), month: Int32(month), year: year)
+            let date = try XCTUnwrap(birthday.dateForPicker)
+            let components = calendar.dateComponents([.year, .month, .day], from: date)
+            XCTAssertEqual(components.day, day)
+            XCTAssertEqual(components.month, month)
+            if let year {
+                XCTAssertEqual(components.year, Int(year))
+            }
+            XCTAssertEqual(date.birthday, birthday)
+        }
+        XCTAssertNil(TelegramBirthday(day: 31, month: 2, year: 2000).dateForPicker)
+    }
+
     func testSettingsAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(Int32, ([PeerId]) -> Signal<Never, NoError>), Void>.settingsShowApplyAutoremoveToExisting.name, "settings.showApplyAutoremoveToExisting")
         XCTAssertEqual(AppAction<((Bool) -> Void), Void>.settingsWithWalletAvailability.name, "settings.withWalletAvailability")
@@ -97,7 +113,7 @@ final class SettingsAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<Void, ViewController>.settingsMakeChatListFiltersListController.name, "settings.makeChatListFiltersListController")
         XCTAssertEqual(AppAction<Void, Void>.settingsOpenFaq.name, "settings.openFaq")
         XCTAssertEqual(AppAction<(Bool, StoryInitialIndex?, Bool, AnalyticsContext), Void>.settingsShowStories.name, "settings.showStories")
-        XCTAssertEqual(AppAction<(Date) -> Void, ModalViewController?>.settingsMakeBirthdayCalendarController.name, "settings.makeBirthdayCalendarController")
+        XCTAssertEqual(AppAction<(Date, (Date) -> Void), ModalViewController?>.settingsMakeBirthdayCalendarController.name, "settings.makeBirthdayCalendarController")
         XCTAssertEqual(AppAction<SettingsPremiumLimit, Void>.settingsShowPremiumLimit.name, "settings.showPremiumLimit")
         AppActions.register(.settingsShowApplyAutoremoveToExisting) { _, _ in }
         AppActions.register(.settingsHasWallet) { _, _ in false }
