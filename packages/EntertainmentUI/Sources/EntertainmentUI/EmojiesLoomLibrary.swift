@@ -284,7 +284,7 @@ enum EmojiesLoomLibrary {
         default:
             analyticsScreen = nil
         }
-        return Built(state: ["width": .int(350), "popoverBackground": .string(options.glassSurface ? "clear" : ""), "popupMaterial": .string(options.popupMaterial)], libraries: libraries, layers: layers, images: images, analyticsScreen: analyticsScreen)
+        return Built(state: ["width": .int(options.popupMaterial.isEmpty ? 350 : 320), "popoverBackground": .string(options.glassSurface ? "clear" : ""), "popupMaterial": .string(options.popupMaterial)], libraries: libraries, layers: layers, images: images, analyticsScreen: analyticsScreen)
     }
 }
 
@@ -1768,12 +1768,16 @@ final class EmojiesLoomSession {
         dataDisposable.set(makeData())
     }
 
+    private var gridInset: CGFloat {
+        return panel.carryReactions != nil ? 0 : 20
+    }
+
     private func updateWindowLayout() {
         guard let store = windowStore else { return }
         let state = stateValue.with { $0 }
         let width = max(300, view?.bounds.width ?? 350)
         let height = max(200, view?.bounds.height ?? 300)
-        let perLine = EmojiPanelRowGeometry.perLine(width: width, cellWidth: 40)
+        let perLine = EmojiPanelRowGeometry.perLine(width: width + 20 - gridInset, cellWidth: 40)
         var refs: [EmojiPanelWindowRef] = []
         var groups: [(minY: CGFloat, maxY: CGFloat)] = []
         for entry in sectionOffsets where entry.tabId.hasPrefix("pack_") {
@@ -2138,8 +2142,8 @@ final class EmojiesLoomSession {
         var cursorY: CGFloat = 0
         let width = max(300, view?.bounds.width ?? 350)
         let unicodeCols = max(1, Int(floor(max(300, width - 20) / 41)))
-        let normalCols = max(1, Int(floor(max(300, width - 20) / 40)))
-        let bigCols = max(1, Int(floor(max(300, width - 20) / 66)))
+        let normalCols = max(1, Int(floor(max(300, width - gridInset) / 40)))
+        let bigCols = max(1, Int(floor(max(300, width - gridInset) / (panel.carryReactions != nil ? 64 : 66))))
         let cellColor = state.color ?? theme.colors.text
 
         func appendRow(_ value: Value, id: String, tabId: String, segmentId: Int, height: CGFloat) {
