@@ -30,7 +30,6 @@ state data = [
 ] from peerMediaGifts.state()
 state width = 0
 state pendingDeleteCollection = -1
-state menuGiftKey = ""
 state menuCollectionId = -1
 
 func hasAccess() = data.ownProfile || data.creator
@@ -68,29 +67,6 @@ func collectionMenuItems() = [
     ["separator": true],
     ["title": l10n("PeerMedia.Gifts.Collection.Context.Delete"), "id": "delete", "destructive": true, "icon": "menu_delete"]
 ]
-func addSubmenuItems(gift) = [
-    ["title": l10n("PeerMedia.Gifts.Collection.Context.NewCollection"), "id": "newCollection", "icon": "menu_folder_add"],
-    ["separator": true]
-] + map(data.collections, c => [
-    "title": c.title,
-    "id": "c:\(c.id)",
-    "checked": contains(gift.collectionIds, c.id)
-])
-func giftMenuItems(gift) = [
-    ["title": l10n("PeerMedia.Gifts.Collection.Context.AddToCollection"), "icon": "menu_add_to_folder", "items": addSubmenuItems(gift)],
-    ["separator": true]
-] + (gift.isUnique ? (
-    (data.selectedCollection == -1 ? [
-        ["title": gift.pinned ? l10n("ChatList.Context.Unpin") : l10n("ChatList.Context.Pin"), "id": "pin", "icon": gift.pinned ? "menu_unpin" : "menu_pin"]
-    ] : []) + [
-        ["title": gift.giftId == data.wornGiftId ? l10n("Gift.Context.TakeOff") : l10n("Gift.Context.Wear"), "id": "wear", "icon": gift.giftId == data.wornGiftId ? "menu_wearoff" : "menu_wear"],
-        ["title": l10n("Modal.CopyLink"), "id": "copy", "icon": "menu_copy"]
-    ]
-) : []) + [
-    ["title": gift.invisible ? l10n("Gift.Context.Show") : l10n("Gift.Context.Hide"), "id": "visibility", "icon": gift.invisible ? "menu_hide" : "menu_show"]
-] + (gift.isUnique ? [
-    ["title": l10n("Gift.Context.Transfer"), "id": "transfer", "icon": "menu_transfer"]
-] : [])
 
 on scrollEnd() {
     peerMediaGifts.loadMore()
@@ -102,39 +78,8 @@ on gift(key) {
 
 on giftMenu(key) {
     let gift = findGift(key)
-    if gift != nil && gift.hasReference {
-        menuGiftKey = key
-        ui.menu("giftMenuPicked", giftMenuItems(gift))
-    }
-}
-
-on giftMenuPicked(action) {
-    let gift = findGift(menuGiftKey)
-    if gift != nil {
-        if action == "newCollection" {
-            peerMediaGifts.createCollection(gift.key)
-        } else if action == "pin" {
-            peerMediaGifts.togglePin(gift.key)
-        } else if action == "wear" {
-            peerMediaGifts.toggleWear(gift.key)
-        } else if action == "copy" {
-            peerMediaGifts.copyGiftLink(gift.key)
-            ui.toast(l10n("Context.Alert.Copied"))
-        } else if action == "visibility" {
-            peerMediaGifts.toggleVisibility(gift.key)
-        } else if action == "transfer" {
-            peerMediaGifts.transferGift(gift.key)
-        } else {
-            let col = first(data.collections, c => "c:\(c.id)" == action)
-            if col != nil {
-                peerMediaGifts.toggleGiftInCollection(col.id, gift.key)
-                if contains(gift.collectionIds, col.id) {
-                    ui.toast(l10n("PeerMedia.Gifts.Collection.Alert.Removed", col.title))
-                } else {
-                    ui.toast(l10n("PeerMedia.Gifts.Collection.Alert.Added", col.title))
-                }
-            }
-        }
+    if hasAccess() && gift != nil && gift.hasReference {
+        peerMediaGifts.openGiftMenu(key)
     }
 }
 

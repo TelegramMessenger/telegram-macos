@@ -75,6 +75,7 @@ final class StarGiftNftFlowTests: XCTestCase {
         okText: String = "OK",
         okHidden: Bool = false,
         hasUniqueGift: Bool = true,
+        hasProfileMenu: Bool = false,
         showCraftButton: Bool = false,
         hasVariants: Bool = false,
         hasOnSale: Bool = false,
@@ -147,6 +148,7 @@ final class StarGiftNftFlowTests: XCTestCase {
             "okText": .string(okText),
             "okHidden": .bool(okHidden),
             "hasUniqueGift": .bool(hasUniqueGift),
+            "hasProfileMenu": .bool(hasProfileMenu),
             "header": header,
             "explorerLink": .string("https://tonviewer.com/example"),
             "showTopBlockchainInfo": .bool(showTopBlockchainInfo),
@@ -287,6 +289,9 @@ final class StarGiftNftFlowTests: XCTestCase {
         libraries.implementAction("starGiftNft.openAuthorMenu") { _, _ in
             calls.events.append("openAuthorMenu")
         }
+        libraries.implementAction("starGiftNft.openProfileMenu") { _, _ in
+            calls.events.append("openProfileMenu")
+        }
         libraries.implementAction("starGiftNft.openTablePeer") { args, _ in
             calls.events.append("openTablePeer \(args.first?.text ?? "")")
         }
@@ -342,6 +347,19 @@ final class StarGiftNftFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("appear"))
         _ = runtime.flush()
         return (runtime, calls)
+    }
+
+    func testProfileQuickLookRoutesToSharedMenuAndStandaloneKeepsNativeItems() throws {
+        let (runtime, calls) = try makeNftScreen(makeNftState(hasProfileMenu: true))
+        calls.events.removeAll()
+        try tap(runtime, "actionsButton")
+        XCTAssertEqual(calls.events, ["openProfileMenu"])
+        calls.publishState?(makeNftState(hasProfileMenu: false, menuItems: [["id": "sell", "title": "Sell"]]))
+        _ = runtime.flush()
+        calls.events.removeAll()
+        try tap(runtime, "actionsButton")
+        XCTAssertEqual(calls.events, ["menu headerMenu"])
+        XCTAssertEqual(calls.menuItems, .list([.record(["id": "sell", "title": "Sell"])]))
     }
 
     private final class NftCalls {

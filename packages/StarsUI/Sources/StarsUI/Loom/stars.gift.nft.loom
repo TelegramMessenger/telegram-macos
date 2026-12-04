@@ -635,7 +635,13 @@ ZStack(alignment: .topLeading) {
                     .glass(radius: 18, tint: h.glassTint != "" ? h.glassTint : nil, appearance: "light")
                     .tapOnPress()
                     .accessibility(l10n("VoiceOver.Common.More"))
-                    .onTap { ui.menu("headerMenu", h.menuItems) }
+                    .onTap {
+                        if data.hasProfileMenu {
+                            starGiftNft.openProfileMenu()
+                        } else {
+                            ui.menu("headerMenu", h.menuItems)
+                        }
+                    }
                     .id("actionsButton")
             }
         }.padding(leading: 10, top: 10, trailing: 10).fillWidth()
