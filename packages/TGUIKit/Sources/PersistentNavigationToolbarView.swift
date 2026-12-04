@@ -50,6 +50,7 @@ private final class BackForwardSegmentContentView: View {
         super.init(frame: frameRect)
         backgroundColor = .clear
         layer?.masksToBounds = true
+        isEventLess = true
     }
 
     required init?(coder: NSCoder) {
@@ -73,61 +74,62 @@ private final class BackForwardSegmentContentView: View {
         ctx.addPath(capsule)
         ctx.clip()
 
+        let activePress = (pressed == .back && canGoBack) || (pressed == .forward && canGoForward)
+
         func drawHighlight(_ segment: Segment, enabled: Bool) {
             guard enabled else { return }
             let alpha: CGFloat
             if pressed == segment {
                 alpha = 0.14
             } else if hovered == segment {
-                alpha = 0.07
+                alpha = 0.06
             } else {
                 return
             }
-            let rect = segment == .back ? CGRect(x: 0, y: 0, width: half, height: h) : CGRect(x: half, y: 0, width: w - half, height: h)
+            let inset: CGFloat = 3
+            let pillH = h - inset * 2
+            let pillW = half - inset - 1
+            let x = segment == .back ? inset : (half + 1)
+            let rect = CGRect(x: x, y: inset, width: pillW, height: pillH)
+            let path = CGPath(roundedRect: rect, cornerWidth: pillH / 2, cornerHeight: pillH / 2, transform: nil)
             ctx.setFillColor(text.withAlphaComponent(alpha).cgColor)
-            ctx.fill(rect)
+            ctx.addPath(path)
+            ctx.fillPath()
         }
 
         drawHighlight(.back, enabled: canGoBack)
         drawHighlight(.forward, enabled: canGoForward)
 
-        let dividerHeight: CGFloat = 18
-        let dividerRect = CGRect(x: floor(half) - 0.5, y: (h - dividerHeight) / 2, width: 1, height: dividerHeight)
-        ctx.setFillColor(text.withAlphaComponent(0.18).cgColor)
-        ctx.fill(dividerRect)
-
-        func drawChevron(centerX: CGFloat, pointsLeft: Bool, enabled: Bool) {
-            let color = text.withAlphaComponent(enabled ? 0.92 : 0.28)
-            ctx.setStrokeColor(color.cgColor)
-            ctx.setLineWidth(1.75)
-            ctx.setLineCap(.round)
-            ctx.setLineJoin(.round)
-            let midY = h / 2
-            let dx: CGFloat = 3.2
-            let dy: CGFloat = 5.4
-            if pointsLeft {
-                ctx.move(to: CGPoint(x: centerX + dx, y: midY - dy))
-                ctx.addLine(to: CGPoint(x: centerX - dx, y: midY))
-                ctx.addLine(to: CGPoint(x: centerX + dx, y: midY + dy))
-            } else {
-                ctx.move(to: CGPoint(x: centerX - dx, y: midY - dy))
-                ctx.addLine(to: CGPoint(x: centerX + dx, y: midY))
-                ctx.addLine(to: CGPoint(x: centerX - dx, y: midY + dy))
-            }
-            ctx.strokePath()
+        if !activePress {
+            let dividerHeight: CGFloat = 18
+            let dividerRect = CGRect(x: floor(half) - 0.5, y: (h - dividerHeight) / 2, width: 1, height: dividerHeight)
+            ctx.setFillColor(text.withAlphaComponent(0.18).cgColor)
+            ctx.fill(dividerRect)
         }
 
-        drawChevron(centerX: half / 2 + 1.5, pointsLeft: true, enabled: canGoBack)
-        drawChevron(centerX: half + half / 2 - 1.5, pointsLeft: false, enabled: canGoForward)
+        let backTemplate = #imageLiteral(resourceName: "Icon_NavigationBack")
+        let backColor = text.withAlphaComponent(canGoBack ? 0.92 : 0.28)
+        let forwardColor = text.withAlphaComponent(canGoForward ? 0.92 : 0.28)
+        let backImage = backTemplate.precomposed(backColor, flipVertical: true)
+        let forwardImage = backTemplate.precomposed(forwardColor, flipVertical: true, flipHorizontal: true)
+
+        let iconSize = backImage.backingSize
+        let iconY = floorToScreenPixels(backingScaleFactor, (h - iconSize.height) / 2)
+        let backX = floorToScreenPixels(backingScaleFactor, (half - iconSize.width) / 2 + 1)
+        let forwardX = floorToScreenPixels(backingScaleFactor, half + (half - iconSize.width) / 2 - 1)
+
+        ctx.draw(backImage, in: CGRect(x: backX, y: iconY, width: iconSize.width, height: iconSize.height))
+        ctx.draw(forwardImage, in: CGRect(x: forwardX, y: iconY, width: iconSize.width, height: iconSize.height))
     }
 }
 
-private final class BackForwardSegmentPill: View {
+private final class BackForwardSegmentPill: Control {
     static let size = NSSize(width: 76, height: 40)
 
     private let glassView: LiquidGlassView
     private let contentView: BackForwardSegmentContentView
     private var trackingAreaRef: NSTrackingArea?
+    private var startedSegment: BackForwardSegmentContentView.Segment?
 
     var onBack: (() -> Void)?
     var onForward: (() -> Void)?
@@ -148,8 +150,12 @@ private final class BackForwardSegmentPill: View {
         super.init(frame: frameRect)
         backgroundColor = .clear
         layer?.masksToBounds = false
+        animates = false
+        scaleOnClick = true
         addSubview(glassView)
         addSubview(contentView)
+        interactiveGlassView = glassView
+        interactiveGlassTransformView = self
     }
 
     required init?(coder: NSCoder) {
@@ -190,38 +196,54 @@ private final class BackForwardSegmentPill: View {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
         contentView.hovered = segment(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
         contentView.hovered = segment(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
         contentView.hovered = nil
     }
 
     override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        guard let target = segment(at: point) else { return }
-        if (target == .back && !canGoBack) || (target == .forward && !canGoForward) {
-            return
+        let target = segment(at: convert(event.locationInWindow, from: nil))
+        startedSegment = target
+        if let target {
+            if (target == .back && canGoBack) || (target == .forward && canGoForward) {
+                contentView.pressed = target
+            } else {
+                contentView.pressed = nil
+            }
         }
-        contentView.pressed = target
+        super.mouseDown(with: event)
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let started = contentView.pressed else { return }
+        super.mouseDragged(with: event)
+        guard let started = startedSegment else { return }
         let current = segment(at: convert(event.locationInWindow, from: nil))
-        contentView.hovered = current == started ? started : nil
+        let insideStarted = current == started
+        contentView.hovered = insideStarted ? started : nil
+        if insideStarted, (started == .back && canGoBack) || (started == .forward && canGoForward) {
+            contentView.pressed = started
+        } else {
+            contentView.pressed = nil
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let started = contentView.pressed else { return }
+        let started = startedSegment
+        startedSegment = nil
         contentView.pressed = nil
         let released = segment(at: convert(event.locationInWindow, from: nil))
         contentView.hovered = released
-        guard released == started else { return }
+        super.mouseUp(with: event)
+        guard let started, released == started else { return }
         switch started {
         case .back where canGoBack:
             onBack?()
@@ -273,10 +295,10 @@ private final class PersistentTitleLabel: View {
         ctx.setAllowsFontSubpixelPositioning(true)
         ctx.setShouldSubpixelPositionFonts(true)
 
-        let font = NSFont.bold(15.5)
+        let font = NSFont.bold(15.0)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: presentation.colors.text,
+            .foregroundColor: presentation.colors.text.withAlphaComponent(0.92),
         ]
         let fullLine = CTLineCreateWithAttributedString(NSAttributedString(string: title, attributes: attributes))
         let width = CGFloat(CTLineGetTypographicBounds(fullLine, nil, nil, nil))

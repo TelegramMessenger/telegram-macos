@@ -1315,6 +1315,65 @@ open class LoomScreenController: ViewController {
         loomView?.handle(name, arguments) ?? false
     }
 
+    private var transitionBackgroundHidden = false
+    private var savedTransitionBackgroundToken: String?
+    private var savedTransitionViewBackground: NSColor?
+    private var savedTransitionBackgroundLayers: [(element: Element, layer: CALayer)] = []
+
+    private func collectTransitionBackgroundLayers(_ element: Element, depth: Int, into result: inout [(element: Element, layer: CALayer)], seen: inout Set<ObjectIdentifier>) {
+        if let bg = element.style.background, (bg == .token("background") || bg == .token("groupedBackground")),
+           let layer = element.renderObject as? CALayer, layer.backgroundColor != nil {
+            let id = ObjectIdentifier(layer)
+            if seen.insert(id).inserted {
+                result.append((element, layer))
+            }
+        }
+        guard depth < 3 else { return }
+        for child in element.children {
+            collectTransitionBackgroundLayers(child, depth: depth + 1, into: &result, seen: &seen)
+        }
+    }
+
+    open override func setTransitionBackgroundHidden(_ hidden: Bool) {
+        guard hidden != transitionBackgroundHidden else { return }
+        transitionBackgroundHidden = hidden
+        guard isLoaded() else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if hidden {
+            savedTransitionViewBackground = self.backgroundColor
+            self.backgroundColor = .clear
+            if let loomView {
+                savedTransitionBackgroundToken = loomView.backgroundToken
+                loomView.backgroundToken = "clear"
+                var layers: [(element: Element, layer: CALayer)] = []
+                var seen: Set<ObjectIdentifier> = []
+                if let root = loomView.runtime.root {
+                    collectTransitionBackgroundLayers(root, depth: 0, into: &layers, seen: &seen)
+                }
+                if let scroll = loomView.firstScroll() {
+                    collectTransitionBackgroundLayers(scroll, depth: 3, into: &layers, seen: &seen)
+                }
+                savedTransitionBackgroundLayers = layers
+                for entry in layers {
+                    entry.layer.backgroundColor = nil
+                }
+            }
+        } else {
+            self.backgroundColor = hasClearBackground ? .clear : (savedTransitionViewBackground ?? presentation.colors.background)
+            if let loomView {
+                loomView.backgroundToken = savedTransitionBackgroundToken ?? document.meta["background"]?.asString ?? "background"
+                for entry in savedTransitionBackgroundLayers {
+                    entry.layer.backgroundColor = loomView.theme.colorOrNil(entry.element.style.background)
+                }
+            }
+            savedTransitionBackgroundToken = nil
+            savedTransitionViewBackground = nil
+            savedTransitionBackgroundLayers = []
+        }
+    }
+
     open override func updateLocalizationAndTheme(theme: PresentationTheme) {
         let language = ObjectIdentifier(appAppearance.language)
         let applied = (theme: ObjectIdentifier(theme), language: language)
@@ -1322,13 +1381,22 @@ open class LoomScreenController: ViewController {
         let languageChanged = appliedThemeAndLanguage.map { $0.language != language } ?? true
         appliedThemeAndLanguage = applied
         super.updateLocalizationAndTheme(theme: theme)
-        if hasClearBackground {
+        if transitionBackgroundHidden {
+            savedTransitionViewBackground = hasClearBackground ? .clear : presentation.colors.background
+            self.backgroundColor = .clear
+        } else if hasClearBackground {
             self.backgroundColor = .clear
         }
         if languageChanged {
             loomView?.update(context: viewContext(environment.refresh()))
         } else {
             loomView?.update(theme: environment.refreshTheme())
+        }
+        if transitionBackgroundHidden {
+            loomView?.backgroundToken = "clear"
+            for entry in savedTransitionBackgroundLayers {
+                entry.layer.backgroundColor = nil
+            }
         }
         setCenterTitle(defaultBarTitle)
         doneStateTitle = nil

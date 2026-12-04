@@ -142,6 +142,9 @@ open class ViewController: LoomController, LoomPopoverController, NativeDragCont
     open var usesPersistentToolbar: Bool {
         return false
     }
+
+    open func setTransitionBackgroundHidden(_ hidden: Bool) {
+    }
     
     open var barPresentation: ControlStyle {
         return navigationButtonStyle
