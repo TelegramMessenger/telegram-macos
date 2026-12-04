@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentModelInfoTests: XCTestCase {
+final class LocalAgentModelInfoTests: LocalAgentTestCase {
     func testDisplayNames() {
         XCTAssertEqual(LocalAgentModelInfo.displayName("anthropic/claude-sonnet-5.5"), "Sonnet 5.5")
         XCTAssertEqual(LocalAgentModelInfo.displayName("claude-opus-5-5"), "Opus 5.5")
@@ -38,7 +38,7 @@ final class LocalAgentModelInfoTests: XCTestCase {
     }
 }
 
-final class LocalAgentLanguagesTests: XCTestCase {
+final class LocalAgentLanguagesTests: LocalAgentTestCase {
     func testCandidatesCombineUIAndKeyboardLanguages() {
         XCTAssertEqual(LocalAgentLanguages.candidates(preferred: ["en-US", "en-GB"], keyboards: ["en", "ru", "zh-Hans", "nb"]), ["en", "ru", "zh", "no"])
         XCTAssertNil(LocalAgentLanguages.whisperCode("x"))

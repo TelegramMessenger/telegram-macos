@@ -1,0 +1,26 @@
+import ui
+import "./chat.input.recording.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+state s = ["w": 300, "dot": "accent", "fg": "text", "timerX": 44, "timerY": 12, "desc": "", "descX": 60, "descY": 4, "descW": 100, "fadeFrom": 1, "fade": 0]
+
+state timer = ""
+
+state blink = 1
+
+on update(value) {
+    s = value
+}
+
+on timer(value) {
+    timer = value
+}
+
+on blink(value) {
+    blink = value
+}
+
+ChatInputRecordingPart(key: "", st: ["s": s, "timer": timer, "blink": blink])

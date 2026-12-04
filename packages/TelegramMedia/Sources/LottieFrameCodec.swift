@@ -2,6 +2,9 @@ import Foundation
 import Compression
 
 enum LottieFrameCodec {
+    static let encodeScratchSize = compression_encode_scratch_buffer_size(COMPRESSION_LZFSE)
+    static let decodeScratchSize = compression_decode_scratch_buffer_size(COMPRESSION_LZFSE)
+
     static func encode(_ frame: UnsafePointer<UInt8>, frameSize: Int, into destination: UnsafeMutablePointer<UInt8>, scratch: UnsafeMutableRawPointer?) -> Data? {
         guard frameSize > 1 else {
             return nil

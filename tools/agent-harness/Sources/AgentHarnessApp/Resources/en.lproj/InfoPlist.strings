@@ -1,4 +1,0 @@
-"NSAppleEventsUsageDescription" = "Dictator runs the approved scripts you allow for the agent, such as adding a reminder or creating a note.";
-"NSMicrophoneUsageDescription" = "Dictator uses your microphone for dictation. Your speech becomes text on this Mac, and the audio isn't kept.";
-"NSSpeechRecognitionUsageDescription" = "Dictator turns your dictation, and speech in audio and video you share with the assistant, into text on this Mac.";
-"NSAccessibilityUsageDescription" = "Dictator uses Accessibility to notice your dictation shortcut in any app and paste your words.";

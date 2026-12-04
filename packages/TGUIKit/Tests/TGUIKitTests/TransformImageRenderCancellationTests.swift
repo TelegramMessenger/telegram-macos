@@ -2,6 +2,7 @@ import Cocoa
 import XCTest
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ObservedDrawingContext: DrawingContext {
     var onGenerate: (() -> Void)?

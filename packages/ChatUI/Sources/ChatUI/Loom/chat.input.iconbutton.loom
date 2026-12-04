@@ -1,0 +1,15 @@
+import "./chat.input.iconbutton.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state s = ["icon": "", "iw": 0, "ih": 0, "tap": false, "press": 1, "label": "", "held": false, "off": false, "anim": false, "role": ""]
+
+on update(value) {
+    s = value
+}
+
+ChatInputIconButtonPart(key: "", st: ["s": s])

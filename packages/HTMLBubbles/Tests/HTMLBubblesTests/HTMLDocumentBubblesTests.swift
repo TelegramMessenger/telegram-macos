@@ -81,6 +81,19 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
         XCTAssertNil(HTMLDocumentBubbles.heightHint("<div data-height=\"auto\">"))
     }
 
+    func testPreviewUsesBoundedMarkupHints() {
+        let html = "<!--prelude--><style>.sample { display: none }</style><div CLASS='open widget' data-width=320 data-height='210' data-morph>First &amp; <b>second</b></div>"
+        XCTAssertEqual(HTMLDocumentBubbles.widthHint(html), 320)
+        XCTAssertEqual(HTMLDocumentBubbles.heightHint(html), 210)
+        XCTAssertTrue(HTMLDocumentBubbles.isMorphable(html))
+        XCTAssertTrue(HTMLBubbleState.isWidget(html))
+        XCTAssertEqual(HTMLBubbleState.plainText(from: html), "First & second")
+        XCTAssertFalse(HTMLBubbleState.isWidget("<div class=widget>"))
+        XCTAssertFalse(HTMLBubbleState.isWidget("<div title='class=widget'>"))
+        XCTAssertNil(HTMLDocumentBubbles.heightHint("<script>const text = 'data-height=500'</script>"))
+        XCTAssertFalse(HTMLBubbleState.looksLikeHTML("<!--unfinished"))
+    }
+
     func testStyleSetting() {
         let defaults = UserDefaults(suiteName: "HTMLDocumentBubblesStyleTests")!
         defaults.removePersistentDomain(forName: "HTMLDocumentBubblesStyleTests")

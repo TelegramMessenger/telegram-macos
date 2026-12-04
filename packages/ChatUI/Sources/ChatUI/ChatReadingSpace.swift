@@ -1,4 +1,5 @@
 import Cocoa
+import HostedRows
 import TGUIKit
 
 final class ChatReadingSpace {
@@ -75,7 +76,7 @@ final class ChatReadingSpace {
     struct ContentGlide: Equatable {
         static let curve = CAMediaTimingFunction(name: .easeOut)
         static var duration: CFTimeInterval {
-            return TableView.rowContentDuration
+            return HostedRowResizeAnchor.duration
         }
 
         let offset: CGFloat
@@ -174,7 +175,8 @@ final class ChatReadingSpace {
     static let rowContentKey = "readingSpaceRowContent"
     static let gradientKey = "readingSpaceGradient"
 
-    private weak var table: TableView?
+    private let surface: ChatReadingSurface
+    private let companions = NSMapTable<CALayer, NSHashTable<CALayer>>.weakToStrongObjects()
     private let spacerId: AnyHashable
     private let base: () -> CGFloat
     private let apply: (CGFloat) -> Void
@@ -207,7 +209,7 @@ final class ChatReadingSpace {
     var debugObserver: ((_ before: [AnyHashable: CGFloat], _ after: [AnyHashable: CGFloat], _ jumps: [AnyHashable: CGFloat]) -> Void)?
 
     private func debugVisualTops(at time: CFTimeInterval) -> [AnyHashable: CGFloat] {
-        guard let table else {
+        guard let table = surface.history else {
             return [:]
         }
         var result: [AnyHashable: CGFloat] = [:]
@@ -231,8 +233,8 @@ final class ChatReadingSpace {
     }
     #endif
 
-    init(table: TableView, spacerId: AnyHashable, base: @escaping () -> CGFloat, apply: @escaping (CGFloat) -> Void) {
-        self.table = table
+    init(surface: ChatReadingSurface, spacerId: AnyHashable, base: @escaping () -> CGFloat, apply: @escaping (CGFloat) -> Void) {
+        self.surface = surface
         self.spacerId = spacerId
         self.base = base
         self.apply = apply
@@ -270,11 +272,26 @@ final class ChatReadingSpace {
         return (document, spring, content)
     }
 
+    var surfaceDocumentLayer: CALayer? {
+        surface.documentLayer
+    }
+
+    func surfaceRowLayer(_ id: AnyHashable) -> CALayer? {
+        surface.rowLayer(id)
+    }
+
+    func surfaceDocumentSign(_ layer: CALayer) -> CGFloat {
+        surface.documentSign(layer)
+    }
+
     func follow(_ layer: CALayer, id: AnyHashable?, flipped: Bool, key: String) {
+        follow(layer, id: id, sign: flipped ? 1 : -1, key: key)
+    }
+
+    func follow(_ layer: CALayer, id: AnyHashable?, sign: CGFloat, key: String) {
         if performing == 0 {
             resolveImplicitBegins()
         }
-        let sign: CGFloat = flipped ? 1 : -1
         let now = CACurrentMediaTime()
         func apply(_ glide: Glide?, key: String) {
             guard let glide, !glide.isSettled(at: now) else {
@@ -311,18 +328,70 @@ final class ChatReadingSpace {
     }
 
     func mirror(_ layer: CALayer, id: AnyHashable, flipped: Bool, key: String) {
-        guard let table else {
+        mirror(layer, id: id, sign: flipped ? 1 : -1, key: key)
+    }
+
+    func mirror(_ layer: CALayer, id: AnyHashable, sign: CGFloat, key: String) {
+        guard surface.history != nil else {
             return
         }
         var sources: [(layer: CALayer, keys: [String], sign: CGFloat)] = []
-        if let documentLayer = table.documentView?.layer {
-            sources.append((documentLayer, [ChatReadingSpace.glideKey], documentSign))
+        if let documentLayer = surface.documentLayer {
+            sources.append((documentLayer, [ChatReadingSpace.glideKey], surface.documentSign(documentLayer)))
         }
-        if let rowLayer = table.item(stableId: id)?.view?.layer {
+        if let rowLayer = surface.rowLayer(id) {
             let rowKeys = (rowLayer.animationKeys() ?? []).filter { $0 == ChatReadingSpace.rowGlideKey || $0.hasPrefix(ChatReadingSpace.rowContentKey) }
-            sources.append((rowLayer, rowKeys, rowSign))
+            sources.append((rowLayer, rowKeys, surface.rowSign(rowLayer)))
         }
-        ChatReadingSpace.mirror(layer, sources: sources, sign: flipped ? 1 : -1, key: key)
+        ChatReadingSpace.mirror(layer, sources: sources, sign: sign, key: key)
+    }
+
+    func mirrorContents(_ layer: CALayer, id: AnyHashable, unitHeight: CGFloat, key: String) {
+        guard surface.history != nil, unitHeight > 0 else {
+            return
+        }
+        var sources: [(layer: CALayer, keys: [String])] = []
+        if let documentLayer = surface.documentLayer {
+            sources.append((documentLayer, [ChatReadingSpace.glideKey]))
+        }
+        if let rowLayer = surface.rowLayer(id) {
+            let rowKeys = (rowLayer.animationKeys() ?? []).filter { $0 == ChatReadingSpace.rowGlideKey || $0.hasPrefix(ChatReadingSpace.rowContentKey) }
+            sources.append((rowLayer, rowKeys))
+        }
+        let flipped = layer.contentsAreFlipped()
+        func rect(_ value: Any?) -> Any? {
+            guard let number = value as? NSNumber else {
+                return value
+            }
+            let dy = CGFloat(number.doubleValue) / unitHeight
+            return NSValue(rect: CGRect(x: 0, y: flipped ? dy : -dy, width: 0, height: 0))
+        }
+        var desired: [String: CABasicAnimation] = [:]
+        for source in sources {
+            for sourceKey in source.keys {
+                guard let animation = source.layer.animation(forKey: sourceKey) as? CABasicAnimation, animation.isAdditive, let copy = animation.copy() as? CABasicAnimation else {
+                    continue
+                }
+                copy.keyPath = "contentsRect"
+                copy.fromValue = rect(animation.fromValue)
+                copy.toValue = rect(animation.toValue)
+                copy.delegate = nil
+                if animation.beginTime != 0 {
+                    copy.beginTime = layer.convertTime(source.layer.convertTime(animation.beginTime, to: nil), from: nil)
+                }
+                desired[key + sourceKey] = copy
+            }
+        }
+        for existing in layer.animationKeys() ?? [] where existing.hasPrefix(key) && desired[existing] == nil {
+            layer.removeAnimation(forKey: existing)
+        }
+        for (name, animation) in desired {
+            if let current = layer.animation(forKey: name) as? CABasicAnimation, abs(current.beginTime - animation.beginTime) < 0.0001, (current.fromValue as? NSValue) == (animation.fromValue as? NSValue), current.duration == animation.duration {
+                continue
+            }
+            layer.removeAnimation(forKey: name)
+            layer.add(animation, forKey: name)
+        }
     }
 
     static func mirror(_ layer: CALayer, sources: [(layer: CALayer, keys: [String], sign: CGFloat)], sign: CGFloat, key: String) {
@@ -375,7 +444,7 @@ final class ChatReadingSpace {
         return false
     }
 
-    func attach(_ view: TableRowView) {
+    func attach(_ view: HostedRowView) {
         guard let id = view.item?.stableId, let layer = view.layer else {
             return
         }
@@ -383,6 +452,31 @@ final class ChatReadingSpace {
         attachSpring(id, layer: layer, at: now)
         if let content = applied[id], content.layer !== layer {
             applyContents(id, layer: layer, desired: content.glides, at: now)
+        }
+    }
+
+    func attach(id: AnyHashable) {
+        let now = CACurrentMediaTime()
+        let layer = surface.rowLayer(id)
+        attachSpring(id, layer: layer, at: now)
+        if let content = applied[id], content.layer !== layer {
+            applyContents(id, layer: layer, desired: content.glides, at: now)
+        }
+    }
+
+    func attachRealized() {
+        guard performing == 0, !rowGlides.isEmpty || !applied.isEmpty else {
+            return
+        }
+        let now = CACurrentMediaTime()
+        for id in Array(rowGlides.keys) {
+            attachSpring(id, layer: surface.rowLayer(id), at: now)
+        }
+        for (id, content) in applied {
+            let layer = surface.rowLayer(id)
+            if content.layer !== layer {
+                applyContents(id, layer: layer, desired: content.glides, at: now)
+            }
         }
     }
 
@@ -482,20 +576,20 @@ final class ChatReadingSpace {
 
     func cancelGlides() {
         glide = nil
-        table?.documentView?.layer?.removeAnimation(forKey: ChatReadingSpace.glideKey)
+        surface.setDocumentAnimation(forKey: ChatReadingSpace.glideKey, nil)
         for (_, row) in rowGlides {
-            row.layer?.removeAnimation(forKey: ChatReadingSpace.rowGlideKey)
+            removeRow(row.layer, forKey: ChatReadingSpace.rowGlideKey)
         }
         rowGlides.removeAll()
         for (_, content) in applied {
             for name in content.glides.keys {
-                content.layer?.removeAnimation(forKey: ChatReadingSpace.rowContentKey + name)
+                removeRow(content.layer, forKey: ChatReadingSpace.rowContentKey + name)
             }
         }
         applied.removeAll()
         resizes.removeAll()
         implicitBegins.removeAll()
-        _ = table?.takeRowContentChanges()
+        _ = surface.takeRowContentChanges()
         glideDelay = 0
         onSettle?()
     }
@@ -517,7 +611,7 @@ final class ChatReadingSpace {
     }
 
     func required() -> CGFloat? {
-        guard let table, let anchor, let anchorItem = table.item(stableId: anchor), let spacer = table.item(stableId: spacerId), let anchorIndex = table.index(of: anchorItem), let spacerIndex = table.index(of: spacer), anchorIndex > spacerIndex else {
+        guard let table = surface.history, let anchor, let anchorItem = table.item(stableId: anchor), let spacer = table.item(stableId: spacerId), let anchorIndex = table.index(of: anchorItem), let spacerIndex = table.index(of: spacer), anchorIndex > spacerIndex else {
             return nil
         }
         let viewport = table.frame.height - table.contentInsets.top
@@ -536,13 +630,13 @@ final class ChatReadingSpace {
             glideDelay = 0
             performKeys.removeAll()
         }
-        guard let table, table.window != nil, table.documentView?.layer != nil else {
+        guard surface.isLive else {
             change()
             update()
             cancelGlides()
             return
         }
-        _ = table.takeRowContentChanges()
+        _ = surface.takeRowContentChanges()
         resolveImplicitBegins()
         let now = time ?? CACurrentMediaTime()
         #if DEBUG
@@ -582,32 +676,38 @@ final class ChatReadingSpace {
     }
 
     @discardableResult func repair() -> Bool {
-        guard let table, performing == 0 else {
+        guard surface.history != nil, performing == 0 else {
             return false
         }
         resolveImplicitBegins()
         let now = CACurrentMediaTime()
         var active = false
-        if let glide, !glide.isSettled(at: now), let layer = table.documentView?.layer {
+        if let glide, !glide.isSettled(at: now), surface.documentLayer != nil {
             active = true
-            if layer.animation(forKey: ChatReadingSpace.glideKey) == nil {
-                layer.add(glide.animation(keyPath: "position.y", sign: documentSign, layer: layer), forKey: ChatReadingSpace.glideKey)
+            if surface.documentAnimation(forKey: ChatReadingSpace.glideKey) == nil {
+                surface.setDocumentAnimation(forKey: ChatReadingSpace.glideKey) { layer, sign in
+                    glide.animation(keyPath: "position.y", sign: sign, layer: layer)
+                }
             }
         }
-        for (_, row) in rowGlides where !row.glide.isSettled(at: now) {
+        for (id, row) in rowGlides where !row.glide.isSettled(at: now) {
             active = true
             if let layer = row.layer, layer.animation(forKey: ChatReadingSpace.rowGlideKey) == nil {
-                layer.add(row.glide.animation(keyPath: "position.y", sign: rowSign, layer: layer), forKey: ChatReadingSpace.rowGlideKey)
+                addRow(layer, id: id, forKey: ChatReadingSpace.rowGlideKey) { layer, sign in
+                    row.glide.animation(keyPath: "position.y", sign: sign, layer: layer)
+                }
             }
         }
-        for (_, content) in applied {
+        for (id, content) in applied {
             guard let layer = content.layer else {
                 continue
             }
             for (name, glide) in content.glides where !glide.isFinished(at: now) {
                 active = true
                 if layer.animation(forKey: ChatReadingSpace.rowContentKey + name) == nil {
-                    layer.add(glide.animation(keyPath: "position.y", sign: rowSign, layer: layer, explicitBegin: true), forKey: ChatReadingSpace.rowContentKey + name)
+                    addRow(layer, id: id, forKey: ChatReadingSpace.rowContentKey + name) { layer, sign in
+                        glide.animation(keyPath: "position.y", sign: sign, layer: layer, explicitBegin: true)
+                    }
                 }
             }
         }
@@ -678,42 +778,45 @@ final class ChatReadingSpace {
         return changed
     }
 
-    private var documentSign: CGFloat {
-        return table?.clipView.isFlipped == true ? 1 : -1
+    private func addRow(_ layer: CALayer, id: AnyHashable, forKey key: String, _ make: (CALayer, CGFloat) -> CAAnimation) {
+        layer.add(make(layer, surface.rowSign(layer)), forKey: key)
+        let others = surface.rowCompanions(id, of: layer)
+        guard !others.isEmpty else {
+            return
+        }
+        let recorded = companions.object(forKey: layer) ?? NSHashTable<CALayer>.weakObjects()
+        for other in others {
+            recorded.add(other)
+            other.removeAnimation(forKey: key)
+            other.add(make(other, surface.rowSign(other)), forKey: key)
+        }
+        companions.setObject(recorded, forKey: layer)
     }
 
-    private var rowSign: CGFloat {
-        return table?.documentView?.isFlipped == true ? 1 : -1
+    private func removeRow(_ layer: CALayer?, forKey key: String) {
+        guard let layer else {
+            return
+        }
+        layer.removeAnimation(forKey: key)
+        for other in companions.object(forKey: layer)?.allObjects ?? [] {
+            other.removeAnimation(forKey: key)
+        }
     }
 
     private var isAtBottom: Bool {
-        guard let table else {
-            return true
-        }
-        let clip = table.clipView
-        let y = clip.destination?.y ?? clip.bounds.minY
-        if clip.isFlipped {
-            return y + clip.bounds.height >= table.documentSize.height - 1
-        }
-        return y <= 1
+        return surface.isAtBottom
     }
 
     private func modelHeight(_ id: AnyHashable) -> CGFloat? {
-        guard let table, let item = table.item(stableId: id), let index = table.index(of: item) else {
-            return nil
-        }
-        return table.rectOf(index: index).height
+        return surface.modelHeight(id)
     }
 
     private func modelTop(_ id: AnyHashable) -> CGFloat? {
-        guard let table, let documentView = table.documentView, let item = table.item(stableId: id), let index = table.index(of: item) else {
-            return nil
-        }
-        return table.convert(table.rectOf(index: index), from: documentView).minY
+        return surface.modelTop(id)
     }
 
     private func presentationTime() -> CFTimeInterval? {
-        guard let host = table?.layer else {
+        guard let host = surface.clockHost else {
             return nil
         }
         if let clockLayer, clockLayer.superlayer === host, clockLayer.animation(forKey: "readingSpaceClock") != nil {
@@ -752,7 +855,7 @@ final class ChatReadingSpace {
     }
 
     private func capture(at now: CFTimeInterval) -> Reference {
-        guard let table else {
+        guard let table = surface.history else {
             return Reference(rows: [], atBottom: true)
         }
         let viewport = table.frame.height
@@ -784,10 +887,10 @@ final class ChatReadingSpace {
     }
 
     private func settle(from reference: Reference, at now: CFTimeInterval) {
-        guard let table, let documentLayer = table.documentView?.layer else {
+        guard let table = surface.history, surface.documentLayer != nil else {
             return
         }
-        let scrolling = table.clipView.isAnimateScrolling
+        let scrolling = surface.isAnimateScrolling
         let visibleRows = reference.rows.filter { $0.visible && modelTop($0.id) != nil }
         let anchorRow: Captured?
         var anchorIsBottom = false
@@ -810,7 +913,7 @@ final class ChatReadingSpace {
             }
         }
 
-        let changes = table.takeRowContentChanges()
+        let changes = surface.takeRowContentChanges()
         let presented = min(presentationTime() ?? now, now)
         let anchorTop = anchorRow.flatMap { modelTop($0.id) }
         func growsUpward(_ id: AnyHashable) -> Bool {
@@ -848,7 +951,7 @@ final class ChatReadingSpace {
                     nextResizeKey += 1
                     key = "\(nextResizeKey)"
                 }
-                resizes[row.id] = Resize(glide: ContentGlide(offset: upward ? shown + delta : shown - delta, begin: now), key: key, layer: table.item(stableId: row.id)?.view?.layer, upward: upward)
+                resizes[row.id] = Resize(glide: ContentGlide(offset: upward ? shown + delta : shown - delta, begin: now), key: key, layer: surface.rowLayer(row.id), upward: upward)
                 implicitBegins[key] = row.id
                 performKeys.insert(key)
             } else {
@@ -857,7 +960,7 @@ final class ChatReadingSpace {
             }
         }
         for (id, resize) in resizes {
-            let layer = table.item(stableId: id)?.view?.layer
+            let layer = surface.rowLayer(id)
             if resize.glide.isFinished(at: now) || layer == nil || resize.layer !== layer {
                 resizes.removeValue(forKey: id)
             }
@@ -913,12 +1016,14 @@ final class ChatReadingSpace {
                 begin = now + glideDelay
             }
             let next = Glide(offset: target, velocity: begin > now ? 0 : current.velocity, begin: begin)
-            documentLayer.removeAnimation(forKey: ChatReadingSpace.glideKey)
             if begin <= now, next.isSettled(at: now) {
+                surface.setDocumentAnimation(forKey: ChatReadingSpace.glideKey, nil)
                 glide = nil
             } else {
                 glide = next
-                documentLayer.add(next.animation(keyPath: "position.y", sign: documentSign, layer: documentLayer), forKey: ChatReadingSpace.glideKey)
+                surface.setDocumentAnimation(forKey: ChatReadingSpace.glideKey) { layer, sign in
+                    next.animation(keyPath: "position.y", sign: sign, layer: layer)
+                }
             }
         } else if let glide, glide.isSettled(at: now) {
             self.glide = nil
@@ -929,12 +1034,12 @@ final class ChatReadingSpace {
         var placed: [(top: CGFloat, id: AnyHashable)] = []
         var seen = Set<AnyHashable>()
         for row in reference.rows {
-            guard let top = modelTop(row.id), let item = table.item(stableId: row.id) else {
+            guard let top = modelTop(row.id), table.item(stableId: row.id) != nil else {
                 continue
             }
             seen.insert(row.id)
             placed.append((top, row.id))
-            let layer = item.view?.layer
+            let layer = surface.rowLayer(row.id)
             let desired = contents(at: top)
             let jump = snapped(at: top)
             if abs(jump) >= 0.01 {
@@ -951,7 +1056,7 @@ final class ChatReadingSpace {
                 guard item.stableId != spacerId, !seen.contains(item.stableId), let top = modelTop(item.stableId) else {
                     continue
                 }
-                let layer = item.view?.layer
+                let layer = surface.rowLayer(item.stableId)
                 applyContents(item.stableId, layer: layer, desired: contents(at: top), at: now)
                 if let upper = placed.last(where: { $0.top < top - 0.5 }), let spring = rowGlides[upper.id]?.glide, !spring.isSettled(at: now) {
                     copySpring(item.stableId, layer: layer, glide: spring, at: now)
@@ -962,7 +1067,7 @@ final class ChatReadingSpace {
         }
         for (id, row) in rowGlides where !seen.contains(id) {
             if row.glide.isSettled(at: now) || table.item(stableId: id) == nil {
-                row.layer?.removeAnimation(forKey: ChatReadingSpace.rowGlideKey)
+                removeRow(row.layer, forKey: ChatReadingSpace.rowGlideKey)
                 rowGlides.removeValue(forKey: id)
             }
         }
@@ -970,7 +1075,7 @@ final class ChatReadingSpace {
             let finished = content.glides.values.allSatisfy { $0.isFinished(at: now) }
             if finished || table.item(stableId: id) == nil {
                 for name in content.glides.keys {
-                    content.layer?.removeAnimation(forKey: ChatReadingSpace.rowContentKey + name)
+                    removeRow(content.layer, forKey: ChatReadingSpace.rowContentKey + name)
                 }
                 applied.removeValue(forKey: id)
             }
@@ -983,32 +1088,38 @@ final class ChatReadingSpace {
         let state = existing?.glide.state(at: now) ?? (offset: 0, velocity: 0)
         if abs(target - state.offset) < 0.25 {
             if let existing, existing.layer !== layer {
-                existing.layer?.removeAnimation(forKey: ChatReadingSpace.rowGlideKey)
+                removeRow(existing.layer, forKey: ChatReadingSpace.rowGlideKey)
                 if let layer, !existing.glide.isSettled(at: now) {
-                    layer.add(existing.glide.animation(keyPath: "position.y", sign: rowSign, layer: layer), forKey: ChatReadingSpace.rowGlideKey)
+                    addRow(layer, id: id, forKey: ChatReadingSpace.rowGlideKey) { layer, sign in
+                        existing.glide.animation(keyPath: "position.y", sign: sign, layer: layer)
+                    }
                 }
                 rowGlides[id] = RowGlide(glide: existing.glide, layer: layer)
             }
             return
         }
-        existing?.layer?.removeAnimation(forKey: ChatReadingSpace.rowGlideKey)
+        removeRow(existing?.layer, forKey: ChatReadingSpace.rowGlideKey)
         let next = Glide(offset: target, velocity: state.velocity, begin: now)
         guard !next.isSettled(at: now) else {
             rowGlides.removeValue(forKey: id)
             return
         }
         if let layer {
-            layer.removeAnimation(forKey: ChatReadingSpace.rowGlideKey)
-            layer.add(next.animation(keyPath: "position.y", sign: rowSign, layer: layer), forKey: ChatReadingSpace.rowGlideKey)
+            removeRow(layer, forKey: ChatReadingSpace.rowGlideKey)
+            addRow(layer, id: id, forKey: ChatReadingSpace.rowGlideKey) { layer, sign in
+                next.animation(keyPath: "position.y", sign: sign, layer: layer)
+            }
         }
         rowGlides[id] = RowGlide(glide: next, layer: layer)
     }
 
     private func copySpring(_ id: AnyHashable, layer: CALayer?, glide: Glide, at now: CFTimeInterval) {
-        rowGlides[id]?.layer?.removeAnimation(forKey: ChatReadingSpace.rowGlideKey)
+        removeRow(rowGlides[id]?.layer, forKey: ChatReadingSpace.rowGlideKey)
         if let layer {
-            layer.removeAnimation(forKey: ChatReadingSpace.rowGlideKey)
-            layer.add(glide.animation(keyPath: "position.y", sign: rowSign, layer: layer), forKey: ChatReadingSpace.rowGlideKey)
+            removeRow(layer, forKey: ChatReadingSpace.rowGlideKey)
+            addRow(layer, id: id, forKey: ChatReadingSpace.rowGlideKey) { layer, sign in
+                glide.animation(keyPath: "position.y", sign: sign, layer: layer)
+            }
         }
         rowGlides[id] = RowGlide(glide: glide, layer: layer)
     }
@@ -1017,9 +1128,11 @@ final class ChatReadingSpace {
         guard let existing = rowGlides[id], existing.layer !== layer else {
             return
         }
-        existing.layer?.removeAnimation(forKey: ChatReadingSpace.rowGlideKey)
+        removeRow(existing.layer, forKey: ChatReadingSpace.rowGlideKey)
         if let layer, !existing.glide.isSettled(at: now) {
-            layer.add(existing.glide.animation(keyPath: "position.y", sign: rowSign, layer: layer), forKey: ChatReadingSpace.rowGlideKey)
+            addRow(layer, id: id, forKey: ChatReadingSpace.rowGlideKey) { layer, sign in
+                existing.glide.animation(keyPath: "position.y", sign: sign, layer: layer)
+            }
         }
         rowGlides[id] = RowGlide(glide: existing.glide, layer: layer)
     }
@@ -1029,17 +1142,20 @@ final class ChatReadingSpace {
         var current = applied[id] ?? AppliedContent(layer: layer, glides: [:])
         if current.layer !== layer {
             for name in current.glides.keys {
-                current.layer?.removeAnimation(forKey: ChatReadingSpace.rowContentKey + name)
+                removeRow(current.layer, forKey: ChatReadingSpace.rowContentKey + name)
             }
             current = AppliedContent(layer: layer, glides: [:])
         }
         for (name, _) in current.glides where wanted[name] == nil {
-            layer?.removeAnimation(forKey: ChatReadingSpace.rowContentKey + name)
+            removeRow(layer, forKey: ChatReadingSpace.rowContentKey + name)
         }
         if let layer {
             for (name, content) in wanted where current.glides[name] != content {
-                layer.removeAnimation(forKey: ChatReadingSpace.rowContentKey + name)
-                layer.add(content.animation(keyPath: "position.y", sign: rowSign, layer: layer, explicitBegin: !startsAtCommit(name)), forKey: ChatReadingSpace.rowContentKey + name)
+                removeRow(layer, forKey: ChatReadingSpace.rowContentKey + name)
+                let explicit = !startsAtCommit(name)
+                addRow(layer, id: id, forKey: ChatReadingSpace.rowContentKey + name) { layer, sign in
+                    content.animation(keyPath: "position.y", sign: sign, layer: layer, explicitBegin: explicit)
+                }
             }
         }
         if wanted.isEmpty {
@@ -1050,7 +1166,7 @@ final class ChatReadingSpace {
     }
 
     private func prepareRevealedRows(at now: CFTimeInterval) {
-        guard let table else {
+        guard let table = surface.history else {
             return
         }
         let reach = self.reach(at: now)
@@ -1068,13 +1184,13 @@ final class ChatReadingSpace {
         }
         let range = table.visibleRows(ceil(reach))
         if range.location != NSNotFound, range.length > 0 {
-            table.preserveRowsDuringPresentationTransition(rows: range, duration: remaining + 0.05)
+            surface.preserveRows(range, reach: reach, duration: remaining + 0.05)
         }
         for id in rowGlides.keys {
-            attachSpring(id, layer: table.item(stableId: id)?.view?.layer, at: now)
+            attachSpring(id, layer: surface.rowLayer(id), at: now)
         }
         for (id, content) in applied {
-            let layer = table.item(stableId: id)?.view?.layer
+            let layer = surface.rowLayer(id)
             if content.layer !== layer {
                 applyContents(id, layer: layer, desired: content.glides, at: now)
             }
@@ -1082,37 +1198,15 @@ final class ChatReadingSpace {
     }
 
     private func scrollToBottom() {
-        guard let table else {
-            return
-        }
-        let clip = table.clipView
-        let y: CGFloat = clip.isFlipped ? max(0, table.documentSize.height - clip.bounds.height) : 0
-        if clip.isOutOfBounds {
-            return
-        }
-        if abs(clip.bounds.minY - y) >= 0.5 {
-            clip.updateBounds(to: NSMakePoint(0, y), cancel: true)
-        }
+        surface.scrollToBottom()
     }
 
     private func pin(by delta: CGFloat) {
-        guard let table else {
-            return
-        }
-        let clip = table.clipView
-        let current = clip.bounds.minY
-        let maximum = max(0, table.documentSize.height - clip.bounds.height)
-        if clip.isOutOfBounds {
-            return
-        }
-        let y = min(max(current + (clip.isFlipped ? -delta : delta), 0), maximum)
-        if abs(y - current) >= 0.25 {
-            clip.updateBounds(to: NSMakePoint(0, y), cancel: true)
-        }
+        surface.pin(by: delta)
     }
 
     private func set(_ target: CGFloat) {
-        guard abs(target - space) >= 0.5, let table else {
+        guard abs(target - space) >= 0.5, let table = surface.history else {
             return
         }
         space = target

@@ -1,0 +1,1289 @@
+import bisect
+import difflib
+import json
+import os
+import re
+import sys
+import time
+
+from lint_deps_manifest import Call, ManifestError, SList, evaluate
+
+HUBS = ("TGUIKit", "TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
+FOUNDATION = ("FoundationUtils", "Strings", "DateUtils", "ObjcUtils")
+UMBRELLAS = ("SharedCore",)
+SHARED_COMPONENTS = ("AlertsUI", "AvatarUI", "ShortPeerRow", "SelectPeersUI", "InputView", "InlineStickerLayer")
+ENGINE = ("Loom", "LoomTelegram")
+SHARE_EXTENSION_TARGETS = ("TelegramShare",)
+UI_MODULES = ("TGUIKit", "LoomUI", "InputDataUI", "TelegramTheme", "SharedCore")
+NOT_LINTED = ("Loom",)
+FANOUT_LIMIT = 30
+BASELINE = "tools/lint-deps.baseline.json"
+ALLOW = "tools/lint-deps.allow.json"
+
+RULES = {
+    "unused": "unused declared dependencies",
+    "undeclared": "undeclared imports",
+    "screen_to_screen": "screen package depends on a screen package",
+    "hub_feature": "hub depends on a feature package",
+    "foundation_ui": "foundation package depends on UI",
+    "xpc_ui": "XPC client package depends on UI",
+    "share_product": "*Share product used outside the share extension",
+    "core_member": "SharedCore member declared directly",
+    "duplicate": "duplicate declaration (a merge kept both sides)",
+    "cycle": "package dependency cycle",
+    "new_edge": "new dependency without a reason",
+}
+BASELINED = ("unused", "undeclared", "screen_to_screen", "hub_feature", "foundation_ui", "xpc_ui", "share_product", "core_member",
+             "duplicate", "cycle")
+
+IMPORT_PREFIX = re.compile(r"[ \t]*((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)(?:(?:public|internal|private|fileprivate|package|open)[ \t]+)?")
+IMPORT_MODULE = re.compile(r"[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)")
+MANIFEST = re.compile(r"Package(?:@swift-[0-9.]+)?\.swift$")
+DIRECTIVE = re.compile(r"#(if|elseif|else|endif)\b([^\n]*)")
+MODULEMAP = re.compile(r"^\s*(?:explicit\s+|framework\s+)*module\s+([A-Za-z_][A-Za-z0-9_]*)", re.M)
+CONDITION_TOKEN = re.compile(r"\s*(&&|\|\||!|\(|\)|[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)|[A-Za-z_][A-Za-z0-9_]*)")
+
+
+class Dependency:
+    __slots__ = ("kind", "name", "package_ref", "elem", "package", "modules")
+
+    def __init__(self, kind, name, package_ref, elem):
+        self.kind = kind
+        self.name = name
+        self.package_ref = package_ref
+        self.elem = elem
+        self.package = None
+        self.modules = set()
+
+
+class Target:
+    def __init__(self, package, call):
+        self.package = package
+        self.name = call.arg("name")
+        self.kind = {"testTarget": "test", "executableTarget": "executable", "target": "regular", "plugin": "plugin",
+                     "binaryTarget": "binary", "systemLibrary": "system", "macro": "macro"}.get(call.name, call.name)
+        self.call = call
+        self.dependencies = []
+        self.imports = {}
+        self.exports = set()
+        self.swift = False
+        self.directory = None
+        self.extra_modules = set()
+        self.defines = set()
+        self.maybe_defines = set()
+        self.partial = False
+
+    @property
+    def is_test(self):
+        return self.kind == "test"
+
+
+class Package:
+    def __init__(self, root, directory):
+        self.root = root
+        self.directory = directory
+        self.rel = os.path.relpath(directory, root)
+        self.manifest = os.path.join(directory, "Package.swift")
+        with open(self.manifest, encoding="utf-8") as fh:
+            self.text = fh.read()
+        self.env = evaluate(self.text)
+        call = self.env.get("package")
+        if not isinstance(call, Call) or call.name != "Package":
+            raise ManifestError(f"{self.rel}/Package.swift: no `let package = Package(...)`")
+        self.call = call
+        self.name = call.arg("name") if isinstance(call.arg("name"), str) else os.path.basename(directory)
+        self.dir_name = os.path.basename(directory)
+        self.refs = {}
+        self.ref_elems = []
+        for elem in _elems(call.arg("dependencies")):
+            dep = elem.value
+            if not isinstance(dep, Call) or dep.name != "package":
+                continue
+            path = dep.arg("path")
+            url = dep.arg("url")
+            name = dep.arg("name")
+            if isinstance(path, str):
+                resolved = os.path.normpath(os.path.join(directory, path))
+                identity = os.path.basename(resolved)
+            elif isinstance(url, str):
+                resolved = None
+                identity = url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
+            else:
+                continue
+            ref = {"name": name if isinstance(name, str) else identity, "identity": identity, "path": resolved, "elem": elem}
+            self.ref_elems.append(ref)
+            for key in {ref["name"], identity, identity.lower(), ref["name"].lower()}:
+                self.refs.setdefault(key, ref)
+        self._require_literal(call, ("products", "dependencies", "targets"), "Package")
+        for elem in _elems(call.arg("dependencies")):
+            if not isinstance(elem.value, Call):
+                raise ManifestError(f"{self.rel}/Package.swift: a package dependency isn't a literal .package(...)")
+        self.products = {}
+        for elem in _elems(call.arg("products")):
+            product = elem.value
+            if isinstance(product, Call) and product.name in ("library", "executable", "plugin") and isinstance(product.arg("name"), str):
+                self.products[product.arg("name")] = [t for t in _elems_values(product.arg("targets")) if isinstance(t, str)]
+        self.targets = {}
+        for elem in _elems(call.arg("targets")):
+            if not isinstance(elem.value, Call) or not isinstance(elem.value.arg("name"), str):
+                raise ManifestError(f"{self.rel}/Package.swift: a target isn't a literal .target(name: ...)")
+            target = Target(self, elem.value)
+            self._require_literal(elem.value, ("dependencies", "plugins", "sources", "exclude"), target.name)
+            for dep in _elems_values(elem.value.arg("dependencies")):
+                if not isinstance(dep, (str, Call)):
+                    raise ManifestError(f"{self.rel}/Package.swift: a dependency of {target.name} isn't a literal entry")
+            for plugin in _elems_values(elem.value.arg("plugins")):
+                if not isinstance(plugin, Call):
+                    raise ManifestError(f"{self.rel}/Package.swift: a plugin of {target.name} isn't a literal .plugin(...)")
+            self.targets[target.name] = target
+
+    def _require_literal(self, call, labels, owner):
+        for label in labels:
+            value = call.arg(label)
+            if value is not None and not isinstance(value, SList):
+                raise ManifestError(f"{self.rel}/Package.swift: `{label}` of {owner} isn't a literal array (or + of literal arrays)")
+
+    def ref(self, name):
+        if not isinstance(name, str):
+            return None
+        return self.refs.get(name) or self.refs.get(name.lower())
+
+
+def _elems(value):
+    return value.elems if isinstance(value, SList) else []
+
+
+def _elems_values(value):
+    return [e.value for e in _elems(value)]
+
+
+class Graph:
+    def __init__(self, root):
+        self.root = os.path.abspath(root)
+        self.packages = {}
+        self.by_dir = {}
+        self.errors = []
+        packages_dir = os.path.join(self.root, "packages")
+        for name in sorted(os.listdir(packages_dir)):
+            directory = os.path.join(packages_dir, name)
+            if not os.path.isfile(os.path.join(directory, "Package.swift")):
+                if name in NOT_LINTED and os.path.isdir(directory):
+                    self.errors.append(f"packages/{name} is not checked out: git submodule update --init -- packages/{name}")
+                continue
+            try:
+                package = Package(self.root, directory)
+            except (ManifestError, OSError, UnicodeDecodeError) as error:
+                self.errors.append(f"packages/{name}/Package.swift: {error}")
+                continue
+            self.packages[package.dir_name] = package
+            self.by_dir[os.path.normpath(directory)] = package
+        self.targets = {}
+        self.flags = set()
+        for package in self.packages.values():
+            for target in package.targets.values():
+                self.targets.setdefault(target.name, target)
+                self._defines(target)
+                self.flags |= target.defines
+        self.packages_root = os.path.realpath(packages_dir)
+        core = self.packages.get("SharedCore")
+        self.core_external_paths = {ref["path"] for ref in core.ref_elems if ref["path"]} if core else set()
+        for package in self.packages.values():
+            for target in package.targets.values():
+                self._configure(target)
+        for package in self.packages.values():
+            for target in package.targets.values():
+                self._resolve(target)
+        self.external_modules = set()
+        for package in self.packages.values():
+            for target in package.targets.values():
+                for dep in target.dependencies:
+                    if dep.package is None and dep.kind != "local":
+                        self.external_modules.update(dep.modules)
+        self.known_targets = set(self.targets)
+        self.known_modules = set(self.targets) | self.external_modules
+        for target in self.targets.values():
+            self.known_modules |= target.extra_modules
+        self._closure_cache = {}
+        self._provided_cache = {}
+
+    def linted(self, package):
+        return package.dir_name not in NOT_LINTED
+
+    def _defines(self, target):
+        for setting in _elems_values(target.call.arg("swiftSettings")):
+            if isinstance(setting, Call) and setting.name == "define":
+                values = setting.positional()
+                if values and isinstance(values[0], str):
+                    if any(isinstance(v, Call) and v.name == "when" for v in values[1:]):
+                        target.maybe_defines.add(values[0])
+                    else:
+                        target.defines.add(values[0])
+
+    def _configure(self, target):
+        package = target.package
+        call = target.call
+        path = call.arg("path")
+        if isinstance(path, str):
+            directory = os.path.normpath(os.path.join(package.directory, path))
+        else:
+            bases = ("Tests",) if target.is_test else ("Sources", "Source", "src", "srcs")
+            directory = os.path.join(package.directory, bases[0], target.name)
+            for base in bases:
+                candidate = os.path.join(package.directory, base, target.name)
+                if os.path.isdir(candidate):
+                    directory = candidate
+                    break
+        target.directory = directory
+        if target.kind in ("plugin", "binary", "system", "macro"):
+            if target.kind == "system":
+                target.extra_modules |= self._modulemap_names(directory)
+            return
+        sources = [s for s in _elems_values(call.arg("sources")) if isinstance(s, str)]
+        excluded = [os.path.normpath(os.path.join(directory, e)) for e in _elems_values(call.arg("exclude")) if isinstance(e, str)]
+        roots = [os.path.normpath(os.path.join(directory, s)) for s in sources] if sources else [directory]
+        swift_files = []
+        for top in roots:
+            for path in _walk(top, excluded):
+                if os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep):
+                    target.partial = True
+                elif path.endswith(".swift") and not MANIFEST.match(os.path.basename(path)):
+                    swift_files.append(path)
+                elif path.endswith("module.modulemap"):
+                    target.extra_modules |= self._modulemap_names(path)
+        target.swift = bool(swift_files)
+        flags = self.flags - target.maybe_defines
+        for path in swift_files:
+            text = _read(path)
+            if text is not None and "import" in text:
+                self._scan_swift(target, path, text, flags)
+
+    def _modulemap_names(self, path):
+        if os.path.isdir(path):
+            names = set()
+            for found in _walk(path, []):
+                if found.endswith("module.modulemap"):
+                    names |= self._modulemap_names(found)
+            return names
+        text = _read(path) or ""
+        return set(MODULEMAP.findall(text))
+
+    def _scan_swift(self, target, path, text, flags):
+        stack = []
+        for directive, condition, module, attributes in swift_imports(text):
+            if directive:
+                condition = condition.split("//", 1)[0].strip()
+                if directive == "#if":
+                    value = _condition(condition, target.defines, flags)
+                    stack.append([value, value is True, value is None, "canImport" in condition])
+                elif not stack:
+                    continue
+                elif directive == "#elseif":
+                    top = stack[-1]
+                    value = _condition(condition, target.defines, flags)
+                    if top[1] or value is False:
+                        top[0] = False
+                    else:
+                        top[0] = None if top[2] and value is True else value
+                    top[1] = top[1] or top[0] is True
+                    top[2] = top[2] or value is None
+                    top[3] = top[3] or "canImport" in condition
+                elif directive == "#else":
+                    top = stack[-1]
+                    top[0] = False if top[1] else (None if top[2] else True)
+                elif directive == "#endif":
+                    stack.pop()
+                continue
+            if any(level[0] is False for level in stack):
+                continue
+            optional = any(level[3] for level in stack)
+            info = target.imports.get(module)
+            if info is None or (info["optional"] and not optional):
+                target.imports[module] = {"file": os.path.relpath(path, self.root), "optional": optional}
+            if "@_exported" in attributes:
+                target.exports.add(module)
+
+    def _resolve(self, target):
+        package = target.package
+        for elem in _elems(target.call.arg("dependencies")):
+            value = elem.value
+            if isinstance(value, str):
+                dep = Dependency("byName", value, None, elem)
+            elif isinstance(value, Call) and value.name in ("target", "byName", "targetItem") and isinstance(value.arg("name"), str):
+                dep = Dependency("local" if value.name != "byName" else "byName", value.arg("name"), None, elem)
+            elif isinstance(value, Call) and value.name in ("product", "productItem") and isinstance(value.arg("name"), str):
+                dep = Dependency("product", value.arg("name"), value.arg("package"), elem)
+            else:
+                continue
+            if dep.kind == "byName":
+                if dep.name in package.targets:
+                    dep.kind = "local"
+                else:
+                    dep.kind = "product"
+                    dep.package_ref = dep.name
+                    for ref in package.ref_elems:
+                        other = self.by_dir.get(ref["path"]) if ref["path"] else None
+                        if other and dep.name in other.products:
+                            dep.package_ref = ref["name"]
+                            break
+            if dep.kind == "local":
+                dep.package = package
+                dep.modules = {dep.name}
+            else:
+                ref = package.ref(dep.package_ref)
+                other = self.by_dir.get(ref["path"]) if ref and ref["path"] else None
+                dep.package = other
+                if other is not None and dep.name in other.products:
+                    dep.modules = set(other.products[dep.name])
+                elif other is not None and dep.name in other.targets:
+                    dep.modules = {dep.name}
+                else:
+                    dep.modules = {dep.name}
+            target.dependencies.append(dep)
+
+    def provided(self, module):
+        cached = self._provided_cache.get(module)
+        if cached is not None:
+            return cached
+        result = {module}
+        self._provided_cache[module] = result
+        target = self.targets.get(module)
+        if target is not None:
+            result |= target.extra_modules
+            for exported in target.exports:
+                result |= self.provided(exported)
+        return result
+
+    def dependency_provides(self, dep):
+        result = set()
+        for module in dep.modules:
+            result |= self.provided(module)
+            if module in UMBRELLAS:
+                result |= self.closure(module)
+        return result
+
+    def closure(self, module):
+        cached = self._closure_cache.get(module)
+        if cached is not None:
+            return cached
+        result = set()
+        self._closure_cache[module] = result
+        target = self.targets.get(module)
+        if target is not None:
+            for dep in target.dependencies:
+                for m in dep.modules:
+                    result |= self.provided(m)
+                    result |= self.closure(m)
+        return result
+
+    def target_closure(self, target, skip=None):
+        result = set()
+        for dep in target.dependencies:
+            if dep is skip:
+                continue
+            for m in dep.modules:
+                result |= self.provided(m)
+                result |= self.closure(m)
+        return result
+
+
+def _hidden_ranges(text):
+    ranges = []
+    position = 0
+    n = len(text)
+    while position < n:
+        string = text.find('"""', position)
+        comment = text.find("/*", position)
+        if string < 0 and comment < 0:
+            break
+        if comment < 0 or 0 <= string < comment:
+            after = string + 3
+            while after < n and text[after] in " \t":
+                after += 1
+            if after >= n or text[after] != "\n":
+                position = string + 3
+                continue
+            close = text.find('"""', after)
+            while close >= 0 and text[text.rfind("\n", 0, close) + 1:close].strip():
+                close = text.find('"""', close + 3)
+            end = n if close < 0 else close + 3
+            ranges.append((string, end))
+        else:
+            if text[text.rfind("\n", 0, comment) + 1:comment].strip():
+                position = comment + 2
+                continue
+            close = text.find("*/", comment + 2)
+            end = n if close < 0 else close + 2
+            ranges.append((comment, end))
+        position = end
+    return ranges
+
+
+def swift_imports(text):
+    hidden = _hidden_ranges(text) if '"""' in text or "/*" in text else []
+    found = []
+    i = text.find("import")
+    while i >= 0:
+        line = text.rfind("\n", 0, i) + 1
+        prefix = IMPORT_PREFIX.fullmatch(text, line, i)
+        if prefix:
+            m = IMPORT_MODULE.match(text, i + 6)
+            if m:
+                found.append((i, None, None, m.group(1), prefix.group(1)))
+        i = text.find("import", i + 6)
+    i = text.find("#")
+    while i >= 0:
+        if text.startswith(("#if", "#el", "#en"), i):
+            line = text.rfind("\n", 0, i) + 1
+            if not text[line:i].strip():
+                m = DIRECTIVE.match(text, i)
+                if m:
+                    found.append((i, "#" + m.group(1), m.group(2), None, None))
+        i = text.find("#", i + 1)
+    found.sort()
+    if hidden:
+        starts = [start for start, _ in hidden]
+        visible = []
+        for entry in found:
+            index = bisect.bisect_right(starts, entry[0]) - 1
+            if index < 0 or entry[0] >= hidden[index][1]:
+                visible.append(entry)
+        found = visible
+    return [entry[1:] for entry in found]
+
+
+def _walk(top, excluded):
+    if os.path.isfile(top):
+        if not any(top == e or top.startswith(e + os.sep) for e in excluded):
+            yield top
+        return
+    for directory, dirs, files in os.walk(top):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and os.path.join(directory, d) not in excluded)
+        for f in sorted(files):
+            path = os.path.join(directory, f)
+            if f.startswith(".") or path in excluded:
+                continue
+            yield path
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def _condition(text, defines, flags):
+    tokens = []
+    position = 0
+    while position < len(text):
+        m = CONDITION_TOKEN.match(text, position)
+        if not m:
+            return None
+        tokens.append(m.group(1).replace(" ", ""))
+        position = m.end()
+        while position < len(text) and text[position].isspace():
+            position += 1
+    index = [0]
+
+    def atom():
+        if index[0] >= len(tokens):
+            return None
+        token = tokens[index[0]]
+        index[0] += 1
+        if token == "!":
+            value = atom()
+            return None if value is None else not value
+        if token == "(":
+            value = disjunction()
+            if index[0] < len(tokens) and tokens[index[0]] == ")":
+                index[0] += 1
+            return value
+        if "(" in token:
+            name, argument = token.split("(", 1)
+            argument = argument.rstrip(")")
+            if name == "os":
+                return argument in ("macOS", "OSX")
+            if name in ("swift", "compiler"):
+                return True
+            if name == "targetEnvironment":
+                return False
+            return None
+        if token == "true":
+            return True
+        if token == "false":
+            return False
+        if token in defines:
+            return True
+        if token in flags:
+            return False
+        return None
+
+    def conjunction():
+        value = atom()
+        while index[0] < len(tokens) and tokens[index[0]] == "&&":
+            index[0] += 1
+            other = atom()
+            value = False if value is False or other is False else (True if value and other else None)
+        return value
+
+    def disjunction():
+        value = conjunction()
+        while index[0] < len(tokens) and tokens[index[0]] == "||":
+            index[0] += 1
+            other = conjunction()
+            value = True if value is True or other is True else (False if value is False and other is False else None)
+        return value
+
+    return disjunction()
+
+
+def category(graph, package):
+    name = package.dir_name
+    if name in HUBS:
+        return "hub"
+    if name in FOUNDATION:
+        return "foundation"
+    if name in ENGINE:
+        return "engine"
+    if name.endswith("XPC"):
+        return "xpc"
+    if name in shared_core_members(graph):
+        return "core"
+    if name.endswith("UI") and name not in SHARED_COMPONENTS and has_screens(package):
+        return "screen"
+    return "feature"
+
+
+def shared_core_members(graph):
+    cached = getattr(graph, "_core_members", None)
+    if cached is None:
+        cached = set()
+        core = graph.packages.get("SharedCore")
+        if core is not None:
+            for ref in core.ref_elems:
+                other = graph.by_dir.get(ref["path"]) if ref["path"] else None
+                if other is not None:
+                    cached.add(other.dir_name)
+        graph._core_members = cached
+    return cached
+
+
+def has_screens(package):
+    cached = getattr(package, "_has_screens", None)
+    if cached is None:
+        cached = False
+        for target in package.targets.values():
+            if target.is_test or not target.directory:
+                continue
+            folder = os.path.join(target.directory, "Loom")
+            if os.path.isdir(folder) and any(f.endswith(".loom") and not f.endswith((".mock.loom", ".test.loom")) for f in os.listdir(folder)):
+                cached = True
+                break
+        package._has_screens = cached
+    return cached
+
+
+def is_ui(graph, dep):
+    modules = graph.dependency_provides(dep)
+    for module in dep.modules:
+        modules = modules | graph.closure(module)
+    for module in modules:
+        if module in UI_MODULES:
+            return True
+        owner = graph.targets.get(module)
+        if owner is not None and owner.package.dir_name.endswith("UI"):
+            return True
+    return False
+
+
+def xcode_product_links(root):
+    path = os.path.join(root, "Telegram.xcodeproj", "project.pbxproj")
+    text = _read(path)
+    if text is None:
+        return {}
+    products = {}
+    for m in re.finditer(r"([0-9A-F]{24}) /\* [^*]* \*/ = \{\s*isa = XCSwiftPackageProductDependency;(.*?)\};", text, re.S):
+        name = re.search(r"productName = \"?([^\";]+)\"?;", m.group(2))
+        if name:
+            products[m.group(1)] = name.group(1)
+    links = {}
+    for m in re.finditer(r"[0-9A-F]{24} /\* ([^*]*) \*/ = \{\s*isa = PBXNativeTarget;(.*?)\n\t\t\};", text, re.S):
+        body = m.group(2)
+        name = re.search(r"\n\t\t\tname = \"?([^\";]+)\"?;", body)
+        target = name.group(1) if name else m.group(1).strip()
+        block = re.search(r"packageProductDependencies = \((.*?)\);", body, re.S)
+        if block:
+            links[target] = sorted({products[i] for i in re.findall(r"([0-9A-F]{24})", block.group(1)) if i in products})
+    return links
+
+
+def analyze(root, fanout_limit=FANOUT_LIMIT):
+    started = time.time()
+    graph = Graph(root)
+    found = {rule: {} for rule in RULES}
+    edges = {}
+    fanout = []
+    exempt = {}
+    details = {}
+
+    def add(rule, source, item, detail=None):
+        found[rule].setdefault(source, set()).add(item)
+        if detail:
+            details[(rule, source, item)] = detail
+
+    members = shared_core_members(graph)
+    for package in sorted(graph.packages.values(), key=lambda p: p.dir_name):
+        if not graph.linted(package):
+            continue
+        kind = category(graph, package)
+        check_package_declarations(graph, package, members, add)
+        for target in package.targets.values():
+            if target.kind in ("plugin", "binary", "system", "macro"):
+                continue
+            provided_all = set()
+            for dep in target.dependencies:
+                provided_all |= graph.dependency_provides(dep)
+            if target.swift:
+                imported = set(target.imports)
+                for dep in target.dependencies if not target.partial and target.name not in UMBRELLAS else []:
+                    provides = graph.dependency_provides(dep)
+                    if not provides & imported:
+                        add("unused", target.name, dep.name, {"package": package.rel})
+                closure = None
+                for module, info in sorted(target.imports.items()):
+                    if info["optional"] or module == target.name or module in provided_all or module not in graph.known_modules:
+                        continue
+                    owner = graph.targets.get(module)
+                    if owner is not None and owner.is_test:
+                        continue
+                    if closure is None:
+                        closure = graph.target_closure(target)
+                    reach = True if module in closure else (None if closure - graph.known_targets else False)
+                    add("undeclared", target.name, module, {"package": package.rel, "file": info["file"], "transitive": reach,
+                                                           "suggest": suggest_declaration(graph, package, module)})
+            if target.is_test:
+                continue
+            cross = [dep for dep in target.dependencies if dep.kind != "local" and dep.package is not package]
+            edges[target.name] = {dep.name for dep in cross}
+            if len(target.dependencies) > fanout_limit and target.name not in UMBRELLAS:
+                fanout.append((len(target.dependencies), target.name, package.rel))
+            for dep in cross:
+                other = dep.package
+                other_kind = category(graph, other) if other is not None else "external"
+                if kind == "screen" and other_kind == "screen":
+                    add("screen_to_screen", target.name, dep.name, {"package": package.rel})
+                if kind == "hub" and other_kind in ("feature", "screen"):
+                    add("hub_feature", target.name, dep.name, {"package": package.rel})
+                if kind == "foundation" and is_ui(graph, dep):
+                    add("foundation_ui", target.name, dep.name, {"package": package.rel})
+                if kind == "xpc" and is_ui(graph, dep):
+                    add("xpc_ui", target.name, dep.name, {"package": package.rel})
+                if dep.name.endswith("Share") and not target.name.endswith("Share"):
+                    add("share_product", target.name, dep.name, {"package": package.rel})
+                if edge_exempt(graph, package, kind, target, dep, other_kind):
+                    exempt.setdefault(target.name, set()).add(dep.name)
+    for target, products in xcode_product_links(graph.root).items():
+        if target in SHARE_EXTENSION_TARGETS:
+            continue
+        for product in products:
+            if product.endswith("Share"):
+                add("share_product", f"Telegram.xcodeproj:{target}", product, {"package": "Telegram.xcodeproj"})
+    for cycle in package_cycles(graph):
+        add("cycle", cycle[0], " -> ".join(cycle + [cycle[0]]), {"package": "packages"})
+    hub_dependents = {}
+    for hub in HUBS:
+        users = set()
+        for package in graph.packages.values():
+            if package.dir_name == hub:
+                continue
+            for target in package.targets.values():
+                if target.is_test:
+                    continue
+                if any(dep.package is not None and dep.package.dir_name == hub for dep in target.dependencies):
+                    users.add(package.dir_name)
+        hub_dependents[hub] = len(users)
+    return {"graph": graph, "found": found, "edges": edges, "exempt": exempt, "fanout": sorted(fanout, reverse=True), "fanout_limit": fanout_limit,
+            "details": details, "hub_dependents": hub_dependents, "seconds": time.time() - started}
+
+
+def check_package_declarations(graph, package, members, add):
+    used = set()
+    for target in package.targets.values():
+        for dep in target.dependencies:
+            if dep.kind == "product":
+                used.add(_ref_name(package, dep.package_ref))
+        for plugin in _elems_values(target.call.arg("plugins")):
+            if isinstance(plugin, Call) and isinstance(plugin.arg("package"), str):
+                used.add(_ref_name(package, plugin.arg("package")))
+    paths = [ref["path"] for ref in package.ref_elems if ref["path"]]
+    for ref in package.ref_elems:
+        if ref["name"] not in used:
+            add("unused", f"{package.dir_name} (package)", ref["name"], {"package": package.rel})
+    for path in sorted(set(paths)):
+        if paths.count(path) > 1:
+            add("duplicate", package.dir_name, os.path.relpath(path, package.directory), {"package": package.rel})
+    for target in package.targets.values():
+        seen = {}
+        for dep in target.dependencies:
+            key = (dep.kind, dep.name, _ref_name(package, dep.package_ref) if dep.package_ref else None)
+            seen[key] = seen.get(key, 0) + 1
+        for (kind, name, ref), count in sorted(seen.items(), key=lambda item: str(item[0])):
+            if count > 1:
+                add("duplicate", target.name, name, {"package": package.rel})
+    if package.dir_name == "SharedCore" or package.dir_name in members:
+        return
+    member_refs = {ref["name"] for ref in package.ref_elems if ref["path"] and graph.by_dir.get(ref["path"]) is not None
+                   and graph.by_dir[ref["path"]].dir_name in members}
+    member_refs |= {ref["name"] for ref in package.ref_elems if ref["path"] in graph.core_external_paths}
+    inside = graph.closure("SharedCore")
+    for target in package.targets.values():
+        umbrella = any(dep.name in UMBRELLAS for dep in target.dependencies)
+        for dep in target.dependencies:
+            if dep.kind == "product" and _ref_name(package, dep.package_ref) in member_refs and dep.modules and dep.modules <= inside:
+                add("core_member", target.name, dep.name, {"package": package.rel, "redundant": umbrella})
+
+
+def suggest_declaration(graph, package, module):
+    core = graph.packages.get("SharedCore")
+    if package.dir_name not in shared_core_members(graph) and package.dir_name != "SharedCore" and core is not None:
+        if module in graph.closure("SharedCore"):
+            return "SharedCore"
+    owner = graph.targets.get(module)
+    if owner is not None:
+        for product, targets in owner.package.products.items():
+            if module in targets:
+                return product
+    return module
+
+
+def edge_exempt(graph, package, kind, target, dep, other_kind):
+    if kind not in ("hub", "foundation", "core", "xpc") and (other_kind in ("hub", "engine") or dep.name in UMBRELLAS):
+        return True
+    reachable = graph.target_closure(target, skip=dep)
+    return bool(dep.modules) and dep.modules <= reachable
+
+
+def package_cycles(graph):
+    adjacency = {}
+    for package in graph.packages.values():
+        if not graph.linted(package):
+            continue
+        out = set()
+        for target in package.targets.values():
+            if target.is_test:
+                continue
+            for dep in target.dependencies:
+                if dep.package is not None and dep.package is not package and graph.linted(dep.package):
+                    out.add(dep.package.dir_name)
+        adjacency[package.dir_name] = sorted(out)
+    index = {}
+    low = {}
+    stack = []
+    on_stack = set()
+    cycles = []
+    counter = [0]
+
+    def visit(node):
+        work = [(node, iter(adjacency.get(node, [])))]
+        index[node] = low[node] = counter[0]
+        counter[0] += 1
+        stack.append(node)
+        on_stack.add(node)
+        while work:
+            current, children = work[-1]
+            advanced = False
+            for child in children:
+                if child not in index:
+                    index[child] = low[child] = counter[0]
+                    counter[0] += 1
+                    stack.append(child)
+                    on_stack.add(child)
+                    work.append((child, iter(adjacency.get(child, []))))
+                    advanced = True
+                    break
+                if child in on_stack:
+                    low[current] = min(low[current], index[child])
+            if advanced:
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[current])
+            if low[current] == index[current]:
+                component = []
+                while True:
+                    member = stack.pop()
+                    on_stack.discard(member)
+                    component.append(member)
+                    if member == current:
+                        break
+                if len(component) > 1:
+                    cycles.append(sorted(component))
+
+    for node in sorted(adjacency):
+        if node not in index:
+            visit(node)
+    return cycles
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return default
+
+
+def write_grouped_json(path, data):
+    lines = ["{"]
+    keys = list(data)
+    for number, key in enumerate(keys):
+        value = data[key]
+        tail = "," if number + 1 < len(keys) else ""
+        if isinstance(value, dict) and value and all(isinstance(v, list) for v in value.values()):
+            lines.append(f"  {json.dumps(key)}: {{")
+            inner = sorted(value)
+            for n, k in enumerate(inner):
+                lines.append(f"    {json.dumps(k)}: {json.dumps(sorted(value[k]))}{',' if n + 1 < len(inner) else ''}")
+            lines.append("  }" + tail)
+        elif isinstance(value, dict) and value:
+            lines.append(f"  {json.dumps(key)}: {{")
+            inner = sorted(value)
+            for n, k in enumerate(inner):
+                lines.append(f"    {json.dumps(k)}: {json.dumps(value[k], ensure_ascii=False)}{',' if n + 1 < len(inner) else ''}")
+            lines.append("  }" + tail)
+        else:
+            lines.append(f"  {json.dumps(key)}: {json.dumps(value)}{tail}")
+    lines.append("}")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+def flatten(groups):
+    return {(source, item) for source, items in groups.items() for item in items}
+
+
+def allowed_pairs(allow):
+    return {tuple(key.split(" -> ", 1)) for key in allow if " -> " in key}
+
+
+def evaluate_state(result, baseline, allow):
+    found = result["found"]
+    allowed = allowed_pairs(allow)
+    new = {}
+    stale = {}
+    for rule in BASELINED:
+        current = flatten(found[rule])
+        known = flatten(baseline.get(rule, {}))
+        new[rule] = sorted(current - known - (allowed if rule == "unused" else set()))
+        stale[rule] = sorted(known - current)
+    current_edges = flatten(result["edges"])
+    known_edges = flatten(baseline.get("edges", {}))
+    exempt = flatten(result["exempt"])
+    new["new_edge"] = sorted(current_edges - known_edges - exempt - allowed)
+    stale["allow"] = sorted(" -> ".join(pair) for pair in allowed - current_edges - flatten(found["unused"]))
+    return new, stale
+
+
+def allow_errors(allow):
+    if not isinstance(allow, dict):
+        return [f"{ALLOW} must be a JSON object of \"Target -> Product\": \"reason\" entries"]
+    errors = []
+    for key, reason in sorted(allow.items()):
+        if " -> " not in key:
+            errors.append(f"{ALLOW}: \"{key}\" is not \"Target -> Product\"")
+        elif not isinstance(reason, str) or not reason.strip() or "\n" in reason:
+            errors.append(f"{ALLOW}: \"{key}\" needs a one-line reason")
+    return errors
+
+
+def describe(rule, source, item, result):
+    detail = result["details"].get((rule, source, item), {})
+    where = detail.get("package", "")
+    if rule == "unused" and source.endswith(" (package)"):
+        return f"{where}: Package.swift declares the package {item}, but no target or plugin uses it"
+    if rule == "unused":
+        return (f"{where}: {source} declares {item}, but no file imports it (or a module it re-exports); remove it, or if it is "
+                f"there only for linking add \"{source} -> {item}\": \"<one-line reason>\" to {ALLOW}")
+    if rule == "undeclared":
+        how = {True: "reachable only through other dependencies", None: "not declared by any package under packages/ it depends on (maybe through a submodule package)",
+               False: "not in its dependency graph at all"}[detail.get("transitive")]
+        suggestion = detail.get("suggest") or item
+        verb = f"declare {suggestion}" if suggestion != item else f"declare {item}"
+        return f"{where}: {source} imports {item} ({detail.get('file')}), {how}; {verb} or remove the import"
+    if rule == "screen_to_screen":
+        return f"{where}: screen package target {source} depends on screen package {item}; open it through LoomScreens.open, FeatureNavigationHooks or a hooks struct"
+    if rule == "hub_feature":
+        return f"{where}: hub target {source} depends on {item}; move the code out of the hub or invert it with a hooks struct"
+    if rule == "foundation_ui":
+        return f"{where}: foundation target {source} depends on {item}, which pulls in UI"
+    if rule == "xpc_ui":
+        return f"{where}: XPC target {source} depends on {item}, which pulls in UI"
+    if rule == "share_product":
+        return f"{where}: {source} uses {item}; *Share products are for the share extension only"
+    if rule == "core_member":
+        if detail.get("redundant"):
+            return f"{where}: {source} declares {item} next to SharedCore, which already provides it; remove it (tools/lint-deps --fix-unused)"
+        return f"{where}: {source} declares {item}, which lives inside SharedCore; depend on SharedCore and import {item} through it"
+    if rule == "duplicate":
+        return f"{where}: {source} declares {item} more than once"
+    if rule == "cycle":
+        return f"package cycle {item}"
+    if rule == "new_edge":
+        return f"new dependency {source} -> {item}: remove it, or add \"{source} -> {item}\": \"<one-line reason>\" to {ALLOW}"
+    return f"{source}: {item}"
+
+
+def report_json(result, new, stale, baseline):
+    found = result["found"]
+    out = {
+        "seconds": round(result["seconds"], 3),
+        "packages": len(result["graph"].packages),
+        "targets": sum(len(p.targets) for p in result["graph"].packages.values()),
+        "edges": sum(len(v) for v in result["edges"].values()),
+        "errors": result["graph"].errors,
+        "rules": {},
+        "fanout": [{"target": t, "package": p, "dependencies": n} for n, t, p in result["fanout"]],
+        "fanout_limit": result["fanout_limit"],
+        "warnings": warnings(result, baseline, False),
+        "hub_dependents": result["hub_dependents"],
+        "hub_dependents_baseline": baseline.get("hub_dependents", {}),
+        "stale": stale,
+    }
+    for rule in RULES:
+        entries = []
+        source = found.get(rule, {})
+        for s in sorted(source):
+            for item in sorted(source[s]):
+                detail = result["details"].get((rule, s, item), {})
+                entries.append({"source": s, "item": item, **detail})
+        out["rules"][rule] = {"title": RULES[rule], "all": entries if rule != "new_edge" else [],
+                              "new": [{"source": s, "item": i, "message": describe(rule, s, i, result)} for s, i in new.get(rule, [])]}
+    return out
+
+
+def warnings(result, baseline, growth_only):
+    lines = []
+    known_fanout = baseline.get("fanout", {})
+    limit = result["fanout_limit"]
+    for n, target, path in result["fanout"]:
+        grew = n > known_fanout.get(target, limit)
+        if grew or (not growth_only and len(lines) < 10):
+            suffix = f", was {known_fanout[target]}" if grew and target in known_fanout else ""
+            lines.append(f"fan-out: {target} ({path}) declares {n} dependencies (budget {limit}{suffix})")
+    known = baseline.get("hub_dependents", {})
+    for hub, count in sorted(result["hub_dependents"].items()):
+        if hub in known and count > known[hub]:
+            lines.append(f"hub growth: {count} packages depend on {hub} (baseline {known[hub]}); keep feature code out of the hubs")
+    return lines
+
+
+def print_human(result, new, stale, baseline, verbose, ci):
+    graph = result["graph"]
+    found = result["found"]
+    targets = sum(len(p.targets) for p in graph.packages.values())
+    edge_count = sum(len(v) for v in result["edges"].values())
+    print(f"lint-deps: {len(graph.packages)} packages, {targets} targets, {edge_count} cross-package edges in {result['seconds']:.1f} s")
+    for error in graph.errors:
+        print(f"error: {error}")
+    if not ci or verbose:
+        for rule in RULES:
+            total = len(flatten(found.get(rule, {}))) if rule != "new_edge" else len(new["new_edge"])
+            print(f"  {RULES[rule]:<48} {total:>4}  new {len(new.get(rule, [])):>3}")
+    if verbose:
+        for rule in BASELINED:
+            entries = sorted(flatten(found[rule]))
+            if entries:
+                print(f"\n{RULES[rule]}:")
+                for source, item in entries:
+                    print(f"  {describe(rule, source, item, result)}")
+    any_new = any(new.get(rule) for rule in RULES)
+    if any_new:
+        print("\nNew violations (not in tools/lint-deps.baseline.json):")
+        for rule in RULES:
+            for source, item in new.get(rule, []):
+                print(f"  [{rule}] {describe(rule, source, item, result)}")
+    fixed = sum(len(v) for k, v in stale.items() if k != "allow")
+    if fixed:
+        print(f"\n{fixed} baseline entries are fixed; run tools/lint-deps --update-baseline to shrink the baseline")
+    if stale.get("allow"):
+        print(f"stale entries in {ALLOW}: {', '.join(stale['allow'])}")
+    lines = warnings(result, baseline, ci and not verbose)
+    if lines:
+        print("\nWarnings (not failures):")
+        for line in lines:
+            print(f"  {line}")
+    if not any_new and not graph.errors:
+        print("deps ok")
+
+
+def update_baseline(root, result, baseline, allow, accept_new):
+    found = result["found"]
+    allowed = allowed_pairs(allow)
+    data = {}
+    for rule in BASELINED:
+        current = flatten(found[rule])
+        if not accept_new:
+            current &= flatten(baseline.get(rule, {}))
+        elif rule == "unused":
+            current -= allowed
+        data[rule] = _group(current)
+    current_edges = flatten(result["edges"])
+    if accept_new:
+        kept = current_edges - allowed
+    else:
+        kept = current_edges & (flatten(baseline.get("edges", {})) | flatten(result["exempt"]))
+    data["edges"] = _group(kept)
+    data["hub_dependents"] = {hub: count for hub, count in sorted(result["hub_dependents"].items())}
+    data["fanout"] = {target: n for n, target, _ in sorted(result["fanout"], key=lambda entry: entry[1])}
+    write_grouped_json(os.path.join(root, BASELINE), data)
+    needed = (current_edges - kept) | (flatten(found["unused"]) - flatten(data["unused"]))
+    remaining = {key: reason for key, reason in allow.items() if tuple(key.split(" -> ", 1)) in needed}
+    if remaining != allow:
+        write_grouped_json(os.path.join(root, ALLOW), remaining)
+    return data
+
+
+def _group(pairs):
+    grouped = {}
+    for source, item in pairs:
+        grouped.setdefault(source, []).append(item)
+    return {k: sorted(v) for k, v in sorted(grouped.items())}
+
+
+def removal_span(text, span):
+    start, end = span
+    i = end
+    while i < len(text) and text[i] in " \t":
+        i += 1
+    if i < len(text) and text[i] == ",":
+        i += 1
+        trailing = True
+    else:
+        trailing = False
+    j = i
+    while j < len(text) and text[j] in " \t":
+        j += 1
+    line_start = text.rfind("\n", 0, start) + 1
+    only_on_line = text[line_start:start].strip() == "" and (j >= len(text) or text[j] == "\n")
+    if only_on_line:
+        return line_start, j + 1 if j < len(text) else j
+    if trailing:
+        return start, j
+    k = start
+    while k > 0 and text[k - 1] in " \t":
+        k -= 1
+    if k > 0 and text[k - 1] == ",":
+        return k - 1, end
+    return start, end
+
+
+def merge_spans(spans, text):
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    tidy = []
+    for start, end in merged:
+        after = end
+        while after < len(text) and text[after] in " \t":
+            after += 1
+        before = start
+        while before > 0 and text[before - 1] in " \t":
+            before -= 1
+        if "\n" not in text[start:end] and after < len(text) and text[after] in ")]" and before > 0 and text[before - 1] == ",":
+            start, end = before - 1, after
+        tidy.append((start, end))
+    return tidy
+
+
+def removable_pairs(result):
+    pairs = flatten(result["found"]["unused"])
+    for (rule, source, item), detail in result["details"].items():
+        if rule == "core_member" and detail.get("redundant"):
+            pairs.add((source, item))
+    return pairs
+
+
+def declared_dependencies(text):
+    env = evaluate(text)
+    call = env.get("package")
+    out = {}
+    if not isinstance(call, Call):
+        return out
+    for elem in _elems(call.arg("targets")):
+        if isinstance(elem.value, Call):
+            names = []
+            for dep in _elems_values(elem.value.arg("dependencies")):
+                if isinstance(dep, str):
+                    names.append(dep)
+                elif isinstance(dep, Call) and isinstance(dep.arg("name"), str):
+                    names.append(dep.arg("name"))
+            out[elem.value.arg("name")] = sorted(names)
+    out[" packages"] = sorted(str(dep.arg("name") or dep.arg("path")) for dep in _elems_values(call.arg("dependencies")) if isinstance(dep, Call))
+    return out
+
+
+def fix_unused(root, result, include_tests, only_packages):
+    graph = result["graph"]
+    wanted = removable_pairs(result)
+    diffs = []
+    skipped = []
+
+    def editable(target):
+        return target.kind == "regular" or include_tests
+
+    def link_only(dep):
+        if dep.package is None:
+            return "a submodule package, maybe needed only for linking"
+        owners = [graph.targets.get(module) for module in dep.modules]
+        if owners and all(owner is not None and not owner.swift for owner in owners):
+            return "a C/ObjC library, maybe needed only for linking"
+        return None
+
+    for package in sorted(graph.packages.values(), key=lambda p: p.dir_name):
+        if not graph.linted(package) or (only_packages and package.dir_name not in only_packages):
+            continue
+        all_elems = [(target, dep) for target in package.targets.values() for dep in target.dependencies]
+        removable = {}
+        for target, dep in all_elems:
+            if (target.name, dep.name) not in wanted or not editable(target):
+                continue
+            if dep.elem.origin is None:
+                skipped.append(f"{package.rel}: {target.name} -> {dep.name} (not a literal entry)")
+                continue
+            reason = link_only(dep)
+            if reason:
+                skipped.append(f"{package.rel}: {target.name} -> {dep.name} ({reason}; remove it by hand)")
+                continue
+            removable.setdefault(dep.elem.origin, []).append((target, dep))
+        spans = []
+        expected = {}
+        removed_refs = set()
+        for origin, users in removable.items():
+            sharing = [(t, d) for t, d in all_elems if d.elem.origin == origin]
+            if any((t.name, d.name) not in wanted or not editable(t) for t, d in sharing):
+                for target, dep in users:
+                    skipped.append(f"{package.rel}: {target.name} -> {dep.name} (the same entry is still used by another target)")
+                continue
+            ref_origins = [r for r in package.ref_elems if r["elem"].origin == origin]
+            names = {r["name"] for r in ref_origins}
+            if names:
+                remaining = [d for t, d in all_elems if d.elem.origin != origin and d.kind == "product" and _ref_name(package, d.package_ref) in names]
+                if remaining or _plugin_uses(package, names):
+                    for target, dep in users:
+                        skipped.append(f"{package.rel}: {target.name} -> {dep.name} (its deps entry also declares a package still in use)")
+                    continue
+            spans.append(origin)
+            expected.setdefault(" packages", []).extend(sorted(names))
+            for target, dep in users:
+                expected.setdefault(target.name, []).append(dep.name)
+                if dep.kind == "product":
+                    removed_refs.add(_ref_name(package, dep.package_ref))
+        unused_refs = {item for source, item in flatten(result["found"]["unused"]) if source == f"{package.dir_name} (package)"}
+        for name in sorted(n for n in removed_refs | unused_refs if n):
+            still = [d for t, d in all_elems if d.elem.origin not in spans and d.kind == "product" and _ref_name(package, d.package_ref) == name]
+            if still or _plugin_uses(package, {name}):
+                continue
+            for ref in package.ref_elems:
+                if ref["name"] != name or ref["elem"].origin is None or ref["elem"].origin in spans:
+                    continue
+                if not [d for t, d in all_elems if d.elem.origin == ref["elem"].origin]:
+                    spans.append(ref["elem"].origin)
+                    expected.setdefault(" packages", []).append(name)
+        if not spans:
+            continue
+        text = package.text
+        new_text = text
+        for start, end in reversed(merge_spans((removal_span(text, span) for span in spans), text)):
+            new_text = new_text[:start] + new_text[end:]
+        try:
+            before = declared_dependencies(text)
+            after = declared_dependencies(new_text)
+        except ManifestError as error:
+            skipped.append(f"{package.rel}: the edit would not parse ({error})")
+            continue
+        for name, deps in before.items():
+            left = list(deps)
+            for removed in expected.get(name, []):
+                if name == " packages":
+                    left = [d for d in left if d != removed]
+                elif removed in left:
+                    left.remove(removed)
+            if sorted(left) != after.get(name, []):
+                skipped.append(f"{package.rel}: the edit changed more than intended in {name.strip() or 'package dependencies'}; fix it by hand")
+                break
+        else:
+            rel = os.path.relpath(package.manifest, root)
+            diffs.append("".join(difflib.unified_diff(text.splitlines(True), new_text.splitlines(True), f"a/{rel}", f"b/{rel}")))
+            with open(package.manifest, "w", encoding="utf-8") as fh:
+                fh.write(new_text)
+    return diffs, skipped
+
+
+def _ref_name(package, name):
+    ref = package.ref(name)
+    return ref["name"] if ref else name
+
+
+def _plugin_uses(package, names):
+    for target in package.targets.values():
+        for plugin in _elems_values(target.call.arg("plugins")):
+            if isinstance(plugin, Call) and plugin.arg("package") in names:
+                return True
+    return False
+
+
+def main(argv):
+    import argparse
+    parser = argparse.ArgumentParser(prog="tools/lint-deps", description="Dependency rules for packages/*/Package.swift")
+    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), help="repository root (default: this checkout)")
+    parser.add_argument("--ci", action="store_true", help="terse output; exit 1 on new violations")
+    parser.add_argument("--json", action="store_true", help="machine-readable report")
+    parser.add_argument("--all", action="store_true", help="also list every baselined violation")
+    parser.add_argument("--fix-unused", action="store_true", help="remove unused literal declarations from the manifests and print a diff")
+    parser.add_argument("--include-tests", action="store_true", help="with --fix-unused: also edit test targets")
+    parser.add_argument("--package", action="append", default=[], help="with --fix-unused: only these packages")
+    parser.add_argument("--fanout", type=int, default=FANOUT_LIMIT, help=f"direct dependencies a target may declare before a warning (default {FANOUT_LIMIT})")
+    parser.add_argument("--update-baseline", action="store_true", help="drop fixed entries from the baseline and prune stale allow entries")
+    parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record new violations (owner review)")
+    args = parser.parse_args(argv)
+    root = os.path.abspath(args.root)
+    result = analyze(root, args.fanout)
+    try:
+        baseline = load_json(os.path.join(root, BASELINE), {})
+        allow = load_json(os.path.join(root, ALLOW), {})
+    except ValueError as error:
+        print(f"error: {error}")
+        return 1
+    if result["graph"].errors and (args.fix_unused or args.update_baseline):
+        for error in result["graph"].errors:
+            print(f"error: {error}")
+        print("refusing to edit manifests or the baseline while a manifest can't be read")
+        return 1
+    if args.fix_unused:
+        diffs, skipped = fix_unused(root, result, args.include_tests, set(args.package))
+        for diff in diffs:
+            sys.stdout.write(diff)
+        for line in skipped:
+            print(f"skipped: {line}")
+        print(f"{len(diffs)} manifests changed" + ("; now run tools/lint-deps --update-baseline" if diffs else ""))
+        return 0
+    errors = allow_errors(allow)
+    if errors:
+        result["graph"].errors.extend(errors)
+        allow = {}
+    if args.update_baseline and not errors:
+        update_baseline(root, result, baseline, allow, args.accept_new)
+        baseline = load_json(os.path.join(root, BASELINE), {})
+        allow = load_json(os.path.join(root, ALLOW), {})
+    new, stale = evaluate_state(result, baseline, allow)
+    if args.json:
+        json.dump(report_json(result, new, stale, baseline), sys.stdout, indent=2)
+        print()
+    else:
+        print_human(result, new, stale, baseline, args.all, args.ci)
+    failed = bool(result["graph"].errors) or any(new.get(rule) for rule in RULES)
+    return 1 if failed else 0

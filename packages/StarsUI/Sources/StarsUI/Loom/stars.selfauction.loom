@@ -1,0 +1,155 @@
+meta presentation = "modal"
+meta width = 360
+meta height = 360
+meta button = "Star.Auction.PlaceBid"
+meta buttonState = "button"
+meta returnKey = "primary"
+meta analytics = "gifts.auction.self_bid"
+meta ready = "preview"
+
+import selfAuction
+import calls
+import time
+import ui
+
+state rotation = 0 from time.tick(2500)
+state preview = ["ready": false] from selfAuction.preview(rotation)
+state auction = nil from selfAuction.auction()
+state now = 0 from time.now(1000)
+state button = ["enabled": false]
+
+func timestamp() { floor(now + (preview.timeDifference ?? 0)) }
+func early() { preview.startDate != nil && timestamp() < preview.startDate }
+func bidButton() {
+    ["title": l10n(early() ? "Star.Auction.PlaceEarlyBid" : "Star.Auction.PlaceBid"), "enabled": preview.limited != nil]
+}
+
+on change(slot) {
+    if slot == "preview" || slot == "now" { button = bidButton() }
+}
+on primary() {
+    if button.enabled { selfAuction.openBid() }
+}
+
+func hasChevron(label) {
+    substring(label, max(0, count(label) - 1)) == ">"
+}
+
+func guideSpans(label, icon, target) {
+    hasChevron(label)
+        ? [["text": substring(label, 0, count(label) - 1), "link": target], ["text": "#", "image": icon]]
+        : [["text": label, "link": target]]
+}
+
+component ProfilePreview() {
+    ZStack(alignment: .topLeading) {
+        if preview.backdrop != "" {
+            Image(preview.backdrop).fillWidth().fillHeight().accessibility("", role: "none").id("backdrop")
+        }
+        VStack(spacing: 0, alignment: .center) {
+            Image(preview.avatar).contentMode("fill").frame(width: 100, height: 100)
+                .margin(top: 30).accessibility("", role: "none").id("profile-avatar")
+            HStack(spacing: 5, alignment: .top) {
+                Text(preview.name).font(size: 18, weight: .medium).color(preview.backdrop != "" ? "white" : "text")
+                if preview.model != "" {
+                    ZStack(alignment: .topLeading) {
+                        Media(preview.model).frame(width: 24, height: 24).offsetY(-1).accessibility("", role: "none")
+                    }.frame(width: 24, height: 0)
+                }
+            }.margin(top: 15).padding(h: preview.model != "" ? 5.5 : 20).offsetX(preview.model != "" ? 2.5 : 0)
+            ZStack(alignment: .top) {
+                let label = l10n("StarGift.SelfAuction.LearnMore")
+                let icon = preview.backdrop != "" ? "icon.selfAuctionWhiteChevron" : "icon.selfAuctionLinkChevron"
+                Text(spans: guideSpans(label, icon, nil)).font(size: 13)
+                    .color(preview.backdrop != "" ? "white@0.8" : "link").textAlign(.center).padding(h: 20)
+                    .accessibility(label, role: "button").id("gift-guide")
+                    .onTap { selfAuction.openGiftGuide("gift-guide") }
+            }.frame(height: 20).margin(top: 5, bottom: 15)
+        }.pixelCenter("round").fillWidth()
+        ImageButton(image: preview.backdrop != "" ? "icon.pipCloseWhite" : "icon.glassClose", width: 36, height: 36, scale: 1.03)
+            .glass(radius: 18).margin(top: 10, leading: 10)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
+            .onTap { ui.done() }
+    }.fillWidth().id("profile")
+}
+
+component GiftPreviews() {
+    if preview.limited != nil && preview.upgraded != nil {
+        ZStack {
+            HStack(spacing: 0) {
+                GiftCard(g: preview.limited, width: 125, height: 125)
+                Spacer()
+                GiftCard(g: preview.upgraded, width: 125, height: 125)
+            }.padding(h: 20)
+            VStack(spacing: 10, alignment: .center) {
+                Image("icon.selfAuctionArrow").accessibility("", role: "none")
+                Text(l10n("StarGift.SelfAuction.FreeUpgrade")).font(size: 11).color(.listGray).textAlign(.center)
+            }.pixelCenter("round")
+        }.frame(height: 125).fillWidth().id("gifts")
+    } else if preview.limited != nil {
+        HStack {
+            GiftCard(g: preview.limited, width: 125, height: 125)
+        }.justify(.center).frame(height: 125).fillWidth().id("gifts")
+    }
+}
+
+component AvailabilityLabels(left, right, ink) {
+    HStack(spacing: 0) {
+        Text(left).lineLimit(1)
+        Spacer()
+        if right != "" { Text(right).lineLimit(1) }
+    }.font(size: 13, weight: .medium).color(ink).padding(h: 10).fillWidth().frame(height: 30)
+        .pixelCenter("round").accessibility("", role: "none")
+}
+
+component Availability() {
+    let total = auction.dropSize * auction.dropsTotal
+    let sold = max(0, total - auction.giftsLeft)
+    let fraction = total > 0 ? min(1, max(0, (1.0 * auction.giftsLeft) / total)) : 0
+    let fill = str(fraction * 100) + "%"
+    let left = l10n("Star.Auction.SendPreview.Left_other", auction.giftsLeft)
+    let right = sold > 0 ? l10n("Star.Auction.SendPreview.Sold_other", sold) : ""
+    ZStack {
+        HStack(spacing: 0) {
+            Rect().background(.accent).frame(width: fill, height: 30)
+            Spacer()
+        }
+        AvailabilityLabels(left: left, right: right, ink: "grayIcon")
+        if fraction > 0 {
+            AvailabilityLabels(left: left, right: right, ink: "accentText").mask {
+                HStack(spacing: 0) {
+                    Rect().background(.white).frame(width: fill, height: 30)
+                    Spacer()
+                }
+            }
+        }
+    }.frame(height: 30).fillWidth().background(.track).cornerRadius(10, curve: "continuous").clip()
+        .accessibility(left, value: right).padding(h: 20).id("availability")
+    let description = l10n("Star.Auction.Preview.GiftsDroppedInfo_other", auction.giftsLeft, l10n("Star.Auction.Preview.TopBidders_other", auction.dropSize))
+    let spans = [["text": description + " "]] + guideSpans(l10n("Star.Auction.PreviewSend.LearnMore"), "icon.selfAuctionLinkChevron", "auction-info")
+    Text(spans: spans).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+        .id("auction-info").onLink { if url == "auction-info" { selfAuction.openAuctionInfo() } }
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .leading) {
+        if preview.ready {
+            ProfilePreview()
+            SectionGap()
+            GiftPreviews()
+            SectionGap().frame(height: 10)
+            if auction.dropSize != nil {
+                if auction.giftsLeft != nil {
+                    SectionGap()
+                    Availability()
+                }
+                SectionGap()
+            }
+            //TODOLOOM(E-120) Bind this countdown as the modal primary button subtitle.
+            if !early() && now > 0 && auction.endDate != nil && timestamp() <= auction.endDate {
+                Text(l10n("Star.Auction.Preview.Left", calls.countdown(auction.endDate - timestamp())))
+                    .font(size: 11).color(.secondary).textAlign(.center).fillWidth().id("countdown")
+            }
+        }
+    }.fillWidth()
+}

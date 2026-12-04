@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import MetalKit
 import MetalPerformanceShaders
 import Accelerate

@@ -1,0 +1,82 @@
+meta presentation = "modal"
+meta button = "Modal.OK"
+meta closeButton = true
+meta returnKey = "primary"
+meta ready = "card"
+meta analytics = "chat.contact_card"
+
+import ui
+import vcard
+
+state card = nil from vcard.details()
+state closed = false
+
+func isAccountField(field) = field.kind == "social" || field.kind == "instantMessage"
+
+func labelKey(label) = [
+    "_$!<HomePage>!$_": "ContactInfo.URLLabelHomepage",
+    "_$!<Home>!$_": "ContactInfo.PhoneLabelHome",
+    "_$!<Work>!$_": "ContactInfo.PhoneLabelWork",
+    "_$!<Mobile>!$_": "ContactInfo.PhoneLabelMobile",
+    "_$!<Main>!$_": "ContactInfo.PhoneLabelMain",
+    "_$!<HomeFax>!$_": "ContactInfo.PhoneLabelHomeFax",
+    "_$!<WorkFax>!$_": "ContactInfo.PhoneLabelWorkFax",
+    "_$!<Pager>!$_": "ContactInfo.PhoneLabelPager"
+][label] ?? "ContactInfo.PhoneLabelOther"
+
+func detail(id, label, value) = ["id": id, "label": label, "value": value]
+func optionalDetail(id, label, value) = value == nil || value == "" ? [] : [detail(id, l10n(label), value)]
+
+on copy(value) {
+    vcard.copy(value)
+    ui.toast(l10n("Share.Link.Copied"))
+}
+
+on primary() {
+    if !closed {
+        closed = true
+        ui.done()
+    }
+}
+
+on close() { emit("primary") }
+
+component ContactDetail(id, label, value, separator) {
+    let display = vcard.displayText(value)
+    ZStack {
+        HStack(spacing: 0) {
+            VStack(spacing: label != "" ? 3 : 4, alignment: .leading) {
+                if label != "" {
+                    Text(label).font(.body).color(.accent).lineLimit(1).accessibility(role: "none")
+                } else {
+                    Spacer().frame(height: 0)
+                }
+                Text(display).font(.row).selectable("all").accessibility(label, value: display)
+            }.padding(top: 10, bottom: 10).grow()
+            VStack(spacing: 0, alignment: .trailing) {
+                ImageButton(image: "icon.fastCopyLink", scale: 1.03).id("copy.\(id)")
+                    .accessibility(label == "" ? l10n("VoiceOver.Common.Copy") : l10n("VoiceOver.Common.Copy") + ", " + label)
+                    .onTap { emit("copy", value) }
+            }.frame(width: 30)
+        }.pixelCenter("round").padding(h: 14).fillWidth()
+        if separator { RowSeparator().fillWidth().alignSelf(.bottom) }
+    }.id("field.\(id)").onMenu { ui.menu("copy", [["title": l10n("Context.Copy"), "id": value, "icon": "menu_copy"]]) }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if card != nil {
+        let fields = map(filter(card.fields, f => !isAccountField(f)), f => detail(f.id, l10n(labelKey(f.label)), f.value))
+        let accounts = map(filter(card.fields, f => isAccountField(f)), f => detail(f.id, f.label, f.value))
+        let details = fields + optionalDetail("job_company", "ContactInfo.Job", card.organization)
+            + optionalDetail("job_title", "ContactInfo.Title", card.jobTitle)
+            + optionalDetail("birthday", "ContactInfo.BirthdayLabel", card.birthday) + accounts
+        if count(details) > 0 {
+            Card(trailing: 0) {
+                for field, index in details key field.id {
+                    ContactDetail(id: field.id, label: field.label, value: field.value, separator: index < count(details) - 1)
+                }
+            }
+        }
+    }
+}

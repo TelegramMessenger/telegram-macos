@@ -36,7 +36,6 @@ private final class FetchManagerLocationEntry {
     let statsCategory: MediaResourceStatsCategory
     
     var userInitiated: Bool = false
-    var storeToDownloadsPeerType: MediaAutoDownloadPeerType?
     let references = Bag<FetchManagerPriority>()
     let ranges = Bag<IndexSet>()
     var elevatedPriorityReferenceCount: Int32 = 0
@@ -139,15 +138,6 @@ private final class FetchManagerCategoryContext {
     
     private var activeContexts: [FetchManagerLocationEntryId: FetchManagerActiveContext] = [:]
     private var statusContexts: [FetchManagerLocationEntryId: FetchManagerStatusContext] = [:]
-    
-    var hasActiveUserInitiatedEntries: Bool {
-        for (_, context) in self.activeContexts {
-            if context.userInitiated {
-                return true
-            }
-        }
-        return false
-    }
     
     init(postbox: Postbox, storeManager: DownloadedMediaStoreManager?, entryCompleted: @escaping (FetchManagerLocationEntryId) -> Void, activeEntriesUpdated: @escaping () -> Void) {
         self.postbox = postbox
@@ -547,38 +537,6 @@ private final class FetchManagerCategoryContext {
         }
     }
     
-    func raiseEntryPriority(_ entryId: FetchManagerLocationEntryId) {
-        var id: FetchManagerLocationEntryId = entryId
-        if self.entries[id] == nil {
-            for (key, _) in self.entries {
-                if key.resourceId == entryId.resourceId {
-                    id = key
-                    break
-                }
-            }
-        }
-        
-        if self.entries[id] == nil {
-            return
-        }
-        
-        var topUserInitiatedPriority: Int32 = 0
-        for (_, entry) in self.entries {
-            for index in entry.userInitiatedPriorityIndices {
-                topUserInitiatedPriority = min(topUserInitiatedPriority, index)
-            }
-        }
-        
-        self.withEntry(id: id, takeNew: nil, { entry in
-            if entry.userInitiatedPriorityIndices.last == topUserInitiatedPriority {
-                return
-            }
-            
-            entry.userInitiatedPriorityIndices.removeAll()
-            entry.userInitiatedPriorityIndices.append(topUserInitiatedPriority - 1)
-        })
-    }
-    
     func withFetchStatusContext(_ id: FetchManagerLocationEntryId, _ f: (FetchManagerStatusContext) -> Void) {
         let statusContext: FetchManagerStatusContext
         if let current = self.statusContexts[id] {
@@ -668,11 +626,6 @@ public final class FetchManagerImpl: FetchManager {
     
     private var categoryContexts: [FetchManagerCategory: FetchManagerCategoryContext] = [:]
     
-    private let hasUserInitiatedEntriesValue = ValuePromise<Bool>(false, ignoreRepeated: true)
-    public var hasUserInitiatedEntries: Signal<Bool, NoError> {
-        return self.hasUserInitiatedEntriesValue.get()
-    }
-    
     private let entriesSummaryValue = ValuePromise<[FetchManagerEntrySummary]>([], ignoreRepeated: true)
     public var entriesSummary: Signal<[FetchManagerEntrySummary], NoError> {
         return self.entriesSummaryValue.get()
@@ -716,19 +669,14 @@ public final class FetchManagerImpl: FetchManager {
                     guard let strongSelf = self else {
                         return
                     }
-                    var hasActiveUserInitiatedEntries = false
                     var activeEntries: [FetchManagerEntrySummary] = []
                     for (_, context) in strongSelf.categoryContexts {
-                        if context.hasActiveUserInitiatedEntries {
-                            hasActiveUserInitiatedEntries = true
-                        }
                         activeEntries.append(contentsOf: context.getActiveEntries().filter { entry in
                             return filterDownloadStatsEntry(entry: entry)
                         }.compactMap { entry -> FetchManagerEntrySummary? in
                             return FetchManagerEntrySummary(entry: entry)
                         })
                     }
-                    strongSelf.hasUserInitiatedEntriesValue.set(hasActiveUserInitiatedEntries)
                     
                     let sortedEntries = activeEntries.sorted(by: { $0.priority < $1.priority })
                     
@@ -745,7 +693,7 @@ public final class FetchManagerImpl: FetchManager {
         }
     }
     
-    public func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet, statsCategory: MediaResourceStatsCategory, elevatedPriority: Bool, userInitiated: Bool, priority: FetchManagerPriority = .userInitiated, storeToDownloadsPeerType: MediaAutoDownloadPeerType?) -> Signal<Void, NoError> {
+    public func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet, statsCategory: MediaResourceStatsCategory, elevatedPriority: Bool, userInitiated: Bool, priority: FetchManagerPriority = .userInitiated) -> Signal<Void, NoError> {
         let queue = self.queue
         return Signal { [weak self] subscriber in
             if let strongSelf = self {
@@ -764,9 +712,6 @@ public final class FetchManagerImpl: FetchManager {
                         }
                         let wasPaused = entry.isPaused
                         entry.isPaused = false
-                        if let peerType = storeToDownloadsPeerType {
-                            entry.storeToDownloadsPeerType = peerType
-                        }
                         assignedReferenceIndex = entry.references.add(priority)
                         if elevatedPriority {
                             entry.elevatedPriorityReferenceCount += 1
@@ -861,16 +806,6 @@ public final class FetchManagerImpl: FetchManager {
                     if categoryContext.toggleEntryPaused(id, isPaused: isPaused) {
                         self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: MediaResourceId(resourceId))
                     }
-                }
-            }
-        }
-    }
-    
-    public func raisePriority(resourceId: String) {
-        self.queue.async {
-            for (_, categoryContext) in self.categoryContexts {
-                if let id = categoryContext.getEntryId(resourceId: resourceId) {
-                    categoryContext.raiseEntryPriority(id)
                 }
             }
         }

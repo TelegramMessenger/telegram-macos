@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import QuartzCore
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ModalAnimationLifecycleTests: XCTestCase {
     private final class ContentController: ModalViewController {

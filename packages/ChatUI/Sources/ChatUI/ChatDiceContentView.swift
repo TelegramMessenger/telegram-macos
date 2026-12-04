@@ -166,7 +166,7 @@ public class ChatDiceContentView: ChatMediaContentView {
         let media = self.media as? TelegramMediaDice
 
         if let media = media, let message = self.parent, let context = self.context {
-            let item = self.table?.item(stableId: ChatHistoryEntryId.message(message))
+            let item = mediaHistory?.item(stableId: ChatHistoryEntryId.message(message))
 
             if let item = item as? ChatMediaParentRowItem, let peer = item.peer, peer.canSendMessage(item.chatInteraction.mode.isThreadMode, media: message.media.first) {
 
@@ -178,14 +178,14 @@ public class ChatDiceContentView: ChatMediaContentView {
                 }
 
                 if media.emoji == diceSymbol, case let .available(info) = context.emojiGameInfo {
-                    let text = strings().diceRollYourStake(formatCurrencyAmount(info.previousStake, currency: TON).prettyCurrencyNumber)
+                    let text = L.diceRoll.yourStake(formatCurrencyAmount(info.previousStake, currency: TON).prettyCurrencyNumber)
                     let attr = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: .white), bold: MarkdownAttributeSet(font: .bold(.text), textColor: .white), link: MarkdownAttributeSet(font: .normal(.text), textColor: .link), linkAttribute: { [weak item] _ in
                         return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
                             item?.chatInteraction.diceRoll()
                         }))
                     }))
 
-                    tooltip(for: view, text: "", attributedText: attr, interactions: LinkHooks.shared.globalLinkExecutor(), button: (strings().chatEmojiSend, { [weak item] in
+                    tooltip(for: view, text: "", attributedText: attr, interactions: LinkHooks.shared.globalLinkExecutor(), button: (L.chat.emojiSend, { [weak item] in
                         if info.previousStake > 0 {
                             item?.chatInteraction.sendDiceWithStake(info.previousStake)
                         } else {
@@ -196,13 +196,13 @@ public class ChatDiceContentView: ChatMediaContentView {
                     let text: String
                     switch media.emoji {
                     case diceSymbol:
-                        text = strings().chatEmojiDiceResultNew
+                        text = L.chat.emojiDiceResultNew
                     case dartSymbol:
-                        text = strings().chatEmojiDartResultNew
+                        text = L.chat.emojiDartResultNew
                     default:
-                        text = strings().chatEmojiDefResultNew(media.emoji)
+                        text = L.chat.emojiDefResultNew(media.emoji)
                     }
-                    tooltip(for: view, text: text, interactions: LinkHooks.shared.globalLinkExecutor(), button: (strings().chatEmojiSend, { [weak item] in
+                    tooltip(for: view, text: text, interactions: LinkHooks.shared.globalLinkExecutor(), button: (L.chat.emojiSend, { [weak item] in
                         item?.chatInteraction.sendPlainText(media.emoji)
                     }), offset: NSMakePoint(0, -30))
                 }
@@ -217,7 +217,8 @@ public class ChatDiceContentView: ChatMediaContentView {
     private let animatableContentObserver = AnimatableContentObserver()
 
     public func updateListeners() {
-        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), options: [.contentBounds, .documentFrame])
+        let observables = mediaScrollObservables
+        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), contentView: observables.content, documentView: observables.document, options: [.contentBounds, .documentFrame])
     }
     
     public override func viewWillDraw() {
@@ -241,14 +242,14 @@ public class ChatDiceContentView: ChatMediaContentView {
         updatePlayerIfNeeded()
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, parameters: ChatMediaLayoutParameters?, animated: Bool, positionFlags: LayoutPositionFlags?, approximateSynchronousValue: Bool) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, parameters: ChatMediaLayoutParameters?, animated: Bool, positionFlags: LayoutPositionFlags?, approximateSynchronousValue: Bool) {
         
         
         if parent?.stableId != self.parent?.stableId {
             self.playerView.set(nil)
         }
         
-        super.update(with: media, size: size, context: context, parent: parent, table: table, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
+        super.update(with: media, size: size, context: context, parent: parent, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
         
         guard let media = media as? TelegramMediaDice, let parent = parent else {
             return
@@ -313,8 +314,9 @@ public class ChatDiceContentView: ChatMediaContentView {
             case let .end(toEndWithAnimation):
                 if !toEndWithAnimation || approximateSynchronousValue || self.visibleRect.height == 0 {
                     if self.visibleRect.height == 0 && toEndWithAnimation && !approximateSynchronousValue {
-                        let item = self.table?.item(stableId: ChatHistoryEntryId.message(parent))
-                        if let item = item, let table = self.table, table.visibleRows().contains(item.index) {
+                        let history = mediaHistory
+                        let item = history?.item(stableId: ChatHistoryEntryId.message(parent))
+                        if let item = item, let table = history, table.visibleRows().contains(item.index) {
                             playPolicy = .toEnd(from: 0)
                             saveContext = true
                         } else {

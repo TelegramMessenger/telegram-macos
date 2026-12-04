@@ -78,17 +78,4 @@ public extension NSAttributedString {
 
         return (modified, attachments) //.trimmed
     }
-    
-    func appendAttributedString(_ string: NSAttributedString, selectedRange: NSRange = NSMakeRange(0, 0)) -> (NSAttributedString, NSRange) {
-        let inputText = self.mutableCopy() as! NSMutableAttributedString
-        
-        
-        let range: NSRange = NSMakeRange(selectedRange.location + string.string.length, 0);
-        if selectedRange.upperBound - selectedRange.lowerBound > 0 {
-            inputText.replaceCharacters(in: NSMakeRange(selectedRange.lowerBound, selectedRange.upperBound - selectedRange.lowerBound), with: string)
-        } else {
-            inputText.insert(string, at: selectedRange.lowerBound)
-        }
-        return (inputText, range)
-    }
 }

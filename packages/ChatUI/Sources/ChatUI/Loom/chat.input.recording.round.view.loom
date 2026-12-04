@@ -1,0 +1,8 @@
+import "./chat.input.recording.chrome.loom"
+
+component ChatInputRecordingRoundPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    RecordingRoundButton(s: st.s, idp: idp)
+        .accessibility(role: "none")
+        .id(idp + "round")
+}

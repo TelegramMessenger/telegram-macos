@@ -53,7 +53,7 @@ extension LocalAgentActionDispatcher {
     }
 
     private func runWidget(_ target: LocalAgentWidgetTarget, _ command: LocalAgentWidgetCommand) -> Result<Any, LocalAgentActionError> {
-        return environment.widget(target, command, timeout: 20) ?? .failure(.failed(L10n.widgetActionsThisTelegramCanTControlChatWidgets))
+        return environment.widget(target, command, timeout: 20) ?? .failure(.failed(L.widgetActions.thisTelegramCanTControlChatWidgets))
     }
 
     func performWidgets(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
@@ -62,7 +62,7 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "widgets_list":
             guard let widgets = environment.liveWidgets() else {
-                return .failure(.failed(L10n.widgetActionsThisTelegramCanTControlChatWidgets))
+                return .failure(.failed(L.widgetActions.thisTelegramCanTControlChatWidgets))
             }
             let visible = widgets.filter { item in
                 guard let chat = item["chat"] as? String, chat != LocalAgentActionDispatcher.assistantChat else {
@@ -70,12 +70,12 @@ extension LocalAgentActionDispatcher {
                 }
                 return !permissions.isBlocked(LocalAgentChat(id: chat, title: item["chat_title"] as? String ?? "", kind: .user, username: nil, unread: nil))
             }
-            return confirmIfNeeded(rule, request(L10n.widgetActionsSeeTheWidgetsInYourChats)).map { () -> Any in
+            return confirmIfNeeded(rule, request(L.widgetActions.seeTheWidgetsInYourChats)).map { () -> Any in
                 ["widgets": visible, "note": visible.isEmpty ? "No widget is loaded. Open the chat that has one (open_chat) and call widgets_list again." : "running widgets can be read and controlled now; others start when their chat is opened."]
             }
         case "widget_read":
             return widgetTarget(params, permissions: permissions).flatMap { target in
-                self.confirmIfNeeded(rule, self.request(L10n.widgetActionsReadAWidget)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.widgetActions.readAWidget)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.runWidget(target, .read(maxChars: maxChars))
                 }
             }
@@ -90,7 +90,7 @@ extension LocalAgentActionDispatcher {
                 guard element != nil || (x != nil && y != nil) else {
                     return .failure(.invalid("pass element (an id from widget_read) or x and y in widget points"))
                 }
-                return self.confirmIfNeeded(rule, self.request(L10n.widgetActionsClickInAWidget)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.widgetActions.clickInAWidget)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.runWidget(target, .click(element: element, x: x, y: y, settleMs: settle, maxChars: maxChars))
                 }
             }
@@ -100,7 +100,7 @@ extension LocalAgentActionDispatcher {
                 guard (1...40).contains(keys.count) else {
                     return .failure(.invalid("keys is a list of 1 to 40 keys: ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Enter, Space, Escape, Backspace, Tab or one character"))
                 }
-                return self.confirmIfNeeded(rule, self.request(L10n.widgetActionsPressKeysInAWidget)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.widgetActions.pressKeysInAWidget)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.runWidget(target, .keys(keys, settleMs: settle, maxChars: maxChars))
                 }
             }
@@ -110,7 +110,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("script is required: the body of a JavaScript function that returns a JSON value"))
                 }
                 let preview = script.count > 300 ? String(script.prefix(299)) + "…" : script
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.widgetActionsRunCodeInWidget, text: L10n.widgetActionsRunThisInAChat(preview), actionTitle: L10n.widgetActionsRun)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.widgetActions.runCodeInWidget, text: L.widgetActions.runThisInAChat(preview), actionTitle: L.widgetActions.run)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.runWidget(target, .script(script))
                 }
             }
@@ -122,26 +122,26 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func liveWidgets() -> [[String: Any]]? {
-        guard let hook = LocalAgentHooks.shared?.liveWidgets else {
+        guard AppActions.isRegistered(.localAgentLiveWidgets) else {
             return nil
         }
-        return onMain { [context] in hook(context) }
+        return onMain { [context] in AppActions.perform(.localAgentLiveWidgets, context) }
     }
 
     func widget(_ target: LocalAgentWidgetTarget, _ command: LocalAgentWidgetCommand, timeout: TimeInterval) -> Result<Any, LocalAgentActionError>? {
-        guard let hook = LocalAgentHooks.shared?.widgetCommand else {
+        guard AppActions.isRegistered(.localAgentWidgetCommand) else {
             return nil
         }
         let semaphore = DispatchSemaphore(value: 0)
-        var result: Result<Any, LocalAgentActionError> = .failure(.failed(L10n.widgetActionsTheWidgetDidnTAnswerInTime))
+        var result: Result<Any, LocalAgentActionError> = .failure(.failed(L.widgetActions.theWidgetDidnTAnswerInTime))
         let lock = NSLock()
         self.onMainAsync { [context] in
-            hook(context, target, command) { outcome in
+            AppActions.perform(.localAgentWidgetCommand, context, (target, command, { outcome in
                 lock.lock()
                 result = outcome
                 lock.unlock()
                 semaphore.signal()
-            }
+            }))
         }
         _ = semaphore.wait(timeout: .now() + timeout)
         lock.lock()

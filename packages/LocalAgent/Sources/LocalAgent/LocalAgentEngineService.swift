@@ -1,9 +1,10 @@
 import Foundation
 import Localization
+import LockdownMode
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaUtils
+import TelegramContext
 
 extension TelegramAgentEnvironment {
     func waitForAgentOperation(_ semaphore: DispatchSemaphore, timeout: TimeInterval) -> Bool {
@@ -136,11 +137,11 @@ extension TelegramAgentEnvironment {
         guard invoice.currency != "XTR" else {
             return "This invoice uses Telegram Stars, not a card."
         }
-        guard let open = LocalAgentHooks.shared?.openInvoiceCheckout else {
+        guard AppActions.isRegistered(.localAgentOpenInvoiceCheckout) else {
             return "Invoice checkout isn't available in this build."
         }
         onMain {
-            open(context, message.id, invoice)
+            AppActions.perform(.localAgentOpenInvoiceCheckout, context, (message.id, invoice))
         }
         return nil
     }
@@ -256,10 +257,10 @@ extension TelegramAgentEnvironment {
     private func inviteState(_ hash: String) -> Result<ExternalJoiningChatState, LocalAgentActionError> {
         let signal = context.engine.peers.joinLinkInformation(hash) |> map(Optional.init) |> `catch` { _ in Signal<ExternalJoiningChatState?, NoError>.single(nil) }
         guard let state = wait(signal, timeout: 20) else {
-            return .failure(.failed(L10n.localAgentEngineServiceInviteNotLoaded))
+            return .failure(.failed(L.localAgent.engineServiceInviteNotLoaded))
         }
         guard let state else {
-            return .failure(.failed(L10n.localAgentEngineServiceInvalidInvite))
+            return .failure(.failed(L.localAgent.engineServiceInvalidInvite))
         }
         return .success(state)
     }
@@ -277,7 +278,7 @@ extension TelegramAgentEnvironment {
             case let .alreadyJoined(peer), let .peek(peer, _):
                 return .success(["chat": self.chatInfo(self.chat(from: peer._asPeer())), "joined": true])
             case .invalidHash:
-                return .failure(.failed(L10n.localAgentEngineServiceInvalidInvite))
+                return .failure(.failed(L.localAgent.engineServiceInvalidInvite))
             }
         }
     }
@@ -298,15 +299,15 @@ extension TelegramAgentEnvironment {
         case let .joined(peer)?:
             return .success(["joined": peer.map { chat(from: $0._asPeer()).json } ?? true])
         case .webView?:
-            return .failure(.failed(L10n.localAgentEngineServiceInviteNeedsConfirmation))
+            return .failure(.failed(L.localAgent.engineServiceInviteNeedsConfirmation))
         case nil:
             switch failure {
             case .requestSent?:
                 return .success(["requested": true, "note": "The admins must approve the request."])
             case .tooMuchJoined?:
-                return .failure(.failed(L10n.localAgentEngineServiceTooManyChats))
+                return .failure(.failed(L.localAgent.engineServiceTooManyChats))
             default:
-                return .failure(.failed(L10n.localAgentEngineServiceInviteRefused))
+                return .failure(.failed(L.localAgent.engineServiceInviteRefused))
             }
         }
     }
@@ -319,14 +320,17 @@ extension TelegramAgentEnvironment {
         guard isForum else {
             return nil
         }
-        guard let hooks = LocalAgentHooks.shared else {
+        guard AppActions.isRegistered(.localAgentForumTopics) else {
             return nil
         }
         let account = context.account
         guard let polling = makeOnMain({ ForumChannelTopics(account: account, peerId: peerId) }) else {
             return nil
         }
-        let items = wait(hooks.forumTopics(context, peerId) |> filter { !$0.isEmpty }, timeout: 15) ?? wait(hooks.forumTopics(context, peerId)) ?? []
+        guard let signal = AppActions.perform(.localAgentForumTopics, context, peerId) else {
+            return nil
+        }
+        let items = wait(signal |> filter { !$0.isEmpty }, timeout: 15) ?? wait(signal) ?? []
         withExtendedLifetime(polling) {}
         return items.prefix(limit).compactMap { item -> [String: Any]? in
             guard case let .forum(id) = item.id, let data = item.threadData else {
@@ -373,14 +377,14 @@ extension TelegramAgentEnvironment {
     func sendSticker(emoji: String, to chat: LocalAgentChat) -> String? {
         let signal = context.engine.stickers.searchStickers(query: nil, emoticon: [emoji]) |> filter { $0.isFinalResult || !$0.items.isEmpty }
         guard let found = wait(signal, timeout: 20), let sticker = found.items.first?.file else {
-            return L10n.localAgentEngineServiceNoMatchingSticker(emoji)
+            return L.localAgent.engineServiceNoMatchingSticker(emoji)
         }
         return enqueue(sticker, to: chat, topic: nil) ? nil : "could not send the sticker"
     }
 
     func vote(_ id: Int32, in chat: LocalAgentChat, options: [Int]) -> String? {
         guard let message = loadMessage(id, in: chat), let poll = message.media.compactMap({ $0 as? TelegramMediaPoll }).first else {
-            return L10n.localAgentEngineServiceNotPoll
+            return L.localAgent.engineServiceNotPoll
         }
         guard options.allSatisfy({ poll.options.indices.contains($0) }) else {
             return "the poll has \(poll.options.count) options, indexes 0 to \(poll.options.count - 1)"
@@ -392,14 +396,14 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.localAgentEngineServiceVoteRefused
+            return L.localAgent.engineServiceVoteRefused
         case .none:
             return "voting timed out"
         }
     }
 
     func sendFile(_ file: LocalAgentFile, caption: String?, to chat: LocalAgentChat, topic: Int64?) -> String? {
-        guard let hooks = LocalAgentHooks.shared, let peerId = peerId(chat) else {
+        guard AppActions.isRegistered(.localAgentSendFile), let peerId = peerId(chat) else {
             return "sending files isn't available"
         }
         guard let parsed = importMarkdown(caption ?? "") else { return "could not format the caption" }
@@ -411,7 +415,9 @@ extension TelegramAgentEnvironment {
         } catch {
             return "could not stage the file"
         }
-        let signal = hooks.sendFile(context, peerId, url.path, file.kind, parsed.text, parsed.entities, topic)
+        guard let signal = AppActions.perform(.localAgentSendFile, context, (peerId, url.path, file.kind, parsed.text, parsed.entities, topic)) else {
+            return "sending files isn't available"
+        }
         let sent = wait(signal, timeout: 60) ?? false
         DispatchQueue.global().asyncAfter(deadline: .now() + 600) {
             try? FileManager.default.removeItem(at: folder)
@@ -421,7 +427,7 @@ extension TelegramAgentEnvironment {
 
     func downloadMedia(_ id: Int32, in chat: LocalAgentChat, maxBytes: Int) -> Result<LocalAgentFile, LocalAgentActionError> {
         guard let message = loadMessage(id, in: chat) else {
-            return .failure(.failed(L10n.localAgentEngineServiceMessageNotFound))
+            return .failure(.failed(L.localAgent.engineServiceMessageNotFound))
         }
         var target: (media: Media, resource: MediaResource, name: String, kind: LocalAgentFile.Kind, mime: String?, size: Int64?)?
         for media in message.media {
@@ -436,14 +442,24 @@ extension TelegramAgentEnvironment {
             }
         }
         guard let target else {
-            return .failure(.failed(L10n.localAgentEngineServiceNoMedia))
+            return .failure(.failed(L.localAgent.engineServiceNoMedia))
         }
-        if let file = target.media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
+        let fileRule: (TelegramMediaFile) -> LockdownMode.Rule = { file in
+            if let rule = LocalAgentHooks.shared?.lockdownFileRule {
+                return rule(file, .extended)
+            }
+            return LockdownMode.effectiveRule(for: .riskyFiles, scope: .extended)
+        }
+        if let file = target.media as? TelegramMediaFile, fileRule(file) != .allow {
             let semaphore = DispatchSemaphore(value: 0)
             var confirmed = false
             onMainAsync {
-                confirmLockdownFileAction(file, for: self.context.window, scope: .extended, title: "Download Risky File?", information: "The assistant wants to read \(target.name). This file may contain code or other unsafe content.", action: "Download") { allowed in //TODOLANG
-                    confirmed = allowed
+                if let confirm = LocalAgentHooks.shared?.confirmLockdownFileAction {
+                    confirm(file, self.context.window, .extended, L.lockdown.fileActionsDownloadRiskyFileTitle, L.lockdown.fileActionsAssistantReadInfo(target.name), L.lockdown.fileActionsDownload) { allowed in
+                        confirmed = allowed
+                        semaphore.signal()
+                    }
+                } else {
                     semaphore.signal()
                 }
             }
@@ -452,7 +468,7 @@ extension TelegramAgentEnvironment {
             }
         }
         if let size = target.size, size > Int64(maxBytes) {
-            return .failure(.failed(L10n.localAgentEngineServiceFileTooLargeToDownload(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))))
+            return .failure(.failed(L.localAgent.engineServiceFileTooLargeToDownload(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))))
         }
         let mediaBox = context.account.postbox.mediaBox
         let reference = AnyMediaReference.message(message: MessageReference(message), media: target.media).resourceReference(target.resource)
@@ -460,13 +476,13 @@ extension TelegramAgentEnvironment {
         let data = wait(mediaBox.resourceData(target.resource) |> filter { $0.complete }, timeout: 120)
         fetch.dispose()
         guard let data, data.complete, let reader = data.reader() else {
-            return .failure(.failed(L10n.localAgentEngineServiceDownloadIncomplete))
+            return .failure(.failed(L.localAgent.engineServiceDownloadIncomplete))
         }
-        if let file = target.media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never {
+        if let file = target.media as? TelegramMediaFile, fileRule(file) == .never {
             return .failure(.lockdown("download_media"))
         }
         guard reader.contentSize <= Int64(maxBytes) else {
-            return .failure(.failed(L10n.localAgentEngineServiceFileTooLarge))
+            return .failure(.failed(L.localAgent.engineServiceFileTooLarge))
         }
         let payload = LocalAgentPayload(count: Int(reader.contentSize), read: { buffer, count, offset in
             reader.read(buffer, count: count, at: offset)
@@ -481,19 +497,19 @@ extension TelegramAgentEnvironment {
     static func describe(_ error: AddChannelMemberError) -> String {
         switch error {
         case .restricted, .notMutualContact:
-            return L10n.localAgentEngineServicePrivacyPreventsAdding
+            return L.localAgent.engineServicePrivacyPreventsAdding
         case .limitExceeded:
-            return L10n.localAgentEngineServiceChatFull
+            return L.localAgent.engineServiceChatFull
         case .tooMuchJoined:
-            return L10n.localAgentEngineServiceMemberTooManyChats
+            return L.localAgent.engineServiceMemberTooManyChats
         case .bot, .botDoesntSupportGroups:
-            return L10n.localAgentEngineServiceBotCannotJoin
+            return L.localAgent.engineServiceBotCannotJoin
         case .tooMuchBots:
-            return L10n.localAgentEngineServiceTooManyBots
+            return L.localAgent.engineServiceTooManyBots
         case .kicked:
-            return L10n.localAgentEngineServiceUnbanFirst
+            return L.localAgent.engineServiceUnbanFirst
         case .generic:
-            return L10n.localAgentEngineServiceAddMemberRefused
+            return L.localAgent.engineServiceAddMemberRefused
         }
     }
 
@@ -516,12 +532,12 @@ extension TelegramAgentEnvironment {
     }
 
     func call(_ user: LocalAgentChat, video: Bool) -> Bool {
-        guard let hooks = LocalAgentHooks.shared, let peerId = peerId(user) else {
+        guard AppActions.isRegistered(.localAgentCall), let peerId = peerId(user) else {
             return false
         }
         let context = self.context
         DispatchQueue.main.async {
-            hooks.call(context, peerId, video)
+            AppActions.perform(.localAgentCall, context, (peerId, video))
         }
         return true
     }
@@ -552,7 +568,7 @@ extension TelegramAgentEnvironment {
             return .failure(.failed("unknown chat"))
         }
         guard let stats = wait(context.engine.messages.messageReadStats(id: self.messageId(messageId, in: peerId)), timeout: 20).flatMap({ $0 }) else {
-            return .failure(.failed(L10n.localAgentEngineServiceNoReadReceipts))
+            return .failure(.failed(L.localAgent.engineServiceNoReadReceipts))
         }
         let formatter = ISO8601DateFormatter()
         let unread = unreadCounts(stats.peers.map { $0.id })
@@ -597,11 +613,11 @@ extension TelegramAgentEnvironment {
             case .some(.available):
                 break
             case .some(.taken):
-                return L10n.localAgentEngineServiceUsernameTaken(username)
+                return L.localAgent.engineServiceUsernameTaken(username)
             case .some(.purchaseAvailable):
-                return L10n.localAgentEngineServiceUsernameForSale(username)
+                return L.localAgent.engineServiceUsernameForSale(username)
             case .some(.invalid):
-                return L10n.localAgentEngineServiceUsernameInvalid(username)
+                return L.localAgent.engineServiceUsernameInvalid(username)
             case .none:
                 return "checking the username timed out"
             }
@@ -610,7 +626,7 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.localAgentEngineServiceUsernameRefused
+            return L.localAgent.engineServiceUsernameRefused
         case .none:
             return "changing the username timed out"
         }
@@ -621,12 +637,12 @@ extension TelegramAgentEnvironment {
 
     func reactions(_ messageId: Int32, in chat: LocalAgentChat, limit: Int) -> Result<[String: Any], LocalAgentActionError> {
         guard let message = loadMessage(messageId, in: chat) else {
-            return .failure(.failed(L10n.localAgentEngineServiceMessageNotFound))
+            return .failure(.failed(L.localAgent.engineServiceMessageNotFound))
         }
         let list = context.engine.messages.messageReactionList(message: EngineMessage(message), readStats: nil, reaction: nil)
         let ready = list.state |> filter { !$0.items.isEmpty || !$0.canLoadMore }
         guard let state = wait(ready, timeout: 15) else {
-            return .failure(.failed(L10n.localAgentEngineServiceReactionsNotLoaded))
+            return .failure(.failed(L.localAgent.engineServiceReactionsNotLoaded))
         }
         let formatter = ISO8601DateFormatter()
         let people: [[String: Any]] = state.items.prefix(limit).map { item in
@@ -657,12 +673,12 @@ extension TelegramAgentEnvironment {
     }
 
     func openInApp(_ link: String) -> Bool {
-        guard let hooks = LocalAgentHooks.shared else {
+        guard AppActions.isRegistered(.localAgentOpenLink) else {
             return false
         }
         let context = self.context
         DispatchQueue.main.async {
-            hooks.openLink(context, link)
+            AppActions.perform(.localAgentOpenLink, context, link)
         }
         return true
     }

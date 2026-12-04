@@ -1,0 +1,22 @@
+test "shows unread badge chats and api footer" {
+    expect(element("unread-badge-count").text == "14")
+    expect(element("peer:2:42").exists)
+    expect(element("api-footer").exists)
+    expectCall("telegram.chats.unreadSummary", args: [])
+    expectCall("telegram.chats.list", args: ["root", 25])
+}
+test "selection streams live messages with new arrival edit read state and reactions" {
+    tap("peer:2:42")
+    expectCall("telegram.chats.lastMessages", args: ["peer:2:42", 20])
+    expect(element("message:2:42:0:7").text == "Ready for review")
+    advance(25)
+    expect(element("message:2:42:0:8").text == "New live message")
+    expect(element("message:2:42:0:7").text == "Ready for review (edited) ✓✓")
+    expect(element("reactions-message:2:42:0:7").exists)
+}
+test "archive swaps the chat list" {
+    tap("folder-archive")
+    expectCall("telegram.chats.list", args: ["archive", 25])
+    expect(element("peer:1:57").exists)
+    expect(!element("peer:2:42").exists)
+}

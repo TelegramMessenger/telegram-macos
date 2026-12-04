@@ -1,0 +1,306 @@
+import ui
+import chatAccessory
+import chatChips
+import chatStaged
+import chatInputDisallow
+import "./chat.input.state.view.loom"
+import "./chat.input.news.view.loom"
+import "./chat.input.selection.view.loom"
+import "./chat.input.keyboard.view.loom"
+import "./chat.input.chips.view.loom"
+import "./chat.input.staged.view.loom"
+import "./chat.input.accessory.view.loom"
+import "./chat.input.fieldbuttons.view.loom"
+import "./chat.input.iconbutton.view.loom"
+import "./chat.input.botmenu.view.loom"
+import "./chat.input.icon.view.loom"
+import "./chat.input.recordmode.view.loom"
+import "./chat.input.paidstars.view.loom"
+import "./chat.input.send.view.loom"
+import "./chat.input.sendcluster.view.loom"
+import "./chat.input.slowmode.view.loom"
+import "./chat.input.recording.view.loom"
+import "./chat.input.recording.trim.view.loom"
+import "./chat.input.trimpill.view.loom"
+import "./chat.input.trimwave.view.loom"
+import "./chat.input.glass.view.loom"
+import "./chat.input.sendas.view.loom"
+import "./chat.input.recording.panel.view.loom"
+import "./chat.input.actionchips.view.loom"
+import "./chat.input.transcription.view.loom"
+import "./chat.input.dictation.enhance.view.loom"
+import "./chat.input.transcription.aura.view.loom"
+import "./chat.input.recording.round.view.loom"
+import "./chat.input.recording.lock.view.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state g = ["w": 0, "keyboardShown": false, "bottomHeight": 0, "contentHeight": 40, "edge": 12, "gap": 10, "inputBottomInset": 12, "glassBottomMargin": 12, "keyboardInset": 3, "keyboardSide": 13, "hasBotMenu": false, "botW": 0, "botH": 0, "botPillX": 0, "botPillY": 0, "botPillW": 0, "botPillH": 0, "attachW": 40, "attachH": 40, "hasChips": false, "inField": false, "sendW": 40, "sendH": 40, "fieldInset": 4, "fieldH": 32, "chipsH": 40]
+
+state doc = ["on": false, "w": 0, "h": 0]
+state parts = []
+state field = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0]
+state fieldText = ""
+state disallow = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "label": ""]
+state glass = ["on": false, "w": 0, "h": 0, "tint": [1, 1, 1, 0.4], "appearance": "", "members": []]
+
+on update(value) {
+    g = value
+}
+
+on document(value) {
+    doc = value
+}
+
+on parts(list) {
+    parts = list
+}
+
+on field(value) {
+    field = value
+}
+
+on glass(value) {
+    glass = value
+}
+
+on disallow(value) {
+    disallow = value
+}
+
+on accessoryPicked(id) {
+    chatAccessory.pick(id)
+}
+
+on chipsPicked(id) {
+    chatChips.pick(id)
+}
+
+on stagedPicked(id) {
+    chatStaged.pick(id)
+}
+
+component ChatInputDocumentPart(p) {
+    ZStack(alignment: .topLeading) {
+        if p.kind == "state" {
+            ChatInputStatePart(key: p.key, st: p.st)
+        }
+        if p.kind == "news" {
+            ChatInputNewsPart(key: p.key, st: p.st)
+        }
+        if p.kind == "selection" {
+            ChatInputSelectionPart(key: p.key, st: p.st)
+        }
+        if p.kind == "keyboard" {
+            ScrollView {
+                ChatInputKeyboardPart(key: p.key, st: p.st).frame(height: p.vh)
+            }
+                .frame(width: p.w, height: p.h)
+                .cornerRadius(p.cr)
+                .clip()
+                .id(p.key + ".scroll")
+        }
+        if p.kind == "chips" {
+            ChatInputChipsPart(key: p.key, st: p.st)
+        }
+        if p.kind == "staged" {
+            ChatInputStagedPart(key: p.key, st: p.st)
+        }
+        if p.kind == "accessory" {
+            ChatInputAccessoryPart(key: p.key, st: p.st)
+        }
+        if p.kind == "fieldbuttons" {
+            ChatInputFieldButtonsPart(key: p.key, st: p.st)
+        }
+        if p.kind == "iconbutton" {
+            ChatInputIconButtonPart(key: p.key, st: p.st)
+        }
+        if p.kind == "botmenu" {
+            ChatInputBotMenuPart(key: p.key, st: p.st)
+        }
+        if p.kind == "icon" {
+            ChatInputIconPart(key: p.key, st: p.st)
+        }
+        if p.kind == "recordmode" {
+            ChatInputRecordModePart(key: p.key, st: p.st)
+        }
+        if p.kind == "paidstars" {
+            ChatInputPaidStarsPart(key: p.key, st: p.st)
+        }
+        if p.kind == "send" {
+            ChatInputSendPart(key: p.key, st: p.st)
+        }
+        if p.kind == "sendcluster" {
+            ChatInputSendClusterPart(key: p.key, st: p.st)
+        }
+        if p.kind == "slowmode" {
+            ChatInputSlowModePart(key: p.key, st: p.st)
+        }
+        if p.kind == "recording" {
+            ChatInputRecordingPart(key: p.key, st: p.st)
+        }
+        if p.kind == "recording.trim" {
+            ChatInputRecordingTrimPart(key: p.key, st: p.st)
+        }
+        if p.kind == "trimpill" {
+            ChatInputTrimPillPart(key: p.key, st: p.st)
+        }
+        if p.kind == "trimwave" {
+            ChatInputTrimWavePart(key: p.key, st: p.st)
+        }
+        if p.kind == "glass" {
+            ChatInputGlassPart(key: p.key, st: p.st)
+        }
+        if p.kind == "sendas" {
+            ChatInputSendAsPart(key: p.key, st: p.st)
+        }
+        if p.kind == "recording.panel" {
+            ChatInputRecordingPanelPart(key: p.key, st: p.st)
+        }
+        if p.kind == "actionchips" {
+            ChatInputActionChipsPart(key: p.key, st: p.st)
+        }
+        if p.kind == "transcription" {
+            ChatInputTranscriptionPart(key: p.key, st: p.st)
+        }
+        if p.kind == "dictation.enhance" {
+            ChatInputDictationEnhancePart(key: p.key, st: p.st)
+        }
+        if p.kind == "transcription.aura" {
+            ChatInputTranscriptionAuraPart(key: p.key, st: p.st)
+        }
+        if p.kind == "recording.round" {
+            ChatInputRecordingRoundPart(key: p.key, st: p.st)
+        }
+        if p.kind == "recording.lock" {
+            ChatInputRecordingLockPart(key: p.key, st: p.st)
+        }
+    }
+        .frame(width: p.w, height: p.h)
+}
+
+component ChatInputDocumentBox(p) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            ChatInputDocumentPart(p: p)
+        }
+            .frame(width: p.w, height: p.h)
+            .opacity(p.o)
+            .animation(duration: p.od, curve: p.oc)
+            .id(p.key + ".fade")
+    }
+        .frame(width: p.w, height: p.h)
+        .anchor(p.kind == "sendcluster" ? "center" : null)
+        .animation(duration: p.exit ?? p.d, curve: p.exit == null ? p.c : "easeOut")
+        .transition(p.exit == null ? "" : "|fade")
+        .id(p.key + ".box")
+}
+
+component ChatInputDocumentRow(p) {
+    if p.cl {
+        ZStack(alignment: .topLeading) {
+            ChatInputDocumentBox(p: p).margin(leading: p.x - p.cx, top: p.y - p.cy)
+        }
+            .frame(width: p.cw, height: p.ch)
+            .margin(leading: p.cx, top: p.cy)
+            .cornerRadius(p.cr)
+            .clip()
+            .animation(duration: p.exit ?? p.d, curve: p.exit == null ? p.c : "easeOut")
+            .transition(p.exit == null ? "" : "|fade")
+            .id(p.key + ".clip")
+    } else {
+        ChatInputDocumentBox(p: p).margin(leading: p.x, top: p.y)
+    }
+}
+
+component ChatInputDocumentGlassMember(g, s, name) {
+    ZStack {}
+        .frame(width: s.w, height: s.h)
+        .glass(radius: s.r, tint: s.defaultTint == true ? null : s.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, fadesOut: s.fadesOut == true)
+        .margin(leading: s.x, top: s.y)
+        .animation(duration: s.d, curve: s.c)
+        .transition(s.tr ?? "|")
+        .id(name)
+}
+
+component Slot(x, y, w, h) {
+    Rect().frame(width: max(0, w), height: max(0, h)).margin(leading: x, top: y, bottom: y < 0 ? -y : 0)
+}
+
+ZStack(alignment: .topLeading) {
+    let kgh = max(0, g.bottomHeight - g.glassBottomMargin)
+    let kgy = g.keyboardShown ? g.glassBottomMargin : -kgh
+    let kx = g.keyboardSide
+    let kw = g.w - g.keyboardSide * 2
+    let ki = g.keyboardInset
+    let inset = kgh > ki * 2
+    let contentY = (g.keyboardShown ? g.bottomHeight : 0) + g.inputBottomInset
+    let leftInset = g.hasBotMenu ? g.botPillW + g.gap : 0
+    let attachX = leftInset + g.edge
+    let containerX = g.hasChips ? attachX : attachX + g.attachW + g.gap
+    let outside = g.hasChips || g.inField ? 0 : g.gap + g.sendW
+    let containerW = g.w - g.edge - outside - containerX
+    let pinned = g.hasChips || g.inField
+    let sendX = pinned ? containerX + containerW - g.fieldInset - g.sendW : g.w - g.edge - g.sendW
+    let sendY = g.hasChips ? contentY + (g.chipsH - g.sendH) / 2 : contentY
+    let voiceY = pinned ? sendY + g.sendH / 2 - g.fieldH / 2 : sendY
+    let voiceH = pinned ? g.fieldH : g.sendH
+    Slot(x: kx, y: kgy, w: kw, h: kgh).id("keyboardGlass")
+    Slot(x: kx + ki, y: inset ? kgy + ki : kgy, w: kw - ki * 2, h: inset ? kgh - ki * 2 : 0).id("bottom")
+    Slot(x: 0, y: contentY, w: g.w, h: g.contentHeight).id("content")
+    if g.hasBotMenu {
+        Slot(x: g.edge - g.botPillX, y: 0, w: g.botW, h: g.botH).id("botMenu")
+        Slot(x: g.edge, y: contentY + g.botPillY, w: g.botPillW, h: g.botPillH).id("glass.botMenu")
+    }
+    Slot(x: attachX, y: 0, w: g.attachW, h: g.attachH).id("attach")
+    if !g.hasChips {
+        Slot(x: attachX, y: contentY, w: g.attachW, h: g.attachH).id("glass.attach")
+    }
+    Slot(x: containerX, y: contentY, w: containerW, h: g.contentHeight).id("field")
+    Slot(x: containerX, y: contentY, w: containerW, h: g.contentHeight).id("glass.text")
+    Slot(x: sendX, y: sendY, w: g.sendW, h: g.sendH).id("send")
+    if !g.hasChips || g.inField {
+        Slot(x: sendX, y: voiceY, w: g.sendW, h: voiceH).id("glass.voice")
+    }
+    Slot(x: kx, y: kgy, w: kw, h: kgh).id("glass.keyboard")
+    if doc.on {
+        Rect().frame(width: doc.w, height: doc.h).id("document.bounds")
+        if glass.on {
+            ZStack(alignment: .topLeading) {
+                for m in glass.members key m.id {
+                    if m.on {
+                        ChatInputDocumentGlassMember(g: glass, s: m, name: m.id)
+                    }
+                }
+            }
+                .frame(width: glass.w, height: glass.h)
+                .glassGroup(spacing: 5)
+                .accessibility(role: "none")
+                .id("glass.group")
+        }
+        for p in parts key p.key {
+            ChatInputDocumentRow(p: p)
+        }
+        if disallow.on {
+            Spacer()
+                .frame(width: disallow.w, height: disallow.h)
+                .margin(leading: disallow.x, top: disallow.y)
+                .aboveNatives()
+                .cursor("arrow")
+                .accessibility(disallow.label, role: "button")
+                .onTap { chatInputDisallow.tap() }
+                .id("chat.input.disallow")
+        }
+        if field.on {
+            TextField("", text: $fieldText)
+                .rich(["entities": [], "transforms": true])
+                .frame(width: field.w, height: field.h)
+                .margin(leading: field.x, top: field.y)
+                .id("chat.input.text")
+        }
+    }
+}
+    .frame(width: doc.on ? doc.w : g.w)
+    .accessibility(role: doc.on ? "" : "none")

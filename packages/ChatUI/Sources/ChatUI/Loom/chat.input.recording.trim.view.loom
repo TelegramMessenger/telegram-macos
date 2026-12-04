@@ -1,0 +1,72 @@
+component ChatInputRecordingTrimHandle(key, t, m, x, left) {
+    let idp = key == "" ? "" : key + "."
+    ZStack(alignment: .topLeading) {
+        if t.video {
+            ZStack {}
+                .frame(width: t.hw * 2, height: t.h)
+                .background(t.accent)
+                .cornerRadius(t.h / 2)
+                .offset(x: left ? 0 : 0 - t.hw)
+                .id(idp + (left ? "fill.left" : "fill.right"))
+        }
+        ZStack {}
+            .frame(width: 3, height: 12)
+            .background(t.grip)
+            .cornerRadius(1.5)
+            .margin(leading: left ? t.gripOffset : t.hw - t.gripOffset - 3, top: t.gripY)
+            .id(idp + (left ? "grip.left" : "grip.right"))
+    }
+        .frame(width: t.hw, height: t.h)
+        .clip()
+        .margin(leading: x)
+        .animation(m)
+}
+
+component ChatInputRecordingTrimPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let t = st.t
+    let progress = st.progress
+    let m = st.m
+    ZStack(alignment: .topLeading) {
+        if t.video {
+            ZStack(alignment: .topLeading) {
+                ZStack {}
+                    .frame(width: max(0, t.dimL), height: t.h)
+                    .background(t.dim)
+                    .animation(m)
+                    .id(idp + "dim.left")
+                ZStack {}
+                    .frame(width: max(0, t.w - t.dimR), height: t.h)
+                    .background(t.dim)
+                    .margin(leading: t.dimR)
+                    .animation(m)
+                    .id(idp + "dim.right")
+            }
+                .frame(width: t.w, height: t.h)
+                .cornerRadius(t.r)
+                .clip()
+                .id(idp + "dims")
+        } else {
+            ZStack {}
+                .frame(width: t.selW, height: t.h)
+                .background(t.accent)
+                .cornerRadius(t.r)
+                .margin(leading: t.selX)
+                .animation(m)
+                .id(idp + "selection")
+        }
+        if t.wave {
+            Waveform(t.peaks, from: t.lo, to: t.hi, progress: progress, color: t.unplayed, outside: t.outside, played: t.played)
+                .frame(width: t.waveW, height: t.h)
+                .margin(leading: t.waveX)
+                .animation(m)
+                .id(idp + "wave")
+        }
+        if t.handles {
+            ChatInputRecordingTrimHandle(key: key, t: t, m: m, x: t.leftX, left: true).id(idp + "handle.left")
+            ChatInputRecordingTrimHandle(key: key, t: t, m: m, x: t.rightX, left: false).id(idp + "handle.right")
+        }
+    }
+        .frame(width: t.w, height: t.h)
+        .accessibility(role: "none")
+}

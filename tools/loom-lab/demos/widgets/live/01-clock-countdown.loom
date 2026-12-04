@@ -1,0 +1,59 @@
+title "Clock and countdown"
+import time
+state now = 0 from time.now(1000)
+
+component Two(n) { Text((n < 10 ? "0" : "") + str(n)) }
+
+component Zone(name, t) {
+    VStack(spacing: 0, alignment: .leading) {
+        Text(name).font(size: 11).color("#ffffffbf")
+        HStack(spacing: 0) { Two(n: floor(t / 3600) % 24); Text(":"); Two(n: floor(t / 60) % 60) }.font(size: 15, weight: .bold).monospaced().color(.white)
+    }.grow()
+}
+
+component Cell(value, label) {
+    VStack(spacing: 0) {
+        Text(value).font(size: 24, weight: .heavy).monospaced()
+        Text(label).font(size: 10, weight: .bold).color(.muted)
+    }.padding(v: 8).fillWidth().grow().background("#7f7f7f1f").cornerRadius(10)
+}
+
+component Countdown(left, elapsed) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 6) {
+            Cell(value: str(floor(left / 86400)), label: "DAYS")
+            Cell(value: ((floor(left / 3600) % 24) < 10 ? "0" : "") + str(floor(left / 3600) % 24), label: "HOURS")
+            Cell(value: ((floor(left / 60) % 60) < 10 ? "0" : "") + str(floor(left / 60) % 60), label: "MIN")
+            Cell(value: ((floor(left) % 60) < 10 ? "0" : "") + str(floor(left) % 60), label: "SEC")
+        }.padding(top: 12)
+        VStack {
+            ZStack(alignment: .leading) {
+                Rect().frame(height: 6).fillWidth().fill("#7f7f7f1f")
+                Rect().frame(width: 362 * elapsed / 100, height: 6).fill(.orange)
+            }.frame(height: 6).fillWidth().cornerRadius(3).clip()
+        }.fillWidth().padding(top: 10)
+        Text("\(fixed(elapsed, 1))% of the countdown elapsed").font(size: 11).color(.muted).padding(top: 4)
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        VStack(spacing: 0, alignment: .leading) {
+            Text("Berlin · local time").font(size: 11).color("#ffffffbf")
+            HStack(spacing: 0) { Two(n: floor((now + 3600) / 3600) % 24); Text(":"); Two(n: floor((now + 3600) / 60) % 60); Text(":"); Two(n: floor(now) % 60) }.font(size: 40, weight: .heavy).monospaced().color(.white)
+            HStack(spacing: 0) {
+                Zone(name: "Lisbon", t: now)
+                Zone(name: "New York", t: now - 5 * 3600)
+                Zone(name: "Tbilisi", t: now + 3 * 3600)
+                Zone(name: "Tokyo", t: now + 8 * 3600)
+            }.fillWidth().padding(top: 10)
+        }.padding(14).fillWidth().gradient(colors: ["#0b1b3a", "#1a3a7a", "#3b6fd6"], stops: [0, 0.6, 1], angle: 45).cornerRadius(12)
+        HStack(spacing: 0) {
+            Text("Kit v2 launch").bold()
+            Spacer()
+            Text("1 Dec 2026, 10:00").font(size: 11).color(.muted)
+        }.padding(top: 12)
+        Countdown(left: max(0, 1796115600 - now), elapsed: min(100, max(0, (now - 1790812800) / (1796115600 - 1790812800) * 100)))
+    }.padding(h: 14, v: 12).frame(width: 392).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).fillWidth().fillHeight()

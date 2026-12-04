@@ -2,6 +2,7 @@ import Foundation
 import Cocoa
 import TGUIKit
 import InputView
+import LoomUI
 import ColorPalette
 import SwiftSignalKit
 import TelegramCore
@@ -9,6 +10,28 @@ import ObjcUtils
 
 private let se_markdownRegexFormat = "(^|\\s|\\n)(````?)([\\s\\S]+?)(````?)([\\s\\n\\.,:?!;]|$)|(^|\\s)(`|\\*\\*|__|~~|\\|\\|)([^\\n]+?)\\7([\\s\\.,:?!;]|$)"
 private let se_markdownRegex = try? NSRegularExpression(pattern: se_markdownRegexFormat, options: [.caseInsensitive, .anchorsMatchLines])
+
+private func showShareQuoteNotice(for window: Window, text: String) {
+    let container = View(frame: .zero)
+    container.isEventLess = true
+    container.layer?.masksToBounds = false
+    if #available(macOS 14.0, *) {
+        container.clipsToBounds = false
+    }
+    container.setAccessibilityRole(.staticText)
+    let caption = LoomAttributedText(frame: .zero, alignment: .natural, usesNativeFontSmoothing: true)
+    container.addSubview(caption)
+
+    showHostedModalText(for: window, text: text, textView: container) { attributed, width, theme in
+        let filter = theme.contentFilter
+        caption.setContentFilter(filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA))
+        caption.update(attributed, width: width, lineLimit: 0)
+        container.setFrameSize(caption.frame.size)
+        let spokenText = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(attributed))
+        container.setAccessibilityElement(TGUIKitAccessibility.isEnabled && !spokenText.isEmpty)
+        container.setAccessibilityValue(spokenText)
+    }
+}
 
 
 private extension SE_TextInputAttribute {
@@ -549,13 +572,17 @@ final class SE_TextInputState: Equatable {
 
 
 
-final class SE_TextView_Interactions : InterfaceObserver {
-    var presentation: Updated_ChatTextInputState
+final class SE_TextView_Interactions {
+    private(set) var presentation: Updated_ChatTextInputState
+    private let presentationPromise: ValuePromise<Updated_ChatTextInputState>
+
+    var presentationUpdates: Signal<Updated_ChatTextInputState, NoError> {
+        presentationPromise.get()
+    }
     
     var max_height: CGFloat = 50
     var min_height: CGFloat = 50
     var max_input: Int = 100000
-    var supports_continuity_camera: Bool = false
     var inputIsEnabled: Bool = true
     var canTransform: Bool = true
     var simpleTransform: Bool = false
@@ -565,6 +592,7 @@ final class SE_TextView_Interactions : InterfaceObserver {
     
     init(presentation: Updated_ChatTextInputState = .init()) {
         self.presentation = presentation
+        self.presentationPromise = ValuePromise(presentation, ignoreRepeated: true)
     }
     
     func update(animated:Bool = true, _ f:(Updated_ChatTextInputState)->Updated_ChatTextInputState)->Void {
@@ -572,7 +600,7 @@ final class SE_TextView_Interactions : InterfaceObserver {
         let presentation = f(oldValue)
         self.presentation = presentation
         if oldValue != presentation {
-            self.notifyObservers(value: presentation, oldValue:oldValue, animated:animated)
+            presentationPromise.set(presentation)
         }
     }
     
@@ -602,7 +630,7 @@ final class SE_TextView_Interactions : InterfaceObserver {
 }
 
 
-final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
+final class SE_UITextView : View, ChatInputTextViewDelegate {
     func inputViewIsEnabled(_ event: NSEvent) -> Bool {
         return interactions.filterEvent(event) && interactions.inputIsEnabled
     }
@@ -613,15 +641,6 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
     
     func inputViewMaybeClosed() -> Bool {
         return false
-    }
-    func inputMaximumHeight() -> CGFloat {
-        return max_height
-    }
-    func inputMaximumLenght() -> Int {
-        return max_input_length
-    }
-    func inputViewSupportsContinuityCamera() -> Bool {
-        return supports_continuity_camera
     }
     func inputViewProcessPastepoard(_ pboard: NSPasteboard) -> Bool {
         return self.interactions.processPaste(pboard)
@@ -651,7 +670,7 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
     
     private var revealSpoilers: Bool = false {
         didSet {
-            self.updateInput(current: self.interactions.presentation, previous: self.interactions.presentation)
+            self.updateInput(current: self.interactions.presentation, notifyInputChange: false)
         }
     }
     
@@ -706,14 +725,6 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
         return true
     }
     
-    func chatInputTextViewShouldCopy() -> Bool {
-        return true
-    }
-    
-    func chatInputTextViewShouldPaste() -> Bool {
-        return true
-    }
-    
     func inputTextCanTransform() -> Bool {
         return interactions.canTransform
     }
@@ -727,9 +738,6 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
         delayDisposable.set(delaySignal(5.0).start(completed: { [weak self] in
             self?.revealSpoilers = false
         }))
-    }
-
-    func inputApplyDateEdit(range: NSRange, currentDate: Int32) {
     }
     
     func inputApplyTransform(_ reason: InputViewTransformReason) {
@@ -751,7 +759,7 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
                 return chatTextInputAddQuoteAttribute(current, selectionRange: range.min ..< range.max, collapsed: !quote.collapsed, doNotUpdateSelection: true)
             })
             if let window = self._window {
-                showModalText(for: window, text: !quote.collapsed ? strings().inputQuoteCollapsed : strings().inputQuoteExpanded)
+                showShareQuoteNotice(for: window, text: !quote.collapsed ? L.input.quoteCollapsed : L.input.quoteExpanded)
             }
         default:
             break
@@ -791,23 +799,27 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
     var max_height: CGFloat {
         return interactions.max_height
     }
-    var max_input_length: Int {
-        return interactions.max_input
-    }
     var min_height: CGFloat {
         return interactions.min_height
-    }
-    var supports_continuity_camera: Bool {
-        return interactions.supports_continuity_camera
     }
     
     let view: ChatInputTextView
     
+    private let presentationDisposable = MetaDisposable()
+
     var interactions: SE_TextView_Interactions {
         didSet {
-            oldValue.remove(observer: self)
-            interactions.add(observer: self)
+            observeInput()
         }
+    }
+
+    private func observeInput() {
+        var previous = interactions.presentation
+        presentationDisposable.set((interactions.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] current in
+            guard let self, current != previous else { return }
+            previous = current
+            self.updateInput(current: current)
+        }))
     }
     
     var context: AccountContext?
@@ -816,7 +828,7 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
         self.view = ChatInputTextView(frame: frameRect.size.bounds)
         self.interactions = interactions
         super.init(frame: frameRect)
-        self.interactions.add(observer: self)
+        observeInput()
         addSubview(view)
         view.delegate = self
     }
@@ -833,14 +845,6 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
         self.init(frame: frameRect, interactions: .init())
     }
     
-    func isEqual(to other: Notifable) -> Bool {
-        if let other = other as? SE_UITextView {
-            return other === self
-        }
-        return false
-    }
-        
-    
     func set(_ input: SE_TextInputState) {
         let inputState = input.textInputState()
         if self.interactions.presentation != inputState {
@@ -850,13 +854,7 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
         }
     }
     
-    func notify(with value: Any, oldValue: Any, animated: Bool) {
-        if let value = value as? Updated_ChatTextInputState, let oldValue = oldValue as? Updated_ChatTextInputState {
-            self.updateInput(current: value, previous: oldValue)
-        }
-    }
-    
-    private func updateInput(current: Updated_ChatTextInputState, previous: Updated_ChatTextInputState) {
+    private func updateInput(current: Updated_ChatTextInputState, notifyInputChange: Bool = true) {
         
         self.updatingInputState = true
         
@@ -879,7 +877,7 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
         refreshInputView()
 
         
-        if previous != current {
+        if notifyInputChange {
             self.interactions.inputDidUpdate(current)
         }
         self.updatingInputState = false
@@ -921,6 +919,10 @@ final class SE_UITextView : View, Notifable, ChatInputTextViewDelegate {
     }
     
     deinit {
+        presentationDisposable.dispose()
         delayDisposable.dispose()
     }
+}
+
+extension LoomAttributedText: @retroactive ChatInputTextLabel {
 }

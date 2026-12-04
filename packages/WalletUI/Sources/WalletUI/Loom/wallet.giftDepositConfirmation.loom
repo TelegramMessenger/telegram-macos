@@ -1,0 +1,77 @@
+title "Gift.MoveToGifts.Title"
+meta presentation = "modal"
+meta header = true
+meta headerContentInset = 56
+meta width = 280
+meta button = "Gift.MoveToWallet.Move"
+meta cancelButton = "Modal.Cancel"
+meta buttonLayout = "glass"
+meta buttonHeight = 80
+meta returnKey = "primary"
+meta modalBackground = "background"
+meta analytics = "app.alert"
+meta widthState = "width"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import ui
+import walletGiftDeposit
+
+state width = 280
+state profileName = ""
+state phone = ""
+state avatar = ""
+state fee = "" from walletGiftDeposit.fee()
+
+on primary() { ui.done(true) }
+
+ScrollView {
+    VStack(spacing: 0, alignment: .top) {
+        Spacer().frame(height: 1)
+        let intro = l10n("Gift.MoveToGifts.Text")
+        let location = l10n("Gift.MoveToWallet.Location")
+        let profile = l10n("AccountSettings.MyProfile")
+        let gifts = l10n("PeerMedia.Gifts")
+        let contact = profileName + (phone == "" ? "" : ", " + phone)
+        let path = profile + " › " + gifts
+        let feeLabel = fee == "" ? "" : ", " + fee
+
+        VStack(spacing: 0, alignment: .center) {
+            Text(intro)
+                .font(size: 13).color(.text).textAlign(.center).fillWidth().id("intro")
+            Spacer().frame(height: 14)
+            HStack(spacing: 12, alignment: .center) {
+                Image(avatar).frame(width: 40, height: 40).accessibility(role: "none").id("avatar")
+                VStack(spacing: 2, alignment: .leading) {
+                    Text(profileName).font(size: 14, weight: "medium").color(.text).lineLimit(1).id("name")
+                    if phone != "" {
+                        Text(phone).font(size: 13).color(.secondary).lineLimit(1).id("phone")
+                    }
+                }.fillWidth()
+            }.pixelCenter().padding(leading: 12, trailing: 8).frame(height: 64).fillWidth()
+                .background(.giftDepositProfile).cornerRadius(14).id("profile")
+            Text(location)
+                .font(size: 13).color(.text).textAlign(.center).fillWidth().padding(top: 16).id("location")
+            Spacer().frame(height: 8)
+            HStack(spacing: 4, alignment: .top) {
+                Image("walletGiftDeposit:Wallet_PathUser").frame(width: 14, height: 14).offset(y: 1).accessibility(role: "none")
+                Text(profile).font(size: 12).color(.giftDepositPath)
+                    .lineLimit(1).frame(maxWidth: max(1, width / 2 - 50))
+                Text("›").font(size: 14).color(.giftDepositPath).offset(y: -1).accessibility(role: "none")
+                Image("walletGiftDeposit:Wallet_PathGift").frame(width: 14, height: 14).offset(y: 1).accessibility(role: "none")
+                Text(gifts).font(size: 12).color(.giftDepositPath)
+                    .lineLimit(1).frame(maxWidth: max(1, width / 2 - 50))
+            }.frame(height: 16).id("path")
+            if fee == "" {
+                Spacer().frame(height: 8)
+            } else {
+                Spacer().frame(height: 12)
+                VStack(spacing: 0, alignment: .top) {
+                    Text(fee).font(size: 12).color(.secondary).textAlign(.center).lineLimit(1).fillWidth()
+                        .transition("fade").animation(duration: 0.2, curve: "easeOut").id("fee")
+                }.frame(height: 16).fillWidth()
+            }
+        }.padding(h: 20).fillWidth()
+            .accessibility(intro + ", " + contact + ", " + location + ", " + path + feeLabel, role: "group")
+    }.fillWidth()
+}.fillHeight()

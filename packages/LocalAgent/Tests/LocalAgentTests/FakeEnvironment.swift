@@ -174,6 +174,25 @@ final class FakeEnvironment: LocalAgentEnvironment {
 
     var archive = LocalAgentArchiveSettings(autoArchiveNonContacts: false, keepUnmuted: true, keepFolders: true)
 
+    var loomCalls: [String] = []
+    var loomUnavailable = false
+    var loomPending: [[String: Any]] = []
+
+    func loomTool(_ name: String, _ params: [String: Any]) -> [String: Any]? {
+        if loomUnavailable { return nil }
+        loomCalls.append(name)
+        if name == "loom_check", (params["source"] as? String)?.contains("Foo") == true {
+            return ["ok": false, "error": "2:3 unknown view Foo"]
+        }
+        if name == "loom_check", params["id"] != nil {
+            return ["ok": true, "tool": name, "diff": "+    Snowfall()"]
+        }
+        if name == "loom_pending_changes" {
+            return ["ok": true, "tool": name, "changes": loomPending]
+        }
+        return ["ok": true, "tool": name]
+    }
+
     func archiveSettings() -> LocalAgentArchiveSettings? {
         return archive
     }
@@ -463,7 +482,7 @@ final class FakeEnvironment: LocalAgentEnvironment {
     var htmlExports: [String] = []
 
     func exportChatHtml(_ chat: LocalAgentChat, _ export: LocalAgentHtmlExport) -> String? {
-        htmlExports.append("\(chat.id) media=\(export.media) \(export.sizeLimitMB) \(export.from.map(String.init) ?? "-") \(export.until.map(String.init) ?? "-")")
+        htmlExports.append("\(chat.id) media=\(export.media) \(export.sizeLimitMB) \(export.from.map(String.init) ?? "-") \(export.until.map(String.init) ?? "-") last=\(export.lastMessages.map(String.init) ?? "-")")
         return nil
     }
 
@@ -986,7 +1005,7 @@ final class FakeEnvironment: LocalAgentEnvironment {
     }
 
     var newsLoads = true
-    var newsServerAvailable = true
+    var newsAccess: LocalAgentNewsAccess = .available
 
     func news(_ feed: LocalAgentNewsFeed, limit: Int, unreadOnly: Bool) -> [LocalAgentPost]? {
         calls.append("news \(feed.rawValue) \(limit) \(unreadOnly)")
@@ -1049,10 +1068,18 @@ final class FakeEnvironment: LocalAgentEnvironment {
         return true
     }
 
-    func confirm(_ confirmation: LocalAgentConfirmation) -> Bool {
+    var unanswered = false
+    var defers = false
+    var addonReply: ((String, [String: Any]) -> [String: Any]?)?
+
+    func confirm(_ confirmation: LocalAgentConfirmation) -> LocalAgentPendingConfirmation.Outcome {
         confirmations.append(confirmation)
         onConfirm?()
-        return approve
+        return defers ? .deferred : unanswered ? .expired : approve ? .approved : .declined
+    }
+
+    func addonTool(_ name: String, _ params: [String: Any]) -> [String: Any]? {
+        return addonReply?(name, params)
     }
 
     var handOffAccepts = false

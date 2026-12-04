@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import AVFoundation
 import SwiftSignalKit
 import ObjcUtils
@@ -61,75 +61,39 @@ private final class TAVSampleBufferDisplayLayer : AVSampleBufferDisplayLayer {
 
 
 
-open class GIFPlayerView: TransformImageView {
+public final class GIFPlayerSurface {
     
-    public enum LoopActionResult {
-        case pause
-    }
-    
-    public var sampleBufferLayer: AVSampleBufferDisplayLayer {
+    public var layer: AVSampleBufferDisplayLayer {
         return sampleLayer
     }
     
-    private let sampleLayer:TAVSampleBufferDisplayLayer = TAVSampleBufferDisplayLayer()
+    private let sampleLayer: TAVSampleBufferDisplayLayer = TAVSampleBufferDisplayLayer()
     
     private let playback = GIFPlaybackState()
-    private let _needReset:Atomic<Bool> = Atomic(value:false)
-    private let _loopAction:Atomic<(()->LoopActionResult)?> = Atomic(value:nil)
-    private let _swapNext:Atomic<Bool> = Atomic(value:true)
-    private let _data:Atomic<AVGifData?> = Atomic(value:nil)
+    private let _needReset: Atomic<Bool> = Atomic(value: false)
+    private let _loopAction: Atomic<(() -> GIFPlayerView.LoopActionResult)?> = Atomic(value: nil)
+    private let _swapNext: Atomic<Bool> = Atomic(value: true)
+    private let _data: Atomic<AVGifData?> = Atomic(value: nil)
     private let _generation: Atomic<UInt64> = Atomic(value: 0)
     private let retryGate = GIFRetryGate()
-
     
-    private let maskLayer = SimpleShapeLayer()
-    
-    public var positionFlags: LayoutPositionFlags? {
-        didSet {
-            if let positionFlags = positionFlags {
-                maskLayer.path = CGPath.bubbleCorners(size: frame.size, flags: positionFlags)
-                layer?.mask = maskLayer
-            } else {
-                layer?.mask = nil
-            }
-        }
-    }
-    public override init() {
-        super.init()
+    public init() {
         sampleLayer.actions = ["onOrderIn":NSNull(),"sublayers":NSNull(),"bounds":NSNull(),"frame":NSNull(),"position":NSNull(),"contents":NSNull(),"opacity":NSNull(), "transform": NSNull()
         ]
         sampleLayer.videoGravity = .resizeAspect
         sampleLayer.backgroundColor = NSColor.clear.cgColor
-        
-
-        layer?.addSublayer(sampleLayer)
-
     }
     
     public func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
         sampleLayer.videoGravity = gravity
     }
     
-    
-
     public var controlTimebase: CMTimebase? {
         return sampleLayer.controlTimebase
     }
-
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
     
-    public override func layout() {
-        super.layout()
-        sampleLayer.frame = bounds
-    }
-    
-    open override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window != nil {
-            retryGate.allowImmediateRetry()
-        }
+    public func allowImmediateRetry() {
+        retryGate.allowImmediateRetry()
     }
     
     public func set(data: AVGifData?, timebase:CMTimebase? = nil) -> Void {
@@ -216,8 +180,6 @@ open class GIFPlayerView: TransformImageView {
         }
     }
     
-    
-    
     deinit {
         _ = _generation.modify { $0 &+ 1 }
         _ = _data.swap(nil)
@@ -229,9 +191,68 @@ open class GIFPlayerView: TransformImageView {
             stopPlayback(playback, layer: layer, reset: reset, swapNext: swapNext)
         }
     }
-    
-    
+}
 
+open class GIFPlayerView: TransformImageView {
+    
+    public enum LoopActionResult {
+        case pause
+    }
+    
+    public let surface = GIFPlayerSurface()
+    
+    public var sampleBufferLayer: AVSampleBufferDisplayLayer {
+        return surface.layer
+    }
+    
+    private let maskLayer = SimpleShapeLayer()
+    
+    public var positionFlags: LayoutPositionFlags? {
+        didSet {
+            if let positionFlags = positionFlags {
+                maskLayer.path = CGPath.bubbleCorners(size: frame.size, flags: positionFlags)
+                layer?.mask = maskLayer
+            } else {
+                layer?.mask = nil
+            }
+        }
+    }
+    public override init() {
+        super.init()
+        layer?.addSublayer(surface.layer)
+    }
+    
+    public func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
+        surface.setVideoLayerGravity(gravity)
+    }
+
+    public var controlTimebase: CMTimebase? {
+        return surface.controlTimebase
+    }
+
+    public required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    public override func layout() {
+        super.layout()
+        surface.layer.frame = bounds
+    }
+    
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            surface.allowImmediateRetry()
+        }
+    }
+    
+    public func set(data: AVGifData?, timebase:CMTimebase? = nil) -> Void {
+        surface.set(data: data, timebase: timebase)
+    }
+    
+    public func reset(with timebase:CMTimebase? = nil, _ resetImage: Bool = true) {
+        surface.reset(with: timebase, resetImage)
+    }
     
     public required convenience init(frame frameRect: NSRect) {
         self.init()

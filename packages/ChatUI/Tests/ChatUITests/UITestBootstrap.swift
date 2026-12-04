@@ -1,10 +1,10 @@
 import AppKit
+import InstantPageUI
 import TGUIKit
 import ColorPalette
 import ThemeSettings
 import InAppSettings
 import TelegramTheme
-import GeneralRows
 
 enum UITestBootstrap {
     private static var retained: [NSImage] = []
@@ -19,18 +19,24 @@ enum UITestBootstrap {
             _ = image.setName(name)
             retained.append(image)
         }
-        GeneralRowsHooks.install(.placeholder)
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.theme($0) },
             icons: { generateIcons(from: $0, bubbled: $1) },
-            sendingFrame: { generateSendingFrame($0) },
-            clockMinImage: { generateClockMinImage($0) },
             chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) },
             chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
             darkAppearance: { theme },
             liveStreamBadgeColor: { .systemRed }))
+        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in
+            let size = CGSize(width: 20, height: 16)
+            let image = NSImage(size: size, flipped: false) { rect in
+                NSColor.black.setFill()
+                rect.fill()
+                return true
+            }
+            return InstantPageMathRenderResult(image: image, size: size, width: size.width, ascent: 12, descent: 4)
+        }, detectLinks: { _ in }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()

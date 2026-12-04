@@ -1,0 +1,426 @@
+title "StickerPack.Stickers"
+meta presentation = "modal"
+meta closeButton = true
+meta headerContentInset = 56
+meta rightButton = "more"
+meta button = "StickerPack.Stickers"
+meta buttonState = "button"
+meta width = 350
+meta height = 400
+meta fixedHeight = 300
+meta widthState = "width"
+meta titleState = "header"
+meta analytics = "stickers.set"
+meta structuralAnimation = 0
+
+import account
+import stickerPreview
+import ui
+
+state emoji = false
+state mode = "install"
+state linkPrefix = ""
+state limit = 120
+state width = 350
+state revision = 0
+state loaded = ["status": "loading", "packs": []] from stickerPreview.packs(revision)
+state chat = [:] from stickerPreview.chat()
+state isPremium = false from account.isPremium()
+state packs = []
+state installedLocally = []
+state header = ""
+state renamed = ""
+state editing = false
+state premium = nil
+state sending = false
+state deleting = false
+state selectedPack = nil
+state selectedFile = nil
+state dragging = ""
+state dragX = 0
+state dragY = 0
+state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": false]
+state button = ["hidden": true]
+
+func groupTitle() = mode == "groupSet" ? "StickerPack.Preview.SetGroup" : "StickerPack.Preview.RemoveGroup"
+func defaultTitle() = mode != "install" ? groupTitle() : emoji ? "StickerPack.Emoji" : "StickerPack.Stickers"
+func installed(pack) = pack.installed || contains(installedLocally, pack.id)
+func ownPack(pack) = mode == "install" && !emoji && count(packs) == 1 && pack.own
+func addable(pack) = ownPack(pack) && count(pack.files) < limit
+func packTitle(pack) = renamed != "" ? renamed : pack.title
+func stickerColumns() = 5
+func emojiColumns() = max(7, floor((width - 20) / 40))
+func emojiRowsPerChunk(columns) = ceil(32 / columns)
+func emojiRowCount(total, columns) = floor(total / 32) * emojiRowsPerChunk(columns) + ceil((total % 32) / columns)
+func emojiRowStart(row, columns) = floor(row / emojiRowsPerChunk(columns)) * 32 + row % emojiRowsPerChunk(columns) * columns
+func emojiRowEnd(row, columns, total) = min(emojiRowStart(row, columns) + columns, min((floor(row / emojiRowsPerChunk(columns)) + 1) * 32, total))
+func stickerFiles(pack) = pack.own ? pack.files : sortBy(pack.files, file => file.premium ? 1 : 0)
+func moved(files, original, destination) = original < destination
+    ? slice(files, 0, original) + slice(files, original + 1, destination + 1) + [files[original]] + slice(files, destination + 1, count(files))
+    : slice(files, 0, destination) + [files[original]] + slice(files, destination, original) + slice(files, original + 1, count(files))
+func addTitle(pack, remaining) = upper(emoji
+    ? l10n("EmojiPack.Sets.Add_other", count(packs) == 1 ? count(pack.files) : remaining)
+    : count(packs) == 1 ? l10n("StickerPack.Add1_other", count(pack.files)) : l10n("StickerPack.Sets.Add1_other", remaining))
+func primaryTitle(pack, remaining) = mode != "install" ? l10n(groupTitle())
+    : ownPack(pack) && installed(pack) ? editing ? upper(l10n("Modal.Done")) : l10n("StickerPack.PreviewModalController.EditStickers")
+    : remaining > 0 ? addTitle(pack, remaining) : ""
+func buttonWith(title) = title == "" ? ["hidden": true] : ["title": title, "hidden": false]
+func buttonFor() = premium != nil || count(packs) == 0 ? ["hidden": true] : buttonWith(primaryTitle(packs[0], count(filter(packs, pack => !installed(pack)))))
+func deleteEveryone(id) = ["id": id, "title": l10n("StickerPack.PreviewModalController.DeleteForEveryone"), "destructive": true]
+func reorderItem() = ["id": "reorder", "title": l10n("StickerPack.PreviewModalController.Reorder"), "icon": "menu_list"]
+func removeItem(id) = ["id": id, "title": l10n("Message.Context.Delete"), "destructive": true, "icon": "menu_delete"]
+func packMenu(pack) = [["id": "share", "title": l10n("Modal.Share"), "icon": "menu_share"]]
+    + (ownPack(pack)
+        ? [["separator": true]] + (!editing && count(pack.files) > 0 ? [reorderItem()] : [])
+          + [["id": "rename", "title": l10n("StickerPack.PreviewModalController.EditName"), "icon": "menu_edit"],
+             installed(pack) ? ["title": l10n("Message.Context.Delete"), "destructive": true, "icon": "menu_delete",
+               "items": [deleteEveryone("delete"), ["id": "remove", "title": l10n("StickerPack.PreviewModalController.RemoveForMe")]]] : removeItem("delete"),
+             ["separator": true],
+             ["id": "bot", "title": l10n("StickerPack.PreviewModalController.StickersBotHint")]]
+        : mode == "install" && count(packs) == 1 && installed(pack) ? [removeItem("remove")] : [])
+func stickerMenu(pack, file) = file.premium && !isPremium ? []
+    : (chat.canSend && !file.mask ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]]
+        + (chat.canSchedule ? [["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]] : []) : [])
+    + (ownPack(pack) ? [["id": "replace", "title": l10n("StickerPack.PreviewModalController.ReplaceSticker"), "icon": "menu_replace"]]
+        + (!editing ? [reorderItem()] : [])
+        + [["title": l10n("Message.Context.Delete"), "destructive": true, "icon": "menu_delete", "items": [deleteEveryone("delete")]]] : [])
+
+on appear() {
+    if header == "" { header = defaultTitle() }
+}
+
+on change(name) {
+    if name == "loaded" {
+        if loaded.status == "missing" {
+            ui.info(l10n("StickerSet.DontExist"))
+            ui.done()
+        } else if loaded.status == "loaded" {
+            packs = loaded.packs
+            header = count(packs) == 1 ? packTitle(packs[0]) : emoji ? "StickerPack.Emoji" : "StickerPack.Stickers"
+        }
+        button = buttonFor()
+    }
+}
+
+on rightButton() {
+    if count(packs) > 0 { ui.menu("packAction", packMenu(packs[0])) }
+}
+
+on closePremium() {
+    premium = nil
+    button = buttonFor()
+}
+
+on primary() {
+    if premium == nil && count(packs) > 0 {
+        let pack = packs[0]
+        if mode != "install" {
+            ui.done(true)
+        } else if ownPack(pack) && installed(pack) {
+            editing = !editing
+            button = buttonFor()
+        } else {
+            let remaining = filter(packs, item => !installed(item))
+            if count(remaining) > 0 {
+                stickerPreview.install(map(remaining, "id"))
+                if count(packs) == 1 { emit("notice", "Added", pack) }
+                ui.done(true)
+            }
+        }
+    }
+}
+
+on installInline(id) {
+    let pack = find(packs, p => p.id == id)
+    if pack != nil && !installed(pack) {
+        if mode != "install" {
+            ui.done(true)
+        } else {
+            stickerPreview.install([id])
+            installedLocally.append(id)
+            button = buttonFor()
+            emit("notice", "Added", pack)
+        }
+    }
+}
+
+on notice(operation, pack) {
+    let prefix = emoji ? "EmojiPack." : "StickerPack."
+    ui.alert(l10n(prefix + operation + ".Info", packTitle(pack)))
+}
+
+on packAction(action) {
+    let pack = packs[0]
+    if action == "share" {
+        let path = emoji ? "addemoji/" : "addstickers/"
+        let links = join(map(packs, item => linkPrefix + path + item.name), "\n")
+        ui.done()
+        stickerPreview.share(links)
+    } else if action == "reorder" {
+        editing = true
+        button = buttonFor()
+    } else if action == "rename" {
+        stickerPreview.rename("renamedPack", pack.id, packTitle(pack))
+    } else if action == "delete" {
+        ui.confirm("deletePackConfirmed", l10n("StickerPack.PreviewModalController.DeleteSetHeader"), l10n("StickerPack.PreviewModalController.DeleteSetInfo"), l10n("Message.Context.Delete"), true)
+    } else if action == "remove" {
+        stickerPreview.archive(pack.id)
+        emit("notice", "Removed", pack)
+        ui.done(true)
+    } else if action == "bot" {
+        ui.done()
+        stickerPreview.openBot()
+    }
+}
+
+on deletePackConfirmed() {
+    stickerPreview.deletePack(packs[0].id)
+    ui.done()
+}
+
+on renamedPack(title) {
+    renamed = title
+    header = title
+}
+
+on stickerPressed(pack, file) {
+    if !editing {
+        if file.premium && !isPremium {
+            premium = file
+            button = buttonFor()
+        } else if chat.canSend && !file.mask {
+            emit("sendSticker", pack, file, false, false)
+        }
+    }
+}
+
+on emojiPressed(pack, file) {
+    if chat.canSend {
+        if !isPremium {
+            ui.alert(l10n("EmojiPack.PremiumAlert"), "", "unlockEmoji")
+        } else if !sending {
+            sending = true
+            stickerPreview.insertEmoji("sent", pack.id, file.id)
+        }
+    }
+}
+
+on sendSticker(pack, file, silent, scheduled) {
+    if !sending {
+        sending = true
+        stickerPreview.send("sent", pack.id, file.id, silent, scheduled)
+    }
+}
+
+on sent(ok) {
+    sending = false
+    if ok { ui.done() }
+}
+on unlockEmoji() { stickerPreview.premium("emoji") }
+
+on stickerMenu(pack, file) {
+    let choices = stickerMenu(pack, file)
+    if count(choices) > 0 {
+        selectedPack = pack
+        selectedFile = file
+        ui.menu("stickerAction", choices)
+    }
+}
+
+on stickerAction(action) {
+    if action == "silent" || action == "schedule" {
+        emit("sendSticker", selectedPack, selectedFile, action == "silent", action == "schedule")
+    } else if action == "reorder" {
+        editing = true
+        button = buttonFor()
+    } else if action == "replace" {
+        stickerPreview.editFile("editedFile", selectedPack.id, "replace", selectedFile.id)
+    } else if action == "delete" && !deleting {
+        let pack = packs[0]
+        if count(pack.files) == 1 {
+            stickerPreview.deletePack(pack.id)
+            ui.done()
+        } else {
+            deleting = true
+            stickerPreview.deleteFile("deletedFile", pack.id, selectedFile.id)
+            packs[0].files = filter(pack.files, file => file.id != selectedFile.id)
+        }
+    }
+}
+
+on deletedFile(ok) {
+    deleting = false
+    if !ok {
+        revision += 1
+        ui.alert(l10n("UnknownError"))
+    }
+}
+
+on addSticker(action) {
+    if !deleting { stickerPreview.editFile("editedFile", packs[0].id, action, "") }
+}
+
+on editedFile(operation, ok) {
+    if ok {
+        revision += 1
+        ui.alert(operation == "replace"
+            ? l10n("StickerPack.PreviewModalController.StickerUpdated")
+            : l10n("StickerPack.PreviewModalController.StickerAdded", packTitle(packs[0])))
+    } else {
+        ui.alert(l10n("UnknownError"))
+    }
+}
+
+on dragSticker(pack, file, dx, dy, ended) {
+    if editing {
+        if ended {
+            let files = packs[0].files
+            let from = findIndex(files, item => item.id == file.id)
+            if from >= 0 {
+                let column = min(stickerColumns() - 1, max(0, from % stickerColumns() + round(dx / 70)))
+                let row = max(0, floor(from / stickerColumns()) + round(dy / 65))
+                let to = min(count(files) - 1, row * stickerColumns() + column)
+                if from != to {
+                    packs[0].files = moved(files, from, to)
+                    stickerPreview.reorder(pack.id, file.id, to)
+                }
+            }
+            dragging = ""
+            dragX = 0
+            dragY = 0
+        } else {
+            dragging = file.id
+            dragX = dx
+            dragY = dy
+        }
+    }
+}
+
+component StickerCell(pack, file) {
+    ZStack(alignment: .topLeading) {
+        let x = (60 - file.width) / 2
+        let y = (60 - file.height) / 2
+        Media(file.media).frame(width: 60, height: 60).offset(x: x, y: y).value(editing ? 1 : 0)
+        if editing {
+            Button { Spacer() }.frame(width: 20, height: 20).offset(x: x + 3, y: y + 3)
+                .pressOpacity(1).accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                .onTap { emit("stickerMenu", pack, file) }
+        }
+    }.frame(width: 60, height: 60).id("sticker." + pack.id + "." + file.id)
+        .accessibility(file.label != "" ? file.label : l10n("VoiceOver.Common.Sticker"), role: "button")
+        .pressOpacity(1).pressScale(editing ? 1 : 0.95)
+        .keyframes(rotation: editing && dragging != file.id ? [-2, 2, -2] : [], duration: 0.4, repeat: true)
+        .offset(x: dragging == file.id ? dragX : 0, y: dragging == file.id ? dragY : 0)
+        .onTap { emit("stickerPressed", pack, file) }
+        .onMenu { emit("stickerMenu", pack, file) }
+        .onLongPress { if !editing { stickerPreview.peek() } }
+        .onDrag { emit("dragSticker", pack, file, dx, dy, ended) }
+}
+
+component StickerGrid(pack) {
+    let files = stickerFiles(pack)
+    let total = count(files) + (addable(pack) ? 1 : 0)
+    let columns = stickerColumns()
+    List(spacing: 5) {
+        for row in range(ceil(total / columns)) key row {
+            HStack(spacing: 10) {
+                for column in range(columns) key column {
+                    let index = row * columns + column
+                    if index < count(files) {
+                        StickerCell(pack: pack, file: files[index])
+                    } else if index == count(files) && addable(pack) {
+                        Button {
+                            Svg("""<svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 4V20M4 12H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>""").color(.accent).rasterize(true)
+                        }.frame(width: 60, height: 60).background(.surface).cornerRadius(10, curve: "continuous")
+                            .pressScale(1.03).id("addSticker").accessibility(l10n("StickerPack.PreviewModalController.AddSticker"), role: "button")
+                            .onTap {
+                                ui.menu("addSticker", [
+                                    ["id": "create", "title": l10n("StickerPack.PreviewModalController.CreateSticker"), "icon": "menu_plus"],
+                                    ["id": "existing", "title": l10n("StickerPack.PreviewModalController.AddExistingSticker"), "icon": "menu_view_sticker_set"]
+                                ])
+                            }
+                    }
+                }
+            }.justify(.start).frame(height: 60)
+        }
+    }.padding(leading: 5, top: 9, bottom: 5)
+}
+
+component EmojiGrid(pack) {
+    let columns = emojiColumns()
+    if count(pack.files) > 0 {
+        ZStack(alignment: .topLeading) {
+            Text(upper(pack.title)).font(size: 12).color(.secondary).lineLimit(1).frame(maxWidth: 200).padding(leading: 20, top: 5)
+            HStack(spacing: 0) {
+                Spacer()
+                if installed(pack) {
+                    Text(l10n("EmojiPack.Added")).font(size: 12, weight: .medium).color(.accentText)
+                        .padding(h: 5, v: 5).background(.accent, opacity: 0.6).mask("capsule")
+                } else {
+                    TextButton(title: l10n("EmojiPack.Add"), size: 12, weight: "medium", color: "accentText", background: "accent", padH: 10, padV: 10, scale: 1.03).mask("capsule")
+                        .id("install." + pack.id).onTap { emit("installInline", pack.id) }
+                }
+            }.padding(trailing: 15)
+        }.frame(height: pack.title == "" ? 0 : 30).fillWidth().margin(top: 4)
+        let total = count(pack.files)
+        let rows = emojiRowCount(total, columns)
+        List(spacing: 0) {
+            for row in range(rows) key row {
+                HStack(spacing: 0) {
+                    for file in slice(pack.files, emojiRowStart(row, columns), emojiRowEnd(row, columns, total)) key file.id {
+                        ZStack {
+                            Media(file.media).frame(width: 36, height: 30)
+                        }.frame(width: 40, height: 34).pixelCenter().id("emoji." + pack.id + "." + file.id)
+                            .accessibility(file.label != "" ? file.label : l10n("VoiceOver.Common.Emoji"), role: "button")
+                            .pressScale(1.03).onTap { emit("emojiPressed", pack, file) }
+                            .onLongPress { stickerPreview.peek() }
+                    }
+                }.justify(.start).frame(height: 34)
+                if row == min(rows, emojiRowsPerChunk(columns)) - 1 && pack.title != "" { SectionGap().frame(height: 7) }
+            }
+        }.padding(leading: 10)
+    }
+}
+
+component PremiumPreview(file) {
+    ZStack(alignment: .topLeading) {
+        Rect().backdrop(material: "window", tint: "clear").fillWidth().fillHeight()
+        ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+            .glass(radius: 18).margin(leading: 12, top: 10).id("dismissPremium")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("closePremium") }
+        VStack(spacing: 0) {
+            ZStack {
+                Media(file.preview).frame(width: file.previewWidth, height: file.previewHeight)
+                if file.effectHeight > 0 {
+                    Media(file.effect).frame(width: file.effectWidth, height: file.effectHeight)
+                        .offset(x: (file.effectWidth - file.previewWidth) / 2 - 15, y: -1)
+                }
+            }.frame(height: max(file.effectHeight, file.previewHeight)).pixelCenter()
+            Spacer()
+            Text(l10n("Stickers.Preview.Premium")).font(size: 13).color(.secondary).textAlign(.center)
+                .padding(h: 20, bottom: 10)
+            Button {
+                Text(l10n("Stickers.Premium.Unlock")).font(size: 13, weight: .medium).color(.white)
+                Media("lottie:premium_unlock").frame(width: 24, height: 24).color(.white)
+            }.spacing(10).padding(h: 20).frame(height: 40).cornerRadius(20)
+                .gradient(colors: ["#6b93ff", "#976fff", "#e46ace"], angle: 0)
+                .pressScale(1.03).id("unlockPremium").onTap { stickerPreview.premium("stickers"); emit("closePremium") }
+        }.padding(top: 50, bottom: 20).fillWidth().fillHeight()
+    }.frame(height: 400).fillWidth()
+}
+
+FillScreen(bottom: 0) {
+    if premium != nil {
+        PremiumPreview(file: premium)
+    } else if loaded.status == "loading" {
+        ZStack {
+            Spinner().frame(width: 30, height: 30)
+        }.frame(height: 300).fillWidth().pixelCenter().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText")
+    } else if count(packs) > 0 {
+        VStack(spacing: 0, alignment: .leading) {
+            for pack in packs key pack.id {
+                if emoji { EmojiGrid(pack: pack) } else { StickerGrid(pack: pack) }
+            }
+        }.fillWidth()
+    }
+}

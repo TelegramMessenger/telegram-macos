@@ -1,0 +1,77 @@
+title "Settings"
+state notifications = true
+state sounds = true
+state preview = false
+state badge = true
+state autoNight = false
+state textSize = 13
+state theme = "System"
+state themes = ["Day", "Night", "System"]
+
+component Group(header) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text(upper(header)).font(.caption).color(.secondary).padding(leading: 14)
+        VStack(spacing: 0) { content }.background(.card).cornerRadius(10).fillWidth()
+    }
+}
+
+component SwitchRow(icon, tint, title) {
+    HStack(spacing: 10) {
+        ZStack { Rect().frame(width: 26, height: 26).fill(tint).cornerRadius(6); Image(icon).frame(width: 16, height: 16).color(.white) }
+        Text(title)
+        Spacer()
+        content
+    }.padding(h: 12, v: 8)
+}
+
+component LinkRow(icon, tint, title, value = "") {
+    HStack(spacing: 10) {
+        ZStack { Rect().frame(width: 26, height: 26).fill(tint).cornerRadius(6); Image(icon).frame(width: 16, height: 16).color(.white) }
+        Text(title)
+        Spacer()
+        Text(value).color(.secondary)
+        Image("chevron.right").frame(width: 12, height: 12).color(.secondary)
+    }.padding(h: 12, v: 10).onTap { emit("open", title) }
+}
+
+ScrollView {
+    VStack(spacing: 22) {
+        Group(header: "Notifications") {
+            SwitchRow(icon: "bell.fill", tint: .red, title: "Show Notifications") { Toggle(isOn: $notifications) }
+            Divider().padding(leading: 48)
+            SwitchRow(icon: "speaker.wave.2.fill", tint: .pink, title: "Sounds") { Toggle(isOn: $sounds) }
+            Divider().padding(leading: 48)
+            SwitchRow(icon: "text.bubble.fill", tint: .orange, title: "Message Preview") { Toggle(isOn: $preview) }
+            Divider().padding(leading: 48)
+            SwitchRow(icon: "app.badge.fill", tint: .blue, title: "Badge Counter") { Toggle(isOn: $badge) }
+        }
+        if notifications {
+            Text(sounds ? "You will hear a sound for each new message." : "Notifications arrive silently.").font(.caption).color(.secondary).padding(h: 14).transition(.fade)
+        }
+        Group(header: "Appearance") {
+            HStack(spacing: 8) {
+                for t in themes key t {
+                    VStack(spacing: 6) {
+                        Rect().frame(height: 54).fill(t == "Night" ? "#1c1c1e" : (t == "Day" ? "#ffffff" : "#8e8e93")).cornerRadius(8).border(theme == t ? .accent : .separator, width: theme == t ? 2 : 1)
+                        Text(t).font(.callout).color(theme == t ? .accent : .text)
+                    }.fillWidth().onTap { withAnimation(0.2) { theme = t } }
+                }
+            }.padding(12)
+            Divider()
+            VStack(spacing: 8, alignment: .leading) {
+                HStack { Text("Text Size"); Spacer(); Text("\(round(textSize))pt").color(.secondary) }
+                Slider(value: $textSize, min: 10, max: 22)
+                Text("The quick brown fox jumps over the lazy dog").font(size: textSize)
+            }.padding(12)
+            Divider()
+            SwitchRow(icon: "moon.fill", tint: .indigo, title: "Auto-Night Mode") { Toggle(isOn: $autoNight) }
+        }
+        Group(header: "Data") {
+            LinkRow(icon: "internaldrive.fill", tint: .green, title: "Storage Usage", value: "1.2 GB")
+            Divider().padding(leading: 48)
+            LinkRow(icon: "arrow.up.arrow.down", tint: .teal, title: "Network Usage", value: "84 MB")
+            Divider().padding(leading: 48)
+            LinkRow(icon: "lock.fill", tint: .gray, title: "Privacy and Security")
+        }
+    }.padding(16)
+}.background(.surface)

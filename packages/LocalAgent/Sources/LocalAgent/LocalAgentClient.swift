@@ -10,13 +10,13 @@ public enum LocalAgentError: Error, Equatable {
     public var text: String {
         switch self {
         case .stopped:
-            return strings().localAgentClientStopped
+            return L.localAgent.clientStopped
         case .unavailable:
-            return strings().localAgentClientLocalAgentIsNotRunningOpenDictatorOn
+            return L.localAgent.clientLocalAgentIsNotRunningOpenDictatorOn
         case let .transport(message):
-            return strings().localAgentClientCouldNotReachTheLocalAgent(message)
+            return L.localAgent.clientCouldNotReachTheLocalAgent(message)
         case let .agent(message):
-            return strings().localAgentClientLocalAgentFailed(message)
+            return L.localAgent.clientLocalAgentFailed(message)
         }
     }
 }
@@ -137,7 +137,7 @@ public enum LocalAgentGroupEvent: Equatable {
 
 public struct LocalAgentClient {
     public static let appGroup = "6N38VWS5BX.ru.keepcoder.Telegram"
-    public static let groupTurnEndedEarly = L10n.localAgentClientTheGroupTurnEndedBeforeEveryAgentFinished
+    public static let groupTurnEndedEarly = L.localAgent.clientTheGroupTurnEndedBeforeEveryAgentFinished
     public static let sandboxedSocketName = "agent-harness.sock"
     public static var serverRequirement: String?
 
@@ -386,6 +386,16 @@ public struct LocalAgentClient {
 
     public func remoteConfirm(id: String, kind: String, title: String, text: String, action: String) -> Result<String, LocalAgentError> {
         let json: [String: Any] = ["id": id, "kind": kind, "title": title, "text": text, "action": action]
+        return request(method: "POST", path: "/v1/confirm", json: json, timeout: 185).flatMap { status, object in
+            guard status == 200 else {
+                return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
+            }
+            return .success(object["answer"] as? String ?? "none")
+        }
+    }
+
+    public func remoteConfirm(id: String, kind: String, title: String, text: String, action: String, lifetime: TimeInterval, resume: Bool) -> Result<String, LocalAgentError> {
+        let json: [String: Any] = ["id": id, "kind": kind, "title": title, "text": text, "action": action, "lifetime": Int(max(0, lifetime)), "resume": resume]
         return request(method: "POST", path: "/v1/confirm", json: json, timeout: 185).flatMap { status, object in
             guard status == 200 else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
@@ -665,6 +675,15 @@ public struct LocalAgentClient {
         return request(method: "POST", path: "/v1/reset", json: json).map { _ in () }
     }
 
+    public func startTask(title: String, prompt: String, chat: String) -> Result<Int, LocalAgentError> {
+        return request(method: "POST", path: "/v1/tasks/start", json: ["title": title, "prompt": prompt, "chat": chat], timeout: 10).flatMap { status, object in
+            guard status == 200, let id = (object["task"] as? [String: Any])?["id"] as? NSNumber else {
+                return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
+            }
+            return .success(id.intValue)
+        }
+    }
+
     public func tasks() -> Result<[LocalAgentTask], LocalAgentError> {
         return request(method: "GET", path: "/v1/tasks", json: nil, timeout: 10).flatMap { status, object in
             guard status == 200, let list = object["tasks"] as? [[String: Any]] else {
@@ -722,6 +741,16 @@ public struct LocalAgentClient {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }
             return .success(AIShortcut(title: object["title"] as? String ?? "", icon: object["icon"] as? String ?? "", script: script))
+        }
+    }
+
+    public func completeLoomDraft(_ prompt: String, isAuthorized: @escaping () -> Bool) -> Result<String, LocalAgentError> {
+        request(method: "POST", path: "/v1/loom/draft", json: ["prompt": prompt], timeout: 100, isAuthorized: isAuthorized).flatMap { status, object in
+            guard status == 200, let reply = object["reply"] as? String else {
+                let message = status == 404 ? "Update Dictator to use the Loom developer assistant." : (object["error"] as? String ?? "HTTP \(status)")
+                return .failure(.agent(message))
+            }
+            return .success(reply)
         }
     }
 
@@ -976,6 +1005,15 @@ public struct LocalAgentClient {
     }
 
     public static let features = ["agent_messages", "chat_links", LocalAgentFileTransfer.feature]
+
+    public func reportTools(_ names: [String]) -> Result<Void, LocalAgentError> {
+        return request(method: "POST", path: "/v1/telegram-tools", json: ["tools": names], timeout: 5).flatMap { status, object in
+            guard status == 200 else {
+                return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
+            }
+            return .success(())
+        }
+    }
 
     static func nextActionPath(wait: Int) -> String {
         return "/v1/actions/next?wait=\(wait)&features=" + features.joined(separator: ",")

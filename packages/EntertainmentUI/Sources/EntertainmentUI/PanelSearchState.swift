@@ -1,48 +1,5 @@
 import Foundation
 
-struct PanelSearchRequestTracker<Key: Hashable> {
-    struct Request: Equatable {
-        let key: Key
-        let query: String
-        let offset: String
-        let generation: Int
-    }
-    struct Completion {
-        let nextOffset: String?
-    }
-    private var generation = 0
-    private var pending: [Key: Request] = [:]
-    private var completedOffsets: [Key: Set<String>] = [:]
-
-    mutating func reset(_ key: Key) {
-        pending.removeValue(forKey: key)
-        completedOffsets.removeValue(forKey: key)
-    }
-
-    mutating func clearCompleted(_ key: Key) {
-        completedOffsets.removeValue(forKey: key)
-    }
-
-    mutating func begin(key: Key, query: String, offset: String) -> Request? {
-        guard pending[key] == nil, completedOffsets[key]?.contains(offset) != true else { return nil }
-        generation += 1
-        let request = Request(key: key, query: query, offset: offset, generation: generation)
-        pending[key] = request
-        return request
-    }
-
-    mutating func finish(_ request: Request, nextOffset: String?) -> Completion? {
-        guard pending[request.key] == request else { return nil }
-        pending.removeValue(forKey: request.key)
-        completedOffsets[request.key, default: []].insert(request.offset)
-        let next = nextOffset.flatMap { offset -> String? in
-            guard !offset.isEmpty, completedOffsets[request.key]?.contains(offset) != true else { return nil }
-            return offset
-        }
-        return Completion(nextOffset: next)
-    }
-}
-
 func panelSearchAppendingUnique<Item, Id: Hashable>(_ current: [Item], _ incoming: [Item], id: (Item) -> Id) -> [Item] {
     var seen = Set(current.map(id))
     var result = current

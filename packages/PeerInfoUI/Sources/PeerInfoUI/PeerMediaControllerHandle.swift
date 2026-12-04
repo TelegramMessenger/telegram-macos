@@ -1,10 +1,9 @@
 import Foundation
-import TelegramContext
 
-final class PeerMediaControllerHandle<Context: AccountContextProtocol> {
-    let controller: PeerMediaController<Context>
+final class PeerMediaControllerHandle {
+    let controller: any PeerMediaProfileBlock
 
-    init(_ controller: PeerMediaController<Context>) {
+    init(_ controller: any PeerMediaProfileBlock) {
         self.controller = controller
     }
 

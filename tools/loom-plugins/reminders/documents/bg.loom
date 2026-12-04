@@ -1,0 +1,13 @@
+import store
+import time
+import model from "./model.loom"
+
+state context = [:]
+state now = 1795350000 from time.now(60000, false)
+
+on invoke(input) {
+    let due = model.dueNow(store.get("reminders") ?? [], now)
+    emit("dueReminders", count(due))
+}
+
+Text("Reminders Timer")

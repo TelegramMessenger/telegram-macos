@@ -1,0 +1,16 @@
+import ui
+import "./chat.input.actionchips.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state c = ["w": 0, "h": 34, "m": 0, "glass": true, "tint": nil, "chips": []]
+
+on update(value) {
+    c = value
+}
+
+ChatInputActionChipsPart(key: "", st: ["c": c])

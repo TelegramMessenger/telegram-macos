@@ -88,19 +88,6 @@ struct QrStudioTheme: Equatable {
     }
 }
 
-func qrStudioWallpaperColors(_ wallpaper: TelegramWallpaper) -> [QrStudioColor] {
-    switch wallpaper {
-    case let .color(color):
-        return [QrStudioColor(rgb: color)]
-    case let .gradient(gradient):
-        return gradient.colors.map { QrStudioColor(rgb: $0) }
-    case let .file(file):
-        return file.settings.colors.map { QrStudioColor(rgb: $0) }
-    default:
-        return []
-    }
-}
-
 enum QrStudioBackdrop: Equatable {
     case color(QrStudioPalette)
     case theme(QrStudioTheme)

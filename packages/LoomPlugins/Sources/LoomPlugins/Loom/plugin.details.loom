@@ -1,0 +1,24 @@
+import "./plugin.parts.loom"
+title "Plugins.Details"
+meta analytics = "settings.plugins.details"
+
+state plugins = []
+state journal = []
+state selected = null
+state error = ""
+state busy = false
+state available = true
+state requiresNewerOS = false
+state showHeading = false
+
+Screen {
+    if error != "" {
+        SectionGap()
+        Card(trailing: 0) {
+            Text(error).font(.body).color(.red).padding(h: 14, v: 12).fillWidth()
+        }
+    }
+    if selected != null {
+        PluginDetails(plugin: selected, journal: journal, uninstall: true)
+    }
+}

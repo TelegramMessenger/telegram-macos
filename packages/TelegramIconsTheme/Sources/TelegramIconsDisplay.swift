@@ -36,7 +36,7 @@ public enum TelegramIconsDisplay {
             opaque = false
         }
         let alpha: CGImageAlphaInfo = opaque ? .noneSkipFirst : .premultipliedFirst
-        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: target, bitmapInfo: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: (image.width * 4 + 63) & ~63, space: target, bitmapInfo: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
             return image
         }
         context.setBlendMode(.copy)

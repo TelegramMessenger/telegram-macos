@@ -2,7 +2,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import FetchManager
 import InAppSettings
 
 private final class DownloadedMediaStoreContext {
@@ -99,7 +98,7 @@ private final class DownloadedMediaStoreManagerPrivateImpl {
     }
 }
 
-public final class DownloadedMediaStoreManagerImpl: DownloadedMediaStoreManager {
+public final class DownloadedMediaStoreManagerImpl {
     private let queue = Queue()
     private let impl: QueueLocalObject<DownloadedMediaStoreManagerPrivateImpl>
     

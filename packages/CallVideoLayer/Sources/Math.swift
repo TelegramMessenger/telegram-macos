@@ -101,7 +101,4 @@ extension Float {
     var toRadians: Float {
         return self / 180 * .pi
     }
-    var toDegrees: Float {
-        return self * (180 / .pi)
-    }
 }

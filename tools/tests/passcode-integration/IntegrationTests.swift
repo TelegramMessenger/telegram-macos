@@ -2114,7 +2114,7 @@ final class LocalWipeTests: XCTestCase {
         let source = try repositorySource("Telegram-Mac/app/AppDelegate.swift")
         let coldStart = try offset(of: "ColdStartPasslockController(status:", in: source)
         let logout = try offset(of: "logoutImpl: {", in: source, after: coldStart)
-        let end = try XCTUnwrap(source.range(of: "}), for: window)", range: logout ..< source.endIndex))
+        let end = try XCTUnwrap(source.range(of: "})\n                if let coldStartLock {", range: logout ..< source.endIndex))
         let body = String(source[logout ..< end.lowerBound])
         try assertMarkerBeforeShredWithoutFallback(body)
         XCTAssertLessThan(try offset(of: "shredLocalDatabaseKey(rootPath: rootPath)", in: body), try offset(of: "SharedNotificationManager.relaunchAfterLocalWipe()", in: body))
@@ -2157,7 +2157,7 @@ final class LocalWipeTests: XCTestCase {
 
     func testBothLockScreensConfirmWithADestructiveEraseButtonAndKeepTheLockOnFailure() throws {
         let catalog = try repositorySource("Telegram-Mac/en.lproj/Localizable.strings", encoding: .utf16)
-        for path in ["packages/PasscodeUI/Sources/PasscodeUI/PasscodeLockController.swift", "packages/PasscodeUI/Sources/PasscodeUI/ColdStartPasslockController.swift"] {
+        for path in ["packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift", "packages/PasscodeUI/Sources/PasscodeUI/ColdStartLock.swift"] {
             let prefix = path.contains("ColdStart") ? "coldStartPasslockController" : "passcodeLockController"
             let catalogPrefix = path.contains("ColdStart") ? "ColdStart.PasslockController" : "Passcode.LockController"
             let source = try repositorySource(path)
@@ -2522,7 +2522,7 @@ final class ProfileDataFormatTests: XCTestCase {
     }
 
     func testTheLockScreenOnlyOffersTheOldLogOutWithARealPasscode() throws {
-        let controller = try repositorySource("packages/PasscodeUI/Sources/PasscodeUI/ColdStartPasslockController.swift")
+        let controller = try repositorySource("packages/PasscodeUI/Sources/PasscodeUI/ColdStartLock.swift")
         XCTAssertNotNil(controller.range(of: "genericView.logoutImpl = { [weak self] in\n            self?.presentReset()\n        }"))
         XCTAssertNotNil(controller.range(of: "if coldStartEraseNeedsNoPasscodeConfirmation(passcode) {\n            information = strings().coldStartRecoveryResetConfirmation"))
         XCTAssertNotNil(controller.range(of: "Logger.shared.log(\"ColdStartLock\", \"shown: status"))

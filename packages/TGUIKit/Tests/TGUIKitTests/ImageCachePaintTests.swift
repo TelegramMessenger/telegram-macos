@@ -5,6 +5,7 @@ import ImageDecodeServer
 import SwiftSignalKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ImageCachePaintTests: XCTestCase {
     private var listener: NSXPCListener!

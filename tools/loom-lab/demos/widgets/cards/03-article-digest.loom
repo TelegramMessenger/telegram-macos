@@ -1,0 +1,37 @@
+title "Article digest"
+state stories = [
+    ["n": "01", "t": "Variable fonts land in the system font", "d": "Optical sizes and every weight from 100 to 900 are now one file. font-weight: 650 picks the nearest system weight.", "m": "Typography · 4 min", "g": ["#0b1b3a", "#1a5c6b", "#3fd0a0", "#7f5af0"], "s": [0, 0.35, 0.62, 1], "a": 45],
+    ["n": "02", "t": "Why your chat app does not need a web view", "d": "A web view per message costs a process, async height callbacks and a cold start. A layout engine costs a C++ object.", "m": "Architecture · 7 min", "g": ["#4fb3ff", "#1b6fd6", "#0a3d91", "#06264f"], "s": [0, 0.4, 0.75, 1], "a": 70],
+    ["n": "03", "t": "Linear gradients are the new icons", "d": "Thumbnails, avatars and badges from a single CSS property, one draw call each, no image decoding.", "m": "Graphics · 3 min", "g": ["#ffe3a3", "#f6c66b", "#e08a3c", "#b85a1f"], "s": [0, 0.3, 0.65, 1], "a": 70],
+    ["n": "04", "t": "Gumbo at 10: lessons from an HTML5 parser", "d": "The parser that repairs your unclosed tags turns ten. Its authors look back at the adoption agency algorithm.", "m": "Parsing · 9 min", "g": ["#a8e6a1", "#6fcf7a", "#2f8f45", "#163d20"], "s": [0, 0.3, 0.65, 1], "a": 70],
+    ["n": "05", "t": "Dark mode is a stylesheet, not a feature", "d": "Swap one block of custom properties under a media query, re-render, done.", "m": "Design · 2 min", "g": ["#ffd166", "#ff8c42", "#ff3b6b", "#7a1f5c"], "s": [0, 0.4, 0.7, 1], "a": 80],
+    ["n": "06", "t": "The surprising cost of a text width", "d": "Layout calls text_width() once per word. Cache it and re-layout becomes free; forget to, and scrolling stutters.", "m": "Performance · 5 min", "g": ["#e3e7ee", "#b9c3d3", "#7f8ea3"], "s": [0, 0.55, 1], "a": 45]
+]
+
+component Story(s) {
+    VStack(spacing: 0) {
+        Divider()
+        HStack(spacing: 0, alignment: .top) {
+            Text(s.n).font(size: 24, weight: .heavy).color("#ff6b35").lineHeight(1).frame(width: 36)
+            VStack(spacing: 0, alignment: .leading) {
+                Text(s.t).font(size: 15, weight: .bold)
+                Text(s.d).font(size: 12).color(.secondary)
+                Text(s.m).font(size: 11).color(.secondary).padding(top: 4)
+            }.grow().padding(trailing: 12)
+            Rect().frame(width: 76, height: 76).gradient(colors: s.g, stops: s.s, angle: s.a).cornerRadius(10)
+        }.padding(h: 14, v: 12)
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack(spacing: 10) {
+        Rect().frame(width: 30, height: 30).gradient(colors: ["#ff6b35", "#ffb347"], angle: 45).cornerRadius(8)
+        VStack(spacing: 0, alignment: .leading) {
+            Text("This week in rendering").font(size: 18, weight: .heavy)
+            Text("Issue 142 · 6 stories · 30 min total").font(size: 11).color(.secondary)
+        }.grow()
+    }.padding(h: 14, v: 12)
+    for s in stories key s.n { Story(s: s) }
+    Divider()
+    Text("You get this because you subscribed on 3 March. [Manage](manage)").markdown().font(size: 12).color(.secondary).textAlign(.center).fillWidth().padding(h: 14, v: 10).onLink { emit("link", url) }
+}.font(size: 14).lineHeight(1.3).background(.card).border(.separator, 1).cornerRadius(14).clip()

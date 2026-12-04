@@ -4,7 +4,6 @@ import ColorPalette
 import ThemeSettings
 import InAppSettings
 import TelegramTheme
-import GeneralRows
 
 enum UITestBootstrap {
     private static var retained: [NSImage] = []
@@ -19,12 +18,9 @@ enum UITestBootstrap {
             _ = image.setName(name)
             retained.append(image)
         }
-        GeneralRowsHooks.install(.placeholder)
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.theme($0) },
             icons: { generateIcons(from: $0, bubbled: $1) },
-            sendingFrame: { generateSendingFrame($0) },
-            clockMinImage: { generateClockMinImage($0) },
             chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) },
             chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) },
             setDefaultTheme: { _ in },

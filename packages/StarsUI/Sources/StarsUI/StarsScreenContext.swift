@@ -53,12 +53,15 @@ final class StarsScreenContext {
         }
     }
 
-    func showChild(_ build: () -> ModalViewController, show: (ModalViewController) -> Void) {
+    func showChild(_ build: () -> ModalViewController?, show: (ModalViewController) -> Void) {
         guard isOpen else { return }
         let lifetime = analytics.beginPresentation()
-        let controller = build()
+        guard let controller = build() else {
+            lifetime.end()
+            return
+        }
         controller.analyticsContext = analytics
-        (controller as? InputDataModalController)?.current.analyticsContext = analytics
+        (controller as? LoomModalController)?.screen.analyticsContext = analytics
         let onDeinit = controller.onDeinit
         controller.onDeinit = {
             let delivery = self.analytics.beginPresentation()

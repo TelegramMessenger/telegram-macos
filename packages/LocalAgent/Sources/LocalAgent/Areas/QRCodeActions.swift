@@ -62,14 +62,14 @@ extension LocalAgentActionDispatcher {
         let destination = LocalAgentActionDispatcher.string(params["chat"]) ?? "me"
         return chat(["chat": destination], permissions: permissions).flatMap { target in
             guard let data = self.environment.qrCode(link) else {
-                return .failure(.failed(L10n.qrCodeActionsCreateFailed))
+                return .failure(.failed(L.qrCodeActions.createFailed))
             }
             let name = "qr.png"
             var stored: [String: Any] = ["as": LocalAgentFile.Kind.photo.rawValue]
             stored["caption"] = caption
             stored["topic"] = topic.map { Int($0) }
             let preview = AIAssistantRecord.IncomingFile(name: name, mimeType: "image/png", data: data)
-            let confirmation = LocalAgentConfirmation(title: L10n.qrCodeActionsSendAQRCode, text: L10n.qrCodeActionsSendQRCodeInfo(link, target.title, caption.map { L10n.qrCodeActionsCaption($0) } ?? L10n.qrCodeActionsNothingIsSentUntilYouTapSend), actionTitle: L10n.qrCodeActionsSend, preview: preview, draft: LocalAgentConfirmation.Draft(chat: target.title, text: caption ?? "", peer: Int64(target.id), tool: "send_file", params: LocalAgentActionDispatcher.draftParams("send_file", stored, chat: target, name: name)))
+            let confirmation = LocalAgentConfirmation(title: L.qrCode.actionsSendAQRCode, text: L.qrCode.actionsSendQRCodeInfo(link, target.title, caption.map { L.qrCode.actionsCaption($0) } ?? L.qrCode.actionsNothingIsSentUntilYouTapSend), actionTitle: L.qrCode.actionsSend, preview: preview, draft: LocalAgentConfirmation.Draft(chat: target.title, text: caption ?? "", peer: Int64(target.id), tool: "send_file", params: LocalAgentActionDispatcher.draftParams("send_file", stored, chat: target, name: name)))
             if self.handOff(rule, confirmation) {
                 return .success(["drafted": name, "awaiting_user": true, "chat": target.json, "link": link, "note": LocalAgentActionDispatcher.handedOffNote])
             }

@@ -3,6 +3,11 @@ import SwiftSignalKit
 @testable import StarsUI
 
 final class StarGiftPurchaseTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        EnglishCatalog.install()
+    }
+
     private enum PurchaseError {
         case failed
     }

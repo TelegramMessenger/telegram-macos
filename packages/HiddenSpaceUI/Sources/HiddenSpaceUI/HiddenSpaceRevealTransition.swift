@@ -14,10 +14,6 @@ public final class HiddenSpaceRevealTransition {
     private let cover: NSView
     private var state: State = .covering
 
-    public var isCovering: Bool {
-        return self.state == .covering
-    }
-
     public init?(window: NSWindow, origin: NSView) {
         guard let host = window.contentView, origin.window === window else {
             return nil

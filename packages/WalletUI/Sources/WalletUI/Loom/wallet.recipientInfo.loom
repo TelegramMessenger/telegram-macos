@@ -1,0 +1,49 @@
+title ""
+meta presentation = "modal"
+meta header = true
+meta width = 280
+meta returnKey = "primary"
+meta modalBackground = "background"
+meta analytics = "app.alert"
+meta acceptsFocus = false
+
+import ui
+import walletTransaction
+
+state info = []
+state address = ""
+state addressSpans = []
+state copyLabel = ""
+state ok = ""
+state glassAppearance = "light"
+
+on primary() { ui.done() }
+on secondary() { ui.done() }
+on openPeer() { ui.done("openPeer") }
+on copy() { walletTransaction.copyAddress(address) }
+
+component AlertButton(title, color, tint = "") {
+    ModalWideButton(title: title, color: color)
+        .frame(maxWidth: "infinity")
+        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glassAppearance)
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        Spacer().frame(height: 1)
+        VStack(spacing: 0, alignment: .center) {
+            Text(spans: info).font(size: 13).textAlign("center").onLink { emit("openPeer") }.id("info")
+        }.padding(h: 20).fillWidth()
+        Spacer().frame(height: 16)
+        VStack(spacing: 0) {
+            VStack(spacing: 0, alignment: .center) {
+                Text(spans: addressSpans).textAlign("center").padding(h: 16, v: 12).fillWidth()
+            }.fillWidth().background("card").cornerRadius(10).pressScale(1.03).pressOpacity(1)
+                .accessibility(copyLabel, value: address, role: "button").onTap { emit("copy") }.id("address")
+        }.padding(h: 20).fillWidth()
+        Spacer().frame(height: 20)
+        VStack(spacing: 0) {
+            AlertButton(title: ok, color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
+        }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+    }
+}.fillHeight()

@@ -1,0 +1,28 @@
+title "MessagePollStats.Title"
+meta analytics = "chat.poll_stats"
+meta priority = "medium"
+
+import pollStats
+
+state stats = ["ready": false, "loading": true, "onDemand": false, "chart": nil] from pollStats.timeline()
+
+on change(slot) {
+    if slot == "stats" && stats.onDemand {
+        pollStats.loadTimeline()
+    }
+}
+
+FillScreen(bottom: 0) {
+    if stats.ready {
+        VStack(spacing: 0) {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionGap()
+                Header(text: l10n("MessagePollStats.VoteTimeline")).id("voteTimelineTitle")
+                if stats.chart != nil && stats.chart.state != "empty" {
+                    StatsChart(chart: stats.chart).id("voteTimeline")
+                }
+                SectionGap()
+            }.frame(width: "infinity", maxWidth: 640)
+        }.fillWidth().pixelCenter()
+    }
+}

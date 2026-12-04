@@ -1,7 +1,8 @@
 import AppKit
 
-class TableRowItem {
-    init(_ size: NSSize) {}
+class ChatListRow {
+    let initialSize: NSSize
+    init(_ size: NSSize) { initialSize = size }
     var stableId: AnyHashable { 0 }
     var height: CGFloat { 0 }
     func viewClass() -> AnyClass { NSView.self }
@@ -10,7 +11,7 @@ class TableRowItem {
 }
 
 typealias ChatListEmptyRowView = NSView
-func remainingTableHeight(for item: TableRowItem) -> CGFloat { 0 }
+func remainingTableHeight(for item: ChatListRow) -> CGFloat { 0 }
 protocol AccountContextProtocol {}
 struct RowContext: AccountContextProtocol {}
 enum PeerListMode { case chats, forum }
@@ -37,9 +38,10 @@ extension String {
     var nsstring: NSString { self as NSString }
 }
 
-struct RowStrings {
-    let chatListFilterEmpty = "Missing bundled ordinary-folder text"
-    let chatListEmptyForum = "Empty forum"
-    let chatListEmptyText = "Empty chat list"
+enum L {
+    enum chatList {
+        static let filterEmpty = "Missing bundled ordinary-folder text"
+        static let emptyForum = "Empty forum"
+        static let emptyText = "Empty chat list"
+    }
 }
-func strings() -> RowStrings { RowStrings() }

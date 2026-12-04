@@ -1,6 +1,6 @@
 import Cocoa
+import HostedRows
 import TGUIKit
-import GeneralRows
 import TelegramTheme
 import Localization
 import TelegramContext
@@ -50,28 +50,32 @@ enum AgentProfileRow: Equatable {
         }
     }
 
-    func item<Context: AccountContextProtocol>(size: NSSize, stableId: AnyHashable, viewType: GeneralViewType, arguments: UserInfoArguments<Context>, customTheme: GeneralRowItem.Theme?) -> TableRowItem {
+    func item<Context: AccountContextProtocol>(size: NSSize, stableId: AnyHashable, viewType: PeerInfoViewType, arguments: UserInfoArguments<Context>,
+                                               customTheme: PeerInfoRowTheme?) -> HostedRowItem {
         switch self {
         case let .connection(connection, selected):
-            return AgentProviderRowItem(size, stableId: stableId, context: arguments.context, provider: connection.provider, type: .selectable(selected), viewType: viewType, action: {
+            return AgentProviderRowItem(size, stableId: stableId, context: arguments.context, provider: connection.provider,
+                                        type: .selectable(selected), viewType: viewType, action: {
                 arguments.selectAgentConnection(connection)
             }, menuItems: {
-                [ContextMenuItem(strings().modalDelete, handler: {
+                [ContextMenuItem(L.modal.delete, handler: {
                     arguments.removeAgentConnection(connection)
                 }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)]
             }, customTheme: customTheme)
         case let .model(name):
-            return PeerInfoActionRowItem(size, stableId: stableId, name: strings().agentProfileRowModel, type: name.map(GeneralInteractedType.nextContext) ?? .next, viewType: viewType, action: { arguments.openAgentPicker(.model) }, customTheme: customTheme)
+            return PeerInfoActionRowItem(size, stableId: stableId, name: L.agent.profileRowModel, type: name.map(PeerInfoInteractedType.nextContext) ?? .next, viewType: viewType, action: { arguments.openAgentPicker(.model) }, customTheme: customTheme)
         case let .effort(effort):
-            return PeerInfoActionRowItem(size, stableId: stableId, name: strings().agentProfileRowReasoningEffort, type: .nextContext(effort.agentTitle), viewType: viewType, action: { arguments.openAgentPicker(.effort) }, customTheme: customTheme)
+            return PeerInfoActionRowItem(size, stableId: stableId, name: L.agent.profileRowReasoningEffort, type: .nextContext(effort.agentTitle), viewType: viewType, action: { arguments.openAgentPicker(.effort) }, customTheme: customTheme)
         case let .add(hasConnections):
-            return PeerInfoActionRowItem(size, stableId: stableId, name: hasConnections ? strings().agentProfileRowAddAnotherProvider : strings().agentProfileRowAddAPIKey, icon: theme.icons.chat_filter_add, nameStyle: .init(font: .normal(.title), foregroundColor: theme.colors.accent), viewType: viewType, action: arguments.addAgentProvider, customTheme: customTheme)
+            return PeerInfoActionRowItem(size, stableId: stableId, name: hasConnections ? L.agent.profileRowAddAnotherProvider : L.agent.profileRowAddAPIKey, icon: theme.icons.chat_filter_add, nameStyle: .init(font: .normal(.title), foregroundColor: theme.colors.accent), viewType: viewType, action: arguments.addAgentProvider, customTheme: customTheme)
         case let .info(hasConnections):
-            return GeneralTextRowItem(size, stableId: stableId, text: .plain(hasConnections ? strings().agentProfileRowDeleteProviderHint : strings().agentProfileRowSubscriptionRequired), viewType: .textBottomItem, customTheme: customTheme)
+            return PeerInfoSectionTextItem.make(size, stableId: stableId,
+                                                text: .plain(hasConnections ? L.agent.profileRowDeleteProviderHint : L.agent.profileRowSubscriptionRequired),
+                                                viewType: .textBottomItem)
         case .loading:
-            return PeerInfoActionRowItem(size, stableId: stableId, name: strings().agentProfileRowLoadingProviders, type: .loading, viewType: viewType, enabled: false, customTheme: customTheme)
+            return PeerInfoActionRowItem(size, stableId: stableId, name: L.agent.profileRowLoadingProviders, type: .loading, viewType: viewType, enabled: false, customTheme: customTheme)
         case .retry:
-            return PeerInfoActionRowItem(size, stableId: stableId, name: strings().agentProfileRowLoadFailed, nameStyle: .init(font: .normal(.title), foregroundColor: theme.colors.accent), viewType: viewType, action: arguments.reloadAgentConnections, customTheme: customTheme)
+            return PeerInfoActionRowItem(size, stableId: stableId, name: L.agent.profileRowLoadFailed, nameStyle: .init(font: .normal(.title), foregroundColor: theme.colors.accent), viewType: viewType, action: arguments.reloadAgentConnections, customTheme: customTheme)
         }
     }
 }

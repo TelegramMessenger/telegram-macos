@@ -1,23 +1,11 @@
-import Foundation
+import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import Cocoa
-import TelegramContext
 import TelegramTheme
-import TelegramUtils
 import TelegramMedia
-import TelegramMediaUtils
-import TelegramMediaResources
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
-import ChatHistoryModel
 import AvatarUI
-import GeneralRows
 import PremiumUI
 
 
@@ -27,8 +15,14 @@ public final class ChatInputSendAsView : Control {
     private var peers: [SendAsPeer]?
     private var currentPeerId: PeerId?
     private var avatar: AvatarControl?
+    private var loomHost: ChatInputSendAsLoomHost?
+    private var loomUnavailable = false
     
     public var menuPresentation: AppMenu.Presentation?
+
+    var menuInteraction: ChatInteraction? {
+        chatInteraction
+    }
     
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -37,54 +31,24 @@ public final class ChatInputSendAsView : Control {
         
         
         self.contextMenu = { [weak self] in
-            
-            let menu = ContextMenu(presentation: self?.menuPresentation ?? .init(colors: theme.colors), betterInside: true)
-            
-            guard let list = self?.peers else {
-                return nil
-            }
-            guard let chatInteraction = self?.chatInteraction else {
-                return nil
-            }
-            let currentPeerId = self?.currentPeerId
-            
-            let context = chatInteraction.interactionContext
-            
-            var items:[ContextMenuItem] = []
-            
-            var peers = list
-            if let index = peers.firstIndex(where: { $0.peer.id == currentPeerId }) {
-                peers.move(at: index, to: 0)
-            }
-            let header = ContextMenuItem(strings().chatSendAsHeader)
-            header.isEnabled = false
-            items.append(header)
-            
-            for (i, peer) in peers.enumerated() {
-                items.append(ContextSendAsMenuItem(peer: peer, context: context, isSelected: i == 0, handler: { [weak self] in
-                    self?.toggleSendAs(peer, context: context)
-                }))
-            }
-                    
-            for item in items {
-                menu.addItem(item)
-            }
-            return menu
+            self?.makeMenu()
         }
         
     }
-    
-    
-    private func toggleSendAs(_ peer: SendAsPeer, context: any AccountContextProtocol) {
-        if peer.isPremiumRequired && !context.isPremium {
-            prem(with: PremiumBoardingController(context: context, source: .send_as), for: context.window)
-        } else {
-            self.chatInteraction?.toggleSendAs(peer.peer.id)
+
+    private func makeMenu() -> ContextMenu? {
+        guard let list = self.peers, let chatInteraction = self.chatInteraction else {
+            return nil
         }
+        return ChatInputSendAsShared.menu(peers: list, currentPeerId: currentPeerId, chatInteraction: chatInteraction, presentation: menuPresentation)
     }
     
     public override func layout() {
         super.layout()
+        if let loomHost {
+            loomHost.layout(size: frame.size)
+            return
+        }
         guard let avatar = self.avatar else {
             return
         }
@@ -101,14 +65,38 @@ public final class ChatInputSendAsView : Control {
     
     public var first: Bool = true
     
-    public func update(_ peers: [SendAsPeer], currentPeerId: PeerId, chatInteraction: ChatInteraction, animated: Bool, photoSize: CGFloat = 30) {
+    private func makeLoomHost(_ chatInteraction: ChatInteraction) -> ChatInputSendAsLoomHost? {
+        if let loomHost {
+            return loomHost
+        }
+        guard !loomUnavailable, avatar == nil, let host = ChatInputSendAsLoomHost(context: chatInteraction.interactionContext, size: frame.size) else {
+            loomUnavailable = true
+            return nil
+        }
+        host.mount()
+        addSubview(host.container)
+        host.screen.role = "sendas"
+        host.onTap = { [weak self, weak host] in
+            guard let host else { return }
+            ChatInputGlassDrag.showMenu(self?.makeMenu(), screen: host.screen)
+        }
+        loomHost = host
+        return host
+    }
+
+    public func update(_ peers: [SendAsPeer], currentPeerId: PeerId, chatInteraction: ChatInteraction, animated: Bool, photoSize: CGFloat = 30, loom: Bool = false) {
         let currentIsUpdated = self.currentPeerId != currentPeerId
         self.currentPeerId = currentPeerId
         self.peers = peers
         self.chatInteraction = chatInteraction
         
         let currentPeer = peers.first(where: { $0.peer.id == currentPeerId })
-        self.setAccessibilityLabel([strings().voiceOverChatSendAs, currentPeer?.peer._asPeer().displayTitle].compactMap { $0 }.joined(separator: ", "))
+        self.setAccessibilityLabel(ChatInputSendAsShared.label(currentPeer))
+        if loom, currentIsUpdated, let host = makeLoomHost(chatInteraction) {
+            host.switchTo(currentPeer?.peer._asPeer(), photoSize: photoSize, animated: animated, animatesIn: animated && !first, size: frame.size)
+            first = false
+            return
+        }
         if currentIsUpdated {
             
             if let view = self.avatar {
@@ -135,6 +123,101 @@ public final class ChatInputSendAsView : Control {
             if animated, !first {
                 avatar.layer?.animateScaleSpring(from: 0.1, to: 1.0, duration: 0.3)
             }
+            first = false
+        }
+    }
+}
+
+enum ChatInputSendAsShared {
+    static func label(_ currentPeer: SendAsPeer?) -> String {
+        return [L.voiceOver.chatSendAs, currentPeer?.peer._asPeer().displayTitle].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    static func menu(peers list: [SendAsPeer], currentPeerId: PeerId?, chatInteraction: ChatInteraction, presentation: AppMenu.Presentation?) -> ContextMenu {
+        let menu = ContextMenu(presentation: presentation ?? .init(colors: theme.colors), betterInside: true)
+        let context = chatInteraction.interactionContext
+        var items:[ContextMenuItem] = []
+        var peers = list
+        if let index = peers.firstIndex(where: { $0.peer.id == currentPeerId }) {
+            peers.move(at: index, to: 0)
+        }
+        let header = ContextMenuItem(L.chat.sendAsHeader)
+        header.isEnabled = false
+        items.append(header)
+        for (i, peer) in peers.enumerated() {
+            items.append(ContextSendAsMenuItem(peer: peer, context: context, isSelected: i == 0, handler: { [weak chatInteraction] in
+                guard let chatInteraction else { return }
+                toggle(peer, chatInteraction: chatInteraction)
+            }))
+        }
+        for item in items {
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    static func toggle(_ peer: SendAsPeer, chatInteraction: ChatInteraction) {
+        let context = chatInteraction.interactionContext
+        if peer.isPremiumRequired && !context.isPremium {
+            prem(with: PremiumBoardingController(context: context, source: .send_as), for: context.window)
+        } else {
+            chatInteraction.toggleSendAs(peer.peer.id)
+        }
+    }
+}
+
+final class ChatInputSendAsModel {
+    static let size = NSMakeSize(34, 34)
+
+    let host: ChatInputSendAsLoomHost
+    private weak var chatInteraction: ChatInteraction?
+    private var peers: [SendAsPeer]?
+    private var currentPeerId: PeerId?
+    private var first = true
+    var menuPresentation: AppMenu.Presentation?
+
+    var screen: ChatInputPartScreen {
+        host.screen
+    }
+
+    var isVisible: Bool {
+        host.isVisible
+    }
+
+    init?(chatInteraction: ChatInteraction) {
+        guard let host = ChatInputSendAsLoomHost(context: chatInteraction.interactionContext, size: ChatInputSendAsModel.size) else { return nil }
+        self.host = host
+        self.chatInteraction = chatInteraction
+        host.screen.role = "sendas"
+        host.set(visible: false, animated: false)
+        host.onTap = { [weak self] in
+            self?.showMenu()
+        }
+    }
+
+    private func showMenu() {
+        guard let peers, let chatInteraction else { return }
+        let menu = ChatInputSendAsShared.menu(peers: peers, currentPeerId: currentPeerId, chatInteraction: chatInteraction, presentation: menuPresentation)
+        ChatInputGlassDrag.showMenu(menu, screen: host.screen)
+    }
+
+    func setVisible(_ visible: Bool, animated: Bool) {
+        host.set(visible: visible, animated: animated && host.screen.hostWindow != nil)
+    }
+
+    func attach(to document: ChatInputDocumentHost) {
+        host.screen.attach(to: document, role: "sendas")
+    }
+
+    func update(_ peers: [SendAsPeer], currentPeerId: PeerId, chatInteraction: ChatInteraction, animated: Bool, photoSize: CGFloat = 34) {
+        let currentIsUpdated = self.currentPeerId != currentPeerId
+        self.currentPeerId = currentPeerId
+        self.peers = peers
+        self.chatInteraction = chatInteraction
+        let currentPeer = peers.first(where: { $0.peer.id == currentPeerId })
+        host.label = ChatInputSendAsShared.label(currentPeer)
+        if currentIsUpdated {
+            host.switchTo(currentPeer?.peer._asPeer(), photoSize: photoSize, animated: animated, animatesIn: animated && !first, size: ChatInputSendAsModel.size)
             first = false
         }
     }

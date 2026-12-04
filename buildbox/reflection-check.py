@@ -8,7 +8,7 @@ XCCONFIG = os.path.join(ROOT, "buildbox", "swift-optimization.xcconfig")
 BLOCKING = re.compile(r"Mirror\(reflecting|(?<![\w.])dump\(|import SwiftUI|import Combine|ObservableObject|@Published|DynamicProperty|String\(reflecting: (?!type\(of)")
 REVIEW = re.compile(r"String\(describing: (?!type\(of)|\bprint\(|debugPrint\(")
 REVIEWED = {
-    "packages/TGUIKit/Sources/ScrollableSegmentView.swift": "UIEquatable(",
+    "packages/TGUIKit/Sources/UIEquatable.swift": "UIEquatable(",
 }
 KEYLIKE = re.compile(r"(Identifier|identifier|[kK]ey|_id_|equatable|forKey|UserDefaults|fileName|appendingPathComponent|== \")[^\n]*\\\((?![^)]*(\.rawValue|\.id\b|\.count|\.hashValue|Int\(|String\())")
 

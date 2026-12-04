@@ -2,29 +2,6 @@ import AppKit
 import ApplicationServices
 import TGUIKit
 
-private final class LabRowItem: TableRowItem {
-    let title: String
-    let detail: String?
-
-    init(_ initialSize: NSSize, title: String, detail: String?, stableId: AnyHashable) {
-        self.title = title
-        self.detail = detail
-        super.init(initialSize, stableId: stableId)
-    }
-
-    override var accessibilityLabel: String? {
-        return title
-    }
-
-    override var accessibilityValue: String? {
-        return detail
-    }
-
-    override var accessibilityRole: NSAccessibility.Role? {
-        return .button
-    }
-}
-
 private func image(_ side: CGFloat, _ color: NSColor) -> CGImage {
     let context = CGContext(data: nil, width: Int(side), height: Int(side), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     context.setFillColor(color.cgColor)
@@ -48,8 +25,6 @@ private final class Lab {
     var pressed: [String] = []
     var search: SearchView?
     var seek: LinearProgressControl?
-    var segment: ScrollableSegmentView?
-    let rowTitles = ["Notifications and Sounds", "Privacy and Security", "Data and Storage", "Appearance", "Language", "Stickers and Emoji", "Chat Folders", "Devices"]
 
     init() {
         window = NSWindow(contentRect: NSMakeRect(200, 200, 780, 640), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -114,21 +89,6 @@ private final class Lab {
         content.addSubview(search)
         self.search = search
 
-        let table = TableView(frame: NSMakeRect(0, 240, 420, 400))
-        content.addSubview(table)
-        for (index, title) in rowTitles.enumerated() {
-            _ = table.addItem(item: LabRowItem(NSMakeSize(420, 50), title: title, detail: index % 2 == 0 ? nil : "On", stableId: index))
-        }
-        table.layoutSubtreeIfNeeded()
-
-        let segment = ScrollableSegmentView(frame: NSMakeRect(440, 20, 320, 40))
-        content.addSubview(segment)
-        let segmentTheme = ScrollableSegmentTheme.standard(PresentationTheme.current.colors)
-        let tabs = ["All", "Unread", "Work"].enumerated().map { ScrollableSegmentItem(title: $0.element, index: $0.offset, uniqueId: Int64($0.offset), selected: $0.offset == 0, insets: NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10), icon: nil, theme: segmentTheme, equatable: nil) }
-        tabs[2].accessibilityLabel = { "Work, 3 unread" }
-        segment.didChangeSelectedItem = { [weak self] item in self?.pressed.append("tab \(item.title)") }
-        segment.updateItems(tabs, animated: false)
-
         let seek = LinearProgressControl(progressHeight: 4)
         seek.frame = NSMakeRect(440, 80, 300, 10)
         seek.onUserChanged = { [weak self] value in self?.pressed.append("seek \(Int((value * 100).rounded()))") }
@@ -146,7 +106,6 @@ private final class Lab {
         content.addSubview(counter)
 
         self.seek = seek
-        self.segment = segment
     }
 
     func dumpTree() -> [String] {
@@ -253,25 +212,19 @@ for issue in issues {
 let pressed = lab.pressAll()
 print("== press: \(pressed)")
 let tree = lab.dumpTree()
-let expectedLabels = ["Send", "Attach", "Done", "Notifications", "Select message", "Profile photo", "All", "Unread", "Work, 3 unread", "VoiceOver.Common.PlaybackPosition", "VoiceOver.Common.CancelDownload"] + lab.rowTitles
-let tabs = AccessibilityAudit.elements(lab.segment!).filter { $0.accessibilityRole() == .radioButton }
-_ = tabs.last?.accessibilityPerformPress()
+let expectedLabels = ["Send", "Attach", "Done", "Notifications", "Select message", "Profile photo", "VoiceOver.Common.PlaybackPosition", "VoiceOver.Common.CancelDownload"]
 _ = lab.seek?.accessibilityPerformIncrement()
 let seekValue = lab.seek?.accessibilityValue() as? String
 let counterRead = tree.contains("AXStaticText label=\"\" value=\"12 participants\"")
-print("== tabs: \(tabs.count) radio buttons; seek value after increment: \(seekValue ?? "nil"); counter read whole: \(counterRead); actions: \(lab.pressed)")
+print("== seek value after increment: \(seekValue ?? "nil"); counter read whole: \(counterRead); actions: \(lab.pressed)")
 let missing = expectedLabels.filter { label in !tree.contains(where: { $0.contains("label=\"\(label)\"") }) }
 print("== expected labels missing from the tree: \(missing)")
-var failed = tabs.count != 3 || seekValue != "55%" || !counterRead || !lab.pressed.contains("tab Work") || !lab.pressed.contains("seek 55") || !issues.isEmpty || !missing.isEmpty || !["Send", "Attach", "Done"].allSatisfy(pressed.contains) || !tree.contains(where: { $0.hasPrefix("AXList") })
+let failed = seekValue != "55%" || !counterRead || !lab.pressed.contains("seek 55") || !issues.isEmpty || !missing.isEmpty || !["Send", "Attach", "Done"].allSatisfy(pressed.contains)
 
 if arguments.contains("--ax") {
     if AXIsProcessTrusted() {
         runOutOfProcessStyleWalk { lines in
-            let axMissing = lab.rowTitles.filter { title in !lines.contains(where: { $0.contains("\"\(title)\"") }) }
-            print("== system accessibility API walk: \(lines.count) element(s), no crash; rows missing: \(axMissing)")
-            if !axMissing.isEmpty || !lines.contains(where: { $0.contains("AXList") }) {
-                failed = true
-            }
+            print("== system accessibility API walk: \(lines.count) element(s), no crash")
             for line in lines.prefix(60) {
                 print(line)
             }

@@ -1,0 +1,261 @@
+import telegram
+import store
+import plugin
+import time
+import ui from "./chrome.loom"
+import fmt from "./formatters.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state storedSnaps = nil from store.watch("snapshots", nil)
+state now = 1795392000 from time.now(60000, false)
+
+state activePeer = "peer:0:9"
+state tab: fmt.TrackerTab = .history
+state giftFilter = "all"
+state giftSort = "date"
+state txDirection = "all"
+state chartRange = [0.0, 1.0]
+state chartVisible = ["stars"]
+state feedback = ""
+state errorMsg = ""
+
+state balance = "__loading__" from telegram.stars.balance()
+state transactions = "__loading__" from telegram.stars.transactions(direction: txDirection, cursor: nil, count: 20)
+state peerGifts = "__loading__" from telegram.gifts.peer(peerId: activePeer, filter: giftFilter, sort: giftSort, count: 36)
+state catalog = "__loading__" from telegram.gifts.catalog()
+
+async func requestAccess(perm: string) {
+    errorMsg = ""
+    try {
+        let ok = await plugin.request(perm)
+        if !ok { errorMsg = l10n("GrantDeclined", perm) }
+    } catch err {
+        errorMsg = l10n("GrantError", err)
+    }
+}
+
+on invoke(input) {
+    if input.peerId != nil { activePeer = input.peerId }
+    if input.payload != nil && input.payload.tab != nil {
+        tab = fmt.TrackerTab.from(input.payload.tab) ?? tab
+    }
+}
+
+on storeError(reason, key) { errorMsg = l10n("StoreError", reason) }
+on readError(src, reason) {
+    if reason == "budgetExceeded" || reason == "rateLimited" {
+        errorMsg = src + ": " + reason
+    }
+}
+exclusive on grantStars() { await requestAccess("stars.read") }
+exclusive on grantGifts() { await requestAccess("gifts.read") }
+
+ScrollView {
+    let hasStars = contains(grants, "stars.read")
+    let hasGifts = contains(grants, "gifts.read")
+    let amountNum = balance != "__loading__" && balance != nil ? (parseInt(balance.amount ?? "0") ?? 0) : 0
+    let snaps = fmt.resolvedSnapshots(storedSnaps, amountNum)
+    let delta = fmt.deltaAmount(snaps)
+    let giftItems = peerGifts != "__loading__" && peerGifts != nil ? (peerGifts.items ?? []) : []
+    let txItems = transactions != "__loading__" && transactions != nil ? (transactions.items ?? []) : []
+    let catalogItems = catalog != "__loading__" && catalog != nil ? catalog : []
+
+    VStack(spacing: 12, alignment: .leading) {
+        ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
+            slot trailing {
+                if hasStars && contains(grants, "store") && balance != "__loading__" && balance != nil {
+                    Button(l10n("SnapshotAction")) {
+                        let next = snaps + [["ts": round(now), "amount": amountNum]]
+                        store.set("snapshots", slice(next, max(0, count(next) - 30), count(next)))
+                        feedback = l10n("SnapshotSaved")
+                    }.id("save-snapshot")
+                }
+            }
+        }
+
+        if !hasStars && !hasGifts {
+            ui.StateCard(kind: "denied", title: l10n("PermissionDeniedTitle"), detail: l10n("PermissionDeniedBody")) {
+                HStack(spacing: 8) {
+                    Button(l10n("GrantStars")) { emit("grantStars") }.id("grant-stars")
+                    Button(l10n("GrantGifts")) { emit("grantGifts") }.id("grant-gifts")
+                }
+            }.id("permission-denied")
+        } else {
+            VStack(spacing: 8, alignment: .leading) {
+                HStack(alignment: .center) {
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text(l10n("StarsBalanceLabel")).font(size: 11).color(.secondary)
+                        if !hasStars {
+                            Button(l10n("GrantStars")) { emit("grantStars") }
+                        } else if balance == "__loading__" {
+                            Spinner().frame(width: 18, height: 18).id("stars-loading")
+                        } else if balance == nil {
+                            Text(l10n("StarsUnavailable")).font(size: 13).color(.red).id("stars-error")
+                        } else {
+                            Text("★ " + formatNumber(amountNum)).counter().font(size: 26, weight: .bold).color(.orange).id("stars-balance")
+                        }
+                    }
+                    Spacer()
+                    if hasStars && balance != "__loading__" && balance != nil {
+                        VStack(spacing: 2, alignment: .trailing) {
+                            Text(l10n("TrendDeltaLabel")).font(size: 10).color(.secondary)
+                            Text((delta >= 0 ? "+" : "") + formatNumber(delta) + " ★").font(size: 13, weight: .semibold).color(delta >= 0 ? .green : .red)
+                        }
+                    }
+                }.fillWidth()
+
+                if hasStars && balance != "__loading__" && balance != nil {
+                    Chart(type: .line, series: fmt.chartSeries(snaps, l10n("SeriesStars")), x: fmt.chartX(snaps), range: $chartRange, visible: $chartVisible, xFormat: .day, currency: "XTR", rate: 0.013, header: false, style: .classic)
+                        .frame(height: 135).fillWidth().id("stars-chart")
+                }
+            }.padding(12).fillWidth().background(.card).cornerRadius(12)
+
+            Segments(titles: [l10n("TabHistory", count(giftItems)), l10n("TabLedger", count(txItems)), l10n("TabCatalog", count(catalogItems))], selected: tab == .history ? 0 : (tab == .ledger ? 1 : 2), compact: true)
+                .frame(height: 30).fillWidth()
+                .onChange { tab = newValue == 0 ? .history : (newValue == 1 ? .ledger : .catalog) }
+                .id("tracker-tabs")
+
+            if tab == .ledger {
+                if !hasStars {
+                    ui.StateCard(kind: "denied", title: l10n("PermissionDeniedTitle"), detail: l10n("PermissionDeniedBody")) {
+                        Button(l10n("GrantStars")) { emit("grantStars") }
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        for dir in ["all", "incoming", "outgoing"] key dir {
+                            let on = txDirection == dir
+                            Text(l10n("Dir_" + dir))
+                                .font(size: 11, weight: on ? .semibold : .regular)
+                                .padding(h: 8, v: 4)
+                                .background(on ? .accent : .surface)
+                                .color(on ? .accentText : .text)
+                                .cornerRadius(8)
+                                .onTap { txDirection = dir; transactions = "__loading__" }
+                                .id("txdir-" + dir)
+                        }
+                        Spacer()
+                    }.fillWidth()
+                    if transactions == "__loading__" {
+                        ui.StateCard(kind: "loading", title: l10n("LoadingLedger"), detail: l10n("LoadingDetail")) {}
+                    } else if transactions == nil {
+                        ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("StarsUnavailable")) {}
+                    } else if count(txItems) == 0 {
+                        ui.StateCard(kind: "empty", title: l10n("EmptyLedgerTitle"), detail: l10n("EmptyLedgerBody")) {}
+                    } else {
+                        VStack(spacing: 6, alignment: .leading) {
+                            for tx in txItems key tx.id {
+                                let amt = tx.amount ?? 0
+                                HStack(spacing: 8) {
+                                    VStack(spacing: 2, alignment: .leading) {
+                                        Text(tx.title ?? tx.peer.title ?? l10n("StarsTxFallback")).font(size: 13, weight: .semibold).lineLimit(1)
+                                        Text(formatDate(tx.timestamp ?? 0, "short") ?? "").font(size: 10).color(.secondary)
+                                    }.grow(1)
+                                    Text((amt >= 0 ? "+" : "") + formatNumber(amt) + " ★")
+                                        .font(size: 13, weight: .bold).monospaced("digits")
+                                        .color(amt >= 0 ? .green : .orange)
+                                }.padding(10).fillWidth().background(.card).cornerRadius(10).id("tx-" + tx.id)
+                            }
+                        }
+                    }
+                }
+            } else if !hasGifts {
+                ui.StateCard(kind: "denied", title: l10n("GiftsDeniedTitle"), detail: l10n("GiftsDeniedBody")) {
+                    Button(l10n("GrantGifts")) { emit("grantGifts") }.id("grant-gifts-inline")
+                }
+            } else if tab == .history {
+                HStack(spacing: 6) {
+                    for f in fmt.giftFilters key f {
+                        let on = giftFilter == f
+                        Text(l10n("Filter_" + f))
+                            .font(size: 11, weight: on ? .semibold : .regular)
+                            .padding(h: 8, v: 4)
+                            .background(on ? .accent : .surface)
+                            .color(on ? .accentText : .text)
+                            .cornerRadius(8)
+                            .onTap { giftFilter = f; peerGifts = "__loading__" }
+                            .id("gfilter-" + f)
+                    }
+                    Spacer()
+                    Text(giftSort == "date" ? l10n("SortDate") : l10n("SortValue"))
+                        .font(size: 11).color(.accent)
+                        .onTap { giftSort = giftSort == "date" ? "value" : "date"; peerGifts = "__loading__" }
+                        .id("gift-sort")
+                }.fillWidth()
+
+                if peerGifts == "__loading__" {
+                    ui.StateCard(kind: "loading", title: l10n("LoadingGifts"), detail: l10n("LoadingDetail")).id("gifts-loading")
+                } else if peerGifts == nil {
+                    ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorGiftsBody")) {
+                        Button(l10n("Retry")) { peerGifts = "__loading__" }
+                    }.id("gifts-error")
+                } else if count(giftItems) == 0 {
+                    ui.StateCard(kind: "empty", title: l10n("EmptyGiftsTitle"), detail: l10n("EmptyGiftsBody")).id("gifts-empty")
+                } else {
+                    VStack(spacing: 8, alignment: .leading) {
+                        for item, i in giftItems key i {
+                            VStack(spacing: 4, alignment: .leading) {
+                                HStack(spacing: 6) {
+                                    Text(item.gift.title ?? item.gift.id ?? l10n("GiftFallback")).font(size: 13, weight: .semibold).grow(1)
+                                    if item.convertStars != nil {
+                                        Text("★ \(item.convertStars)").font(size: 11, weight: .semibold).color(.orange)
+                                    }
+                                    if item.number != nil {
+                                        Text("#\(item.number)").font(size: 11).monospaced().color(.accent)
+                                    }
+                                    if item.canUpgrade == true {
+                                        Text(l10n("Upgradable")).font(size: 10, weight: .semibold).padding(h: 6, v: 2).background(color(.green, opacity: 0.15)).color(.green).cornerRadius(6)
+                                    }
+                                }.fillWidth()
+                                if (item.text ?? "") != "" {
+                                    Text(item.text).font(size: 12).color(.secondary).lineLimit(2)
+                                }
+                                HStack {
+                                    Text(item.fromPeer.title ?? l10n("AnonymousSender")).font(size: 11).color(.secondary)
+                                    Spacer()
+                                    Text(formatDate(item.date ?? 0, "short") ?? "").font(size: 11).color(.secondary)
+                                }.fillWidth()
+                            }.padding(10).fillWidth().background(.card).cornerRadius(10)
+                        }
+                    }
+                }
+            } else {
+                if catalog == "__loading__" {
+                    ui.StateCard(kind: "loading", title: l10n("LoadingCatalog"), detail: l10n("LoadingDetail")) {}
+                } else if catalog == nil {
+                    ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorCatalogBody")) {}
+                } else if count(catalogItems) == 0 {
+                    ui.StateCard(kind: "empty", title: l10n("EmptyCatalogTitle"), detail: l10n("EmptyCatalogBody")) {}
+                } else {
+                    Grid(columns: 2, spacing: 8) {
+                        for g in catalogItems key g.id {
+                            VStack(spacing: 4, alignment: .leading) {
+                                HStack(spacing: 4) {
+                                    Text(g.title ?? g.id).font(size: 13, weight: .semibold).lineLimit(1).grow(1)
+                                    if g.soldOut == true {
+                                        Text(l10n("SoldOut")).font(size: 9, weight: .bold).padding(h: 5, v: 2).background(color(.red, opacity: 0.15)).color(.red).cornerRadius(5)
+                                    }
+                                }.fillWidth()
+                                if g.stars != nil {
+                                    Text("★ " + formatNumber(g.stars)).font(size: 12, weight: .bold).color(.orange)
+                                }
+                                if g.availabilityTotal != nil {
+                                    Text("\(g.availabilityRemains ?? 0) / \(g.availabilityTotal)").font(size: 10).monospaced("digits").color(.secondary)
+                                } else {
+                                    Text(g.kind ?? "catalog").font(size: 11).color(.secondary)
+                                }
+                            }.padding(10).fillWidth().background(.card).cornerRadius(10)
+                        }
+                    }
+                }
+            }
+        }
+
+        if errorMsg != "" {
+            Text(errorMsg).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8)
+        }
+        if feedback != "" {
+            Text(feedback).font(size: 11).color(.accent).padding(8).fillWidth().background(color(.accent, opacity: 0.12)).cornerRadius(8)
+        }
+    }.padding(14).fillWidth()
+}.fillWidth().fillHeight().background(.groupedBackground)

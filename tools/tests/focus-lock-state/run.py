@@ -107,6 +107,25 @@ final class LockStateHarness {
     ])
 
 
+def verify_lock_windows(swiftc, source, directory):
+    template = pathlib.Path(__file__).with_name("LockWindowTests.swift").read_text()
+    generated = template.replace(
+        "//TODOLOOM(focus-lock-window-policy)",
+        declaration(PASSCODE_TRIGGER.read_text(), "public func passcodeLockIsActive("),
+    ).replace(
+        "//TODOLOOM(focus-lock-window-helper)",
+        declaration(source, "func setRootSplitHidden("),
+    ).replace(
+        "//TODOLOOM(focus-lock-window-presentation)",
+        declaration(source, "let lockWindow: (Window) -> Void"),
+    )
+    tests = directory / "LockWindows.swift"
+    tests.write_text(generated)
+    executable = directory / "focus-lock-windows"
+    subprocess.run([swiftc, str(tests), "-o", str(executable)], check=True)
+    subprocess.run([str(executable)], check=True)
+
+
 def verify_sandbox_screen_state(swiftc, source, directory):
     screen_source = directory / "screen.swift"
     adapter = [declaration(source, name) for name in (
@@ -155,6 +174,7 @@ def main():
         executable = directory / "focus-lock-state"
         subprocess.run([args.swiftc, str(production), str(tests), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
+        verify_lock_windows(args.swiftc, SOURCE.read_text(), directory)
         if platform.system() == "Darwin":
             verify_sandbox_screen_state(args.swiftc, SOURCE.read_text(), directory)
 

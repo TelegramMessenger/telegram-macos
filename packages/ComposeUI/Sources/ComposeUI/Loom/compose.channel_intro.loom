@@ -1,0 +1,18 @@
+title "Telegram.ChannelIntroViewController"
+meta done = "Channel.Create"
+meta analytics = "create.channel.intro"
+meta removeAfterDisappear = true
+
+import channelIntro
+
+on done() { channelIntro.next() }
+
+VStack(spacing: 0) {
+    Image("icon.channelIntro").accessibility(role: "none")
+    VStack(spacing: 0) {
+        Text(l10n("Channel.IntroDescriptionHeader")).font(.title).textAlign(.center)
+        Text(l10n("Channel.IntroDescription")).font(.body).color(.secondary).textAlign(.center).padding(top: 16)
+    }.frame(maxWidth: 320).padding(top: 30)
+    TextButton(title: l10n("Channel.Intro.CreateChannel"), size: 14, weight: "medium").id("create").padding(top: 30)
+        .onTap { channelIntro.next() }
+}.padding(top: 30, bottom: 30).fillWidth()

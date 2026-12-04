@@ -48,10 +48,6 @@ final class ShareThemeConstructionTests: XCTestCase {
             return loaded
         }, icons: { palette, bubbled in
             return generateIcons(from: palette, bubbled: bubbled)
-        }, sendingFrame: { _ in
-            return ShareThemeConstructionTests.pixel()
-        }, clockMinImage: { _ in
-            return ShareThemeConstructionTests.pixel()
         }, chatGroupToggleSelected: { _, _ in
             return ShareThemeConstructionTests.pixel()
         }, chatGroupToggleUnselected: { _, _ in
@@ -97,7 +93,7 @@ final class ShareThemeConstructionTests: XCTestCase {
         }()
         TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in red }, icons: { palette, bubbled in
             return generateIcons(from: palette, bubbled: bubbled)
-        }, sendingFrame: { _ in ShareThemeConstructionTests.pixel() }, clockMinImage: { _ in ShareThemeConstructionTests.pixel() }, chatGroupToggleSelected: { _, _ in ShareThemeConstructionTests.pixel() }, chatGroupToggleUnselected: { _, _ in ShareThemeConstructionTests.pixel() }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }, liveStreamBadgeColor: { .red }))
+        }, chatGroupToggleSelected: { _, _ in ShareThemeConstructionTests.pixel() }, chatGroupToggleUnselected: { _, _ in ShareThemeConstructionTests.pixel() }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }, liveStreamBadgeColor: { .red }))
         let original = presentation
         defer { updateTheme(original) }
         updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .none, fonts: original.fonts))

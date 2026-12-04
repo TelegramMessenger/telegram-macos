@@ -61,6 +61,8 @@ final class ControllerView {
     func action(_ title: String) -> (() -> Void)? { actions.first(where: { $0.title == title })?.action }
     let input = ControllerInput()
     func rejectPasscode() { isVerifying = false; input.shake() }
+    var focused = 0
+    func focusInput() { focused += 1 }
 }
 
 final class ControllerWindow {
@@ -72,10 +74,9 @@ class ControllerBase {
     func viewWillDisappear(_ animated: Bool) {}
 }
 
-private final class ControllerFixture: ControllerBase {
+private final class ControllerFixture {
     let accountManager: ControllerMetadata
     let genericView = ControllerView()
-    let _doneValue = Promise<Bool>(false)
     let legacyCheckDisposable = MetaDisposable()
     let deviceKeyCheckDisposable = MetaDisposable()
     let clock = RecoveryClock()
@@ -83,14 +84,12 @@ private final class ControllerFixture: ControllerBase {
     var passcodeCheckGeneration: UInt64 = 0
     let passcodeVerificationQueue = Queue(name: "ControllerFixture.verification")
     var completed = 0
-    let updateCurrectController: () -> Void = {}
 
     init(accountManager: ControllerMetadata) { self.accountManager = accountManager }
-    func close() { completed += 1 }
+    func unlock() { completed += 1 }
+    func stopTouchIdObserver() {}
     func enter(_ passcode: String) { checkNextValue(passcode) }
     func submit(_ passcode: String) { submitPasscode(passcode) }
-    var window: ControllerWindow? = ControllerWindow()
-    func firstResponder() -> ControllerInput? { genericView.input }
     deinit { deviceKeyRecovery.cancel(); legacyCheckDisposable.dispose(); deviceKeyCheckDisposable.dispose() }
 
 __PASSCODE_CHECK_METHODS__
@@ -175,7 +174,7 @@ final class ActualPasscodeControllerTests: XCTestCase {
         controller.clock.advance(12)
         deliver(metadata, controller)
         let retry = controller.genericView.retry
-        controller.viewWillDisappear(false)
+        controller.disappear()
         IntegrationDeviceKeys.keychain.copyFailure = nil
         retry?()
         deliver(metadata, controller)
@@ -251,7 +250,7 @@ final class ActualPasscodeControllerTests: XCTestCase {
         let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: "old password"))
         let controller = ControllerFixture(accountManager: metadata)
         controller.enter("old password")
-        controller.viewWillDisappear(false)
+        controller.disappear()
         deliver(metadata, controller)
         XCTAssertEqual(controller.completed, 0)
         XCTAssertEqual(controller.genericView.input.failures, 0)

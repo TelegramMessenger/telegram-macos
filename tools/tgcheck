@@ -1,0 +1,560 @@
+#!/usr/bin/env python3
+import glob
+import gzip
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(HERE, "tgdocs"))
+
+USAGE = """tgcheck: typecheck the Swift targets you touched in seconds, against modules an earlier Debug build left in DerivedData.
+
+  tools/tgcheck <package | target | file>...    typecheck the target that owns each argument
+  tools/tgcheck --changed [--base <rev>]        every target with Swift files changed since <rev> (default HEAD) or uncommitted
+  tools/tgcheck --list-dd                       the DerivedData candidates, newest first, and their module counts
+  tools/tgcheck --app                           typecheck the Telegram app target (Telegram-Mac/) with the command the last Debug build used
+  tools/tgcheck --1013 <package|target|file>... build those targets for x86_64 macOS 10.13 with the Command Line Tools (slow, exact)
+
+Options: --dd <DerivedData/Build> (or TGCHECK_DD), --warnings, --verbose (print the swiftc command),
+  --flavour <debug|beta|stable|appstore|alpha|harness|release|all>[,...]: the channel conditions CI compiles with. Code under
+  #if !DEBUG, BETA, STABLE, APP_STORE or HARNESS is only checked in that flavour; release = beta,stable,appstore.
+  Default: debug for packages, debug and release for --app. --changed also checks the app target when Telegram-Mac/ files changed.
+It never builds dependencies: they come from the newest DerivedData that has all of them (Debug app builds, dd-* folders,
+agent-scratch/*/dd), preferring one built from this checkout. Errors in a dependency's API mean that DerivedData is older than your tree: pass a newer --dd or build once.
+Exit 0 when every target typechecks, 1 on errors, 2 when no DerivedData has the dependencies."""
+
+SKIP_DIRS = {".build", ".swiftpm", "Loom", "Fixtures", "fixtures"}
+FLAVOURS = {"debug": ["DEBUG"], "beta": ["BETA"], "stable": ["STABLE"], "appstore": ["APP_STORE"], "alpha": ["ALPHA"], "harness": ["BETA", "HARNESS"]}
+FLAVOUR_GROUPS = {"release": ["beta", "stable", "appstore"], "all": ["debug", "beta", "stable", "appstore", "alpha", "harness"]}
+DIAGNOSTIC = re.compile(r"^(?:[^\s|`][^:]*:\d+:\d+: |<unknown>:\d+: )?(error|warning): ")
+CHANNEL_DEFINES = {"DEBUG", "BETA", "STABLE", "APP_STORE", "ALPHA", "HARNESS", "PRODUCTION"}
+APP_DROPPED_WITH_VALUE = {"-output-file-map", "-emit-module-path", "-index-store-path", "-emit-objc-header-path", "-ivfsstatcache",
+                          "-dependency-scan-serialize-diagnostics-path", "-const-gather-protocols-list", "-clang-scanner-module-cache-path",
+                          "-sdk-module-cache-path", "-clang-build-session-file", "-working-directory"}
+APP_DROPPED = {"-c", "-incremental", "-enable-batch-mode", "-save-temps", "-explicit-module-build", "-emit-dependencies", "-emit-module",
+               "-serialize-diagnostics", "-emit-const-values", "-emit-objc-header", "-validate-clang-modules-once", "-g",
+               "-no-color-diagnostics", "-parseable-output", "-use-frontend-parseable-output", "-experimental-emit-module-separately"}
+
+
+def main_checkout():
+    try:
+        with open(os.path.join(ROOT, ".git")) as handle:
+            text = handle.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ROOT
+    if text.startswith("gitdir:"):
+        gitdir = os.path.normpath(os.path.join(ROOT, text[7:].strip()))
+        marker = os.sep + "worktrees" + os.sep
+        if marker in gitdir:
+            return os.path.dirname(gitdir.rpartition(marker)[0])
+    return ROOT
+
+
+def dd_candidates():
+    found = []
+    patterns = [os.path.expanduser("~/Library/Developer/Xcode/DerivedData/Telegram-Mac-*/Build")]
+    parent = os.path.dirname(main_checkout())
+    patterns += [os.path.join(parent, "dd-*", "Build"), os.path.join(parent, "agent-scratch", "*dd*", "Build"),
+                 os.path.join(parent, "agent-scratch", "*", "dd*", "Build")]
+    for pattern in patterns:
+        for build in glob.glob(pattern):
+            products = os.path.join(build, "Products", "Debug")
+            maps = os.path.join(build, "Intermediates.noindex", "GeneratedModuleMaps")
+            if os.path.isdir(products) and os.path.isdir(maps):
+                try:
+                    stamp = os.stat(products).st_mtime
+                except OSError:
+                    continue
+                found.append((built_from_this_tree(build), stamp, build))
+    found.sort(reverse=True)
+    return [build for _, _, build in found]
+
+
+def dd_workspace(build):
+    import plistlib
+    try:
+        with open(os.path.join(os.path.dirname(build.rstrip("/")), "info.plist"), "rb") as handle:
+            return plistlib.load(handle).get("WorkspacePath", "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def built_from_this_tree(build):
+    return dd_workspace(build).startswith(ROOT + os.sep)
+
+
+def module_names(build):
+    products = os.path.join(build, "Products", "Debug")
+    maps = os.path.join(build, "Intermediates.noindex", "GeneratedModuleMaps")
+    try:
+        names = {name[:-12] for name in os.listdir(products) if name.endswith(".swiftmodule")}
+        names.update(name[:-10] for name in os.listdir(maps) if name.endswith(".modulemap"))
+        return names
+    except OSError:
+        return set()
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def package_dir_of(path):
+    directory = os.path.dirname(os.path.abspath(path)) if os.path.isfile(path) else os.path.abspath(path)
+    while directory.startswith(ROOT) and directory != ROOT:
+        if os.path.isfile(os.path.join(directory, "Package.swift")):
+            return directory
+        directory = os.path.dirname(directory)
+    return None
+
+
+def target_chunks(text):
+    import tgdocs_modules as tm
+    matches = list(tm.TARGET_DEF.finditer(text))
+    chunks = {}
+    for number, match in enumerate(matches):
+        end = matches[number + 1].start() if number + 1 < len(matches) else len(text)
+        chunks[match.group(2)] = text[match.start():end]
+    return chunks
+
+
+def targets_of(package_dir):
+    import tgdocs_modules as tm
+    info = tm.parse_manifest(ROOT, os.path.join(package_dir, "Package.swift"))
+    chunks = target_chunks(read(os.path.join(package_dir, "Package.swift")))
+    for target in info["targets"]:
+        chunk = chunks.get(target["name"], "")
+        exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
+        target["exclude"] = re.findall(r'"([^"]+)"', exclude.group(1)) if exclude else []
+        target["defines"] = re.findall(r'\.define\("([A-Za-z0-9_]+)"\)', chunk)
+        flags = []
+        for block in re.findall(r"\.unsafeFlags\(\[([^\]]*)\]", chunk):
+            flags.extend(re.findall(r'"([^"]+)"', block))
+        target["flags"] = flags
+    return [t for t in info["targets"] if t["type"] in ("target", "executableTarget")]
+
+
+def nearest_existing(path):
+    while not os.path.exists(path) and path.startswith(ROOT) and path != ROOT:
+        path = os.path.dirname(path)
+    return path
+
+
+def resolve(argument):
+    path = os.path.join(ROOT, argument) if not os.path.isabs(argument) else argument
+    if not os.path.exists(path) and argument.endswith(".swift") and "/" in argument:
+        existing = nearest_existing(path)
+        if existing != ROOT and package_dir_of(existing):
+            path = existing
+    if os.path.exists(path):
+        package = package_dir_of(path)
+        if package is None:
+            return None, "%s is not inside a Swift package (the app target can't be typechecked alone; build it)" % argument
+        relative = os.path.relpath(os.path.abspath(path), ROOT)
+        targets = targets_of(package)
+        owning = [t for t in targets if relative == t["path"] or relative.startswith(t["path"].rstrip("/") + "/")]
+        if not owning and os.path.isdir(path):
+            owning = targets
+        if not owning:
+            return None, "%s is not in a library target of %s (tests run with swift test)" % (argument, os.path.relpath(package, ROOT))
+        return owning, None
+    package = os.path.join(ROOT, "packages", argument)
+    if os.path.isfile(os.path.join(package, "Package.swift")):
+        targets = targets_of(package)
+        named = [t for t in targets if t["name"] == argument]
+        return named or targets[:1], None
+    for manifest in glob.glob(os.path.join(ROOT, "packages", "*", "Package.swift")):
+        for target in targets_of(os.path.dirname(manifest)):
+            if target["name"] == argument:
+                return [target], None
+    return None, "no package, target or file named %r" % argument
+
+
+def changed_files(base):
+    names = set()
+    if base != "HEAD":
+        fork = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+        base = fork or base
+    for command in (["git", "-C", ROOT, "diff", "--name-only", base, "--"], ["git", "-C", ROOT, "ls-files", "--others", "--exclude-standard"]):
+        output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+        names.update(line for line in output.split("\n") if line.endswith(".swift"))
+    return sorted(names)
+
+
+def sources(target):
+    top = os.path.join(ROOT, target["path"])
+    excluded = [os.path.normpath(os.path.join(top, e)) for e in target.get("exclude", [])]
+    files = []
+    for directory, dirs, names in os.walk(top):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") and os.path.join(directory, d) not in excluded]
+        for name in names:
+            full = os.path.join(directory, name)
+            if name.endswith(".swift") and full not in excluded:
+                files.append(full)
+    return sorted(files)
+
+
+def module_map_flags(build):
+    flags = []
+    headers = set()
+    for module_map in sorted(glob.glob(os.path.join(build, "Intermediates.noindex", "GeneratedModuleMaps", "*.modulemap"))):
+        flags += ["-Xcc", "-fmodule-map-file=" + module_map]
+        for line in read(module_map).split("\n"):
+            match = re.search(r'(?:umbrella header|header)\s+"([^"]+)"', line)
+            if match:
+                directory = os.path.dirname(match.group(1))
+                headers.update((directory, os.path.dirname(directory)))
+                continue
+            match = re.search(r'umbrella\s+"([^"]+)"', line)
+            if match:
+                headers.add(match.group(1))
+    for header in sorted(headers):
+        flags += ["-Xcc", "-I" + header]
+    for include in ("packages/WidgetSandbox/Sources/CQuickJS/include", "third-party/widget-sandbox/packages/ios/Sources/CQuickJS/include",
+                    "third-party/widget-sandbox/packages/quickjs-box/include"):
+        if os.path.isdir(os.path.join(ROOT, include)):
+            flags += ["-Xcc", "-I" + os.path.join(ROOT, include)]
+    quickjs_map = os.path.join(ROOT, "third-party/widget-sandbox/packages/quickjs-box/include/module.modulemap")
+    if os.path.isfile(quickjs_map):
+        flags += ["-Xcc", "-fmodule-map-file=" + quickjs_map]
+    return flags
+
+
+_module_targets = None
+
+
+def known_modules():
+    global _module_targets
+    if _module_targets is None:
+        names = set()
+        manifests = glob.glob(os.path.join(ROOT, "packages", "*", "Package.swift")) + glob.glob(os.path.join(ROOT, "packages", "Loom", "Package.swift"))
+        for manifest in manifests:
+            names.update(re.findall(r'\.(?:target|executableTarget|systemLibrary|binaryTarget)\(\s*name:\s*"([^"]+)"', read(manifest)))
+        _module_targets = names
+    return _module_targets
+
+
+def pick_dd(target, explicit):
+    modules = known_modules()
+    needed = [d for d in target["deps"] if d in modules]
+    candidates = [explicit] if explicit else dd_candidates()
+    best = None
+    for build in candidates:
+        have = module_names(build)
+        missing = [d for d in needed if d not in have and d.replace("-", "_") not in have]
+        if not missing:
+            return build, []
+        if best is None or len(missing) < len(best[1]):
+            best = (build, missing)
+    return (best[0], best[1]) if best else (None, needed)
+
+
+def diagnostics(output, warnings):
+    kinds = ("error", "warning") if warnings else ("error",)
+    lines = []
+    for line in output.split("\n"):
+        match = DIAGNOSTIC.match(line)
+        if match and match.group(1) in kinds:
+            line = line.replace(ROOT + "/", "")
+            if line not in lines:
+                lines.append(line)
+    return lines
+
+
+def generated_sources(build, target):
+    pattern = os.path.join(build, "Intermediates.noindex", "*.build", "Debug", target + "-t.build", "DerivedSources", "GeneratedAssetSymbols.swift")
+    return sorted(glob.glob(pattern))[:1]
+
+
+def parse_flavours(value, default):
+    names = []
+    for part in (value.split(",") if value else default):
+        names += FLAVOUR_GROUPS.get(part.strip().lower(), [part.strip().lower()])
+    unknown = [name for name in names if name not in FLAVOURS]
+    if unknown:
+        return None, "unknown flavour %s (one of %s)" % (", ".join(unknown), ", ".join(list(FLAVOURS) + list(FLAVOUR_GROUPS)))
+    return list(dict.fromkeys(names)), None
+
+
+def flavour_defines(flavour):
+    defines = []
+    for name in FLAVOURS[flavour]:
+        defines += ["-D", name]
+    return defines
+
+
+def app_command_from_log(log, scratch):
+    stat = os.stat(log)
+    key = hashlib.sha1(("%s %d %d" % (log, stat.st_mtime_ns, stat.st_size)).encode()).hexdigest()[:16]
+    cached = os.path.join(scratch, "app-command-%s.txt" % key)
+    if os.path.isfile(cached):
+        return read(cached) or None
+    command = ""
+    try:
+        with gzip.open(log) as handle:
+            data = handle.read()
+    except (OSError, EOFError):
+        data = b""
+    marker = b"builtin-SwiftDriver -- "
+    for chunk in re.split(rb"[\r\n]", data):
+        if marker in chunk and b"-module-name Telegram " in chunk:
+            command = chunk[chunk.index(marker) + len(marker):].decode("utf-8", "replace").strip()
+            break
+    os.makedirs(scratch, exist_ok=True)
+    with open(cached, "w") as handle:
+        handle.write(command)
+    return command or None
+
+
+def recorded_app_command(explicit_dd, scratch):
+    import shlex
+    builds = [explicit_dd] if explicit_dd else dd_candidates()
+    for build in builds:
+        logs = glob.glob(os.path.join(os.path.dirname(build.rstrip("/")), "Logs", "Build", "*.xcactivitylog"))
+        logs.sort(key=lambda path: os.stat(path).st_mtime, reverse=True)
+        for log in logs[:12]:
+            command = app_command_from_log(log, scratch)
+            if command:
+                return build, shlex.split(command)
+    return None, None
+
+
+def app_arguments(recorded, flavour, scratch):
+    arguments = []
+    recorded_root = None
+    index = 0
+    while index < len(recorded):
+        argument = recorded[index]
+        if argument == "-working-directory" and index + 1 < len(recorded):
+            recorded_root = recorded[index + 1]
+        if argument == "-Xcc" and index + 1 < len(recorded):
+            arguments += [argument, recorded[index + 1]]
+            index += 2
+            continue
+        if argument in APP_DROPPED_WITH_VALUE:
+            index += 2
+            continue
+        if argument in APP_DROPPED or argument.startswith("-j") or argument.startswith("-fmodules-prune"):
+            index += 1
+            continue
+        if argument.startswith("-D") and argument[2:] in CHANNEL_DEFINES:
+            index += 1
+            continue
+        if argument == "-module-cache-path" and "-module-cache-path" in arguments:
+            index += 2
+            continue
+        arguments.append(argument)
+        index += 1
+    missing = []
+    for position, argument in enumerate(arguments):
+        if argument.startswith("@") and argument.endswith(".SwiftFileList"):
+            files = []
+            for line in read(argument[1:]).split("\n"):
+                path = line.strip()
+                if not path:
+                    continue
+                if recorded_root and recorded_root != ROOT and path.startswith(recorded_root + "/"):
+                    path = ROOT + path[len(recorded_root):]
+                if os.path.isfile(path):
+                    files.append(path)
+                else:
+                    missing.append(path)
+            listing = os.path.join(scratch, "Telegram.SwiftFileList")
+            with open(listing, "w") as handle:
+                handle.write("\n".join(files) + "\n")
+            arguments[position] = "@" + listing
+    defines = flavour_defines(flavour)
+    if flavour != "debug":
+        defines += ["-D", "PRODUCTION"]
+    else:
+        defines += ["-D", "BETA"]
+    return arguments + ["-typecheck", "-j%d" % max(2, os.cpu_count() or 8)] + defines, missing
+
+
+def typecheck_app(flavours, explicit_dd, warnings, verbose, scratch):
+    os.makedirs(scratch, exist_ok=True)
+    build, recorded = recorded_app_command(explicit_dd, scratch)
+    if not recorded:
+        print("Telegram app: no Debug build log with the Telegram target in any DerivedData; build the app once (Debug) or pass --dd")
+        return 2
+    status = 0
+    for flavour in flavours:
+        arguments, missing = app_arguments(recorded, flavour, scratch)
+        if verbose:
+            print(" ".join(arguments[:40]) + " …")
+        started = time.time()
+        result = subprocess.run(arguments, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        output = result.stdout.decode("utf-8", "replace")
+        lines = diagnostics(output, warnings)
+        summary = "ok" if result.returncode == 0 else "%d problem(s)" % len(lines)
+        print("Telegram app (%s): %s in %.1f s against %s" % (flavour, summary, time.time() - started, build))
+        if missing:
+            print("  %d file(s) of the last build are gone (renamed or deleted since); new app files are checked after the next app build" % len(missing))
+        if result.returncode != 0 and any("no such module" in line for line in lines):
+            print("  a module the app imports isn't in that DerivedData; build the app once (Debug)")
+        for line in lines[:60]:
+            print(line)
+        if result.returncode != 0 and not lines:
+            print(output[-2000:])
+        status = max(status, 0 if result.returncode == 0 else 1)
+    return status
+
+
+def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
+    build, missing = pick_dd(target, explicit_dd)
+    if build is None:
+        return 2, ["no DerivedData found; build the app once (Debug) or pass --dd <DerivedData>/Build"]
+    if missing and not explicit_dd:
+        return 2, ["no DerivedData has every dependency of %s; closest %s lacks %s" % (target["name"], build, ", ".join(missing[:8]))]
+    files = sources(target)
+    if not files:
+        return 0, ["%s has no Swift sources" % target["name"]]
+    products = os.path.join(build, "Products", "Debug")
+    sdk = subprocess.run(["xcrun", "--show-sdk-path", "--sdk", "macosx"], stdout=subprocess.PIPE).stdout.decode().strip()
+    os.makedirs(scratch, exist_ok=True)
+    extra = []
+    stub = os.path.join(scratch, "BundleModuleStub.swift")
+    with open(stub, "w") as handle:
+        handle.write("import Foundation\nextension Bundle { static var module: Bundle { .main } }\n")
+    extra.append(stub)
+    extra += generated_sources(build, target["name"])
+    command = ["xcrun", "swiftc", "-typecheck", "-module-name", target["name"].replace("-", "_"),
+               "-target", "arm64-apple-macos12.0", "-sdk", sdk, "-swift-version", "5", "-D", "SWIFT_PACKAGE",
+               "-I", products, "-F", products, "-I", os.path.join(products, "include")]
+    command += flavour_defines(flavour)
+    if not any(os.path.basename(f) == "main.swift" for f in files):
+        command.append("-parse-as-library")
+    for define in target.get("defines", []):
+        command += ["-D", define]
+    command += target.get("flags", [])
+    command += module_map_flags(build) + files + extra
+    if verbose:
+        print(" ".join(command[:40]) + " …")
+    started = time.time()
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    output = result.stdout.decode("utf-8", "replace")
+    lines = diagnostics(output, warnings)
+    stale = [l for l in lines if "compiled with" in l or "could not build module" in l or "cannot load module" in l]
+    name = target["name"] if flavour == "debug" else "%s (%s)" % (target["name"], flavour)
+    header = "%s: %s in %.1f s against %s" % (name, "ok" if result.returncode == 0 else "%d problem(s)" % len(lines), time.time() - started, build)
+    if stale:
+        header += "\n  the DerivedData modules don't match this compiler or tree; pass a newer --dd"
+    return (0 if result.returncode == 0 else 1), [header] + lines[:60] + (["… %d more" % (len(lines) - 60)] if len(lines) > 60 else [])
+
+
+def check_1013(arguments, scratch):
+    chosen = {}
+    for argument in arguments:
+        owning, problem = resolve(argument)
+        if problem:
+            print(problem)
+            return 2
+        for target in owning:
+            chosen[target["path"]] = target
+    status = 0
+    for target in chosen.values():
+        package = package_dir_of(os.path.join(ROOT, target["path"]))
+        scratch_path = os.path.join(scratch, "%s-1013" % os.path.basename(package))
+        command = ["xcrun", "swift", "build", "--package-path", package, "--target", target["name"], "--triple", "x86_64-apple-macosx10.13",
+                   "--scratch-path", scratch_path]
+        environment = dict(os.environ, DEVELOPER_DIR="/Library/Developer/CommandLineTools")
+        print("$ DEVELOPER_DIR=/Library/Developer/CommandLineTools " + " ".join(command))
+        result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        lines = [l for l in result.stdout.decode("utf-8", "replace").split("\n") if "error:" in l]
+        print("%s: %s" % (target["name"], "ok at macOS 10.13" if result.returncode == 0 else "failed"))
+        for line in lines[:40]:
+            print(line.replace(ROOT + "/", ""))
+        status = max(status, 0 if result.returncode == 0 else 1)
+    return status
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0
+    explicit = os.environ.get("TGCHECK_DD")
+    warnings = "--warnings" in argv
+    verbose = "--verbose" in argv
+    arguments = []
+    base = "HEAD"
+    changed = False
+    mode_1013 = False
+    app = False
+    flavour_value = None
+    iterator = iter(argv)
+    for argument in iterator:
+        if argument == "--dd":
+            explicit = next(iterator, None)
+        elif argument == "--base":
+            base = next(iterator, "HEAD")
+        elif argument == "--changed":
+            changed = True
+        elif argument == "--1013":
+            mode_1013 = True
+        elif argument == "--app":
+            app = True
+        elif argument == "--flavour" or argument == "--flavor":
+            flavour_value = next(iterator, None)
+        elif argument.startswith("--flavour=") or argument.startswith("--flavor="):
+            flavour_value = argument.split("=", 1)[1]
+        elif argument == "--list-dd":
+            for build in dd_candidates():
+                origin = "this tree" if built_from_this_tree(build) else (os.path.dirname(dd_workspace(build)) or "unknown tree")
+                print("%s  %s  %d modules  built from %s" % (time.strftime("%Y-%m-%d %H:%M", time.localtime(os.stat(os.path.join(build, "Products", "Debug")).st_mtime)), build, len(module_names(build)), origin))
+            return 0
+        elif argument in ("--warnings", "--verbose"):
+            continue
+        else:
+            arguments.append(argument)
+    scratch = os.path.join(ROOT, ".build", "tgcheck")
+    if mode_1013:
+        return check_1013(arguments, scratch) if arguments else 2
+    package_flavours, problem = parse_flavours(flavour_value, ["debug"])
+    app_flavours, _ = parse_flavours(flavour_value, ["debug", "release"])
+    if problem:
+        print(problem)
+        return 2
+    if changed:
+        arguments += changed_files(base)
+        if not arguments and not app:
+            print("no changed Swift files")
+            return 0
+    targets = {}
+    status = 0
+    for argument in arguments:
+        path = argument if os.path.isabs(argument) else os.path.join(ROOT, argument)
+        if os.path.relpath(path, ROOT).startswith("Telegram-Mac" + os.sep) and package_dir_of(nearest_existing(path)) is None:
+            app = True
+            continue
+        owning, problem = resolve(argument)
+        if problem:
+            if not changed:
+                print(problem)
+                status = 2
+            continue
+        for target in owning:
+            targets[target["path"]] = target
+    for target in targets.values():
+        for flavour in package_flavours:
+            code, lines = typecheck(target, explicit, warnings, verbose, scratch, flavour)
+            print("\n".join(lines))
+            status = max(status, code)
+    if app:
+        status = max(status, typecheck_app(app_flavours, explicit, warnings, verbose, os.path.join(scratch, "app")))
+    return status
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

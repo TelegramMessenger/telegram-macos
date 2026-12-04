@@ -24,7 +24,7 @@ public protocol LocalAgentCustomEmojiEnvironment: AnyObject {
 
 public extension LocalAgentCustomEmojiEnvironment {
     func customEmojiSet(_ name: String) -> Result<[LocalAgentCustomEmoji], LocalAgentActionError> {
-        return .failure(.failed(L10n.customEmojiSendActionsSendUnavailable))
+        return .failure(.failed(L.customEmojiSendActions.sendUnavailable))
     }
 
     func canSendPremiumEmoji(in chat: LocalAgentChat) -> Bool {
@@ -77,12 +77,12 @@ extension LocalAgentActionDispatcher {
                 }
                 let picked = choice.picked
                 if picked.contains(where: \.premium) && !self.environment.canSendPremiumEmoji(in: chat) {
-                    return .failure(.failed(L10n.customEmojiSendActionsPremiumRequired(name)))
+                    return .failure(.failed(L.customEmojiSendActions.premiumRequired(name)))
                 }
                 let preview = (text.isEmpty ? "" : text + " ") + picked.map(\.alt).joined()
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.customEmojiSendActionsSendCustomEmoji, text: L10n.customEmojiSendActionsSendConfirmation(preview, chat.title, name), actionTitle: L10n.customEmojiSendActionsSend)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.customEmojiSend.actionsSendCustomEmoji, text: L.customEmojiSend.actionsSendConfirmation(preview, chat.title, name), actionTitle: L.customEmojiSend.actionsSend)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard self.environment.sendCustomEmoji(chat, set: name, text: text, emoji: picked) else {
-                        return .failure(.failed(L10n.customEmojiSendActionsSendFailed))
+                        return .failure(.failed(L.customEmojiSendActions.sendFailed))
                     }
                     return .success(["sent": preview, "chat": chat.json, "emoji": picked.count])
                 }
@@ -113,7 +113,7 @@ extension TelegramAgentEnvironment {
 
     func customEmojiSet(_ name: String) -> Result<[LocalAgentCustomEmoji], LocalAgentActionError> {
         guard let pack = loadedEmojiPack(name) else {
-            return .failure(.failed(L10n.customEmojiSendActionsSetLoadFailed))
+            return .failure(.failed(L.customEmojiSendActions.setLoadFailed))
         }
         guard case let .result(_, items, _) = pack, !items.isEmpty else {
             return .failure(.invalid("there is no emoji set called \(name)"))

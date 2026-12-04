@@ -63,12 +63,14 @@ final class TelegramUser: Peer {
     }
 }
 
-struct TestStrings {
-    let peerDeletedUser = "Deleted Account"
-    let composeSelectSecretChat = "Secret Chat"
+enum L {
+    enum peer {
+        static let deletedUser = "Deleted Account"
+    }
+    enum compose {
+        static let selectSecretChat = "Secret Chat"
+    }
 }
-
-func strings() -> TestStrings { TestStrings() }
 
 struct ChatListFilterPeerCategories {}
 

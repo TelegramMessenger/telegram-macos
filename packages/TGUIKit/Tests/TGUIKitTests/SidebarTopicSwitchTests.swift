@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import LoomUI
 @testable import TGUIKit
 
 private final class TopicSwitchChat: ViewController {
@@ -8,14 +9,14 @@ private final class TopicSwitchChat: ViewController {
 
 final class SidebarTopicSwitchTests: XCTestCase {
     override func setUp() { TGUIKitTestBootstrap.install() }
-    private func settle(_ split: SplitView) {
+    private func settle(_ split: LoomSplitView) {
         for _ in 0..<4 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)); split.layoutSubtreeIfNeeded() }
     }
 
     func testTopicSwitchKeepsChatBesideSidebarWithoutWindowResize() {
         let window = Window(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 650), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let split = SplitView(frame: window.contentView!.bounds)
+        let split = LoomSplitView(frame: window.contentView!.bounds)
         split.canChangeState = false
         let first = TopicSwitchChat()
         let navigation = NavigationViewController(first, window)
@@ -47,14 +48,14 @@ final class SidebarTopicSwitchTests: XCTestCase {
     func testOnlySmallOpenWindowsOverlayRegardlessOfListLayoutState() {
         let window = Window(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 650), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let split = SplitView(frame: window.contentView!.bounds)
+        let split = LoomSplitView(frame: window.contentView!.bounds)
         split.canChangeState = false
         let chat = TopicSwitchChat()
         let navigation = NavigationViewController(chat, window)
         window.contentView = split
         split.addController(controller: navigation, proportion: SplitProportion(min: 1100, max: .greatestFiniteMagnitude))
         let pane = TopicSwitchChat()
-        for state in [SplitViewState.none, .single, .minimisize] {
+        for state in [LoomSplitState.none, .single, .minimisize] {
             split.state = state
             split.frame.size.width = 1100
             split.setTrailing(controller: pane, width: 358, minimumLeadingWidth: 380, overlayWhenNarrow: true, navigationOwner: chat)

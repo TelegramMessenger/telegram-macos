@@ -39,7 +39,7 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         guard let state = environment.personalChannels() else {
-            return .failure(.failed(L10n.personalChannelActionsChannelsLoadFailed))
+            return .failure(.failed(L.personalChannelActions.channelsLoadFailed))
         }
         let listed: [[String: Any]] = state.channels.map { item in
             var object = item.chat.json
@@ -55,7 +55,7 @@ extension LocalAgentActionDispatcher {
             return .success(result)
         }
         if ["none", "remove", "off"].contains(wanted.lowercased()) {
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.personalChannelActionsRemoveThePersonalChannel, text: L10n.personalChannelActionsTheAgentWantsToRemoveTheChannelShownOn, actionTitle: L10n.personalChannelActionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.personalChannel.actionsRemoveThePersonalChannel, text: L.personalChannel.actionsTheAgentWantsToRemoveTheChannelShownOn, actionTitle: L.personalChannel.actionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.setPersonalChannel(nil).map { .failure(.failed($0)) } ?? .success(["personal_channel": "none"])
             }
         }
@@ -63,7 +63,7 @@ extension LocalAgentActionDispatcher {
         guard let channel = state.channels.first(where: { $0.chat.id == key || $0.chat.username?.lowercased() == key || $0.chat.title.lowercased() == key })?.chat else {
             return .failure(.invalid("channel is one of your public channels: " + (state.channels.isEmpty ? "you own none" : state.channels.map { $0.chat.username.map { "@" + $0 } ?? $0.chat.title }.joined(separator: ", "))))
         }
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.personalChannelActionsShowAChannelOnYourProfile, text: L10n.personalChannelActionsShowChannelInfo(channel.title), actionTitle: L10n.personalChannelActionsShow)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.personalChannel.actionsShowAChannelOnYourProfile, text: L.personalChannel.actionsShowChannelInfo(channel.title), actionTitle: L.personalChannel.actionsShow)).flatMap { () -> Result<Any, LocalAgentActionError> in
             self.environment.setPersonalChannel(channel).map { .failure(.failed($0)) } ?? .success(["personal_channel": channel.json])
         }
     }
@@ -86,10 +86,10 @@ extension TelegramAgentEnvironment {
         var personal: TelegramPersonalChannel?
         if let channel {
             guard let peerId = peerId(channel) else {
-                return L10n.personalChannelActionsChannelUnavailable
+                return L.personalChannelActions.channelUnavailable
             }
             personal = TelegramPersonalChannel(peerId: peerId, subscriberCount: nil, topMessageId: nil)
         }
-        return wait(context.engine.accountData.updatePersonalChannel(personalChannel: personal) |> map { _ -> Void in } |> then(.single(())) |> take(1), timeout: 20) == nil ? L10n.personalChannelActionsRequestTimedOut : nil
+        return wait(context.engine.accountData.updatePersonalChannel(personalChannel: personal) |> map { _ -> Void in } |> then(.single(())) |> take(1), timeout: 20) == nil ? L.personalChannelActions.requestTimedOut : nil
     }
 }

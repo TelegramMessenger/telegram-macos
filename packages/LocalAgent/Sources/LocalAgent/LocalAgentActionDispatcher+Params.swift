@@ -28,7 +28,7 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("folder is required"))
         }
         guard let folders = environment.folders() else {
-            return .failure(.failed(L10n.localAgentActionDispatcherParamsFoldersDidnTLoadTryAgain))
+            return .failure(.failed(L.localAgent.actionDispatcherParamsFoldersDidnTLoadTryAgain))
         }
         let match = Int32(reference).flatMap { id in folders.first { $0.id == id } }
             ?? folders.first { $0.title.caseInsensitiveCompare(reference) == .orderedSame }
@@ -89,7 +89,7 @@ extension LocalAgentActionDispatcher {
     }
 
     func request(_ what: String) -> LocalAgentConfirmation {
-        return LocalAgentConfirmation(title: L10n.localAgentActionDispatcherParamsAgentRequest, text: L10n.localAgentActionDispatcherParams(what), actionTitle: L10n.localAgentActionDispatcherParamsAllow)
+        return LocalAgentConfirmation(title: L.localAgent.actionDispatcherParamsAgentRequest, text: L.localAgent.actionDispatcherParams(what), actionTitle: L.localAgent.actionDispatcherParamsAllow)
     }
 
     func messageId(_ params: [String: Any]) -> Result<Int32, LocalAgentActionError> {
@@ -128,14 +128,29 @@ extension LocalAgentActionDispatcher {
         }
         var confirmation = confirmation
         confirmation.lockdownCategory = lockdownCategory
+        confirmation.chatKey = confirmation.chatKey ?? chatKey
+        confirmation.dispatched = true
+        if approval == nil, confirmation.call == nil, !confirmation.handsOff, let current = currentCall {
+            confirmation.call = LocalAgentDeferredCall(action: current.action, params: current.params, chatKey: chatKey, agent: callerAgent, fromHook: fromHook)
+        }
+        if let approval, !approval.take(confirmation) {
+            return .failure(approval.isLate ? .approvalChanged : .declined)
+        }
         LocalAgentUIControl.beginWaiting()
-        let approved = approval.map { $0.take(confirmation) } ?? environment.confirm(confirmation)
+        let outcome: LocalAgentPendingConfirmation.Outcome = approval == nil ? environment.confirm(confirmation) : .approved
         LocalAgentUIControl.endWaiting()
         guard isAuthorized else {
             return .failure(.passcodeLocked)
         }
-        if !approved {
+        switch outcome {
+        case .approved:
+            break
+        case .declined:
             return .failure(.declined)
+        case .expired:
+            return .failure(.unanswered)
+        case .deferred:
+            return .failure(.awaitingApproval(LocalAgentAwaitingApproval(title: confirmation.title, expires: Date().addingTimeInterval(LocalAgentApprovalWindow.lifetime))))
         }
         if let category = lockdownCategory, LockdownMode.effectiveRule(for: category, scope: .extended) == .never {
             return .failure(.lockdown(category.rawValue))
@@ -149,6 +164,7 @@ extension LocalAgentActionDispatcher {
         }
         var confirmation = confirmation
         confirmation.handsOff = true
+        confirmation.chatKey = confirmation.chatKey ?? chatKey
         return environment.handOff(confirmation)
     }
 
@@ -187,7 +203,7 @@ extension LocalAgentActionDispatcher {
         return (action, params)
     }
 
-    static let handedOffNote = L10n.localAgentActionDispatcherParamsShownToTheUserInThisChatAsADraft
+    static let handedOffNote = L.localAgent.actionDispatcherParamsShownToTheUserInThisChatAsADraft
 
     func chat(_ params: [String: Any], key: String = "chat", permissions: LocalAgentPermissions) -> Result<LocalAgentChat, LocalAgentActionError> {
         let reference: String
@@ -240,7 +256,7 @@ extension LocalAgentActionDispatcher {
         return (value as? String).flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
     }
 
-    static let privacyKeys: [String: String] = ["phone_number": L10n.localAgentActionDispatcherParamsSeeYourPhoneNumber, "last_seen": L10n.localAgentActionDispatcherParamsSeeYourLastSeenTime, "profile_photo": L10n.localAgentActionDispatcherParamsSeeYourProfilePhoto, "bio": L10n.localAgentActionDispatcherParamsSeeYourBio, "birthday": L10n.localAgentActionDispatcherParamsSeeYourBirthday, "forwards": L10n.localAgentActionDispatcherParamsLinkToYourAccountWhenForwardingYourMessages, "calls": L10n.localAgentActionDispatcherParamsCallYou, "voice_messages": L10n.localAgentActionDispatcherParamsSendYouVoiceMessages, "group_invites": L10n.localAgentActionDispatcherParamsAddYouToGroups]
+    static let privacyKeys: [String: String] = ["phone_number": L.localAgent.actionDispatcherParamsSeeYourPhoneNumber, "last_seen": L.localAgent.actionDispatcherParamsSeeYourLastSeenTime, "profile_photo": L.localAgent.actionDispatcherParamsSeeYourProfilePhoto, "bio": L.localAgent.actionDispatcherParamsSeeYourBio, "birthday": L.localAgent.actionDispatcherParamsSeeYourBirthday, "forwards": L.localAgent.actionDispatcherParamsLinkToYourAccountWhenForwardingYourMessages, "calls": L.localAgent.actionDispatcherParamsCallYou, "voice_messages": L.localAgent.actionDispatcherParamsSendYouVoiceMessages, "group_invites": L.localAgent.actionDispatcherParamsAddYouToGroups]
 
     static let whenOnline: Int32 = 0x7ffffffe
 
@@ -313,17 +329,35 @@ extension LocalAgentActionDispatcher {
 
 final class LocalAgentDraftApproval {
     private let lock = NSLock()
-    private let peer: Int64
+    private let peer: Int64?
+    private let fingerprint: LocalAgentApprovalFingerprint?
     private var used = false
 
     init(peer: Int64) {
         self.peer = peer
+        self.fingerprint = nil
+    }
+
+    init(approved fingerprint: LocalAgentApprovalFingerprint) {
+        self.peer = nil
+        self.fingerprint = fingerprint
+    }
+
+    var isLate: Bool {
+        return fingerprint != nil
     }
 
     func take(_ confirmation: LocalAgentConfirmation) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard !used, confirmation.draft?.peer == peer else {
+        guard !used else {
+            return false
+        }
+        if let fingerprint {
+            guard fingerprint.matches(confirmation) else {
+                return false
+            }
+        } else if confirmation.draft?.peer == nil || confirmation.draft?.peer != peer {
             return false
         }
         used = true

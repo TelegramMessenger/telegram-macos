@@ -170,7 +170,7 @@ private enum MarkdownCorpus {
     }
 }
 
-final class AIAssistantMarkdownCorpusTests: XCTestCase {
+final class AIAssistantMarkdownCorpusTests: LocalAgentTestCase {
     private func types(_ input: String) -> [MessageTextEntityType] {
         return AIAssistantMarkdown.parse(input).entities.map(\.type)
     }
@@ -518,7 +518,7 @@ final class AIAssistantMarkdownCorpusTests: XCTestCase {
     }
 }
 
-final class AIAssistantMarkdownLinkTests: XCTestCase {
+final class AIAssistantMarkdownLinkTests: LocalAgentTestCase {
     private func packed(_ namespace: PeerId.Namespace, _ id: Int64) -> Int64 {
         return PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(id)).toInt64()
     }

@@ -1,0 +1,14 @@
+component ChatInputTranscriptionPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack(alignment: .topLeading) {
+        if s.on {
+            Media("transcription:aura")
+                .frame(width: s.w, height: s.h)
+                .accessibility(role: "none")
+                .id(idp + "transcription.aura")
+        }
+    }
+        .frame(width: s.w, height: s.h)
+        .accessibility(role: "none")
+}

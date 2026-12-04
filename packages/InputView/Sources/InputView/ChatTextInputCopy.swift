@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 
 public func chatTextInputCopyText(_ text: NSAttributedString) -> NSAttributedString {
     let result = NSMutableAttributedString(attributedString: text)

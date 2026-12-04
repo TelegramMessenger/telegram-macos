@@ -1,15 +1,14 @@
 import Cocoa
 import TGUIKit
 
-final class AIFloatingSheetHost: View {
-    required init(frame frameRect: NSRect) {
+final class AIFloatingSheetHost: AIFloatingPlainView {
+    override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         layer?.masksToBounds = true
-        backgroundColor = .clear
         autoresizingMask = [.width, .height]
     }
 
-    required convenience init?(coder: NSCoder) {
+    required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

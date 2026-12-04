@@ -1,0 +1,58 @@
+title "Slideshow"
+import time
+state t = 0 from time.tick(2500, 16)
+state offset = 0
+state paused = false
+state held = 0
+state slides = [
+    ["title": "Night over the Tagus", "sub": "The 25 de Abril bridge from Almada, 23:10", "colors": ["#0b1b3a", "#1a5c6b", "#3fd0a0", "#7f5af0"], "stops": [0, 0.35, 0.62, 1], "angle": 45],
+    ["title": "Costa da Caparica", "sub": "Sand all the way to the horizon, no one around", "colors": ["#ffe3a3", "#f6c66b", "#e08a3c", "#b85a1f"], "stops": [0, 0.3, 0.65, 1], "angle": 70],
+    ["title": "Cascais tide pools", "sub": "Cold water, warm rocks, one crab", "colors": ["#4fb3ff", "#1b6fd6", "#0a3d91", "#06264f"], "stops": [0, 0.4, 0.75, 1], "angle": 70],
+    ["title": "Miradouro da Graça", "sub": "Everyone came for this one", "colors": ["#ffd166", "#ff8c42", "#ff3b6b", "#7a1f5c"], "stops": [0, 0.4, 0.7, 1], "angle": 80]
+]
+
+component Btn(title) { Text(title).font(size: 12, weight: .semibold).padding(h: 10, v: 4).background("#7f7f7f1f").cornerRadius(9).pressColor("#7f7f7f38") }
+
+component Show(i, s, running) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Lisbon, day 3").font(size: 16, weight: .bold)
+            Spacer()
+            Text("4 photos · Ana").font(size: 11).color(.muted)
+        }
+        ZStack(alignment: .top) {
+            Rect().frame(height: 200).fillWidth().gradient(colors: s.colors, stops: s.stops, angle: s.angle)
+            VStack(spacing: 0, alignment: .leading) {
+                HStack(spacing: 0) {
+                    for k in [str(i) + str(running) + str(t + offset)] key k {
+                        if running { Rect().frame(width: 364, height: 3).fill(.white).keyframes(x: [-364, 0], duration: 2.5) }
+                    }
+                }.frame(height: 3).fillWidth().clip()
+                HStack { Spacer(); Text("\(i + 1) / 4").font(size: 11, weight: .bold).color(.white).padding(h: 8, v: 2).background("#00000073").cornerRadius(8) }.padding(top: 7, trailing: 10)
+                Spacer()
+                VStack(spacing: 0, alignment: .leading) {
+                    Text(s.title).font(size: 15, weight: .bold)
+                    Text(s.sub).font(size: 12)
+                }.color(.white).padding(h: 12, v: 10).fillWidth().background("#00000073")
+            }.frame(height: 200).fillWidth()
+        }.frame(height: 200).fillWidth().cornerRadius(12).clip().padding(top: 10)
+        HStack(spacing: 6) {
+            Spacer()
+            for d in [0, 1, 2, 3] { Circle().frame(width: 7, height: 7).fill(d == i ? .blue : "#7f7f7f38") }
+            Spacer()
+        }.padding(top: 8)
+        HStack(spacing: 6) {
+            Text(t >= 16 ? "stopped after 16 slides" : (paused ? "paused" : "auto-advancing")).font(size: 11).color(.muted).grow()
+            Btn(title: "Prev").onTap { if paused { held = (held + 3) % 4 } else { offset = offset + 3 } }
+            Btn(title: paused || t >= 16 ? "Play" : "Pause").onTap { if paused { offset = held - t + 400; paused = false } else { held = (t + offset) % 4; paused = true } }
+            Btn(title: "Next").onTap { if paused { held = (held + 1) % 4 } else { offset = offset + 1 } }
+        }.padding(top: 8)
+    }
+}
+
+component Pick(i) { Show(i: i, s: slides[i], running: !paused && t < 16) }
+
+VStack(spacing: 0, alignment: .leading) {
+    Pick(i: paused ? held : (t + offset) % 4).padding(h: 14, v: 12).frame(width: 392).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).fillWidth().fillHeight()

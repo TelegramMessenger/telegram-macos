@@ -23,11 +23,11 @@ public final class AXAgentRateLimiter {
         lock.lock()
         defer { lock.unlock() }
         if now < blockedUntil {
-            return strings().axAgentRateLimiterActionsPausedOther(Int(ceil(blockedUntil - now)))
+            return L.axAgent.rateLimiterActionsPaused(Int(ceil(blockedUntil - now)))
         }
         times = times.filter { now - $0 < window }
         guard times.count < limit else {
-            return strings().axAgentRateLimiterActionLimitReachedOther(limit, Int(window / 60))
+            return L.axAgent.rateLimiterActionLimitReached(limit, Int(window / 60))
         }
         times.append(now)
         return nil

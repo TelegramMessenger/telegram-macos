@@ -4,6 +4,11 @@ import TelegramCore
 @testable import StarsUI
 
 final class StarGiftTransferTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        EnglishCatalog.install()
+    }
+
     private func outcomes(_ transfer: Signal<Never, TransferStarGiftError>) -> [StarGiftTransferOutcome] {
         var values: [StarGiftTransferOutcome] = []
         _ = starGiftTransferOutcome(transfer).start(next: { values.append($0) })

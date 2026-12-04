@@ -23,6 +23,9 @@ find "$CPPATH" -mindepth 1 -maxdepth 1 ! -name telegrammacos -exec rm -rf {} +
 cd telegrammacos
 
 python3 "$PWDPATH/buildbox/configure-update-feed.py" Telegram-Mac/Info.plist
+if [ -z "${TELEGRAM_EXTRA_CONDITION:-}" ] && [ -z "${TELEGRAM_FEED_CHANNEL:-}" ]; then
+    python3 -I "$PWDPATH/buildbox/loom-publish.py" --repository "$PWDPATH" stamp --flavour "$BUILD_CONFIGURATION" Telegram-Mac/Info.plist
+fi
 
 BUILD_LOG_DIR="${CI_BUILD_LOG_DIR:-$CPPATH}"
 mkdir -p "$BUILD_LOG_DIR"
@@ -76,6 +79,7 @@ appname="Telegram.app"
 
 rm -rf "$appname" "$appname.dSYM" SharedCore.framework.dSYM "$appname.DSYM.zip" dsym-bundle
 cp -R "${archive}/Products/Applications/Telegram.app" "$appname"
+python3 -I "$PWDPATH/buildbox/loom-strip-sources.py" "$appname"
 if [ "${TELEGRAM_DEFER_SYMBOLS:-0}" = 1 ]; then
     exit 0
 fi

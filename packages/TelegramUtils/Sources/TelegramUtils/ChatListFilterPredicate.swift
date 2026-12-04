@@ -34,7 +34,7 @@ extension ChatListFilter {
     public var title: String {
         switch self {
         case .allChats:
-            return strings().chatListFilterAllChats
+            return L.chatList.filterAllChats
         case let .filter(_, title, _, _):
             return title.text
         }
@@ -85,14 +85,6 @@ extension ChatListFilter {
         }
     }
     
-    public func withUpdatedEmoticon(_ string: String) -> ChatListFilter {
-        switch self {
-        case .allChats:
-            return self
-        case let .filter(id, title, _, data):
-            return .filter(id: id, title: title, emoticon: string, data: data)
-        }
-    }
     public func withUpdatedData(_ data: ChatListFilterData) -> ChatListFilter {
         switch self {
         case .allChats:

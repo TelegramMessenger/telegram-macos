@@ -1,0 +1,43 @@
+title "Report.AdditionText.Button"
+meta presentation = "modal"
+meta button = "Report.AdditionText.Button"
+meta closeButton = true
+meta returnKey = "primary"
+meta headerContentInset = 56
+meta analytics = "report.details"
+
+import ui
+
+state comment = ""
+state submitted = false
+
+on primary() {
+    if !submitted {
+        if utf16(comment) > 128 {
+            ui.shake("comment")
+        } else {
+            submitted = true
+            emit("completeReportDetails", comment)
+        }
+    }
+}
+
+on submit(id) { emit("primary") }
+
+Screen {
+    StickerHeaderContent(source: "lottie:police") {
+        Text(l10n("Report.AdditionText")).font(.reportDetailsCaption).color(.text).textAlign(.center).padding(top: 10, bottom: 2).fillWidth()
+    }
+    SectionGap()
+    Card {
+        ZStack(alignment: .bottomTrailing) {
+            HStack(spacing: 0) {
+                TextField(l10n("Report.AdditionText.Placeholder"), text: $comment).id("comment").fillWidth()
+                    .onTap { emit("submit", "comment") }
+            }.padding(trailing: 20).fillWidth()
+            if utf16(comment) >= 84 && utf16(comment) != 128 {
+                Text(str(128 - utf16(comment))).font(.reportDetailsCounter).color(utf16(comment) > 128 ? "red" : "secondary").padding(trailing: 2)
+            }
+        }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+    }
+}

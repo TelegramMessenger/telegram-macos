@@ -387,13 +387,5 @@ extension DocumentCanvasView {
         }
         needsDisplay = true
     }
-
-    /// Demo helper: place the caret in the first table's (0,0) cell and select column 0 (shows handles + outline).
-    func selectFirstTableColumn() {
-        guard let t = boxes.compactMap({ $0 as? TableBlockBox }).first,
-              let pos = t.cellTextStart(row: 0, column: 0) else { return }
-        anchor = pos; head = pos
-        selectTableColumn(0)
-    }
 }
 #endif

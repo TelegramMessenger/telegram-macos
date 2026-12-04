@@ -1,0 +1,26 @@
+meta priority = "medium"
+
+state change = false
+state spaceActions = false
+state minLength = 8
+
+SettingsScreen {
+    SectionGap()
+    Card {
+        SecretInputRow(secret: "hiddenchats.phrase", id: "phrase", placeholder: change ? l10n("HiddenChats.Phrase.NewPlaceholder") : l10n("HiddenChats.Phrase.Placeholder"), limit: 255)
+        RowSeparator()
+        SecretInputRow(secret: "hiddenchats.repeat", id: "repeat", placeholder: l10n("HiddenChats.Phrase.RepeatPlaceholder"), limit: 255)
+    }
+    Footer(text: change ? l10n("HiddenChats.Phrase.ChangeInfo") : l10n("HiddenChats.Phrase.CreateInfo"))
+    Footer(text: l10n("HiddenChats.Phrase.LengthInfo", minLength))
+    if spaceActions {
+        SectionGap()
+        Header(text: l10n("HiddenChats.Phrase.SpaceHeader"))
+        Card {
+            LinkRow(title: l10n("HiddenChats.Phrase.Change"), id: "change")
+            RowSeparator()
+            ActionRow(title: l10n("HiddenChats.Phrase.Delete"), id: "delete", color: "red")
+        }
+        Footer(text: l10n("HiddenChats.Phrase.SpaceInfo"))
+    }
+}

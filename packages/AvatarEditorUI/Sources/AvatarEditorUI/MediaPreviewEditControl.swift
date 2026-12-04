@@ -32,9 +32,9 @@ open class MediaPreviewEditControl: View {
         _ = crop.sizeToFit(NSZeroSize, NSMakeSize(27, frame.height), thatFit: true)
         _ = delete.sizeToFit(NSZeroSize, NSMakeSize(27, frame.height), thatFit: true)
         _ = paint.sizeToFit(NSZeroSize, NSMakeSize(27, frame.height), thatFit: true)
-        crop.setAccessibilityLabel(strings().voiceOverCommonCrop)
-        paint.setAccessibilityLabel(strings().voiceOverCommonDraw)
-        delete.setAccessibilityLabel(strings().voiceOverCommonDelete)
+        crop.setAccessibilityLabel(L.voiceOver.commonCrop)
+        paint.setAccessibilityLabel(L.voiceOver.commonDraw)
+        delete.setAccessibilityLabel(L.voiceOver.commonDelete)
 
     }
     
@@ -68,7 +68,7 @@ open class MediaPreviewEditControl: View {
                 return
             }
             crop.set(image: isVideo ? EditVideoIcons.edit.precomposed(theme.colors.text) : theme.icons.editor_crop, for: .Normal)
-            crop.setAccessibilityLabel(isVideo ? strings().voiceOverCommonEdit : strings().voiceOverCommonCrop)
+            crop.setAccessibilityLabel(isVideo ? L.voiceOver.commonEdit : L.voiceOver.commonCrop)
             updateEditing()
         }
     }

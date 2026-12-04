@@ -1,0 +1,37 @@
+title "LocationPreview.Title"
+meta presentation = "modal"
+meta button = "LocationPreview.OpenInMaps"
+meta closeButton = true
+meta width = 380
+meta height = 330
+meta analytics = "chat.location_preview"
+
+import location
+import navigate
+import ui
+
+state message = ""
+state coordinate = ["latitude": 0, "longitude": 0]
+state live = nil from location.livePreview(message)
+state recenter = 0
+
+on change(name) {
+    if name == "live" && live.coordinate != nil {
+        coordinate = live.coordinate
+    }
+}
+
+on primary() {
+    let url = "https://maps.google.com/maps?q=\(fixed(coordinate.latitude, 6)),\(fixed(coordinate.longitude, 6))"
+    ui.done()
+    navigate.link(url)
+}
+
+Screen {
+    VStack(spacing: 0) {
+        Media("location-preview:\(coordinate.latitude),\(coordinate.longitude),\(live.revision ?? 0),\(recenter)")
+            .frame(height: 330).fillWidth().cornerRadius(20).id("map")
+            .accessibility(l10n("LocationPreview.Location"), role: "image")
+            .onChange { recenter += 1 }
+    }.padding(h: 20)
+}

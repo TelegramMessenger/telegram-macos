@@ -1,0 +1,110 @@
+meta presentation = "modal"
+meta ready = "installer"
+
+import dictator
+import ui
+
+state installer = nil from dictator.status()
+
+func label(key) = l10n("Dictator.Controller." + key)
+func taskText(task) = task.kind == "downloading" ? l10n("Dictator.Controller.Downloading", str(task.progress) + "%") : task.kind == "" ? "" : label(task.kind)
+func noticeText(notice, managesApp) = notice.kind == "available" ? l10n(managesApp ? "Dictator.Controller.UpdateAvailableInfo" : "Dictator.Controller.UpdateAvailableReleaseInfo", notice.title) : notice.kind == "failed" ? notice.title : notice.kind == "installed" ? l10n("Dictator.Controller.DictatorIsInstalled", notice.title) : notice.kind == "updated" ? l10n("Dictator.Controller.DictatorWasUpdatedTo", notice.title) : notice.kind == "removed" ? label("DictatorWasMovedToTheTrash") : notice.kind == "local" ? label("LocalBuildInfo") : label("DictatorIsUpToDate")
+func checkText(notice) = notice.kind == "available" ? label("UpdateAvailable") : notice.kind == "local" || notice.kind == "upToDate" || notice.kind == "updated" ? label("UpToDate") : ""
+
+on open(id) {
+    if id == "open" { dictator.open() }
+    if id == "app" { dictator.showInFinder(false) }
+    if id == "data" { dictator.showInFinder(true) }
+    if installer.task.kind == "" {
+        if id == "install" { dictator.install("releaseOpening") }
+        if id == "update" && installer.notice.kind == "available" { dictator.update("releaseOpening", installer.notice.build) }
+        if id == "check" { dictator.check() }
+        if id == "uninstall" {
+            ui.confirm("uninstallConfirmed", label("UninstallConfirmationTitle"), label("UninstallConfirmationInfo"), label("Uninstall"))
+        }
+    }
+}
+
+on uninstallConfirmed() {
+    if installer.task.kind == "" && installer.managesApp { dictator.uninstall() }
+}
+
+on releaseOpening() { ui.done() }
+
+component PathRow(title, id, value) {
+    Row(id: id) { RowTitle(text: title); Spacer(); Text(value).font(.row).color(.secondary).lineLimit(1).padding(leading: 3, bottom: 1); RowNext() }
+}
+
+component DictatorAction(id, title, value, color = "text", enabled = true) {
+    Row(id: id, enabled: enabled) {
+        RowTitle(text: title, color: color, enabled: enabled)
+        Spacer()
+        if value != "" { Text(value).font(.row).color(.secondary).lineLimit(1).padding(leading: 16, top: 1) }
+    }
+}
+
+FillScreen(bottom: 19) {
+    if installer != nil {
+        let app = installer.app
+        let notice = installer.notice
+        let task = taskText(installer.task)
+        let busy = installer.task.kind != ""
+        let managesApp = installer.managesApp
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0, alignment: .center) {
+                VStack(spacing: 0) { Image("dictator:artwork").frame(width: 80, height: 80).accessibility(role: "none").id("artwork") }.padding(top: 21, bottom: 12)
+                VStack(spacing: 0, alignment: .center) {
+                    Text(label("Dictator")).font(size: 15, weight: .medium).color(.text).textAlign(.center)
+                    if app == nil {
+                        Text(label("Description")).font(.body).color(.listGray).textAlign(.center).lineHeight(points: 19).margin(top: -1.5)
+                    } else {
+                        Text(l10n("Dictator.Controller.Version", app.version)).font(.body).color(.listGray).textAlign(.center)
+                        Text(app.running ? label("Running") + (installer.connection != "" ? " · " + installer.connection : "") : label("NotRunning"))
+                            .font(.body).color(app.running ? "accent" : "listGray").textAlign(.center).padding(top: 3)
+                    }
+                }.pixelCenter()
+            }.pixelCenter("round").padding(h: 20, bottom: app == nil ? 7.5 : 9).fillWidth()
+            ImageButton(image: "icon.dictatorClose", width: 36, height: 36, scale: 1.03).glass(radius: 18)
+                .accessibility(label("Close"), role: "button").onTap { ui.done() }.id("close").margin(top: 11, leading: 10)
+        }.fillWidth()
+        SectionGap()
+        if app == nil {
+            Card {
+                DictatorAction(id: "install", title: label(managesApp ? "InstallDictator" : "DownloadDictator"), value: task, color: "accent", enabled: !busy)
+            }
+        } else {
+            Card {
+                ActionRow(title: label("OpenDictator"), id: "open")
+                RowSeparator()
+                if notice.kind == "available" && !busy {
+                    DictatorAction(id: "update", title: l10n("Dictator.Controller.UpdateTo", notice.title), value: notice.size, color: "accent")
+                    RowSeparator()
+                }
+                DictatorAction(id: "check", title: label("CheckForUpdates"), value: busy ? task : checkText(notice), enabled: !busy)
+            }
+        }
+        if notice != nil {
+            Text(noticeText(notice, managesApp)).font(.caption).color(notice.kind == "failed" ? "red" : "listGray").padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+        } else if app == nil {
+            Footer(text: label(managesApp ? "InstallInfo" : "DownloadInfo"), bold: false)
+        }
+        if app != nil {
+            SectionGap()
+            Header(text: label("OnThisMac"))
+            Card {
+                PathRow(title: label("App"), id: "app", value: app.path)
+                if managesApp {
+                    RowSeparator()
+                    PathRow(title: label("DataAndVM"), id: "data", value: installer.dataPath)
+                }
+            }
+            if managesApp {
+                SectionGap()
+                Card { DictatorAction(id: "uninstall", title: label("UninstallDictator"), value: "", color: "red", enabled: !busy) }
+                Footer(text: label("UninstallInfo"), bold: false)
+            } else {
+                Footer(text: label("RemoveInfo"), bold: false)
+            }
+        }
+    }
+}

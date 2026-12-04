@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class LensTestSourceView: NSView {
     override var isFlipped: Bool { true }

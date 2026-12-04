@@ -1,0 +1,82 @@
+import "./chat.history.drawn.interaction.loom"
+import "./chat.history.drawn.service.gifts.loom"
+
+component ServiceLayer(l, ins = 0) {
+    if l.t == "fill" || l.t == "text" || l.t == "blur" || l.t == "img" {
+        if l.t == "fill" {
+            if l.an > 0 {
+                Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y).animation(duration: l.an, curve: "easeOut")
+            } else {
+                Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
+            }
+        } else if l.t == "text" {
+            if l.an > 0 && l.k == "text.c" {
+                Text(spans: l.s).offset(x: l.x, y: l.y).transition(.fade).animation(duration: l.an, curve: "easeOut")
+            } else if l.an > 0 {
+                Text(spans: l.s).offset(x: l.x, y: l.y).animation(duration: l.an, curve: "easeOut").contentTransition("textMorph")
+            } else {
+                Text(spans: l.s).offset(x: l.x, y: l.y).contentTransition("textMorph")
+            }
+        } else if l.t == "blur" {
+            Rect().backdrop(material: l.mat, tint: l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").clip().offset(x: l.x, y: l.y)
+        } else if l.t == "img" {
+            Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+        }
+    } else {
+        if l.t == "clip" {
+            GiftClip(l: l, ins: ins)
+        } else if l.t == "asset" {
+            Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).cornerRadius(l.r).offset(x: l.x, y: l.y)
+        } else if l.t == "flip" {
+            Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).scale(x: 1, y: -1).offset(x: l.x, y: l.y)
+        } else if l.t == "blurMask" {
+            ZStack(alignment: .topLeading) {
+                Rect().backdrop(material: l.mat, tint: l.c).frame(width: l.w, height: l.h)
+            }.frame(width: l.w, height: l.h).clip().mask {
+                ZStack(alignment: .topLeading) {
+                    Image(l.m).contentMode("stretch").frame(width: l.mw, height: l.mh).scale(x: 1, y: -1)
+                }.frame(width: l.w, height: l.h)
+            }.offset(x: l.x, y: l.y)
+        } else if l.t == "media" {
+            Media(l.s).frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+        }
+    }
+}
+
+component ServiceRow(s, x = null, ins = 0) {
+    ZStack(alignment: .topLeading) {
+        if x && (x.qh || x.sp) {
+            DrawnSelection(x: x)
+        }
+        for l in s.layers key l.k {
+            ServiceLayer(l: l, ins: ins)
+        }
+    }
+}
+
+component UnsupportedWarningImage(s) {
+    if s.p != nil {
+        ZStack(alignment: .topLeading) {
+            Image(s.p).contentMode("stretch").frame(width: s.w, height: s.h)
+            Image(s.s).contentMode("stretch").frame(width: s.w, height: s.h)
+        }.offset(x: s.x, y: s.y)
+    } else {
+        Image(s.s).contentMode("stretch").frame(width: s.w, height: s.h).offset(x: s.x, y: s.y)
+    }
+}
+
+component UnsupportedWarningRow(s, x, k, h) {
+    if x {
+        InteractiveRow(x: x, k: k, h: h) {
+            ZStack(alignment: .topLeading) {
+                DrawnSelection(x: x)
+                UnsupportedWarningImage(s: s)
+            }
+        }
+    } else {
+        ZStack(alignment: .topLeading) {
+            UnsupportedWarningImage(s: s)
+        }.frame(height: h).fillWidth().id("m\(k)")
+            .onMenu { emit("drawnRow", k, "menu", 0) }
+    }
+}

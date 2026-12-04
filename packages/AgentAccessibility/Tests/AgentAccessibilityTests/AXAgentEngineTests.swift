@@ -32,6 +32,11 @@ final class FakeElement: NSAccessibilityElement {
 final class PasscodeLockView: NSView {}
 
 final class AXAgentEngineTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        EnglishCatalog.install()
+    }
+
     func testOutlineHasRolesStatesAndIds() {
         let engine = AXAgentEngine()
         let tab = FakeElement.make(.radioButton, label: "Chats", subrole: NSAccessibility.Subrole(rawValue: "AXTabButton"))

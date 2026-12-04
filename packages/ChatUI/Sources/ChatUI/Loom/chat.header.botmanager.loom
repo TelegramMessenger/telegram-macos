@@ -1,0 +1,12 @@
+import chatHeader
+import "./chat.header.part.panels.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state width = 380
+state panel = ["avatar": "", "title": "", "status": "", "stop": "", "showStop": false, "stopWidth": 0, "stopHeight": 0, "setupWidth": 0, "setupY": 0] from chatHeader.panel()
+
+HeaderBotManager(p: panel, width: width, ns: "")

@@ -1,0 +1,223 @@
+title "Premium.Gift.Title"
+meta presentation = "modal"
+meta width = 380
+meta height = 350
+meta closeButton = true
+meta headerContentInset = 56
+meta returnKey = "primary"
+meta button = "Premium.Gift.Title"
+meta buttonState = "button"
+meta titleState = "headerTitle"
+meta ready = "catalog"
+meta analytics = "premium.gift"
+
+import format
+import navigate
+import premiumGifting
+import ui
+
+state catalog = ["ready": false, "recipients": [], "products": [], "perks": [], "monthlyAmount": 1, "boostsPerGift": 4] from premiumGifting.catalog()
+state selectedMonths = 12
+state buying = false
+state gifted = false
+state button = ["title": "Premium.Gift.Title", "enabled": true]
+state headerTitle = "Premium.Gift.Title"
+state openedPerk = ""
+state box = ["width": 380, "height": 350]
+
+func names() = join(map(slice(catalog.recipients, 0, 3), "name"), ", ")
+func extra() = max(0, count(catalog.recipients) - 3)
+func recipientText() = gifted
+    ? (count(catalog.recipients) == 1 ? l10n("Premium.Gift.Sent.One.Text", names()) : (extra() > 0 ? l10n("Premium.Gift.Sent.Multiple.MoreThanThree", names(), extra()) : l10n("Premium.Gift.Sent.Multiple.OneToThree", names())))
+    : (extra() > 0 ? l10n("Premium.Gift.GetAccess.MoreThanThree", names(), extra()) : l10n("Premium.Gift.GetAccess.OneToThree", names()))
+func distinctProducts() = filter(catalog.products, (product, i) => product.months > 0 && findIndex(catalog.products, p => p.months == product.months) == i)
+func durationTitle(months) = months == 12 ? l10n("Giveaway.PaymentOptions.Year") : l10n("Giveaway.PaymentOptions.Months", months)
+func discountFor(product) = catalog.monthlyAmount > 0
+    ? floor(100 * (catalog.monthlyAmount * product.months - product.amount) / (catalog.monthlyAmount * product.months))
+    : 0
+
+func purchaseMessage(status) = [
+    "invoiceMissing": "Payments.Invoice.NotExists",
+    "unknown": "Premium.Purchase.ErrorUnknown",
+    "network": "Premium.Purchase.ErrorNetwork",
+    "notAllowed": "Premium.Purchase.ErrorNotAllowed",
+    "cantMakePayments": "Premium.Purchase.ErrorCantMakePayments",
+    "storeCancelled": "Premium.Boarding.AppStore.Cancelled"
+][status]
+
+on primary() {
+    if gifted {
+        ui.done()
+    } else {
+        if !buying && count(catalog.recipients) > 0 && any(distinctProducts(), p => p.months == selectedMonths) {
+            buying = true
+            button["enabled"] = false
+            premiumGifting.purchase("purchaseResult", selectedMonths)
+        }
+    }
+}
+
+on purchaseResult(status) {
+    if buying {
+        buying = false
+        button["enabled"] = true
+        if status == "paid" {
+            gifted = true
+            button["title"] = "Premium.Gift.Sent.Close"
+            headerTitle = count(catalog.recipients) > 1 ? "Premium.Gift.Sent.Multiple.Title" : "Premium.Gift.Sent.One.Title"
+            premiumGifting.celebrate()
+        } else {
+            let message = purchaseMessage(status)
+            if message != nil { ui.toast(l10n(message)) }
+        }
+    }
+}
+
+on perkClosed() { openedPerk = "" }
+
+on link(target) {
+    if target == "terms" { navigate.link("https://telegram.org/tos") }
+    if target == "privacy" { navigate.link("https://telegram.org/privacy") }
+}
+
+component GiftPortrait(name, size) {
+    ZStack {
+        Image(name).frame(width: size, height: size)
+        Circle().border("background", 2).frame(width: size, height: size)
+    }.frame(width: size, height: size).accessibility(role: "none")
+}
+
+component GiftExtraBadge(text) {
+    ZStack {
+        Text(text).font(size: 11, weight: "bold", design: "rounded").color(.accentText).lineLimit(1)
+            .padding(h: 6, v: 1.5).background(.accent).cornerRadius(999)
+    }.padding(2).background("background").cornerRadius(999).accessibility(role: "none")
+}
+
+component GiftHeader() {
+    let recipients = slice(catalog.recipients, 0, 3)
+    let size = 65
+    let portraitsWidth = size + max(0, count(recipients) - 1) * size / 2
+    ZStack {
+        Media("premiumGifting:scene").value(gifted ? 1 : 0).frame(height: 80).fillWidth().accessibility(role: "none")
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0 - size / 2) {
+                if count(recipients) > 0 { GiftPortrait(name: recipients[0].avatar, size: size).zIndex(3).id("portrait-0") }
+                if count(recipients) > 1 { GiftPortrait(name: recipients[1].avatar, size: size).zIndex(2).id("portrait-1") }
+                if count(recipients) > 2 { GiftPortrait(name: recipients[2].avatar, size: size).zIndex(1).id("portrait-2") }
+            }
+            if extra() > 0 {
+                GiftExtraBadge(text: "+\(extra())").offset(x: portraitsWidth - 22, y: size - 18).zIndex(1000)
+            }
+        }.frame(width: portraitsWidth, height: size).opacity(gifted ? 0 : 1).animation(duration: 0.2, curve: "easeOut").aboveNatives().id("hero-portraits")
+    }.fillWidth()
+        .accessibility(gifted || count(recipients) == 0 ? l10n("VoiceOver.Common.Premium") : join(map(recipients, "title"), ", "), role: "staticText", value: !gifted && extra() > 0 ? "+\(extra())" : nil)
+}
+
+component GiftBoosts() {
+    let label = l10n("Premium.Gift.ReceiveBoost", "#\(count(catalog.recipients) * catalog.boostsPerGift)")
+    let marker = findIndex(range(count(label)), i => substring(label, i, i + 1) == "#")
+    VStack(spacing: 0) {
+        if marker >= 0 {
+            Text {
+                Span(substring(label, 0, marker))
+                Span("🤡").emoji("premium-boost")
+                Span(substring(label, marker + 1)).weight(.medium)
+            }.font(size: 13).color(.text).lineLimit(1).textAlign(.center).fillWidth()
+        } else {
+            Text(label).font(size: 13).color(.text).lineLimit(1).textAlign(.center).fillWidth()
+        }
+    }.justify(.end).frame(height: 30).fillWidth()
+}
+
+component GiftDuration(product, separator) {
+    let title = durationTitle(product.months)
+    let quantity = count(catalog.recipients)
+    let unitPrice = format.currency(product.amount, product.currency)
+    let subtitle = "\(unitPrice) x \(quantity)"
+    let total = product.storeTotal ?? format.currency(product.amount * quantity, product.currency)
+    let discount = discountFor(product)
+    let selected = selectedMonths == product.months
+    let discountText = "-\(discount)%"
+    ZStack {
+        HStack(spacing: 14) {
+            Radio(selected: selected).accessibility(role: "none")
+            ZStack {
+                Text(title).font(size: 13, weight: .medium).color(.text).lineLimit(1).fillWidth().alignSelf(.top).padding(top: 4)
+                HStack(spacing: 4) {
+                    if discount > 0 {
+                        Text(discountText).font(size: 11).color(.accentText).lineLimit(1)
+                            .padding(h: 2, v: 1).background(.accent).cornerRadius(3, curve: "continuous").priority(1)
+                    }
+                    Text(subtitle).font(size: 12).color(.secondary).lineLimit(1).padding(bottom: 1)
+                    Spacer()
+                }.alignSelf(.bottom).padding(bottom: 3)
+            }.frame(height: 42).fillWidth()
+            Text(total).font(size: 13).color(.secondary).lineLimit(1).priority(1)
+        }.padding(h: 14).frame(height: 42).fillWidth().pixelCenter("round")
+        if separator { RowSeparator().alignSelf(.bottom) }
+    }.accessibility(title, role: "radioButton", help: discount > 0 ? "\(discountText), \(subtitle), \(total)" : "\(subtitle), \(total)", value: selected)
+        .id("duration-\(product.months)").onTap { if !buying { selectedMonths = product.months } }
+}
+
+component GiftPerk(perk, separator) {
+    ZStack {
+        HStack(spacing: 0) {
+            ZStack { Image(perk.icon).frame(width: 24, height: 24) }.padding(leading: 16, top: 12, trailing: 10).alignSelf(.top)
+            VStack(spacing: 4, alignment: .leading) {
+                Text(perk.title).font(size: 14, weight: .medium).color(.text)
+                Text(perk.detail).font(size: 13).color(.secondary)
+            }.padding(top: 10, bottom: 10, trailing: 1).fillWidth()
+            ZStack { Image("icon.premiumGiftingPerkNext").frame(width: 7, height: 12) }.padding(trailing: 20)
+        }.fillWidth().pixelCenter("round")
+        if separator { RowSeparator(inset: 36).alignSelf(.bottom) }
+    }.pressColor(.secondary, opacity: 0.1).accessibility(perk.title, role: "button", help: perk.detail)
+        .id(perk.id).onTap {
+            if !buying {
+                openedPerk = perk.id
+                premiumGifting.openPerk(perk.id)
+            }
+        }
+}
+
+component PerkSheet() {
+    ZStack(alignment: .topLeading) {
+        Rect().background("#000000").opacity(0.7).fillWidth().fillHeight()
+            .transition("fade/0.2/easeOut|fade/0.2/easeOut").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .id("perk-dim").onTap { openedPerk = "" }
+        Media("premiumGifting:perk:\(openedPerk)").frame(width: box.width, height: box.height - 40).margin(top: 100)
+            .transition("slideBottomFade@\(box.height - 100)/0.2/spring|slideBottom@\(box.height - 40)/0.2/easeInOut").accessibility(role: "none").id("perk-sheet")
+    }.fillWidth().fillHeight().aboveNatives()
+}
+
+ZStack(alignment: .topLeading) {
+    Screen {
+        if catalog.ready {
+            GiftHeader()
+            SectionGap()
+            Text(recipientText()).markdown().font(size: 13).color(.text).textAlign(.center)
+                .padding(h: 20, top: 3, bottom: 3).fillWidth().aboveNatives().id("recipient-message")
+            if !gifted { GiftBoosts().aboveNatives().id("gift-boosts") }
+            SectionGap()
+            if !gifted {
+                let products = distinctProducts()
+                if count(products) > 0 {
+                    Card(trailing: 0) {
+                        for product, i in products key product.months {
+                            GiftDuration(product: product, separator: i < count(products) - 1)
+                        }
+                    }
+                }
+                SectionGap()
+            }
+            Footer(text: l10n("Premium.WhatsIncluded"))
+            Card(trailing: 0) {
+                for perk, i in catalog.perks key perk.id {
+                    GiftPerk(perk: perk, separator: i < count(catalog.perks) - 1)
+                }
+            }
+            Footer(text: l10n("Premium.Gift.Terms"))
+        }
+    }
+    if openedPerk != "" { PerkSheet() }
+}.fillWidth().fillHeight().geometry($box)

@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[4]
 
 class RoutingTests(unittest.TestCase):
     def test_external_rich_text_is_imported_asynchronously(self):
-        for path in ['packages/ChatUI/Sources/ChatUI/ChatInputView.swift', 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift', 'packages/StoriesUI/Sources/StoriesUI/StoryInputView.swift', 'packages/StoriesUI/Sources/StoriesUI/StoryLiveStreamInputView.swift']:
+        for path in ['packages/ChatUI/Sources/ChatUI/ChatInputView.swift', 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift', 'packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift']:
             with self.subTest(path=path):
                 source = (ROOT / path).read_text()
                 self.assertNotIn('NSAttributedString(data:', source)

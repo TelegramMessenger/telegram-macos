@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class AccessibilityPressEventTests: XCTestCase {
     private var window: NSWindow!

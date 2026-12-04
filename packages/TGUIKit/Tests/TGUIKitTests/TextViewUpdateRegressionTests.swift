@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class UpdateCountingLayer: CALayer {
     var insertions = 0

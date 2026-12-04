@@ -1,0 +1,138 @@
+meta analytics = "peer_info.recent_actions"
+meta rightButton = "searchButton"
+meta scrollState = "offset"
+meta structuralAnimation = 0
+
+import recentActions
+import ui
+
+state barStatus = "Telegram.ChannelEventLogController"
+state isGroup = true
+state drawn = false
+
+state searching = false
+state searchButton = ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search"] from recentActions.searchButton(searching)
+state query = ""
+state selection = nil
+state expanded = []
+state unhidden = []
+state pendingMedia = ""
+state offset = 1000000
+state data = ["status": "loading", "rows": [], "hasEarlier": false] from recentActions.history()
+state older = nil from recentActions.older(data.status == "history" && data.hasEarlier && offset < 40)
+
+func toggled(values, id) = contains(values, id) ? filter(values, value => value != id) : values + [id]
+
+on appear() { recentActions.request(query, selection) }
+on willAppear() { recentActions.restoreAudio() }
+
+on rightButton() {
+    searching = !searching
+    if !searching && query != "" {
+        query = ""
+        recentActions.latest()
+        recentActions.request(query, selection)
+    }
+}
+on key(name) {
+    if name == "search" || (name == "escape" && searching) {
+        emit("rightButton")
+    } else {
+        ui.pass()
+    }
+}
+on search(text) {
+    if query != text {
+        query = text
+        recentActions.latest()
+        recentActions.request(query, selection)
+    }
+}
+
+on open(id) {
+    if id == "filters" {
+        recentActions.openFilters(selection)
+    } else if id == "info" {
+        recentActions.showInfo(l10n("Channel.EventLog.Alert.Header"), l10n("Channel.EventLog.Alert.Info"))
+    }
+}
+on filtersApplied(value) {
+    selection = value
+    barStatus = value.full ? "Telegram.ChannelEventLogController" : "Channel.EventLogs.TitleSelected"
+    recentActions.latest()
+    recentActions.request(query, selection)
+}
+
+on toggleDeletion(id) {
+    expanded = toggled(expanded, id)
+    recentActions.revealRows(expanded, unhidden)
+}
+on requestMedia(id, permission) {
+    if permission == "verify" {
+        recentActions.verifyAge()
+    } else if permission == "confirm" {
+        pendingMedia = id
+        ui.confirm("confirmMedia", l10n("Chat.SensitiveContent"), l10n("Chat.SensitiveContent.Confirm"), l10n("Chat.SensitiveContent.Confirm.Ok"))
+    } else {
+        emit("revealMedia", id)
+    }
+}
+on confirmMedia() {
+    if pendingMedia != "" {
+        emit("revealMedia", pendingMedia)
+        pendingMedia = ""
+    }
+}
+on revealMedia(id) {
+    if !contains(unhidden, id) {
+        unhidden = unhidden + [id]
+        recentActions.revealRows(expanded, unhidden)
+    }
+}
+on openPeer(id) { recentActions.openPeer(id) }
+on focusMessage(id) { recentActions.focusMessage(id) }
+on playAudio() { recentActions.playAudio() }
+
+ZStack {
+    if drawn {
+        Media("eventlog:history").fillWidth().fillHeight().id("history")
+    } else {
+        ScrollView {
+            List(spacing: 0) {
+                Spacer().frame(height: 74)
+                for row in data.rows key row {
+                    Media("chat:\(row)").fillWidth().id("event_\(row)")
+                }
+                Spacer().frame(height: 60)
+            }
+        }.anchor(.bottom).fillWidth().fillHeight()
+    }
+
+    if data.status == "loading" {
+        Spinner().frame(width: 30, height: 30).id("loading").accessibility(l10n("VoiceOver.Common.Loading"))
+    } else if data.status == "empty" {
+        VStack(spacing: 15) {
+            Image("icon.recentLogs")
+            Text(l10n(isGroup ? "Group.EventLog.EmptyText" : "Channel.EventLog.EmptyText"))
+                .font(.row).color(.secondary).markdown("medium").textAlign(.center).frame(width: 250)
+        }.id("empty").pixelCenter()
+    }
+
+    VStack(spacing: 0) {
+        Spacer()
+        Text(l10n("Channel.EventFilter.Filters")).font(size: 14, weight: "medium")
+            .padding(h: 15).frame(height: 40).glass(radius: 20, shadow: false, border: true).pressScale(0.96)
+            .id("filters").accessibility(l10n("Channel.EventFilter.Filters"), role: "button")
+            .onTap { emit("open", "filters") }.aboveNatives()
+    }.padding(bottom: 12).fillWidth().fillHeight()
+
+    VStack(spacing: 0) {
+        Spacer()
+        HStack(spacing: 0) {
+            Spacer()
+            ImageButton(image: "icon.channelPromoInfo", width: 40, height: 40, scale: 0.96).glass(radius: 20, shadow: false, border: true)
+                .id("info").accessibility(l10n("VoiceOver.Common.Info"), role: "button")
+                .onTap { emit("open", "info") }.aboveNatives()
+        }
+    }.padding(trailing: 12, bottom: 12).fillWidth().fillHeight()
+}.fillWidth().fillHeight()

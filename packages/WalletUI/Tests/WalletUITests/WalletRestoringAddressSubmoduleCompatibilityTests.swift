@@ -3,7 +3,7 @@ import AppKit
 import WalletContext
 @testable import WalletUI
 
-final class WalletRestoringAddressSubmoduleCompatibilityTests: XCTestCase {
+final class WalletRestoringAddressSubmoduleCompatibilityTests: WalletUITestCase {
     private let walletAddress = WalletContext.transferAddress(from: "0:" + String(repeating: "1a", count: 32))!
     private let otherAddress = "EQCD39VS5jcptHL8vMjEXrzGaRcCVYto7HUn4bpAOg8xqB2N"
 
@@ -94,15 +94,20 @@ final class WalletRestoringAddressSubmoduleCompatibilityTests: XCTestCase {
             "isEnabled: walletAddress != nil && !self.isResolvingSigningAccess,",
             "walletAddress: walletAddress, animatesPendingTransfer:"
         ])
-        assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletController.swift"), [
+        assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletHomeLoomLibrary.swift"), [
             "let address = state.walletState?.walletAddress ?? \"\"",
             "let actionsEnabled = state.walletState?.walletAddress != nil",
-            "leftEnabled: actionsEnabled, rightEnabled: actionsEnabled && !isResolvingSigningAccess,",
+            "let sendEnabled = actionsEnabled && !state.isResolvingSigningAccess",
+            "\"actionsEnabled\": .bool(actionsEnabled),",
+            "\"sendEnabled\": .bool(sendEnabled),",
             "guard let address = walletContext.stateValue.walletAddress else { return }",
-            "address: address, appeared: { guard walletContext.stateValue.walletAddress == address else { return } showTransactions() }",
-            "case .restoring where walletContext.stateValue.walletAddress != nil: abandonRestoration() showModal(with: WalletSendController(context: context, environment: environment, walletContext: walletContext, transferAnimation: transferAnimation), for: context.window, morphSource: morphSource)",
-            "walletAddress: cardData.address, transferAnimation: transferAnimation,",
-            "arguments.gramTooltip.update(cardView: cardView, address: cardData.address)"
+            "address: address, appeared: { [weak self] in guard walletContext.stateValue.walletAddress == address else { return } self?.showTransactions() }",
+            "case .restoring where walletContext.stateValue.walletAddress != nil: abandonRestoration() presentSend(morphSource)",
+            "walletHomeTransactionRecord(transaction, elementId: elementId, walletAddress: address, environment: environment"
+        ])
+        assertContains(try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom"), [
+            "ActionButton(id: \"actionReceive\", event: \"receive\", title: l10n(\"Wallet.Controller.AddFunds\"), enabled: home.actionsEnabled)",
+            "ActionButton(id: \"actionSend\", event: \"send\", title: l10n(\"Wallet.Controller.Send\"), enabled: home.sendEnabled)"
         ])
     }
 
@@ -111,19 +116,19 @@ final class WalletRestoringAddressSubmoduleCompatibilityTests: XCTestCase {
             "let previousWalletAddress = self.walletAddress",
             "if previousPhase != walletState.phase || previousWalletAddress != walletState.walletAddress { if previousWalletAddress != walletState.walletAddress { self.previousWalletsBalance = 0 } self.reloadPreviousWallets() }"
         ])
-        assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletController.swift"), [
-            "let previousWalletState = stateValue.with { $0.walletState }",
+        assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletHomeLoomLibrary.swift"), [
+            "let previousWalletState = state.walletState",
             "let walletAddressChanged = previousWalletState != nil && previousWalletState?.walletAddress != walletState.walletAddress",
             "let reloadsPreviousWallets = walletAddressChanged || (previousWalletState != nil && previousWalletState?.phase != walletState.phase)",
             "if walletAddressChanged { current.previousWalletsBalance = 0 }",
-            "if reloadsPreviousWallets { refreshPreviousWalletsBalanceImpl?() }",
-            "refreshPreviousWalletsBalanceImpl = refreshPreviousWalletsBalance refreshPreviousWalletsBalance()"
+            "if reloadsPreviousWallets { refreshPreviousWalletsBalance() }",
+            "previousWalletsDisposable.set((walletContext.previousWallets(refreshBalances: true)"
         ])
         assertContains(try source("submodules/telegram-ios/submodules/TelegramUI/Components/Wallet/WalletSettingsScreen/Sources/WalletSettingsScreen.swift"), [
             "let previousWalletAddress = self.walletState?.walletAddress",
             "if previousPhase != walletState.phase || previousWalletAddress != walletState.walletAddress, self.isVisible { self.reloadPreviousWallets() }"
         ])
-        assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletSettingsController.swift"), [
+        assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletSettingsLoomLibrary.swift"), [
             "if previousWalletState.phase != walletState.phase || previousWalletState.walletAddress != walletState.walletAddress { reloadPreviousWallets() }"
         ])
         assertContains(try source("submodules/telegram-ios/submodules/WalletContext/Sources/WalletOperations.swift"), [
@@ -137,7 +142,7 @@ final class WalletRestoringAddressSubmoduleCompatibilityTests: XCTestCase {
             "self.walletIsLoading = self.walletInfo == nil || walletState.balance.currentValue == nil",
             "return WalletContext.isSelfTransfer(recipient: self.recipientAddress, walletAddress: self.walletAddress)"
         ])
-        assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletSendController.swift"), [
+        assertContains(try source("packages/WalletUI/Sources/WalletUI/WalletSendLoomLibrary.swift"), [
             "current.walletPhase = walletState.phase current.walletAddress = walletState.walletAddress",
             "let hasWallet: Bool if case .wallet = walletState.phase { hasWallet = true } else { hasWallet = false }",
             "current.isLoading = !hasWallet || walletState.balance.currentValue == nil || (walletState.activeOperation != nil && !ownPreparation)",
@@ -161,10 +166,10 @@ final class WalletRestoringAddressSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertEqual(mac["Wallet.TransactionController.CollectibleTopUpInfo"], strings["Wallet.Transfer.CollectibleTopUpText"])
         XCTAssertEqual(mac["Wallet.TransactionController.TopUp"], strings["Wallet.Backup.TopUp"])
         XCTAssertEqual(mac["Wallet.TransactionController.Cancel"], strings["Common.Cancel"])
-        let actual = try source("packages/WalletUI/Sources/WalletUI/WalletTransactionController.swift")
+        let actual = try source("packages/WalletUI/Sources/WalletUI/WalletTransactionLoomLibrary.swift")
         assertContains(actual, [
-            "case .insufficientBalance where subjectCollectible != nil: environment.verifyAlert(for: context.window, header: strings().walletTransactionControllerNotEnoughGramsTitle, information: strings().walletTransactionControllerCollectibleTopUpInfo, ok: strings().walletTransactionControllerTopUp, cancel: strings().walletTransactionControllerCancel, successHandler: { _ in",
-            "guard case let .wallet(info) = walletContext.stateValue.phase else { return } showModal(with: WalletReceiveController(context: context, environment: environment, walletContext: walletContext, address: info.address), for: context.window) }) return"
+            "case .insufficientBalance where subjectCollectible != nil: let context = self.context let environment = self.environment let walletContext = self.walletContext environment.verifyAlert(for: targetWindow, header: L.wallet.transactionControllerNotEnoughGramsTitle, information: L.wallet.transactionControllerCollectibleTopUpInfo, ok: L.wallet.transactionControllerTopUp, cancel: L.wallet.transactionControllerCancel, successHandler: { _ in",
+            "guard case let .wallet(info) = walletContext.stateValue.phase else { return } if let controller = WalletReceiveController(context: context, environment: environment, walletContext: walletContext, address: info.address) { showModal(with: controller, for: targetWindow) } }) return"
         ])
         assertContains(try source("submodules/telegram-ios/submodules/WalletContext/Sources/WalletLogger.swift"), [
             "case let .InsufficientBalanceForFees(_, requestedNanograms, estimatedFeeNanograms): let amount = Int64(requestedNanograms) ?? Int64.max let fee = Int64(estimatedFeeNanograms) ?? Int64.max let (required, overflow) = amount.addingReportingOverflow(fee) return .insufficientBalance(required: overflow ? Int64.max : required)"

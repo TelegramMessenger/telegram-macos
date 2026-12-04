@@ -3,6 +3,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentSwitchAccountEnvironment: AnyObject {
     func accountTitle() -> String?
@@ -24,11 +25,11 @@ extension LocalAgentActionDispatcher {
         guard action == "switch_account" else {
             return nil
         }
-        let title = environment.accountTitle() ?? L10n.switchAccountActionsConversationAccount
+        let title = environment.accountTitle() ?? L.switchAccount.actionsConversationAccount
         guard isBackground else {
             return .success(["account": title, "switched": false, "note": "This account is already the one open in Telegram."])
         }
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.switchAccountActionsSwitchAccountTitle, text: L10n.switchAccountActionsSwitchAccount(title), actionTitle: L10n.switchAccountActionsSwitch)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.switchAccount.actionsSwitchAccountTitle, text: L.switchAccount.actionsSwitchAccount(title), actionTitle: L.switchAccount.actionsSwitch)).flatMap { () -> Result<Any, LocalAgentActionError> in
             self.environment.bringAccountToFront().map { .failure(.failed($0)) } ?? .success(["account": title, "switched": true, "note": "Telegram is switching; wait a few seconds before on-screen actions like open_chat."])
         }
     }
@@ -45,12 +46,12 @@ extension TelegramAgentEnvironment {
     }
 
     func bringAccountToFront() -> String? {
-        guard let switchAccount = LocalAgentHooks.shared?.switchAccount else {
-            return L10n.switchAccountActionsSwitchingAccountsIsNotSupportedHere
+        guard AppActions.isRegistered(.localAgentSwitchAccount) else {
+            return L.switchAccountActions.switchingAccountsIsNotSupportedHere
         }
         let context = self.context
         self.onMainAsync {
-            switchAccount(context)
+            AppActions.perform(.localAgentSwitchAccount, context)
         }
         return nil
     }

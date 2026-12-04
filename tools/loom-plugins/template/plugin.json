@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "org.example.hello",
+  "name": "Hello Loom",
+  "version": "1.0.0",
+  "author": "Loom Examples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom"
+  },
+  "permissions": [],
+  "extensions": [
+    {
+      "point": "settings",
+      "id": "about",
+      "document": "main",
+      "title": "Hello Loom"
+    }
+  ],
+  "networkAllowlist": []
+}

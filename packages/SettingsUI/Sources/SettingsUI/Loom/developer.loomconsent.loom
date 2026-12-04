@@ -1,0 +1,39 @@
+meta sensitive = true
+
+state origin = ""
+state grants = []
+
+func category(id) = l10n("Plugins.Category." + id)
+func grantTitle(grant) = grant.kind == "read" ? l10n("Plugins.Permission.Read", category(grant.id)) : (grant.kind == "write" ? l10n("Plugins.Permission." + grant.id) : (grant.kind == "links" ? l10n("Plugins.Permission.BroadLinks") : (grant.kind == "navigate" ? l10n("LoomDeveloper.Consent.Navigate") : (grant.kind == "store" ? l10n("LoomDeveloper.Consent.Store") : l10n("LoomDeveloper.Consent.App")))))
+func grantExplanation(grant) = grant.kind == "read" ? l10n("Plugins.Permission.Read.Explain", category(grant.id)) : (grant.kind == "write" ? l10n("Plugins.Permission." + grant.id + ".Explain") : (grant.kind == "links" ? l10n("Plugins.Permission.BroadLinks.Explain") : (grant.kind == "navigate" ? l10n("LoomDeveloper.Consent.Navigate.Explain") : (grant.kind == "store" ? l10n("LoomDeveloper.Consent.Store.Explain") : l10n("LoomDeveloper.Consent.App.Explain", grant.id)))))
+func has(kind) = grants.filter(grant => grant.kind == kind).count > 0
+func severe() = (has("read") && has("links")) || has("write") || has("app")
+func riskText() = has("read") && has("links") ? l10n("LoomDeveloper.Consent.Risk.ReadAndLinks") : (has("write") ? l10n("LoomDeveloper.Consent.Risk.Write") : (has("app") ? l10n("LoomDeveloper.Consent.Risk.App") : (has("read") ? l10n("LoomDeveloper.Consent.Risk.Read") : l10n("LoomDeveloper.Consent.Risk.Open"))))
+
+VStack(spacing: 12, alignment: .leading) {
+    VStack(spacing: 4, alignment: .leading) {
+        Text(l10n("LoomDeveloper.Consent.Title")).font(size: 20, weight: .semibold).fillWidth().id("heading")
+        Text(origin).font(size: 13).color(.secondary).fillWidth().id("origin")
+    }.fillWidth()
+    ScrollView {
+        VStack(spacing: 12, alignment: .leading) {
+            VStack(spacing: 8, alignment: .leading) {
+                Text(riskText()).font(size: 13, weight: .semibold).color(severe() ? .red : .text).fillWidth().id("risk")
+                Text(l10n("LoomDeveloper.Consent.Warning")).font(size: 13).color(.secondary).fillWidth().id("warning")
+                Text(l10n("LoomDeveloper.Consent.NotRunUntilAllowed")).font(size: 12).color(.secondary).fillWidth()
+            }.padding(12).fillWidth().background(.surface).cornerRadius(10)
+            Text(l10n("Plugins.Permissions")).font(size: 15, weight: .semibold)
+            for grant in grants key grant.kind + ":" + grant.id {
+                VStack(spacing: 4, alignment: .leading) {
+                    Text(grantTitle(grant)).font(size: 13, weight: .semibold).fillWidth()
+                    Text(grantExplanation(grant)).font(size: 12).color(.secondary).fillWidth()
+                }.padding(10).fillWidth().background(.surface).cornerRadius(8).id("grant:\(grant.kind):\(grant.id)")
+            }
+        }.fillWidth().padding(bottom: 6)
+    }.grow(1)
+    HStack(spacing: 12) {
+        Spacer()
+        Button(l10n("Plugins.Cancel")) { emit("cancel") }.id("cancel")
+        Button(l10n("LoomDeveloper.Consent.AllowAndRun")) { emit("accept") }.id("accept")
+    }.fillWidth()
+}.padding(20).frame(width: 460, height: 540).background(.background)

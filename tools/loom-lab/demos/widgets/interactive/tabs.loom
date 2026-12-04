@@ -1,0 +1,58 @@
+title "Tabs"
+state tab = 0
+state tabs = ["Overview", "Specs", "Reviews"]
+state specs = [["k": "Driver", "v": "40 mm, titanium-coated"], ["k": "Battery", "v": "40 h ANC on, 60 h off"], ["k": "Charging", "v": "USB-C, 10 min = 5 h"], ["k": "Codecs", "v": "SBC, AAC, LDAC"], ["k": "Weight", "v": "254 g"], ["k": "Bluetooth", "v": "5.3, multipoint"], ["k": "Colours", "v": "Graphite, Sand, Moss"]]
+state reviews = [["ini": "AN", "col": "#5856d6", "who": "Ana", "when": "2 days ago", "stars": 5, "text": "Noise cancelling is the real thing: the tram disappears. Clamp is firm for the first week."], ["ini": "TM", "col": "#ff9500", "who": "Tom", "when": "last week", "stars": 4, "text": "Great sound, slightly bass-heavy out of the box. The EQ in the app fixes it."], ["ini": "LE", "col": "#34c759", "who": "Leo", "when": "3 weeks ago", "stars": 3, "text": "Multipoint drops the laptop sometimes when a call comes in. Firmware 2.1 helped."]]
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Ridge 2 Headphones").font(size: 16, weight: .bold)
+            Spacer()
+            Text("€249").font(size: 20, weight: .heavy)
+        }
+        Spacer().frame(height: 10)
+        HStack(spacing: 0) {
+            for t, i in tabs key t {
+                Text(t).font(size: 13, weight: .bold).textAlign(.center).fillWidth().grow().padding(v: 5).background(tab == i ? .card : .clear).cornerRadius(7).onTap { tab = i }
+            }
+        }.padding(2).background("#7f7f7f1f").cornerRadius(9)
+        if tab == 0 {
+            VStack(spacing: 0, alignment: .leading) {
+                Rect().frame(height: 120).fillWidth().cornerRadius(12).gradient(colors: ["#0f2027", "#203a43", "#2c5364"], angle: 45, stops: [0, 0.5, 1])
+                Text("Over-ear, 40 h of battery, adaptive noise cancelling and a fold-flat hinge. Pairs with two devices at once and switches between them on its own.").padding(top: 10)
+                Text("In stock · ships tomorrow · 30-day returns").font(size: 11).color(.muted).padding(top: 8)
+            }.padding(top: 12)
+        } else if tab == 1 {
+            VStack(spacing: 0, alignment: .leading) {
+                for s, i in specs key s.k {
+                    HStack(spacing: 0) {
+                        Text(s.k).color(.muted).frame(width: 120)
+                        Text(s.v)
+                        Spacer()
+                    }.font(size: 13).padding(v: 6)
+                    if i < count(specs) - 1 { Rect().frame(height: 1).fillWidth().background(color(light: "#0000001a", dark: "#ffffff24")) }
+                }
+            }.padding(top: 12)
+        } else {
+            VStack(spacing: 0, alignment: .leading) {
+                for r, i in reviews key r.who {
+                    VStack(spacing: 0, alignment: .leading) {
+                        HStack(spacing: 0) {
+                            ZStack { Circle().frame(width: 22, height: 22).background(r.col); Text(r.ini).font(size: 10, weight: .heavy).color(.white) }.padding(trailing: 8)
+                            Text(r.who).font(size: 12, weight: .bold)
+                            Text(" · \(r.when)").font(size: 12).color(.muted)
+                            Spacer()
+                            HStack(spacing: 2) {
+                                for s in range(5) key s { Rect().frame(width: 8, height: 8).cornerRadius(2).background(s < r.stars ? .orange : "#7f7f7f38") }
+                            }
+                        }
+                        Text(r.text).font(size: 12).padding(top: 4)
+                    }.padding(v: 8)
+                    if i < count(reviews) - 1 { Rect().frame(height: 1).fillWidth().background(color(light: "#0000001a", dark: "#ffffff24")) }
+                }
+            }.padding(top: 12)
+        }
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

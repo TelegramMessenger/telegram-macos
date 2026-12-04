@@ -2,54 +2,27 @@ import Foundation
 import AppKit
 import TelegramCore
 import Postbox
+import HostedRows
 import TGUIKit
 import TelegramMediaResources
 import Localization
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
-import GeneralRows
 import TelegramMediaUtils
 import DateUtils
+import LoomUI
 
 
 private let businessCardInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
-
-private func updateBusinessText(_ view: TextView, layout: TextViewLayout, color: NSColor) {
-    let original = layout.attributedString
-    if original.length > 0, original.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor != color {
-        let text = NSMutableAttributedString(attributedString: original)
-        text.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: text.length))
-        layout.setAttributedString(text)
-        layout.measure(width: layout.constrainedWidth)
-    }
-    view.update(layout)
-}
-
-private class PeerInfoBusinessRowView: GeneralContainableRowView, PeerInfoColoredRow {
-    private(set) var profileAppearance: PeerInfoCardAppearance?
-
-    var profileCardContainer: GeneralRowContainerView? { containerView }
-    override var backdorColor: NSColor { profileAppearance == nil ? super.backdorColor : .clear }
-    override var borderColor: NSColor { profileAppearance?.separator ?? super.borderColor }
-
-    func setProfileAppearance(_ appearance: PeerInfoCardAppearance?) {
-        guard appearance != profileAppearance else { return }
-        profileAppearance = appearance
-        if appearance == nil {
-            containerView.setBackgroundGradient(nil)
-        }
-        updateColors()
-    }
-}
 
 private func dayBusinessHoursText(_ day: TelegramBusinessHours.WeekDay, offsetMinutes: Int) -> String {
     var businessHoursText: String = ""
     switch day {
     case .open:
-        businessHoursText += strings().peerInfoBusinessHoursOpens24Hours
+        businessHoursText += L.peerInfo.businessHoursOpens24Hours
     case .closed:
-        businessHoursText += strings().peerInfoBusinessHoursClosed
+        businessHoursText += L.peerInfo.businessHoursClosed
     case let .intervals(intervals):
         var resultText: String = ""
         for range in intervals {
@@ -70,23 +43,26 @@ private func dayBusinessHoursText(_ day: TelegramBusinessHours.WeekDay, offsetMi
 
 
 
-final class PeerInfoLocationRowItem : GeneralRowItem {
+final class PeerInfoLocationRowItem : PeerInfoRowItem {
 
 
     let context: any AccountContextProtocol
     let location: TelegramBusinessLocation
-    let addressLayout: TextViewLayout
-    let titleLayout: TextViewLayout
+    let title: String
+    let titleFont: NSFont = .normal(.text)
+    let addressFont: NSFont = .normal(.title)
+    private var measuredTextWidth: CGFloat?
+    private var titleSize: CGSize = .zero
+    private var addressSize: CGSize = .zero
     let arguments: TransformImageArguments?
     let media: TelegramMediaImage?
     let resource: MapSnapshotMediaResource?
     let open:()->Void
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, location: TelegramBusinessLocation, viewType: GeneralViewType, open:@escaping()->Void) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, location: TelegramBusinessLocation, viewType: PeerInfoViewType, open:@escaping()->Void) {
         self.context = context
         self.open = open
         self.location = location
-        self.titleLayout = .init(.initialize(string: strings().peerInfoBusinessLocation.localizedLowercase, color: theme.colors.grayText, font: .normal(.text)))
-        self.addressLayout = .init(.initialize(string: location.address, color: theme.colors.text, font: .normal(.title)))
+        self.title = L.peerInfo.businessLocation.localizedLowercase
 
         if let coordinates = location.coordinates {
             let resource = MapSnapshotMediaResource(latitude: coordinates.latitude, longitude: coordinates.longitude, width: 320 * 2, height: 120 * 2, zoom: 15)
@@ -117,28 +93,31 @@ final class PeerInfoLocationRowItem : GeneralRowItem {
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         _ = super.makeSize(width, oldWidth: oldWidth)
 
-        var textWidth: CGFloat = blockWidth
-        textWidth -= viewType.innerInset.left * 2
-        if resource != nil {
-            textWidth -= 50
-            textWidth -= 10
+        let width = availableTextWidth
+        if measuredTextWidth != width {
+            measuredTextWidth = width
+            let titleText = NSAttributedString.initialize(string: title, color: theme.colors.grayText, font: titleFont)
+            let addressText = NSAttributedString.initialize(string: location.address, color: theme.colors.text, font: addressFont)
+            titleSize = TextSystem.shapeAttributedText(titleText, maxWidth: width, alignment: .natural)?.size ?? .zero
+            addressSize = TextSystem.shapeAttributedText(addressText, maxWidth: width, alignment: .natural)?.size ?? .zero
         }
-        titleLayout.measure(width: max(1, textWidth))
-        addressLayout.measure(width: max(1, textWidth))
-
         return true
     }
 
+    var availableTextWidth: CGFloat {
+        max(1, blockWidth - viewType.innerInset.left * 2 - (resource == nil ? 0 : 60))
+    }
+
     override var height: CGFloat {
-        return viewType.innerInset.top + max(50, titleLayout.layoutSize.height + 4 + addressLayout.layoutSize.height) + viewType.innerInset.bottom
+        return viewType.innerInset.top + max(50, titleSize.height + 4 + addressSize.height) + viewType.innerInset.bottom
     }
 
     override var accessibilityLabel: String? {
-        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
+        return title.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     override var accessibilityValue: String? {
-        return TGUIKitAccessibility.spokenText(addressLayout.attributedString)
+        return location.address.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -153,125 +132,78 @@ final class PeerInfoLocationRowItem : GeneralRowItem {
         open()
         return true
     }
-
-    override func viewClass() -> AnyClass {
-        return PeerInfoLocationRowView.self
-    }
-}
-
-private final class PeerInfoLocationRowView: PeerInfoBusinessRowView {
-    private let title = TextView()
-    private let text = TextView()
-    private let imageView = TransformImageView()
-    private let pinView = ImageView()
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(title)
-        addSubview(text)
-        addSubview(imageView)
-        imageView.addSubview(pinView)
-        pinView.isAccessibilityDecorative = true
-        imageView.setFrameSize(NSMakeSize(50, 50))
-
-        imageView.layer?.cornerRadius = 4
-
-        title.userInteractionEnabled = false
-        title.isSelectable = false
-
-
-
-        containerView.set(handler: { [weak self] _ in
-            if let item = self?.item as? PeerInfoLocationRowItem {
-                item.open()
-            }
-        }, for: .Click)
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func set(item: TableRowItem, animated: Bool = false) {
-        super.set(item: item, animated: animated)
-
-        guard let item = item as? PeerInfoLocationRowItem else {
-            return
-        }
-
-        pinView.image = theme.icons.locationPin
-        pinView.setFrameSize(NSMakeSize(25, 25))
-
-
-        if let arguments = item.arguments, let media = item.media, let resource = item.resource {
-            imageView.setSignal(signal: cachedMedia(media: media, arguments: arguments, scale: backingScaleFactor, positionFlags: nil), clearInstantly: false)
-
-            imageView.setSignal( chatMapSnapshotImage(account: item.context.account, resource: resource), clearInstantly: false, animate: false, cacheImage: { result in
-                cacheMedia(result, media: media, arguments: arguments, scale: System.backingScale, positionFlags: nil)
-            })
-
-            imageView.set(arguments: arguments)
-            imageView.isHidden = false
-        } else {
-            imageView.isHidden = true
-        }
-
-        updateColors()
-    }
-
-    override func updateColors() {
-        super.updateColors()
-        guard let item = item as? PeerInfoLocationRowItem else { return }
-        updateBusinessText(title, layout: item.titleLayout, color: profileAppearance?.label ?? theme.colors.grayText)
-        updateBusinessText(text, layout: item.addressLayout, color: profileAppearance == nil ? theme.colors.text : .white)
-    }
-
-    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        super.updateLayout(size: size, transition: transition)
-
-        guard let item = item as? PeerInfoLocationRowItem else { return }
-        let insets = item.viewType.innerInset
-        title.update(item.titleLayout, origin: CGPoint(x: insets.left, y: insets.top), transition: transition)
-        text.update(item.addressLayout, origin: CGPoint(x: insets.left, y: insets.top + item.titleLayout.layoutSize.height + 4), transition: transition)
-
-        transition.updateFrame(view: imageView, frame: imageView.centerFrameY(x: containerView.frame.width - imageView.frame.width - item.viewType.innerInset.right))
-
-        transition.updateFrame(view: pinView, frame: pinView.centerFrame())
-
-    }
 }
 
 
 
-final class PeerInfoHoursRowItem : GeneralRowItem {
+final class PeerInfoHoursCaption {
+    let text: String
+    let color: NSColor
+    let font: NSFont
+    private let alignment: TextSystem.AttributedTextAlignment
+    private let lineLimit: Int?
+    private(set) var width: CGFloat?
+    private var measuredLayout: LoomHostTextLayout?
+
+    init(_ text: String, color: NSColor, font: NSFont, alignment: TextSystem.AttributedTextAlignment = .natural, lineLimit: Int? = 1) {
+        self.text = text
+        self.color = color
+        self.font = font
+        self.alignment = alignment
+        self.lineLimit = lineLimit
+    }
+
+    var size: CGSize { measuredLayout?.size ?? .zero }
+
+    var spokenText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func measure(width: CGFloat) {
+        guard self.width != width else { return }
+        self.width = width
+        measuredLayout = shape(color: color, width: width)
+    }
+
+    func layout(color: NSColor) -> LoomHostTextLayout? {
+        guard let width, color != self.color else { return measuredLayout }
+        return shape(color: color, width: width)
+    }
+
+    private func shape(color: NSColor, width: CGFloat) -> LoomHostTextLayout? {
+        TextSystem.shapeAttributedText(.initialize(string: text, color: color, font: font), maxWidth: width,
+                                       alignment: alignment, lineLimit: lineLimit)
+    }
+}
+
+final class PeerInfoHoursRowItem : PeerInfoRowItem {
 
     struct Day {
-        let day: TextViewLayout
-        let hours: [TextViewLayout]
+        let day: PeerInfoHoursCaption
+        let hours: [PeerInfoHoursCaption]
+
         init(day: String, hours: String) {
-            self.day = .init(.initialize(string: day, color: theme.colors.text, font: .normal(.text)), maximumNumberOfLines: 1)
-            var list:[TextViewLayout] = []
-            let hours = hours.components(separatedBy: "\n")
-            for hour in hours {
-                list.append(.init(.initialize(string: hour, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1))
+            self.day = .init(day, color: theme.colors.text, font: .normal(.text))
+            self.hours = hours.components(separatedBy: "\n").map {
+                .init($0, color: theme.colors.grayText, font: .normal(.text))
             }
-            self.hours = list
         }
 
         var height: CGFloat {
-            return 8 + max(day.layoutSize.height, hours.reduce(0) { $0 + $1.layoutSize.height } + CGFloat(max(0, hours.count - 1)) * 4)
+            8 + max(day.size.height, hours.reduce(0) { $0 + $1.size.height } + CGFloat(max(0, hours.count - 1)) * 4)
         }
     }
 
     let days: [Day]
     let isOpen: Bool
-    let titleLayout: TextViewLayout
-    let statusLayout: TextViewLayout
-    let todayHoursLayout: TextViewLayout
+    let titleLayout: PeerInfoHoursCaption
+    let statusLayout: PeerInfoHoursCaption
+    let todayHoursLayout: PeerInfoHoursCaption
     let revealed: Bool
     let open:()->Void
-    let displayZoneText: TextViewLayout?
+    let displayZoneText: PeerInfoHoursCaption?
     let toggleDisplayZoneTime:()->Void
-    init(_ initialSize: NSSize, stableId: AnyHashable, revealed: Bool, businessHours: TelegramBusinessHours, displayLocalTimezone: Bool, date: Date = Date(), deviceZone: TimeZone = .current, viewType: GeneralViewType, open:@escaping()->Void, toggleDisplayZoneTime:@escaping()->Void) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, revealed: Bool, businessHours: TelegramBusinessHours, displayLocalTimezone: Bool, date: Date = Date(), deviceZone: TimeZone = .current, viewType: PeerInfoViewType, open:@escaping()->Void, toggleDisplayZoneTime:@escaping()->Void) {
         self.open = open
         self.revealed = revealed
         self.toggleDisplayZoneTime = toggleDisplayZoneTime
@@ -285,7 +217,7 @@ final class PeerInfoHoursRowItem : GeneralRowItem {
         if localOffset != 0 && businessDays.contains(where: {
             dayBusinessHoursText($0, offsetMinutes: 0) != dayBusinessHoursText($0, offsetMinutes: localOffset)
         }) {
-            displayZoneText = .init(.initialize(string: displayLocalTimezone ? strings().peerInfoBusinessHoursLocal : strings().peerInfoBusinessHoursMy, color: theme.colors.accent, font: .normal(.small)), maximumNumberOfLines: 1, alignment: .center)
+            displayZoneText = .init(displayLocalTimezone ? L.peerInfo.businessHoursLocal : L.peerInfo.businessHoursMy, color: theme.colors.accent, font: .normal(.small), alignment: .center)
         } else {
             displayZoneText = nil
         }
@@ -293,25 +225,25 @@ final class PeerInfoHoursRowItem : GeneralRowItem {
         let intervals = businessHours.weeklyTimeIntervals.map { ProfileWeekInterval(start: $0.startMinute, end: $0.endMinute) }
         let state = profileBusinessHoursState(intervals: intervals, nowWeekMinute: now.weekMinute)
         isOpen = state == .open
-        let openStatusText = isOpen ? strings().peerInfoBusinessHoursCurrentOpen : strings().peerInfoBusinessHoursCurrentClosed
+        let openStatusText = isOpen ? L.peerInfo.businessHoursCurrentOpen : L.peerInfo.businessHoursCurrentClosed
         var currentDayStatusText = dayBusinessHoursText(businessDays[now.dayIndex], offsetMinutes: timezoneOffsetMinutes)
         if case let .closed(minutesUntilOpen?) = state {
             if minutesUntilOpen < 60 {
-                currentDayStatusText = strings().peerInfoBusinessHoursCurrentOpenInMinutesOther(minutesUntilOpen)
+                currentDayStatusText = L.peerInfo.businessHoursCurrentOpenInMinutes(minutesUntilOpen)
             } else if minutesUntilOpen < 6 * 60 {
-                currentDayStatusText = strings().peerInfoBusinessHoursCurrentOpenInHoursOther(minutesUntilOpen / 60)
+                currentDayStatusText = L.peerInfo.businessHoursCurrentOpenInHours(minutesUntilOpen / 60)
             } else {
                 let openDate = date.addingTimeInterval(Double(minutesUntilOpen * 60))
                 let openTimestamp = Int32(openDate.timeIntervalSince1970)
                 let displayOffset = displayLocalTimezone ? 0 : Int32(businessZone.secondsFromGMT(for: openDate) - deviceZone.secondsFromGMT(for: openDate))
                 let dateText = stringForRelativeSymbolicTimestamp(relativeTimestamp: openTimestamp + displayOffset, relativeTo: Int32(date.timeIntervalSince1970))
-                currentDayStatusText = strings().peerInfoBusinessHoursCurrentOpenIn(dateText)
+                currentDayStatusText = L.peerInfo.businessHoursCurrentOpenIn(dateText)
             }
         }
 
-        titleLayout = .init(.initialize(string: strings().peerInfoBusinessHours.localizedLowercase, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
-        statusLayout = .init(.initialize(string: openStatusText, color: isOpen ? theme.colors.greenUI : theme.colors.redUI, font: .normal(.title)), maximumNumberOfLines: 1)
-        todayHoursLayout = .init(.initialize(string: currentDayStatusText, color: theme.colors.grayText, font: .normal(.text)), alignment: .right)
+        titleLayout = .init(L.peerInfo.businessHours.localizedLowercase, color: theme.colors.grayText, font: .normal(.text))
+        statusLayout = .init(openStatusText, color: isOpen ? theme.colors.greenUI : theme.colors.redUI, font: .normal(.title))
+        todayHoursLayout = .init(currentDayStatusText, color: theme.colors.grayText, font: .normal(.text), alignment: .naturalTrailing, lineLimit: nil)
 
         var days: [Day] = []
 
@@ -319,19 +251,19 @@ final class PeerInfoHoursRowItem : GeneralRowItem {
             let dayTitleValue: String
             switch i {
             case 0:
-                dayTitleValue = strings().weekdayMonday
+                dayTitleValue = L.weekday.monday
             case 1:
-                dayTitleValue = strings().weekdayTuesday
+                dayTitleValue = L.weekday.tuesday
             case 2:
-                dayTitleValue = strings().weekdayWednesday
+                dayTitleValue = L.weekday.wednesday
             case 3:
-                dayTitleValue = strings().weekdayThursday
+                dayTitleValue = L.weekday.thursday
             case 4:
-                dayTitleValue = strings().weekdayFriday
+                dayTitleValue = L.weekday.friday
             case 5:
-                dayTitleValue = strings().weekdaySaturday
+                dayTitleValue = L.weekday.saturday
             case 6:
-                dayTitleValue = strings().weekdaySunday
+                dayTitleValue = L.weekday.sunday
             default:
                 dayTitleValue = " "
             }
@@ -354,12 +286,12 @@ final class PeerInfoHoursRowItem : GeneralRowItem {
         let rightColumnWidth = max(1, textWidth - chevronInset)
         titleLayout.measure(width: textWidth)
         statusLayout.measure(width: textWidth)
-        todayHoursLayout.measure(width: max(1, rightColumnWidth - statusLayout.layoutSize.width - 8))
+        todayHoursLayout.measure(width: max(1, rightColumnWidth - statusLayout.size.width - 8))
         displayZoneText?.measure(width: max(1, rightColumnWidth - 10))
         for day in days {
             day.day.measure(width: rightColumnWidth)
             for hour in day.hours {
-                hour.measure(width: max(1, rightColumnWidth - day.day.layoutSize.width - 8))
+                hour.measure(width: max(1, rightColumnWidth - day.day.size.width - 8))
             }
         }
         return true
@@ -369,7 +301,7 @@ final class PeerInfoHoursRowItem : GeneralRowItem {
         theme.icons.general_chevron_down.systemSize.width + 6
     }
 
-    override func resizeAnchor(previous: TableRowItem) -> TableRowResizeAnchor? {
+    override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
         guard let previous = previous as? PeerInfoHoursRowItem,
               previous.revealed != revealed || abs(previous.height - height) > 0.5 else {
             return nil
@@ -382,26 +314,26 @@ final class PeerInfoHoursRowItem : GeneralRowItem {
     }
 
     var statusY: CGFloat {
-        viewType.innerInset.top + titleLayout.layoutSize.height + 4
+        viewType.innerInset.top + titleLayout.size.height + 4
     }
 
     var summaryBottom: CGFloat {
-        statusY + max(statusLayout.layoutSize.height, todayHoursLayout.layoutSize.height)
+        statusY + max(statusLayout.size.height, todayHoursLayout.size.height)
     }
 
     var basicHeight: CGFloat {
-        summaryBottom + (displayZoneText.map { $0.layoutSize.height + 8 } ?? 0)
+        summaryBottom + (displayZoneText.map { $0.size.height + 8 } ?? 0)
     }
 
     override var accessibilityLabel: String? {
-        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
+        return titleLayout.spokenText
     }
 
     override var accessibilityValue: String? {
-        var parts = [TGUIKitAccessibility.spokenText(statusLayout.attributedString), TGUIKitAccessibility.spokenText(todayHoursLayout.attributedString)]
+        var parts = [statusLayout.spokenText, todayHoursLayout.spokenText]
         if revealed {
             for day in days {
-                parts.append(TGUIKitAccessibility.spokenText(day.day.attributedString) + " " + day.hours.map { TGUIKitAccessibility.spokenText($0.attributedString) }.joined(separator: ", "))
+                parts.append(day.day.spokenText + " " + day.hours.map { $0.spokenText }.joined(separator: ", "))
             }
         }
         return parts.joined(separator: ", ")
@@ -414,204 +346,5 @@ final class PeerInfoHoursRowItem : GeneralRowItem {
     override func accessibilityPerformPress() -> Bool {
         open()
         return true
-    }
-
-    override func viewClass() -> AnyClass {
-        return PeerInfoHoursRowView.self
-    }
-}
-
-private final class PeerInfoHoursRowView: PeerInfoBusinessRowView {
-
-    private class Day: View {
-        private let status = TextView()
-        private let hours = View()
-        required init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            addSubview(status)
-            addSubview(hours)
-
-            status.userInteractionEnabled = false
-            status.isSelectable = false
-
-            isEventLess = true
-            hours.isEventLess = true
-            hours.layer?.masksToBounds = false
-
-        }
-
-        required convenience init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        func update(day: PeerInfoHoursRowItem.Day, appearance: PeerInfoCardAppearance?) {
-            updateBusinessText(status, layout: day.day, color: appearance == nil ? theme.colors.text : .white)
-
-            while hours.subviews.count > day.hours.count {
-                hours.subviews.last?.removeFromSuperview()
-            }
-            while hours.subviews.count < day.hours.count {
-                let view = TextView()
-                view.isEventLess = true
-                view.isSelectable = false
-                hours.addSubview(view)
-            }
-
-            var y: CGFloat = 0
-            var w: CGFloat = 0
-            for (i, hour) in day.hours.enumerated() {
-                let view = hours.subviews[i] as! TextView
-                updateBusinessText(view, layout: hour, color: appearance?.label ?? theme.colors.grayText)
-                view.frame = NSMakeRect(0, y, view.frame.width, view.frame.height)
-                y += view.frame.height + 4
-                w = max(w, view.frame.width)
-            }
-            hours.setFrameSize(NSMakeSize(w, max(0, y - 4)))
-
-            for hour in hours.subviews {
-                hour.setFrameOrigin(hours.frame.width - hour.frame.width, hour.frame.minY)
-            }
-            needsLayout = true
-        }
-
-        override func layout() {
-            super.layout()
-            self.status.setFrameOrigin(NSMakePoint(0, 8))
-            self.hours.setFrameOrigin(NSMakePoint(frame.width - hours.frame.width, 8))
-        }
-    }
-
-    private let title = TextView()
-    private let status = TextView()
-    private let today = TextView()
-    private let disclosure = ImageView()
-    private let daysContainer: View = View()
-    private var displayZoneView: TextView?
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(title)
-        addSubview(status)
-        addSubview(today)
-        addSubview(disclosure)
-        disclosure.isEventLess = true
-        disclosure.isAccessibilityDecorative = true
-        addSubview(daysContainer)
-        title.userInteractionEnabled = false
-        title.isSelectable = false
-
-        today.userInteractionEnabled = false
-        today.isSelectable = false
-
-        status.userInteractionEnabled = false
-        status.isSelectable = false
-
-        containerView.set(handler: { [weak self] _ in
-            if let item = self?.item as? PeerInfoHoursRowItem {
-                item.open()
-            }
-        }, for: .Click)
-
-        daysContainer.isEventLess = true
-        daysContainer.layer?.masksToBounds = true
-        containerView.layer?.mask = nil
-        containerView.layer?.masksToBounds = true
-
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func set(item: TableRowItem, animated: Bool = false) {
-        super.set(item: item, animated: animated)
-
-        guard let item = item as? PeerInfoHoursRowItem else {
-            return
-        }
-
-        if item.revealed || !daysContainer.subviews.isEmpty {
-            while daysContainer.subviews.count > item.days.count {
-                daysContainer.subviews.last?.removeFromSuperview()
-            }
-            while daysContainer.subviews.count < item.days.count {
-                daysContainer.addSubview(Day(frame: .zero))
-            }
-        }
-
-        if item.displayZoneText != nil {
-            if displayZoneView == nil {
-                let button = TextView()
-                button.isSelectable = false
-                button.scaleOnClick = true
-                button.set(handler: { [weak self] _ in
-                    (self?.item as? PeerInfoHoursRowItem)?.toggleDisplayZoneTime()
-                }, for: .Click)
-                addSubview(button)
-                displayZoneView = button
-            }
-        } else if let view = displayZoneView {
-            performSubviewRemoval(view, animated: animated)
-            self.displayZoneView = nil
-        }
-        updateColors()
-    }
-
-    override func updateColors() {
-        super.updateColors()
-        guard let item = item as? PeerInfoHoursRowItem else { return }
-        let labelColor = profileAppearance?.label ?? theme.colors.grayText
-        let statusColor = item.isOpen
-            ? (profileAppearance == nil ? theme.colors.greenUI : .white)
-            : (profileAppearance?.label ?? theme.colors.redUI)
-        updateBusinessText(title, layout: item.titleLayout, color: labelColor)
-        updateBusinessText(status, layout: item.statusLayout, color: statusColor)
-        updateBusinessText(today, layout: item.todayHoursLayout, color: labelColor)
-        let arrow = item.revealed ? theme.icons.general_chevron_up : theme.icons.general_chevron_down
-        disclosure.image = profileAppearance.map {
-            TelegramThemeHooks.shared.image(.iconHorizontalChevron).precomposed($0.label, flipVertical: item.revealed)
-        } ?? arrow
-        disclosure.setFrameSize(arrow.systemSize)
-
-        for (view, day) in zip(daysContainer.subviews.compactMap { $0 as? Day }, item.days) {
-            view.update(day: day, appearance: profileAppearance)
-        }
-        if let displayZone = item.displayZoneText, let displayZoneView {
-            let accent: NSColor = profileAppearance == nil ? theme.colors.accent : .white
-            updateBusinessText(displayZoneView, layout: displayZone, color: accent)
-            displayZoneView.setFrameSize(NSMakeSize(displayZone.layoutSize.width + 10, displayZone.layoutSize.height + 4))
-            displayZoneView.layer?.cornerRadius = displayZoneView.frame.height / 2
-            displayZoneView.backgroundColor = accent.withAlphaComponent(0.1)
-        }
-    }
-
-    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        super.updateLayout(size: size, transition: transition)
-        guard let item = item as? PeerInfoHoursRowItem else { return }
-        if let layer = containerView.layer {
-            layer.maskedCorners = containerView.morphCorners
-            layer.cornerRadius = containerView.morphCornerRadius
-        }
-        let insets = item.viewType.innerInset
-        let right = containerView.bounds.width - insets.right
-        let rightColumn = right - item.chevronInset
-        title.update(item.titleLayout, origin: CGPoint(x: insets.left, y: insets.top))
-        status.update(item.statusLayout, origin: CGPoint(x: insets.left, y: item.statusY))
-        today.update(item.todayHoursLayout, origin: CGPoint(x: rightColumn - item.todayHoursLayout.layoutSize.width, y: item.statusY))
-        disclosure.setFrameOrigin(right - disclosure.frame.width, status.frame.midY - disclosure.frame.height / 2)
-
-        if let displayZoneView, let displayZone = item.displayZoneText {
-            let size = CGSize(width: displayZone.layoutSize.width + 10, height: displayZone.layoutSize.height + 4)
-            displayZoneView.update(displayZone, origin: CGPoint(x: rightColumn - size.width, y: item.summaryBottom + 4))
-            displayZoneView.setFrameSize(size)
-        }
-        let dayWidth = max(0, rightColumn - insets.left)
-        let dayHeight = max(0, item.height - item.basicHeight - insets.bottom)
-        transition.updateFrame(view: daysContainer, frame: CGRect(x: insets.left, y: item.basicHeight, width: dayWidth, height: dayHeight))
-        var y: CGFloat = 0
-        for (view, day) in zip(daysContainer.subviews.compactMap { $0 as? Day }, item.days) {
-            view.update(day: day, appearance: profileAppearance)
-            view.frame = CGRect(x: 0, y: y, width: dayWidth, height: day.height)
-            y += day.height
-        }
     }
 }

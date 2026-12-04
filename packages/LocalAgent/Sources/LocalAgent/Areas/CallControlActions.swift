@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public enum LocalAgentCallCommand: Equatable {
     case mute
@@ -77,7 +78,7 @@ extension LocalAgentActionDispatcher {
     func performCallControl(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
         switch action {
         case "call_state":
-            return confirmIfNeeded(rule, request(L10n.callControlActionsSeeTheCallInProgress)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.callControlActions.seeTheCallInProgress)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let call = self.environment.currentCall(nil) else {
                     return .success(["in_call": false])
                 }
@@ -86,9 +87,9 @@ extension LocalAgentActionDispatcher {
         case "call_control", "end_call":
             let command: Result<LocalAgentCallCommand, LocalAgentActionError> = action == "end_call" ? .success(.hangUp) : callCommand(params)
             return command.flatMap { command in
-                self.confirmIfNeeded(rule, self.request(command == .hangUp ? L10n.callControlActionsEndTheCallInProgress : L10n.callControlActionsChangeTheCallInProgress)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(command == .hangUp ? L.callControlActions.endTheCallInProgress : L.callControlActions.changeTheCallInProgress)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let current = self.environment.currentCall(nil) else {
-                        return .failure(.failed(L10n.callControlActionsNoCall))
+                        return .failure(.failed(L.callControlActions.noCall))
                     }
                     if let chat = current.chat {
                         if chat.isNeverAvailable {
@@ -99,13 +100,13 @@ extension LocalAgentActionDispatcher {
                         }
                     }
                     guard let updated = self.environment.currentCall(command) else {
-                        return .success(["in_call": false, "note": L10n.callControlActionsCallEnded])
+                        return .success(["in_call": false, "note": L.callControlActions.callEnded])
                     }
                     return .success(self.callJSON(updated.state, chat: updated.chat, permissions: permissions))
                 }
             }
         case "voice_chat_state":
-            return confirmIfNeeded(rule, request(L10n.callControlActionsSeeTheVoiceChatYouAreIn)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.callControlActions.seeTheVoiceChatYouAreIn)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let voiceChat = self.environment.currentVoiceChat(nil) else {
                     return .success(["in_voice_chat": false])
                 }
@@ -114,9 +115,9 @@ extension LocalAgentActionDispatcher {
         case "voice_chat_control", "leave_voice_chat":
             let command: Result<LocalAgentVoiceChatCommand, LocalAgentActionError> = action == "leave_voice_chat" ? .success(.leave) : voiceChatCommand(params)
             return command.flatMap { command in
-                self.confirmIfNeeded(rule, self.request(command == .leave ? L10n.callControlActionsLeaveTheVoiceChat : L10n.callControlActionsChangeHowYouTakePartInTheVoiceChat)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(command == .leave ? L.callControlActions.leaveTheVoiceChat : L.callControlActions.changeHowYouTakePartInTheVoiceChat)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let current = self.environment.currentVoiceChat(nil) else {
-                        return .failure(.failed(L10n.callControlActionsNoVoiceChat))
+                        return .failure(.failed(L.callControlActions.noVoiceChat))
                     }
                     if let chat = current.chat {
                         if chat.isNeverAvailable {
@@ -127,10 +128,10 @@ extension LocalAgentActionDispatcher {
                         }
                     }
                     if command == .unmute, !current.state.canUnmute {
-                        return .failure(.failed(L10n.callControlActionsMutedByAdmin))
+                        return .failure(.failed(L.callControlActions.mutedByAdmin))
                     }
                     guard let updated = self.environment.currentVoiceChat(command) else {
-                        return .success(["in_voice_chat": false, "note": L10n.callControlActionsVoiceChatLeft])
+                        return .success(["in_voice_chat": false, "note": L.callControlActions.voiceChatLeft])
                     }
                     return .success(self.voiceChatJSON(updated.state, chat: updated.chat, permissions: permissions))
                 }
@@ -207,22 +208,22 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func currentCall(_ command: LocalAgentCallCommand?) -> (state: LocalAgentCallState, chat: LocalAgentChat?)? {
-        guard let hook = LocalAgentHooks.shared?.callControl else {
+        guard AppActions.isRegistered(.localAgentCallControl) else {
             return nil
         }
         let context = self.context
-        guard let state = onMain({ hook(context, command) }) else {
+        guard let state = onMain({ AppActions.perform(.localAgentCallControl, context, command) ?? nil }) else {
             return nil
         }
         return (state, state.peerId.flatMap { peer($0) })
     }
 
     func currentVoiceChat(_ command: LocalAgentVoiceChatCommand?) -> (state: LocalAgentVoiceChatState, chat: LocalAgentChat?)? {
-        guard let hook = LocalAgentHooks.shared?.voiceChatControl else {
+        guard AppActions.isRegistered(.localAgentVoiceChatControl) else {
             return nil
         }
         let context = self.context
-        guard let state = onMain({ hook(context, command) }) else {
+        guard let state = onMain({ AppActions.perform(.localAgentVoiceChatControl, context, command) ?? nil }) else {
             return nil
         }
         return (state, state.peerId.flatMap { peer($0) })

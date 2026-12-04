@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentLockPolicyTests: XCTestCase {
+final class LocalAgentLockPolicyTests: LocalAgentTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
 

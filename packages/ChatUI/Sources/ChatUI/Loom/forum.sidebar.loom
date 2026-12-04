@@ -1,0 +1,55 @@
+meta background = "clear"
+meta analytics = "chat.forum_sidebar"
+
+import forumSidebar
+import ui
+
+state title = ""
+state canCreate = false
+state query = ""
+state searching = false
+
+on update(text, create) {
+    title = text
+    canCreate = create
+}
+
+on focusSearch() { ui.focus("search") }
+
+on cancelSearch() {
+    query = ""
+    searching = false
+    forumSidebar.search("")
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 0) {
+        ZStack {
+            Text(title).font(size: 15, weight: .medium).color(.text).lineLimit(1).textAlign(.center).fillWidth()
+        }.padding(h: 10).frame(height: 50).fillWidth().id("title")
+        SearchField(l10n("ChatList.Search.Placeholder"), text: $query).id("search").onChange {
+            searching = newValue != ""
+            forumSidebar.search(newValue)
+        }.frame(height: 30).cornerRadius(10).border(color(.separator, 0.75), 1).margin(h: 10)
+        Spacer().frame(height: 9)
+        Rect().background(color(.separator, 0.55)).frame(height: 1).fillWidth()
+        if searching {
+            Media("forum:search").fillWidth().grow().id("results")
+        } else {
+            //TODOLOOM(E-046)
+            Media("forum:rows").fillWidth().grow().id("rows")
+        }
+    }.fillWidth().fillHeight()
+    if canCreate {
+        VStack(spacing: 0) {
+            Spacer()
+            Rect().frame(height: 96).fillWidth().gradient(colors: [color(.background, 0), color(.background, 0.6)], angle: 90)
+        }.fillWidth().fillHeight()
+        VStack(spacing: 0) {
+            Spacer()
+            Button { Text(l10n("ForumTopic.Title.Create")).font(size: 15, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center) }
+                .spacing(0).justify(.center).frame(height: 44).fillWidth().background(.accent).cornerRadius(22).pressScale(1.03).pressOpacity(0.8)
+                .onTap { forumSidebar.newTopic() }.accessibility(l10n("ForumTopic.Title.Create"), role: "button").id("newTopic")
+        }.padding(h: 20, bottom: 16).fillWidth().fillHeight()
+    }
+}.fillWidth().fillHeight().background(.background).cornerRadius(20).border(color(.separator, 0.5), 1).shadow(color: .black, radius: 14, x: 0, y: -5, opacity: 0.16)

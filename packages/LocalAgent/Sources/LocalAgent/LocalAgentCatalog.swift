@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public struct LocalAgentTool: Equatable {
     public let name: String
@@ -27,6 +28,8 @@ public enum LocalAgentCatalog {
 
     private static let state = Atomic<Loaded?>(value: nil)
     static let recheckInterval: Double = 30
+
+    public static let assistantLoomTools: Set<String> = ["loom_docs", "loom_strings", "loom_list_screens", "loom_read_screen", "loom_read_components", "loom_check", "loom_render", "loom_write_screen", "loom_edit_screen", "loom_revert_screen", "loom_version", "loom_pending_changes"]
 
     public static var tools: [LocalAgentTool] {
         return current().tools
@@ -107,6 +110,12 @@ public enum LocalAgentCatalog {
                 return nil
             }
             if !newsFeedApiIsAvailable, ["news_feed", "search_news", "news_feedback", "news_interests"].contains(name) {
+                return nil
+            }
+            if name.hasPrefix("loom_"), LocalAgentHooks.shared?.loomTool == nil || !assistantLoomTools.contains(name) {
+                return nil
+            }
+            if name.hasPrefix("addon_"), !AppActions.isRegistered(.localAgentAddonTool) {
                 return nil
             }
             let parameters = (tool["parameters"] as? [String: Any]).map { Array($0.keys).sorted() } ?? []

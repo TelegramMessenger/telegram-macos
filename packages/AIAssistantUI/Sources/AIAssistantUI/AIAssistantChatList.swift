@@ -76,7 +76,7 @@ extension AIAssistantChats {
 
     private func currentShareTargets() -> [AIAssistantChatListRow] {
         return store.shareable.map { conversation in
-            let kind = conversation.isMain ? strings().aiAssistantChatListAIAssistant : conversation.group != nil ? strings().aiAssistantChatListAgentGroup : conversation.agent != nil ? strings().aiAssistantChatListAgent : strings().aiAssistantChatListAIChat
+            let kind = conversation.isMain ? L.aiAssistant.chatListAIAssistant : conversation.group != nil ? L.aiAssistant.chatListAgentGroup : conversation.agent != nil ? L.aiAssistant.chatListAgent : L.aiAssistant.chatListAIChat
             let preview = (conversation.preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return AIAssistantChatListRow(id: conversation.id, peer: chatListPeer(conversation), title: conversation.isMain ? AIAssistantChatContents.title : conversation.title, preview: preview.isEmpty ? kind : kind + " · " + preview, timestamp: conversation.updated, unread: conversation.unread, pinned: nil, chatPeer: conversation.peer.map { PeerId($0) })
         }
@@ -140,23 +140,6 @@ extension AIAssistantChats {
         if store.markRead(id) {
             changed()
         }
-    }
-
-    func chatListMenuItem(_ id: Int32) -> ContextMenuItem {
-        let shown = isInChatList(id)
-        return ContextMenuItem(shown ? strings().aiAssistantChatListHideFromChatList : strings().aiAssistantChatListShowInChatList, handler: { [weak self] in
-            self?.setChatList(id, !shown)
-        }, itemImage: shown ? MenuAnimation.menu_hide.value : MenuAnimation.menu_show.value)
-    }
-
-    func chatListMenuItem(agent: LocalAgentCustomAgent) -> ContextMenuItem {
-        let shown = store.conversation(agent: agent.id)?.chatList == true
-        return ContextMenuItem(shown ? strings().aiAssistantChatListHideFromChatList : strings().aiAssistantChatListShowInChatList, handler: { [weak self] in
-            guard let self, let id = self.chatListConversation(agent: agent) else {
-                return
-            }
-            self.setChatList(id, !shown)
-        }, itemImage: shown ? MenuAnimation.menu_hide.value : MenuAnimation.menu_show.value)
     }
 
     func chatListConversation(agent: LocalAgentCustomAgent) -> Int32? {

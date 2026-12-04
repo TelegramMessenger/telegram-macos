@@ -32,7 +32,7 @@ public final class AIAssistantLiveTranscript {
             return
         }
         guard AIAssistantCallRecorder.isSupported else {
-            contents.receive(strings().aiAssistantLiveTranscriptUnsupportedMacOS)
+            contents.receive(L.aiAssistant.liveTranscriptUnsupportedMacOS)
             return
         }
         guard let session = AIAssistantLiveTranscript(key: key, title: title, isGroup: isGroup, contents: contents) else {
@@ -48,7 +48,7 @@ public final class AIAssistantLiveTranscript {
 
     public static func stop(key: String) {
         assert(Thread.isMainThread)
-        sessions.removeValue(forKey: key)?.finish(note: strings().aiAssistantLiveTranscriptStoppedTheLiveTranscript)
+        sessions.removeValue(forKey: key)?.finish(note: L.aiAssistant.liveTranscriptStoppedTheLiveTranscript)
         AIFloatingAssistant.liveChanged()
     }
 
@@ -65,7 +65,7 @@ public final class AIAssistantLiveTranscript {
     }
 
     static func callEnded(key: String) {
-        sessions.removeValue(forKey: key)?.finish(note: strings().aiAssistantLiveTranscriptCallEnded)
+        sessions.removeValue(forKey: key)?.finish(note: L.aiAssistant.liveTranscriptCallEnded)
         AIFloatingAssistant.liveChanged()
     }
 
@@ -129,7 +129,7 @@ public final class AIAssistantLiveTranscript {
     }
 
     private var heading: String {
-        return isGroup ? title : strings().aiAssistantLiveTranscriptCallWith(title)
+        return isGroup ? title : L.aiAssistant.liveTranscriptCallWith(title)
     }
 
     private func start() -> Bool {
@@ -143,7 +143,7 @@ public final class AIAssistantLiveTranscript {
         do {
             try recorder.start()
         } catch {
-            contents?.receive(strings().aiAssistantLiveTranscriptListeningFailed(heading, String(describing: error)))
+            contents?.receive(L.aiAssistant.liveTranscriptListeningFailed(heading, String(describing: error)))
             return false
         }
         attach()
@@ -160,14 +160,14 @@ public final class AIAssistantLiveTranscript {
             }
             let transcript = AIAssistantCallListener.transcript(self.parts)
             let clipped = transcript.count > AIAssistantLiveTranscript.contextLimit ? "…\n" + String(transcript.suffix(AIAssistantLiveTranscript.contextLimit)) : transcript
-            return strings().aiAssistantLiveTranscriptLiveCallContext(heading, clipped.isEmpty ? strings().aiAssistantLiveTranscriptNothingSaidYet : clipped)
+            return L.aiAssistant.liveTranscriptLiveCallContext(heading, clipped.isEmpty ? L.aiAssistant.liveTranscriptNothingSaidYet : clipped)
         }, commands: [
-            AIAssistantAttachment.Command(text: "stop", description: strings().aiAssistantLiveTranscriptStopTheLiveTranscript, run: {
+            AIAssistantAttachment.Command(text: "stop", description: L.aiAssistant.liveTranscriptStopTheLiveTranscript, run: {
                 AIAssistantLiveTranscript.stop(key: key)
             })
         ] + candidateLanguages.map { code in
             let name = Locale.current.localizedString(forLanguageCode: code) ?? code
-            return AIAssistantAttachment.Command(text: "language_" + code, description: strings().aiAssistantLiveTranscriptTranscribeIn(name), run: { [weak self] in
+            return AIAssistantAttachment.Command(text: "language_" + code, description: L.aiAssistant.liveTranscriptTranscribeIn(name), run: { [weak self] in
                 self?.setLanguage(code, name: name)
             })
         })
@@ -178,7 +178,7 @@ public final class AIAssistantLiveTranscript {
             self?.language.set(code)
         }
         UserDefaults.standard.set(code, forKey: AIAssistantLiveTranscript.languageKey)
-        contents?.receive(strings().aiAssistantLiveTranscriptTranscribingInFromNowOn(name))
+        contents?.receive(L.aiAssistant.liveTranscriptTranscribingInFromNowOn(name))
     }
 
     private func speakingChanged(_ names: [String]) {
@@ -192,14 +192,14 @@ public final class AIAssistantLiveTranscript {
 
     private func speakerName(_ label: String?) -> String {
         guard let label else {
-            return isGroup ? strings().aiAssistantLiveTranscriptSomeone : title
+            return isGroup ? L.aiAssistant.liveTranscriptSomeone : title
         }
         if isGroup {
             return label
         }
         switch label {
         case AIAssistantSpeakerSegmenter.me:
-            return strings().aiAssistantLiveTranscriptYou
+            return L.aiAssistant.liveTranscriptYou
         case AIAssistantSpeakerSegmenter.remote:
             return title
         default:
@@ -324,7 +324,7 @@ public final class AIAssistantLiveTranscript {
             AIAssistantCallAudio.release(directory)
             if skipped > 0 {
                 DispatchQueue.main.async {
-                    contents?.receive(strings().aiAssistantLiveTranscriptSkippedSecondsOther(skipped))
+                    contents?.receive(L.aiAssistant.liveTranscriptSkippedSeconds(skipped))
                 }
             }
         }
@@ -339,10 +339,10 @@ public final class AIAssistantLiveTranscript {
         let key = self.key
         if contents.attachment?.key == key {
             contents.attachment = AIAssistantAttachment(key: key, title: heading, context: {
-                return strings().aiAssistantLiveTranscriptEndedCallContext(heading, transcript.isEmpty ? strings().aiAssistantLiveTranscriptNothingWasSaid : String(transcript.suffix(AIAssistantLiveTranscript.contextLimit)))
+                return L.aiAssistant.liveTranscriptEndedCallContext(heading, transcript.isEmpty ? L.aiAssistant.liveTranscriptNothingWasSaid : String(transcript.suffix(AIAssistantLiveTranscript.contextLimit)))
             }, commands: [
-                AIAssistantAttachment.Command(text: "detach", description: strings().aiAssistantLiveTranscriptDetachTranscript, run: { [weak contents] in
-                    contents?.detach(key: key, note: strings().aiAssistantLiveTranscriptTranscriptDetached)
+                AIAssistantAttachment.Command(text: "detach", description: L.aiAssistant.liveTranscriptDetachTranscript, run: { [weak contents] in
+                    contents?.detach(key: key, note: L.aiAssistant.liveTranscriptTranscriptDetached)
                 })
             ])
         }

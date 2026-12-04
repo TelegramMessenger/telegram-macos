@@ -1,0 +1,76 @@
+title "VoiceChat.RTMP.Title"
+meta presentation = "modal"
+meta button = "VoiceChat.RTMP.OK"
+meta closeButton = true
+meta headerContentInset = 56
+meta returnKey = "primary"
+meta analytics = "group_call.stream_setup"
+
+import rtmp
+import ui
+
+state peerId = 0
+state credentials = ["status": "loading"] from rtmp.credentials(peerId)
+state hideKey = true
+state submitted = false
+
+func visibilityLabel() = l10n(hideKey ? "VoiceOver.Common.Show" : "VoiceOver.Common.Hide")
+func credential(id) = rtmp.credential(credentials.reference, id)
+
+on copyCredential(id) {
+    if credentials.status == "ready" {
+        let value = credential(id)
+        if value != "" {
+            rtmp.copyCredential(value)
+            ui.toast(l10n("Share.Link.Copied"))
+        }
+    }
+}
+
+on menu(id) {
+    ui.menu("copyCredential", [["id": id, "title": l10n("Context.Alert.Copied"), "icon": "menu_copy"]])
+}
+
+on primary() {
+    if !submitted {
+        submitted = true
+        ui.done(true)
+    }
+}
+
+component CredentialRow(id, title, value, canHide = false) {
+    Row(id: id, height: 0) {
+        VStack(spacing: 4, alignment: .leading) {
+            HStack(spacing: 3, alignment: .top) {
+                Text(title).font(.body).lineLimit(1)
+                if canHide {
+                    ImageButton(image: hideKey ? "icon.eyeOn" : "icon.eyeOff", scale: 1.03)
+                        .id("key-visibility").accessibility(visibilityLabel()).onTap { hideKey = !hideKey }
+                }
+            }.frame(height: 16)
+            Text(value).font(size: 14, weight: "medium").monospaced().color(.accent)
+        }.padding(v: 10).grow()
+        Spacer().frame(width: 6)
+        ImageButton(image: "icon.fastCopyLink", scale: 1.03).id(id + "-copy")
+            .accessibility(l10n("VoiceOver.Common.Copy") + ", " + title).onTap { emit("copyCredential", id) }
+    }.pixelCenter("round").pressColor(.clear).accessibility(title, value: value)
+        .accessibilityAction(canHide ? visibilityLabel() : "") { hideKey = !hideKey }
+        .onTap { emit("copyCredential", id) }
+}
+
+Screen {
+    Header(text: l10n("VoiceChat.RTMP.Info"))
+    if credentials.status == "ready" {
+        let maskedKey = padStart("", floor(credentials.keyLength / 2), "*")
+        Card(trailing: 0) {
+            CredentialRow(id: "server-url", title: l10n("VoiceChat.RTMP.ServerURL"), value: credential("server-url"))
+            RowSeparator().margin(top: -1)
+            CredentialRow(id: "stream-key", title: l10n("VoiceChat.RTMP.StreamKey"), value: hideKey ? maskedKey : credential("stream-key"), canHide: true)
+        }
+        Footer(text: l10n("VoiceChat.RTMP.Desc"))
+    } else if credentials.status == "error" {
+        Footer(text: l10n("UnknownError")).color(.red)
+    } else {
+        Card { LoadingRow().id("loading") }
+    }
+}

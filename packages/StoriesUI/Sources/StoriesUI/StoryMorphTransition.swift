@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import AvatarUI
+import LoomUI
 
 struct StoryMorphEndpoint {
     let shape: StoryMorphShape
@@ -16,9 +17,9 @@ struct StoryMorphEndpoint {
         if let control = control as? AvatarStoryControl {
             view = control.avatar
             snapshot = StoryMorphEndpoint.image(control.avatar.imageContents)
-        } else if let control = control as? StoryAvatarMorphView {
+        } else if let control = control as? LoomInteractionView {
             view = control
-            snapshot = ModalMorphTransition.snapshotImage(control)
+            snapshot = control.elementSnapshot
         } else if let control = control as? AvatarControl {
             view = control
             snapshot = StoryMorphEndpoint.image(control.imageContents)

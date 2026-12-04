@@ -1,0 +1,148 @@
+import galleryControls
+import galleryThumbs
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state data = ["phase": "hidden", "entry": ["kind": "keep", "noSave": false, "photoVideo": false], "canShare": true, "hasPeer": false, "avatar": "", "name": "", "author": "", "date": "", "zoomIn": true, "zoomOut": true] from galleryControls.state()
+state strip = ["items": [], "selected": "", "revision": 0, "animated": false] from galleryThumbs.state()
+state shown = ["zoom": true, "rotate": true, "fastSave": true]
+state hover = ""
+
+on change(name) {
+    if name == "data" {
+        if data.entry.kind == "all" {
+            shown["zoom"] = true
+            shown["rotate"] = true
+            shown["fastSave"] = true
+        } else if data.entry.kind == "ad" || data.entry.kind == "none" {
+            shown["zoom"] = false
+            shown["rotate"] = false
+            shown["fastSave"] = false
+        } else if data.entry.kind == "image" || data.entry.kind == "video" || data.entry.kind == "graphic" {
+            shown["zoom"] = true
+            shown["rotate"] = true
+            shown["fastSave"] = !data.entry.noSave
+        } else if data.entry.kind == "file" {
+            shown["zoom"] = true
+            shown["rotate"] = false
+            shown["fastSave"] = !data.entry.noSave
+        } else if data.entry.kind == "webVideo" {
+            shown["zoom"] = true
+            shown["rotate"] = false
+            shown["fastSave"] = false
+        } else if data.entry.kind == "photo" {
+            shown["zoom"] = true
+            shown["rotate"] = !data.entry.photoVideo
+            shown["fastSave"] = true
+        } else if data.entry.kind == "mediaRotate" {
+            shown["zoom"] = true
+            shown["rotate"] = true
+            shown["fastSave"] = false
+        } else if data.entry.kind == "media" {
+            shown["zoom"] = true
+            shown["fastSave"] = false
+        }
+    }
+}
+
+func onScreen() = data.phase == "in"
+func ad() = data.entry.kind == "ad"
+func hovered(part) = data.phase != "hidden" && hover == part
+func textColor(part) = hovered(part) ? "#ffffff" : "#999999"
+
+component GalleryButton(icon, id, label, enabled = true) {
+    ImageButton(image: "icon.gallery\(icon)Dim", width: 60, height: 60, enabled: enabled, hoverImage: "icon.gallery\(icon)", highlightImage: "icon.gallery\(icon)")
+        .accessibility(l10n(label), role: "button").id(id)
+}
+
+component NameText() {
+    Text(data.name).font(size: 18, weight: "medium").color(textColor("name")).lineLimit(1)
+        .onHover { hover = hovering ? "name" : (hover == "name" ? "" : hover) }
+        .onTap { if data.hasPeer { galleryControls.openInfo() } }
+        .accessibility("", role: "none").id("name")
+}
+
+component Thumbs() {
+    ZStack {
+        ScrollView(.horizontal, reveal: "selection.\(strip.revision)", justify: .center) {
+            if count(strip.items) > 1 {
+                for item in strip.items key item.id {
+                    ZStack {
+                        Image(item.image).frame(width: 80, height: 80).contentMode("fill").preventsCapture(item.protected)
+                            .offset(x: item.id == strip.selected ? 0 : -20)
+                            .animation(strip.animated ? "snappy" : 0)
+                        Rect().frame(width: 80, height: 80).color("#000000").opacity(item.id == strip.selected ? 0 : 0.35)
+                        if item.id == strip.selected {
+                            Spacer().frame(width: 80, height: 80).id("selection.\(strip.revision)")
+                        }
+                    }
+                    .frame(width: item.id == strip.selected ? 80 : 40, height: 80)
+                    .cornerRadius(5, curve: "continuous").clip()
+                    .id(item.id).pressOpacity(1).transition(.fade)
+                    .animation(strip.animated ? "snappy" : 0)
+                    .onTap { galleryThumbs.select(item.id) }
+                    Spacer().frame(width: 4, height: 80)
+                }
+            }
+        }.fillWidth().frame(height: 80).cornerRadius(4, curve: "continuous").clip()
+    }.frame(width: count(strip.items) > 1 ? min(400, count(strip.items) * 44 + (strip.selected == "" ? 0 : 40)) : 0, height: 80)
+        .animation(duration: strip.animated ? 0.2 : 0, curve: "easeOut")
+}
+
+ZStack(alignment: .topLeading) {
+    Spacer().fillWidth().fillHeight().onTap { galleryControls.dismiss() }.accessibility("", role: "none").id("background")
+
+    Spacer().frame(width: 24, height: 24).margin(top: 63)
+        .onTap { galleryControls.close() }
+        .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("close")
+
+    Image(data.avatar).frame(width: 60, height: 60).opacity(hovered("photo") ? 1 : 0.7).margin(leading: 80, top: 45)
+        .onHover { hover = hovering ? "photo" : (hover == "photo" ? "" : hover) }
+        .onTap { if data.hasPeer { galleryControls.openInfo() } }
+        .accessibility(data.author, role: "button").id("photo")
+
+    if data.date != "" {
+        VStack(spacing: 4, alignment: .leading) {
+            ZStack(alignment: .bottomLeading) { NameText() }.frame(height: 73)
+            ZStack(alignment: .topLeading) {
+                Text(data.date).font(size: 14).color(textColor("date")).lineLimit(1)
+                    .onHover { hover = hovering ? "date" : (hover == "date" ? "" : hover) }
+                    .onTap { galleryControls.openMessage() }
+                    .accessibility(data.date, role: "button").id("date")
+            }.frame(height: 73)
+        }.margin(leading: 150)
+    } else {
+        ZStack(alignment: .leading) { NameText() }.frame(height: 150).pixelCenter().margin(leading: 150)
+    }
+
+    Thumbs().alignSelf(.top).margin(top: 35).id("thumbs")
+
+    HStack(spacing: 0) {
+        Spacer()
+        if shown.zoom {
+            GalleryButton(icon: "ZoomOut", id: "zoomOut", label: "VoiceOver.Common.ZoomOut", enabled: data.zoomOut).onTap { galleryControls.zoomOut() }
+            GalleryButton(icon: "ZoomIn", id: "zoomIn", label: "VoiceOver.Common.ZoomIn", enabled: data.zoomIn).onTap { galleryControls.zoomIn() }
+        }
+        if shown.rotate {
+            GalleryButton(icon: "Rotate", id: "rotate", label: "VoiceOver.Common.Rotate").onTap { galleryControls.rotate() }
+            Spacer().frame(width: 60, height: 60)
+        } else if !shown.fastSave {
+            Spacer().frame(width: 60, height: 60)
+        }
+        if shown.fastSave {
+            GalleryButton(icon: "FastSave", id: "fastSave", label: "VoiceOver.Common.Save").onTap { galleryControls.fastSave() }
+        }
+        if data.canShare && !ad() {
+            GalleryButton(icon: "Share", id: "share", label: "VoiceOver.Common.Share").onTap { galleryControls.share("share") }
+        }
+        if !ad() {
+            GalleryButton(icon: "More", id: "more", label: "VoiceOver.Common.More").onTap { galleryControls.more("more") }
+        } else {
+            Spacer().frame(width: 60, height: 60)
+        }
+    }.padding(trailing: 80).fillWidth().frame(height: 150)
+}
+.fillWidth().frame(height: 150)
+.opacity(onScreen() ? 1 : 0).offset(y: data.phase == "hidden" ? 150 : 0)
+.animation(duration: 0.2, curve: "easeInOut")

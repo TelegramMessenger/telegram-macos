@@ -1,0 +1,29 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state title = ""
+state avatar = ""
+state mark = ""
+state markWidth = 0
+state markHeight = 0
+
+VStack(spacing: 0, alignment: .center) {
+    Spacer().frame(height: 20)
+    Image(avatar).frame(width: 50, height: 50).accessibility(role: "none")
+    Spacer().frame(height: 10)
+    HStack(spacing: 0, alignment: .top) {
+        Text(title).font(size: 15, weight: "medium").color(.text).textAlign(.center).id("title")
+        if mark != "" {
+            Media(mark).frame(width: markWidth, height: markHeight).margin(leading: 4).accessibility(role: "none").id("mark")
+        }
+    }.padding(h: 20)
+    Spacer().frame(height: 5)
+    Text(l10n("Bot.MoreAbout"))
+        .markdown(["link": "medium"])
+        .font(size: 13)
+        .color(.secondary)
+        .textAlign(.center)
+        .onLink { emit("info") }
+        .padding(h: 20)
+        .id("info")
+}.fillWidth()

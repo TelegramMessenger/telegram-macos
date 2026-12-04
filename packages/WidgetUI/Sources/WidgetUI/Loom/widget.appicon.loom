@@ -1,0 +1,39 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "widget.app_icon"
+meta ready = "data"
+
+import widgetAppIcon
+
+state data = nil from widgetAppIcon.state()
+
+on link(url) { widgetAppIcon.openAppearance() }
+
+component DockIcon(d) {
+    ZStack(alignment: .topLeading) {
+        Image(d.image).frame(width: 60, height: 60)
+        Rect().frame(width: 56, height: 56).cornerRadius(14).border(.accent, 2).scale(d.selected ? 1 : 0.94).opacity(d.selected ? 1 : 0).animation(duration: 0.2, curve: "easeOut").margin(leading: 2, top: 2)
+        Rect().background(.accent).frame(width: 6, height: 6).cornerRadius(3).margin(leading: 27, top: 60).opacity(d.selected ? 1 : 0).animation(duration: 0.18, curve: "easeOut")
+        if d.locked { ZStack { Image("icon.premiumLock") }.frame(width: 24, height: 24).gradient(colors: ["#F977CC", "#1391FF"], start: [0, 0], end: [1, 1]).cornerRadius(12).margin(leading: 36) }
+        if d.loading { ZStack { Spinner().frame(width: 30, height: 30).color("#ffffff99") }.frame(width: 50, height: 50).background("#00000033").cornerRadius(10).margin(leading: 5, top: 5) }
+    }.frame(width: 60, height: 70).pressScale(1.03).disabled(d.loading).onTap { if !d.selected { widgetAppIcon.select(d.id) } }.accessibility(d.label, role: "button", value: d.selected).id("icon." + d.id).margin(leading: d.x, top: d.y)
+}
+
+ZStack(alignment: .topLeading) {
+    Text(l10n("EmptyChat.AppIcon")).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 18)
+    ZStack {
+        HStack(spacing: 4) {
+            Image("widget.shuffle")
+            Text(l10n("EmptyChat.AppIcon.Shuffle")).font(size: 12, weight: .medium).color(.text).lineLimit(1)
+        }
+    }.frame(width: 290, height: 30).background(.surface).cornerRadius(15).border(.separator, 1).pressScale(0.95).onTap { widgetAppIcon.shuffle() }.accessibility(l10n("EmptyChat.AppIcon.Shuffle"), role: "button").id("shuffle").margin(leading: 15, top: 53)
+    if data != nil {
+        ZStack {
+            Wallpaper()
+            ZStack(alignment: .topLeading) {
+                for d in data.icons key d.id { DockIcon(d: d) }
+            }.frame(width: 280, height: data.boxHeight).backdrop(material: "light").cornerRadius(10).border("#ffffff33", 1)
+        }.frame(width: 290, height: 144).accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock").margin(leading: 15, top: 103)
+    }
+    Text(l10n("EmptyChat.AppIcon.Desc")).font(size: 13).color(.secondary).markdown().textAlign(.center).frame(width: 290).id("desc").margin(leading: 15, top: 260)
+}.frame(width: 320, height: 320).glass(radius: 20, shadow: true, border: true, tintAlpha: 1, forceBlur: true)

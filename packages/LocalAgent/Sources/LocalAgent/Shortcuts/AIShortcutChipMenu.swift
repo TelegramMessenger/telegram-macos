@@ -42,6 +42,6 @@ public enum AIShortcutChipMenu {
     }
 
     public static func deleteInformation(_ shortcut: AIShortcut, store: AIShortcutStore) -> String {
-        return store.isPinned(shortcut.id) ? strings().aiShortcutChipMenuRemovedFromAllChats : strings().aiShortcutChipMenuRemovedFromLibrary
+        return store.isPinned(shortcut.id) ? L.aiShortcut.chipMenuRemovedFromAllChats : L.aiShortcut.chipMenuRemovedFromLibrary
     }
 }

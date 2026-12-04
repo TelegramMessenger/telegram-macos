@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import simd
 
 func normalize2(_ v: SIMD2<Float>) -> SIMD2<Float> {

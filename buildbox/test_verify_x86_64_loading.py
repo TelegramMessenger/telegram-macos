@@ -143,6 +143,12 @@ class X86LoadingTests(unittest.TestCase):
         self.shared_core(minimum="12.0")
         self.assertProblem("Contents/Frameworks/SharedCore.framework/Versions/A/SharedCore needs macOS 12.0 on x86_64")
 
+    def test_runtime_library_built_for_a_newer_macos_names_its_loader(self):
+        self.make_app()
+        self.binary(self.frameworks / "libswiftCompatibilitySpan.dylib", "dylib", minimum="13.1", install_name="@rpath/libswiftCompatibilitySpan.dylib")
+        self.shared_core(links=("@rpath/libswiftCore.dylib", "@rpath/libswiftAppKit.dylib", "@rpath/libswiftCompatibilitySpan.dylib"))
+        self.assertProblem("Contents/Frameworks/libswiftCompatibilitySpan.dylib needs macOS 13.1 on x86_64", "loaded by Contents/Frameworks/SharedCore.framework/Versions/A/SharedCore")
+
     def test_absolute_system_swift_load_fails(self):
         self.make_app()
         self.shared_core(links=["/usr/lib/swift/libswiftCore.dylib"])

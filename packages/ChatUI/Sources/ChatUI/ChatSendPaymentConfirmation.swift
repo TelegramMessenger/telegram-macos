@@ -1,15 +1,15 @@
 import AlertsUI
 import AppAnalytics
 import Dispatch
-import TGUIKit
-import Postbox
-import TelegramCore
-import Localization
 import InAppSettings
 import InputDataUI
-import TelegramUtils
 import InputView
 import ObjcUtils
+import TGUIKit
+import TelegramContext
+import TelegramCore
+import TelegramUtils
+import Localization
 
 public func verifyChatSendPayment(for window: Window, header: String, information: String, ok: String, option: String?, analyticsContext: AnalyticsContext, successHandler: @escaping (ConfirmResult) -> Void, cancelHandler: @escaping () -> Void = {}, dismissed: @escaping () -> Void = {}) {
     let lifetime = analyticsContext.beginPresentation()
@@ -45,71 +45,51 @@ public func chatPaidMessagePriceIsCurrent(_ chatInteraction: ChatInteraction, _ 
     if chatInteraction.presentation.sendPaidMessageStars == price {
         return true
     }
-    alert(for: chatInteraction.interactionContext.window, header: strings().chatSendPaymentConfirmationPriceChanged, info: strings().chatSendPaymentConfirmationPriceChangedInfo)
+    alert(for: chatInteraction.interactionContext.window, header: L.chatSend.paymentConfirmationPriceChanged, info: L.chatSend.paymentConfirmationPriceChangedInfo)
     return false
 }
 
 public func chatPaidMessageTextCount(_ input: ChatTextInputState) -> Int {
-    return cut_long_message(input.attributes.isEmpty ? input.inputText.trimmed : input.inputText, 4096).count
+    cut_long_message(input.attributes.isEmpty ? input.inputText.trimmed : input.inputText, 4096).count
 }
 
-private func chatPaidMessageStarsState(_ chatInteraction: ChatInteraction) -> StarsContext.State? {
-    return chatInteraction.interactionContext.starsContext.currentState ?? chatInteraction.presentation.starsState
-}
-
-public func chatPaidMessageNeedsConfirmation(_ chatInteraction: ChatInteraction) -> Bool {
-    return !chatInteraction.presentation.alwaysPaidMessage || chatPaidMessageStarsState(chatInteraction) == nil
-}
-
-public func chatPaidMessageBalanceCovers(_ chatInteraction: ChatInteraction, _ starsPrice: Int) -> Bool {
-    guard let starsState = chatPaidMessageStarsState(chatInteraction) else {
-        return true
-    }
-    return starsState.balance.value >= starsPrice
-}
-
-public func chatPaidMessageRememberChoice(_ chatInteraction: ChatInteraction, peerId: PeerId, price: StarsAmount, result: ConfirmResult) {
-    guard result == .thrid, !chatInteraction.presentation.alwaysPaidMessage else {
-        return
-    }
-    chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(true) }
-    if !FastSettings.needConfirmPaid(peerId, price: Int(price.value)) {
-        FastSettings.toggleCofirmPaid(peerId, price: Int(price.value))
-    }
-}
-
-public func confirmChatPaidMessages(_ chatInteraction: ChatInteraction, count: Int, alwaysAsk: Bool = false, analyticsContext: AnalyticsContext, invoke: @escaping () -> Void, cancelled: @escaping () -> Void = {}) {
-    let presentation = chatInteraction.presentation
-    guard count > 0, let payStars = presentation.sendPaidMessageStars, let peer = presentation.peer else {
+public func confirmChatPaidMessages(_ interaction: ChatInteraction, count: Int, alwaysAsk: Bool = false, analyticsContext: AnalyticsContext, invoke: @escaping () -> Void, cancelled: @escaping () -> Void = {}) {
+    let presentation = interaction.presentation
+    guard count > 0, let price = presentation.sendPaidMessageStars, let peer = presentation.peer else {
         invoke()
         return
     }
-    let context = chatInteraction.interactionContext
-    let starsPrice = Int(payStars.value * Int64(count))
-    let purchase: () -> Void = {
-        cancelled()
-        FeatureNavigationHooks.shared.showStarsPurchaseWithContext(context, context.window, .stars, nil, Int64(starsPrice), analyticsContext)
+    let context = interaction.interactionContext
+    let total = Int(price.value * Int64(count))
+    let deferred = interaction.captureDeferredSendAction()
+    let balance: () -> StarsContext.State? = {
+        context.starsContext.currentState ?? interaction.presentation.starsState
     }
-    guard alwaysAsk || chatPaidMessageNeedsConfirmation(chatInteraction) else {
-        if chatPaidMessageBalanceCovers(chatInteraction, starsPrice) {
-            invoke()
-        } else {
-            purchase()
-        }
-        return
-    }
-    let amount = strings().starListItemCountOther(starsPrice)
-    let messageCountText = strings().chatPayStarsConfirmMessagesOther(count)
-    verifyChatSendPayment(for: context.window, header: strings().chatPayStarsConfirmTitle, information: strings().chatPayStarsConfirmText(peer.displayTitle, strings().starListItemCountOther(Int(payStars.value)), amount, messageCountText), ok: strings().chatPayStarsConfirmPayOther(count), option: alwaysAsk ? nil : strings().chatPayStarsConfirmCheckbox, analyticsContext: analyticsContext, successHandler: { result in
-        guard chatPaidMessagePriceIsCurrent(chatInteraction, payStars) else {
+    let finish: (ConfirmResult) -> Void = { result in
+        guard chatPaidMessagePriceIsCurrent(interaction, price) else {
             cancelled()
             return
         }
-        if chatPaidMessageBalanceCovers(chatInteraction, starsPrice) {
-            chatPaidMessageRememberChoice(chatInteraction, peerId: peer.id, price: payStars, result: result)
-            invoke()
-        } else {
-            purchase()
+        guard deferred.takeIfCurrent(onInvalidated: cancelled) else { return }
+        if let balance = balance(), balance.balance.value < total {
+            cancelled()
+            AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, Int64(total), analyticsContext))
+            return
         }
-    }, cancelHandler: cancelled, dismissed: cancelled)
+        if result == .thrid, !interaction.presentation.alwaysPaidMessage {
+            interaction.update { $0.withUpdatedAlwaysPaidMessage(true) }
+            if !FastSettings.needConfirmPaid(peer.id, price: Int(price.value)) {
+                FastSettings.toggleCofirmPaid(peer.id, price: Int(price.value))
+            }
+        }
+        invoke()
+    }
+    if alwaysAsk || !presentation.alwaysPaidMessage || balance() == nil {
+        let perMessage = L.star.listItemCount(Int(price.value))
+        let amount = L.star.listItemCount(total)
+        let messages = L.chat.payStarsConfirmMessages(count)
+        verifyChatSendPayment(for: context.window, header: L.chat.payStarsConfirmTitle, information: L.chat.payStarsConfirmText(peer.displayTitle, perMessage, amount, messages), ok: L.chat.payStarsConfirmPay(count), option: alwaysAsk ? nil : L.chat.payStarsConfirmCheckbox, analyticsContext: analyticsContext, successHandler: finish, cancelHandler: cancelled, dismissed: cancelled)
+    } else {
+        finish(.basic)
+    }
 }

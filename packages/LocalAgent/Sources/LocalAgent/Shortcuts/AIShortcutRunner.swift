@@ -68,7 +68,7 @@ public final class AIShortcutRunner {
             completion(.failed(line: error.line, message: error.message))
         case let .success(parsed):
             if AIShortcutScript.needsChat(shortcut.script), values["chat_id"] == nil {
-                completion(.failed(line: 1, message: strings().aiShortcutRunnerRequiresChat))
+                completion(.failed(line: 1, message: L.aiShortcut.runnerRequiresChat))
                 return
             }
             lines = parsed
@@ -121,7 +121,7 @@ public final class AIShortcutRunner {
         case let .ask(prompt):
             host.ask(focused(fill(prompt)), title: shortcut.title) { reply in
                 guard let reply else {
-                    fail(strings().aiShortcutRunnerAgentDidNotAnswer)
+                    fail(L.aiShortcut.runnerAgentDidNotAnswer)
                     return
                 }
                 next(reply)
@@ -129,14 +129,14 @@ public final class AIShortcutRunner {
         case let .write(prompt):
             host.write(focused(fill(prompt))) { reply in
                 guard let reply, !reply.isEmpty else {
-                    fail(strings().aiShortcutRunnerModelDidNotAnswer)
+                    fail(L.aiShortcut.runnerModelDidNotAnswer)
                     return
                 }
                 next(reply)
             }
         case let .run(action, params):
             guard let object = AIShortcutScript.interpolate(json: params, values) else {
-                fail(strings().aiShortcutRunnerInvalidParameters(action))
+                fail(L.aiShortcut.runnerInvalidParameters(action))
                 return
             }
             if let focus, AIShortcutRunner.focusedReads.contains(action) {
@@ -157,11 +157,11 @@ public final class AIShortcutRunner {
         case let .send(text):
             let filled = fill(text).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !filled.isEmpty else {
-                fail(strings().aiShortcutRunnerNothingToSend)
+                fail(L.aiShortcut.runnerNothingToSend)
                 return
             }
             guard let chat = values["chat_id"].flatMap(Int64.init) else {
-                fail(strings().aiShortcutRunnerNoChat)
+                fail(L.aiShortcut.runnerNoChat)
                 return
             }
             perform("send_message", ["chat": chat, "text": filled], next: { _ in next(nil) }, fail: fail)

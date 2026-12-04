@@ -1,0 +1,306 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta width = 760
+meta height = 560
+meta modalBackground = "clear"
+meta background = "clear"
+meta backdrop = "blur"
+meta single = true
+meta analytics = "media_editor.image"
+meta ready = "data"
+meta returnKey = "done"
+meta structuralAnimation = 0
+
+import ui
+import editImage
+
+state data = [
+    "ready": false,
+    "canReset": true,
+    "elementsHidden": false,
+    "isRotated": false,
+    "isHorizontalFlipped": false,
+    "hasDrawings": false,
+    "hasDimensions": false,
+    "dimensions": "none",
+    "sizesDisabled": false,
+    "canCutOut": false,
+    "doneString": "",
+    "isExporting": false,
+    "hasSelectedImage": false,
+    "canUndo": false,
+    "canRedo": false
+] from editImage.state()
+
+state hoveredTool = ""
+state closing = false
+
+func dimensionMenuItems() = [
+    ["id": "original", "title": l10n("SelectAreaControl.Dimension.Original")],
+    ["id": "square", "title": l10n("SelectAreaControl.Dimension.Square")],
+    ["id": "2x3", "title": "2x3"],
+    ["id": "3x5", "title": "3x5"],
+    ["id": "3x4", "title": "3x4"],
+    ["id": "4x5", "title": "4x5"],
+    ["id": "5x7", "title": "5x7"],
+    ["id": "9x16", "title": "9x16"],
+    ["id": "16x9", "title": "16x9"]
+]
+
+func doneTitle() = data.doneString != "" ? data.doneString : l10n("Navigation.Done")
+
+func toolIcon(name) = "editImage:" + name + (hoveredTool == name ? ":hover" : ":normal")
+
+on cancel() {
+    if !closing {
+        closing = true
+        editImage.cancel()
+        ui.done("cancelled")
+    }
+}
+
+on close() {
+    if !closing {
+        closing = true
+        ui.done("closed")
+    }
+}
+
+on backdropCancel() {
+    if !data.elementsHidden {
+        emit("cancel")
+    }
+}
+
+on done() {
+    if !closing && !data.isExporting && !data.elementsHidden {
+        editImage.save("saveResult")
+    }
+}
+
+on saveResult(status) {
+    if status == "saved" {
+        if !closing {
+            closing = true
+            ui.done("saved")
+        }
+    } else if status == "saveFailed" {
+        ui.toast(l10n("EditImage.ModalController.SaveFailed"))
+    } else if status == "editsChanged" {
+        ui.toast(l10n("EditImage.ModalController.EditsChanged"))
+    }
+}
+
+on rotate() {
+    if !closing && !data.elementsHidden {
+        editImage.rotate()
+    }
+}
+
+on flip() {
+    if !closing && !data.elementsHidden {
+        editImage.flip()
+    }
+}
+
+on draw() {
+    if !closing && !data.elementsHidden {
+        editImage.openDraw()
+    }
+}
+
+on tapDimensions() {
+    if !closing && !data.elementsHidden && !data.sizesDisabled {
+        if data.hasDimensions {
+            editImage.setDimensions("none")
+        } else {
+            ui.menu("dimensionPicked", dimensionMenuItems())
+        }
+    }
+}
+
+on dimensionPicked(choice) {
+    if !closing && !data.sizesDisabled {
+        editImage.setDimensions(choice)
+    }
+}
+
+on cutout() {
+    if !closing && !data.elementsHidden && data.canCutOut {
+        editImage.openCutout("cutoutApplied")
+    }
+}
+
+on cutoutApplied() {
+    if !closing {
+        closing = true
+        ui.done("cutout")
+    }
+}
+
+on reset() {
+    if !closing && !data.elementsHidden && data.canReset {
+        editImage.reset()
+    }
+}
+
+on deleteImage() {
+    if !closing && !data.elementsHidden {
+        editImage.deleteSelectedImage()
+    }
+}
+
+on key(name) {
+    if name == "escape" {
+        emit("cancel")
+    } else if name == "delete" && !data.elementsHidden {
+        emit("deleteImage")
+    } else {
+        ui.pass()
+    }
+}
+
+on undo() {
+    if !closing && !data.elementsHidden {
+        editImage.undo()
+    }
+}
+
+on redo() {
+    if !closing && !data.elementsHidden {
+        editImage.redo()
+    }
+}
+
+on copy() {
+    if !closing && !data.elementsHidden {
+        editImage.copy()
+    }
+}
+
+on pasteImage() {
+    if !closing && !data.elementsHidden {
+        editImage.paste()
+    }
+}
+
+component ToolButton(kind, label, selected, help) {
+    ZStack {
+        Image(toolIcon(kind))
+            .frame(width: 30, height: 30)
+            .accessibility(role: "none")
+    }
+        .pixelCenter()
+        .frame(width: 50, height: 40)
+        .onHover { hoveredTool = hovering ? kind : (hoveredTool == kind ? "" : hoveredTool) }
+        .id("tool-\(kind)")
+        .accessibility(label, role: "button", value: selected, help: help)
+}
+
+VStack(spacing: 0, alignment: .center) {
+    ZStack {
+        Media("editImage.canvas")
+            .fillWidth()
+            .fillHeight()
+            .hidden(data.elementsHidden)
+            .id("canvas")
+    }
+        .fillWidth()
+        .grow()
+
+    ZStack {
+        if !data.elementsHidden && data.canReset {
+            ZStack {
+                HStack(spacing: 0) {
+                    Text(l10n("EditImageControl.Reset"))
+                        .font(size: 14, weight: "medium")
+                        .color("#ffffff")
+                }
+                    .padding(h: 8, v: 4)
+                    .pressScale(1.03)
+                    .pressOpacity(1)
+                    .id("reset")
+                    .accessibility(l10n("VoiceOver.Common.Reset"), role: "button")
+                    .onTap { emit("reset") }
+            }
+                .pixelCenter()
+                .fillWidth()
+                .fillHeight()
+                .padding(top: 34)
+        }
+    }
+        .frame(height: 80)
+        .fillWidth()
+        .id("reset-backdrop")
+        .onTap { emit("backdropCancel") }
+
+    ZStack {
+        if !data.elementsHidden {
+            HStack(spacing: 0, alignment: .center) {
+                ZStack {
+                    Text(l10n("Modal.Cancel"))
+                        .font(size: 14, weight: "medium")
+                        .color("#ffffff")
+                        .lineLimit(1)
+                }
+                    .pixelCenter()
+                    .frame(width: 75, height: 40)
+                    .id("cancel")
+                    .accessibility(l10n("Modal.Cancel"), role: "button")
+                    .onTap { emit("cancel") }
+
+                ZStack {
+                    HStack(spacing: 0, alignment: .center) {
+                        Rect().color("#00000033").frame(width: 1, height: 40)
+                        Spacer()
+                        Rect().color("#00000033").frame(width: 1, height: 40)
+                    }
+                        .frame(width: data.canCutOut ? 250 : 200, height: 40)
+
+                    HStack(spacing: 0, alignment: .center) {
+                        ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.isRotated, help: "⌘R")
+                            .onTap { emit("rotate") }
+                        ToolButton(kind: "flip", label: l10n("VoiceOver.Common.Flip"), selected: data.isHorizontalFlipped, help: "")
+                            .onTap { emit("flip") }
+                        ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: data.hasDrawings, help: "⌘D")
+                            .onTap { emit("draw") }
+                        ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: data.hasDimensions, help: "")
+                            .onTap { emit("tapDimensions") }
+                        if data.canCutOut {
+                            ToolButton(kind: "cutout", label: l10n("EditImage.Controls.CutOutObject"), selected: false, help: l10n("EditImage.Controls.CutOutObject"))
+                                .onTap { emit("cutout") }
+                        }
+                    }
+                        .frame(width: data.canCutOut ? 250 : 200, height: 40)
+                }
+                    .frame(width: data.canCutOut ? 250 : 200, height: 40)
+
+                ZStack {
+                    Text(doneTitle())
+                        .font(size: 14, weight: "medium")
+                        .color("#2ea6ff")
+                        .lineLimit(1)
+                }
+                    .pixelCenter()
+                    .frame(width: 75, height: 40)
+                    .id("done")
+                    .accessibility(doneTitle(), role: "button")
+                    .onTap { emit("done") }
+            }
+                .frame(width: data.canCutOut ? 400 : 350, height: 40)
+                .background("#303030")
+                .cornerRadius(6)
+                .clip()
+                .id("controls")
+                .onTap { }
+        }
+    }
+        .pixelCenter()
+        .frame(height: 40)
+        .fillWidth()
+        .id("controls-backdrop")
+        .onTap { emit("backdropCancel") }
+}
+    .fillWidth()
+    .fillHeight()

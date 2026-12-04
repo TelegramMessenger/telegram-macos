@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TelegramCore
 import ObjcUtils
 import Postbox
@@ -595,10 +596,10 @@ public class Sender: NSObject {
         if let sendAsPeerId = sendAsPeerId {
             attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
         }
+        
         if let sendPaidMessageStars {
             attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
         }
-        
         return enqueueMessages(account: context.account, peerId: peerId, messages: [EnqueueMessage.message(text: "", attributes: attributes, inlineStickers: [:], mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
     

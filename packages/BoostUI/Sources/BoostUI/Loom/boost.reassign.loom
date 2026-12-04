@@ -1,0 +1,84 @@
+title "BoostReassign.Title"
+meta presentation = "modal"
+meta button = "BoostReassign.OK"
+meta buttonEnabled = "canReassign"
+meta closeButton = true
+meta width = 380
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "boosts.reassign"
+meta ready = "data"
+
+import boostReassign
+import format
+import time
+import ui
+
+state data = ["ready": false, "title": "", "avatar": "", "boostsPerGift": 0, "slots": []] from boostReassign.state()
+state now = 0 from time.now(500, any(data.slots, slot => coolingDown(slot)))
+state selected = []
+state submitting = false
+state canReassign = false
+
+func coolingDown(slot) = slot.cooldownUntil > floor(now)
+func status(slot) = coolingDown(slot)
+    ? l10n("BoostReassign.Status.AvailableIn", padStart(format.duration(slot.cooldownUntil - floor(now)), 5, "0"))
+    : l10n("BoostReassign.Status.ExpiresOn", slot.expirationDate)
+
+on pick(id) {
+    let slot = find(data.slots, slot => slot.id == id)
+    if !submitting && slot != nil && !coolingDown(slot) {
+        selected = contains(selected, id) ? filter(selected, key => key != id) : selected + [id]
+        canReassign = count(selected) > 0
+    }
+}
+
+on primary() {
+    if canReassign {
+        let slots = filter(data.slots, slot => contains(selected, slot.id) && !coolingDown(slot))
+        if count(slots) > 0 {
+            submitting = true
+            canReassign = false
+            boostReassign.apply("reassigned", map(slots, slot => slot.slot))
+        }
+    }
+}
+
+on reassigned(ok) {
+    if ok {
+        let slots = filter(data.slots, slot => contains(selected, slot.id))
+        let peers = reduce(slots, [], (ids, slot) => contains(ids, slot.peerId) ? ids : ids + [slot.peerId])
+        boostReassign.celebrate()
+        ui.toast(l10n("BoostReassign.Success_other", count(slots), count(peers)))
+        ui.done()
+    } else {
+        submitting = false
+        canReassign = count(selected) > 0
+        ui.info(l10n("UnknownError"))
+    }
+}
+
+FillScreen(bottom: 0) {
+    if data.ready {
+        SectionGap().frame(height: 10)
+        VStack(spacing: 20) {
+            Image(data.avatar).frame(width: 60, height: 60)
+            Text(l10n("BoostReassign.Info", data.title, str(data.boostsPerGift)))
+                .font(.body).color(.text).markdown("medium").textAlign(.center)
+        }.pixelCenter("round").padding(h: 20).fillWidth().id("header")
+        SectionGap()
+        if count(data.slots) > 0 {
+            Card(trailing: 0) {
+                for slot, i in data.slots key slot.id {
+                    ZStack(alignment: .bottom) {
+                        PeerRow(id: slot.id, avatar: slot.avatar, title: slot.title, status: status(slot),
+                                enabled: !coolingDown(slot), select: "left", picked: contains(selected, slot.id), passLeft: true)
+                            .padding(top: 0, trailing: 10).frame(height: 50).pixelCenter()
+                        if i < count(data.slots) - 1 { RowSeparator(inset: 80) }
+                    }
+                }
+            }
+        }
+        SectionGap()
+    }
+}

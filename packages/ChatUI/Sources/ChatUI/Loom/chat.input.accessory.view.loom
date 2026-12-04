@@ -1,0 +1,52 @@
+import ui
+import chatAccessory
+
+component ChatInputAccessoryPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let acc = st.acc
+    ZStack(alignment: .topLeading) {
+        if acc.content != "" {
+            Image(acc.content.line).frame(width: 2, height: acc.content.lineH).margin(leading: acc.content.lineX, top: acc.content.lineY)
+            Text(spans: acc.content.header).lineLimit(1).frame(maxWidth: acc.content.headerW).margin(leading: acc.content.headerX, top: acc.content.headerY)
+            if acc.content.poll != "" {
+                Image(acc.content.poll).frame(width: acc.content.pollW, height: acc.content.pollH).margin(leading: acc.content.pollX, top: acc.content.pollY)
+            }
+            Text(spans: acc.content.message).lineLimit(1).frame(maxWidth: acc.content.messageW).margin(leading: acc.content.messageX, top: acc.content.messageY)
+            if acc.content.quote != "" {
+                Image(acc.content.quote).frame(width: acc.content.quoteW, height: acc.content.quoteH).margin(leading: acc.content.quoteX, top: acc.content.quoteY)
+            }
+            if acc.thumb {
+                Image(acc.thumb).contentMode("stretch").frame(width: 30, height: 30).margin(leading: acc.thumbX, top: acc.thumbY).id(idp + "thumb")
+            }
+        }
+        Spacer()
+            .id(idp + "panel")
+            .frame(width: max(0, acc.width - 10), height: acc.height)
+            .margin(leading: 10)
+            .tapOnPress(!acc.hasTap)
+            .onTap { if acc.hasTap { chatAccessory.tap() } else { ui.menu("accessoryPicked", chatAccessory.menu()) } }
+            .onMenu { ui.menu("accessoryPicked", chatAccessory.menu()) }
+            .onLongPress { if acc.hasTap { ui.menu("accessoryPicked", chatAccessory.menu()) } }
+            .accessibility(acc.content != "" ? acc.content.label : "", role: acc.hasTap ? "button" : "none")
+        if acc.dismiss != "" {
+            Image(acc.dismiss)
+                .id(idp + "dismiss")
+                .frame(width: acc.dismissW, height: acc.dismissH)
+                .margin(leading: acc.dismissX, top: acc.dismissY)
+                .accessibility(acc.dismissLabel, role: "button")
+                .onTap { chatAccessory.dismiss() }
+        }
+        if acc.progress {
+            ZStack {
+                if acc.progress.kind == "loading" {
+                    Spinner().frame(width: 20, height: 20).color(acc.progress.color).id(idp + "progressSpinner")
+                } else {
+                    RadialProgress("impossible", progress: acc.progress.value, twist: true).frame(width: 20, height: 20).background("#00000000").color(acc.progress.color).id(idp + "progressRadial")
+                }
+            }
+                .frame(width: 20, height: 20)
+                .onTap { chatAccessory.dismiss() }
+                .id(idp + "progress")
+        }
+    }.frame(width: acc.width, height: acc.height)
+}

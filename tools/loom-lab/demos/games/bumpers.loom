@@ -1,0 +1,69 @@
+// Loom2D game: Bumper Garden. Tap above the dashed line to drop a marble; bumpers and a spinning paddle
+// send it into one of the cups at the bottom. Marbles are rows of ordinary state, the cups are sensors.
+title "Bumper Garden"
+import p2d
+
+state marbles = []
+state serial = 0
+state score = 0
+state left = 15
+state bumpers = [
+    ["id": "b1", "x": 60, "y": 150, "r": 18], ["id": "b2", "x": 150, "y": 130, "r": 22], ["id": "b3", "x": 250, "y": 160, "r": 16],
+    ["id": "b4", "x": 105, "y": 235, "r": 14], ["id": "b5", "x": 205, "y": 250, "r": 20], ["id": "b6", "x": 300, "y": 240, "r": 14],
+    ["id": "b7", "x": 40, "y": 330, "r": 12], ["id": "b8", "x": 290, "y": 345, "r": 18]
+]
+state cups = [["id": "cup10", "x": 0, "points": 10], ["id": "cup50", "x": 120, "points": 50], ["id": "cup20", "x": 240, "points": 20]]
+
+on tap(x, y) {
+    if left > 0 && y < 90 {
+        marbles.append(["id": "m\(serial)", "x": max(4, min(x - 9, 338)), "hue": (serial * 47) % 360])
+        serial += 1
+        left -= 1
+    }
+}
+
+on sensor(cup, marble) {
+    let i = findIndex(marbles, m => m.id == marble)
+    if i >= 0 {
+        marbles.remove(at: i)
+        let c = first(cups, k => k.id == cup)
+        if c != nil { score += c.points }
+    }
+}
+
+VStack(spacing: 8) {
+    HStack {
+        Text("Bumper Garden").font(size: 20, weight: "bold")
+        Spacer()
+        Text("\(score) pts · \(left) left").font(size: 15, weight: "semibold").monospaced()
+    }.padding(h: 16).padding(top: 14)
+    Physics(gravity: [0, 900]) {
+        Rect().frame(width: 360, height: 1).fill(color(.secondary, opacity: 0.4)).offset(x: 0, y: 90)
+        for b in bumpers key b.id {
+            Circle().frame(width: b.r * 2, height: b.r * 2).fill(hsl(200, 70, 55)).offset(x: b.x - b.r, y: b.y - b.r)
+                .body(.static, restitution: 0.9).id(b.id)
+        }
+        Rect().frame(width: 130, height: 12).cornerRadius(6).fill("#ff9f0a").offset(x: 115, y: 400)
+            .body(.kinematic, shape: .capsule, spin: 140).id("paddle")
+        Rect().frame(width: 8, height: 70).fill("#8e8e93").offset(x: 116, y: 490).body(.static)
+        Rect().frame(width: 8, height: 70).fill("#8e8e93").offset(x: 236, y: 490).body(.static)
+        for c in cups key c.id {
+            ZStack {
+                Text("\(c.points)").font(size: 18, weight: "bold").color(color(.secondary, opacity: 0.7))
+            }.frame(width: 120, height: 40).background(color(.accent, opacity: 0.12)).offset(x: c.x, y: 520)
+                .body(.static, sensor: true).id(c.id)
+        }
+        for m in marbles key m.id {
+            Circle().frame(width: 18, height: 18).fill(hsl(m.hue, 80, 55)).offset(x: m.x, y: 30)
+                .body(.dynamic, restitution: 0.5, friction: 0.2, density: 2, bullet: true).id(m.id)
+        }
+    }
+    .frame(width: 360, height: 560)
+    .background(color(.secondary, opacity: 0.06))
+    .cornerRadius(16)
+    .clip()
+    HStack(spacing: 12) {
+        Button("New game") { marbles = []; score = 0; left = 15 }
+        Button("Shake") { p2d.shake(500) }
+    }.padding(bottom: 12)
+}

@@ -1,0 +1,101 @@
+meta presentation = "modal"
+meta header = false
+meta modalBackground = "card"
+meta returnKey = "primary"
+meta analytics = "group_call.invite_link"
+
+import groupCallInviteLink
+import ui
+
+state link = ""
+state shareMode = false
+state canRevoke = false
+state pending = ""
+
+func linkMenu(canRevoke) = [
+    ["id": "copy", "title": l10n("Modal.CopyLink"), "icon": "menu_copy_link"]
+] + (canRevoke ? [
+    ["separator": true],
+    ["id": "revoke", "title": l10n("Channel.RevokeLink"), "icon": "menu_clear_history", "destructive": true]
+] : [])
+
+on primary() { emit("copyLink") }
+on copyLink() {
+    groupCallInviteLink.copy(link)
+    ui.toast(l10n("Share.Link.Copied"))
+}
+on linkMenuPicked(choice) {
+    if choice == "copy" {
+        emit("copyLink")
+    } else {
+        if choice == "revoke" && canRevoke && pending == "" {
+            pending = "revoke"
+            groupCallInviteLink.revoke("linkRevoked", link)
+        }
+    }
+}
+on linkRevoked(status, replacement) {
+    if pending == "revoke" {
+        pending = ""
+        if status == "revoked" {
+            link = replacement
+            ui.toast(l10n("GroupCall.InviteLink.Revoked"))
+        }
+    }
+}
+on link(url) {
+    if url == "open" && !shareMode && pending == "" {
+        pending = "join"
+        groupCallInviteLink.join()
+        ui.done()
+    }
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                ZStack {
+                    Rect().frame(width: 80, height: 80).background(.accent).cornerRadius(40, curve: "continuous")
+                    Image("icon.groupCallInviteLarge").frame(width: 90, height: 90)
+                }.margin(top: 15, bottom: 15)
+                Text(l10n("GroupCall.InviteLink.Title")).font(.title).color(.text).textAlign(.center).padding(h: 20).fillWidth()
+                Text(l10n(shareMode ? "GroupCall.InviteLink.Share" : "GroupCall.InviteLink.Basic"))
+                    .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 20, top: 10, bottom: 20).fillWidth()
+            }.fillWidth().pixelCenter("round")
+            ModalChromeButton(image: "icon.joinGroupCallClose")
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { ui.done() }.id("close").margin(top: 10, leading: 10)
+        }.fillWidth()
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text(substring(link, 0, 16384)).font(.body).color(.text).lineLimit(1).id("linkValue")
+                Spacer()
+            }.padding(leading: 14, top: 12, bottom: 12, trailing: 29).fillWidth()
+            ImageButton(image: "icon.groupCallInviteMore", width: 20, height: 20, scale: 1.03)
+                .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                .onTap { ui.menu("linkMenuPicked", linkMenu(canRevoke)) }.id("more").margin(trailing: 10)
+        }.pixelCenter("round").fillWidth().background(.background).cornerRadius(20).clip().margin(h: 20)
+        SectionGap()
+        Grid(columns: 2) {
+            TextButton(title: l10n("GroupCall.InviteLinks.CopyLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
+                .onTap { emit("copyLink") }.id("copy")
+            TextButton(title: l10n("GroupCall.InviteLinks.ShareLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
+                .onTap { groupCallInviteLink.share(link) }.id("share")
+        }.spacing(10).padding(h: 20).fillWidth()
+        if !shareMode {
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    HStack(spacing: 10) {
+                        VStack { Divider() }.grow().offset(y: 0.5)
+                        Text(l10n("Passcode.Or")).font(.row).color(.secondary)
+                        VStack { Divider() }.grow().offset(y: 0.5)
+                    }.pixelCenter().fillWidth()
+                }.frame(height: 20).margin(top: 10, bottom: 5, leading: 60, trailing: 60).fillWidth()
+                Text(l10n("GroupCall.InviteLinks.BeFirst")).font(.body).color(.text).markdown("links").textAlign(.center)
+                    .onLink { emit("link", url) }.id("openCall").padding(h: 20).fillWidth()
+            }.fillWidth()
+        }
+        SectionGap()
+    }.background(.card).fillWidth()
+}

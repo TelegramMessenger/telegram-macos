@@ -1,0 +1,78 @@
+import emptyChat
+import ui
+
+meta title = "Telegram.EmptyChatViewController"
+meta analytics = "app.no_chat_selected"
+meta background = "clear"
+meta acceptsFocus = false
+meta priority = "medium"
+meta ready = "carouselReady"
+meta structuralAnimation = 0.3
+
+state hiddenSpace = false
+state prefersTips = true from emptyChat.tipsPreference()
+state carouselReady = false from emptyChat.carouselReady()
+state appearance = ["illustrated": false, "bubbled": false] from emptyChat.appearance()
+state onStage = false from emptyChat.onStage()
+
+func showsTips() = hiddenSpace || prefersTips
+
+on change(name) {
+    if name == "onStage" && onStage {
+        emptyChat.clearSelection()
+    }
+}
+
+on toggleTips() {
+    if !hiddenSpace {
+        prefersTips = !prefersTips
+        emptyChat.saveTipsPreference(prefersTips)
+    }
+}
+
+on key(name) {
+    if name == "search" {
+        emptyChat.search()
+    } else if name == "left" {
+        emptyChat.previousTip()
+    } else if name == "right" {
+        emptyChat.nextTip()
+    } else {
+        ui.pass()
+    }
+}
+
+component Placeholder(illustrated, bubbled) {
+    if illustrated {
+        VStack(spacing: 30, alignment: .center) {
+            Image("icon.emptyChat").id("emptyIllustration")
+            Text(l10n("EmptyPeer.Description")).font(size: 15, weight: "medium")
+                .color(.secondary).lineLimit(1).textAlign(.center).id("emptyMessage")
+        }.padding(top: 20, bottom: 20).pixelCenter("round")
+    } else {
+        Text(l10n("EmptyPeer.Description")).font(size: 13, weight: "medium")
+            .color(.emptyChatServiceText).lineLimit(1).textAlign(.center).id("emptyMessage")
+            .padding(leading: 8, top: 3, bottom: 3, trailing: 8)
+            .background(bubbled ? "emptyChatService" : "clear").cornerRadius(12)
+    }
+}
+
+ZStack {
+    Placeholder(illustrated: appearance.illustrated, bubbled: appearance.bubbled)
+        .id("emptyPlaceholder").padding(leading: 10, trailing: 10)
+        .opacity(showsTips() ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+
+    if showsTips() {
+        Media("widgetEmptyChat:carousel").id("tipsCarousel").frame(height: 370).fillWidth()
+    }
+
+    if !hiddenSpace {
+        ZStack(alignment: .topTrailing) {
+            GlassButton(image: showsTips() ? "icon.glassClose" : "icon.emptyChatShowTips")
+                .id("toggleTips").pressScale(1.03)
+                .accessibility(l10n(showsTips() ? "VoiceOver.Common.Close" : "VoiceOver.Common.ShowTips"))
+                .onTap { emit("toggleTips") }
+                .margin(top: 12, trailing: 12)
+        }.fillWidth().fillHeight()
+    }
+}.pixelCenter("round").fillWidth().fillHeight()

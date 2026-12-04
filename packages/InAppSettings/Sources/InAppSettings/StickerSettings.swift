@@ -58,9 +58,6 @@ public struct StickerSettings: Codable, Equatable {
     public func withUpdatedEmojiStickerSuggestionMode(_ emojiStickerSuggestionMode: EmojiStickerSuggestionMode) -> StickerSettings {
         return StickerSettings(emojiStickerSuggestionMode: emojiStickerSuggestionMode, trendingClosedOn: self.trendingClosedOn, dynamicPackOrder: self.dynamicPackOrder)
     }
-    public func withUpdatedTrendingClosedOn(_ trendingClosedOn: Int64?) -> StickerSettings {
-        return StickerSettings(emojiStickerSuggestionMode: self.emojiStickerSuggestionMode, trendingClosedOn: trendingClosedOn, dynamicPackOrder: self.dynamicPackOrder)
-    }
     public func withUpdatedDynamicPackOrder(_ dynamicPackOrder: Bool) -> StickerSettings {
         return StickerSettings(emojiStickerSuggestionMode: self.emojiStickerSuggestionMode, trendingClosedOn: self.trendingClosedOn, dynamicPackOrder: dynamicPackOrder)
     }

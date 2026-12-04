@@ -1,0 +1,9 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state tabs = []
+state selection = -1
+
+func title(id) = id == "media" ? l10n("StorageUsage.Segment.Media") : id == "files" ? l10n("StorageUsage.Segment.Files") : id == "music" ? l10n("StorageUsage.Segment.Music") : id == "voice" ? l10n("StorageUsage.Segment.Voice") : l10n("StorageUsage.Segment.Chats")
+
+Segments(titles: map(tabs, id => ["id": id, "title": title(id)]), selected: selection, overlapping: true).id("tabs")

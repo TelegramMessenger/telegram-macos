@@ -1,0 +1,48 @@
+title "Telegram.FeaturedStickerPacksController"
+meta analytics = "settings.stickers_emoji.trending"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta ready = "packs"
+
+import featuredStickers
+
+state packs = ["ready": false, "items": []] from featuredStickers.packs()
+
+component PackRow(pack) {
+    let subtitle = l10n("Stickers.Set.Count1_other", pack.count)
+    Row(id: "pack-" + pack.id, height: 50) {
+        if pack.thumbnail != "" {
+            Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
+        } else {
+            Spacer().frame(width: 35)
+        }
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(pack.title).font(.row).color(.text).lineLimit(1)
+            Spacer()
+            Text(subtitle).font(.body).color(.secondary).lineLimit(1)
+        }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
+        Image(pack.installed ? "icon.stickersAddedFeatured" : "icon.stickersAddFeatured").id("add-" + pack.id).accessibility(role: "none")
+    }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
+        .accessibilityAction(pack.installed ? "" : l10n("VoiceOver.Common.Add")) { featuredStickers.open(pack.shortName) }
+        .onTap { featuredStickers.open(pack.shortName) }
+}
+
+SettingsScreen {
+    if packs.ready {
+        SectionGap()
+        if count(packs.items) > 0 {
+            Card(trailing: 0) {
+                List(spacing: 0) {
+                    for pack, i in packs.items key pack.id {
+                        ZStack(alignment: .bottom) {
+                            PackRow(pack: pack)
+                            if i < count(packs.items) - 1 { RowSeparator(inset: 50) }
+                        }
+                    }
+                }
+            }
+        }
+        SectionGap()
+    }
+}

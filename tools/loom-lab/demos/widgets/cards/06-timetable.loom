@@ -1,0 +1,40 @@
+title "Timetable"
+state days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+state today = 3
+state kinds = ["m": ["bg": color(.blue, opacity: 0.18), "fg": "#0a5ad1"], "d": ["bg": color(.green, opacity: 0.22), "fg": "#1f8f3e"], "f": ["bg": color(.orange, opacity: 0.22), "fg": "#b36400"], "r": ["bg": color(.purple, opacity: 0.2), "fg": "#7c2ca8"]]
+state rows = [
+    ["h": "9:00", "c": [["k": "m", "t": "Standup"], ["k": "m", "t": "Standup"], ["k": "m", "t": "Standup"], ["k": "m", "t": "Standup"], ["k": "m", "t": "Standup"]]],
+    ["h": "10:00", "c": [["k": ""], ["k": "d", "t": "Design crit"], ["k": ""], ["k": "d", "t": "Design crit"], ["k": ""]]],
+    ["h": "11:00", "c": [["k": "f", "t": "Focus"], ["k": ""], ["k": "r", "t": "1:1 Leo"], ["k": ""], ["k": "f", "t": "Focus"]]],
+    ["h": "13:00", "c": [["k": ""], ["k": "r", "t": "Interview"], ["k": ""], ["k": "d", "t": "Kit review"], ["k": ""]]],
+    ["h": "15:00", "c": [["k": "d", "t": "Planning"], ["k": ""], ["k": "f", "t": "Focus"], ["k": ""], ["k": "m", "t": "Demo"]]],
+    ["h": "17:00", "c": [["k": ""], ["k": ""], ["k": ""], ["k": "r", "t": "Retro"], ["k": ""]]]
+]
+state legend = [["c": "blue", "t": "Team"], ["c": "green", "t": "Design"], ["c": "orange", "t": "Focus time"], ["c": "purple", "t": "People"]]
+
+component Event(c) {
+    if c.k != "" {
+        Text(c.t).font(size: 10, weight: .bold).color(kinds[c.k].fg).textAlign(.center).fillWidth().padding(h: 2, v: 7).background(kinds[c.k].bg).cornerRadius(6)
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack { Text("Week 41").font(size: 16, weight: .bold); Spacer(); Text("6–10 Oct · 14 events").font(size: 12).color(.secondary) }
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Rect().frame(width: 36, height: 1).fill(.clear)
+            for d, i in days key d { Text(d).font(size: 11, weight: .bold).color(i == today ? .blue : .secondary).textAlign(.center).grow().padding(h: 2, v: 4) }
+        }
+        Divider()
+        for r in rows key r.h {
+            HStack(spacing: 0) {
+                Text(r.h).font(size: 10).color(.secondary).textAlign(.trailing).frame(width: 36).padding(leading: 2, trailing: 6)
+                for c, i in r.c { VStack(spacing: 0) { Event(c: c) }.grow().fillHeight().padding(h: 2, v: 4).background(i == today ? color(.blue, opacity: 0.06) : .clear) }
+            }
+            Divider()
+        }
+    }.padding(top: 10)
+    HStack(spacing: 12) {
+        for l in legend key l.t { HStack(spacing: 4) { Rect().frame(width: 9, height: 9).fill(l.c).cornerRadius(3); Text(l.t).font(size: 11) } }
+    }.padding(top: 8)
+}.font(size: 14).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

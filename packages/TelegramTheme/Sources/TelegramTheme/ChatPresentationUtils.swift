@@ -288,24 +288,6 @@ public final class TelegramChatColors {
             return image
         }
     }
-    public func chat_like_message_bubble(theme: TelegramPresentationTheme) -> CGImage {
-        if let value = cacheDict["chat_like_message_bubble"] {
-            return value
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconLikeMessageButton).precomposed(theme.chatServiceItemTextColor)
-            cacheDict["chat_like_message_bubble"] = image
-            return image
-        }
-    }
-    public func chat_like_message_unlike_bubble(theme: TelegramPresentationTheme) -> CGImage {
-        if let value = cacheDict["chat_like_message_unlike_bubble"] {
-            return value
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconLikeMessageButtonUnlike).precomposed(theme.chatServiceItemTextColor)
-            cacheDict["chat_like_message_unlike_bubble"] = image
-            return image
-        }
-    }
     
     private var _chatActionUrl: CGImage?
     public func chatActionUrl(theme: TelegramPresentationTheme) -> CGImage {
@@ -336,39 +318,6 @@ public final class TelegramChatColors {
         } else {
             let image = TelegramThemeHooks.shared.image(.iconInlineBotProfile).precomposed(theme.chatServiceItemTextColor)
             _chatActionProfile = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestApprove: CGImage?
-    public func chatActionSuggestApprove(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestApprove = _chatActionSuggestApprove {
-            return chatActionSuggestApprove
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostApprove).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestApprove = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestDecline: CGImage?
-    public func chatActionSuggestDecline(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestDecline = _chatActionSuggestDecline {
-            return chatActionSuggestDecline
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostDecline).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestDecline = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestEdit: CGImage?
-    public func chatActionSuggestEdit(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestEdit = _chatActionSuggestEdit {
-            return chatActionSuggestEdit
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostEdit).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestEdit = image
             return image
         }
     }

@@ -1,0 +1,179 @@
+meta presentation = "modal"
+meta button = "Star.SubScreen.Action.Renew"
+meta buttonState = "button"
+meta ready = "subscription"
+meta width = 340
+meta analytics = "stars.subscription"
+
+import stars
+import ui
+import navigate
+
+state subscription = nil from stars.subscription()
+state button = ["enabled": false]
+state finished = false
+state heroImage = ""
+state heroPhoto = false
+
+func action(s) = s.status == "active" ? (s.bot ? "Star.SubScreen.Action.Bot" : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Open")) : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Renew")
+
+on change(name) {
+    if name == "subscription" && subscription != nil {
+        button = ["title": action(subscription), "enabled": subscription.status != "expired" || subscription.hasInvite]
+    }
+}
+
+on openPeer() {
+    if !finished {
+        finished = true
+        stars.openSubscriptionChat()
+        ui.done()
+    }
+}
+
+on cancel() {
+    if !finished && subscription.status == "active" && !subscription.refulfil {
+        finished = true
+        stars.setSubscriptionCancelled(true)
+        ui.toast(l10n("Star.SubScreen.Cancelled.Alert"))
+        ui.done()
+    }
+}
+
+on primary() {
+    if button.enabled && !finished {
+        if subscription.status == "expired" {
+            finished = true
+            stars.renewSubscription()
+            ui.done()
+        } else {
+            finished = true
+            if subscription.refulfil {
+                stars.fulfilSubscription()
+            } else if subscription.status == "cancelled" {
+                stars.setSubscriptionCancelled(false)
+            }
+            stars.openSubscriptionChat()
+            ui.closeModals(true)
+        }
+    }
+}
+
+on link(url) { navigate.link(url) }
+
+component SubscriptionNote(text, color = "listGray") {
+    Text(text).font(size: 13).color(color).textAlign(.center).padding(h: 34, v: 15)
+}
+
+component SubscriptionDetails(s, width = 340) {
+    let peerLabel = l10n(s.bot ? "Star.SubScreen.Row.SubBot" : "Star.SubScreen.Row.Sub")
+    let peer = [["id": "peer", "label": peerLabel, "value": s.peerTitle, "layoutRevision": s.layoutRevision]]
+    let product = s.title == nil ? [] : [["id": "product", "label": l10n("Star.SubScreen.Row.Sub"), "value": s.title]]
+    let dates = [
+        ["id": "subscribed", "label": l10n("Star.SubScreen.Row.Subd"), "value": stars.subscriptionDate(s.date, false)],
+        ["id": "renews", "label": l10n("Star.SubScreen.Row.Renew"), "value": stars.subscriptionDate(s.renewDate, false)]
+    ]
+    let table = stars.subscriptionTable(peer + product + dates, width)
+    VStack(spacing: 0) {
+        VStack(spacing: 0, alignment: .leading) {
+            for row, index in table.rows key row.id {
+                ZStack(alignment: .topLeading) {
+                    Rect().fill(color(.separator, opacity: 0.3)).frame(width: table.column).fillHeight().border(.separator, trailing: 1)
+                    HStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            if row.labelSpans != nil {
+                                Text(spans: row.labelSpans)
+                            } else {
+                                Text(row.label)
+                            }
+                            Spacer()
+                        }.padding(h: 10).frame(width: table.column)
+                        if row.id == "peer" {
+                            Image(s.avatar).frame(width: 20, height: 20).margin(leading: 10, trailing: 5).accessibility(role: "none")
+                            if row.valueSpans != nil {
+                                Text(spans: row.valueSpans).font(size: 13, weight: .medium).color(.accentIcon).lineLimit(1)
+                                    .id("peer").accessibility(role: "link").pressOpacity(1).onTap { emit("openPeer") }
+                            } else {
+                                Text(row.value).font(size: 13, weight: .medium).color(.accentIcon).lineLimit(1)
+                                    .id("peer").accessibility(role: "link").pressOpacity(1).onTap { emit("openPeer") }
+                            }
+                        } else if row.valueSpans != nil {
+                            Text(spans: row.valueSpans).margin(leading: 10)
+                        } else {
+                            Text(row.value).margin(leading: 10)
+                        }
+                    }.justify(.start).pixelCenter("round").frame(height: row.height).padding(trailing: 10).fillWidth()
+                }.frame(height: row.height).fillWidth()
+                    .border(.separator, bottom: index + 1 < count(table.rows) ? 1 : 0)
+            }
+        }.font(size: 13).background(.card).cornerRadius(20, curve: "continuous").clip().border(.separator, 1).fillWidth()
+    }.padding(h: 20)
+}
+
+component SubscriptionPrice(s) {
+    let label = l10n("Star.SubScreen.Price", "#" + s.amount)
+    let marker = findIndex(range(count(label)), i => substring(label, i, i + 1) == "#")
+    if marker >= 0 {
+        Text {
+            Span(substring(label, 0, marker))
+            Span("🤡").emoji("lottie:star_currency_new:plain")
+            Span("  " + substring(label, marker + 1))
+        }.font(size: 13).color(.listGray).textAlign(.center).padding(h: 20).accessibility(role: "none").id("heroPrice")
+    } else {
+        Text(label).font(size: 13).color(.listGray).textAlign(.center).padding(h: 20).accessibility(role: "none").id("heroPrice")
+    }
+}
+
+component SubscriptionHero(s) {
+    ZStack(alignment: .topLeading) {
+        Media("starSubscription:scene").frame(height: 150).fillWidth().accessibility(role: "none").id("hero-scene")
+        VStack(spacing: 0, alignment: .center) {
+            Spacer().frame(height: 20)
+            if heroPhoto {
+                Image(heroImage).contentMode("fill").frame(width: 80, height: 80).cornerRadius(40, curve: "continuous").clip().accessibility(role: "none").id("heroPhoto")
+            } else {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(heroImage).frame(width: 80, height: 80).accessibility(role: "none")
+                    Image("icon.avatarStarBadgeLarge").offset(x: 4).accessibility(role: "none")
+                }.frame(width: 80, height: 80).id("heroAvatar")
+            }
+            Spacer().frame(height: 10)
+            Text(l10n("Star.SubScreen.Title")).font(size: 18, weight: .medium).color(.text).textAlign(.center).selectable().padding(h: 20)
+                .accessibility(l10n("Star.SubScreen.Title"), role: "staticText", value: s.peerTitle + ", " + l10n("Star.SubScreen.Price", s.amount)).id("heroTitle")
+            Spacer().frame(height: 5)
+            SubscriptionPrice(s: s)
+            Spacer().frame(height: 2)
+        }.fillWidth().aboveNatives().id("hero-content")
+        HStack(spacing: 0) {
+            ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+                .glass(radius: 999)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { ui.done() }
+                .id("dismiss")
+            Spacer()
+        }.padding(h: 10, top: 7).fillWidth().aboveNatives().id("hero-chrome")
+    }.fillWidth().id("hero")
+}
+
+FillScreen(bottom: 10) {
+    if subscription != nil {
+        SubscriptionHero(s: subscription).fillWidth()
+        SectionGap().frame(height: 10)
+        SubscriptionDetails(s: subscription)
+        Text(l10n("Star.Transaction.Tos")).font(size: 13).color(.listGray).textAlign(.center)
+            .markdown().id("terms").onLink { emit("link", url) }.padding(h: 34, v: 15).fillWidth()
+        if subscription.status == "active" {
+            SubscriptionNote(text: l10n("Star.SubScreen.Status.Active", stars.subscriptionDate(subscription.renewDate, true))).fillWidth()
+            if !subscription.refulfil {
+                HStack(spacing: 0) {
+                    Text(l10n("Star.SubScreen.Status.Active.Cancel")).font(size: 13, weight: .medium).color(.red)
+                        .textAlign(.center).id("cancel").accessibility(role: "link").pressOpacity(1).onTap { emit("cancel") }
+                }.justify(.center).pixelCenter("round").padding(h: 34, v: 15).fillWidth()
+            }
+        } else if subscription.status == "cancelled" {
+            SubscriptionNote(text: l10n("Star.SubScreen.Status.Cancelled"), color: "red").fillWidth()
+        } else {
+            SubscriptionNote(text: l10n("Star.SubScreen.Status.Expired"), color: "secondary").fillWidth()
+        }
+    }
+}

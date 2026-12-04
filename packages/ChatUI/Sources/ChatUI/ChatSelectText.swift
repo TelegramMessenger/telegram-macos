@@ -1,4 +1,5 @@
 import Cocoa
+import HostedRows
 import TGUIKit
 import TelegramCore
 
@@ -61,7 +62,6 @@ public struct SelectContainer {
     public let range:NSRange
     public let index: Int
     public let header:String?
-    public var richText: [RichText]? = nil
 }
 
 func copiedMessageHeader(_ message: Message, timeDifference: TimeInterval) -> String {
@@ -82,7 +82,7 @@ func copiedMessageReplyLine(_ message: Message, threadId: Int64?) -> String? {
     guard let attribute = message.replyAttribute, let replied = message.associatedMessages[attribute.messageId] else {
         return nil
     }
-    if ChatRowItem.hidesReply(to: attribute, in: message, threadId: threadId) {
+    if ChatMessageEligibility.hidesReply(to: attribute, in: message, threadId: threadId) {
         return nil
     }
     let quote = attribute.isQuote ? attribute.quote : nil
@@ -90,7 +90,7 @@ func copiedMessageReplyLine(_ message: Message, threadId: Int64?) -> String? {
     if let forwardInfo = replied.forwardInfo, quote == nil {
         author = forwardInfo.authorTitle
     }
-    let title = quote != nil ? strings().chatReplyQuotePanelTitle(author) : strings().chatReplyMessagePanelTitle(author)
+    let title = quote != nil ? L.chat.replyQuotePanelTitle(author) : L.chat.replyMessagePanelTitle(author)
     if replied.isCopyProtected(cachedData: nil) {
         return title
     }
@@ -101,6 +101,7 @@ func copiedMessageReplyLine(_ message: Message, threadId: Int64?) -> String? {
 }
 
 public class SelectManager : NSResponder {
+    public static let didChangeNotification = Notification.Name("SelectManagerDidChange")
     fileprivate weak var chatInteraction: ChatInteraction?
     public override init() {
         super.init()
@@ -113,29 +114,20 @@ public class SelectManager : NSResponder {
     fileprivate final class RangeEntry {
         let stableId: AnyHashable
         weak var textView: TextView?
-        weak var layout: TextViewLayout?
+        weak var layout: ChatDrawnSelectableText?
         var container: SelectContainer
-        init(stableId: AnyHashable, textView: TextView?, layout: TextViewLayout?, container: SelectContainer) {
+        init(stableId: AnyHashable, textView: TextView?, layout: ChatDrawnSelectableText?, container: SelectContainer) {
             self.stableId = stableId
             self.textView = textView
             self.layout = layout
             self.container = container
         }
-        var effectiveLayout: TextViewLayout? {
+        var effectiveLayout: ChatDrawnSelectableText? {
             return self.layout ?? self.textView?.textLayout
         }
     }
 
     private var ranges:Atomic<[RangeEntry]> = Atomic(value: [])
-
-    fileprivate final class BubbleSourceBox {
-        weak var source: AnyObject?
-        let isRichText: Bool
-        init(_ source: AnyObject?, isRichText: Bool? = nil) {
-            self.source = source
-            self.isRichText = isRichText ?? (source is ChatRichTextRowView)
-        }
-    }
 
     private final class SelectionOrder {
         var positions: [AnyHashable: Int] = [:]
@@ -154,20 +146,8 @@ public class SelectManager : NSResponder {
         }
         return inserted
     }
-    private var bubbleRanges: Atomic<[(AnyHashable, BubbleSourceBox, SelectContainer)]> = Atomic(value: [])
 
-    public func addBubble(fragment: ChatBubbleSelectionFragment, source: ChatBubbleCustomTextSelection, header: String?, stableId: AnyHashable) {
-        let isNewRow = registerSelection(stableId)
-        _ = bubbleRanges.modify { entries in
-            var entries = entries
-            let container = SelectContainer(text: fragment.attributedString, range: fragment.range, index: fragment.index, header: header, richText: fragment.richText)
-            if !isNewRow { entries.removeAll(where: { $0.0 == stableId && $0.2.index == fragment.index }) }
-            entries.append((stableId, BubbleSourceBox(source), container))
-            return entries
-        }
-    }
-
-    public func add(range:NSRange, textView: TextView?, layout: TextViewLayout?, text: NSAttributedString, header: String?, stableId: AnyHashable, index: Int) {
+    public func add(range:NSRange, textView: TextView?, layout: ChatDrawnSelectableText?, text: NSAttributedString, header: String?, stableId: AnyHashable, index: Int) {
 
         let isNewRow = registerSelection(stableId)
         _ = ranges.modify { ranges in
@@ -195,22 +175,6 @@ public class SelectManager : NSResponder {
         }
     }
 
-    fileprivate func currentBubbleRanges() -> [AnyHashable: [(AnyHashable, BubbleSourceBox, SelectContainer)]] {
-        return bubbleRanges.with { Dictionary(grouping: $0, by: { $0.0 }) }
-    }
-
-    fileprivate func restoreBubbleRanges(_ entries: [(AnyHashable, BubbleSourceBox, SelectContainer)]) {
-        for entry in entries { registerSelection(entry.0) }
-        _ = bubbleRanges.modify { current in
-            var current = current
-            for entry in entries {
-                current.removeAll(where: { $0.0 == entry.0 && $0.2.index == entry.2.index })
-                current.append((entry.0, BubbleSourceBox(nil, isRichText: entry.1.isRichText), entry.2))
-            }
-            return current
-        }
-    }
-
     public func removeAll() {
         _ = selectionOrder.modify { order in
             order.positions.removeAll()
@@ -230,27 +194,11 @@ public class SelectManager : NSResponder {
             }
             return []
         }
-        var sourcesToClear: [ChatBubbleCustomTextSelection] = []
-        var seenSources = Set<ObjectIdentifier>()
-        _ = bubbleRanges.modify { entries in
-            for entry in entries {
-                if let source = entry.1.source as? ChatBubbleCustomTextSelection,
-                   seenSources.insert(ObjectIdentifier(source)).inserted {
-                    sourcesToClear.append(source)
-                }
-            }
-            return []
-        }
-        for source in sourcesToClear {
-            source.clearBubbleSelection()
-        }
+        NotificationCenter.default.post(name: SelectManager.didChangeNotification, object: self)
     }
-    
-    public func remove(for id:Int64) {
-        
-    }
+
     public var isEmpty:Bool {
-        return ranges.with { $0.isEmpty } && bubbleRanges.with { $0.isEmpty }
+        return ranges.with { $0.isEmpty }
     }
     
     
@@ -259,7 +207,6 @@ public class SelectManager : NSResponder {
 
         var combined: [(AnyHashable, SelectContainer)] = []
         ranges.with { for r in $0 { combined.append((r.stableId, r.container)) } }
-        bubbleRanges.with { for r in $0 { combined.append((r.0, r.2)) } }
 
         let positions = selectionOrder.with { $0.positions }
         combined.sort {
@@ -300,45 +247,6 @@ public class SelectManager : NSResponder {
         }
         return string
     }
-    
-    /// The selected attributed text of ONE rich message's bubble selection (fragments joined in index
-    /// order), or nil when nothing in that message is selected. Drives the rich message's quote-reply
-    /// menu item, mirroring `textLayout.selectedString` on plain messages.
-    public func richSelectedText(for messageId: MessageId) -> NSAttributedString? {
-        let parts: [NSAttributedString] = bubbleRanges.with { entries in
-            entries.filter { entry in
-                guard let view = entry.1.source as? ChatRichTextRowView,
-                      let item = view.item as? ChatRichTextRowItem else { return false }
-                return item.message?.id == messageId
-            }
-            .sorted(by: { $0.2.index < $1.2.index })
-            .compactMap { entry in
-                guard entry.2.range.location != NSNotFound, entry.2.range.length > 0 else { return nil }
-                return entry.2.text.attributedSubstring(from: entry.2.range)
-            }
-        }
-        guard !parts.isEmpty else { return nil }
-        let joined = NSMutableAttributedString()
-        for (i, part) in parts.enumerated() {
-            if i > 0 { joined.append(NSAttributedString(string: "\n")) }
-            joined.append(part)
-        }
-        return joined
-    }
-
-    public func richSelectedQuote(for messageId: MessageId) -> EngineMessageReplyQuote? {
-        let parts: [RichText] = bubbleRanges.with { entries in
-            entries.filter { entry in
-                guard let view = entry.1.source as? ChatRichTextRowView,
-                      let item = view.item as? ChatRichTextRowItem else { return false }
-                return item.message?.id == messageId
-            }
-            .sorted(by: { $0.2.index < $1.2.index })
-            .flatMap { $0.2.richText ?? [] }
-        }
-        guard !parts.isEmpty else { return nil }
-        return EngineMessageReplyQuote(richText: parts, offset: nil, media: nil)
-    }
 
     @objc public func copy(_ sender:Any) {
         
@@ -352,41 +260,6 @@ public class SelectManager : NSResponder {
             if !LinkHooks.shared.globalLinkExecutor().copyAttributedString(selectedText) {
                 NSPasteboard.general.declareTypes([.string], owner: self)
                 NSPasteboard.general.setString(selectedText.string, forType: .string)
-            }
-            // For a rich-message-origin copy, also carry the selection as a serialized editor Document (which,
-            // unlike the flat clipboard, preserves formulas) so a paste into the composer rebuilds it in the
-            // rich editor. Built now from the formatted selection (incl. formula marks).
-            let isRichOrigin = bubbleRanges.with { entries in entries.contains { $0.1.isRichText } }
-            if isRichOrigin, let data = try? JSONEncoder().encode(documentFromRichSelection(selectedText)) {
-                NSPasteboard.general.addTypes([.kRichTextMessage], owner: nil)
-                NSPasteboard.general.setData(data, forType: .kRichTextMessage)
-            }
-            // The flat Document can't carry media. When the source rich message has media AND (nearly) the
-            // WHOLE message is selected, also carry a reference so the paste refetches the message and seeds
-            // the editor with the FULL content (media included). For a PARTIAL selection we skip the ref so
-            // the paste rebuilds only the selected Document (issue: a first-line copy was pasting everything).
-            let mediaRefMessageId: MessageId? = bubbleRanges.with { entries in
-                for entry in entries {
-                    if let view = entry.1.source as? ChatRichTextRowView,
-                       let item = view.item as? ChatRichTextRowItem,
-                       let message = item.message,
-                       let rich = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first,
-                       !rich.instantPage.media.isEmpty {
-                        let selected = entry.2.text.string.reduce(0) { $1.isWhitespace ? $0 : $0 + 1 }
-                        let total = view.totalSelectableTextLength()
-                        if total > 0, selected * 100 >= total * 90 {
-                            return message.id
-                        }
-                    }
-                }
-                return nil
-            }
-            if let id = mediaRefMessageId {
-                let ref = "\(id.peerId.toInt64()):\(id.namespace):\(id.id)"
-                if let data = ref.data(using: .utf8) {
-                    NSPasteboard.general.addTypes([.kRichTextMessageRef], owner: nil)
-                    NSPasteboard.general.setData(data, forType: .kRichTextMessageRef)
-                }
             }
         } else if let chatInteraction = self.chatInteraction {
             if let selectionState = chatInteraction.presentation.selectionState {
@@ -538,23 +411,62 @@ public func initializeSelectManager() {
     _ = selectManager.isEmpty
 }
 
-public protocol MultipleSelectable {
-    var selectableTextViews:[TextView] { get }
-    var header: String? { get }
-}
-
 func chatTextSelectionDidDrag(from start: NSPoint, to location: NSPoint) -> Bool {
     let dx = location.x - start.x
     let dy = location.y - start.y
     return dx * dx + dy * dy > 4 * 4
 }
 
+public protocol ChatSelectTextSource: AnyObject {
+    var selectionDocumentView: NSView? { get }
+    var selectionRowCount: Int { get }
+    func selectionRow(at documentPoint: NSPoint) -> Int
+    func selectionStableId(at row: Int) -> AnyHashable
+    func selectionRowView(at row: Int) -> HostedRowView?
+    func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool
+    func selectionContains(windowPoint: NSPoint) -> Bool
+    func selectionOwns(_ hitView: NSView?) -> Bool
+    func selectionMouseInside() -> Bool
+    func selectionEnumerateVisibleViews(_ callback: (HostedRowView) -> Void)
+    func selectionAutoscroll(with event: NSEvent)
+    func selectionAddScrollListener(_ listener: @escaping () -> Void) -> AnyObject
+    func selectionRemoveScrollListener(_ token: AnyObject)
+    func selectionPrepare(for event: NSEvent)
+    func selectionPrepareRows(_ rows: ClosedRange<Int>)
+}
+
+public extension ChatSelectTextSource {
+    func selectionPrepare(for event: NSEvent) {}
+    func selectionPrepareRows(_ rows: ClosedRange<Int>) {}
+}
+
+protocol ChatSelectTextRow: AnyObject {
+    var selectTextMessageId: MessageId? { get }
+    func selectTextBubbleContains(windowPoint: NSPoint) -> Bool?
+    func isSelectInGroup(_ location: NSPoint) -> Bool
+    func toggleSelected(_ select: Bool, in point: NSPoint)
+    func canStartTextSelecting(_ event: NSEvent) -> Bool
+    func selectTextAllowsDoubleAction(windowPoint: NSPoint) -> Bool
+    func selectTextRestoreFocus(in window: Window)
+    func canDropSelection(in location: NSPoint) -> Bool
+}
+
+protocol ChatSelectTextDrawnSource: AnyObject {
+    func selectionChatRow(at row: Int) -> ChatSelectTextRow?
+    func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: String?)?
+    func selectionHandle(_ event: NSEvent) -> Bool
+}
+
+public func hostedRowCanMultiselectText(_ view: HostedRowView, location: NSPoint) -> Bool {
+    return view.canMultiselectTextIn(location)
+}
+
 public class ChatSelectText : NSObject {
 
     private var beginInnerLocation:NSPoint = NSMakePoint(-1, -1)
     private var endInnerLocation:NSPoint = NSMakePoint(-1, -1)
-    private let table:TableView
-    private var scrollListeners: [TableScrollListener] = []
+    private let table: ChatSelectTextSource
+    private var scrollListeners: [AnyObject] = []
     private var deselect:Bool = false
     private var started:Bool = false
     private var startMessageId:MessageId? = nil
@@ -577,8 +489,15 @@ public class ChatSelectText : NSObject {
         return isDragConfirmed
     }
     
-    public init(_ table:TableView) {
-        self.table = table
+    public init(source: ChatSelectTextSource) {
+        self.table = source
+    }
+
+    private func chatRow(at row: Int) -> ChatSelectTextRow? {
+        if let drawn = table as? ChatSelectTextDrawnSource {
+            return drawn.selectionChatRow(at: row)
+        }
+        return table.selectionRowView(at: row) as? ChatSelectTextRow
     }
     
     deinit {
@@ -594,13 +513,13 @@ public class ChatSelectText : NSObject {
         
         removeScrollListeners()
         
-        let mouseListener = TableScrollListener (dispatchWhenVisibleRangeUpdated: false, { [weak table] _ in
-            table?.enumerateVisibleViews(with: { view in
+        let mouseListener = table.selectionAddScrollListener({ [weak table] in
+            table?.selectionEnumerateVisibleViews({ view in
                 view.updateMouse(animated: true)
             })
         })
 
-        let selectionListener = TableScrollListener (dispatchWhenVisibleRangeUpdated: false, { [weak self, weak chatInteraction, weak window] _ in
+        let selectionListener = table.selectionAddScrollListener({ [weak self, weak chatInteraction, weak window] in
             guard let self, let chatInteraction, let window, self.started, self.isDragConfirmed, !self.inPressedState else {
                 return
             }
@@ -610,10 +529,10 @@ public class ChatSelectText : NSObject {
             guard self.beginInnerLocation != NSZeroPoint, NSEvent.pressedMouseButtons & 1 != 0 else {
                 return
             }
-            guard chatInteraction.presentation.state != .selecting, !hasPopover(window), !hasModals(window) else {
+            guard !chatInteraction.presentation.isSelecting, !hasPopover(window), !hasModals(window) else {
                 return
             }
-            guard let documentView = self.table.documentView else {
+            guard let documentView = self.table.selectionDocumentView else {
                 return
             }
             self.endInnerLocation = documentView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
@@ -621,12 +540,22 @@ public class ChatSelectText : NSObject {
         })
         
         scrollListeners = [mouseListener, selectionListener]
-        table.addScroll(listener: mouseListener)
-        table.addScroll(listener: selectionListener)
+
+        for type in [NSEvent.EventType.leftMouseDown, .rightMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp, .pressure] {
+            window.set(mouseHandler: { [weak self, weak window] event -> KeyHandlerResult in
+                if let self, let window, !hasModals(window) {
+                    if let drawn = self.table as? ChatSelectTextDrawnSource, drawn.selectionHandle(event) {
+                        return .invoked
+                    }
+                    self.table.selectionPrepare(for: event)
+                }
+                return .rejected
+            }, with: self, for: type, priority: .supreme)
+        }
 
         window.set(mouseHandler: { [weak table] event -> KeyHandlerResult in
             
-            table?.enumerateVisibleViews(with: { view in
+            table?.selectionEnumerateVisibleViews({ view in
                 view.updateMouse(animated: true)
             })
             
@@ -642,38 +571,21 @@ public class ChatSelectText : NSObject {
             self?.isDragConfirmed = false
             self?.locationInWindow = event.locationInWindow
 
-            if let table = self?.table, let superview = table.superview, let documentView = table.documentView {
-                let point = superview.convert(event.locationInWindow, from: nil)
+            if let table = self?.table, let documentView = table.selectionDocumentView {
                 let documentPoint = documentView.convert(event.locationInWindow, from: nil)
-                let row = table.row(at: documentPoint)
+                let row = table.selectionRow(at: documentPoint)
                 
-                func isCurrentTableView(_ view: NSView?) -> Bool {
-                    if view === table {
-                        return true
-                    } else if let superview = view?.superview {
-                        if superview is TableView, view is TableRowView || view is NSClipView {
-                            return isCurrentTableView(superview)
-                        } else if superview is TableView {
-                            return false
-                        } else {
-                            return isCurrentTableView(superview)
-                        }
-                    } else {
-                        return false
-                    }
-                }
-                
-                if row < 0 || (!NSPointInRect(point, table.frame) || hasModals(window) || (!table.item(at: row).canMultiselectTextIn(event.locationInWindow) && chatInteraction.presentation.state != .selecting)) || !isCurrentTableView(window.contentView?.hitTest(event.locationInWindow)) || window.contentView?.hitTest(event.locationInWindow)?.capturesWindowInput == true {
+                if row < 0 || (!table.selectionContains(windowPoint: event.locationInWindow) || hasModals(window) || (!table.selectionCanMultiselect(at: row, location: event.locationInWindow) && !chatInteraction.presentation.isSelecting)) || !table.selectionOwns(window.contentView?.hitTest(event.locationInWindow)) {
                     self?.beginInnerLocation = NSZeroPoint
                 } else {
                     self?.beginInnerLocation = documentPoint
                 }
                 
                 
-                if row != -1, let item = table.item(at: row) as? ChatRowItem, let view = item.view as? ChatRowView {
-                    if chatInteraction.presentation.state == .selecting || (theme.bubbled && !NSPointInRect(view.convert(event.locationInWindow, from: nil), view.bubbleFrame(item))) {
+                if row != -1, let view = self?.chatRow(at: row), let inBubble = view.selectTextBubbleContains(windowPoint: event.locationInWindow) {
+                    if chatInteraction.presentation.isSelecting || (theme.bubbled && !inBubble) {
                         if self?.startMessageId == nil {
-                            self?.startMessageId = item.message?.id
+                            self?.startMessageId = view.selectTextMessageId
                         }
                         self?.deselect = !view.isSelectInGroup(event.locationInWindow)
                     }
@@ -681,9 +593,8 @@ public class ChatSelectText : NSObject {
                 
                 self?.started = self?.beginInnerLocation != NSZeroPoint
                 if self?.started == true, row != -1 {
-                    if chatInteraction.presentation.state == .selecting, let deselect = self?.deselect {
-                        let item = table.item(at: row) as? ChatRowItem
-                        if let view = item?.view as? ChatRowView {
+                    if chatInteraction.presentation.isSelecting, let deselect = self?.deselect {
+                        if let view = self?.chatRow(at: row) {
                             view.toggleSelected(deselect, in: window.mouseLocationOutsideOfEventStream)
                         }
                     }
@@ -701,27 +612,28 @@ public class ChatSelectText : NSObject {
 
             Queue.mainQueue().justDispatch { [weak chatInteraction] in
                 guard let table = self?.table else {return}
-                guard let documentView = table.documentView else {return}
+                guard let documentView = table.selectionDocumentView else {return}
                 guard let chatInteraction = chatInteraction else { return }
                 
                 var cleanStartId: Bool = false
                 let documentPoint = documentView.convert(event.locationInWindow, from: nil)
-                let row = table.row(at: documentPoint)
-                 if chatInteraction.presentation.state != .selecting {
-                    if let view = table.viewNecessary(at: row) as? ChatRowView, !view.canStartTextSelecting(event) {
+                let row = table.selectionRow(at: documentPoint)
+                 if !chatInteraction.presentation.isSelecting {
+                    if let view = self?.chatRow(at: row), !view.canStartTextSelecting(event) {
                         self?.beginInnerLocation = NSZeroPoint
                     }
                     cleanStartId = true
                 }
                
                 
-                let point = self?.table.documentView?.convert(event.locationInWindow, from: nil) ?? NSZeroPoint
-                if let index = self?.table.row(at: point), index > 0, let item = self?.table.item(at: index), let view = item.view as? ChatRowView {
+                let point = table.selectionDocumentView?.convert(event.locationInWindow, from: nil) ?? NSZeroPoint
+                let index = table.selectionRow(at: point)
+                if index > 0, let view = self?.chatRow(at: index) {
                     
                     if event.clickCount > 1, selectManager.isEmpty {
-                        if !view.isAllowedToDoubleAction(view.convert(event.locationInWindow, from: nil)),
+                        if !view.selectTextAllowsDoubleAction(windowPoint: event.locationInWindow),
                            (window.firstResponder as? HTMLBubbleView)?.selectedText == nil {
-                            view.textSelectionSources.restoreFocus(in: window)
+                            view.selectTextRestoreFocus(in: window)
                         }
                     }
 
@@ -753,7 +665,7 @@ public class ChatSelectText : NSObject {
             guard let `self` = self else {return .rejected}
             guard let chatInteraction = chatInteraction else { return .rejected }
 
-            self.endInnerLocation = self.table.documentView?.convert(window.mouseLocationOutsideOfEventStream, from: nil) ?? NSZeroPoint
+            self.endInnerLocation = self.table.selectionDocumentView?.convert(window.mouseLocationOutsideOfEventStream, from: nil) ?? NSZeroPoint
 
             if self.started {
                 self.started = !hasPopover(window) && self.beginInnerLocation != NSZeroPoint
@@ -763,12 +675,12 @@ public class ChatSelectText : NSObject {
             }
 
             if self.started, !self.confirmDragIfNeeded(event.locationInWindow) {
-                return chatInteraction.presentation.state != .selecting ? .invoked : .invokeNext
+                return !chatInteraction.presentation.isSelecting ? .invoked : .invokeNext
             }
 
             if self.started {
-                self.table.clipView.autoscroll(with: event)
-                if chatInteraction.presentation.state != .selecting {
+                self.table.selectionAutoscroll(with: event)
+                if !chatInteraction.presentation.isSelecting {
                     if !self.inPressedState {
                         self.runSelector(window: window, chatInteraction: chatInteraction)
                         if window.firstResponder != selectManager {
@@ -777,7 +689,7 @@ public class ChatSelectText : NSObject {
                     }
                     return .invoked
                     
-                } else if chatInteraction.presentation.state == .selecting {
+                } else if chatInteraction.presentation.isSelecting {
                     self.runSelector(false, window: window, chatInteraction: chatInteraction)
                     return .invokeNext
                 }
@@ -803,8 +715,8 @@ public class ChatSelectText : NSObject {
     private func runSelector(_ selectingText:Bool = true, window: Window, chatInteraction:ChatInteraction) {
         
         
-        var startIndex = table.row(at: beginInnerLocation)
-        var endIndex = table.row(at: endInnerLocation)
+        var startIndex = table.selectionRow(at: beginInnerLocation)
+        var endIndex = table.selectionRow(at: endInnerLocation)
         
                 
         let reversed = endIndex < startIndex;
@@ -819,14 +731,12 @@ public class ChatSelectText : NSObject {
             return
         }
         
-        let beginRow = table.row(at: beginInnerLocation)
-        if  let view = table.item(at: beginRow).view as? ChatRowView, let item = view.item as? ChatRowItem, selectingText, table._mouseInside() {
-            let rowPoint = view.convert(beginInnerLocation, from: table.documentView)
-            if (!NSPointInRect(rowPoint, view.bubbleFrame(item)) && theme.bubbled) {
+        let beginRow = table.selectionRow(at: beginInnerLocation)
+        if let view = chatRow(at: beginRow), let document = table.selectionDocumentView, let inBubble = view.selectTextBubbleContains(windowPoint: document.convert(beginInnerLocation, to: nil)), selectingText, table.selectionMouseInside() {
+            if (!inBubble && theme.bubbled) {
                 if startIndex != endIndex || abs(beginInnerLocation.y - endInnerLocation.y) > 10 {
-                    for i in max(0,startIndex) ... min(endIndex,table.count - 1)  {
-                        let item = table.item(at: i) as? ChatRowItem
-                        if let view = item?.view as? ChatRowView {
+                    for i in max(0,startIndex) ... min(endIndex,table.selectionRowCount - 1)  {
+                        if let view = chatRow(at: i) {
                             view.toggleSelected(deselect, in: window.mouseLocationOutsideOfEventStream)
                         }
                     }
@@ -838,47 +748,32 @@ public class ChatSelectText : NSObject {
         if selectingText {
 
             let preserved = selectManager.currentRanges()
-            let preservedBubbles = selectManager.currentBubbleRanges()
 
             selectManager.removeAll()
+
+            table.selectionPrepareRows(startIndex ... endIndex)
 
             let isMultiple = abs(endIndex - startIndex) > 0;
 
             for i in startIndex ... endIndex  {
-                if let rowView = table.viewNecessary(at: i),
-                   let bubble = rowView as? ChatBubbleCustomTextSelection {
-                    let begin = rowView.convert(beginInnerLocation, from: table.documentView)
-                    let end   = rowView.convert(endInnerLocation,   from: table.documentView)
-                    let fragments = bubble.applyBubbleSelection(
-                        begin: begin, end: end,
-                        isStartRow: i == startIndex,
-                        isEndRow:   i == endIndex,
-                        reversed:   reversed
-                    )
-                    let header = (rowView as? MultipleSelectable)?.header
-                    for fragment in fragments {
-                        selectManager.addBubble(fragment: fragment, source: bubble, header: header, stableId: table.item(at: i).stableId)
-                    }
-                    continue
-                }
-                guard let rowView = table.viewNecessary(at: i) else {
-                    let stableId = table.item(at: i).stableId
-                    selectManager.restoreBubbleRanges(preservedBubbles[stableId] ?? [])
+                let drawn = (table as? ChatSelectTextDrawnSource)?.selectionDrawnText(at: i)
+                if drawn == nil, table.selectionRowView(at: i) == nil {
+                    let stableId = table.selectionStableId(at: i)
                     for entry in preserved[stableId] ?? [] {
                         entry.layout?.selectedRange.range = entry.container.range
                         selectManager.add(range: entry.container.range, textView: nil, layout: entry.layout, text: entry.container.text, header: entry.container.header, stableId: stableId, index: entry.container.index)
                     }
                     continue
                 }
-                let view = rowView as? MultipleSelectable
-                if let views = (rowView as? ChatTextSelectionProvider)?.textSelectionSources ?? view.map({ .views($0.selectableTextViews) }) {
+                let header = drawn?.header
+                if let views = drawn?.sources {
 
                     var start_j:Int? = nil
                     var end_j:Int? = nil
                     
                     inner: for j in 0 ..< views.count {
                         let selectableView = views[j]
-                        let viewRect = selectableView.selectionFrame(in: table.documentView)
+                        let viewRect = selectableView.selectionFrame(in: table.selectionDocumentView)
                         let rect = NSRect(x: viewRect.midX, y: min(beginInnerLocation.y, endInnerLocation.y), width: abs(endInnerLocation.x - beginInnerLocation.x), height: abs(endInnerLocation.y - beginInnerLocation.y))
                         
                         if rect.intersects(viewRect) {
@@ -899,8 +794,8 @@ public class ChatSelectText : NSObject {
                         let selectableView = views[j]
                         
                         if let layout = selectableView.textLayout {
-                            let beginViewLocation = selectableView.convert(beginInnerLocation, from: table.documentView)
-                            let endViewLocation = selectableView.convert(endInnerLocation, from: table.documentView)
+                            let beginViewLocation = selectableView.convert(beginInnerLocation, from: table.selectionDocumentView)
+                            let endViewLocation = selectableView.convert(endInnerLocation, from: table.selectionDocumentView)
                             
                             var startPoint:NSPoint = NSZeroPoint
                             var endPoint:NSPoint = NSZeroPoint
@@ -990,7 +885,7 @@ public class ChatSelectText : NSObject {
                             }
                             
                             
-                            selectableView.select(layout: layout, start: startPoint, end: endPoint, manager: selectManager, header: j == 0 ? view?.header : nil, stableId: table.item(at: i).stableId, index: j)
+                            selectableView.select(layout: layout, start: startPoint, end: endPoint, manager: selectManager, header: j == 0 ? header : nil, stableId: table.selectionStableId(at: i), index: j)
 
                         }
                     }
@@ -998,10 +893,9 @@ public class ChatSelectText : NSObject {
 
             }
         } else {
-            if chatInteraction.presentation.state == .selecting {
-                for i in max(0,startIndex) ... min(endIndex,table.count - 1)  {
-                    let item = table.item(at: i) as? ChatRowItem
-                    if let view = item?.view as? ChatRowView {
+            if chatInteraction.presentation.isSelecting {
+                for i in max(0,startIndex) ... min(endIndex,table.selectionRowCount - 1)  {
+                    if let view = chatRow(at: i) {
                         view.toggleSelected(deselect, in: window.mouseLocationOutsideOfEventStream)
                     }
                 }
@@ -1018,7 +912,7 @@ public class ChatSelectText : NSObject {
     
     private func removeScrollListeners() {
         for listener in scrollListeners {
-            table.removeScroll(listener: listener)
+            table.selectionRemoveScrollListener(listener)
         }
         scrollListeners.removeAll()
     }

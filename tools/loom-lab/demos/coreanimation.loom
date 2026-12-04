@@ -1,0 +1,55 @@
+title "Core Animation"
+state progress = 0.35
+state drawn = false
+state flipped = false
+
+component Tile(title) {
+    VStack(spacing: 8) {
+        ZStack { content }.frame(width: 120, height: 100)
+        Text(title).font(.caption).color(.secondary)
+    }.padding(10).background(.card).cornerRadius(12)
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        Text("Core Animation surface").font(.title)
+        Wrap(spacing: 12) {
+            Tile(title: "particles") {
+                Rect().frame(width: 120, height: 100).fill(.surface).cornerRadius(8).clip().particles(birthRate: 40, lifetime: 2, velocity: 50, velocityRange: 20, emissionRange: 40, alphaSpeed: -0.5, color: "accent", y: 1, size: 6)
+            }
+            Tile(title: "replicate") {
+                ZStack { Circle().frame(width: 8, height: 8).fill(.accent).offset(y: -28).keyframes(opacity: [1, 0.15], duration: 1, repeat: true) }.frame(width: 70, height: 70).replicate(count: 12, rotation: 30, delay: 0.083)
+            }
+            Tile(title: "Scene3D") {
+                Scene3D(perspective: 500) {
+                    Rect().frame(width: 70, height: 70).fill(.accent).cornerRadius(10).rotation3D(flipped ? 180 : 25, axis: "y", perspective: 0).animation(.spring).onTap { flipped = !flipped }
+                }.frame(width: 120, height: 100)
+            }
+            Tile(title: "stroke and dash") {
+                Path("M4 40 C30 0 60 80 116 30").frame(width: 120, height: 80).border(.accent, 3).lineCap("round").stroke(end: drawn ? 1 : 0.15).animation(duration: 0.8, curve: "easeInOut").onTap { drawn = !drawn }
+            }
+            Tile(title: "dash and evenOdd") {
+                Path("M10 10 H110 V90 H10 Z M40 30 H80 V70 H40 Z").frame(width: 100, height: 80).fill(.accent).fillRule("evenOdd").border(.text, 1).dash([4, 3])
+            }
+            Tile(title: "mask { }") {
+                Rect().frame(width: 110, height: 90).gradient(colors: ["accent", "purple"], angle: 45).mask { VStack(spacing: 6) { Circle().frame(width: 40, height: 40).fill(.text); Text("LOOM").font(size: 22, weight: .bold) } }
+            }
+            Tile(title: "blend and backdrop") {
+                ZStack {
+                    Rect().frame(width: 110, height: 90).gradient(colors: ["red", "blue"], angle: 0)
+                    Circle().frame(width: 60, height: 60).fill(.accent).blend("difference").offset(x: -20)
+                    Rect().frame(width: 50, height: 90).backdrop(blur: 8, saturation: 1.6).offset(x: 30)
+                }
+            }
+            Tile(title: "scrub") {
+                VStack(spacing: 10) {
+                    Rect().frame(width: 40, height: 40).fill(.accent).cornerRadius(8).keyframes(scale: [0.5, 1.2, 1], rotation: [0, 180, 360], times: [0, 0.6, 1], duration: 1).scrub(by: progress)
+                    Slider(value: $progress).frame(width: 110)
+                }
+            }
+            Tile(title: "matrix and anchor") {
+                Rect().frame(width: 80, height: 20).fill(.accent).anchor(.leading).transform(matrix: [1, 0, -0.4, 1, 0, 0]).rotation(-20)
+            }
+        }
+    }.padding(20)
+}

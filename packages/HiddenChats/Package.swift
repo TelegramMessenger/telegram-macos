@@ -20,5 +20,9 @@ let package = Package(
                 .product(name: "HiddenSpace", package: "HiddenSpace", condition: nil),
             ],
             path: "Sources/HiddenChats"),
+        .testTarget(
+            name: "HiddenChatsTests",
+            dependencies: ["HiddenChats"],
+            path: "Tests/HiddenChatsTests"),
     ]
 )

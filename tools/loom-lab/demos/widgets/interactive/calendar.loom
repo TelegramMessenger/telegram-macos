@@ -1,0 +1,87 @@
+title "Calendar"
+state y = 2026
+state m = 9
+state a = -1
+state b = -1
+state MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+state MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+state SAKAMOTO = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
+state CUM = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+state BUSY = ["2026-9": [2, 7, 14, 22, 23], "2026-10": [5, 11, 19], "2026-8": [3, 18, 30]]
+
+component DayView(key, dd, out, today, dot) {
+    let k = key
+    let picked = k == a || k == b
+    ZStack {
+        Rect().fillWidth().fillHeight().cornerRadius(20).background(picked ? "#e0efff" : .clear)
+        HStack(spacing: 0) {
+            Rect().frame(width: 26).fillHeight().background(k == b && k != a ? "#e0efff" : .clear)
+            Spacer()
+            Rect().frame(width: 26).fillHeight().background(k == a && k != b ? "#e0efff" : .clear)
+        }.fillWidth().fillHeight()
+        Rect().fillWidth().fillHeight().background(a >= 0 && b >= 0 && k > a && k < b ? "#e0efff" : .clear)
+        ZStack(alignment: .bottom) {
+            Text(str(dd)).textAlign(.center).frame(width: 34, height: 34).cornerRadius(17)
+                .font(weight: picked || today ? .bold : .regular)
+                .background(picked ? .blue : .clear)
+                .color(picked ? .white : (out ? "#7f7f7f38" : (today ? .blue : .text)))
+                .border(today && !picked ? .blue : .clear, today && !picked ? 1.5 : 0)
+            if dot { Circle().frame(width: 5, height: 5).background(.orange).offset(y: -3) }
+        }
+    }.frame(height: 40).grow().onTap {
+        if a < 0 || b >= 0 { a = k; b = -1 } else if k < a { b = a; a = k } else { b = k }
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("‹").font(weight: .heavy).textAlign(.center).frame(width: 30, height: 30).background("#7f7f7f1f").cornerRadius(15)
+                .onTap { m -= 1; if m < 0 { m = 11; y -= 1 } }
+            Spacer()
+            Text("\(MONTHS[m]) \(y)").font(size: 16, weight: .bold)
+            Spacer()
+            Text("›").font(weight: .heavy).textAlign(.center).frame(width: 30, height: 30).background("#7f7f7f1f").cornerRadius(15)
+                .onTap { m += 1; if m > 11 { m = 0; y += 1 } }
+        }
+        HStack(spacing: 0) {
+            for w in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] key w { Text(w).font(size: 11, weight: .bold).color(.muted).textAlign(.center).grow() }
+        }.padding(top: 10, bottom: 4)
+        let sy = y - (m < 2 ? 1 : 0)
+        let lead = (sy + floor(sy / 4) - floor(sy / 100) + floor(sy / 400) + SAKAMOTO[m] + 1 + 6) % 7
+        let lengths = [31, (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        let days = lengths[m]
+        let prev = lengths[(m + 11) % 12]
+        let busy = BUSY["\(y)-\(m)"] ?? []
+        VStack(spacing: 4) {
+            for r in range(6) key r {
+                HStack(spacing: 0) {
+                    for c in range(7) key c {
+                        let n = r * 7 + c - lead + 1
+                        let out = n < 1 || n > days
+                        let dd = n < 1 ? prev + n : (n > days ? n - days : n)
+                        let mm = n < 1 ? (m + 11) % 12 : (n > days ? (m + 1) % 12 : m)
+                        let yy = n < 1 && m == 0 ? y - 1 : (n > days && m == 11 ? y + 1 : y)
+                        DayView(key: yy * 10000 + mm * 100 + dd, dd: dd, out: out, today: yy == 2026 && mm == 9 && dd == 10, dot: !out && contains(busy, dd))
+                    }
+                }
+            }
+        }.fillWidth()
+        Spacer().frame(height: 10)
+        VStack(spacing: 0, alignment: .leading) {
+            if a < 0 {
+                Text("Pick a start date")
+            } else if b < 0 {
+                Text("\(a % 100) \(MON3[floor(a / 100) % 100]) → pick an end date")
+            } else {
+                let ya = floor(a / 10000) - (floor(a / 100) % 100 < 2 ? 1 : 0)
+                let yb = floor(b / 10000) - (floor(b / 100) % 100 < 2 ? 1 : 0)
+                let ma = floor(a / 100) % 100
+                let mb = floor(b / 100) % 100
+                let span = 365 * (floor(b / 10000) - floor(a / 10000)) + floor(yb / 4) - floor(ya / 4) - floor(yb / 100) + floor(ya / 100) + floor(yb / 400) - floor(ya / 400) + CUM[mb] - CUM[ma] + b % 100 - a % 100 + 1
+                Text("\(a % 100) \(MON3[ma]) – \(b % 100) \(MON3[mb]) · \(span) days")
+            }
+        }.font(size: 13).padding(h: 10, v: 8).fillWidth().background("#7f7f7f1f").cornerRadius(10)
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

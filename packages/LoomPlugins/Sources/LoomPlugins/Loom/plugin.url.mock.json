@@ -1,0 +1,14 @@
+{
+  "state": {"loading": false, "error": "", "results": []},
+  "width": 420,
+  "height": 520,
+  "scenarios": {
+    "unavailable": {"state": {"error": "The official plugin repository is currently unavailable."}},
+    "loading": {"state": {"loading": true}},
+    "results": {"state": {"query": "weather", "results": [
+      {"id": "a", "name": "Weather Widget", "publisher": "Telegram · 1.2"},
+      {"id": "b", "name": "Translator", "publisher": "Telegram · 0.9"}
+    ]}},
+    "dark": {"theme": "dark", "state": {"error": "The official plugin repository is currently unavailable."}}
+  }
+}

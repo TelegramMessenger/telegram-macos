@@ -62,7 +62,7 @@ private final class Clock {
     var now: TimeInterval = 1000
 }
 
-final class LocalAgentPeerTrustTests: XCTestCase {
+final class LocalAgentPeerTrustTests: LocalAgentTestCase {
     private let requirement = "identifier \"org.telegram.agent-harness\" and anchor apple generic"
 
     func testAPassedPeerIsCheckedOncePerProcessInstance() {

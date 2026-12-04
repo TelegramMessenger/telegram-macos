@@ -29,8 +29,8 @@ extension LocalAgentActionDispatcher {
         for value in [messages, stories].compactMap({ $0 }) where !LocalAgentActionDispatcher.reactionSources.contains(value) {
             return .failure(.invalid("\(value) isn't one of nobody, contacts, everyone"))
         }
-        let parts = [messages.map { L10n.reactionNotificationsActionsReactionsToYourMessagesFrom($0) }, stories.map { L10n.reactionNotificationsActionsReactionsToYourStoriesFrom($0) }].compactMap { $0 }.joined(separator: L10n.reactionNotificationsActionsAnd)
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.reactionNotificationsActionsChangeReactionNotifications, text: L10n.reactionNotificationsActionsChangeNotificationsInfo(parts), actionTitle: L10n.reactionNotificationsActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        let parts = [messages.map { L.reactionNotifications.actionsReactionsToYourMessagesFrom($0) }, stories.map { L.reactionNotifications.actionsReactionsToYourStoriesFrom($0) }].compactMap { $0 }.joined(separator: L.reactionNotifications.actionsAnd)
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.reactionNotifications.actionsChangeReactionNotifications, text: L.reactionNotifications.actionsChangeNotificationsInfo(parts), actionTitle: L.reactionNotifications.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
             if let problem = self.environment.setReactionNotifications(messages: messages, stories: stories) {
                 return .failure(.failed(problem))
             }
@@ -70,6 +70,6 @@ extension TelegramAgentEnvironment {
             }
             return settings
         }
-        return wait(update) == nil ? L10n.reactionNotificationsActionsChangeTimedOut : nil
+        return wait(update) == nil ? L.reactionNotificationsActions.changeTimedOut : nil
     }
 }

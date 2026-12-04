@@ -13,8 +13,8 @@ final class AnonymousPollOptionsTests: XCTestCase {
     private func state(mode: NewPollMode = .normal(anonymous: true), allowAddingOptions: Bool = false) -> NewPollState {
         return NewPollState(
             options: [
-                NewPollOption(identifier: InputDataIdentifier("first"), textState: .init(inputText: NSAttributedString(string: "First")), selected: false),
-                NewPollOption(identifier: InputDataIdentifier("second"), textState: .init(inputText: NSAttributedString(string: "Second")), selected: false),
+                NewPollOption(identifier: "first", textState: .init(inputText: NSAttributedString(string: "First")), selected: false),
+                NewPollOption(identifier: "second", textState: .init(inputText: NSAttributedString(string: "Second")), selected: false),
             ],
             random: 1,
             mode: mode,

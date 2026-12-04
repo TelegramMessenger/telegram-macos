@@ -99,102 +99,142 @@ public enum FeatureModalKind {
     case previewSender
 }
 
-public struct FeatureNavigationHooks {
-    public var showPremiumBoarding: (any AccountContextProtocol, Window, PremiumBoardingSource?, Bool, TelegramPresentationTheme?) -> Void = { _, _, _, _, _ in }
-    public var showPremiumBoardingWithContext: ((any AccountContextProtocol, Window, PremiumBoardingSource?, Bool, TelegramPresentationTheme?, AnalyticsContext) -> Void)?
+public extension AppAction where Input == (Window, PremiumBoardingSource?, Bool, TelegramPresentationTheme?, AnalyticsContext?), Output == Void {
+    static var featureShowPremiumBoarding: Self { .init("feature.showPremiumBoarding") }
+}
 
-    public func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: Window, _ source: PremiumBoardingSource?, _ openFeatures: Bool, _ theme: TelegramPresentationTheme?, analyticsContext: AnalyticsContext) {
+public extension AppAction where Input == PeerId, Output == Void {
+    static var featureShowProfilePremiumBoarding: Self { .init("feature.showProfilePremiumBoarding") }
+}
+
+public extension AppAction where Input == (AnalyticsContext, (() -> NSView?)?), Output == Void {
+    static var featureShowSavedTagsPremiumBoarding: Self { .init("feature.showSavedTagsPremiumBoarding") }
+}
+
+public extension AppAction where Input == (PremiumLimitKind, AnalyticsContext?), Output == Void {
+    static var featureShowPremiumLimit: Self { .init("feature.showPremiumLimit") }
+}
+
+public extension AppAction where Input == (Window, CurrencyAmount.Currency, String?, Int64?, AnalyticsContext?), Output == Void {
+    static var featureShowStarsPurchase: Self { .init("feature.showStarsPurchase") }
+}
+
+public extension AppAction where Input == (Window, Int64, AnalyticsContext, (Bool) -> Void), Output == Void {
+    static var featureShowStarsPurchaseForStoryReply: Self { .init("feature.showStarsPurchaseForStoryReply") }
+}
+
+public extension AppAction where Input == (Window, Date?, Int32?, DateSelectorRequest, AnalyticsContext?, (Date, Int32?) -> Void, (() -> Void)?, (() -> Void)?), Output == Void {
+    static var featureSelectDate: Self { .init("feature.selectDate") }
+}
+
+public extension AppAction where Input == (Window, TimePickerOption, TimePickerOption, String, String, String, String, (TimePickerOption, TimePickerOption) -> Void), Output == Void {
+    static var featureSelectTimeRange: Self { .init("feature.selectTimeRange") }
+}
+
+public extension AppAction where Input == (InactiveChannelsReason, AnalyticsContext?), Output == Void {
+    static var featureShowInactiveChannels: Self { .init("feature.showInactiveChannels") }
+}
+
+public extension AppAction where Input == (ReportContentSubject, String), Output == Void {
+    static var featureReportContent: Self { .init("feature.reportContent") }
+}
+
+public extension AppAction where Input == (Window, String, String?, String, SponsoredReportPage, (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>), Output == Void {
+    static var featureShowSponsoredReport: Self { .init("feature.showSponsoredReport") }
+}
+
+public extension AppAction where Input == (EngineStoryItem, EnginePeer, AnalyticsContext?), Output == Void {
+    static var featureOpenStoryStats: Self { .init("feature.openStoryStats") }
+}
+
+public extension AppAction where Input == (Window, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?), Output == Void {
+    static var featureShowBoostInfo: Self { .init("feature.showBoostInfo") }
+}
+
+public extension AppAction where Input == (Date, Int, Bool, CGFloat?, (Date) -> Void), Output == ViewController? {
+    static var featureMakeCalendarController: Self { .init("feature.makeCalendarController") }
+}
+
+public extension AppAction where Input == (BotPaymentInvoiceSource, TelegramMediaInvoice, AnalyticsContext?, ((PaymentCheckoutResult) -> Void)?), Output == ModalViewController? {
+    static var featureMakePaymentsCheckoutController: Self { .init("feature.makePaymentsCheckoutController") }
+}
+
+public extension AppAction where Input == (String, TelegramMediaWebpage), Output == Void {
+    static var featureOpenInstantView: Self { .init("feature.openInstantView") }
+}
+
+public extension AppAction where Input == String, Output == Signal<ModalViewController?, NoError> {
+    static var featureMakeLocationPreviewController: Self { .init("feature.makeLocationPreviewController") }
+}
+
+public extension AppAction where Input == Void, Output == Void {
+    static var featureShowFullExportModal: Self { .init("feature.showFullExportModal") }
+}
+
+public extension AppAction where Input == (PeerId, String?, Int64, PeerId?, AnalyticsContext?), Output == Void {
+    static var featureOpenJoinChatBotWebView: Self { .init("feature.openJoinChatBotWebView") }
+}
+
+public extension AppAction where Input == Peer, Output == ContextMenuItem? {
+    static var featureMakeGroupCallAvatarMenuItem: Self { .init("feature.makeGroupCallAvatarMenuItem") }
+}
+
+public extension AppAction where Input == String, Output == Signal<PeerId?, NoError> {
+    static var featureCreateSupergroup: Self { .init("feature.createSupergroup") }
+}
+
+public extension AppAction where Input == (Window, String), Output == Void {
+    static var featureShareLink: Self { .init("feature.shareLink") }
+}
+
+public extension AppAction where Input == Int64, Output == Bool {
+    static var featureFileSizeLimitExceed: Self { .init("feature.fileSizeLimitExceed") }
+}
+
+public extension AppAction where Input == Int64?, Output == Void {
+    static var featureShowFileLimit: Self { .init("feature.showFileLimit") }
+}
+
+public extension AppAction where Input == Date, Output == Void {
+    static var featureUpdateAccountBirthday: Self { .init("feature.updateAccountBirthday") }
+}
+
+public enum FeatureNavigationAppActions {
+    public static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: Window, _ source: PremiumBoardingSource?, _ openFeatures: Bool, _ theme: TelegramPresentationTheme?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
-        if let showPremiumBoardingWithContext {
-            showPremiumBoardingWithContext(context, window, source, openFeatures, theme, analyticsContext)
-        } else {
-            showPremiumBoarding(context, window, source, openFeatures, theme)
-        }
+        AppActions.perform(.featureShowPremiumBoarding, context, (window, source, openFeatures, theme, analyticsContext))
     }
-    public var showPremiumLimit: (any AccountContextProtocol, PremiumLimitKind) -> Void = { _, _ in }
-    public var showPremiumLimitWithContext: ((any AccountContextProtocol, PremiumLimitKind, AnalyticsContext) -> Void)?
 
-    public func showPremiumLimitObserved(_ context: any AccountContextProtocol, _ kind: PremiumLimitKind, analyticsContext: AnalyticsContext) {
-        if let showPremiumLimitWithContext {
-            showPremiumLimitWithContext(context, kind, analyticsContext)
-        } else {
-            let presentation = analyticsContext.beginPresentation()
-            withExtendedLifetime(presentation) { showPremiumLimit(context, kind) }
-        }
+    public static func showPremiumLimitObserved(_ context: any AccountContextProtocol, _ kind: PremiumLimitKind, analyticsContext: AnalyticsContext) {
+        AppActions.perform(.featureShowPremiumLimit, context, (kind, analyticsContext))
     }
-    public var makePremiumLockModal: () -> ModalViewController? = { nil }
-    public var showStarsPurchase: (any AccountContextProtocol, Window, CurrencyAmount.Currency, String?, Int64?) -> Void = { _, _, _, _, _ in }
-    public var showStarsPurchaseWithContext: (any AccountContextProtocol, Window, CurrencyAmount.Currency, String?, Int64?, AnalyticsContext) -> Void = { _, _, _, _, _, _ in }
-    public var showStarsPurchaseForStoryReply: (any AccountContextProtocol, Window, Int64, AnalyticsContext, @escaping (Bool) -> Void) -> Void = { _, _, _, _, completed in completed(false) }
-    public var selectDate: (any AccountContextProtocol, Window, Date?, Int32?, DateSelectorRequest, @escaping (Date, Int32?) -> Void) -> Void = { _, _, _, _, _, _ in }
-    public var selectDateWithContext: ((any AccountContextProtocol, Window, Date?, Int32?, DateSelectorRequest, AnalyticsContext, @escaping (Date, Int32?) -> Void, @escaping () -> Void) -> Void)?
-    public var selectDateWithDismissal: ((any AccountContextProtocol, Window, Date?, Int32?, DateSelectorRequest, AnalyticsContext, @escaping (Date, Int32?) -> Void, @escaping () -> Void, @escaping () -> Void) -> Void)?
 
-    public func selectDateObserved(_ context: any AccountContextProtocol, _ window: Window, _ defaultDate: Date?, _ repeatPeriod: Int32?, _ request: DateSelectorRequest, analyticsContext: AnalyticsContext, selectedAt: @escaping (Date, Int32?) -> Void, cancelled: @escaping () -> Void, dismissed: @escaping () -> Void) {
-        if let selectDateWithDismissal {
-            selectDateWithDismissal(context, window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled, dismissed)
-        } else {
+    public static func selectDateObserved(_ context: any AccountContextProtocol, _ window: Window, _ defaultDate: Date?, _ repeatPeriod: Int32?, _ request: DateSelectorRequest, analyticsContext: AnalyticsContext, selectedAt: @escaping (Date, Int32?) -> Void, cancelled: @escaping () -> Void, dismissed: @escaping () -> Void) {
+        if AppActions.perform(.featureSelectDate, context, (window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled, dismissed)) == nil {
             dismissed()
-            selectDateObserved(context, window, defaultDate, repeatPeriod, request, analyticsContext: analyticsContext, selectedAt: selectedAt, cancelled: cancelled)
         }
     }
 
-    public func selectDateObserved(_ context: any AccountContextProtocol, _ window: Window, _ defaultDate: Date?, _ repeatPeriod: Int32?, _ request: DateSelectorRequest, analyticsContext: AnalyticsContext, selectedAt: @escaping (Date, Int32?) -> Void, cancelled: @escaping () -> Void) {
-        if let selectDateWithContext = selectDateWithContext {
-            selectDateWithContext(context, window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled)
-        } else {
-            let presentation = analyticsContext.beginPresentation()
-            selectDate(context, window, defaultDate, repeatPeriod, request, { date, period in
-                withExtendedLifetime(presentation) {
-                    selectedAt(date, period)
-                }
-            })
-        }
+    public static func selectDateObserved(_ context: any AccountContextProtocol, _ window: Window, _ defaultDate: Date?, _ repeatPeriod: Int32?, _ request: DateSelectorRequest, analyticsContext: AnalyticsContext, selectedAt: @escaping (Date, Int32?) -> Void, cancelled: @escaping () -> Void) {
+        AppActions.perform(.featureSelectDate, context, (window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled, nil))
     }
-    public var selectTimeRange: (any AccountContextProtocol, Window, TimePickerOption, TimePickerOption, String, String, String, String, @escaping (TimePickerOption, TimePickerOption) -> Void) -> Void = { _, _, _, _, _, _, _, _, _ in }
-    public var showInactiveChannels: (any AccountContextProtocol, InactiveChannelsReason) -> Void = { _, _ in }
-    public var showInactiveChannelsWithContext: ((any AccountContextProtocol, InactiveChannelsReason, AnalyticsContext) -> Void)?
 
-    public func showInactiveChannelsObserved(_ context: any AccountContextProtocol, _ reason: InactiveChannelsReason, analyticsContext: AnalyticsContext) {
+    public static func showInactiveChannelsObserved(_ context: any AccountContextProtocol, _ reason: InactiveChannelsReason, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let showInactiveChannelsWithContext {
-            showInactiveChannelsWithContext(context, reason, origin)
-        } else {
-            showInactiveChannels(context, reason)
-        }
+        AppActions.perform(.featureShowInactiveChannels, context, (reason, origin))
     }
 
-    public var reportContent: (any AccountContextProtocol, ReportContentSubject, String) -> Void = { _, _, _ in }
-    public var showSponsoredReport: (any AccountContextProtocol, Window, String, String?, String, SponsoredReportPage, @escaping (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>) -> Void = { _, _, _, _, _, _, _ in }
-    public var makeRecentSessionsController: (any AccountContextProtocol) -> ViewController? = { _ in nil }
-    public var makeProxyListController: (any AccountContextProtocol, @escaping ([ProxyServerSettings]) -> Void, @escaping (ViewController) -> Void) -> ViewController? = { _, _, _ in nil }
-    public var makeInviteLinksController: (any AccountContextProtocol, PeerId, Bool) -> ViewController? = { _, _, _ in nil }
-    public var makeRequestJoinMembersController: (any AccountContextProtocol, PeerId, PeerInvitationImportersContext, @escaping () -> Void) -> ViewController? = { _, _, _, _ in nil }
-    public var showInvitePrivacyLimited: (any AccountContextProtocol, PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _, _ in }
-    public var openStoryStats: (any AccountContextProtocol, EngineStoryItem, EnginePeer) -> Void = { _, _, _ in }
-    public var openStoryStatsWithContext: ((any AccountContextProtocol, EngineStoryItem, EnginePeer, AnalyticsContext) -> Void)?
-    public func openStoryStatsObserved(_ context: any AccountContextProtocol, _ item: EngineStoryItem, _ peer: EnginePeer, analyticsContext: AnalyticsContext) {
+    public static func openStoryStatsObserved(_ context: any AccountContextProtocol, _ item: EngineStoryItem, _ peer: EnginePeer, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
         let lifetime = origin.beginPresentation()
         defer { lifetime.end() }
-        if let openStoryStatsWithContext {
-            openStoryStatsWithContext(context, item, peer, origin)
-        } else {
-            openStoryStats(context, item, peer)
-        }
+        AppActions.perform(.featureOpenStoryStats, context, (item, peer, origin))
     }
-    public var showBoostInfo: (any AccountContextProtocol, Window, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?) -> Void = { _, _, _, _, _, _, _ in }
-    public var hasFeatureModal: (FeatureModalKind, ModalViewController?) -> Bool = { _, _ in false }
-    public var makeVerifyAgeController: (any AccountContextProtocol) -> ModalViewController? = { _ in nil }
-    public var makeCalendarController: (Window, Date, Int, Bool, @escaping (Date) -> Void) -> ViewController? = { _, _, _, _, _ in nil }
-    public var makeSelectCountriesController: (any AccountContextProtocol, [Country], @escaping ([Country]) -> Void) -> ModalViewController? = { _, _, _ in nil }
-    public var makePaymentsCheckoutController: (any AccountContextProtocol, BotPaymentInvoiceSource, TelegramMediaInvoice, ((PaymentCheckoutResult) -> Void)?) -> ModalViewController? = { _, _, _, _ in nil }
-    public var makePaymentsCheckoutControllerWithContext: ((any AccountContextProtocol, BotPaymentInvoiceSource, TelegramMediaInvoice, AnalyticsContext, ((PaymentCheckoutResult) -> Void)?) -> ModalViewController?)?
 
-    public func makePaymentsCheckoutObserved(_ context: any AccountContextProtocol, _ source: BotPaymentInvoiceSource, _ invoice: TelegramMediaInvoice, analyticsContext inheritedAnalyticsContext: AnalyticsContext, completion: ((PaymentCheckoutResult) -> Void)?) -> ModalViewController? {
+    public static func makePaymentsCheckoutObserved(_ context: any AccountContextProtocol, _ source: BotPaymentInvoiceSource, _ invoice: TelegramMediaInvoice, analyticsContext inheritedAnalyticsContext: AnalyticsContext, completion: ((PaymentCheckoutResult) -> Void)?) -> ModalViewController? {
         let analyticsContext: AnalyticsContext
         if case let .message(messageId) = source {
             analyticsContext = inheritedAnalyticsContext.restricting(peerId: messageId.peerId)
@@ -209,18 +249,13 @@ public struct FeatureNavigationHooks {
                 completion(result)
             }
         }
-        let controller: ModalViewController?
-        if let makePaymentsCheckoutControllerWithContext {
-            controller = makePaymentsCheckoutControllerWithContext(context, source, invoice, analyticsContext, observedCompletion)
-        } else {
-            controller = makePaymentsCheckoutController(context, source, invoice, observedCompletion)
-        }
+        let controller = AppActions.perform(.featureMakePaymentsCheckoutController, context, (source, invoice, analyticsContext, observedCompletion)) ?? nil
         guard let controller else {
             lifetime.end()
             return nil
         }
         controller.analyticsContext = analyticsContext
-        (controller as? InputDataModalController)?.current.analyticsContext = analyticsContext
+        (controller as? LoomModalController)?.currentPage.analyticsContext = analyticsContext
         let onDeinit = controller.onDeinit
         controller.onDeinit = {
             onDeinit?()
@@ -229,54 +264,24 @@ public struct FeatureNavigationHooks {
         return controller
     }
 
-    public var emptyChatControllerType: () -> ViewController.Type? = { nil }
-    public var openInstantView: (any AccountContextProtocol, String, TelegramMediaWebpage) -> Void = { _, _, _ in }
-    public var requestUserLocation: () -> Signal<UserLocationRequestResult, NoError> = { .single(.disabled) }
-    public var makeLocationPreviewController: (any AccountContextProtocol, String) -> Signal<ModalViewController?, NoError> = { _, _ in .single(nil) }
-    public var fullExportRowTitle: () -> String = { "" }
-    public var fullExportRowInfo: () -> String = { "" }
-    public var showFullExportModal: (any AccountContextProtocol) -> Void = { _ in }
-    public var makeGigagroupLandingController: (any AccountContextProtocol, PeerId) -> ModalViewController? = { _, _ in nil }
-    public var openJoinChatBotWebView: (any AccountContextProtocol, PeerId, String?, Int64, PeerId?) -> Void = { _, _, _, _, _ in }
-    public var openJoinChatBotWebViewWithContext: ((any AccountContextProtocol, PeerId, String?, Int64, PeerId?, AnalyticsContext) -> Void)?
-
-    public func openJoinChatBotWebViewObserved(_ context: any AccountContextProtocol, _ botId: PeerId, _ url: String?, _ queryId: Int64, _ joinedPeerId: PeerId?, analyticsContext: AnalyticsContext) {
+    public static func openJoinChatBotWebViewObserved(_ context: any AccountContextProtocol, _ botId: PeerId, _ url: String?, _ queryId: Int64, _ joinedPeerId: PeerId?, analyticsContext: AnalyticsContext) {
         let inherited = joinedPeerId == nil ? Analytics.shared.unresolvedContext() : analyticsContext
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: joinedPeerId ?? botId, inherited: inherited).restricting(peerId: botId)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let openJoinChatBotWebViewWithContext {
-            openJoinChatBotWebViewWithContext(context, botId, url, queryId, joinedPeerId, origin)
-        } else {
-            openJoinChatBotWebView(context, botId, url, queryId, joinedPeerId)
-        }
+        AppActions.perform(.featureOpenJoinChatBotWebView, context, (botId, url, queryId, joinedPeerId, origin))
     }
+}
 
-    public var makeGroupCallAvatarMenuItem: (Peer, any AccountContextProtocol) -> ContextMenuItem? = { _, _ in nil }
-    public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void) -> Void = { _, _, _ in }
-    public var makeLinkInvitationController: (any AccountContextProtocol, PeerId) -> ViewController? = { _, _ in nil }
-    public var makeTwoStepAccessController: (any AccountContextProtocol, @escaping (ViewController, Bool, Bool) -> Void) -> ViewController? = { _, _ in nil }
-    public var createSupergroup: (any AccountContextProtocol, String) -> Signal<PeerId?, NoError> = { _, _ in .single(nil) }
-    public var shareLink: (any AccountContextProtocol, Window, String) -> Void = { _, _, _ in }
-    public var makeChannelAdminController: (any AccountContextProtocol, PeerId, PeerId, ChannelParticipant?, @escaping (TelegramChatAdminRights?) -> Void, @escaping (PeerId, @escaping () -> Void) -> Void) -> ModalViewController? = { _, _, _, _, _, _ in nil }
-    public var makeChannelAdminControllerWithContext: ((any AccountContextProtocol, PeerId, PeerId, ChannelParticipant?, @escaping (TelegramChatAdminRights?) -> Void, @escaping (PeerId, @escaping () -> Void) -> Void, AnalyticsContext) -> ModalViewController?)?
-    public func makeChannelAdminControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ adminId: PeerId, _ participant: ChannelParticipant?, _ updated: @escaping (TelegramChatAdminRights?) -> Void, _ upgraded: @escaping (PeerId, @escaping () -> Void) -> Void, analyticsContext: AnalyticsContext) -> ModalViewController? {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext).restricting(peerId: adminId).restricting(peerId: participant?.peerId ?? adminId)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let makeChannelAdminControllerWithContext {
-            return makeChannelAdminControllerWithContext(context, peerId, adminId, participant, updated, upgraded, origin)
-        } else {
-            return makeChannelAdminController(context, peerId, adminId, participant, updated, upgraded)
-        }
-    }
+public struct FeatureNavigationHooks {
+    public var hasFeatureModal: (FeatureModalKind, ModalViewController?) -> Bool = { _, _ in false }
+    public var emptyChatControllerType: () -> ViewController.Type? = { nil }
+    public var isEmptyChatController: (ViewController) -> Bool = { _ in false }
+    public var requestUserLocation: () -> Signal<UserLocationRequestResult, NoError> = { .single(.disabled) }
+    public var fullExportRowTitle: () -> String = { "" }
+    public var fullExportRowInfo: () -> String = { "" }
     public var applyGroupCallResult: (any SharedAccountContextProtocol, AnyObject) -> Void = { _, _ in }
-    public var fileSizeLimitExceed: (any AccountContextProtocol, Int64) -> Bool = { _, _ in true }
-    public var showFileLimit: (any AccountContextProtocol, Int64?) -> Void = { _, _ in }
-    public var makePreviewSender: ([URL], AnyObject, Bool, NSAttributedString?, TelegramPresentationTheme?) -> ModalViewController? = { _, _, _, _, _ in nil }
     public var makePreviewSenderWithContext: ([URL], AnyObject, Bool, NSAttributedString?, TelegramPresentationTheme?, AnalyticsContext) -> ModalViewController? = { _, _, _, _, _, _ in nil }
-    public var makeArchiveSettingsController: (any AccountContextProtocol, GlobalPrivacySettings?, @escaping (GlobalPrivacySettings) -> Void) -> ViewController? = { _, _, _ in nil }
-    public var updateAccountBirthday: (Date, any AccountContextProtocol) -> Void = { _, _ in }
 
     public init() {}
 

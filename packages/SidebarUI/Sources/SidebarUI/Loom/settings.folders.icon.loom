@@ -1,0 +1,20 @@
+title ""
+meta analytics = "settings.folders.icon"
+meta header = false
+meta size = "fixed"
+
+import folderIcon
+
+state icons = [] from folderIcon.icons()
+
+VStack(spacing: 0, alignment: .leading) {
+    for row in range(ceil(count(icons) / 5.0)) key row {
+        HStack(spacing: 0) {
+            for icon in slice(icons, row * 5, row * 5 + 5) key icon.id {
+                ImageButton(image: icon.image, width: 40, height: 40).id("icon:\(icon.id)")
+                    .accessibility(icon.label, role: "button")
+                    .onTap { folderIcon.select(icon.id) }
+            }
+        }.justify(.start).id("row:\(row)")
+    }
+}.padding(10)

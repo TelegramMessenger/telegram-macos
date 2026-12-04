@@ -1,0 +1,168 @@
+title "Telegram.SelectPeersController"
+meta done = "Compose.Next"
+meta doneState = "bar"
+meta analytics = "create.group.members"
+meta ready = "list"
+meta structuralAnimation = 0
+
+import ui
+import selectPeers
+
+state initData = ["ready": false, "selected": [], "limit": 0, "okTitle": "", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0] from selectPeers.initial()
+state list = ["ready": false, "revision": 0, "items": []] from selectPeers.entries()
+state query = ""
+state selected = []
+state initialized = false
+state bar = ["title": "Compose.Next", "enabled": false]
+state headerTitle = ""
+
+func isSelected(peerId) = any(selected, s => s.peerId == peerId)
+func selectedIds() = map(selected, s => s.peerId)
+func tokenItems() = map(selected, s => ["id": s.tokenId, "title": s.title])
+func effectiveLimit() = initData.maxGroupMembers > 0 ? initData.maxGroupMembers : initData.limit
+func barFor() = [
+    "title": initData.okTitle != "" ? initData.okTitle : "Compose.Next",
+    "enabled": initData.ready && (count(selected) > 0 || initData.isNewGroup)
+]
+func headerFor() = initData.maxSupergroupMembers > 0
+    ? l10n("Telegram.SelectPeersController") + "   " + selectPeers.formatCount(count(selected), initData.maxSupergroupMembers)
+    : l10n("Telegram.SelectPeersController")
+
+on change(name) {
+    if name == "initData" && initData.ready {
+        if !initialized {
+            initialized = true
+            selected = initData.selected
+        }
+        bar = barFor()
+        headerTitle = headerFor()
+    }
+}
+
+on searchChanged(text) {
+    query = text
+    selectPeers.search(text)
+}
+
+on togglePeer(peerId) {
+    let item = find(list.items, x => x.kind == "peer" && x.peerId == peerId)
+    if isSelected(peerId) {
+        selected = filter(selected, s => s.peerId != peerId)
+        bar = barFor()
+        headerTitle = headerFor()
+    } else if item != nil && item.enabled {
+        let lim = effectiveLimit()
+        if lim > 0 && count(selected) >= lim {
+            ui.info(l10n("Compose.CreateGroup.LimitError"))
+        } else {
+            selected.append(["peerId": item.peerId, "tokenId": item.tokenId, "title": item.shortTitle])
+            if query != "" {
+                query = ""
+                selectPeers.search("")
+            }
+            bar = barFor()
+            headerTitle = headerFor()
+        }
+    }
+}
+
+on removeToken(tokenId) {
+    selected = filter(selected, s => s.tokenId != tokenId)
+    bar = barFor()
+    headerTitle = headerFor()
+}
+
+on open(id) { emit("togglePeer", id) }
+on pick(id) { emit("togglePeer", id) }
+
+on menu(id) {
+    selectPeers.menu(id)
+}
+
+on action(id, actionId) {
+    selectPeers.peerAction(id, actionId)
+}
+
+on tapActionButton(entryId, closes) {
+    selectPeers.action(entryId)
+    if closes {
+        ui.done()
+    }
+}
+
+on done() {
+    if initData.ready && (count(selected) > 0 || initData.isNewGroup) {
+        selectPeers.proceed(selectedIds())
+    }
+}
+
+on key(name) {
+    if name == "return" {
+        emit("done")
+    } else {
+        ui.pass()
+    }
+}
+
+VStack(spacing: 0) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            TokenField(l10n("Compose.SelectGroupUsers.Placeholder"), text: $query, tokens: tokenItems())
+                .id("search")
+                .fillWidth()
+                .onChange { emit("searchChanged", newValue) }
+                .onRemove { emit("removeToken", id) }
+        }.padding(h: 10, v: 10).fillWidth().id("top")
+        ZStack(alignment: .top) {
+            ScrollView {
+                List(spacing: 0) {
+                    for item in (list.ready ? list.items : []) key item.id {
+                        if item.kind == "actionButton" {
+                            ZStack(alignment: .leading) {
+                                Image(item.icon).frame(width: item.iconWidth, height: item.iconHeight).margin(leading: 6)
+                                Text(item.title).font(.row).color(item.color).lineLimit(1).padding(leading: 47, trailing: 10)
+                            }.frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("tapActionButton", item.id, item.closes) }.id(item.id)
+                        } else if item.kind == "separator" {
+                            HStack(spacing: 0) {
+                                Text(item.title).font(size: 11.5).color(.secondary).lineLimit(1).padding(leading: 10, trailing: 10)
+                                Spacer()
+                            }.pixelCenter("round").frame(height: 20).fillWidth().background(.surface).id(item.id)
+                        } else if item.kind == "peer" {
+                            VStack(spacing: 0) {
+                                PeerRow(
+                                    id: item.peerId,
+                                    avatar: item.avatar,
+                                    title: item.title,
+                                    status: item.status,
+                                    statusColor: item.statusColor,
+                                    badge: item.badge,
+                                    mark: item.mark,
+                                    markWidth: item.markWidth,
+                                    leftMark: item.leftMark,
+                                    trust: item.trust,
+                                    height: 42,
+                                    photo: 32,
+                                    enabled: item.enabled,
+                                    select: "right",
+                                    picked: isSelected(item.peerId),
+                                    inset: 10
+                                )
+                                Divider()
+                            }.fillWidth()
+                        } else if item.kind == "searchEmpty" {
+                            VStack(spacing: 0) {
+                                Spacer()
+                                Image(item.icon).frame(width: item.iconWidth, height: item.iconHeight)
+                                Spacer()
+                            }.frame(minHeight: 330).fillWidth().id(item.id)
+                        }
+                    }
+                }.fillWidth()
+            }.fillWidth().fillHeight()
+            VStack(spacing: 0) {
+                Divider()
+                Spacer()
+            }.fillWidth().fillHeight().accessibility(role: "none")
+        }.fillWidth().grow()
+    }.background(.card).cornerRadius(16, curve: "continuous").clip().fillWidth().grow()
+}.padding(leading: 20, top: 64, bottom: 20, trailing: 20).background(.background).fillWidth().fillHeight()

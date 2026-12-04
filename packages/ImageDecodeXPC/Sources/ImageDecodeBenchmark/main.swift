@@ -182,12 +182,60 @@ func servicePeakResidentKB(_ connection: NSXPCConnection?) -> String {
     return String(bytes / 1024)
 }
 
+func footprintKB() -> (Int, Int) {
+    var info = rusage_info_v4()
+    let result = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) } }
+    guard result == 0 else { return (0, 0) }
+    return (Int(info.ri_phys_footprint / 1024), Int(info.ri_lifetime_max_phys_footprint / 1024))
+}
+
+func percentile(_ values: [Double], _ p: Double) -> Double {
+    let sorted = values.sorted()
+    return sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * p))]
+}
+
+func workingSetBenchmark(client: ImageDecodeClient) {
+    var items: [(Data, ImageDecodeOptions)] = []
+    for seed in 0 ..< 80 { items.append((autoreleasepool { fixture(side: 512, webP: true, seed: seed) }, ImageDecodeOptions(maxPixelSize: 200, format: .webP))) }
+    for seed in 0 ..< 60 { items.append((autoreleasepool { fixture(side: 1280, webP: false, seed: 100 + seed) }, ImageDecodeOptions(maxPixelSize: 320, format: .automatic))) }
+    for seed in 0 ..< 4 { items.append((autoreleasepool { fixture(side: 2560, webP: false, seed: 200 + seed) }, ImageDecodeOptions(maxPixelSize: 640, format: .automatic))) }
+    if CommandLine.arguments.contains("--identity") {
+        for index in items.indices { items[index].1.sourceIdentity = "bench:\(index)" }
+    }
+    let visible = 24
+    var order: [Int] = []
+    for pass in 0 ..< 3 {
+        let forward = Array(stride(from: 0, through: items.count - visible, by: 6))
+        for top in (pass % 2 == 0 ? forward : forward.reversed()) { order.append(contentsOf: top ..< top + visible) }
+    }
+    var latencies: [Double] = []
+    var hits = 0
+    let threshold = 0.15
+    let start = footprintKB()
+    let total = elapsed {
+        for index in order {
+            let (data, options) = items[index]
+            var ok = false
+            let ms = elapsed { autoreleasepool { ok = client.decodeSynchronously(data, options: options)?.image != nil } }
+            guard ok else { print("working-set: decode failed at \(index)"); exit(4) }
+            latencies.append(ms)
+            if ms < threshold { hits += 1 }
+        }
+    }
+    let end = footprintKB()
+    print(String(format: "working-set identity=\(CommandLine.arguments.contains("--identity")) cacheMB=%d requests=%d hits=%d hitRate=%.3f p50=%.3fms p95=%.3fms total=%.1fms footprintKB=%d->%d peakKB=%d", ImageDecodeClient.cacheCostLimit / 1024 / 1024, order.count, hits, Double(hits) / Double(order.count), percentile(latencies, 0.5), percentile(latencies, 0.95), total, start.0, end.0, end.1))
+}
+
 let anonymous = CommandLine.arguments.contains("--anonymous")
 let localOnly = CommandLine.arguments.contains("--local")
 let reference = CommandLine.arguments.contains("--reference")
 let cacheResults = CommandLine.arguments.contains("--cache")
 let screenOnly = CommandLine.arguments.contains("--screen-only")
 let count = CommandLine.arguments.contains("--quick") ? 8 : 80
+if let index = CommandLine.arguments.firstIndex(of: "--cache-mb"), index + 1 < CommandLine.arguments.count, let megabytes = Int(CommandLine.arguments[index + 1]) {
+    ImageDecodeClient.cacheCostLimit = megabytes * 1024 * 1024
+}
+let workingSet = CommandLine.arguments.contains("--working-set")
 var listener: NSXPCListener?
 var service: ImageDecodeService?
 var connection: NSXPCConnection?
@@ -218,6 +266,10 @@ client.log = { print($0) }
 
 DispatchQueue.global(qos: .userInitiated).async {
     print("mode=\(localOnly ? "local-only" : (anonymous ? "anonymous-same-process-XPC" : "sandboxed-service-XPC")) samples=\(count) hostCache=\(cacheResults ? "enabled" : "disabled") baseline=\(reference ? "original-ImageIO-WebP" : "service-engine-in-process")")
+    if workingSet {
+        workingSetBenchmark(client: client)
+        withExtendedLifetime((listener, service)) { exit(0) }
+    }
     screenBenchmark(client: client, count: count, localOnly: localOnly)
     let fixtures = [("avatar64", 64, 64, false), ("avatar160", 160, 160, false), ("thumb320", 320, 320, false), ("photo1280", 1280, 1280, false), ("photo2560", 2560, 2560, false), ("photo1280to320", 1280, 320, false), ("photo2560to320", 2560, 320, false), ("photo1280to640", 1280, 640, false), ("photo2560to640", 2560, 640, false), ("sticker512", 512, 512, true)]
     for (name, sourceSide, side, webP) in screenOnly ? [] : fixtures {

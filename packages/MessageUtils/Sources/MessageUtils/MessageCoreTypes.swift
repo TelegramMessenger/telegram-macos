@@ -30,15 +30,15 @@ public extension SuggestedPostMessageAttribute {
         } else {
             if isIncoming {
                 rows.append(.init(buttons: [
-                    .init(title: strings().chatMessageSuggestMarkupDecline, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandDecline), style: nil),
-                    .init(title: strings().chatMessageSuggestMarkupApprove, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)
+                    .init(title: L.chat.messageSuggestMarkupDecline, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandDecline), style: nil),
+                    .init(title: L.chat.messageSuggestMarkupApprove, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)
                 ]))
                 rows.append(.init(buttons: [
-                    .init(title: strings().chatMessageSuggestMarkupSuggestChanges, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandChanges), style: nil)
+                    .init(title: L.chat.messageSuggestMarkupSuggestChanges, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandChanges), style: nil)
                 ]))
             } else {
                 rows.append(.init(buttons: [
-                    .init(title: strings().chatMessageSuggestMarkupEdit, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandChanges), style: nil)
+                    .init(title: L.chat.messageSuggestMarkupEdit, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandChanges), style: nil)
                 ]))
             }
         }

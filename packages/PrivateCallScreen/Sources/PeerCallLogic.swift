@@ -1,5 +1,29 @@
 import Foundation
 import TGUIKit
+import Localization
+
+enum PeerCallMicroTooltip: Equatable {
+    case yourMicroOff
+    case microOff(String)
+
+    var index: Int {
+        switch self {
+        case .yourMicroOff:
+            return 0
+        case .microOff:
+            return 1
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .yourMicroOff:
+            return L.call.toastMicroOffYour
+        case let .microOff(title):
+            return L.call.toastMicroOff(title)
+        }
+    }
+}
 
 struct PeerCallActionSpec: Equatable {
     let type: PeerCallActionType
@@ -81,8 +105,8 @@ func peerCallStatusTooltipFlags(_ state: PeerCallState) -> PeerCallStatusTooltip
     return PeerCallStatusTooltipFlags(lowSignal: lowSignal, lowBattery: lowBattery)
 }
 
-func peerCallMicroTooltips(_ state: PeerCallState) -> [PeerCallTooltipStatusView.TooltipType] {
-    var tooltips: [PeerCallTooltipStatusView.TooltipType] = []
+func peerCallMicroTooltips(_ state: PeerCallState) -> [PeerCallMicroTooltip] {
+    var tooltips: [PeerCallMicroTooltip] = []
     if state.externalState.isMuted, state.isActive {
         tooltips.append(.yourMicroOff)
     }

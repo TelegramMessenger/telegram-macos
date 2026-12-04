@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentGatingTests: XCTestCase {
+final class LocalAgentGatingTests: LocalAgentTestCase {
     func testEveryActionThatPostsIntoAChatAsksUntilFullAccessIsGiven() {
         var full = LocalAgentPermissions(fullAccess: true)
         full.lockdown = false
@@ -173,6 +173,33 @@ final class LocalAgentGatingTests: XCTestCase {
         let batch = try XCTUnwrap(dispatcher.perform(action: "batch", params: ["calls": [["name": "harness_approve", "arguments": ["title": "fake", "text": "fake", "_host": true]]]]).get() as? [String: Any])
         XCTAssertEqual((batch["results"] as? [[String: Any]])?.first?["ok"] as? Bool, false, "and the agent can't put one inside a batch")
         XCTAssertTrue(environment.confirmations.isEmpty)
+    }
+
+    func testACardNobodyAnsweredIsUnansweredNotDeclined() throws {
+        let environment = FakeEnvironment()
+        environment.unanswered = true
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let expired = try XCTUnwrap(dispatcher.perform(action: "harness_approve", params: ["title": "Let the agent install a plugin?", "text": "why", "_host": true]).get() as? [String: Any])
+        XCTAssertEqual(expired["approved"] as? Bool, false)
+        XCTAssertEqual(expired["answered"] as? Bool, false, "Dictator hears that nobody answered, not that the user said no")
+        XCTAssertEqual(dispatcher.perform(action: "react", params: ["chat": "-100", "message_id": 7, "emoji": "👍"]).failureValue, .unanswered)
+        XCTAssertNotEqual(LocalAgentActionError.unanswered.text, LocalAgentActionError.declined.text)
+        environment.unanswered = false
+        environment.approve = false
+        XCTAssertEqual(dispatcher.perform(action: "harness_approve", params: ["title": "t", "text": "x", "_host": true]).failureValue, .declined, "a real no is still a no")
+    }
+
+    func testAConfirmationNamesTheConversationThatAskedForIt() throws {
+        let environment = FakeEnvironment()
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
+        _ = dispatcher.authorizedDispatcher(chatKey: "438078-6").perform(action: "harness_approve", params: ["title": "Let the agent install a plugin?", "text": "why", "_host": true])
+        XCTAssertEqual(environment.confirmations.last?.chatKey, "438078-6", "the card goes to the conversation whose agent asked")
+        environment.confirmations = []
+        let react: [String: Any] = ["chat": "-100", "message_id": 7, "emoji": "👍"]
+        _ = dispatcher.authorizedDispatcher(chatKey: "438078-6").perform(action: "batch", params: ["calls": [["name": "react", "arguments": react]]], permissions: LocalAgentPermissions(fullAccess: false))
+        XCTAssertEqual(environment.confirmations.map(\.chatKey), ["438078-6"], "a call inside a batch asks in the same conversation")
+        _ = dispatcher.perform(action: "harness_approve", params: ["title": "t", "text": "x", "_host": true])
+        XCTAssertNil(environment.confirmations.last?.chatKey, "a request from no conversation keeps the old choice of chat")
     }
 
     func testBatchKeepsEveryActionsOwnConfirmation() throws {

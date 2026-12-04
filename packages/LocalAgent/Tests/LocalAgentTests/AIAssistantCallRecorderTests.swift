@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantCallRecorderTests: XCTestCase {
+final class AIAssistantCallRecorderTests: LocalAgentTestCase {
     func testWavIsDownsampledMonoPCM() throws {
         let samples = (0 ..< 48000).map { Float(sin(Double($0) / 10)) * 0.5 }
         let data = try XCTUnwrap(AIAssistantCallRecorder.wav(samples, sampleRate: 48000))
@@ -49,7 +49,7 @@ final class AIAssistantCallRecorderTests: XCTestCase {
     }
 }
 
-final class AIAssistantDominantSpeakerTests: XCTestCase {
+final class AIAssistantDominantSpeakerTests: LocalAgentTestCase {
     private func run(_ tracker: inout AIAssistantDominantSpeaker, _ levels: [String: Double], from start: Double, seconds: Double) -> String? {
         var time = start
         var result: String?
@@ -85,7 +85,7 @@ final class AIAssistantDominantSpeakerTests: XCTestCase {
     }
 }
 
-final class AIAssistantCallLanguageTests: XCTestCase {
+final class AIAssistantCallLanguageTests: LocalAgentTestCase {
     func testStartsWithTheRememberedLanguageAndIgnoresOneOffMisdetections() {
         var language = AIAssistantCallLanguage(initial: "ru")
         XCTAssertFalse(language.shouldProbe())

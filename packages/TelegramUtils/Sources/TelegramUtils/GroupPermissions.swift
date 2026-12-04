@@ -137,99 +137,99 @@ public func permissionText(from peer: Peer?, for flags: TelegramChatBannedRights
         switch flags {
         case .banSendText:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendMessagesUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendMessagesUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendMessagesForever
+                return L.channel.persmissionDeniedSendMessagesForever
             } else {
-                return strings().channelPersmissionDeniedSendMessagesDefaultRestrictedText
+                return L.channel.persmissionDeniedSendMessagesDefaultRestrictedText
             }
         case .banSendStickers:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendStickersUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendStickersUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendStickersForever
+                return L.channel.persmissionDeniedSendStickersForever
             } else {
-                return strings().channelPersmissionDeniedSendStickersDefaultRestrictedText
+                return L.channel.persmissionDeniedSendStickersDefaultRestrictedText
             }
         case .banSendGifs:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendGifsUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendGifsUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendGifsForever
+                return L.channel.persmissionDeniedSendGifsForever
             } else {
-                return strings().channelPersmissionDeniedSendGifsDefaultRestrictedText
+                return L.channel.persmissionDeniedSendGifsDefaultRestrictedText
             }
         case .banSendMedia:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendMediaUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendMediaUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendMediaForever
+                return L.channel.persmissionDeniedSendMediaForever
             } else {
-                return strings().channelPersmissionDeniedSendMediaDefaultRestrictedText
+                return L.channel.persmissionDeniedSendMediaDefaultRestrictedText
             }
         case .banSendPolls:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendPollUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendPollUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendPollForever
+                return L.channel.persmissionDeniedSendPollForever
             } else {
-                return strings().channelPersmissionDeniedSendPollDefaultRestrictedText
+                return L.channel.persmissionDeniedSendPollDefaultRestrictedText
             }
         case .banSendInline:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendInlineUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendInlineUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendInlineForever
+                return L.channel.persmissionDeniedSendInlineForever
             } else {
-                return strings().channelPersmissionDeniedSendInlineDefaultRestrictedText
+                return L.channel.persmissionDeniedSendInlineDefaultRestrictedText
             }
         case .banSendVoice:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendVoiceUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendVoiceUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendVoiceForever
+                return L.channel.persmissionDeniedSendVoiceForever
             } else {
-                return strings().channelPersmissionDeniedSendVoiceDefaultRestrictedText
+                return L.channel.persmissionDeniedSendVoiceDefaultRestrictedText
             }
         case .banSendInstantVideos:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendInstantVideoUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendInstantVideoUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendInstantVideoForever
+                return L.channel.persmissionDeniedSendInstantVideoForever
             } else {
-                return strings().channelPersmissionDeniedSendInstantVideoDefaultRestrictedText
+                return L.channel.persmissionDeniedSendInstantVideoDefaultRestrictedText
             }
         case .banSendVideos:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendVideoUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendVideoUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendVideoForever
+                return L.channel.persmissionDeniedSendVideoForever
             } else {
-                return strings().channelPersmissionDeniedSendVideoDefaultRestrictedText
+                return L.channel.persmissionDeniedSendVideoDefaultRestrictedText
             }
         case .banSendPhotos:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendPhotoUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendPhotoUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendPhotoForever
+                return L.channel.persmissionDeniedSendPhotoForever
             } else {
-                return strings().channelPersmissionDeniedSendPhotoDefaultRestrictedText
+                return L.channel.persmissionDeniedSendPhotoDefaultRestrictedText
             }
         case .banSendFiles:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendFileUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendFileUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendFileForever
+                return L.channel.persmissionDeniedSendFileForever
             } else {
-                return strings().channelPersmissionDeniedSendFileDefaultRestrictedText
+                return L.channel.persmissionDeniedSendFileDefaultRestrictedText
             }
         case .banSendMusic:
             if personal && untilDate != 0 && untilDate != Int32.max {
-                return strings().channelPersmissionDeniedSendMusicUntil(stringForFullDate(timestamp: untilDate))
+                return L.channel.persmissionDeniedSendMusicUntil(stringForFullDate(timestamp: untilDate))
             } else if personal {
-                return strings().channelPersmissionDeniedSendMusicForever
+                return L.channel.persmissionDeniedSendMusicForever
             } else {
-                return strings().channelPersmissionDeniedSendMusicDefaultRestrictedText
+                return L.channel.persmissionDeniedSendMusicDefaultRestrictedText
             }
         default:
             return nil

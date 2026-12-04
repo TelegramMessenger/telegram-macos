@@ -46,6 +46,10 @@ open class PeerInfoSpawnEmojiView : View {
 
     private let avatarBackgroundPatternContainer: CALayer = SimpleLayer()
 
+    public var patternLayer: CALayer {
+        return avatarBackgroundPatternContainer
+    }
+
     private var avatarPatternContentLayers:[SimpleLayer] = []
     private var patternColor: NSColor = .clear
 

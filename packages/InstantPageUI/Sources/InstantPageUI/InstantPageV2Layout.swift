@@ -118,7 +118,6 @@ public struct InstantPageV2Layout {
             case let .mediaImage(m):      result.append(m.media)
             case let .mediaVideo(m):      result.append(m.media)
             case let .mediaMap(m):        result.append(m.media)
-            case let .mediaCoverImage(m): result.append(m.media)
             case let .mediaPlaceholder(p): result.append(contentsOf: p.slideshowMedias)
             case let .details(d):
                 if let inner = d.innerLayout {
@@ -156,7 +155,6 @@ public enum InstantPageV2LaidOutItem {
     case mediaImage(InstantPageV2MediaImageItem)
     case mediaVideo(InstantPageV2MediaVideoItem)
     case mediaMap(InstantPageV2MediaMapItem)
-    case mediaCoverImage(InstantPageV2MediaCoverImageItem)
     case formula(InstantPageV2FormulaItem)
     case buttonRow(InstantPageV2ButtonRowItem)
     case unsupported(InstantPageV2UnsupportedItem)
@@ -178,7 +176,6 @@ public enum InstantPageV2LaidOutItem {
         case let .mediaImage(item):             return item.frame
         case let .mediaVideo(item):             return item.frame
         case let .mediaMap(item):               return item.frame
-        case let .mediaCoverImage(item):        return item.frame
         case let .formula(item):                return item.frame
         case let .buttonRow(item):              return item.frame
         case let .unsupported(item):            return item.frame
@@ -202,7 +199,6 @@ public enum InstantPageV2LaidOutItem {
         case var .mediaImage(item):             item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .mediaImage(item)
         case var .mediaVideo(item):             item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .mediaVideo(item)
         case var .mediaMap(item):               item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .mediaMap(item)
-        case var .mediaCoverImage(item):        item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .mediaCoverImage(item)
         case var .formula(item):                item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .formula(item)
         case var .buttonRow(item):              item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .buttonRow(item)
         case var .unsupported(item):            item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .unsupported(item)
@@ -348,14 +344,6 @@ public struct InstantPageV2MediaMapItem {
     public let attributes: [InstantPageImageAttribute]
 }
 
-public struct InstantPageV2MediaCoverImageItem {
-    public var frame: CGRect
-    public let cornerRadius: CGFloat
-    public let media: InstantPageMedia
-    public let webPage: TelegramMediaWebpage
-    public let attributes: [InstantPageImageAttribute]
-}
-
 public struct InstantPageV2DetailsItem {
     public var frame: CGRect
     public let index: Int
@@ -364,7 +352,6 @@ public struct InstantPageV2DetailsItem {
     public let titleFrame: CGRect
     public let isExpanded: Bool
     public let innerLayout: InstantPageV2Layout?
-    public let defaultExpanded: Bool
     public let rtl: Bool
     var layoutCollapsedContent: (() -> InstantPageV2Layout)? = nil
 }
@@ -476,35 +463,6 @@ public func layoutInstantPageV2(
         draftBlockGroups: draftBlockGroups
     )
     return layout
-}
-
-public func lastTextLineFrameV2(in layout: InstantPageV2Layout) -> CGRect? {
-    for item in layout.items.reversed() {
-        switch item {
-        case let .text(text):
-            if let last = text.textItem.lines.last {
-                return text.textItem.visualLineFrame(last).offsetBy(dx: text.frame.minX, dy: text.frame.minY)
-            }
-        case let .codeBlock(block):
-            if let last = block.textItem.lines.last {
-                return last.frame
-                    .offsetBy(dx: block.textItem.frame.minX, dy: block.textItem.frame.minY)
-                    .offsetBy(dx: block.frame.minX, dy: block.frame.minY)
-            }
-        case let .details(details):
-            if let inner = details.innerLayout, let innerFrame = lastTextLineFrameV2(in: inner) {
-                return innerFrame.offsetBy(dx: details.frame.minX, dy: details.frame.minY + details.titleFrame.maxY)
-            }
-            if let last = details.titleTextItem.lines.last {
-                return details.titleTextItem.visualLineFrame(last)
-                    .offsetBy(dx: details.titleTextItem.frame.minX, dy: details.titleTextItem.frame.minY)
-                    .offsetBy(dx: details.frame.minX, dy: details.frame.minY)
-            }
-        default:
-            continue
-        }
-    }
-    return nil
 }
 
 public func lastTextLineFrameV2IfLastItemIsText(in layout: InstantPageV2Layout) -> CGRect? {
@@ -1470,9 +1428,9 @@ private func layoutUnsupportedV2(
         return []
     }
     let layout = style.makeBandLayout(
-        title: strings().chatUnsupportedBlockTitle,
-        subtitle: strings().chatUnsupportedBlockInfo,
-        action: strings().chatUnsupportedUpdate
+        title: L.chat.unsupportedBlockTitle,
+        subtitle: L.chat.unsupportedBlockInfo,
+        action: L.chat.unsupportedUpdate
     )
     layout.measure(width: boundingWidth)
     let frame = CGRect(x: 0.0, y: 0.0, width: layout.size.width, height: layout.size.height)
@@ -2464,7 +2422,6 @@ private func layoutDetailsV2(
         titleFrame: titleFrame,
         isExpanded: isExpanded,
         innerLayout: innerLayout,
-        defaultExpanded: defaultExpanded,
         rtl: context.rtl
     )
     if !isExpanded {

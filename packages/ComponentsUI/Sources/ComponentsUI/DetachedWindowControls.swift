@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 
 private final class DetachedWindowCapsuleView: View {
     override var mouseDownCanMoveWindow: Bool {

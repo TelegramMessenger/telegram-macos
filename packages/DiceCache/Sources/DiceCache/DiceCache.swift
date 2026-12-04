@@ -3,7 +3,6 @@ import TelegramCore
 
 import SwiftSignalKit
 import Postbox
-import TelegramTheme
 import FoundationUtils
 
 public struct InteractiveEmojiConfetti : Equatable {
@@ -136,8 +135,17 @@ private func animatedEmojiKey(_ item: StickerPackItem) -> String? {
     return item.getStringRepresentationsOfIndexKeys().first?.withoutColorizer
 }
 
+private func emojiStickerText(_ file: TelegramMediaFile) -> String? {
+    for attr in file.attributes {
+        if case let .Sticker(displayText, _, _) = attr {
+            return displayText
+        }
+    }
+    return nil
+}
+
 private func emojiEffectKey(_ item: StickerPackItem, file: TelegramMediaFile) -> String? {
-    return (file.stickerText ?? item.getStringRepresentationsOfIndexKeys().first)?.withoutColorizer
+    return (emojiStickerText(file) ?? item.getStringRepresentationsOfIndexKeys().first)?.withoutColorizer
 }
 
 private func localStickerPackItems(transaction: Transaction, collectionId: ItemCollectionId) -> [StickerPackItem]? {
@@ -545,28 +553,8 @@ open class DiceCache {
         return postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudFeaturedStatusEmoji, Namespaces.OrderedItemList.CloudRecentStatusEmoji, Namespaces.OrderedItemList.CloudUniqueStarGifts], namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 2000)
     }
 
-    open var background_icons: Signal<ItemCollectionsView, NoError> {
-        return postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudFeaturedBackgroundIconEmoji], namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 8000)
-    }
-
-    open var background_icons_small: Signal<ItemCollectionsView, NoError> {
-        return postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudFeaturedBackgroundIconEmoji], namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 2000)
-    }
-    open var channel_statuses: Signal<ItemCollectionsView, NoError> {
-        return postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudFeaturedChannelStatusEmoji], namespaces: [Namespaces.ItemCollection.CloudIconChannelStatusEmoji], aroundIndex: nil, count: 8000)
-    }
-    open var channel_statuses_small: Signal<ItemCollectionsView, NoError> {
-        return postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudFeaturedChannelStatusEmoji], namespaces: [Namespaces.ItemCollection.CloudIconChannelStatusEmoji], aroundIndex: nil, count: 2000)
-    }
     open var emojies: Signal<ItemCollectionsView, NoError> {
         return postbox.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 8000)
-    }
-    open var emojies_small: Signal<ItemCollectionsView, NoError> {
-        return postbox.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 2000)
-    }
-
-    open var premium_gifts: Signal<LoadedStickerPack, NoError> {
-        return engine.stickers.loadedStickerPack(reference: .premiumGifts, forceActualized: false)
     }
 
     public init(postbox: Postbox, engine: TelegramEngine) {
@@ -684,7 +672,7 @@ open class DiceCache {
                     }
                     let files = items.map { item -> EmojiFile in
                         let file = item.file._parse()
-                        return ((file.stickerText ?? item.getStringRepresentationsOfIndexKeys().first ?? key).withoutColorizer, file)
+                        return ((emojiStickerText(file) ?? item.getStringRepresentationsOfIndexKeys().first ?? key).withoutColorizer, file)
                     }
                     emojiFiles.set(["d:" + key: files])
                     noteEmojiFilesUpdated()
@@ -767,7 +755,7 @@ open class DiceCache {
                 }
                 let files = items.map { item -> EmojiFile in
                     let file = item.file._parse()
-                    return ((file.stickerText ?? item.getStringRepresentationsOfIndexKeys().first ?? key).withoutColorizer, file)
+                    return ((emojiStickerText(file) ?? item.getStringRepresentationsOfIndexKeys().first ?? key).withoutColorizer, file)
                 }
                 cache.set([cacheKey: files], ifGeneration: generation)
                 return files

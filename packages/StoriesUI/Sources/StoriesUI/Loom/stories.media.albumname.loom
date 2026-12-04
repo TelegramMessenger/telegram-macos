@@ -1,0 +1,54 @@
+meta presentation = "modal"
+meta returnKey = "primary"
+meta analytics = "stories.media.album_name"
+
+import ui
+
+state info = ""
+state ok = ""
+state cancel = ""
+state placeholder = ""
+state infoColor = "secondary"
+state cancelColor = "secondary"
+state bgColor = "background"
+state name = ""
+state finished = false
+
+on submit(id) {
+    emit("primary")
+}
+
+on primary() {
+    if !finished {
+        if name == "" {
+            ui.shake("name")
+        } else {
+            finished = true
+            ui.done(name)
+        }
+    }
+}
+
+on secondary() {
+    if !finished {
+        finished = true
+        ui.done()
+    }
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        VStack(spacing: 0, alignment: .center) {
+            Text(info).font(.body).color(infoColor).textAlign(.center).id("info")
+        }.pixelCenter().padding(h: 20).fillWidth()
+        Spacer().frame(height: 20)
+        Card {
+            InputRow(text: $name, id: "name", placeholder: placeholder, limit: 16)
+        }
+        Spacer().frame(height: 20)
+        HStack(spacing: 10) {
+            ModalWideButton(title: cancel, color: cancelColor).glass(radius: 999).onTap { emit("secondary") }.id("secondary")
+            ModalWideButton(title: ok, color: "accentText").glass(radius: 999, tint: "accent").onTap { emit("primary") }.id("primary")
+        }.justify(.start).padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+    }.fillWidth()
+}.background(bgColor).fillHeight()

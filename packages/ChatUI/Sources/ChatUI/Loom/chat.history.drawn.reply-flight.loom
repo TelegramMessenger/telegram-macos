@@ -1,0 +1,12 @@
+import "./chat.history.drawn.reply.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state reply = null
+
+ZStack(alignment: .topLeading) {
+    if reply {
+        DrawnReply(reply: reply, key: 0, selecting: true)
+    }
+}.fillWidth().fillHeight()

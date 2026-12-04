@@ -1,0 +1,47 @@
+// swift-tools-version:5.9
+import PackageDescription
+import Foundation
+
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
+
+let package = Package(
+    name: "LoomWidgets",
+    platforms: [.macOS(.v10_13)],
+    products: [
+        .library(name: "LoomWidgets", targets: ["LoomWidgets"]),
+    ],
+    dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
+    ],
+    targets: [
+        .target(
+            name: "LoomWidgets",
+            dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomAssetClient", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "Loom2D", package: "Loom"),
+                .product(name: "Loom3D", package: "Loom"),
+                .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+            ],
+            path: "Sources/LoomWidgets",
+            swiftSettings: benchSettings),
+        .testTarget(
+            name: "LoomWidgetsTests",
+            dependencies: [
+                "LoomWidgets",
+                .product(name: "Loom2D", package: "Loom"),
+                .product(name: "Loom3D", package: "Loom"),
+                .product(name: "LoomAssetServer", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
+            ],
+            path: "Tests/LoomWidgetsTests"),
+    ]
+)

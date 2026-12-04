@@ -1,0 +1,63 @@
+import telegram
+import store
+import plugin
+import fmt from "./formatters.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state storedSnaps = nil from store.watch("snapshots", nil)
+state balance = "__loading__" from telegram.stars.balance()
+state gifts = "__loading__" from telegram.gifts.peer(peerId: "peer:0:9", filter: "all", sort: "date", count: 6)
+
+VStack(spacing: 8, alignment: .leading) {
+    let hasStars = contains(grants, "stars.read")
+    let hasGifts = contains(grants, "gifts.read")
+    let amountNum = balance != "__loading__" && balance != nil ? (parseInt(balance.amount ?? "0") ?? 0) : 0
+    let snaps = fmt.resolvedSnapshots(storedSnaps, amountNum)
+    let delta = fmt.deltaAmount(snaps)
+    let giftItems = gifts != "__loading__" && gifts != nil ? (gifts.items ?? []) : []
+
+    HStack(spacing: 8, alignment: .center) {
+        Image("badge.png").frame(width: 24, height: 24).cornerRadius(6)
+        Text(l10n("WidgetTitle")).font(size: 14, weight: .semibold).grow(1)
+        if hasStars && balance != "__loading__" && balance != nil {
+            Text((delta >= 0 ? "+" : "") + formatNumber(delta)).font(size: 11, weight: .semibold).color(delta >= 0 ? .green : .red)
+        }
+    }.fillWidth()
+
+    if !hasStars && !hasGifts {
+        Text(l10n("PermissionDeniedBody")).font(size: 11).color(.secondary).fillWidth().id("widget-denied")
+    } else {
+        VStack(spacing: 2, alignment: .leading) {
+            Text(l10n("StarsBalanceLabel")).font(size: 10).color(.secondary)
+            if balance == "__loading__" {
+                Spinner().frame(width: 16, height: 16)
+            } else if balance == nil {
+                Text(l10n("StarsUnavailable")).font(size: 12).color(.red)
+            } else {
+                Text("★ " + formatNumber(amountNum)).counter().font(size: 24, weight: .bold).color(.orange).id("widget-stars")
+            }
+        }.padding(10).fillWidth().background(.surface).cornerRadius(10).onTap {
+            plugin.openPanel("panel", ["tab": "ledger"])
+        }
+
+        if hasGifts && count(giftItems) > 0 {
+            VStack(spacing: 5, alignment: .leading) {
+                Text(l10n("RecentGiftsLabel")).font(size: 10, weight: .semibold).color(.secondary)
+                for item, i in slice(giftItems, 0, 2) key i {
+                    HStack(spacing: 6) {
+                        Text(item.gift.title ?? l10n("GiftFallback")).font(size: 12, weight: .medium).lineLimit(1).grow(1)
+                        if item.number != nil {
+                            Text("#\(item.number)").font(size: 10).monospaced().color(.accent)
+                        }
+                    }.padding(h: 8, v: 5).fillWidth().background(.surface).cornerRadius(8).onTap {
+                        plugin.openPanel("panel", ["tab": "history"])
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer()
+    Button(l10n("OpenTrackerAction")) { plugin.openPanel("panel", ["tab": "catalog"]) }.fillWidth().id("widget-open")
+}.padding(12).fillWidth().fillHeight().background(.card)

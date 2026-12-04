@@ -1,0 +1,19 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state panel = ["icon": "", "active": "", "pressed": false, "w": 0, "h": 0, "badge": "", "badgeWidth": 0, "badgeHeight": 0, "badgeX": 0]
+
+ZStack(alignment: .topLeading) {
+    ZStack {
+        Image(panel.pressed ? panel.active : panel.icon).frame(width: panel.w, height: panel.h)
+    }.frame(width: 64, height: 64)
+    if panel.badge != "" {
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text(panel.badge).font(size: 11, weight: .bold).color("accentText").lineLimit(1).padding(h: 4)
+            }.justify(.center).pixelCenter("round").frame(minWidth: panel.badgeHeight, height: panel.badgeHeight).background(.accent).cornerRadius(panel.badgeHeight / 2, curve: "drawn")
+        }.padding(leading: panel.badgeX)
+    }
+}.frame(width: 64, height: 64)
+    .accessibility(role: "none")

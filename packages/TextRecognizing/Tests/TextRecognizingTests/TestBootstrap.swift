@@ -1,5 +1,5 @@
 import AppKit
-import TGUIKit
+import LoomNative
 import DocumentXPC
 import DocumentServer
 @testable import TextRecognizing

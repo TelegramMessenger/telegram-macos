@@ -1568,6 +1568,8 @@
 			<dict>
 				<key>CLANG_ENABLE_MODULES</key>
 				<string>YES</string>
+				<key>ENABLE_MODULE_VERIFIER</key>
+				<string>NO</string>
 				<key>GCC_PREPROCESSOR_DEFINITIONS</key>
 				<array>
 					<string>$(inherited)</string>
@@ -4473,8 +4475,6 @@
 		</dict>
 		<key>72045CE626FEE8CC004F96E5</key>
 		<dict>
-			<key>alwaysOutOfDate</key>
-			<string>1</string>
 			<key>buildActionMask</key>
 			<string>2147483647</string>
 			<key>files</key>
@@ -4482,7 +4482,10 @@
 			<key>inputFileListPaths</key>
 			<array/>
 			<key>inputPaths</key>
-			<array/>
+			<array>
+				<string>$(PROJECT_DIR)/Configurations/strip-framework.sh</string>
+				<string>$(SRCROOT)/Sparkle/Sparkle-Info.plist</string>
+			</array>
 			<key>isa</key>
 			<string>PBXShellScriptBuildPhase</string>
 			<key>name</key>
@@ -4490,13 +4493,16 @@
 			<key>outputFileListPaths</key>
 			<array/>
 			<key>outputPaths</key>
-			<array/>
+			<array>
+				<string>$(DERIVED_FILE_DIR)/strip-framework.stamp</string>
+			</array>
 			<key>runOnlyForDeploymentPostprocessing</key>
 			<string>0</string>
 			<key>shellPath</key>
 			<string>/bin/sh</string>
 			<key>shellScript</key>
 			<string>"$PROJECT_DIR/Configurations/strip-framework.sh"
+touch "$DERIVED_FILE_DIR/strip-framework.stamp"
 </string>
 		</dict>
 		<key>720595EF1D700568000572E8</key>
@@ -5112,8 +5118,6 @@
 		</dict>
 		<key>720B4C2125EBFAA5005A0592</key>
 		<dict>
-			<key>alwaysOutOfDate</key>
-			<string>1</string>
 			<key>buildActionMask</key>
 			<string>2147483647</string>
 			<key>files</key>
@@ -5121,7 +5125,9 @@
 			<key>inputFileListPaths</key>
 			<array/>
 			<key>inputPaths</key>
-			<array/>
+			<array>
+				<string>$(PROJECT_DIR)/Configurations/link-tools.sh</string>
+			</array>
 			<key>isa</key>
 			<string>PBXShellScriptBuildPhase</string>
 			<key>name</key>
@@ -5129,13 +5135,16 @@
 			<key>outputFileListPaths</key>
 			<array/>
 			<key>outputPaths</key>
-			<array/>
+			<array>
+				<string>$(DERIVED_FILE_DIR)/link-tools.stamp</string>
+			</array>
 			<key>runOnlyForDeploymentPostprocessing</key>
 			<string>0</string>
 			<key>shellPath</key>
 			<string>/bin/sh</string>
 			<key>shellScript</key>
 			<string>"$PROJECT_DIR/Configurations/link-tools.sh"
+touch "$DERIVED_FILE_DIR/link-tools.stamp"
 </string>
 		</dict>
 		<key>720B4C2325EBFAFD005A0592</key>
@@ -11984,6 +11993,8 @@
 			<dict>
 				<key>CLANG_ENABLE_MODULES</key>
 				<string>YES</string>
+				<key>CLANG_MODULES_AUTOLINK</key>
+				<string>NO</string>
 				<key>GCC_PREPROCESSOR_DEFINITIONS</key>
 				<array>
 					<string>$(inherited)</string>
@@ -12036,6 +12047,8 @@
 			<dict>
 				<key>CLANG_ENABLE_MODULES</key>
 				<string>YES</string>
+				<key>CLANG_MODULES_AUTOLINK</key>
+				<string>NO</string>
 				<key>GCC_PREPROCESSOR_DEFINITIONS</key>
 				<array>
 					<string>$(inherited)</string>
@@ -12088,6 +12101,8 @@
 			<dict>
 				<key>CLANG_ENABLE_MODULES</key>
 				<string>YES</string>
+				<key>CLANG_MODULES_AUTOLINK</key>
+				<string>NO</string>
 				<key>GCC_PREPROCESSOR_DEFINITIONS</key>
 				<array>
 					<string>$(inherited)</string>
@@ -16278,14 +16293,29 @@
 		</dict>
 		<key>F26000000000000000000300</key>
 		<dict>
-			<key>alwaysOutOfDate</key>
-			<integer>1</integer>
 			<key>buildActionMask</key>
 			<integer>2147483647</integer>
 			<key>files</key>
 			<array/>
 			<key>inputPaths</key>
-			<array/>
+			<array>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/prepare.py</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.swift.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Unarchiver.m.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Launcher.m</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/InstallerAgentMain.m</string>
+				<string>$(SRCROOT)/../../Telegram-Mac/updater/AppUpdateViewController.swift</string>
+				<string>$(SRCROOT)/Autoupdate/AppInstaller.m</string>
+				<string>$(SRCROOT)/Autoupdate/SUPlainInstaller.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUUpdater.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUInstallerDriver.m</string>
+				<string>$(SRCROOT)/InstallerLauncher/SUInstallerLauncher.m</string>
+				<string>$(SRCROOT)/Autoupdate/main.m</string>
+				<string>$(SRCROOT)/Autoupdate/AgentConnection.m</string>
+				<string>$(SRCROOT)/Sparkle/InstallerProgress/InstallerProgressAppController.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUDownloadDriver.m</string>
+				<string>$(SRCROOT)/Downloader/SPUDownloader.m</string>
+			</array>
 			<key>isa</key>
 			<string>PBXShellScriptBuildPhase</string>
 			<key>name</key>
@@ -16316,14 +16346,29 @@ python3 "$SRCROOT/../../buildbox/sparkle2/prepare.py" "$DERIVED_FILE_DIR"
 		</dict>
 		<key>F26000000000000000000301</key>
 		<dict>
-			<key>alwaysOutOfDate</key>
-			<integer>1</integer>
 			<key>buildActionMask</key>
 			<integer>2147483647</integer>
 			<key>files</key>
 			<array/>
 			<key>inputPaths</key>
-			<array/>
+			<array>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/prepare.py</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.swift.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Unarchiver.m.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Launcher.m</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/InstallerAgentMain.m</string>
+				<string>$(SRCROOT)/../../Telegram-Mac/updater/AppUpdateViewController.swift</string>
+				<string>$(SRCROOT)/Autoupdate/AppInstaller.m</string>
+				<string>$(SRCROOT)/Autoupdate/SUPlainInstaller.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUUpdater.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUInstallerDriver.m</string>
+				<string>$(SRCROOT)/InstallerLauncher/SUInstallerLauncher.m</string>
+				<string>$(SRCROOT)/Autoupdate/main.m</string>
+				<string>$(SRCROOT)/Autoupdate/AgentConnection.m</string>
+				<string>$(SRCROOT)/Sparkle/InstallerProgress/InstallerProgressAppController.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUDownloadDriver.m</string>
+				<string>$(SRCROOT)/Downloader/SPUDownloader.m</string>
+			</array>
 			<key>isa</key>
 			<string>PBXShellScriptBuildPhase</string>
 			<key>name</key>
@@ -16354,14 +16399,29 @@ python3 "$SRCROOT/../../buildbox/sparkle2/prepare.py" "$DERIVED_FILE_DIR"
 		</dict>
 		<key>F26000000000000000000302</key>
 		<dict>
-			<key>alwaysOutOfDate</key>
-			<integer>1</integer>
 			<key>buildActionMask</key>
 			<integer>2147483647</integer>
 			<key>files</key>
 			<array/>
 			<key>inputPaths</key>
-			<array/>
+			<array>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/prepare.py</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.swift.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Unarchiver.m.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Launcher.m</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/InstallerAgentMain.m</string>
+				<string>$(SRCROOT)/../../Telegram-Mac/updater/AppUpdateViewController.swift</string>
+				<string>$(SRCROOT)/Autoupdate/AppInstaller.m</string>
+				<string>$(SRCROOT)/Autoupdate/SUPlainInstaller.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUUpdater.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUInstallerDriver.m</string>
+				<string>$(SRCROOT)/InstallerLauncher/SUInstallerLauncher.m</string>
+				<string>$(SRCROOT)/Autoupdate/main.m</string>
+				<string>$(SRCROOT)/Autoupdate/AgentConnection.m</string>
+				<string>$(SRCROOT)/Sparkle/InstallerProgress/InstallerProgressAppController.m</string>
+				<string>$(SRCROOT)/Sparkle/SPUDownloadDriver.m</string>
+				<string>$(SRCROOT)/Downloader/SPUDownloader.m</string>
+			</array>
 			<key>isa</key>
 			<string>PBXShellScriptBuildPhase</string>
 			<key>name</key>

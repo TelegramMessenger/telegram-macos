@@ -1,0 +1,102 @@
+title "InviteFailed.Title"
+meta presentation = "modal"
+meta button = "Modal.OK"
+meta buttonState = "button"
+meta closeButton = true
+meta returnKey = "primary"
+meta ready = "invitation"
+meta analytics = "peer_info.invite_restricted"
+
+import account
+import invitePrivacy
+import navigate
+import ui
+
+state invitation = ["ready": false, "hasLink": false, "peers": [], "premiumPeers": []] from invitePrivacy.state()
+state premium = false from account.isPremium()
+state skipped = []
+state button = ["title": "Modal.OK"]
+state finished = false
+
+func eligiblePeers() = filter(invitation.peers, p => !p.requiresPremium)
+func recipients() = map(filter(eligiblePeers(), p => !contains(skipped, p.id)), "id")
+func buttonTitle() = !invitation.hasLink || count(eligiblePeers()) == 0 ? "Modal.OK" : count(recipients()) == 0 ? "InviteFailed.Skip" : "InviteFailed.OK"
+func inviteText() = count(invitation.peers) == 1
+    ? l10n(invitation.hasLink ? "InviteFailed.Text.Single" : "InviteFailed.Text.Cant.Single", invitation.peers[0].name)
+    : l10n(invitation.hasLink ? "InviteFailed.Text.Multiple_other" : "InviteFailed.Text.Cant.Multiple_other", count(invitation.peers))
+func premiumText() {
+    return count(invitation.premiumPeers) == 1
+        ? l10n("InviteFailed.Premium.Text.Single", invitation.premiumPeers[0].name)
+        : count(invitation.premiumPeers) > 3
+            ? l10n("InviteFailed.Premium.Text.MultipleAnd_other", premiumNames(), count(invitation.premiumPeers) - 3)
+            : l10n("InviteFailed.Premium.Text.Multiple", premiumNames())
+}
+func premiumNames() = join(map(slice(invitation.premiumPeers, 0, 3), "name"), ", ")
+
+on change(name) {
+    if name == "invitation" { button = ["title": buttonTitle()] }
+}
+
+on pick(id) {
+    if invitation.hasLink && any(eligiblePeers(), p => p.id == id) {
+        let index = findIndex(skipped, peer => peer == id)
+        if index < 0 { skipped.append(id) } else { skipped.remove(at: index) }
+        button = ["title": buttonTitle()]
+    }
+}
+
+on primary() {
+    if !finished {
+        finished = true
+        let ids = recipients()
+        if invitation.hasLink && count(ids) > 0 {
+            invitePrivacy.send(ids)
+            ui.done()
+            ui.success(0.3)
+        } else {
+            ui.done()
+        }
+    }
+}
+
+FillScreen(bottom: 10) {
+    if invitation.ready {
+        if !premium && count(invitation.premiumPeers) > 0 {
+            VStack(spacing: 0) {
+                HStack(spacing: -20) {
+                    for p in slice(invitation.premiumPeers, 0, 3) key p.id {
+                        Image(p.avatar).frame(width: 50, height: 50).accessibility(role: "none")
+                    }
+                }.pixelCenter("round").accessibility(role: "none")
+                Text(l10n("InviteFailed.Premium.Title")).font(size: 18, weight: .medium).lineLimit(1)
+                    .textAlign(.center).fillWidth().padding(top: 10, bottom: 2)
+                Text(premiumText()).font(.body).textAlign(.center).markdown("medium").fillWidth().padding(bottom: 10)
+                TextButton(title: l10n("InviteFailed.Premium.Action"), weight: "medium", color: "accentText",
+                    background: "premiumAccent", height: 40, radius: 20, scale: 1.03)
+                    .fillWidth().id("premium").onTap { navigate.premium() }
+                HStack(spacing: 10) {
+                    VStack { Divider().frame(width: 60) }
+                    Text(l10n("Premium.ShowStatus.Or")).font(.body).color(.secondary).padding(bottom: 1)
+                    VStack { Divider().frame(width: 60) }
+                }.frame(height: 40).pixelCenter("round")
+            }.pixelCenter("round").padding(h: 20).fillWidth()
+        }
+        VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                Image("icon.invitePrivacyLink").accessibility(role: "none")
+            }.frame(width: 60, height: 40).background(.accent).cornerRadius(20, curve: "continuous").pixelCenter("round")
+            Text(inviteText()).font(.body).color(.listGray).textAlign(.center).fillWidth()
+        }.pixelCenter("round").padding(h: 40).fillWidth()
+        SectionGap()
+        if count(invitation.peers) > 0 {
+            Card {
+                for p, i in invitation.peers key p.id {
+                    if i > 0 { RowSeparator(inset: 46) }
+                    PeerRow(id: p.id, avatar: p.avatar, title: p.title,
+                        select: invitation.hasLink && !p.requiresPremium ? "right" : "",
+                        picked: !contains(skipped, p.id))
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,162 @@
+import telegram
+import store
+
+title "Contacts, Presence & Bots"
+
+state contactQuery = ""
+state selectedBotId = "peer:0:500"
+state botUsername = "loom_helper_bot"
+state tab = 0
+
+state contacts = "__loading__" from telegram.contacts.list()
+state withPresence = "__loading__" from telegram.contacts.withPresence()
+state closeFriends = "__loading__" from telegram.contacts.closeFriends()
+state topIds = "__loading__" from telegram.contacts.topIds()
+state contactHits = "__loading__" from telegram.contacts.search(query: contactQuery == "" ? "a" : contactQuery)
+state botCommands = "__loading__" from telegram.bots.commands(id: selectedBotId)
+state botCanSend = "__loading__" from telegram.bots.canSendMessages(botId: selectedBotId)
+state recentApps = "__loading__" from telegram.bots.recentApps()
+state recentInline = "__loading__" from telegram.bots.recentInline()
+state recommendedApps = "__loading__" from telegram.bots.recommendedAppIds()
+state botNameCheck = "__loading__" from telegram.bots.usernameAvailability(username: botUsername)
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Contacts, Presence & Bots").font(.title)
+            Text("Live contact presence, close friends, top peers, bot commands, inline bots, and mini apps").font(.caption).color(.secondary)
+        }
+
+        Segments(titles: ["Contacts & Presence", "Bots & Mini Apps"], selected: tab, compact: true)
+            .frame(width: 300, height: 30)
+            .onChange { tab = newValue }
+            .id("contacts-bots-tabs")
+
+        if tab == 0 {
+            PanelBox(heading: "Contacts Directory", note: "Total: \(contacts != "__loading__" && contacts != nil ? count(contacts) : 0) · Top: \(topIds != "__loading__" && topIds != nil ? count(topIds) : 0)") {
+                SearchField("Filter contacts", text: $contactQuery).id("contact-search-field")
+                Text("Search matches: \(contactHits != "__loading__" && contactHits != nil ? count(contactHits) : 0) · Close friends: \(closeFriends != "__loading__" && closeFriends != nil ? count(closeFriends) : 0)")
+                    .font(.caption).color(.secondary)
+                if withPresence == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading contacts with presence…").id("contacts-loading")
+                } else if withPresence == nil {
+                    StateBanner(kind: "error", message: "Contacts unavailable (contacts.read denied).").id("contacts-error")
+                } else if count(withPresence) == 0 {
+                    StateBanner(kind: "empty", message: "No contacts found.").id("contacts-empty")
+                } else {
+                    ScrollView {
+                        List(spacing: 6) {
+                            for entry in withPresence key entry.peer.id {
+                                HStack(spacing: 10) {
+                                    Circle().fill(entry.presence.isOnline == true ? .green : .secondary).frame(width: 8, height: 8)
+                                    VStack(spacing: 2, alignment: .leading) {
+                                        Text(entry.peer.title ?? entry.peer.id).font(.body).bold()
+                                        Text(entry.presence.status ?? "unknown").font(.caption).color(entry.presence.isOnline == true ? .green : .secondary)
+                                    }
+                                    Spacer()
+                                    if entry.peer.username != nil {
+                                        Text("@\(entry.peer.username)").font(.caption).color(.accent)
+                                    }
+                                }.padding(8).background(.surface).cornerRadius(8).fillWidth().onTap {
+                                    store.set("telegram.demo.peerId", entry.peer.id)
+                                }.id("contact-" + entry.peer.id)
+                            }
+                        }
+                    }.frame(height: 200)
+                }
+            }
+        }
+
+        if tab == 1 {
+            PanelBox(heading: "Bots, Commands & Mini Apps", note: selectedBotId) {
+                HStack(spacing: 8) {
+                    TextField("Bot username", text: $botUsername).id("bot-username-field")
+                    Text(botNameCheck != "__loading__" && botNameCheck != nil ? str(botNameCheck) : "—").font(.caption).bold().color(.accent)
+                }
+                HStack(spacing: 10) {
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Can Send").font(.caption).color(.secondary)
+                        Text(botCanSend == true ? "Allowed" : (botCanSend == false ? "Blocked" : "—")).font(.body).bold()
+                    }.padding(8).background(.surface).cornerRadius(8).grow()
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Recent Apps").font(.caption).color(.secondary)
+                        Text("\(recentApps != "__loading__" && recentApps != nil ? count(recentApps) : 0)").font(.body).bold()
+                    }.padding(8).background(.surface).cornerRadius(8).grow()
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Recommended").font(.caption).color(.secondary)
+                        Text("\(recommendedApps != "__loading__" && recommendedApps != nil ? count(recommendedApps) : 0)").font(.body).bold()
+                    }.padding(8).background(.surface).cornerRadius(8).grow()
+                }
+                if botCommands == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading bot commands…")
+                } else if botCommands == nil {
+                    StateBanner(kind: "error", message: "Bot commands unavailable.")
+                } else if count(botCommands.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No commands registered for \(selectedBotId).")
+                } else {
+                    for cmd, i in slice(botCommands.items ?? [], 0, 50) key i {
+                        HStack {
+                            Text("/\(cmd.command ?? "")").font(.caption).bold().monospaced().color(.accent)
+                            Text(cmd.description ?? "").font(.caption).color(.secondary)
+                            Spacer()
+                        }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                    }
+                }
+                if recentInline != "__loading__" && recentInline != nil && count(recentInline) > 0 {
+                    Text("Recent inline bots (\(count(recentInline)))").font(.caption).bold().color(.secondary)
+                    Wrap(spacing: 6) {
+                        for b in slice(recentInline, 0, 50) key b.peer.id {
+                            Text("@\(b.peer.username ?? b.peer.title ?? b.peer.id)").font(.caption).padding(h: 8, v: 4).background(.surface).cornerRadius(8).onTap {
+                                selectedBotId = b.peer.id
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.contacts.list (live)",
+            "telegram.contacts.withPresence (live)",
+            "telegram.contacts.closeFriends (live)",
+            "telegram.contacts.topIds (live)",
+            "telegram.contacts.search (once)",
+            "telegram.bots.commands (live)",
+            "telegram.bots.canSendMessages (once)",
+            "telegram.bots.recentApps (live)",
+            "telegram.bots.recentInline (live)",
+            "telegram.bots.recommendedAppIds (live)",
+            "telegram.bots.usernameAvailability (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

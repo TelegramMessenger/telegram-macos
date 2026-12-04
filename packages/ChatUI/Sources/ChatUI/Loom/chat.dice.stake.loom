@@ -1,0 +1,160 @@
+meta presentation = "modal"
+meta button = "DiceRoll.SaveAndRoll"
+meta header = false
+meta width = 340
+meta height = 300
+meta analytics = "chat.dice_stake"
+meta returnKey = "primary"
+
+import diceStake
+import ui
+
+state data = ["balance": nil, "balanceLabel": "", "rolls": [], "presets": [], "minStake": nil, "maxStake": nil, "minLabel": "", "maxLabel": ""] from diceStake.state()
+state previous = nil from diceStake.previousStake()
+state sticker = "" from diceStake.sticker()
+state stake = ""
+state sent = false
+
+func amount() = diceStake.parse(stake)
+func belowMin(a) = a != nil && data.minStake != nil && a < data.minStake
+func aboveMax(a) = a != nil && data.maxStake != nil && a > data.maxStake
+
+on change(name) {
+    if name == "previous" && previous != nil {
+        stake = previous
+    }
+}
+
+on input(id, text) {
+    let a = diceStake.parse(text)
+    if belowMin(a) {
+        ui.shake("stake")
+        ui.toast(l10n("DiceRoll.MinStake", data.minLabel))
+        stake = data.minLabel
+    } else if aboveMax(a) {
+        ui.shake("stake")
+        ui.toast(l10n("DiceRoll.MaxStake", data.maxLabel))
+        stake = data.maxLabel
+    }
+}
+
+on preset(label) { stake = label }
+
+on primary() {
+    let a = amount()
+    if belowMin(a) {
+        ui.toast(l10n("DiceRoll.MinStake", data.minLabel))
+    } else if aboveMax(a) {
+        ui.toast(l10n("DiceRoll.MaxStake", data.maxLabel))
+    } else if a != nil && data.balance != nil && data.balance < a {
+        diceStake.topUp(a - data.balance)
+    } else if !sent {
+        sent = true
+        diceStake.send(a)
+        ui.done()
+    }
+}
+
+component DiceCell(roll) {
+    VStack(spacing: 6, alignment: .center) {
+        HStack(spacing: 4) {
+            if roll.jackpot {
+                Image("diceStake:side:6").frame(width: 24, height: 24)
+                Image("diceStake:side:6").frame(width: 24, height: 24)
+                Image("diceStake:side:6").frame(width: 24, height: 24)
+            } else {
+                Image("diceStake:side:\(roll.side)").frame(width: 30, height: 30)
+            }
+        }.accessibility(role: "none")
+        Text(roll.text).font(size: 13, weight: "medium").color(.text).lineLimit(1)
+    }.padding(v: 10).fillHeight().accessibility(roll.text, role: "staticText").id("roll." + roll.id)
+}
+
+component Results(rolls) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            for roll, i in slice(rolls, 0, 4) key roll.id {
+                if i > 0 { Rect().frame(width: 1).fillHeight().background(.separator) }
+                DiceCell(roll: roll).grow()
+            }
+        }.fillWidth()
+        Rect().frame(height: 1).fillWidth().background(.separator)
+        HStack(spacing: 0) {
+            for roll, i in slice(rolls, 4, 7) key roll.id {
+                if i > 0 { Rect().frame(width: 1).fillHeight().background(.separator) }
+                DiceCell(roll: roll).grow()
+            }
+        }.fillWidth()
+    }.background(.card).cornerRadius(10, curve: "continuous").border(.separator, 1).clip().fillWidth().id("results")
+}
+
+component Presets(rows) {
+    VStack(spacing: 5) {
+        for row in rows key row.id {
+            HStack(spacing: 5) {
+                for p in row.items key p.label {
+                    Button {
+                        Text {
+                            Span(p.label + " ")
+                            Span("🤡").emoji("lottie:ton_logo")
+                        }.font(size: 13, weight: "medium").color(.accent).lineLimit(1)
+                    }.spacing(0).justify(.center).pixelCenter("round").frame(height: 30).grow().background("card@0.6").cornerRadius(4)
+                        .pressScale(1.03).pressOpacity(1).accessibility(p.label + " TON", role: "button").id("preset." + p.label)
+                        .onTap { emit("preset", p.label) }
+                }
+            }.fillWidth()
+        }
+    }.padding(v: 5).fillWidth().accessibility(l10n("VoiceOver.Chat.StakeAmounts")).id("presets")
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .top) {
+            VStack(spacing: 0, alignment: .center) {
+                Spacer().frame(height: 10)
+                if sticker != "" {
+                    Image(sticker).frame(width: 100, height: 100).id("sticker")
+                } else {
+                    Media("lottie:dice_roll:once").frame(width: 100, height: 100).id("sticker")
+                }
+                Spacer().frame(height: 10)
+                HStack(spacing: 5) {
+                    Text(l10n("DiceRoll.EmojiStake")).font(size: 15, weight: "medium").color(.text)
+                    Text { Span(" BETA ").badge(.accent).color(.accentText).size(11).weight("bold") }.offset(y: -1)
+                }.pixelCenter("round").id("title")
+                Spacer().frame(height: 10)
+                Text(l10n("DiceRoll.EmojiStakeDescription")).font(.body).color(.listGray).textAlign(.center).padding(h: 20).fillWidth().id("info")
+                Spacer().frame(height: 10)
+            }.fillWidth()
+            HStack(spacing: 0) {
+                ImageButton(image: "icon.glassClose", width: 36, height: 36, radius: 18, scale: 1.03)
+                    .glass(radius: 18).accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }.id("dismiss")
+                Spacer()
+                if data.balance != nil {
+                    Text {
+                        Span(l10n("Star.Purchase.Balance", ""))
+                        Span("🤡").emoji("lottie:ton_logo").color(.accent)
+                        Span(" " + data.balanceLabel)
+                    }.font(.body).color(.text).lineLimit(1).id("balance")
+                }
+            }.padding(top: 10, leading: 10, trailing: 12).fillWidth()
+        }.fillWidth()
+        SectionGap().frame(height: 10)
+        VStack(spacing: 0, alignment: .leading) { Header(text: l10n("DiceRoll.ResultsAndReturns")) }.fillWidth()
+        VStack(spacing: 0) { Results(rolls: data.rolls) }.padding(h: 20).fillWidth()
+        Text(spans: diceStake.streakSpans(l10n("DiceRoll.StreakResetInfo", "🤡"))).font(.body).color(.listGray)
+            .padding(leading: 34, top: 4, bottom: 6, trailing: 34).fillWidth().id("streak")
+        SectionGap().frame(height: 20)
+        Card(trailing: 0) {
+            HStack(spacing: 10) {
+                Text { Span("🤡").emoji("lottie:ton_logo") }.color(.accent).accessibility(role: "none")
+                TextField(l10n("DiceRoll.EnterStakePlaceholder"), text: $stake).allow("[0-9.]").id("stake").fillWidth()
+                    .onChange { emit("input", "stake", newValue) }.onTap { emit("primary") }
+                Text(diceStake.usd(stake)).font(size: 12).color(.secondary).lineLimit(1).id("usd")
+            }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth()
+        }
+        SectionGap().frame(height: 10)
+        VStack(spacing: 0) { Presets(rows: data.presets) }.padding(h: 20).fillWidth()
+        SectionGap()
+    }.fillWidth()
+}

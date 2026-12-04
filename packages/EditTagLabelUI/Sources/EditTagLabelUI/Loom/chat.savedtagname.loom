@@ -1,0 +1,36 @@
+title "Chat.Reaction.Context.EditTag"
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "chat.saved_tag_name"
+
+import savedTag
+import ui
+
+state reaction = nil
+state label = ""
+state submitted = false
+
+on submit(id) {
+    if id == "label" { emit("primary") }
+}
+
+on primary() {
+    if !submitted {
+        submitted = true
+        savedTag.save(reaction, label == "" ? nil : label)
+        savedTag.showSuccess()
+        ui.done()
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card {
+        InputRow(text: $label, id: "label", placeholder: l10n("Chat.Reaction.EditTag.Placeholder"), limit: 12)
+    }
+    Footer(text: l10n("Chat.Reaction.Context.EditTag.Info"))
+}

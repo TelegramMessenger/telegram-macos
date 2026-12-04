@@ -1,0 +1,45 @@
+title "BroadcastGroups.IntroTitle"
+meta presentation = "modal"
+meta button = "BroadcastGroups.Convert"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "peer_info.broadcast_group_intro"
+
+import gigagroup
+import ui
+
+state phase = "idle"
+
+on primary() {
+    if phase == "idle" {
+        ui.confirm("confirmed", l10n("BroadcastGroups.ConfirmationAlert.Title"), l10n("BroadcastGroups.ConfirmationAlert.Text"), l10n("BroadcastGroups.ConfirmationAlert.Convert"))
+    }
+}
+
+on confirmed() {
+    if phase == "idle" {
+        phase = "converting"
+        gigagroup.convert("converted")
+    }
+}
+
+on converted(ok) {
+    if phase == "converting" {
+        if ok {
+            phase = "done"
+            ui.toast(l10n("BroadcastGroups.Success"))
+            ui.done()
+        } else {
+            phase = "idle"
+            ui.info(l10n("UnknownError"))
+        }
+    }
+}
+
+Screen {
+    StickerHeaderContent(source: "lottie:gigagroup", size: 120, bottom: 20) { }
+    SectionGap()
+    Card {
+        Text(l10n("BroadcastGroups.IntroText")).font(.body).color(.text).markdown().padding(h: 14, top: 12, bottom: 11).fillWidth()
+    }
+}

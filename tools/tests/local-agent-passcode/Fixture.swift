@@ -28,15 +28,24 @@ public struct LocalAgentConfirmation {
     public let text: String
     public let actionTitle: String
     public var lockdownCategory: LockdownMode.Category? = nil
+    public var chatKey: String? = nil
 }
 
 public protocol LocalAgentEnvironment: AnyObject {
     var passcodeGate: LocalAgentPasscodeGate { get }
     func resolveChat(_ reference: String) -> LocalAgentChat?
     func recentChats(limit: Int) -> [LocalAgentChat]
-    func confirm(_ confirmation: LocalAgentConfirmation) -> Bool
+    func confirm(_ confirmation: LocalAgentConfirmation) -> LocalAgentPendingConfirmation.Outcome
     func send(_ text: String, to chat: LocalAgentChat) -> Bool
     func postingProblem(_ chat: LocalAgentChat) -> String?
+}
+
+public final class LocalAgentPendingConfirmation {
+    public enum Outcome: String, Equatable {
+        case approved
+        case declined
+        case expired
+    }
 }
 
 final class LocalAgentDraftApproval {
@@ -66,10 +75,10 @@ final class FakeEnvironment: LocalAgentEnvironment {
         return [LocalAgentChat()]
     }
 
-    func confirm(_ confirmation: LocalAgentConfirmation) -> Bool {
+    func confirm(_ confirmation: LocalAgentConfirmation) -> LocalAgentPendingConfirmation.Outcome {
         confirmations.append(confirmation)
         onConfirm?()
-        return true
+        return .approved
     }
 
     func send(_ text: String, to chat: LocalAgentChat) -> Bool {

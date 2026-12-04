@@ -1,0 +1,25 @@
+--- a/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
++++ b/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
+@@ -768,5 +768,9 @@
+-
++
+-private let sharedQueue = Queue()
++private let accountManagerQueue = Queue()
+-
++
+ public final class AccountManager<Types: AccountManagerTypes> {
++    public static var sharedQueue: Queue {
++        return accountManagerQueue
++    }
++
+     public let basePath: String
+@@ -783,3 +787,3 @@
+     public init(basePath: String, isTemporary: Bool, isReadOnly: Bool, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) {
+-        self.queue = sharedQueue
++        self.queue = accountManagerQueue
+         self.basePath = basePath
+@@ -823,3 +827,3 @@
+     public static func openReadOnly(basePath: String, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) -> AccountManager<Types>? {
+-        let queue = sharedQueue
++        let queue = accountManagerQueue
+         var temporarySessionId: Int64 = 0

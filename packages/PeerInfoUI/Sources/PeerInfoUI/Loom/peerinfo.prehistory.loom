@@ -1,0 +1,16 @@
+meta priority = "medium"
+
+state visible = false
+state group = false
+
+Screen {
+    SectionGap()
+    Header(text: l10n("PreHistorySettings.Header"))
+    Card {
+        Row(id: "visible") { RowTitle(text: l10n("PeerInfo.PreHistory.Visible")); Spacer(); RowCheck(on: visible) }
+        RowSeparator()
+        Row(id: "hidden") { RowTitle(text: l10n("PeerInfo.PreHistory.Hidden")); Spacer(); RowCheck(on: !visible) }
+    }
+    Footer(text: visible ? l10n("PreHistorySettings.Description.Visible") : (group ? l10n("PreHistorySettings.Description.Group.Hidden") : l10n("PreHistorySettings.Description.Hidden")))
+    SectionGap()
+}

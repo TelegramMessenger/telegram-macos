@@ -78,7 +78,7 @@ public struct AIShortcutScriptError: Error, Equatable, CustomStringConvertible {
     public let message: String
 
     public var description: String {
-        return strings().aiShortcutLineOther(line, message)
+        return L.aiShortcut.line(line, message)
     }
 }
 
@@ -112,7 +112,7 @@ public enum AIShortcutScript {
                 continue
             }
             guard let colon = text.firstIndex(of: ":") else {
-                return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutExpectedStep))
+                return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.expectedStep))
             }
             let keyword = text[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
             var argument = String(text[text.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
@@ -128,56 +128,56 @@ public enum AIShortcutScript {
             switch keyword {
             case "ask":
                 guard !argument.isEmpty else {
-                    return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutAskNeedsPrompt))
+                    return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.askNeedsPrompt))
                 }
                 step = .ask(argument)
             case "write":
                 guard !argument.isEmpty else {
-                    return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutWriteNeedsPrompt))
+                    return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.writeNeedsPrompt))
                 }
                 step = .write(argument)
             case "run":
                 let parts = argument.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
                 guard let action = parts.first.map(String.init), isName(action) else {
-                    return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutRunNeedsAction))
+                    return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.runNeedsAction))
                 }
                 let params = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : "{}"
                 guard let data = params.data(using: .utf8), (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
-                    return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutInvalidParameters(action)))
+                    return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.invalidParameters(action)))
                 }
                 step = .run(action: action, params: params)
             case "send":
                 guard !argument.isEmpty else {
-                    return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutSendNeedsText))
+                    return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.sendNeedsText))
                 }
                 step = .send(argument)
             case "input":
                 let parts = argument.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
                 guard let name = parts.first, isName(name) else {
-                    return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutInputNeedsName))
+                    return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.inputNeedsName))
                 }
                 step = .input(name: name, prompt: parts.count > 1 && !parts[1].isEmpty ? parts[1] : name)
                 defined.insert(name)
             case "confirm":
-                step = .confirm(argument.isEmpty ? strings().aiShortcutContinue : argument)
+                step = .confirm(argument.isEmpty ? L.aiShortcut.`continue` : argument)
             case "say":
                 guard !argument.isEmpty else {
-                    return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutSayNeedsText))
+                    return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.sayNeedsText))
                 }
                 step = .say(argument)
             case "set":
                 let parts = argument.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
                 guard parts.count == 2, isName(parts[0]) else {
-                    return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutSetNeedsValue))
+                    return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.setNeedsValue))
                 }
                 step = .set(name: parts[0], value: parts[1])
             case "require":
-                step = .require(argument.isEmpty ? strings().aiShortcutNothingToWorkWith : argument)
+                step = .require(argument.isEmpty ? L.aiShortcut.nothingToWorkWith : argument)
             default:
-                return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutUnknownStep(keyword, keywords.joined(separator: ", "))))
+                return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.unknownStep(keyword, keywords.joined(separator: ", "))))
             }
             for name in variables(in: text) where !defined.contains(name) {
-                return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutUndefinedVariable(name)))
+                return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.undefinedVariable(name)))
             }
             if case let .set(name, _) = step {
                 defined.insert(name)
@@ -187,11 +187,11 @@ public enum AIShortcutScript {
             }
             lines.append(AIShortcutLine(number: number, step: step, output: output))
             if lines.count > maxSteps {
-                return .failure(AIShortcutScriptError(line: number, message: strings().aiShortcutMaximumStepsOther(maxSteps)))
+                return .failure(AIShortcutScriptError(line: number, message: L.aiShortcut.maximumSteps(maxSteps)))
             }
         }
         guard !lines.isEmpty else {
-            return .failure(AIShortcutScriptError(line: 1, message: strings().aiShortcutAddStep))
+            return .failure(AIShortcutScriptError(line: 1, message: L.aiShortcut.addStep))
         }
         return .success(lines)
     }
@@ -210,14 +210,14 @@ public enum AIShortcutScript {
                 continue
             }
             guard let tool = byName[LocalAgentActionDispatcher.actionName(action)] else {
-                return AIShortcutScriptError(line: line.number, message: strings().aiShortcutUnknownAction(action))
+                return AIShortcutScriptError(line: line.number, message: L.aiShortcut.unknownAction(action))
             }
             let object = (params.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
             if let unknown = object.keys.sorted().first(where: { !tool.parameters.contains($0) }) {
-                return AIShortcutScriptError(line: line.number, message: strings().aiShortcutUnknownParameter(action, unknown, tool.signature))
+                return AIShortcutScriptError(line: line.number, message: L.aiShortcut.unknownParameter(action, unknown, tool.signature))
             }
             if let missing = tool.required.first(where: { object[$0] == nil }) {
-                return AIShortcutScriptError(line: line.number, message: strings().aiShortcutMissingParameter(action, missing, tool.signature))
+                return AIShortcutScriptError(line: line.number, message: L.aiShortcut.missingParameter(action, missing, tool.signature))
             }
         }
         return nil
@@ -240,15 +240,15 @@ public enum AIShortcutScript {
     public static func summary(_ script: String, inChat: Bool) -> String {
         var parts: [String] = []
         if case let .success(lines) = parse(script) {
-            parts.append(strings().aiShortcutStepsOther(lines.count))
+            parts.append(L.aiShortcut.steps(lines.count))
         }
         if !usesModel(script) {
-            parts.append(strings().aiShortcutNoAI)
+            parts.append(L.aiShortcut.noAI)
         } else if !usesAgent(script) {
-            parts.append(strings().aiShortcutFast)
+            parts.append(L.aiShortcut.fast)
         }
         if inChat {
-            parts.append(strings().aiShortcutInThisChat)
+            parts.append(L.aiShortcut.inThisChat)
         }
         return parts.joined(separator: " · ")
     }

@@ -5,8 +5,6 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import LocalAnimations
-import GeneralRows
 
 public protocol BoostPremiumConfiguration {
     var minChannelNameColorLevel: Int32 { get }
@@ -27,47 +25,46 @@ public protocol BoostPremiumConfiguration {
     var minGroupAudioTranscriptionLevel: Int32 { get }
 }
 
+public extension AppAction where Input == Void, Output == any BoostPremiumConfiguration {
+    static var boostPremiumConfiguration: Self { .init("boost.premiumConfiguration") }
+}
+
+public extension AppAction where Input == PeerId, Output == Void {
+    static var boostOpenChat: Self { .init("boost.openChat") }
+}
+
+public extension AppAction where Input == (String, Window), Output == Void {
+    static var boostShareLink: Self { .init("boost.shareLink") }
+}
+
+public extension AppAction where Input == (NavigationViewController, PeerId), Output == Void {
+    static var boostOpenPeerInfo: Self { .init("boost.openPeerInfo") }
+}
+
+public extension AppAction where Input == (ChatLocation, ChatFocusTarget?), Output == ViewController {
+    static var boostMakeChatAdditionControllerWithFocus: Self { .init("boost.makeChatAdditionControllerWithFocus") }
+}
+
 public struct BoostHooks {
-    public let makeStickerHeaderItem: (NSSize, AnyHashable, any AccountContextProtocol, LocalAnimatedSticker?, NSAttributedString, NSSize) -> TableRowItem
-    public let makeStarSceneRowItem: (NSSize, AnyHashable) -> TableRowItem
-    public let premiumConfiguration: (any AccountContextProtocol) -> any BoostPremiumConfiguration
-    public let openChat: (any AccountContextProtocol, PeerId) -> Void
-    public let shareLink: (any AccountContextProtocol, String, Window) -> Void
     public let generalPrepaidGiveawayIcon: (NSColor, NSAttributedString) -> CGImage
     public let iconBoostLighting: () -> NSImage
     public let iconGiveawayPremium: () -> NSImage
     public let iconGiveawayStars: () -> NSImage
     public let iconGiveawayRandom: () -> NSImage
     public let iconGiveawayRandomResult: () -> NSImage
-    public let openPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId) -> Void
-    public let makeChatAdditionControllerWithFocus: (any AccountContextProtocol, ChatLocation, ChatFocusTarget?) -> ViewController
 
-    public init(makeStickerHeaderItem: @escaping (NSSize, AnyHashable, any AccountContextProtocol, LocalAnimatedSticker?, NSAttributedString, NSSize) -> TableRowItem,
-                makeStarSceneRowItem: @escaping (NSSize, AnyHashable) -> TableRowItem,
-                premiumConfiguration: @escaping (any AccountContextProtocol) -> any BoostPremiumConfiguration,
-                openChat: @escaping (any AccountContextProtocol, PeerId) -> Void,
-                shareLink: @escaping (any AccountContextProtocol, String, Window) -> Void,
-                generalPrepaidGiveawayIcon: @escaping (NSColor, NSAttributedString) -> CGImage,
+    public init(generalPrepaidGiveawayIcon: @escaping (NSColor, NSAttributedString) -> CGImage,
                 iconBoostLighting: @escaping () -> NSImage,
                 iconGiveawayPremium: @escaping () -> NSImage,
                 iconGiveawayStars: @escaping () -> NSImage,
                 iconGiveawayRandom: @escaping () -> NSImage,
-                iconGiveawayRandomResult: @escaping () -> NSImage,
-                openPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId) -> Void,
-                makeChatAdditionControllerWithFocus: @escaping (any AccountContextProtocol, ChatLocation, ChatFocusTarget?) -> ViewController) {
-        self.makeStickerHeaderItem = makeStickerHeaderItem
-        self.makeStarSceneRowItem = makeStarSceneRowItem
-        self.premiumConfiguration = premiumConfiguration
-        self.openChat = openChat
-        self.shareLink = shareLink
+                iconGiveawayRandomResult: @escaping () -> NSImage) {
         self.generalPrepaidGiveawayIcon = generalPrepaidGiveawayIcon
         self.iconBoostLighting = iconBoostLighting
         self.iconGiveawayPremium = iconGiveawayPremium
         self.iconGiveawayStars = iconGiveawayStars
         self.iconGiveawayRandom = iconGiveawayRandom
         self.iconGiveawayRandomResult = iconGiveawayRandomResult
-        self.openPeerInfo = openPeerInfo
-        self.makeChatAdditionControllerWithFocus = makeChatAdditionControllerWithFocus
     }
 
     private static var _shared: BoostHooks?
@@ -90,13 +87,6 @@ public struct BoostHooks {
     }
 
     public static let placeholder = BoostHooks(
-        makeStickerHeaderItem: { initialSize, stableId, _, _, _, _ in
-            GeneralRowItem(initialSize, stableId: stableId) },
-        makeStarSceneRowItem: { initialSize, stableId in
-            GeneralRowItem(initialSize, stableId: stableId) },
-        premiumConfiguration: { _ in BoostPlaceholderPremiumConfiguration() },
-        openChat: { _, _ in },
-        shareLink: { _, _, _ in },
         generalPrepaidGiveawayIcon: { _, _ in generateImage(NSMakeSize(1, 1), contextGenerator: { size, ctx in
             ctx.clear(size.bounds)
         })! },
@@ -104,9 +94,7 @@ public struct BoostHooks {
         iconGiveawayPremium: { NSImage() },
         iconGiveawayStars: { NSImage() },
         iconGiveawayRandom: { NSImage() },
-        iconGiveawayRandomResult: { NSImage() },
-        openPeerInfo: { _, _, _ in },
-        makeChatAdditionControllerWithFocus: { _, _, _ in ViewController() }
+        iconGiveawayRandomResult: { NSImage() }
     )
 }
 

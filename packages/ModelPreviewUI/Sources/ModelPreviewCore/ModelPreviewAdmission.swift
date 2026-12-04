@@ -47,16 +47,28 @@ public final class ModelPreviewAdmission {
             self.owner = owner
         }
 
-        public func reply(_ data: Data?, error: String?) -> Result<Data, ModelPreviewRemoteError>? {
+        func reserveReply(bytes count: Int) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !replied, !released, bytes == 0, owner.retainReply(count) else { return false }
+            bytes = count
+            return true
+        }
+
+        public func reply(_ data: Data?, error: String?, maximumBytes: Int = ModelPreviewServiceInterface.maximumReplyBytesPerRequest) -> Result<Data, ModelPreviewRemoteError>? {
             lock.lock()
             defer { lock.unlock() }
             guard !replied, !released else { return nil }
             replied = true
             guard (error?.utf8.count ?? 0) <= ModelPreviewServiceInterface.maximumErrorBytes else { return .failure(.invalidPayload) }
             if let data = data {
-                guard data.count <= ModelPreviewServiceInterface.maximumReplyBytesPerRequest else { return .failure(.invalidPayload) }
-                guard owner.retainReply(data.count) else { return .failure(.busy) }
-                bytes = data.count
+                guard data.count <= min(maximumBytes, ModelPreviewServiceInterface.maximumReplyBytesPerRequest) else { return .failure(.invalidPayload) }
+                if bytes == 0 {
+                    guard owner.retainReply(data.count) else { return .failure(.busy) }
+                    bytes = data.count
+                } else if data.count != bytes {
+                    return .failure(.invalidPayload)
+                }
                 return .success(data)
             }
             return error == "busy" ? .failure(.busy) : .failure(.service(error ?? ""))

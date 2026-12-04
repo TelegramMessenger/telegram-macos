@@ -104,16 +104,7 @@ final class ChatVoiceTranscriptionView: View {
 
     override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
-        let accent = theme.colors.accent.usingColorSpace(.deviceRGB) ?? NSColor(calibratedRed: 0.2, green: 0.5, blue: 1, alpha: 1)
-        let dark = theme.colors.isDark
-        let highlight = accent.blended(withFraction: dark ? 0.42 : 0.18, of: .white) ?? accent
-        let shadow = accent.blended(withFraction: dark ? 0.04 : 0.2, of: .black) ?? accent
-        let hue = accent.hueComponent
-        let saturation = accent.saturationComponent
-        let brightness = max(dark ? 0.5 : 0.25, accent.brightnessComponent)
-        let cool = NSColor(calibratedHue: (hue - 0.035 + 1).truncatingRemainder(dividingBy: 1), saturation: saturation * 0.9, brightness: brightness, alpha: 1)
-        let warm = NSColor(calibratedHue: (hue + 0.035).truncatingRemainder(dividingBy: 1), saturation: saturation * 0.9, brightness: brightness, alpha: 1)
-        let colors = [shadow.cgColor, cool.cgColor, accent.cgColor, highlight.cgColor, warm.cgColor, shadow.cgColor]
+        let colors = ChatDictationAura.colors(accent: theme.colors.accent, isDark: theme.colors.isDark).map(\.cgColor)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for gradient in gradients {

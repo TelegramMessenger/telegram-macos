@@ -1,0 +1,51 @@
+import chatInputBotMenu
+component ChatInputBotMenuPartBody(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack(alignment: .topLeading) {
+        Rect()
+            .frame(width: s.fw, height: s.fh)
+            .margin(leading: s.fx, top: s.fy)
+            .cornerRadius(17)
+            .fill(s.fill)
+            .animation(s.motion)
+            .id(idp + "fill")
+        if s.lottie {
+            Media("botmenu:lottie")
+                .frame(width: s.aw, height: s.ah)
+                .margin(leading: s.ax, top: s.ay)
+                .animation(s.motion)
+                .id(idp + "lottie")
+        }
+        if s.title != "" {
+            Text(s.title)
+                .font(size: 13, weight: .medium)
+                .color(s.fg)
+                .lineLimit(1)
+                .margin(leading: s.tx, top: s.ty)
+                .transition(.fade)
+                .animation(duration: 0.2, curve: "easeOut")
+                .id(idp + "title")
+        }
+    }
+        .frame(width: s.w, height: s.h)
+        .id(idp + "botmenu")
+        .accessibility(role: "none")
+}
+
+component ChatInputBotMenuPart(key, st) {
+    if key == "" {
+        ChatInputBotMenuPartBody(key: key, st: st)
+    } else {
+        ZStack(alignment: .topLeading) {
+            if st.s.off != true {
+                ChatInputBotMenuPartBody(key: key, st: st)
+                    .accessibility(st.s.title != "" ? st.s.title : st.s.label, role: "button")
+                    .onTap { chatInputBotMenu.tap() }
+                    .onDrag { chatInputBotMenu.drag(dx, dy, ended) }
+                    .transition("grow@1|shrink@0.01")
+                    .animation(duration: st.s.anim == true ? 0.2 : 0, curve: "easeOut")
+            }
+        }
+    }
+}

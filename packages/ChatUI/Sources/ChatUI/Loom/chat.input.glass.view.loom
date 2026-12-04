@@ -1,0 +1,34 @@
+component ChatInputGlassMember(g, s, name) {
+    ZStack {}
+        .frame(width: s.w, height: s.h)
+        .glass(radius: 20, tint: g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true)
+        .margin(leading: s.x, top: s.y)
+        .animation(duration: s.d, curve: s.c)
+        .id(name)
+}
+
+component ChatInputGlassPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let g = st.g
+    ZStack(alignment: .topLeading) {
+        if st.a.on {
+            ChatInputGlassMember(g: g, s: st.a, name: idp + "glass.attach")
+        }
+        if st.t.on {
+            ChatInputGlassMember(g: g, s: st.t, name: idp + "glass.text")
+        }
+        if st.v.on {
+            ChatInputGlassMember(g: g, s: st.v, name: idp + "glass.voice")
+        }
+        if st.b.on {
+            ChatInputGlassMember(g: g, s: st.b, name: idp + "glass.botMenu")
+        }
+        if st.k.on {
+            ChatInputGlassMember(g: g, s: st.k, name: idp + "glass.keyboard")
+        }
+    }
+        .frame(width: g.w, height: g.h)
+        .glassGroup(spacing: 5)
+        .accessibility(role: "none")
+        .id(idp + "glass.group")
+}

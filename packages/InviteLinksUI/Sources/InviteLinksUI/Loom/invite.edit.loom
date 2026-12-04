@@ -1,0 +1,167 @@
+title "EditInvitation.NewTitle"
+meta presentation = "modal"
+meta button = "EditInvitation.OK.Create"
+meta buttonState = "button"
+meta buttonEnabled = "canSave"
+meta titleState = "heading"
+meta closeButton = true
+meta width = 340
+meta height = 350
+meta returnKey = "primary"
+meta ready = "peer"
+meta analytics = "peer_info.invite_links.editor"
+
+import inviteEdit
+import navigate
+import text
+import ui
+
+state isEditing = false
+state expires = 2147483647
+state uses = 2147483647
+state tempDate = nil
+state tempCount = nil
+state approval = false
+state name = ""
+state feeOn = false
+state fee = ""
+state saved = false
+state heading = "EditInvitation.NewTitle"
+state button = ["title": "EditInvitation.OK.Create"]
+state canSave = false
+state peer = ["ready": false, "isPublic": false] from inviteEdit.peer()
+state maxFee = 2500 from inviteEdit.maxFee()
+
+func never() = 2147483647
+func approved() = approval && !feeOn && !peer.isPublic
+func feeAmount() = text.digits(fee) == "" ? 0 : text.digits(fee) - 0
+func place(sizes, v) = v == nil || contains(sizes, v) ? sizes : map(sizes, (s, i) => i == max(0, count(sizes, x => x < v) - 1) ? v : s)
+func periodSteps() = place(place([3600, 86400, 604800, never()], tempDate), expires)
+func countSteps() = place(place([1, 10, 50, 100, never()], tempCount), uses)
+func units(seconds, unit) = (seconds - seconds % unit) / unit
+func period(t) = t <= 59 ? l10n("Timer.Seconds_other", t) :
+    t <= 3599 ? l10n("Timer.Minutes_other", units(t, 60)) :
+    t <= 86399 ? l10n("Timer.Hours_other", units(t, 3600)) :
+    t <= 604799 ? l10n("Timer.Days_other", units(t, 86400)) :
+    units(t, 604800) >= 4 ? l10n("Timer.Months_other", units(units(t, 604800), 4)) : l10n("Timer.Weeks_other", units(t, 604800))
+func periodTitle(v) = v == never() ? "∞" : period(v)
+func countTitle(v) = v == never() ? "∞" : inviteEdit.number(v)
+
+component ContextValue(text) { Text(text).font(.row).color(.secondary).padding(top: 1) }
+
+component FeeRow(value, enabled, amount, usd) {
+    HStack(spacing: 0) {
+        Media("lottie:star_currency_new:still").frame(width: 24, height: 24).opacity(enabled ? 1 : 0.8).accessibility(role: "none")
+        Spacer().frame(width: 5)
+        TextField(l10n("InviteLink.Sub.Amount.Placeholder"), text: value)
+            .rich(["transforms": false, "digits": true, "selectOnShake": false]).disabled(!enabled).opacity(enabled ? 1 : 0.8)
+            .id("fee").fillWidth().color(amount > 10000 ? "red" : "text").padding(top: 2, trailing: 10)
+            .onChange { emit("input", "fee", value) }.onTap { emit("submit", "fee") }
+        Text(usd).font(size: 13).color(.secondary).opacity(enabled ? 1 : 0.8).accessibility(l10n("Stars.Subscription.Period.Monthly"))
+    }.padding(h: 10).frame(height: 42).fillWidth()
+}
+
+on appear() {
+    if isEditing {
+        heading = "EditInvitation.EditTitle"
+        button = ["title": "EditInvitation.OK.Save"]
+    }
+    canSave = peer.ready
+}
+
+on change(slot) {
+    if slot == "peer" { canSave = peer.ready }
+}
+
+on input(id, raw) {
+    if id == "fee" && feeOn && !isEditing {
+        let digits = text.digits(raw)
+        if digits != "" && digits - 0 > maxFee {
+            fee = str(maxFee)
+            ui.shake("fee")
+        } else {
+            fee = digits
+        }
+    }
+}
+
+on toggle(id) {
+    if id == "subscription" && !isEditing {
+        feeOn = !feeOn
+        fee = feeOn ? str(min(500, maxFee)) : ""
+    }
+    if id == "approval" && !feeOn && !peer.isPublic {
+        approval = !approval
+    }
+}
+
+on select(id, index) {
+    if id == "period" { expires = periodSteps()[index] ?? expires }
+    if id == "uses" { uses = countSteps()[index] ?? uses }
+}
+
+on open(id) {
+    if id == "expiry" { inviteEdit.pickDate("datePicked", expires) }
+    if id == "count" { inviteEdit.pickCount("countPicked", uses) }
+}
+
+on datePicked(seconds) {
+    expires = seconds
+    tempDate = seconds
+}
+
+on countPicked(n) {
+    uses = n ?? never()
+    tempCount = n
+}
+
+on link(url) { navigate.link(url) }
+
+on submit(id) { emit("primary") }
+
+on primary() {
+    if peer.ready && !saved {
+        saved = true
+        ui.done(["title": name, "date": expires, "count": approved() ? never() : uses, "approval": approved(), "isPublic": peer.isPublic, "fee": feeOn ? fee : nil])
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card { InputRow(text: $name, id: "title", placeholder: l10n("EditInvitation.TitlePlaceholder"), limit: 32) }
+    Footer(text: l10n("EditInvitation.TitleDesc"))
+    SectionGap()
+    Card(trailing: feeOn ? 0 : 1) {
+        SwitchRow(title: l10n("InviteLink.Sub.Text"), on: feeOn, id: "subscription", enabled: !isEditing)
+        if feeOn {
+            RowSeparator()
+            FeeRow(value: $fee, enabled: !isEditing, amount: feeAmount(), usd: inviteEdit.usd(feeAmount()))
+        }
+    }
+    Footer(text: isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"))
+    if !peer.isPublic {
+        SectionGap()
+        Card { SwitchRow(title: l10n("EditInvitation.RequestApproval"), on: approved(), id: "approval", enabled: !feeOn) }
+        Footer(text: feeOn ? l10n("InviteLink.Sub.ReqApproval") : approval ? l10n("EditInvitation.RequestApproval.Channel.On") : l10n("EditInvitation.RequestApproval.Channel.Off"))
+    }
+    SectionGap()
+    Header(text: l10n("EditInvitation.LimitedByPeriod"))
+    let periods = periodSteps()
+    Card(trailing: approved() ? 0 : 1) {
+        StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period").id("period").accessibility(l10n("EditInvitation.LimitedByPeriod"))
+        if !approved() {
+            Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : inviteEdit.expiry(expires)) }
+        }
+    }
+    if !approved() {
+        Footer(text: l10n("EditInvitation.ExpiryDesc"))
+        SectionGap()
+        Header(text: l10n("EditInvitation.LimitedByCount"))
+        let counts = countSteps()
+        Card {
+            StepSliderRow(value: findIndex(counts, v => v == uses), steps: map(counts, v => countTitle(v)), id: "uses").id("uses").accessibility(l10n("EditInvitation.LimitedByCount"))
+            Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: uses == never() ? l10n("EditInvitation.Unlimited") : inviteEdit.number(uses)) }
+        }
+        Footer(text: l10n("EditInvitation.LimitDesc"))
+    }
+}

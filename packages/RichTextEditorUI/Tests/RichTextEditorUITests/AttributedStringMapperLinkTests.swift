@@ -37,8 +37,8 @@ final class AttributedStringMapperLinkTests: XCTestCase {
         ]
         let ca = mapper.characterAttributes(from: dict)
         XCTAssertNil(ca.link)
-        XCTAssertTrue(ca.underline, "underline is still read when there is no link")
-        XCTAssertNotNil(ca.foreground, "foreground is still read when there is no link")
+        XCTAssertTrue(ca.underline)
+        XCTAssertNil(ca.foreground)
     }
 
     func test_roundTrip_linkOnly() {

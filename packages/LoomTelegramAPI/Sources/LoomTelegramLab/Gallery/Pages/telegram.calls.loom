@@ -1,0 +1,157 @@
+import telegram
+import store
+
+title "Calls History"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selectedPeer = nil
+state scope = "all"
+state callCursor = nil
+
+state chats = "__loading__" from telegram.chats.list(folder: "root", count: 8)
+state history = "__loading__" from telegram.calls.history(scope: scope, count: 25, cursor: callCursor)
+state currentCall = "__loading__" from telegram.calls.current(peerId: selectedPeer)
+state displayPeers = "__loading__" from telegram.calls.cachedDisplayPeers(peerId: selectedPeer)
+state serverTime = "__loading__" from telegram.calls.serverTime()
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selectedPeer = savedPeer
+    }
+    if name == "chats" && selectedPeer == nil && chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+        selectedPeer = chats.items[0].peerId
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        HStack(spacing: 10) {
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Calls History & Live Group Calls").font(.title)
+                Text("All / missed call log with cursor pagination, active group calls, and server clock").font(.caption).color(.secondary)
+            }
+            Spacer()
+            Text(serverTime != "__loading__" && serverTime != nil ? "Server time: \(serverTime)" : "Clock: —")
+                .font(size: 11).monospaced().padding(h: 8, v: 4).background(.card).cornerRadius(8).color(.secondary)
+        }
+
+        PanelBox(heading: "Active Group Call", note: selectedPeer ?? "Pick a group") {
+            if chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        for chat in slice(chats.items ?? [], 0, 50) key chat.id {
+                            let active = selectedPeer == chat.peerId
+                            Text(chat.title ?? chat.peer.title ?? chat.peerId)
+                                .font(.caption).padding(h: 10, v: 5)
+                                .background(active ? .accent : .surface)
+                                .color(active ? .accentText : .text)
+                                .cornerRadius(12)
+                                .onTap {
+                                    selectedPeer = chat.peerId
+                                    store.set("telegram.demo.peerId", chat.peerId)
+                                }
+                        }
+                    }
+                }.frame(height: 30)
+            }
+            if currentCall == "__loading__" {
+                StateBanner(kind: "loading", message: "Checking live group call…")
+            } else if currentCall == nil {
+                StateBanner(kind: "empty", message: "No active voice chat or live stream in \(selectedPeer ?? "this chat").")
+            } else {
+                HStack(spacing: 10) {
+                    Circle().fill(.green).frame(width: 10, height: 10)
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text(currentCall.title ?? "Active Group Call").font(.body).bold()
+                        Text(currentCall.isStream == true ? "Live Stream" : "Voice Chat").font(.caption).color(.secondary)
+                    }
+                    Spacer()
+                    Text("Display-as: \(displayPeers != "__loading__" && displayPeers != nil ? count(displayPeers) : 0)").font(.caption).color(.secondary)
+                }.padding(10).background(color(.green, opacity: 0.12)).cornerRadius(10).fillWidth().id("active-call-banner")
+            }
+        }
+
+        PanelBox(heading: "Call Log", note: "Scope: \(scope)") {
+            Segments(titles: ["All Calls", "Missed"], selected: scope == "all" ? 0 : 1, compact: true)
+                .frame(width: 220, height: 30)
+                .onChange {
+                    scope = newValue == 0 ? "all" : "missed"
+                    callCursor = nil
+                    history = "__loading__"
+                }
+                .id("calls-scope")
+
+            if history == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading call history…").id("calls-loading")
+            } else if history == nil {
+                StateBanner(kind: "error", message: "Call history unavailable (calls.read denied).").id("calls-error")
+            } else if count(history.items ?? []) == 0 {
+                StateBanner(kind: "empty", message: "No \(scope) calls recorded.").id("calls-empty")
+            } else {
+                ScrollView {
+                    List(spacing: 6) {
+                        for call in history.items ?? [] key call.id {
+                            let missed = call.discardReason == "missed"
+                            HStack(spacing: 10) {
+                                Text(call.isVideo == true ? "📹" : "📞").font(.body)
+                                VStack(spacing: 2, alignment: .leading) {
+                                    Text(call.peer.title ?? call.peerId ?? "Unknown").font(.body).bold().color(missed ? .red : .text)
+                                    Text("\(call.isIncoming == true ? "Incoming" : "Outgoing") · \(missed ? "Missed" : (call.duration != nil ? formatDuration(call.duration) : (call.discardReason ?? "Ended")))\(call.count > 1 ? " (\(call.count)×)" : "")")
+                                        .font(.caption).color(.secondary)
+                                }
+                                Spacer()
+                                if call.timestamp != nil {
+                                    Text(formatDate(call.timestamp, "short")).font(.caption).color(.secondary)
+                                }
+                            }.padding(8).background(.surface).cornerRadius(8).fillWidth().id("call-" + call.id)
+                        }
+                    }
+                }.frame(height: 200)
+                if history.hasEarlier == true && history.nextCursor != nil {
+                    Button("Load older calls") {
+                        callCursor = history.nextCursor
+                        history = "__loading__"
+                    }.id("calls-load-more")
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.chats.list (live)",
+            "telegram.calls.history (live)",
+            "telegram.calls.current (live)",
+            "telegram.calls.cachedDisplayPeers (once)",
+            "telegram.calls.serverTime (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

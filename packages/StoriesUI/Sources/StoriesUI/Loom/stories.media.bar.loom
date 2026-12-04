@@ -1,0 +1,34 @@
+import storyMedia
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state data = ["selecting": false, "archived": false, "hasItems": false] from storyMedia.bar()
+
+func archiveItem() = ["title": l10n("StoryMedia.Context.Archive"), "id": "archive", "icon": "menu_archive"]
+func selectItem() = ["title": l10n(data.selecting ? "StoryMedia.Done" : "StoryMedia.Select"), "id": "select", "icon": "menu_select_multiple"]
+func moreMenu() = data.archived ? (data.hasItems ? [selectItem()] : []) : (data.hasItems ? [archiveItem(), selectItem()] : [archiveItem()])
+
+on more(id) {
+    if id == "archive" {
+        storyMedia.openArchive()
+    } else if id == "select" {
+        storyMedia.toggleSelection()
+    }
+}
+
+ZStack {
+    if data.selecting {
+        TextButton(title: l10n("Navigation.Done"), size: 13, weight: "medium", color: "accent")
+            .id("done").onTap { storyMedia.toggleSelection() }
+    } else {
+        ImageButton(image: "icon.chatActions", highlightImage: "icon.chatActionsActive", width: 70, height: 50)
+            .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+            .id("more").tapOnPress().onTap {
+                if count(moreMenu()) > 0 {
+                    ui.menu("more", moreMenu())
+                }
+            }
+    }
+}.frame(width: 70, height: 50)

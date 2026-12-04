@@ -1,0 +1,15 @@
+title "Particles"
+
+VStack(spacing: 0, alignment: .leading) {
+    Rect().frame(width: 400, height: 300).fill("#0b1020").clip().particles(
+        birthRate: 0, lifetime: 6, size: 3, x: 0.5, y: 0.5, width: 1, height: 1, shape: "rectangle", mode: "volume", emissionRange: 360,
+        cells: [
+            ["birthRate": 50, "lifetime": 6, "velocity": 50, "velocityRange": 40, "emissionRange": 360, "color": "#f53d3d", "size": 3, "alphaSpeed": -0.05],
+            ["birthRate": 50, "lifetime": 6, "velocity": 50, "velocityRange": 40, "emissionRange": 360, "color": "#f5c93d", "size": 3, "alphaSpeed": -0.05],
+            ["birthRate": 50, "lifetime": 6, "velocity": 50, "velocityRange": 40, "emissionRange": 360, "color": "#5cf53d", "size": 3, "alphaSpeed": -0.05],
+            ["birthRate": 50, "lifetime": 6, "velocity": 50, "velocityRange": 40, "emissionRange": 360, "color": "#3df5c9", "size": 3, "alphaSpeed": -0.05],
+            ["birthRate": 50, "lifetime": 6, "velocity": 50, "velocityRange": 40, "emissionRange": 360, "color": "#3d7af5", "size": 3, "alphaSpeed": -0.05],
+            ["birthRate": 50, "lifetime": 6, "velocity": 50, "velocityRange": 40, "emissionRange": 360, "color": "#c93df5", "size": 3, "alphaSpeed": -0.05]
+        ])
+    Spacer()
+}.fillWidth().fillHeight()

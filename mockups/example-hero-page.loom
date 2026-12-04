@@ -1,0 +1,29 @@
+meta presentation = "push"
+meta title = "AI Agent"
+
+import mock
+import ui
+import "./example-kit.loom"
+
+state actions = [
+    ["id": "key", "title": "Connect API Key", "subtitle": "Claude, ChatGPT, Gemini…", "glyph": "⚿", "color": "#3B82F6"],
+    ["id": "memory", "title": "Memory", "subtitle": "12 facts", "glyph": "✎", "color": "#F59E0B"],
+    ["id": "chats", "title": "Allowed Chats", "subtitle": "3 chats", "glyph": "✉", "color": "#10B981"]
+]
+
+on row(id) { mock.toast(id) }
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .leading) {
+        KitHero(emoji: "🤖", size: 72)
+        KitTitle(text: "Agent")
+        KitSubtitle(text: "Your assistant inside Telegram.")
+        KitList(header: "SETTINGS") {
+            for a in actions key a.id { KitIconRow(id: a.id, title: a.title, subtitle: a.subtitle, glyph: a.glyph, color: a.color, last: a.id == "chats") }
+        }
+        SectionGap()
+        Card { ActionRow(title: "Delete Agent", id: "delete", color: "red") }
+        Spacer().frame(height: 20)
+    }.fillWidth()
+}
+on action(id) { mock.toast(id) }

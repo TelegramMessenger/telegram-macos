@@ -1,0 +1,3177 @@
+{
+ "width": 420,
+ "height": 900,
+ "state": {
+  "rows": []
+ },
+ "scenarios": {
+  "user": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 171,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "mobile",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "+1 555 0105"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "+1 555 0105",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "username",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "@ada"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "@ada",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r2",
+         "index": 2,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "Mathematician and writer"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Mathematician and writer",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 82,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Share Contact"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": true,
+         "pressColor": "highlight",
+         "card": "c3/"
+        },
+        {
+         "id": "c3/r1",
+         "index": 1,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Block User",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "user-coloured": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 171,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "mobile",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "+1 555 0105"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "+1 555 0105",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "username",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "@ada"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "@ada",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r2",
+         "index": 2,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "Mathematician and writer"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Mathematician and writer",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 82,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Share Contact"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": true,
+         "pressColor": "highlight",
+         "card": "c3/"
+        },
+        {
+         "id": "c3/r1",
+         "index": 1,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Block User",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "bot": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 114,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "I convert units and currencies."
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "I convert units and currencies.",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "username",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "@unitbot"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "@unitbot",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 82,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Add to Group or Channel"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": true,
+         "pressColor": "highlight",
+         "card": "c3/"
+        },
+        {
+         "id": "c3/r1",
+         "index": 1,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Report",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "bot-coloured": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 114,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "I convert units and currencies."
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "I convert units and currencies.",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "username",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "@unitbot"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "@unitbot",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 82,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Add to Group or Channel"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": true,
+         "pressColor": "highlight",
+         "card": "c3/"
+        },
+        {
+         "id": "c3/r1",
+         "index": 1,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Report",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "group": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 114,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "Weekly lab meetings and notes."
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Weekly lab meetings and notes.",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "link",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "t.me/labgroup"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "t.me/labgroup",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 82,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Members"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": true,
+         "pressColor": "highlight",
+         "next": {
+          "image": "peerRows:next.accent",
+          "x": 352,
+          "y": 15,
+          "width": 8,
+          "height": 12
+         },
+         "card": "c3/"
+        },
+        {
+         "id": "c3/r1",
+         "index": 1,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Leave Group",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "group-coloured": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 114,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "Weekly lab meetings and notes."
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Weekly lab meetings and notes.",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "link",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "t.me/labgroup"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "t.me/labgroup",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 82,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Members"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": true,
+         "pressColor": "highlight",
+         "next": {
+          "image": "peerRows:next.accent",
+          "x": 352,
+          "y": 15,
+          "width": 8,
+          "height": 12
+         },
+         "card": "c3/"
+        },
+        {
+         "id": "c3/r1",
+         "index": 1,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Leave Group",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "channel": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 114,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "News from the lab, every Friday."
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "News from the lab, every Friday.",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "link",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "t.me/labnews"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "t.me/labnews",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 41,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Leave Channel",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "channel-coloured": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 114,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "News from the lab, every Friday."
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "News from the lab, every Friday.",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "link",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "t.me/labnews"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "t.me/labnews",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 41,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Leave Channel",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "self": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 171,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "mobile",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "+1 555 0100"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "+1 555 0100",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "username",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "@me"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "@me",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r2",
+         "index": 2,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "Out of office until Monday"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Out of office until Monday",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 26,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "footer",
+         "spans": [
+          {
+           "text": "Only you can see your own phone number.",
+           "color": "#757575ff"
+          }
+         ],
+         "fontSize": 11.5,
+         "textX": 14,
+         "textY": 9,
+         "textWidth": 320,
+         "textHeight": 15,
+         "height": 26,
+         "card": "c3/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "self-coloured": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 171,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "mobile",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "+1 555 0100"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "+1 555 0100",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "label": "username",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "@me"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "@me",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r2",
+         "index": 2,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "Out of office until Monday"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Out of office until Monday",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 26,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "footer",
+         "spans": [
+          {
+           "text": "Only you can see your own phone number.",
+           "color": "#757575ff"
+          }
+         ],
+         "fontSize": 11.5,
+         "textX": 14,
+         "textY": 9,
+         "textWidth": 320,
+         "textHeight": 15,
+         "height": 26,
+         "card": "c3/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "business": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 171,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "Fresh bread every morning."
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Fresh bread every morning.",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "kind": "hours",
+         "title": {
+          "id": 0,
+          "text": "business hours",
+          "color": "#828282ff",
+          "size": 13,
+          "x": 14,
+          "y": 10,
+          "width": 88,
+          "height": 16
+         },
+         "status": {
+          "id": 0,
+          "text": "Open",
+          "color": "#31a859ff",
+          "size": 14,
+          "x": 14,
+          "y": 30,
+          "width": 52,
+          "height": 17
+         },
+         "today": {
+          "id": 0,
+          "text": "09:00 - 17:00",
+          "color": "#828282ff",
+          "size": 13,
+          "x": 212,
+          "y": 30,
+          "width": 138,
+          "height": 16
+         },
+         "arrow": "peerRows:hoursDown.theme",
+         "arrowX": 356,
+         "arrowY": 34,
+         "arrowW": 10,
+         "arrowH": 9,
+         "zone": null,
+         "days": [],
+         "daysY": 47,
+         "daysHeight": 0,
+         "height": 57,
+         "border": true,
+         "accessibilityLabel": "business hours",
+         "accessibilityValue": "Open, 09:00 - 17:00",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r2",
+         "index": 2,
+         "label": "location",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "12 Baker Street, London"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "12 Baker Street, London",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 41,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Share Contact"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "business-coloured": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 171,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "Fresh bread every morning."
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Fresh bread every morning.",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "kind": "hours",
+         "title": {
+          "id": 0,
+          "text": "business hours",
+          "color": "#828282ff",
+          "size": 13,
+          "x": 14,
+          "y": 10,
+          "width": 88,
+          "height": 16
+         },
+         "status": {
+          "id": 0,
+          "text": "Open",
+          "color": "#31a859ff",
+          "size": 14,
+          "x": 14,
+          "y": 30,
+          "width": 52,
+          "height": 17
+         },
+         "today": {
+          "id": 0,
+          "text": "09:00 - 17:00",
+          "color": "#828282ff",
+          "size": 13,
+          "x": 212,
+          "y": 30,
+          "width": 138,
+          "height": 16
+         },
+         "arrow": "peerRows:hoursDown.theme",
+         "arrowX": 356,
+         "arrowY": 34,
+         "arrowW": 10,
+         "arrowH": 9,
+         "zone": null,
+         "days": [],
+         "daysY": 47,
+         "daysHeight": 0,
+         "height": 57,
+         "border": true,
+         "accessibilityLabel": "business hours",
+         "accessibilityValue": "Open, 09:00 - 17:00",
+         "card": "c2/"
+        },
+        {
+         "id": "c2/r2",
+         "index": 2,
+         "label": "location",
+         "labelColor": "#999999ff",
+         "labelHeight": 16,
+         "spans": [
+          {
+           "text": "12 Baker Street, London"
+          }
+         ],
+         "textWidth": 300,
+         "textHeight": 17,
+         "height": 57,
+         "labelY": 10,
+         "textY": 30,
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "12 Baker Street, London",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "more": false,
+         "moreSpans": [],
+         "moreX": 0,
+         "moreY": 0,
+         "moreW": 0,
+         "moreH": 0,
+         "shadowX": 0,
+         "shadowY": 0,
+         "desc": "",
+         "card": "c2/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 41,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Share Contact"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#ffffff33",
+       "icon": "white",
+       "fill": "#ffffff00",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "user-edit": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 153,
+      "x": 20,
+      "edit": {
+       "session": 1,
+       "cards": [
+        {
+         "id": 1,
+         "kind": "names",
+         "fields": [
+          {
+           "id": "firstName",
+           "placeholder": "firstName",
+           "text": "Ada",
+           "limit": 255,
+           "separator": true,
+           "bgTop": 26,
+           "bgBottom": 0
+          },
+          {
+           "id": "lastName",
+           "placeholder": "lastName",
+           "text": "Lovelace",
+           "limit": 255,
+           "separator": false,
+           "bgTop": 0,
+           "bgBottom": 26
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "kind": "rows",
+         "fields": [],
+         "rows": [
+          {
+           "id": "a2",
+           "kind": "gap",
+           "index": 2,
+           "height": 20
+          },
+          {
+           "id": "a3",
+           "kind": "action",
+           "index": 3,
+           "height": 41,
+           "label": "Delete Contact",
+           "pressColor": "highlight",
+           "title": {
+            "hosted": false,
+            "spans": [
+             {
+              "text": "Delete Contact",
+              "color": "#ff3b30ff"
+             }
+            ],
+            "size": 14,
+            "weight": "regular",
+            "x": 14,
+            "y": 11,
+            "w": 200,
+            "h": 17
+           },
+           "topRadius": 26,
+           "bottomRadius": 26,
+           "bgTop": 26,
+           "bgBottom": 26
+          }
+         ]
+        }
+       ],
+       "shakeId": "firstName",
+       "emojiTint": "#999999ff",
+       "fill": "#ffffffff",
+       "fieldBackground": "card",
+       "separator": "#e0e0e0ff",
+       "text": "#000000ff",
+       "placeholder": "secondary",
+       "footerColor": "listGray",
+       "counterOverflow": "red",
+       "cornerRadius": 26,
+       "key": "c2/",
+       "width": 380,
+       "coloured": false,
+       "cardFill": "#ffffffff"
+      }
+     }
+    ]
+   },
+   "libraries": {
+    "peerEdit.state": {
+     "value": {
+      "session": 1,
+      "fields": [
+       {
+        "id": "firstName",
+        "placeholder": "firstName",
+        "text": "Ada",
+        "limit": 255,
+        "separator": true,
+        "bgTop": 26,
+        "bgBottom": 0
+       },
+       {
+        "id": "lastName",
+        "placeholder": "lastName",
+        "text": "Lovelace",
+        "limit": 255,
+        "separator": false,
+        "bgTop": 0,
+        "bgBottom": 26
+       }
+      ]
+     }
+    }
+   }
+  },
+  "user-edit-parity": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 153,
+      "x": 20,
+      "edit": {
+       "session": 1,
+       "cards": [
+        {
+         "id": 1,
+         "kind": "names",
+         "fields": [
+          {
+           "id": "firstName",
+           "placeholder": "firstName",
+           "text": "Ada",
+           "limit": 255,
+           "separator": true,
+           "bgTop": 26,
+           "bgBottom": 0
+          },
+          {
+           "id": "lastName",
+           "placeholder": "lastName",
+           "text": "Lovelace",
+           "limit": 255,
+           "separator": false,
+           "bgTop": 0,
+           "bgBottom": 26
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "kind": "rows",
+         "fields": [],
+         "rows": [
+          {
+           "id": "a2",
+           "kind": "gap",
+           "index": 2,
+           "height": 20
+          },
+          {
+           "id": "a3",
+           "kind": "action",
+           "index": 3,
+           "height": 41,
+           "label": "Delete Contact",
+           "pressColor": "highlight",
+           "title": {
+            "hosted": false,
+            "spans": [
+             {
+              "text": "Delete Contact",
+              "color": "#ff3b30ff"
+             }
+            ],
+            "size": 14,
+            "weight": "regular",
+            "x": 14,
+            "y": 11,
+            "w": 200,
+            "h": 17
+           },
+           "topRadius": 26,
+           "bottomRadius": 26,
+           "bgTop": 26,
+           "bgBottom": 26
+          }
+         ]
+        }
+       ],
+       "shakeId": "firstName",
+       "emojiTint": "#999999ff",
+       "fill": "#ffffffff",
+       "fieldBackground": "card",
+       "separator": "#e0e0e0ff",
+       "text": "#000000ff",
+       "placeholder": "secondary",
+       "footerColor": "listGray",
+       "counterOverflow": "red",
+       "cornerRadius": 26,
+       "key": "",
+       "width": 380,
+       "coloured": false,
+       "cardFill": "#00000000"
+      }
+     }
+    ]
+   },
+   "libraries": {
+    "peerEdit.state": {
+     "value": {
+      "session": 1,
+      "fields": [
+       {
+        "id": "firstName",
+        "placeholder": "firstName",
+        "text": "Ada",
+        "limit": 255,
+        "separator": true,
+        "bgTop": 26,
+        "bgBottom": 0
+       },
+       {
+        "id": "lastName",
+        "placeholder": "lastName",
+        "text": "Lovelace",
+        "limit": 255,
+        "separator": false,
+        "bgTop": 0,
+        "bgBottom": 26
+       }
+      ]
+     }
+    }
+   }
+  },
+  "user-edit-coloured": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 153,
+      "x": 20,
+      "edit": {
+       "session": 1,
+       "cards": [
+        {
+         "id": 1,
+         "kind": "names",
+         "fields": [
+          {
+           "id": "firstName",
+           "placeholder": "firstName",
+           "text": "Ada",
+           "limit": 255,
+           "separator": true,
+           "bgTop": 26,
+           "bgBottom": 0
+          },
+          {
+           "id": "lastName",
+           "placeholder": "lastName",
+           "text": "Lovelace",
+           "limit": 255,
+           "separator": false,
+           "bgTop": 0,
+           "bgBottom": 26
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "kind": "rows",
+         "fields": [],
+         "rows": [
+          {
+           "id": "a2",
+           "kind": "gap",
+           "index": 2,
+           "height": 20
+          },
+          {
+           "id": "a3",
+           "kind": "action",
+           "index": 3,
+           "height": 41,
+           "label": "Delete Contact",
+           "pressColor": "highlight",
+           "title": {
+            "hosted": false,
+            "spans": [
+             {
+              "text": "Delete Contact",
+              "color": "#ff3b30ff"
+             }
+            ],
+            "size": 14,
+            "weight": "regular",
+            "x": 14,
+            "y": 11,
+            "w": 200,
+            "h": 17
+           },
+           "topRadius": 26,
+           "bottomRadius": 26,
+           "bgTop": 26,
+           "bgBottom": 26
+          }
+         ]
+        }
+       ],
+       "shakeId": "firstName",
+       "emojiTint": "#999999ff",
+       "fill": "clear",
+       "fieldBackground": "#00000000",
+       "separator": "#ffffff33",
+       "text": "#ffffffff",
+       "placeholder": "secondary",
+       "footerColor": "listGray",
+       "counterOverflow": "red",
+       "cornerRadius": 26,
+       "key": "c2/",
+       "width": 380,
+       "coloured": true,
+       "cardFill": "#ffffffff"
+      }
+     }
+    ]
+   },
+   "libraries": {
+    "peerEdit.state": {
+     "value": {
+      "session": 1,
+      "fields": [
+       {
+        "id": "firstName",
+        "placeholder": "firstName",
+        "text": "Ada",
+        "limit": 255,
+        "separator": true,
+        "bgTop": 26,
+        "bgBottom": 0
+       },
+       {
+        "id": "lastName",
+        "placeholder": "lastName",
+        "text": "Lovelace",
+        "limit": 255,
+        "separator": false,
+        "bgTop": 0,
+        "bgBottom": 26
+       }
+      ]
+     }
+    }
+   }
+  },
+  "user-edit-coloured-parity": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 153,
+      "x": 20,
+      "edit": {
+       "session": 1,
+       "cards": [
+        {
+         "id": 1,
+         "kind": "names",
+         "fields": [
+          {
+           "id": "firstName",
+           "placeholder": "firstName",
+           "text": "Ada",
+           "limit": 255,
+           "separator": true,
+           "bgTop": 26,
+           "bgBottom": 0
+          },
+          {
+           "id": "lastName",
+           "placeholder": "lastName",
+           "text": "Lovelace",
+           "limit": 255,
+           "separator": false,
+           "bgTop": 0,
+           "bgBottom": 26
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "kind": "rows",
+         "fields": [],
+         "rows": [
+          {
+           "id": "a2",
+           "kind": "gap",
+           "index": 2,
+           "height": 20
+          },
+          {
+           "id": "a3",
+           "kind": "action",
+           "index": 3,
+           "height": 41,
+           "label": "Delete Contact",
+           "pressColor": "highlight",
+           "title": {
+            "hosted": false,
+            "spans": [
+             {
+              "text": "Delete Contact",
+              "color": "#ff3b30ff"
+             }
+            ],
+            "size": 14,
+            "weight": "regular",
+            "x": 14,
+            "y": 11,
+            "w": 200,
+            "h": 17
+           },
+           "topRadius": 26,
+           "bottomRadius": 26,
+           "bgTop": 26,
+           "bgBottom": 26
+          }
+         ]
+        }
+       ],
+       "shakeId": "firstName",
+       "emojiTint": "#999999ff",
+       "fill": "clear",
+       "fieldBackground": "#00000000",
+       "separator": "#ffffff33",
+       "text": "#ffffffff",
+       "placeholder": "secondary",
+       "footerColor": "listGray",
+       "counterOverflow": "red",
+       "cornerRadius": 26,
+       "key": "",
+       "width": 380,
+       "coloured": true,
+       "cardFill": "#00000000"
+      }
+     }
+    ]
+   },
+   "libraries": {
+    "peerEdit.state": {
+     "value": {
+      "session": 1,
+      "fields": [
+       {
+        "id": "firstName",
+        "placeholder": "firstName",
+        "text": "Ada",
+        "limit": 255,
+        "separator": true,
+        "bgTop": 26,
+        "bgBottom": 0
+       },
+       {
+        "id": "lastName",
+        "placeholder": "lastName",
+        "text": "Lovelace",
+        "limit": 255,
+        "separator": false,
+        "bgTop": 0,
+        "bgBottom": 26
+       }
+      ]
+     }
+    }
+   }
+  },
+  "group-edit": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 178,
+      "x": 20,
+      "edit": {
+       "session": 1,
+       "cards": [
+        {
+         "id": 1,
+         "kind": "info",
+         "footer": "You can provide an optional description for your group.",
+         "fields": [
+          {
+           "id": "title",
+           "placeholder": "title",
+           "text": "Lab Group",
+           "limit": 255,
+           "separator": true,
+           "bgTop": 26,
+           "bgBottom": 0
+          },
+          {
+           "id": "about",
+           "placeholder": "about",
+           "text": "Weekly lab meetings and notes.",
+           "limit": 255,
+           "separator": false,
+           "bgTop": 0,
+           "bgBottom": 26
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "kind": "rows",
+         "fields": [],
+         "rows": [
+          {
+           "id": "a3",
+           "kind": "gap",
+           "index": 3,
+           "height": 20
+          },
+          {
+           "id": "a4",
+           "kind": "action",
+           "index": 4,
+           "height": 41,
+           "label": "Group Type",
+           "pressColor": "highlight",
+           "title": {
+            "hosted": false,
+            "spans": [
+             {
+              "text": "Group Type"
+             }
+            ],
+            "size": 14,
+            "weight": "regular",
+            "x": 14,
+            "y": 11,
+            "w": 200,
+            "h": 17
+           },
+           "topRadius": 26,
+           "bottomRadius": 26,
+           "bgTop": 26,
+           "bgBottom": 26
+          }
+         ]
+        }
+       ],
+       "shakeId": "title",
+       "emojiTint": "#999999ff",
+       "fill": "#ffffffff",
+       "fieldBackground": "card",
+       "separator": "#e0e0e0ff",
+       "text": "#000000ff",
+       "placeholder": "secondary",
+       "footerColor": "listGray",
+       "counterOverflow": "red",
+       "cornerRadius": 26,
+       "key": "c2/",
+       "width": 380,
+       "coloured": false,
+       "cardFill": "#ffffffff"
+      }
+     }
+    ]
+   },
+   "libraries": {
+    "peerEdit.state": {
+     "value": {
+      "session": 1,
+      "fields": [
+       {
+        "id": "title",
+        "placeholder": "title",
+        "text": "Lab Group",
+        "limit": 255,
+        "separator": true,
+        "bgTop": 26,
+        "bgBottom": 0
+       },
+       {
+        "id": "about",
+        "placeholder": "about",
+        "text": "Weekly lab meetings and notes.",
+        "limit": 255,
+        "separator": false,
+        "bgTop": 0,
+        "bgBottom": 26
+       }
+      ]
+     }
+    }
+   }
+  },
+  "group-edit-parity": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 178,
+      "x": 20,
+      "edit": {
+       "session": 1,
+       "cards": [
+        {
+         "id": 1,
+         "kind": "info",
+         "footer": "You can provide an optional description for your group.",
+         "fields": [
+          {
+           "id": "title",
+           "placeholder": "title",
+           "text": "Lab Group",
+           "limit": 255,
+           "separator": true,
+           "bgTop": 26,
+           "bgBottom": 0
+          },
+          {
+           "id": "about",
+           "placeholder": "about",
+           "text": "Weekly lab meetings and notes.",
+           "limit": 255,
+           "separator": false,
+           "bgTop": 0,
+           "bgBottom": 26
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "kind": "rows",
+         "fields": [],
+         "rows": [
+          {
+           "id": "a3",
+           "kind": "gap",
+           "index": 3,
+           "height": 20
+          },
+          {
+           "id": "a4",
+           "kind": "action",
+           "index": 4,
+           "height": 41,
+           "label": "Group Type",
+           "pressColor": "highlight",
+           "title": {
+            "hosted": false,
+            "spans": [
+             {
+              "text": "Group Type"
+             }
+            ],
+            "size": 14,
+            "weight": "regular",
+            "x": 14,
+            "y": 11,
+            "w": 200,
+            "h": 17
+           },
+           "topRadius": 26,
+           "bottomRadius": 26,
+           "bgTop": 26,
+           "bgBottom": 26
+          }
+         ]
+        }
+       ],
+       "shakeId": "title",
+       "emojiTint": "#999999ff",
+       "fill": "#ffffffff",
+       "fieldBackground": "card",
+       "separator": "#e0e0e0ff",
+       "text": "#000000ff",
+       "placeholder": "secondary",
+       "footerColor": "listGray",
+       "counterOverflow": "red",
+       "cornerRadius": 26,
+       "key": "",
+       "width": 380,
+       "coloured": false,
+       "cardFill": "#00000000"
+      }
+     }
+    ]
+   },
+   "libraries": {
+    "peerEdit.state": {
+     "value": {
+      "session": 1,
+      "fields": [
+       {
+        "id": "title",
+        "placeholder": "title",
+        "text": "Lab Group",
+        "limit": 255,
+        "separator": true,
+        "bgTop": 26,
+        "bgBottom": 0
+       },
+       {
+        "id": "about",
+        "placeholder": "about",
+        "text": "Weekly lab meetings and notes.",
+        "limit": 255,
+        "separator": false,
+        "bgTop": 0,
+        "bgBottom": 26
+       }
+      ]
+     }
+    }
+   }
+  },
+  "group-edit-coloured": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 178,
+      "x": 20,
+      "edit": {
+       "session": 1,
+       "cards": [
+        {
+         "id": 1,
+         "kind": "info",
+         "footer": "You can provide an optional description for your group.",
+         "fields": [
+          {
+           "id": "title",
+           "placeholder": "title",
+           "text": "Lab Group",
+           "limit": 255,
+           "separator": true,
+           "bgTop": 26,
+           "bgBottom": 0
+          },
+          {
+           "id": "about",
+           "placeholder": "about",
+           "text": "Weekly lab meetings and notes.",
+           "limit": 255,
+           "separator": false,
+           "bgTop": 0,
+           "bgBottom": 26
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "kind": "rows",
+         "fields": [],
+         "rows": [
+          {
+           "id": "a3",
+           "kind": "gap",
+           "index": 3,
+           "height": 20
+          },
+          {
+           "id": "a4",
+           "kind": "action",
+           "index": 4,
+           "height": 41,
+           "label": "Group Type",
+           "pressColor": "highlight",
+           "title": {
+            "hosted": false,
+            "spans": [
+             {
+              "text": "Group Type"
+             }
+            ],
+            "size": 14,
+            "weight": "regular",
+            "x": 14,
+            "y": 11,
+            "w": 200,
+            "h": 17
+           },
+           "topRadius": 26,
+           "bottomRadius": 26,
+           "bgTop": 26,
+           "bgBottom": 26
+          }
+         ]
+        }
+       ],
+       "shakeId": "title",
+       "emojiTint": "#999999ff",
+       "fill": "clear",
+       "fieldBackground": "#00000000",
+       "separator": "#ffffff33",
+       "text": "#ffffffff",
+       "placeholder": "secondary",
+       "footerColor": "listGray",
+       "counterOverflow": "red",
+       "cornerRadius": 26,
+       "key": "c2/",
+       "width": 380,
+       "coloured": true,
+       "cardFill": "#ffffffff"
+      }
+     }
+    ]
+   },
+   "libraries": {
+    "peerEdit.state": {
+     "value": {
+      "session": 1,
+      "fields": [
+       {
+        "id": "title",
+        "placeholder": "title",
+        "text": "Lab Group",
+        "limit": 255,
+        "separator": true,
+        "bgTop": 26,
+        "bgBottom": 0
+       },
+       {
+        "id": "about",
+        "placeholder": "about",
+        "text": "Weekly lab meetings and notes.",
+        "limit": 255,
+        "separator": false,
+        "bgTop": 0,
+        "bgBottom": 26
+       }
+      ]
+     }
+    }
+   }
+  },
+  "group-edit-coloured-parity": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 178,
+      "x": 20,
+      "edit": {
+       "session": 1,
+       "cards": [
+        {
+         "id": 1,
+         "kind": "info",
+         "footer": "You can provide an optional description for your group.",
+         "fields": [
+          {
+           "id": "title",
+           "placeholder": "title",
+           "text": "Lab Group",
+           "limit": 255,
+           "separator": true,
+           "bgTop": 26,
+           "bgBottom": 0
+          },
+          {
+           "id": "about",
+           "placeholder": "about",
+           "text": "Weekly lab meetings and notes.",
+           "limit": 255,
+           "separator": false,
+           "bgTop": 0,
+           "bgBottom": 26
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "kind": "rows",
+         "fields": [],
+         "rows": [
+          {
+           "id": "a3",
+           "kind": "gap",
+           "index": 3,
+           "height": 20
+          },
+          {
+           "id": "a4",
+           "kind": "action",
+           "index": 4,
+           "height": 41,
+           "label": "Group Type",
+           "pressColor": "highlight",
+           "title": {
+            "hosted": false,
+            "spans": [
+             {
+              "text": "Group Type"
+             }
+            ],
+            "size": 14,
+            "weight": "regular",
+            "x": 14,
+            "y": 11,
+            "w": 200,
+            "h": 17
+           },
+           "topRadius": 26,
+           "bottomRadius": 26,
+           "bgTop": 26,
+           "bgBottom": 26
+          }
+         ]
+        }
+       ],
+       "shakeId": "title",
+       "emojiTint": "#999999ff",
+       "fill": "clear",
+       "fieldBackground": "#00000000",
+       "separator": "#ffffff33",
+       "text": "#ffffffff",
+       "placeholder": "secondary",
+       "footerColor": "listGray",
+       "counterOverflow": "red",
+       "cornerRadius": 26,
+       "key": "",
+       "width": 380,
+       "coloured": true,
+       "cardFill": "#00000000"
+      }
+     }
+    ]
+   },
+   "libraries": {
+    "peerEdit.state": {
+     "value": {
+      "session": 1,
+      "fields": [
+       {
+        "id": "title",
+        "placeholder": "title",
+        "text": "Lab Group",
+        "limit": 255,
+        "separator": true,
+        "bgTop": 26,
+        "bgBottom": 0
+       },
+       {
+        "id": "about",
+        "placeholder": "about",
+        "text": "Weekly lab meetings and notes.",
+        "limit": 255,
+        "separator": false,
+        "bgTop": 0,
+        "bgBottom": 26
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,65 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import videoPip
+
+state ring = ["state": "none", "progress": 0, "force": false] from videoPip.ring()
+state corner = "topRight"
+state startX = 0
+state startY = 0
+state opacity = 1
+
+func isRight(c) = c == "topRight" || c == "bottomRight"
+func isTop(c) = c == "topRight" || c == "topLeft"
+func cornerX(c, w) = isRight(c) ? w - 200 - 20 : 20
+func cornerY(c, h) = isTop(c) ? h - 200 - 130 : 100
+func outsideX(c, w) = isRight(c) ? w : -200
+func edgeOpacity(x, w) = x + 200 > w ? 1 - (x + 200 - w) / 200 : (x < 0 ? 1 - abs(x) / 200 : 1)
+func nearestCorner(x, y, w, h) = x + 100 > w / 2 ? (y + 100 > h / 2 ? "topRight" : "bottomRight") : (y + 100 > h / 2 ? "topLeft" : "bottomLeft")
+
+on show(w, h, placed, animated) {
+    if !placed {
+        videoPip.place(outsideX(corner, w), cornerY(corner, h), false)
+    }
+    videoPip.place(cornerX(corner, w), cornerY(corner, h), animated)
+}
+
+on hide(w, h, animated) {
+    videoPip.slideOut(outsideX(corner, w), cornerY(corner, h), animated)
+}
+
+on pointerDown(x, y) {
+    startX = x
+    startY = y
+}
+
+on pointerDrag(dx, dy, w, h) {
+    let x = startX + dx
+    videoPip.place(x, startY + dy, false)
+    opacity = edgeOpacity(x, w)
+    videoPip.fade(opacity, false)
+}
+
+on pointerUp(x, y, w, h) {
+    if x == startX && y == startY {
+        videoPip.playOrPause()
+    }
+    if opacity < 0.5 {
+        videoPip.stop()
+    } else {
+        corner = nearestCorner(x, y, w, h)
+        videoPip.place(cornerX(corner, w), cornerY(corner, h), true)
+    }
+    opacity = 1
+    videoPip.fade(1, true)
+}
+
+ZStack {
+    //TODOLOOM(E-191) the bubble is placed and dragged through the host's window mouse handlers, and the round video with its ring is legacy native media drawn above Loom layers, until Loom has a floating window overlay
+    Media("videoPip:video:\(ring.state):\(ring.progress):\(ring.force)")
+        .frame(width: 200, height: 200)
+        .id("video")
+}
+    .frame(width: 200, height: 200)
+    .id("bubble")

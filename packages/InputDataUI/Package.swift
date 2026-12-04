@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -8,33 +8,32 @@ let package = Package(
     products: [.library(name: "InputDataUI", targets: ["InputDataUI"])],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "SecureIdUtils", path: "../SecureIdUtils"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
-        .package(name: "TGModernGrowingTextView", path: "../TGModernGrowingTextView"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ],
     targets: [
         .target(name: "InputDataUI", dependencies: [
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "GeneralRows", package: "GeneralRows"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
-            .product(name: "TelegramUtils", package: "TelegramUtils"),
-            .product(name: "SecureIdUtils", package: "SecureIdUtils"),
-            .product(name: "TGModernGrowingTextView", package: "TGModernGrowingTextView"),
             .product(name: "AppAnalytics", package: "AppAnalytics"),
-        ]),
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "LoomUI", package: "Loom"),
+        ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "InputDataUITests", dependencies: [
             "InputDataUI",
+            .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "GeneralRows", package: "GeneralRows"),
+            .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "AppAnalytics", package: "AppAnalytics"),
             .product(name: "rnoise", package: "rnoise"),
-            .product(name: "TGModernGrowingTextView", package: "TGModernGrowingTextView"),
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
         ])
     ]
 )

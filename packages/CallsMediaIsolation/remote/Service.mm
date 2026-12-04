@@ -90,7 +90,7 @@ public:
         image.SetRtpTimestamp(uint32_t(xpc_dictionary_get_uint64(request, "timestamp")));
         image.ntp_time_ms_ = xpc_dictionary_get_int64(request, "ntp");
         image.SetFrameType(xpc_dictionary_get_bool(request, "key") ? webrtc::VideoFrameType::kVideoFrameKey : webrtc::VideoFrameType::kVideoFrameDelta);
-        absl::optional<webrtc::ColorSpace> color;
+        std::optional<webrtc::ColorSpace> color;
         if (!getColor(request, color)) return;
         image.SetColorSpace(color);
         frame_.reset();
@@ -131,7 +131,7 @@ public:
             mach_port_deallocate(mach_task_self(), port);
             xpc_dictionary_set_uint64(reply, "width", buffer->width());
             xpc_dictionary_set_uint64(reply, "height", buffer->height());
-            xpc_dictionary_set_uint64(reply, "timestamp", frame_->timestamp());
+            xpc_dictionary_set_uint64(reply, "timestamp", frame_->rtp_timestamp());
             xpc_dictionary_set_int64(reply, "time_us", frame_->timestamp_us());
             xpc_dictionary_set_int64(reply, "qp", qp_ ? int(*qp_) : -1);
             putColor(reply, frame_->color_space() ? &*frame_->color_space() : nullptr);
@@ -150,7 +150,7 @@ public:
         std::atomic_store(&activeMarker_, std::shared_ptr<calls::FaultMarker>());
     }
     int32_t Decoded(webrtc::VideoFrame &frame) override { frame_ = frame; return 0; }
-    void Decoded(webrtc::VideoFrame &frame, absl::optional<int32_t>, absl::optional<uint8_t> qp) override { frame_ = frame; qp_ = qp; }
+    void Decoded(webrtc::VideoFrame &frame, std::optional<int32_t>, std::optional<uint8_t> qp) override { frame_ = frame; qp_ = qp; }
     std::atomic<uint64_t> started{0};
     uint64_t audioStartedAt() const { return audio_.startedAt(); }
     bool stopAudio() { return audio_.stop(); }
@@ -169,8 +169,8 @@ private:
     audio::ServiceSession audio_;
     std::unique_ptr<webrtc::VideoDecoder> decoder_;
     webrtc::VideoCodecType codec_ = webrtc::kVideoCodecGeneric;
-    absl::optional<webrtc::VideoFrame> frame_;
-    absl::optional<uint8_t> qp_;
+    std::optional<webrtc::VideoFrame> frame_;
+    std::optional<uint8_t> qp_;
     SurfacePool<Surface> surfaces_;
     uint64_t allocations_ = 0;
 };

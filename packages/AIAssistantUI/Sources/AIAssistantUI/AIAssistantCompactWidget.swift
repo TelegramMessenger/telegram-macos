@@ -56,13 +56,13 @@ enum AIAssistantCompactWidget {
         switch object["state"] as? String {
         case "done":
             state = .done
-            headline = strings().aiAssistantCompactWidgetConversationCompacted
+            headline = L.aiAssistant.compactWidgetConversationCompacted
         case "failed":
             state = .failed
-            headline = strings().aiAssistantCompactWidgetCompactionFailed
+            headline = L.aiAssistant.compactWidgetCompactionFailed
         default:
             state = .running
-            headline = strings().aiAssistantCompactWidgetCompactingConversation
+            headline = L.aiAssistant.compactWidgetCompactingConversation
         }
         return ChatCustomActivity(state: state, headline: headline, title: nil, start: started, end: nil, total: 0, steps: [], canStop: false, canRetry: false, hasDetails: false, compaction: ChatCustomActivity.Compaction(count: count, summary: summary, error: error, earlier: state == .done ? earlier : 0, showsEarlier: showsEarlier, concealing: state == .done && concealing))
     }

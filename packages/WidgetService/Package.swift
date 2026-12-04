@@ -23,6 +23,7 @@ let package = Package(
                 .product(name: "WidgetEngineServer", package: "WidgetEngineXPC"),
                 .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderServer", package: "WidgetRenderXPC"),
+                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
             ],
             path: "Sources/WidgetServiceServer"),
         .testTarget(

@@ -1,7 +1,6 @@
 import Cocoa
 import ChatHistoryModel
 import TelegramCore
-import InAppVideoServices
 import Postbox
 import TGUIKit
 import SwiftSignalKit
@@ -29,9 +28,7 @@ public class WPArticleLayout: WPLayout {
     
     public private(set) var duration:(TextNodeLayout, TextNode)?
     private let durationAttributed:NSAttributedString?
-    private let fetchDisposable = MetaDisposable()
-    private let downloadSettings: AutomaticMediaDownloadSettings
-    
+
     public private(set) var groupLayout: GroupedLayout?
     public private(set) var parameters:[ChatMediaLayoutParameters] = []
 
@@ -75,8 +72,6 @@ public class WPArticleLayout: WPLayout {
             
         }
         
-        self.downloadSettings = downloadSettings
-        
         super.init(with: content, context: context, chatInteraction: chatInteraction, parent:parent, fontSize: fontSize, presentation: presentation, approximateSynchronousValue: approximateSynchronousValue, mayCopyText: mayCopyText, entities: entities, adAttribute: adAttribute)
         
         if let mediaCount = mediaCount, mediaCount > 1 {
@@ -112,7 +107,7 @@ public class WPArticleLayout: WPLayout {
                 let parameters = ChatMediaGalleryParameters(showMedia: { [weak self] _ in
                     guard let `self` = self else {return}
 //
-                    showInstantViewGallery(context: context, medias: instantMedias, firstIndex: i, firstStableId: ChatHistoryEntryId.message(parent), parent: parent, self.table, weakParameters)
+                    showInstantViewGallery(context: context, medias: instantMedias, firstIndex: i, firstStableId: ChatHistoryEntryId.message(parent), parent: parent, self.historySource, weakParameters)
                     
                 }, showMessage: { [weak chatInteraction] _ in
                     chatInteraction?.focusMessageId(nil, .init(messageId: parent.id, string: nil), .CenterEmpty)
@@ -182,15 +177,7 @@ public class WPArticleLayout: WPLayout {
             _ = sharedVideoLoader.fetch(for: content).start()
         }
     }
-    
-    public var isAutoDownloable: Bool {
-        return downloadSettings.isDownloable(parent)
-    }
-    
-    deinit {
-        fetchDisposable.dispose()
-    }
-    
+
     private let mediaTypes:[String] = ["photo","video"]
     private let fullSizeSites:[String] = ["instagram","twitter"]
     

@@ -2,10 +2,6 @@ import Foundation
 import SwiftSignalKit
 import TGUIKit
 
-enum EditAccountProfileSaveError {
-    case generic
-}
-
 final class EditAccountProfileSaveAction {
     private let disposable = MetaDisposable()
     private var operationId: UUID?

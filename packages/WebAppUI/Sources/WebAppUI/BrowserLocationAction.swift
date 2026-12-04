@@ -109,8 +109,8 @@ final class BrowserLocationAction {
             }
             self.phase = .prompt
             let values = MarkdownTemplateValues()
-            let information = values.render(strings().webAppLocationPermissionText(values.insert(self.bot.displayTitle), values.insert(self.bot.displayTitle)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.darkGrayText), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.darkGrayText), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accent), linkAttribute: { _ in nil }), transform: { $0.detectBold(with: .medium(.text)) })
-            verifyAlert(for: window, information: nil, ok: strings().webAppLocationPermissionAllow, cancel: strings().webAppLocationPermissionDecline, successHandler: { [weak self] _ in
+            let information = values.render(L.webApp.locationPermissionText(values.insert(self.bot.displayTitle), values.insert(self.bot.displayTitle)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.darkGrayText), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.darkGrayText), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accent), linkAttribute: { _ in nil }), transform: { $0.detectBold(with: .medium(.text)) })
+            verifyAlert(for: window, information: nil, ok: L.webApp.locationPermissionAllow, cancel: L.webApp.locationPermissionDecline, successHandler: { [weak self] _ in
                 self?.savePermission(true)
             }, cancelHandler: { [weak self] in
                 self?.savePermission(false)
@@ -135,7 +135,7 @@ final class BrowserLocationAction {
                 }
                 if allowed {
                     if let window = self.window {
-                        showModalText(for: window, text: strings().webAppLocationPermissionSucceed(self.bot.displayTitle))
+                        showModalText(for: window, text: L.webApp.locationPermissionSucceed(self.bot.displayTitle))
                     }
                     guard self.isCurrent(.saving) else {
                         return

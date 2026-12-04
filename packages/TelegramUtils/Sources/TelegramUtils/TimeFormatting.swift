@@ -15,26 +15,26 @@ import TelegramContext
 public func autoremoveLocalized(_ ttl: Int, roundToCeil: Bool = false) -> String {
     var localized: String = ""
      if ttl <= 59 {
-        localized = strings().timerSecondsOther(ttl)
+        localized = L.timer.seconds(ttl)
     } else if ttl <= 3599 {
-        localized = strings().timerMinutesOther(ttl / 60)
+        localized = L.timer.minutes(ttl / 60)
     } else if ttl <= 86399 {
-        localized = strings().timerHoursOther(ttl / 60 / 60)
+        localized = L.timer.hours(ttl / 60 / 60)
     } else if ttl <= 604799 {
         if roundToCeil {
-            localized = strings().timerDaysOther(Int(ceil(Float(ttl) / 60 / 60 / 24)))
+            localized = L.timer.days(Int(ceil(Float(ttl) / 60 / 60 / 24)))
         } else {
-            localized = strings().timerDaysOther(ttl / 60 / 60 / 24)
+            localized = L.timer.days(ttl / 60 / 60 / 24)
         }
     } else {
         if roundToCeil {
-            localized = strings().timerWeeksOther(Int(ceil(Float(ttl) / 60 / 60 / 24 / 7)))
+            localized = L.timer.weeks(Int(ceil(Float(ttl) / 60 / 60 / 24 / 7)))
         } else {
             let weeks = ttl / 60 / 60 / 24 / 7
             if weeks >= 4 {
-                localized = strings().timerMonthsOther(weeks / 4)
+                localized = L.timer.months(weeks / 4)
             } else {
-                localized = strings().timerWeeksOther(weeks)
+                localized = L.timer.weeks(weeks)
             }
         }
     }
@@ -43,19 +43,19 @@ public func autoremoveLocalized(_ ttl: Int, roundToCeil: Bool = false) -> String
 
 public func shortTimeIntervalString(value: Int32) -> String {
     if value < 60 {
-        return strings().messageTimerShortSeconds("\(max(1, value))")
+        return L.messageTimer.shortSeconds("\(max(1, value))")
     } else if value < 60 * 60 {
-        return strings().messageTimerShortMinutes("\(max(1, value / 60))")
+        return L.messageTimer.shortMinutes("\(max(1, value / 60))")
     } else if value < 60 * 60 * 24 {
-        return strings().messageTimerShortHours("\(max(1, value / (60 * 60)))")
+        return L.messageTimer.shortHours("\(max(1, value / (60 * 60)))")
     } else if value <= 60 * 60 * 24 * 7 {
-        return strings().messageTimerShortDays("\(max(1, value / (60 * 60 * 24)))")
+        return L.messageTimer.shortDays("\(max(1, value / (60 * 60 * 24)))")
     } else {
         let weeks = max(1, value / (60 * 60 * 24 * 7))
         if weeks < 4 {
-            return strings().messageTimerShortWeeks("\(weeks)")
+            return L.messageTimer.shortWeeks("\(weeks)")
         } else {
-            return strings().messageTimerShortMonths("\(weeks / 4)")
+            return L.messageTimer.shortMonths("\(weeks / 4)")
         }
     }
 }
@@ -63,24 +63,24 @@ public func shortTimeIntervalString(value: Int32) -> String {
 public func slowModeTooltipText(_ timeout: Int32) -> String {
     let minutes = timeout / 60
     let seconds = timeout % 60
-    return strings().channelSlowModeToolTip(minutes < 10 ? "0\(minutes)" : "\(minutes)", seconds < 10 ? "0\(seconds)" : "\(seconds)")
+    return L.channel.slowModeToolTip(minutes < 10 ? "0\(minutes)" : "\(minutes)", seconds < 10 ? "0\(seconds)" : "\(seconds)")
 }
 
 public func timeIntervalString( _ value: Int, months: Bool = false) -> String {
     if value < 60 {
-        return strings().timerSecondsOther(value)
+        return L.timer.seconds(value)
     } else if value < 60 * 60 {
-        return strings().timerMinutesOther(max(1, value / 60))
+        return L.timer.minutes(max(1, value / 60))
     } else if value < 60 * 60 * 24 {
-        return strings().timerHoursOther(max(1, value / (60 * 60)))
+        return L.timer.hours(max(1, value / (60 * 60)))
     } else if value < 60 * 60 * 24 * 7 {
-        return strings().timerDaysOther(max(1, value / (60 * 60 * 24)))
+        return L.timer.days(max(1, value / (60 * 60 * 24)))
     } else if value < 60 * 60 * 24 * 30 {
-        return strings().timerWeeksOther(max(1, value / (60 * 60 * 24 * 7)))
+        return L.timer.weeks(max(1, value / (60 * 60 * 24 * 7)))
     } else if value < 60 * 60 * 24 * 360 || months {
-        return strings().timerMonthsOther(max(1, value / (60 * 60 * 24 * 30)))
+        return L.timer.months(max(1, value / (60 * 60 * 24 * 30)))
     } else {
-        return strings().timerYearsOther(max(1, value / (60 * 60 * 24 * 365)))
+        return L.timer.years(max(1, value / (60 * 60 * 24 * 365)))
     }
 }
 

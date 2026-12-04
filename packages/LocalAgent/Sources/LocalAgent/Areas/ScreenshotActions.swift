@@ -1,6 +1,7 @@
 import Localization
 import Foundation
 import SwiftSignalKit
+import TelegramContext
 
 public protocol LocalAgentScreenshotEnvironment: AnyObject {
     func screenshot(includeAssistant: Bool) -> Data?
@@ -18,12 +19,12 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         let includeAssistant = params["include_assistant"] as? Bool ?? false
-        return confirmIfNeeded(rule, request(L10n.screenshotActionsCaptureWindow)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, request(L.screenshotActions.captureWindow)).flatMap { () -> Result<Any, LocalAgentActionError> in
             guard let data = self.environment.screenshot(includeAssistant: includeAssistant), !data.isEmpty else {
-                return .failure(.failed(L10n.screenshotActionsCaptureFailed))
+                return .failure(.failed(L.screenshotActions.captureFailed))
             }
             guard data.count <= LocalAgentActionDispatcher.maxFileBytes else {
-                return .failure(.failed(L10n.screenshotActionsScreenshotTooLarge))
+                return .failure(.failed(L.screenshotActions.screenshotTooLarge))
             }
             let isPNG = data.starts(with: [0x89, 0x50, 0x4E, 0x47])
             return .success(["name": isPNG ? "telegram-screenshot.png" : "telegram-screenshot.jpg", "kind": LocalAgentFile.Kind.photo.rawValue, "mime_type": isPNG ? "image/png" : "image/jpeg", "bytes": data.count, "data": LocalAgentPayload(data: data)])
@@ -33,9 +34,9 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func screenshot(includeAssistant: Bool) -> Data? {
-        guard let hook = LocalAgentHooks.shared?.screenshot else {
+        guard let signal = AppActions.perform(.localAgentScreenshot, context, includeAssistant) else {
             return nil
         }
-        return wait(hook(context, includeAssistant) |> take(1), timeout: 20).flatMap { $0 }
+        return wait(signal |> take(1), timeout: 20).flatMap { $0 }
     }
 }

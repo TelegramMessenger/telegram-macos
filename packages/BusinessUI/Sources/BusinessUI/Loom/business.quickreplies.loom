@@ -1,0 +1,98 @@
+title "Business.QuickReply.Title"
+meta done = "Navigation.Edit"
+meta doneState = "bar"
+meta analytics = "settings.business.quick_replies"
+meta priority = "medium"
+
+import ui
+import quickReplies
+
+state replies = ["ready": false, "limit": 18, "avatar": "", "items": []] from quickReplies.list()
+state editing = false
+state bar = ["title": "Navigation.Edit", "enabled": true]
+state removing = ""
+
+func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
+
+on done() {
+    editing = !editing
+    bar = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true]
+}
+on open(id) {
+    if id == "add" {
+        quickReplies.add()
+    } else if !editing {
+        quickReplies.open(id)
+    }
+}
+on menu(id) {
+    if id != "add" {
+        ui.menu("rowAction", [["title": l10n("Business.QuickReply.EditName"), "id": ["editName", id], "icon": "menu_edit"]])
+    }
+}
+on rowAction(pick) {
+    if pick[0] == "editName" { quickReplies.editName(pick[1]) }
+}
+on remove(id) {
+    removing = id
+    ui.confirm("removeConfirmed", nil, l10n("Business.QuickReply.ConfirmDelete"), l10n("Modal.Delete"))
+}
+on removeConfirmed() { quickReplies.remove(removing) }
+on reordered(from, to) {
+    if from != to {
+        replies["items"] = moved(replies.items, from, to)
+        quickReplies.reorder(map(replies.items, "id"))
+    }
+}
+
+component ReplyRow(r, avatar, editing) {
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            Image(avatar).frame(width: 30, height: 30).cornerRadius(15).clip()
+            HStack(spacing: 0) {
+                Text(spans: r.spans).font(.body).color(.secondary).lineLimit(1).disabled(true)
+                if r.more > 0 {
+                    Spacer().frame(width: 5)
+                    Text(l10n("Business.QuickReply.More1_other", r.more)).font(size: 11, weight: .medium).color(.secondary).lineLimit(1).textAlign(.center).padding(h: 3, v: 2).background(color("secondary", 0.2)).cornerRadius(4, curve: "continuous").margin(top: -2, bottom: -2).offsetY(1)
+                }
+            }.padding(leading: 10)
+            Spacer().frame(minWidth: 0)
+        }.padding(leading: editing ? 47 : 7, trailing: (editing ? 61 : 41) - (r.more > 0 ? 6 : 0)).fillWidth().fillHeight()
+        if editing {
+            ImageButton(image: "icon.deleteItem").transition("fade").onTap { emit("remove", r.id) }.padding(leading: 20)
+            HStack(spacing: 0) { Spacer(); ZStack { Image("icon.resort") }.frame(width: 24, height: 24).transition("fade") }.padding(trailing: 14).fillWidth()
+        }
+    }.frame(height: 42).fillWidth().pressColor(editing ? "" : "highlight").mask("row").onTap { if !editing { emit("open", r.id) } }.onMenu { emit("menu", r.id) }.id(r.id)
+}
+
+SettingsScreen {
+    let items = replies.items
+    let full = replies.ready && count(items) >= replies.limit
+    SectionGap()
+    StickerHeader(source: "lottie:business_quick_reply", text: l10n("Business.QuickReply.Header"))
+    SectionGap()
+    Card(trailing: 0) {
+        if !full {
+            ZStack(alignment: .bottom) {
+                Row(id: "add", height: 41) { Image("icon.stickersAddFeatured").padding(top: 2, trailing: 10); RowTitle(text: l10n("Business.QuickReply.Add"), color: "accent"); Spacer() }
+                if count(items) > 0 { RowSeparator(inset: 40) }
+            }
+        }
+        if editing {
+            for r, i in items key r.id {
+                ZStack(alignment: .bottom) {
+                    ReplyRow(r: r, avatar: replies.avatar, editing: true)
+                    if i < count(items) - 1 { RowSeparator(inset: 40) }
+                }
+            }.onMove { emit("reordered", from, to) }
+        } else {
+            for r, i in items key r.id {
+                ZStack(alignment: .bottom) {
+                    ReplyRow(r: r, avatar: replies.avatar, editing: false)
+                    if i < count(items) - 1 { RowSeparator(inset: 40) }
+                }
+            }
+        }
+    }
+    SectionGap()
+}

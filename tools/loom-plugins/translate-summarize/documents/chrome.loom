@@ -1,0 +1,34 @@
+component Header(title, subtitle) {
+    HStack(spacing: 10, alignment: .center) {
+        Image("icon.png").frame(width: 34, height: 34).cornerRadius(8)
+        VStack(spacing: 2, alignment: .leading) {
+            Text(title).font(size: 16, weight: .semibold).lineLimit(1)
+            Text(subtitle).font(size: 11).color(.secondary).lineLimit(1)
+        }.grow(1)
+        slot trailing {}
+    }.fillWidth()
+}
+
+component Box(label, badge = "") {
+    VStack(spacing: 6, alignment: .leading) {
+        HStack {
+            Text(label).font(size: 11, weight: .semibold).color(.secondary)
+            Spacer()
+            if badge != "" {
+                Text(badge).font(size: 10, weight: .semibold).padding(h: 6, v: 2).background(color(.accent, opacity: 0.14)).color(.accent).cornerRadius(6)
+            }
+        }.fillWidth()
+        content
+    }.padding(12).fillWidth().background(.card).cornerRadius(12)
+}
+
+component StateCard(kind, title, detail) {
+    VStack(spacing: 6, alignment: .leading) {
+        HStack(spacing: 8) {
+            if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+            Text(title).font(size: 13, weight: .semibold).color(kind == "error" ? .red : .text)
+        }
+        Text(detail).font(size: 12).color(.secondary).fillWidth()
+        content
+    }.padding(12).fillWidth().background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(10)
+}

@@ -3,7 +3,6 @@ import WalletContext
 import WalletEngineFFI
 import TelegramTheme
 import TelegramContext
-import GeneralRows
 import Localization
 
 @available(macOS 10.15, *)
@@ -29,11 +28,11 @@ public struct WalletTransferPresentation {
         public var explanation: String? {
             switch self {
             case .text, .cell:
-                return strings().walletTransferPresentationSignTextExplanation
+                return L.wallet.transferPresentationSignTextExplanation
             case .binary:
                 return nil
             case .message:
-                return strings().walletTransferPresentationSignMessageExplanation
+                return L.wallet.transferPresentationSignMessageExplanation
             }
         }
     }
@@ -146,7 +145,7 @@ public struct WalletTransferPresentation {
     public var recipientTitle: String? {
         guard self.request.messages.count > 1 else { return nil }
         let recipients = Set(self.request.messages.map { WalletContext.transferAddress(from: $0.destination) ?? $0.destination })
-        return recipients.count == 1 ? nil : strings().walletTransferPresentationRecipientsOther(recipients.count)
+        return recipients.count == 1 ? nil : L.wallet.transferPresentationRecipients(recipients.count)
     }
 
     public var previewItems: [PreviewItem] {
@@ -203,9 +202,9 @@ public struct WalletTransferPresentation {
             dateFormatter.dateStyle = .medium
             dateFormatter.timeStyle = .short
             let date = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(validUntil)))
-            return strings().walletTransferPresentationSubmitUntil(date)
+            return L.wallet.transferPresentationSubmitUntil(date)
         }
-        return strings().walletTransferPresentationWillSubmit
+        return L.wallet.transferPresentationWillSubmit
     }
 
     public var feeText: String {
@@ -213,7 +212,7 @@ public struct WalletTransferPresentation {
             return ""
         }
         let formattedFee = formatTonConnectNanograms(fee)
-        let prefix = strings().walletTransferPresentationFee
+        let prefix = L.wallet.transferPresentationFee
         if let feeValue = Int64(fee), let fiatRate = self.walletState?.fiat.selectedRate {
             let currency = self.walletState?.fiat.selectedCurrency ?? .usd
             let fiatValue = Double(feeValue) / 1_000_000_000.0 * fiatRate.unitsPerGram
@@ -243,8 +242,8 @@ private func normalizedTonConnectNanograms(_ value: String) -> String? {
 }
 
 public func formatTonConnectNanograms(_ value: String) -> String {
-    if value == "all" { return strings().walletTransferPresentationAllBalance }
-    guard let digits = normalizedTonConnectNanograms(value) else { return strings().walletTransferPresentationUnavailable }
+    if value == "all" { return L.wallet.transferPresentationAllBalance }
+    guard let digits = normalizedTonConnectNanograms(value) else { return L.wallet.transferPresentationUnavailable }
     if let value = Int64(digits) {
         return walletGramsUnitText(formatTonAmountText(value, maxDecimalPositions: 9))
     }

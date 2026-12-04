@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class PieChartTests: XCTestCase {
     private var windows: [NSWindow] = []

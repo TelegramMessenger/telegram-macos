@@ -2,7 +2,7 @@ import XCTest
 import TelegramCore
 @testable import LocalAgent
 
-final class AIAssistantForwardPlanTests: XCTestCase {
+final class AIAssistantForwardPlanTests: LocalAgentTestCase {
     private let quote = AIAssistantRecord.Quote(peer: 42, namespace: 0, id: 7, chat: "News", author: "Bot", text: "Claim")
 
     func testQuotedOriginalIsForwardedOnceAndCopiesReplyToIt() {

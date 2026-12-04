@@ -1,4 +1,5 @@
 import ImageDecodeXPC
+import FoundationUtils
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -50,8 +51,14 @@ private func chatMessageStickerDatas(postbox: Postbox, file: FileMediaReference,
     let thumbnailResource = chatMessageStickerResource(file: file.media, small: true)
     let resource = chatMessageStickerResource(file: file.media, small: small)
 
-    let maybeFetched = postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedStickerAJpegRepresentation(size: small ? CGSize(width: 120.0, height: 120.0) : nil), complete: false, fetch: false, attemptSynchronously: synchronousLoad) |> runOn(synchronousLoad ? .mainQueue() : resourcesQueue)
+    let representation = CachedStickerAJpegRepresentation(size: small ? CGSize(width: 120.0, height: 120.0) : nil)
+    let thumbnailRepresentation = CachedStickerAJpegRepresentation(size: nil)
+    let maybeFetched = postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: false, fetch: false, attemptSynchronously: synchronousLoad) |> runOn(synchronousLoad ? .mainQueue() : resourcesQueue)
 
+    let fullSizeRenderData: (MediaResourceData) -> ImageRenderData = { next in
+        let data = !next.complete ? nil : next.read()
+        return ImageRenderData(nil, data, next.complete, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: data, complete: next.complete))
+    }
 
     return maybeFetched
         |> take(1)
@@ -59,12 +66,10 @@ private func chatMessageStickerDatas(postbox: Postbox, file: FileMediaReference,
             if maybeData.complete {
                 let loadedData: Data? = maybeData.read()
 
-                return .single(ImageRenderData(nil, loadedData, true))
+                return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: loadedData)))
             } else if file.media.isCustomEmoji {
-                let fullSizeData: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedStickerAJpegRepresentation(size: small ? CGSize(width: 120.0, height: 120.0) : nil), complete: true)
-                |> map { next in
-                    return ImageRenderData(nil, !next.complete ? nil : next.read(), next.complete)
-                }
+                let fullSizeData: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true)
+                |> map(fullSizeRenderData)
                 return customEmojiFullSizeOnly(postbox: postbox, file: file, resource: resource, fetched: fetched, fullSizeData: fullSizeData)
             } else {
 
@@ -73,14 +78,12 @@ private func chatMessageStickerDatas(postbox: Postbox, file: FileMediaReference,
 
                  */
 
-                var thumbnailData:Signal<MediaResourceData?, NoError> = postbox.mediaBox.cachedResourceRepresentation(thumbnailResource, representation: CachedStickerAJpegRepresentation(size: nil), complete: true) |> map(Optional.init)
+                var thumbnailData:Signal<MediaResourceData?, NoError> = postbox.mediaBox.cachedResourceRepresentation(thumbnailResource, representation: thumbnailRepresentation, complete: true) |> map(Optional.init)
                 if resource is LocalFileReferenceMediaResource {
                     thumbnailData = .single(nil)
                 }
-                let fullSizeData:Signal<ImageRenderData, NoError> = .single(ImageRenderData(nil, nil, false)) |> then(postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedStickerAJpegRepresentation(size: small ? CGSize(width: 120.0, height: 120.0) : nil), complete: true)
-                    |> map { next in
-                        return ImageRenderData(nil, !next.complete ? nil : next.read(), next.complete)
-                })
+                let fullSizeData:Signal<ImageRenderData, NoError> = .single(ImageRenderData(nil, nil, false)) |> then(postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true)
+                    |> map(fullSizeRenderData))
 
 
                 return Signal { subscriber in
@@ -95,7 +98,8 @@ private func chatMessageStickerDatas(postbox: Postbox, file: FileMediaReference,
                     let disposable = (combineLatest(thumbnailData, fullSizeData)
                         |> map { thumbnailData, fullSizeData -> ImageRenderData in
                             if let thumbnailData = thumbnailData {
-                                return ImageRenderData(thumbnailData.complete && !fullSizeData.fullSizeComplete ? thumbnailData.read() : nil, fullSizeData.fullSizeData, fullSizeData.fullSizeComplete)
+                                let thumbnail = thumbnailData.complete && !fullSizeData.fullSizeComplete ? thumbnailData.read() : nil
+                                return ImageRenderData(thumbnail, fullSizeData.fullSizeData, fullSizeData.fullSizeComplete, thumbnailIdentity: mediaDecodeIdentity(thumbnailResource, representation: thumbnailRepresentation, data: thumbnail), fullSizeIdentity: fullSizeData.fullSizeIdentity)
                             } else {
                                 return fullSizeData
                             }
@@ -117,13 +121,20 @@ private func chatMessageStickerDatas(postbox: Postbox, file: FileMediaReference,
 
 
 
+private func stickerDecodeOptions(_ identity: String?) -> ImageDecodeOptions {
+    var options = ImageDecodeOptions()
+    options.sourceIdentity = identity
+    return options
+}
+
 private func decodedStickerImages(_ signal: Signal<ImageRenderData, NoError>, client: ImageDecodeClient = .shared) -> Signal<(ImageRenderData, CGImage?, CGImage?), NoError> {
-    func image(_ data: Data?) -> Signal<CGImage?, NoError> {
+    func image(_ data: Data?, identity: String?) -> Signal<CGImage?, NoError> {
         guard let data else { return .single(nil) }
-        let cached = ImageDecodeCacheLookup.perform { client.decodeSynchronously(data)?.image }
+        let options = stickerDecodeOptions(identity)
+        let cached = ImageDecodeCacheLookup.perform { client.decodeSynchronously(data, options: options)?.image }
         if !cached.missed { return .single(cached.value) }
         return Signal { subscriber in
-            let task = client.decodeWithRetry(data) { result in
+            let task = client.decodeWithRetry(data, options: options) { result in
                 subscriber.putNext(result?.image)
                 subscriber.putCompletion()
             }
@@ -131,9 +142,9 @@ private func decodedStickerImages(_ signal: Signal<ImageRenderData, NoError>, cl
         }
     }
     return signal |> mapToSignal { data in
-        return image(data.fullSizeComplete ? data.fullSizeData : nil) |> mapToSignal { fullSize in
+        return image(data.fullSizeComplete ? data.fullSizeData : nil, identity: data.fullSizeIdentity) |> mapToSignal { fullSize in
             if let fullSize { return .single((data, fullSize, nil)) }
-            return image(data.thumbnailData) |> map { (data, nil, $0) }
+            return image(data.thumbnailData, identity: data.thumbnailIdentity) |> map { (data, nil, $0) }
         }
     }
 }
@@ -156,10 +167,10 @@ final class DecodedStickerImagesBox {
         if let taken {
             return taken
         }
-        if data.fullSizeComplete, let fullSizeData = data.fullSizeData, let fullSize = client.decodeSynchronously(fullSizeData)?.image {
+        if data.fullSizeComplete, let fullSizeData = data.fullSizeData, let fullSize = client.decodeSynchronously(fullSizeData, options: stickerDecodeOptions(data.fullSizeIdentity))?.image {
             return (fullSize, nil)
         }
-        let thumbnail = data.thumbnailData.flatMap { client.decodeSynchronously($0)?.image }
+        let thumbnail = data.thumbnailData.flatMap { client.decodeSynchronously($0, options: stickerDecodeOptions(data.thumbnailIdentity))?.image }
         if thumbnail == nil, data.fullSizeData != nil || data.thumbnailData != nil {
             return nil
         }
@@ -250,28 +261,32 @@ private func chatMessageAnimatedStickerDatas(postbox: Postbox, file: FileMediaRe
     let thumbnailResource = chatMessageStickerResource(file: file.media, small: true)
     let resource = chatMessageStickerResource(file: file.media, small: small)
 
-    let maybeFetched = postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedAnimatedStickerRepresentation(thumb: small, size: size, fitzModifier: file.media.animatedEmojiFitzModifier, frame: thumbAtFrame, isVideo: isVideo), complete: false, fetch: false, attemptSynchronously: synchronousLoad) |> runOn(synchronousLoad ? .mainQueue() : resourcesQueue)
+    let initialRepresentation = CachedAnimatedStickerRepresentation(thumb: small, size: size, fitzModifier: file.media.animatedEmojiFitzModifier, frame: thumbAtFrame, isVideo: isVideo)
+    let representation = CachedAnimatedStickerRepresentation(thumb: false, size: size, fitzModifier: file.media.animatedEmojiFitzModifier, frame: thumbAtFrame, isVideo: isVideo)
+    let thumbnailRepresentation = CachedAnimatedStickerRepresentation(thumb: true, size: size.aspectFitted(NSMakeSize(60, 60)), fitzModifier: file.media.animatedEmojiFitzModifier, frame: thumbAtFrame, isVideo: false)
+    let maybeFetched = postbox.mediaBox.cachedResourceRepresentation(resource, representation: initialRepresentation, complete: false, fetch: false, attemptSynchronously: synchronousLoad) |> runOn(synchronousLoad ? .mainQueue() : resourcesQueue)
+
+    let fullSizeRenderData: (MediaResourceData) -> ImageRenderData = { next in
+        let data = !next.complete ? nil : next.read()
+        return ImageRenderData(nil, data, next.complete, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: data, complete: next.complete))
+    }
 
     return maybeFetched
         |> take(1)
         |> mapToSignal { maybeData in
             let loadedData: Data? = maybeData.read()
             if maybeData.complete, let loadedData = loadedData, loadedData.count > 0 {
-                return .single(ImageRenderData(nil, loadedData, true))
+                return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: mediaDecodeIdentity(resource, representation: initialRepresentation, data: loadedData)))
             } else if file.media.isCustomEmoji {
-                let fullSizeData: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedAnimatedStickerRepresentation(thumb: false, size: size, fitzModifier: file.media.animatedEmojiFitzModifier, frame: thumbAtFrame, isVideo: isVideo), complete: true)
-                |> map { next in
-                    return ImageRenderData(nil, !next.complete ? nil : next.read(), next.complete)
-                }
+                let fullSizeData: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true)
+                |> map(fullSizeRenderData)
                 return customEmojiFullSizeOnly(postbox: postbox, file: file, resource: resource, fetched: fetched, fullSizeData: fullSizeData)
             } else {
-                let thumbnailData:Signal<MediaResourceData?, NoError> =  postbox.mediaBox.cachedResourceRepresentation(thumbnailResource, representation: CachedAnimatedStickerRepresentation(thumb: true, size: size.aspectFitted(NSMakeSize(60, 60)), fitzModifier: file.media.animatedEmojiFitzModifier, frame: thumbAtFrame, isVideo: false), complete: true) |> map(Optional.init)
+                let thumbnailData:Signal<MediaResourceData?, NoError> =  postbox.mediaBox.cachedResourceRepresentation(thumbnailResource, representation: thumbnailRepresentation, complete: true) |> map(Optional.init)
 
 
-                let fullSizeData:Signal<ImageRenderData, NoError> = .single(ImageRenderData(nil, nil, false)) |> then(postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedAnimatedStickerRepresentation(thumb: false, size: size, fitzModifier: file.media.animatedEmojiFitzModifier, frame: thumbAtFrame, isVideo: isVideo), complete: true)
-                     |> map { next in
-                         return ImageRenderData(nil, !next.complete ? nil : next.read(), next.complete)
-                     })
+                let fullSizeData:Signal<ImageRenderData, NoError> = .single(ImageRenderData(nil, nil, false)) |> then(postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true)
+                     |> map(fullSizeRenderData))
 
                 return Signal { subscriber in
                     var fetch: Disposable?
@@ -285,9 +300,10 @@ private func chatMessageAnimatedStickerDatas(postbox: Postbox, file: FileMediaRe
                     let disposable = (combineLatest(thumbnailData, fullSizeData)
                         |> map { thumbnailData, fullSizeData -> ImageRenderData in
                             if let thumbnailData = thumbnailData {
-                                return ImageRenderData(thumbnailData.complete && !fullSizeData.fullSizeComplete ? thumbnailData.read() : nil, fullSizeData.fullSizeData, fullSizeData.fullSizeComplete)
+                                let thumbnail = thumbnailData.complete && !fullSizeData.fullSizeComplete ? thumbnailData.read() : nil
+                                return ImageRenderData(thumbnail, fullSizeData.fullSizeData, fullSizeData.fullSizeComplete, thumbnailIdentity: mediaDecodeIdentity(thumbnailResource, representation: thumbnailRepresentation, data: thumbnail), fullSizeIdentity: fullSizeData.fullSizeIdentity)
                             } else {
-                                return ImageRenderData(nil, fullSizeData.fullSizeData, fullSizeData.fullSizeComplete)
+                                return ImageRenderData(nil, fullSizeData.fullSizeData, fullSizeData.fullSizeComplete, fullSizeIdentity: fullSizeData.fullSizeIdentity)
                             }
                         }).start(next: { next in
                             subscriber.putNext(next)

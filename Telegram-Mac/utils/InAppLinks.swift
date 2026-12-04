@@ -17,6 +17,39 @@ import WalletContext
 import AppAnalytics
 import LockdownMode
 import SettingsUI
+import InputDataUI
+import LoomCore
+import PasscodeUI
+import DataUsageUI
+import ChatModeTypes
+import TelegramTheme
+import TelegramLinks
+import AffiliateUI
+import AlertsUI
+import AuthUI
+import BoostUI
+import CallsUI
+import ChannelAdminUI
+import ChatHistoryModel
+import ChatListUI
+import ComposeUI
+import EntertainmentUI
+import InlineStickerLayer
+import InviteLinksUI
+import LocalAnimations
+import MonetizationUI
+import PassportUI
+import PaymentsUI
+import PremiumUI
+import SelectPeersUI
+import ShareUI
+import StarsUI
+import TelegramContext
+import TelegramUtils
+import TranslateUI
+import WallpaperUI
+import WebAppUI
+import GroupCallScreenUI
 
 
 
@@ -247,8 +280,10 @@ var globalLinkExecutor:TextViewInteractions {
             })
             
             if language != toLang, let context = current {
-                return ContextMenuItem(strings().chatContextTranslate, handler: {
-                    showModal(with: TranslateModalController(context: context, from: language, toLang: toLang, text: text), for: context.window)
+                return ContextMenuItem(L.chat.contextTranslate, handler: {
+                    if let modal = TranslateModalController(context: context, from: language, toLang: toLang, text: text) {
+                        showModal(with: modal, for: context.window)
+                    }
                 }, itemImage: MenuAnimation.menu_translate.value)
             } else {
                 return nil
@@ -351,23 +386,23 @@ var globalLinkExecutor:TextViewInteractions {
 func copyContextText(from type: LinkType) -> String {
     switch type {
     case .username:
-        return strings().textContextCopyUsername
+        return L.text.contextCopyUsername
     case .command:
-        return strings().textContextCopyCommand
+        return L.text.contextCopyCommand
     case .hashtag:
-        return strings().textContextCopyHashtag
+        return L.text.contextCopyHashtag
     case .email:
-        return strings().textContextCopyEmail
+        return L.text.contextCopyEmail
     case .plain:
-        return strings().textContextCopyLink
+        return L.text.contextCopyLink
     case .inviteLink:
-        return strings().textContextCopyInviteLink
+        return L.text.contextCopyInviteLink
     case .stickerPack:
-        return strings().textContextCopyStickerPack
+        return L.text.contextCopyStickerPack
     case .emojiPack:
-        return strings().textContextCopyEmojiPack
+        return L.text.contextCopyEmojiPack
     case .code:
-        return strings().textContextCopyCode
+        return L.text.contextCopyCode
     }
 }
 
@@ -414,7 +449,9 @@ private func pushSelectivePrivacySettings(context: AccountContext, kind: Selecti
                 current = info.savedMusic
             }
 
-            navigation.push(SelectivePrivacySettingsController(context, kind: kind, current: current, callSettings: kind == .voiceCalls ? info.voiceCallsP2P : nil, phoneDiscoveryEnabled: nil, updated: { updated, updatedCallSettings, _, _ in }))
+            if let controller = selectivePrivacySettingsController(context, kind: kind, current: current, callSettings: kind == .voiceCalls ? info.voiceCallsP2P : nil, phoneDiscoveryEnabled: nil, updated: { updated, updatedCallSettings, _, _ in }) {
+                navigation.push(controller)
+            }
         })
 }
 
@@ -480,11 +517,11 @@ private func openNoPaidMessagesPeer(_ peer: EnginePeer, token: String, context: 
     let _ = showModalProgress(signal: importSignal |> deliverOnMainQueue, for: window).start(next: { updatedPeer in
         callback(peer.id, true, nil, nil)
         if updatedPeer == nil {
-            showModalText(for: window, text: strings().inAppLinksFreeMessageLinkInvalid)
+            showModalText(for: window, text: L.inAppLinks.freeMessageLinkInvalid)
         }
     }, error: { _ in
         callback(peer.id, true, nil, nil)
-        alert(for: window, info: strings().unknownError)
+        alert(for: window, info: L.unscoped.unknownError)
     })
 }
 
@@ -642,7 +679,7 @@ private func executeAttachBotLink(_ bot: Peer, botname: String, choose: [String]
         if choose.contains("groups") { settings.insert(.groups) }
         if choose.contains("channels") { settings.insert(.channels) }
         let selection = origin.perform {
-            selectModalPeers(window: window, context: context, title: strings().selectPeersTitleSelectChat, limit: 1, behavior: SelectChatsBehavior(settings: settings, excludePeerIds: [], limit: 1))
+            selectModalPeers(window: window, context: context, title: L.selectPeers.titleSelectChat, limit: 1, behavior: SelectChatsBehavior(settings: settings, excludePeerIds: [], limit: 1))
         }
         _ = origin.preserving(selection |> take(1)).start(next: { peerIds in
             guard let peerId = peerIds.first else { return }
@@ -754,16 +791,14 @@ private func executeWebAppLink(_ bot: Peer, appname: String, command: String?, m
             let decision = InAppLinkDecision(origin: origin)
             var options: [ModalAlertData.Option] = []
             if botApp.flags.contains(.requiresWriteAccess) {
-                options.append(.init(string: strings().botAllowSendMessages(bot.displayTitle), isSelected: true, mandatory: true))
+                options.append(.init(string: L.bot.allowSendMessages(bot.displayTitle), isSelected: true, mandatory: true))
             }
-            let data = ModalAlertData(title: nil, info: strings().webAppFirstOpenTerms(strings().botInfoLaunchInfoPrivacyUrl), description: nil, ok: strings().botLaunchApp, options: options, mode: .confirm(text: strings().modalCancel, isThird: false), header: .init(id: "header", value: { initialSize, stableId, presentation in
-                return AlertHeaderItem(initialSize, stableId: stableId, presentation: presentation, context: context, peer: .init(bot), info: strings().botMoreAbout, callback: { _ in
-                    decision.resolve {
-                        guard !finished, isCurrent() else { return }
-                        fallback(nil)
-                        closeAllModals(window: window)
-                    }
-                })
+            let data = ModalAlertData(title: nil, info: L.webApp.firstOpenTerms(L.botInfo.launchInfoPrivacyUrl), description: nil, ok: L.bot.launchApp, options: options, mode: .confirm(text: L.modal.cancel, isThird: false), header: WebAppTermsHeaderLoomLibrary.header(context: context, peer: .init(bot), onInfo: {
+                decision.resolve {
+                    guard !finished, isCurrent() else { return }
+                    fallback(nil)
+                    closeAllModals(window: window)
+                }
             }))
             showModalAlert(for: window, data: data, completion: { result in
                 decision.resolve {
@@ -808,7 +843,7 @@ private final class InAppLinkDecision {
     }
 }
 
-private func confirmExternalLink(window: Window, information: String, origin: InAppLinkOrigin, success: @escaping () -> Void, cancel: @escaping () -> Void) {
+private func confirmExternalLink(window: Window, information: String, origin: InAppLinkOrigin, useLoomCaption: Bool, success: @escaping () -> Void, cancel: @escaping () -> Void) {
     let decision = InAppLinkDecision(origin: origin)
     let complete: (Bool) -> Void = { confirmed in
         decision.resolve {
@@ -817,7 +852,7 @@ private func confirmExternalLink(window: Window, information: String, origin: In
                 return
             }
             guard LockdownMode.effectiveRule(for: .links) != .never else {
-                showModalText(for: window, text: "Links are blocked by your Lockdown Mode settings.") //TODOLANG
+                showModalText(for: window, text: L.lockdown.blockedLinks)
                 cancel()
                 return
             }
@@ -826,10 +861,10 @@ private func confirmExternalLink(window: Window, information: String, origin: In
     }
     origin.perform {
         if LockdownMode.effectiveRule(for: .links) != .allow {
-            confirmLockdownCategory(for: window, category: .links, title: strings().inAppLinksConfirmOpenExternalHeader, information: information, action: strings().inAppLinksConfirmOpenExternalOK, blockedInformation: "Links are blocked by your Lockdown Mode settings.", completion: complete) //TODOLANG
+            confirmLockdownCategory(for: window, category: .links, title: L.inAppLinks.confirmOpenExternalHeader, information: information, action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: useLoomCaption, completion: complete)
             return
         }
-        verifyAlert_button(for: window, header: strings().inAppLinksConfirmOpenExternalHeader, information: information, ok: strings().inAppLinksConfirmOpenExternalOK, successHandler: { _ in
+        verifyAlert_button(for: window, header: L.inAppLinks.confirmOpenExternalHeader, information: information, ok: L.inAppLinks.confirmOpenExternalOK, successHandler: { _ in
             complete(true)
         }, cancelHandler: {
             complete(false)
@@ -870,20 +905,20 @@ private func executeInviteLink(hash: String, context: AccountContext, window: Wi
                     }, error: { error in
                         switch error {
                         case .tooMuchJoined:
-                            FeatureNavigationHooks.shared.showInactiveChannelsObserved(context, .join, analyticsContext: origin.context ?? Analytics.shared.unresolvedContext())
+                            FeatureNavigationAppActions.showInactiveChannelsObserved(context, .join, analyticsContext: origin.context ?? Analytics.shared.unresolvedContext())
                         case .requestSent:
-                            showModalText(for: window, text: strings().requestJoinSent)
+                            showModalText(for: window, text: L.requestJoin.sent)
                         case .tooMuchUsers:
-                            showModalText(for: window, text: strings().groupUsersTooMuchError)
+                            showModalText(for: window, text: L.group.usersTooMuchError)
                         case .flood:
-                            showModalText(for: window, text: strings().joinLinkFloodError)
+                            showModalText(for: window, text: L.joinLink.floodError)
                         case .generic:
-                            showModalText(for: window, text: strings().unknownError)
+                            showModalText(for: window, text: L.unscoped.unknownError)
                         }
                     })
                 } else if state.subscriptionPricing != nil {
                     let paid = Atomic(value: false)
-                    let controller = Star_PurschaseInApp(context: context, invoice: nil, source: .starsChatSubscription(hash: hash), type: .subscription(state), analyticsContext: origin.context, completion: { status in
+                    if let controller = Star_PurschaseInApp(context: context, invoice: nil, source: .starsChatSubscription(hash: hash), type: .subscription(state), analyticsContext: origin.context, completion: { status in
                         origin.perform {
                             guard case let .paid(_, peerId) = status, !paid.swap(true) else { return }
                             guard let peerId else { return }
@@ -892,32 +927,33 @@ private func executeInviteLink(hash: String, context: AccountContext, window: Wi
                                 destination.perform { interaction(peerId, true, nil, nil) }
                             })
                         }
-                    })
-                    controller.analyticsContext = origin.context
-                    controller.current.analyticsContext = origin.context
-                    showModal(with: controller, for: window)
+                    }) {
+                        showModal(with: controller, for: window)
+                    }
                 } else if state.flags.requestNeeded {
-                    let controller = RequestJoinChatModalController(context: context, joinhash: hash, invite: result, analyticsContext: origin.context, interaction: { peer in
+                    if let controller = RequestJoinChatModalController(context: context, joinhash: hash, invite: state, analyticsContext: origin.context, interaction: { peer in
                         openPeer(peer, nil)
-                    })
-                    showModal(with: controller, for: window)
+                    }) {
+                        showModal(with: controller, for: window)
+                    }
                 } else {
-                    let controller = JoinLinkPreviewModalController(context, hash: hash, join: result, analyticsContext: origin.context, interaction: { peer in
+                    if let controller = JoinLinkPreviewModalController(context, hash: hash, join: result, analyticsContext: origin.context, interaction: { peer in
                         openPeer(peer, nil)
-                    })
-                    showModal(with: controller, for: window)
+                    }) {
+                        showModal(with: controller, for: window)
+                    }
                 }
             case let .peek(peer, peek):
                 openPeer(peer._asPeer(), .closeAfter(peek))
             case .invalidHash:
-                showModalText(for: window, text: strings().linkExpired)
+                showModalText(for: window, text: L.link.expired)
             }
         }, error: { error in
             switch error {
             case .generic:
-                showModalText(for: window, text: strings().unknownError)
+                showModalText(for: window, text: L.unscoped.unknownError)
             case .flood:
-                showModalText(for: window, text: strings().joinLinkFloodError)
+                showModalText(for: window, text: L.joinLink.floodError)
             }
         })
     }
@@ -987,23 +1023,27 @@ private func executeInvoiceLink(slug: String, context: AccountContext, window: W
         let signal = showModalProgress(signal: context.engine.payments.fetchBotPaymentInvoice(source: .slug(slug)) |> take(1) |> deliverOnMainQueue, for: window)
         _ = origin.preserving(signal).start(next: { invoice in
             if invoice.currency == XTR {
-                showModal(with: Star_PurschaseInApp(context: context, invoice: invoice, source: .slug(slug), type: invoice.subscriptionPeriod != nil ? .botSubscription(invoice) : .bot, analyticsContext: origin.context), for: window)
+                if let controller = Star_PurschaseInApp(context: context, invoice: invoice, source: .slug(slug), type: invoice.subscriptionPeriod != nil ? .botSubscription(invoice) : .bot, analyticsContext: origin.context) {
+                    showModal(with: controller, for: window)
+                }
             } else {
-                showModal(with: PaymentsCheckoutController(context: context, source: .slug(slug), invoice: invoice, analyticsContext: origin.context ?? Analytics.shared.unresolvedContext()), for: window)
+                if let checkout = PaymentsCheckoutController(context: context, source: .slug(slug), invoice: invoice, analyticsContext: origin.context ?? Analytics.shared.unresolvedContext()) {
+                    showModal(with: checkout, for: window)
+                }
             }
         }, error: { error in
             let text: String
             switch error {
             case .alreadyActive:
-                text = strings().paymentsInvoiceAlreadyActive
+                text = L.payments.invoiceAlreadyActive
             case .generic:
-                text = strings().paymentsInvoiceNotExists
+                text = L.payments.invoiceNotExists
             case .noPaymentNeeded, .starGiftResellTooEarly:
-                text = strings().unknownError
+                text = L.unscoped.unknownError
             case .disallowedStarGift:
-                text = strings().giftSendDisallowError
+                text = L.gift.sendDisallowError
             case .starGiftUserLimit:
-                text = strings().giftOptionsGiftBuyLimitReached
+                text = L.gift.optionsGiftBuyLimitReached
             }
             showModalText(for: window, text: text)
         })
@@ -1011,20 +1051,20 @@ private func executeInvoiceLink(slug: String, context: AccountContext, window: W
 }
 
 
-private func notificationCategoryEntryTag(_ section: InAppSettingsSection.NotificationsSubSection.ChatNotificationSubSection) -> NotificationCategoryEntryTag? {
+private func notificationCategoryFocus(_ section: InAppSettingsSection.NotificationsSubSection.ChatNotificationSubSection) -> String {
     switch section {
     case .edit:
-        return nil
+        return ""
     case .show:
-        return .show
+        return "enabled"
     case .preview:
-        return .preview
+        return "previews"
     case .sound:
-        return .sound
+        return "sound"
     case .add_exception:
-        return .addException
+        return "addException"
     case .delete_exceptions:
-        return .deleteExceptions
+        return "deleteAll"
     }
 }
 
@@ -1059,7 +1099,7 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
         default:
             let link = inapp.link
             if URLComponents(string: link)?.scheme != nil || link.lowercased().hasPrefix("t.me/") || link.hasPrefix("@") {
-                confirmLockdownCategory(for: window ?? mainWindow, category: .links, title: strings().inAppLinksOpenLinkTitle, information: link, action: strings().inAppLinksOpenLink, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                confirmLockdownCategory(for: window ?? mainWindow, category: .links, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: isExternal) { confirmed in
                     if confirmed {
                         executeConfirmedLink(inapp, window: window, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: analyticsContext)
                     } else {
@@ -1089,7 +1129,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
     switch inapp {
     case let .external(link, needConfirm):
         if LockdownMode.effectiveRule(for: .links) == .never {
-            showModalText(for: window ?? mainWindow, text: "Links are blocked by your Lockdown Mode settings.") //TODOLANG
+            showModalText(for: window ?? mainWindow, text: L.lockdown.blockedLinks)
             afterComplete(false)
             return
         }
@@ -1136,7 +1176,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                     if isHomograph {
                         needConfirm = true
                         if let asciiHost = asciiHost, asciiHost != host {
-                            idnWarning = strings().inAppLinksIDNWarning(host, asciiHost)
+                            idnWarning = L.inAppLinks.idnWarning(host, asciiHost)
                         }
                     }
                 }
@@ -1159,7 +1199,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 let removePecentEncoding = url.host == URL(string: urlValue)?.host
                 let success:()->Void = {
                     guard LockdownMode.effectiveRule(for: .links) != .never else {
-                        showModalText(for: window ?? mainWindow, text: "Links are blocked by your Lockdown Mode settings.") //TODOLANG
+                        showModalText(for: window ?? mainWindow, text: L.lockdown.blockedLinks)
                         afterComplete(false)
                         return
                     }
@@ -1188,14 +1228,14 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 }
                 if needConfirm {
                     let displayUrl = removePecentEncoding ? (url.absoluteString.removingPercentEncoding ?? url.absoluteString) : escaped
-                    var information = strings().inAppLinksConfirmOpenExternalNew(displayUrl)
+                    var information = L.inAppLinks.confirmOpenExternalNew(displayUrl)
                     if let idnWarning = idnWarning {
                         information += "\n\n" + idnWarning
                     }
                     if lockdown, let host = url.host {
-                        information = strings().inAppLinksDestination(host) + information
+                        information = L.inAppLinks.destination(host) + information
                     }
-                    confirmExternalLink(window: window ?? mainWindow, information: information, origin: origin, success: success, cancel: { afterComplete(false) })
+                    confirmExternalLink(window: window ?? mainWindow, information: information, origin: origin, useLoomCaption: isExternal, success: success, cancel: { afterComplete(false) })
                 } else {
                     success()
                 }
@@ -1275,9 +1315,9 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         }, error: { error in
             switch error {
             case .doesntExists:
-                showModalText(for: getWindow(context), text: strings().alertUserDoesntExists)
+                showModalText(for: getWindow(context), text: L.alert.userDoesntExists)
             case .privateAccess:
-                showModalText(for: getWindow(context), text: strings().alertPrivateChannelAccessError)
+                showModalText(for: getWindow(context), text: L.alert.privateChannelAccessError)
             case .generic:
                 break
             }
@@ -1332,9 +1372,9 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         }, error: { error in
             switch error {
             case .doesntExists:
-                showModalText(for: getWindow(context), text: strings().alertUserDoesntExists)
+                showModalText(for: getWindow(context), text: L.alert.userDoesntExists)
             case .privateAccess:
-                showModalText(for: getWindow(context), text: strings().alertPrivateChannelAccessError)
+                showModalText(for: getWindow(context), text: L.alert.privateChannelAccessError)
             case .generic:
                 break
             }
@@ -1372,17 +1412,17 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                         }
                         if let peer = peer as? TelegramChannel {
                             if peer.participationStatus == .kicked {
-                                showModalText(for: getWindow(context), text: strings().alertPrivateChannelAccessError)
+                                showModalText(for: getWindow(context), text: L.alert.privateChannelAccessError)
                                 return
                             }
                         }
                         invokeCallback(peer, messageId, action)
                     } else {
-                        showModalText(for: getWindow(context), text: strings().alertPrivateChannelAccessError)
+                        showModalText(for: getWindow(context), text: L.alert.privateChannelAccessError)
                     }
                 })
             } else {
-                showModalText(for: getWindow(context), text: strings().alertPrivateChannelAccessError)
+                showModalText(for: getWindow(context), text: L.alert.privateChannelAccessError)
             }
         } else {
             let phone = username.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
@@ -1439,7 +1479,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                         invokeCallback(peer, messageId, action)
                     }
                 } else {
-                    alert(for: getWindow(context), info: strings().alertUserDoesntExists)
+                    alert(for: getWindow(context), info: L.alert.userDoesntExists)
                     //showModalText(for: context.window, text: strings().alertUserDoesntExists)
                 }
                     
@@ -1451,7 +1491,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         let signal = context.engine.peers.importContactToken(token: token) |> deliverOnMainQueue
         let _ = showModalProgress(signal: signal, for: window).start(next: { peer in
             guard let peer else {
-                alert(for: window, info: strings().alertUserDoesntExists)
+                alert(for: window, info: L.alert.userDoesntExists)
                 return
             }
             if let freeToken {
@@ -1472,7 +1512,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         }
         let _ = showModalProgress(signal: signal |> deliverOnMainQueue, for: window).start(next: { peer in
             guard let peer else {
-                alert(for: window, info: strings().alertUserDoesntExists)
+                alert(for: window, info: L.alert.userDoesntExists)
                 return
             }
             openNoPaidMessagesPeer(peer, token: token, context: context, window: window, callback: callback)
@@ -1486,7 +1526,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         |> take(1)
         _ = showModalProgress(signal: signal, for: window).start(next: { peer in
             guard let bot = peer as? TelegramUser, bot.botInfo != nil, !bot.isDeleted else {
-                alert(for: window, info: strings().inAppLinksBotNotFound)
+                alert(for: window, info: L.inAppLinks.botNotFound)
                 afterComplete(false)
                 return
             }
@@ -1516,11 +1556,11 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             }
             let title: String
             if isChannel {
-                title = strings().selectPeersTitleSelectChannel
+                title = L.selectPeers.titleSelectChannel
             } else if payload.isEmpty {
-                title = strings().selectPeersTitleSelectGroupOrChannel
+                title = L.selectPeers.titleSelectGroupOrChannel
             } else {
-                title = strings().selectPeersTitleSelectGroup
+                title = L.selectPeers.titleSelectGroup
             }
             
             let result = selectModalPeers(window: getWindow(context), context: context, title: title, behavior: SelectChatsBehavior(settings: isChannel ? [.channels, .checkInvite] : payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite], limit: 1), confirmation: { peerIds -> Signal<Bool, NoError> in
@@ -1561,19 +1601,21 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                             }
                             callback(peerId, true, nil, nil)
                         }, error: { error in
-                            alert(for: getWindow(context), info: strings().unknownError)
+                            alert(for: getWindow(context), info: L.unscoped.unknownError)
                         })
                     }
                     
                 }
                 
                 let addAdmin:()->Void = {
-                    showModal(with: ChannelBotAdminController(context: context, peer: values.source, admin: values.dest, rights: rights, callback: { peerId in
+                    if let modal = ChannelBotAdminController(context: context, peer: values.source, admin: values.dest, rights: rights, callback: { peerId in
                         add(peerId, true)
-                    }), for: getWindow(context))
+                    }) {
+                        showModal(with: modal, for: getWindow(context))
+                    }
                 }
                 let addSimple:()->Void = {
-                    verifyAlert_button(for: getWindow(context), information: strings().confirmAddBotToGroup(values.source.displayTitle), successHandler: { _ in
+                    verifyAlert_button(for: getWindow(context), information: L.confirm.addBotToGroup(values.source.displayTitle), successHandler: { _ in
                         add(values.source.id, false)
                     })
                 }
@@ -1617,40 +1659,50 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         afterComplete(true)
     case let .shareUrl(_, context, url, text):
         if !url.hasPrefix("@") {
-            showModal(with: ShareModalController(ShareLinkObject(context, link: url, text: text)), for: getWindow(context))
+            if let modal = ShareModalController(ShareLinkObject(context, link: url, text: text)) {
+                showModal(with: modal, for: getWindow(context))
+            }
         }
         afterComplete(true)
     case let .wallpaper(_, context, preview):
         switch preview {
         case let .gradient(id, colors, settings):
             let wallpaper: TelegramWallpaper = .gradient(.init(id: id, colors: colors.map { $0.argb }, settings: settings))
-            showModal(with: WallpaperPreviewController(context, wallpaper: Wallpaper(wallpaper), source: .link(wallpaper)), for: context.window)
+            if let modal = WallpaperPreviewController(context, wallpaper: Wallpaper(wallpaper), source: .link(wallpaper)) {
+                showModal(with: modal, for: context.window)
+            }
         case let .color(color):
             let wallpaper: TelegramWallpaper = .color(color.argb)
-            showModal(with: WallpaperPreviewController(context, wallpaper: Wallpaper(wallpaper), source: .link(wallpaper)), for: context.window)
+            if let modal = WallpaperPreviewController(context, wallpaper: Wallpaper(wallpaper), source: .link(wallpaper)) {
+                showModal(with: modal, for: context.window)
+            }
         case let .slug(slug, settings):
             _ = showModalProgress(signal: getWallpaper(network: context.account.network, slug: slug) |> deliverOnMainQueue, for: context.window).start(next: { wallpaper in
-                showModal(with: WallpaperPreviewController(context, wallpaper: Wallpaper(wallpaper).withUpdatedSettings(settings), source: .link(wallpaper)), for: context.window)
+                if let modal = WallpaperPreviewController(context, wallpaper: Wallpaper(wallpaper).withUpdatedSettings(settings), source: .link(wallpaper)) {
+                    showModal(with: modal, for: context.window)
+                }
             }, error: { error in
                 switch error {
                 case .generic:
-                    showModalText(for: getWindow(context), text: strings().wallpaperPreviewDoesntExists)
+                    showModalText(for: getWindow(context), text: L.wallpaperPreview.doesntExists)
                 }
             })
         }
         afterComplete(true)
     case let .stickerPack(_, reference, context, peerId):
-        showModal(with: StickerPackPreviewModalController(context, peerId: peerId, references: [reference]), for: getWindow(context))
+        if let preview = StickerPackPreviewModalController(context, peerId: peerId, references: [reference]) {
+            showModal(with: preview, for: getWindow(context))
+        }
         afterComplete(true)
     case let .confirmPhone(_, context, phone, hash):
         _ = showModalProgress(signal: context.engine.auth.requestCancelAccountResetData(hash: hash) |> deliverOnMainQueue, for: context.window).start(next: { data in
-            showModal(with: cancelResetAccountController(context: context, phone: phone, data: data), for: context.window)
+            LoomScreens.open("settings.cancelreset", context: context, state: CancelResetAccountLoom.state(phone: phone), native: ["phone": phone, "data": data], presentation: .modal)
         }, error: { error in
             switch error {
             case .limitExceeded:
-                alert(for: getWindow(context), info: strings().loginFloodWait)
+                alert(for: getWindow(context), info: L.login.floodWait)
             case .generic:
-                alert(for: getWindow(context), info: strings().unknownError)
+                alert(for: getWindow(context), info: L.unscoped.unknownError)
             }
         })
         afterComplete(true)
@@ -1670,25 +1722,26 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 return (form, peer)
             }
         } |> deliverOnMainQueue), for: getWindow(context)).start(next: { form, peer in
-            let passport = PassportWindowController(context: context, peer: peer, request: value, form: form)
-            passport.show()
+            if let passport = PassportWindowController(context: context, peer: peer, request: value, form: form) {
+                passport.show()
+            }
         }, error: { error in
             switch error {
             case .serverError(let text):
                 alert(for: getWindow(context), info: text)
             case .generic:
-                alert(for: getWindow(context), info: "An error occured")
+                alert(for: getWindow(context), info: L.error.anError)
             case .versionOutdated:
-                updateAppAsYouWish(text: strings().secureIdAppVersionOutdated, updateApp: true)
+                updateAppAsYouWish(text: L.secureId.appVersionOutdated, updateApp: true)
             }
         })
         afterComplete(true)
     case let .applyLocalization(_, context, value):
         _ = showModalProgress(signal: context.engine.localization.requestLocalizationPreview(identifier: value) |> deliverOnMainQueue, for: getWindow(context)).start(next: { info in
             if appAppearance.language.primaryLanguage.languageCode == info.languageCode {
-                alert(for: getWindow(context), info: strings().applyLanguageChangeLanguageAlreadyActive(info.title))
+                alert(for: getWindow(context), info: L.applyLanguage.changeLanguageAlreadyActive(info.title))
             } else if info.totalStringCount == 0 {
-                verifyAlert_button(for: getWindow(context), header: strings().applyLanguageUnsufficientDataTitle, information: strings().applyLanguageUnsufficientDataText(info.title), cancel: "", option: strings().applyLanguageUnsufficientDataOpenPlatform, successHandler: { result in
+                verifyAlert_button(for: getWindow(context), header: L.applyLanguage.unsufficientDataTitle, information: L.applyLanguage.unsufficientDataText(info.title), cancel: "", option: L.applyLanguage.unsufficientDataOpenPlatform, successHandler: { result in
                     switch result {
                     case .basic:
                         break
@@ -1697,33 +1750,33 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                     }
                 })
             } else {
-                showModal(with: LocalizationPreviewModalController(context, info: info), for: getWindow(context))
+                if let controller = LoomScreens.modal("settings.languagepreview", context: context, state: LocalizationPreviewLoomLibrary.state(info: info), native: ["info": info]) {
+                    showModal(with: controller, for: getWindow(context))
+                }
             }
            
         }, error: { error in
             switch error {
             case .generic:
-                alert(for: getWindow(context), info: strings().localizationPreviewErrorGeneric)
+                alert(for: getWindow(context), info: L.localization.previewErrorGeneric)
             }
         })
         afterComplete(true)
     case let .theme(_, context, name):
         _ = showModalProgress(signal: getTheme(account: context.account, slug: name), for: getWindow(context)).start(next: { value in
-            if value.file == nil, let _ = value.settings {
-                showModal(with: ThemePreviewModalController(context: context, source: .cloudTheme(value)), for: getWindow(context))
-            } else if value.file == nil {
+            if value.file == nil && value.settings == nil {
                 showEditThemeModalController(context: context, theme: value)
-            } else {
-                showModal(with: ThemePreviewModalController(context: context, source: .cloudTheme(value)), for: getWindow(context))
+            } else if let preview = LoomScreens.modal("settings.themepreview", context: context, native: ["source": ThemePreviewSource.cloudTheme(value)]) {
+                showModal(with: preview, for: getWindow(context))
             }
         }, error: { error in
             switch error {
             case .generic:
-                alert(for: getWindow(context), info: strings().themeGetThemeError)
+                alert(for: getWindow(context), info: L.theme.getThemeError)
             case .unsupported:
-                alert(for: getWindow(context), info: strings().themeGetThemeError)
+                alert(for: getWindow(context), info: L.theme.getThemeError)
             case .slugInvalid:
-                alert(for: getWindow(context), info: strings().themeGetThemeError)
+                alert(for: getWindow(context), info: L.theme.getThemeError)
             }
         })
         afterComplete(true)
@@ -1737,15 +1790,19 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                     controller?.chatInteraction.openStoryObserved(messageId, .init(peerId: peer.id, id: storyId), analyticsContext: origin.context ?? Analytics.shared.unresolvedContext())
                 } else {
                     StoryModalController.ShowSingleStory(context: context, storyId: .init(peerId: peer.id, id: storyId), initialId: nil, emptyCallback: {
-                        showModalText(for: getWindow(context), text: strings().storyErrorNotExist)
+                        showModalText(for: getWindow(context), text: L.story.errorNotExist)
                     }, analyticsContext: origin.context)
                 }
             } else {
-                showModalText(for: getWindow(context), text: strings().alertUserDoesntExists)
+                showModalText(for: getWindow(context), text: L.alert.userDoesntExists)
             }
         })
         afterComplete(true)
-    case let .unsupportedScheme(_, context, path):
+    case let .unsupportedScheme(link, context, path):
+        if path == "plugin" {
+            afterComplete(TelegramLoomPlugins.link(link, context: context))
+            return
+        }
         _ = (context.engine.resolve.getDeepLinkInfo(path: path) |> deliverOnMainQueue).start(next: { info in
             if let info = info {
                updateAppAsYouWish(text: info.message, updateApp: info.updateApp)
@@ -1757,11 +1814,13 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             context.withWalletAvailability { [weak context] available in
                 guard let context else { return }
                 guard available else {
-                    showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
+                    showModalText(for: context.window, text: L.inAppLinks.walletUnavailable)
                     return
                 }
                 if let walletContext = context.walletContext {
-                    showModal(with: WalletSendController(context: context, walletContext: walletContext, initialAddress: link), for: context.window)
+                    if let controller = WalletSendController(context: context, walletContext: walletContext, initialAddress: link) {
+                        showModal(with: controller, for: context.window)
+                    }
                 }
             }
         }
@@ -1771,14 +1830,14 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             context.withWalletAvailability { [weak context] available in
                 guard let context else { return }
                 guard available else {
-                    showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
+                    showModalText(for: context.window, text: L.inAppLinks.walletUnavailable)
                     return
                 }
                 guard let walletContext = context.walletContext else { return }
                 let window = getWindow(context)
                 switch data {
                 case .invalid:
-                    showModalText(for: window, text: strings().inAppLinksInvalidWalletLink)
+                    showModalText(for: window, text: L.inAppLinks.invalidWalletLink)
                 case .wallet:
                     showWallet(context: context, for: window)
                 case let .send(recipient, amount):
@@ -1788,7 +1847,9 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                     case .restoring, .wallet:
                         switch recipient {
                         case let .address(address):
-                            showModal(with: WalletSendController(context: context, walletContext: walletContext, initialAddress: address, initialAmount: amount), for: window)
+                            if let controller = WalletSendController(context: context, walletContext: walletContext, initialAddress: address, initialAmount: amount) {
+                                showModal(with: controller, for: window)
+                            }
                         case let .username(username):
                             let signal = context.engine.peers.resolvePeerByName(name: username, referrer: nil)
                             |> filter { $0 != .progress }
@@ -1797,15 +1858,17 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                             |> deliverOnMainQueue
                             _ = showModalProgress(signal: signal, for: window).start(next: { user in
                                 guard let user else {
-                                    showModalText(for: window, text: strings().alertUserDoesntExists)
+                                    showModalText(for: window, text: L.alert.userDoesntExists)
                                     return
                                 }
-                                showModal(with: WalletSendController(context: context, walletContext: walletContext, peer: user, initialAmount: amount, completed: {
+                                if let controller = WalletSendController(context: context, walletContext: walletContext, peer: user, initialAmount: amount, completed: {
                                     closeAllModals(window: window)
                                     confirmLockdownChatNavigation(context: context, peerId: user.id) {
                                         context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(user.id)))
                                     }
-                                }), for: window)
+                                }) {
+                                    showModal(with: controller, for: window)
+                                }
                             })
                         }
                     }
@@ -1819,31 +1882,51 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         let controller: ViewController
         switch section {
         case .themes:
-            controller = AppAppearanceViewController(context: context)
+            guard let appearance = AppAppearanceViewController(context: context) else {
+                afterComplete(false)
+                return
+            }
+            controller = appearance
         case let .devices(subSection):
             switch subSection {
             case .none:
-                controller = RecentSessionsController(context)
+                guard let sessions = LoomScreens.controller("settings.sessions", context: context) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = sessions
             case .terminate_sessions:
-                verifyAlert_button(for: getWindow(context), information: strings().recentSessionsConfirmTerminateOthers, successHandler: { _ in
+                verifyAlert_button(for: getWindow(context), information: L.recentSessions.confirmTerminateOthers, successHandler: { _ in
                     _ = showModalProgress(signal: context.activeSessionsContext.removeOther(), for: getWindow(context)).start()
                 })
                 afterComplete(true)
                 return
             case .auto_terminate:
-                controller = RecentSessionsController(context, focusOnItemTag: .autoTerminate)
+                guard let sessions = LoomScreens.controller("settings.sessions", context: context, state: ["focus": .string("ttl")]) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = sessions
             }
         case let .folders(subSection):
             switch subSection {
             case .none, .edit:
                 controller = ChatListFiltersListController(context: context)
             case .new:
-                controller = ChatListFilterController(context: context, filter: ChatListFilter.new(excludeIds: []), isNew: true)
+                guard let folder = ChatListFilterController(context: context, filter: ChatListFilter.new(excludeIds: []), isNew: true) else {
+                    afterComplete(true)
+                    return
+                }
+                controller = folder
             }
         case let .privacy(subSection):
             switch subSection {
             case .none:
-                controller = PrivacyAndSecurityViewController(context, initialSettings: nil, focusOnItemTag: nil, twoStepVerificationConfiguration: nil)
+                guard let privacy = LoomScreens.controller("settings.privacy", context: context) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = privacy
             case .phone:
                 pushSelectivePrivacySettings(context: context, kind: .phoneNumber, navigation: context.bindings.rootNavigation())
                 afterComplete(true)
@@ -1881,21 +1964,30 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 afterComplete(true)
                 return
             case .blocked:
-                controller = BlockedPeersViewController(context)
+                guard let blocked = LoomScreens.controller("settings.blocked", context: context) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = blocked
             case .passcode:
-                controller = PasscodeSettingsViewController(context)
+                guard let passcode = LoomScreens.controller("settings.passcode_settings", context: context) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = passcode
             case .two_step:
-                context.bindings.rootNavigation().push(twoStepVerificationUnlockController(context: context, mode: .access(nil), presentController: { controller, root, animated in
+                let presentController: (ViewController, Bool, Bool) -> Void = { controller, root, animated in
                     let navigation = context.bindings.rootNavigation()
                     if root {
-                        navigation.removeUntil(PrivacyAndSecurityViewController.self)
+                        removeUntilPrivacyAndSecurity(navigation)
                     }
                     if !animated {
                         navigation.stackInsert(controller, at: navigation.stackCount)
                     } else {
                         navigation.push(controller)
                     }
-                }))
+                }
+                LoomScreens.open("settings.twostep", context: context, native: ["presentController": presentController], presentation: .push)
                 afterComplete(true)
                 return
             case .email:
@@ -1907,7 +1999,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                     |> map { $0?.loginEmailPattern }
                     |> deliverOnMainQueue
                 _ = signal.start(next: { emailPattern in
-                    showModal(with: SetupEmailController(context: context, pattern: emailPattern), for: context.window)
+                    LoomScreens.open("passkeys.setup_email", context: context, state: ["hasPattern": .bool(emailPattern != nil)], presentation: .modal)
                 })
                 afterComplete(true)
                 return
@@ -1916,15 +2008,22 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 case .none, .delete_all:
                     let signal = context.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue
                     _ = signal.start(next: { privacy in
-                        context.bindings.rootNavigation().push(GlobalAutoremoveMessagesController(context: context, privacy: privacy, updated: { timeout, deleteAll in
+                        let updated: (Int32, Bool) -> Void = { timeout, _ in
                             _ = context.engine.privacy.updateGlobalMessageRemovalTimeout(timeout: timeout).start()
-                        }))
+                        }
+                        if let controller = LoomScreens.controller("settings.autoremove", context: context, native: ["privacy": privacy, "updated": updated]) {
+                            context.bindings.rootNavigation().push(controller)
+                        }
                     })
                     afterComplete(true)
                     return
                 }
             case .data_settings:
-                controller = WebSessionsController(context)
+                guard let websites = LoomScreens.controller("sessions.websites", context: context) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = websites
             }
         case .enable_log:
             if !Logger.shared.logToFile {
@@ -1935,23 +2034,23 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 Logger.shared.logToFile = true
                 verifyAlert(
                     for: getWindow(context),
-                    information: strings().logRestartInfo,
-                    ok: strings().commonRestart,
+                    information: L.log.restartInfo,
+                    ok: L.common.restart,
                     successHandler: { _ in
                         restartApp()
                     }
                 )
             } else {
-                showModalText(for: getWindow(context), text: strings().logsEnabled)
+                showModalText(for: getWindow(context), text: L.logs.enabled)
             }
             
             afterComplete(true)
             return
         case .password:
-            controller = twoStepVerificationUnlockController(context: context, mode: .access(nil), presentController:  { controller, isRoot, animated in
+            let presentController: (ViewController, Bool, Bool) -> Void = { controller, isRoot, animated in
                 let navigation = context.bindings.rootNavigation()
                 if isRoot {
-                    navigation.removeUntil(PrivacyAndSecurityViewController.self)
+                    removeUntilPrivacyAndSecurity(navigation)
                 }
 
                 if !animated {
@@ -1959,16 +2058,23 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 } else {
                     navigation.push(controller)
                 }
-            })
+            }
+            guard let twoStep = LoomScreens.controller("settings.twostep", context: context, native: ["presentController": presentController]) else {
+                afterComplete(false)
+                return
+            }
+            controller = twoStep
         case .phone_privacy:
             let privacySignal = context.privacy |> take(1) |> deliverOnMainQueue
 
             let _ = (privacySignal
                 |> deliverOnMainQueue).startStandalone(next: { info in
                 if let info = info {
-                    context.bindings.rootNavigation().push(SelectivePrivacySettingsController(context, kind: .birthday, current: info.birthday, callSettings: nil, phoneDiscoveryEnabled: nil, updated: { updated, updatedCallSettings, _, _ in
+                    if let controller = selectivePrivacySettingsController(context, kind: .birthday, current: info.birthday, callSettings: nil, phoneDiscoveryEnabled: nil, updated: { updated, updatedCallSettings, _, _ in
                         context.updatePrivacy(updated, kind: .birthday)
-                    }))
+                    }) {
+                        context.bindings.rootNavigation().push(controller)
+                    }
                 }
             })
             afterComplete(true)
@@ -1978,7 +2084,9 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             case .none:
                 multigift(context: context)
             case .self_:
-                showModal(with: GiftingController(context: context, peerId: context.peerId, isBirthday: false), for: getWindow(context))
+                if let gifting = GiftingController(context: context, peerId: context.peerId, isBirthday: false) {
+                    showModal(with: gifting, for: getWindow(context))
+                }
             }
             afterComplete(true)
             return
@@ -2008,7 +2116,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 if accountController.isLoaded() {
                     _ = (accountController.ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak accountController] _ in
                         DispatchQueue.main.async {
-                            accountController?.searchView.change(state: .Focus, true)
+                            accountController?.focusSearch(animated: true)
                         }
                     })
                 }
@@ -2018,84 +2126,141 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         case let .business(subSection):
             switch subSection {
             case .none:
-                context.bindings.rootNavigation().push(PremiumBoardingController(context: context, source: .business_standalone, focusOnItemTag: nil))
+                if let controller = PremiumBoardingController(context: context, source: .business_standalone, focusOnItemTag: nil) {
+                    context.bindings.rootNavigation().push(controller)
+                }
             case .do_not_hide_ads:
-                context.bindings.rootNavigation().push(PremiumBoardingController(context: context, source: .business_standalone, focusOnItemTag: .toggleAds))
+                if let controller = PremiumBoardingController(context: context, source: .business_standalone, focusOnItemTag: .toggleAds) {
+                    context.bindings.rootNavigation().push(controller)
+                }
             }
             afterComplete(true)
             return
         case let .stars(subSection):
             switch subSection {
             case .none:
-                showModal(with: Star_ListScreen(context: context, source: .account), for: getWindow(context))
+                if let controller = Star_ListScreen(context: context, source: .account) {
+                    showModal(with: controller, for: getWindow(context))
+                }
             case .top_up:
-                showModal(with: Star_ListScreen(context: context, source: .buy(suffix: nil, amount: nil)), for: getWindow(context))
+                if let controller = Star_ListScreen(context: context, source: .buy(suffix: nil, amount: nil)) {
+                    showModal(with: controller, for: getWindow(context))
+                }
             case .stats:
-                context.bindings.rootNavigation().push(FragmentStarMonetizationController(context: context, peerId: context.peerId, revenueContext: nil))
+                if let controller = FragmentStarMonetizationController(context: context, peerId: context.peerId, revenueContext: nil) {
+                    context.bindings.rootNavigation().push(controller)
+                }
             case .gift:
                 multigift(context: context, type: .stars)
             case .earn:
-                context.bindings.rootNavigation().push(Affiliate_PeerController(context: context, peerId: context.peerId))
+                if let controller = Affiliate_PeerController(context: context, peerId: context.peerId) {
+                    context.bindings.rootNavigation().push(controller)
+                }
             }
             afterComplete(true)
             return
         case .premium:
-            showModal(with: PremiumBoardingController(context: context, source: .settings), for: getWindow(context))
+            if let controller = PremiumBoardingController(context: context, source: .settings) as? ModalViewController {
+                showModal(with: controller, for: getWindow(context))
+            }
             afterComplete(true)
             return
         case .language:
-            controller = LanguageController(context)
+            guard let language = LoomScreens.controller("settings.language", context: context) else {
+                afterComplete(false)
+                return
+            }
+            controller = language
         case let .translation(subSection):
+            let focus: String
             switch subSection {
             case .none:
-                controller = LanguageController(context)
+                focus = ""
             case .do_not_translate:
-                controller = LanguageController(context, focusOnItemTag: .doNotTranslate)
+                focus = "doNotTranslate"
             }
+            guard let language = LoomScreens.controller("settings.language", context: context, state: ["focus": .string(focus)]) else {
+                afterComplete(false)
+                return
+            }
+            controller = language
         case .ton:
-            showModal(with: Star_ListScreen(context: context, currency: .ton, source: .account), for: getWindow(context))
+            if let controller = Star_ListScreen(context: context, currency: .ton, source: .account) {
+                showModal(with: controller, for: getWindow(context))
+            }
             afterComplete(true)
             return
         case let .appearance(subSection):
             switch subSection {
             case .none:
-                controller = AppAppearanceViewController(context: context)
+                guard let appearance = AppAppearanceViewController(context: context) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = appearance
             case .text_size:
-                controller = AppAppearanceViewController(context: context, focusOnItemTag: .fontSize)
+                guard let appearance = AppAppearanceViewController(context: context, focusOnItemTag: .fontSize) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = appearance
             case .wallpapers:
-                showModal(with: ChatWallpaperModalController(context), for: getWindow(context))
+                if let modal = ChatWallpaperModalController(context) {
+                    showModal(with: modal, for: getWindow(context))
+                }
                 afterComplete(true)
                 return
             case .themes:
-                controller = AppAppearanceViewController(context: context, focusOnItemTag: .theme)
-            case .color_theme:
-                controller = AppAppearanceViewController(context: context, focusOnItemTag: .accentColor)
-            case .stickers_and_emoji(let stickersSubSection):
-                switch stickersSubSection {
-                case .none:
-                    controller = InstalledStickerPacksController(context)
-                case .emoji:
-                    controller = InstalledStickerPacksController(context)
+                guard let appearance = AppAppearanceViewController(context: context, focusOnItemTag: .theme) else {
+                    afterComplete(false)
+                    return
                 }
+                controller = appearance
+            case .color_theme:
+                guard let appearance = AppAppearanceViewController(context: context, focusOnItemTag: .accentColor) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = appearance
+            case .stickers_and_emoji:
+                guard let stickers = LoomScreens.controller("stickers.installed", context: context) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = stickers
             }
         case let .data(subSection):
             switch subSection {
             case .none:
-                controller = DataAndStorageViewController(context)
+                guard let data = LoomScreens.controller("settings.data_storage", context: context) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = data
             case .storage:
-                controller = StorageUsageController(context)
+                guard let storage = StorageUsageController(context) else { return }
+                controller = storage
             case .network:
-                controller = networkUsageStatsController(context: context)
+                guard let networkUsage = LoomScreens.controller("settings.network_usage", context: context) else { return }
+                controller = networkUsage
             case .auto_download:
-                controller = DataAndStorageViewController(context, focusOnItemTag: .automaticDownloadReset)
+                guard let data = LoomScreens.controller("settings.data_storage", context: context, state: ["focus": .string("reset")]) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = data
             case .proxy(let proxySubSection):
-                let proxyController = proxyListController(accountManager: context.sharedContext.accountManager, network: context.account.network, share: { _ in }, pushController: { vc in
+                let push: (ViewController) -> Void = { vc in
                     context.bindings.rootNavigation().push(vc)
-                })
-                context.bindings.rootNavigation().push(proxyController)
+                }
+                if let proxyController = LoomScreens.controller("proxy.list", context: context, native: ["pushController": push]) {
+                    context.bindings.rootNavigation().push(proxyController)
+                }
                 if proxySubSection == .add {
                     delay(0.3, closure: {
-                        context.bindings.rootNavigation().push(addProxyController(accountManager: context.sharedContext.accountManager, network: context.account.network, settings: nil))
+                        if let addController = LoomScreens.controller("proxy.edit", context: context) {
+                            context.bindings.rootNavigation().push(addController)
+                        }
                     })
                 }
                 afterComplete(true)
@@ -2103,68 +2268,125 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             }
         case let .notifications(subSection):
             switch subSection {
-            case .none:
-                controller = NotificationPreferencesController(context)
-            case .include_channels:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .includeChannels)
-            case .include_muted_chats:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .includeMutedChats)
-            case .count_unread_messages:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .unreadCountCategory)
-            case .sound:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .tone)
-            case .message_effect:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .messageEffect)
-            case .badge:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .badgeEnabled)
-            case .show:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .messagePreviews)
-            case .accounts:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .allAccounts)
-            case .new_contacts:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .joinedNotifications)
-            case .reset:
-                controller = NotificationPreferencesController(context, focusOnItemTag: .reset)
+            case .none, .include_channels, .include_muted_chats, .count_unread_messages, .sound, .message_effect, .badge, .show, .accounts, .new_contacts, .reset:
+                let focus: String
+                switch subSection {
+                case .include_channels:
+                    focus = "includeChannels"
+                case .include_muted_chats:
+                    focus = "includeMutedChats"
+                case .count_unread_messages:
+                    focus = "unreadCountCategory"
+                case .sound:
+                    focus = "tone"
+                case .message_effect:
+                    focus = "messageEffect"
+                case .badge:
+                    focus = "badgeEnabled"
+                case .show:
+                    focus = "messagePreviews"
+                case .accounts:
+                    focus = "allAccounts"
+                case .new_contacts:
+                    focus = "joinedNotifications"
+                case .reset:
+                    focus = "reset"
+                default:
+                    focus = ""
+                }
+                guard let notifications = LoomScreens.controller("settings.notifications", context: context, state: ["focus": .string(focus)]) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = notifications
             case let .private_chats(chatSubSection):
-                controller = NotificationCategorySettingsController(context: context, category: .privateChats, focusOnItemTag: chatSubSection.flatMap(notificationCategoryEntryTag))
+                let category = NotificationSettingsCategory.privateChats
+                guard let categoryController = LoomScreens.controller(
+                    "settings.notificationcategory",
+                    context: context,
+                    state: ["stories": .bool(false), "focus": .string(chatSubSection.map(notificationCategoryFocus) ?? "")],
+                    native: ["category": category]
+                ) else {
+                    afterComplete(false)
+                    return
+                }
+                (categoryController as? LoomScreenController)?.titleText = category.title
+                controller = categoryController
             case let .groups(chatSubSection):
-                controller = NotificationCategorySettingsController(context: context, category: .groupChats, focusOnItemTag: chatSubSection.flatMap(notificationCategoryEntryTag))
+                let category = NotificationSettingsCategory.groupChats
+                guard let categoryController = LoomScreens.controller(
+                    "settings.notificationcategory",
+                    context: context,
+                    state: ["stories": .bool(false), "focus": .string(chatSubSection.map(notificationCategoryFocus) ?? "")],
+                    native: ["category": category]
+                ) else {
+                    afterComplete(false)
+                    return
+                }
+                (categoryController as? LoomScreenController)?.titleText = category.title
+                controller = categoryController
             case let .channels(chatSubSection):
-                controller = NotificationCategorySettingsController(context: context, category: .channels, focusOnItemTag: chatSubSection.flatMap(notificationCategoryEntryTag))
+                let category = NotificationSettingsCategory.channels
+                guard let categoryController = LoomScreens.controller(
+                    "settings.notificationcategory",
+                    context: context,
+                    state: ["stories": .bool(false), "focus": .string(chatSubSection.map(notificationCategoryFocus) ?? "")],
+                    native: ["category": category]
+                ) else {
+                    afterComplete(false)
+                    return
+                }
+                (categoryController as? LoomScreenController)?.titleText = category.title
+                controller = categoryController
             case let .stories(storiesSubSection):
-                let tag: NotificationCategoryEntryTag?
+                let focus: String
                 switch storiesSubSection {
                 case .new:
-                    tag = .show
+                    focus = "enabled"
                 case .important:
-                    tag = .important
+                    focus = "important"
                 case .show_sender:
-                    tag = .preview
+                    focus = "previews"
                 case .sound:
-                    tag = .sound
+                    focus = "sound"
                 case .add_exception:
-                    tag = .addException
+                    focus = "addException"
                 case .delete_exceptions:
-                    tag = .deleteExceptions
+                    focus = "deleteAll"
                 case .none:
-                    tag = nil
+                    focus = ""
                 }
-                controller = NotificationCategorySettingsController(context: context, category: .stories, focusOnItemTag: tag)
+                let category = NotificationSettingsCategory.stories
+                guard let categoryController = LoomScreens.controller(
+                    "settings.notificationcategory",
+                    context: context,
+                    state: ["stories": .bool(true), "focus": .string(focus)],
+                    native: ["category": category]
+                ) else {
+                    afterComplete(false)
+                    return
+                }
+                (categoryController as? LoomScreenController)?.titleText = category.title
+                controller = categoryController
             case let .reactions(reactionsSubSection):
-                let tag: ReactionNotificationEntryTag?
+                let focus: String
                 switch reactionsSubSection {
                 case .messages:
-                    tag = .messages
+                    focus = "messages"
                 case .stories:
-                    tag = nil
+                    focus = ""
                 case .show_sender:
-                    tag = .showSender
+                    focus = "showSender"
                 case .sound:
-                    tag = .sound
+                    focus = "sound"
                 case .none:
-                    tag = nil
+                    focus = ""
                 }
-                controller = ReactionNotificationSettingsController(context: context, focusOnItemTag: tag)
+                guard let reactions = LoomScreens.controller("settings.reactionnotifications", context: context, state: ["focus": .string(focus)]) else {
+                    afterComplete(false)
+                    return
+                }
+                controller = reactions
             }
         case let .calls(subSection):
             switch subSection {
@@ -2176,14 +2398,19 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             afterComplete(true)
             return
         case let .edit_profile(subSection):
-            let focusTag: EditSettingsEntryTag? = subSection == .username ? .username : nil
-            EditAccountInfoController(context: context, focusOnItemTag: focusTag, f: { controller in
-                context.bindings.rootNavigation().push(controller)
-            })
+            let focus = subSection == .username ? "username" : ""
+            guard LoomScreens.open("settings.editAccountInfo", context: context, state: ["focus": .string(focus)], presentation: .push) != nil else {
+                afterComplete(false)
+                return
+            }
             afterComplete(true)
             return
         case .change_number:
-            let navigation = MajorNavigationController(PhoneNumberIntroController.self, PhoneNumberIntroController(context), context.window)
+            guard let intro = LoomScreens.controller("settings.phone.intro", context: context) else {
+                afterComplete(false)
+                return
+            }
+            let navigation = MajorNavigationController(type(of: intro), intro, context.window)
             navigation.alwaysAnimate = true
             navigation._frameRect = NSMakeRect(0, 0, 350, 400)
             navigation.readyOnce()
@@ -2211,7 +2438,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 case let .success(callContext), let .samePeer(callContext):
                     applyGroupCallResult(context.sharedContext, callContext)
                 default:
-                    alert(for: getWindow(context), info: strings().errorAnError)
+                    alert(for: getWindow(context), info: L.error.anError)
                 }
             })
         })
@@ -2223,27 +2450,23 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
     case let .premiumOffer(_, ref, context):
         if !context.premiumIsBlocked {
             if context.isPremium {
-                showModalText(for: getWindow(context), text: strings().premiumOffsetAlreadyHave)
+                showModalText(for: getWindow(context), text: L.premium.offsetAlreadyHave)
             } else {
-                if let modal = findModal(PremiumBoardingController.self) {
-                    modal.buy()
+                if let modal = findPremiumBoarding(in: getWindow(context)) {
+                    _ = modal.screen.handle("buy")
                 } else {
                     prem(with: PremiumBoardingController(context: context, source: .deeplink(ref)), for: getWindow(context))
                 }
             }
         }
         afterComplete(true)
-    case .restorePurchase(_, _):
-        if let modal = findModal(PremiumBoardingController.self) {
-            modal.restore()
+    case let .restorePurchase(_, context):
+        if let modal = findPremiumBoarding(in: getWindow(context)) {
+            _ = modal.screen.handle("restore")
         }
         afterComplete(true)
     case let .dictator(_, context):
-        #if DEBUG || BETA
-        SettingsDictatorHooks.shared.open(context)
-        #else
-        _ = context
-        #endif
+        AppActions.perform(.settingsDictatorOpen, context)
         afterComplete(true)
     case let .urlAuth(link, context):
         _ = showModalProgress(signal: context.engine.messages.requestMessageActionUrlAuth(subject: .url(url: link, inAppOrigin: nil)), for: getWindow(context)).start(next: { result in
@@ -2286,16 +2509,18 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         }
         _ = showModalProgress(signal: signal, for: getWindow(context)).start(next: { value in
             if let value = value, let boosts = value.1 {
-                showModal(with: BoostChannelModalController(context: context, peer: value.0, boosts: boosts, myStatus: value.2 ), for: getWindow(context))
+                if let controller = BoostChannelModalController(context: context, peer: value.0, boosts: boosts, myStatus: value.2 ) {
+                    showModal(with: controller, for: getWindow(context))
+                }
             } else {
                 if value == nil {
                     if username.contains(privateTelegramPeerPrefix) {
-                        alert(for: getWindow(context), info: strings().channelBoostPrivateError)
+                        alert(for: getWindow(context), info: L.channel.boostPrivateError)
                     } else {
-                        alert(for: getWindow(context), info: strings().alertUserDoesntExists)
+                        alert(for: getWindow(context), info: L.alert.userDoesntExists)
                     }
                 } else {
-                    alert(for: getWindow(context), info: strings().unknownError)
+                    alert(for: getWindow(context), info: L.unscoped.unknownError)
                 }
                 
             }
@@ -2303,19 +2528,21 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         afterComplete(true)
     case let .gift(_, slug, context):
         _ = showModalProgress(signal: context.engine.payments.checkPremiumGiftCode(slug: slug), for: getWindow(context)).start(next: { info in
-            if let info = info {
-                showModal(with: GiftLinkModalController(context: context, info: info), for: getWindow(context))
+            if let info = info, let controller = GiftLinkModalController(context: context, info: info) {
+                showModal(with: controller, for: getWindow(context))
             } else {
-                alert(for: getWindow(context), info: strings().unknownError)
+                alert(for: getWindow(context), info: L.unscoped.unknownError)
             }
         })
         afterComplete(true)
     case let .multigift(_, context):
         let behaviour = SelectContactsBehavior.init(settings: [.contacts, .remote, .excludeBots], excludePeerIds: [], limit: 10)
         
-        _ = selectModalPeers(window: getWindow(context), context: context, title: strings().premiumGiftTitle, behavior: behaviour).start(next: { peerIds in
+        _ = selectModalPeers(window: getWindow(context), context: context, title: L.premium.giftTitle, behavior: behaviour).start(next: { peerIds in
             
-            showModal(with: PremiumGiftingController(context: context, peerIds: peerIds), for: getWindow(context))
+            if let controller = PremiumGiftingController(context: context, peerIds: peerIds) {
+                showModal(with: controller, for: getWindow(context))
+            }
         })
         afterComplete(true)
     case .businessLink(link: _, slug: let slug, context: let context):
@@ -2336,7 +2563,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                     }
                 }
             } else {
-                showModalText(for: getWindow(context), text: strings().chatLinkUnavailable)
+                showModalText(for: getWindow(context), text: L.chatLink.unavailable)
             }
         })
         afterComplete(true)
@@ -2348,24 +2575,30 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         _ = balance.startStandalone(next: { balance in
             if let balance = balance {
                 if balance.value >= amount {
-                    showModalText(for: getWindow(context), text: strings().starsYouHaveEnough, callback: { value in
-                        showModal(with: Star_ListScreen(context: context, source: .buy(suffix: purpose, amount: nil)), for: getWindow(context))
+                    showModalText(for: getWindow(context), text: L.stars.youHaveEnough, callback: { value in
+                        if let controller = Star_ListScreen(context: context, source: .buy(suffix: purpose, amount: nil)) {
+                            showModal(with: controller, for: getWindow(context))
+                        }
                     })
                 } else {
-                    showModal(with: Star_ListScreen(context: context, source: .buy(suffix: purpose, amount: amount)), for: getWindow(context))
+                    if let controller = Star_ListScreen(context: context, source: .buy(suffix: purpose, amount: amount)) {
+                        showModal(with: controller, for: getWindow(context))
+                    }
                 }
             }
         })
         afterComplete(true)
     case let .nft(_, slug, context):
         _ = showModalProgress(signal: context.engine.payments.getUniqueStarGift(slug: slug), for: getWindow(context)).start(next: { gift in
-            showModal(with: StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .quickLook(nil, gift), transaction: nil), for: getWindow(context))
+            if let controller = StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .quickLook(nil, gift), transaction: nil) {
+                showModal(with: controller, for: getWindow(context))
+            }
         }, error: { error in
             switch error {
             case .alreadyBurned:
-                showModalText(for: getWindow(context), text: strings().chatServiceGiftUsedForCrafting)
+                showModalText(for: getWindow(context), text: L.chatService.giftUsedForCrafting)
             default:
-                showModalText(for: getWindow(context), text: strings().unknownError)
+                showModalText(for: getWindow(context), text: L.unscoped.unknownError)
             }
         })
         afterComplete(true)
@@ -2373,18 +2606,20 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         let morphSource = ModalMorphContextSource.current
         let morphSnapshot = ModalMorphContextSource.captureSnapshot()
         _ = showModalProgress(signal: context.engine.calls.getCurrentGroupCall(reference: .link(slug: slug)), for: getWindow(context)).start(next: { summary in
-            if let summary {
-                showModal(with: JoinGroupCallController(context: context, summary: summary, reference: .link(slug: slug)), for: getWindow(context), morphSource: morphSource, morphSnapshot: morphSnapshot)
+            if let summary, let controller = JoinGroupCallController(context: context, summary: summary, reference: .link(slug: slug)) {
+                showModal(with: controller, for: getWindow(context), morphSource: morphSource, morphSnapshot: morphSnapshot)
             }
         }, error: { error in
             switch error {
             case .generic:
-                showModalText(for: getWindow(context), text: strings().groupCallInviteLinkExpired)
+                showModalText(for: getWindow(context), text: L.groupCall.inviteLinkExpired)
             }
         })
         afterComplete(true)
     case let .starsInfo(_, context, isTon):
-        showModal(with: Star_ListScreen(context: context, currency: isTon ? .ton : .stars, source: .account), for: getWindow(context))
+        if let controller = Star_ListScreen(context: context, currency: isTon ? .ton : .stars, source: .account) {
+            showModal(with: controller, for: getWindow(context))
+        }
         afterComplete(true)
     case let .auction(_, slug, context):
         let signal = context.giftAuctionsManager.auctionContext(for: .slug(slug)) |> deliverOnMainQueue
@@ -2392,25 +2627,31 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         _ = showModalProgress(signal: signal, for: getWindow(context)).startStandalone(next: { auctionContext in
             if let auctionContext {
                 if auctionContext.isActive {
-                    showModal(with: Star_AuctionBidController(context: context, peerId: context.peerId, gift: auctionContext.gift.generic!, auctionContext: auctionContext), for: getWindow(context))
+                    if let modal = Star_AuctionBidController(context: context, peerId: context.peerId, gift: auctionContext.gift.generic!, auctionContext: auctionContext) {
+                        showModal(with: modal, for: getWindow(context))
+                    }
                 } else {
-                    showModal(with: Star_AuctionPreviewController(context: context, auctionContext: auctionContext, peerId: context.peerId, callback: {
+                    if let preview = Star_AuctionPreviewController(context: context, auctionContext: auctionContext, peerId: context.peerId, callback: {
                         
                         if auctionContext.gift.generic?.upgradeVariantsCount != nil {
                             _ = showModalProgress(signal: context.engine.payments.getStarGiftUpgradeAttributes(giftId: auctionContext.gift.giftId), for: getWindow(context)).startStandalone(next: { attributes in
                                 if let attributes {
-                                    showModal(with: StarGift_SelfAuction_Controller(context: context, gift: auctionContext.gift, attributes: attributes, giftAuctionContext: auctionContext), for: getWindow(context))
+                                    if let modal = StarGift_SelfAuction_Controller(context: context, gift: auctionContext.gift, attributes: attributes, giftAuctionContext: auctionContext) {
+                                        showModal(with: modal, for: getWindow(context))
+                                    }
                                 }
                             })
-                        } else {
-                            showModal(with: PreviewStarGiftController(context: context, option: .starGift(option: PeerStarGift(media: auctionContext.gift.generic!.file, stars: 0, limited: true, native: auctionContext.gift)), peer: .init(context.myPeer!), disallowedGifts: .init(), starGiftsProfile: nil), for: getWindow(context))
+                        } else if let modal = PreviewStarGiftController(context: context, option: .starGift(option: PeerStarGift(media: auctionContext.gift.generic!.file, stars: 0, limited: true, native: auctionContext.gift)), peer: .init(context.myPeer!), disallowedGifts: .init(), starGiftsProfile: nil) {
+                            showModal(with: modal, for: getWindow(context))
                         }
                         
                         
-                    }), for: getWindow(context))
+                    }) {
+                        showModal(with: preview, for: getWindow(context))
+                    }
                 }
             } else {
-                showModalText(for: getWindow(context), text: strings().auctionErrorNotExists)
+                showModalText(for: getWindow(context), text: L.auction.errorNotExists)
             }
         })
         afterComplete(true)
@@ -2426,10 +2667,10 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 if let url = url {
                     execute(inapp: .external(link: url, false))
                 } else {
-                    showModalText(for: getWindow(context), text: strings().inAppLinksLoginSuccess)
+                    showModalText(for: getWindow(context), text: L.inAppLinks.loginSuccess)
                 }
             case .default:
-                showModalText(for: getWindow(context), text: strings().inAppLinksAuthFailed)
+                showModalText(for: getWindow(context), text: L.inAppLinks.authFailed)
             case let .request(domain, bot, clientData, flags, matchCodes, userIdHint):
                 let data = LoginWidgetData(
                     domain: domain,
@@ -2452,9 +2693,11 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             return .single(result)
         } |> deliverOnMainQueue).start(next: { peer in
             if let peer = peer, let user = peer._asPeer() as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.canManageBots) {
-                showModal(with: CreateBotModalController(context: context, managerUsername: managerUsername, botUsername: botUsername, botTitle: title, viaDeeplink: true), for: getWindow(context))
+                if let controller = CreateBotModalController(context: context, managerUsername: managerUsername, botUsername: botUsername, botTitle: title, viaDeeplink: true) {
+                    showModal(with: controller, for: getWindow(context))
+                }
             } else {
-                showModalText(for: getWindow(context), text: strings().inAppLinksBotManagementDisabled(managerUsername))
+                showModalText(for: getWindow(context), text: L.inAppLinks.botManagementDisabled(managerUsername))
             }
         })
         afterComplete(true)
@@ -2465,9 +2708,11 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         let signal = fetchAiStylePreviewInfo(context: context, slug: slug, analyticsContext: origin) |> deliverOnMainQueue
         _ = origin.preservingPresentation(showModalProgress(signal: signal, for: getWindow(context))).start(next: { info in
             if let info {
-                showModal(with: AiStylePreviewModalController(context: context, slug: slug, info: info, analyticsContext: origin), for: getWindow(context))
+                if let modal = AiStylePreviewModalController(context: context, slug: slug, info: info, analyticsContext: origin) {
+                    showModal(with: modal, for: getWindow(context))
+                }
             } else {
-                showModalText(for: getWindow(context), text: strings().inAppLinksStyleNotFound)
+                showModalText(for: getWindow(context), text: L.inAppLinks.styleNotFound)
             }
         })
         afterComplete(true)
@@ -2478,7 +2723,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
 private func updateAppAsYouWish(text: String, updateApp: Bool) {
     //
     if updateApp {
-        verifyAlert_button(for: mainWindow, header: appName, information: text, ok: strings().alertButtonOKUpdateApp, cancel: strings().modalCancel, option: nil, successHandler: { _ in
+        verifyAlert_button(for: mainWindow, header: appName, information: text, ok: L.alert.buttonOKUpdateApp, cancel: L.modal.cancel, option: nil, successHandler: { _ in
             if updateApp {
                 #if APP_STORE
                 execute(inapp: inAppLink.external(link: itunesAppLink, false))
@@ -2488,7 +2733,7 @@ private func updateAppAsYouWish(text: String, updateApp: Bool) {
             }
         })
     } else {
-        alert(for: mainWindow, info: text, ok: strings().modalOK)
+        alert(for: mainWindow, info: text, ok: L.modal.ok)
     }
     
 }
@@ -2658,7 +2903,7 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
             context.withWalletAvailability { [weak context, weak walletContext] available in
                 guard let context, let walletContext else { return }
                 guard available else {
-                    showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
+                    showModalText(for: context.window, text: L.inAppLinks.walletUnavailable)
                     return
                 }
                 walletProcessTonConnectUrl(link, context: context, walletContext: walletContext, window: context.window)
@@ -2828,7 +3073,7 @@ private func openingKnownPeer(context: AccountContext, _ open: @escaping (PeerId
             if known {
                 open(peerId, openChat, messageId, action)
             } else {
-                showModalText(for: context.window, text: peerId.namespace == Namespaces.Peer.CloudUser ? strings().alertUserDoesntExists : strings().groupUnavailable)
+                showModalText(for: context.window, text: peerId.namespace == Namespaces.Peer.CloudUser ? L.alert.userDoesntExists : L.group.unavailable)
             }
         })
     }
@@ -2893,58 +3138,4 @@ func resolveInstantViewUrl(account: Account, url: String) -> Signal<inAppLink, N
                 return .single(.external(link: url, false))
             }
     }
-}
-
-extension NSMutableAttributedString {
-    func detectLinks(type:ParsingType, onlyInApp: Bool = false, context:AccountContext? = nil, color:NSColor = theme.colors.link, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, command:((String)->Void)? = nil, applyProxy:((ProxyServerSettings)->Void)? = nil, dotInMention: Bool = false) -> Void {
-        let copy = detectedTextLinks(in: self.string, type: type, dotInMention: dotInMention).map { $0.range }
-
-        self.beginEditing()
-        for range in copy {
-            var addLinkAttrs: Bool = false
-            
-            if range.location != NSNotFound {
-                let sublink = (self.string as NSString).substring(with: range)
-                if let context = context {
-                    let link = inApp(for: sublink as NSString, context: context, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy)
-                    if onlyInApp {
-                        switch link {
-                        case let .external(link, _):
-                            let allowed = ["telegram.org", "telegram.dog", "telegram.me", "telegra.ph", "telesco.pe"]
-                            if let url = URL(string: link) {
-                                if let host = url.host, allowed.contains(host) {
-                                    self.addAttribute(NSAttributedString.Key.link, value: inAppLink.external(link: sublink, false), range: range)
-                                    addLinkAttrs = true
-                                } else if allowed.contains(link) {
-                                    self.addAttribute(NSAttributedString.Key.link, value: inAppLink.external(link: sublink, false), range: range)
-                                    addLinkAttrs = true
-                                }
-                            } else {
-                                continue
-                            }
-                        default:
-                            self.addAttribute(NSAttributedString.Key.link, value: link, range: range)
-                            addLinkAttrs = true
-                        }
-                    } else {
-                        self.addAttribute(NSAttributedString.Key.link, value: link, range: range)
-                        addLinkAttrs = true
-                    }
-                } else {
-                    if !onlyInApp {
-                        self.addAttribute(NSAttributedString.Key.link, value: inAppLink.external(link: sublink, false), range: range)
-                        addLinkAttrs = true
-                    }
-                }
-                if addLinkAttrs {
-                    self.addAttribute(NSAttributedString.Key.foregroundColor, value: color, range: range)
-                    self.addAttribute(.cursor, value: NSCursor.pointingHand, range: range)
-                }
-            }
-            
-        }
-        self.endEditing()
-        
-    }
-    
 }

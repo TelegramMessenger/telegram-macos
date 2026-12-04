@@ -35,6 +35,22 @@ about 19 finished subscriptions a minute alive for the sidebar's whole life.
 **`let _ = signal.start(...)` on a signal that never completes is a leak.** Postbox views, promises and pipes never
 complete. Keep the disposable and dispose it.
 
+## Loom screens and libraries
+
+- **Per-screen state lives in the closures of `<Feature>LoomLibrary.make(context:…)`,** so it dies with the screen.
+  Capture `context` and controllers weakly (`[weak context]`) in those closures: the runtime, the screen and the
+  library hold each other.
+- **Every `implementSource` returns a cancel closure that disposes everything the source started.** The runtime calls
+  it when the screen closes. Returning `{}` for a subscription that keeps running is a leak.
+- **Work that must stop with the screen belongs in a source.** An action that starts a request keeps it in a
+  `MetaDisposable` captured by `make` and replaces the previous run with `set`; `MetaDisposable` doesn't dispose
+  itself on deinit, so anything long-lived goes through a source's cancel closure.
+- **No globals, static stores or associated objects** for screen state (`lint-hosts.py` rejects them).
+- **Background closures capture weakly, and UI objects are released on main.** A signal on a background queue that
+  held the last reference to the chat list made it deinitialise on `PrepareQueue` and crash.
+- **Objects whose `init` or `deinit` have side effects are lifetimes, not dead code.** An add-only `DisposableSet`, a
+  session or an observer that nothing reads still keeps its subscription alive; removing it ends the feature.
+
 ## Closures
 
 - Closures stored on anything that can outlive the screen capture the screen weakly: `[weak self]`, or the specific
@@ -56,11 +72,11 @@ complete. Keep the disposable and dispose it.
 
 ## Static registries and caches
 
-- **No strong views, rows or controllers in static dictionaries.** Use `WeakReference` (TGUIKit) or remove the entry
-  on every exit path.
-  - Bug that taught this: `ChatActivityRowView.pendingHide` kept fading rows, and through them the chat's
+- **No strong views, rows or controllers in static dictionaries.** Use `WeakReference` (LoomNative,
+  `Support/WeakReference.swift`) or remove the entry on every exit path.
+  - Bug that taught this: a static map of fading chat activity rows kept them, and through them the chat's
     `ChatInteraction`, alive whenever a chat closed mid-fade.
-- **Every cache needs a bound,** a count or byte budget plus idle eviction (see `TGUIKit` `ScopedImageCache`), or a
+- **Every cache needs a bound,** a count or byte budget plus idle eviction (see `ScopedImageCache` in LoomNative, `Graphics/ScopedImageCache.swift`), or a
   written reason why its size is bounded, such as "one entry per conversation opened this session".
   - A cache of objects that hold live state (streaming turns, drafts, confirmations) must not be evicted while
     something still shows them.
@@ -75,7 +91,7 @@ complete. Keep the disposable and dispose it.
 - **Selector-based observers are zeroing** and are not owners, but remove them anyway when the object can be reused.
 - **`NSEvent.addLocalMonitorForEvents` / `addGlobalMonitorForEvents`:** keep every token. One `removeMonitor()`
   removes all of them, and teardown calls it.
-- **Window handlers:** `Window.removeAllHandlers(for:)` in teardown. `Window.remove(object:for:)` with no
+- **Window handlers** (`Window`, now in `packages/LoomAppKit`): `Window.removeAllHandlers(for:)` in teardown. `Window.remove(object:for:)` with no
   `modifierFlags` removes only flag-less handlers; pass `modifierFlags:` and `forceCheckFlags: true` for ⌘ shortcuts.
 - **Timers and display links:** use block-based timers with `[weak self]`, and `invalidate()` in teardown.
   `Foundation.Timer(target:selector:)` and `CADisplayLink` retain their target.
@@ -85,7 +101,7 @@ complete. Keep the disposable and dispose it.
 ## AppKit, WebKit, Foundation specifics
 
 - **`WKUserContentController` retains its `WKScriptMessageHandler`.** Register a weak proxy and remove the handler when
-  the web view is suspended or freed (see `ChatWebWidgetMessages`).
+  the web view is suspended or freed (see `WeakScriptMessageHandler` in LoomNative, `Support/WeakScriptMessageHandler.swift`).
 - **A `URLSession` with a delegate retains the delegate until the session is invalidated.** Call
   `finishTasksAndInvalidate()` or `invalidateAndCancel()`, or use a delegate-free shared session.
 - **`AVAudioEngine`:** install a tap with the format the input hardware uses now (`inputFormat(forBus: 0)` sample
@@ -121,10 +137,15 @@ complete. Keep the disposable and dispose it.
 - **In a test,** where the type can be built in isolation: hold a weak reference, drop the strong one inside an
   `autoreleasepool`, drain the run loop, then assert the weak reference is `nil`.
   - Add a control test that cuts the suspected edge, so the test proves the edge.
-  - Dictator: XCTest in `Tests/HarnessCoreTests`.
-  - TGUIKit: a scratch SwiftPM package with absolute-path dependencies on `packages/TGUIKit` and
-    `submodules/telegram-ios/submodules/SSignalKit`, using `@testable import TGUIKit`. Call `NSApplication.shared`
-    first, and register a placeholder `NSImage` with `setName(_:)` for every image name TGUIKit loads.
+  - Dictator: XCTest in `tools/agent-harness/Tests/HarnessCoreTests`.
+  - A Loom screen: a `LoomUITests` or flow test that builds the `LoomView`/runtime with the screen's libraries, closes
+    it, and asserts the library's captured objects are freed.
+  - AppKit helpers in `packages/LoomNative` or `packages/LoomAppKit`: a scratch SwiftPM package with absolute-path
+    dependencies on the package and `submodules/telegram-ios/submodules/SSignalKit`. Call `NSApplication.shared`
+    first, and register a placeholder `NSImage` with `setName(_:)` for every image name the code loads.
 - **For subscriptions,** assert the count after N runs. For example, the pending map is empty after N completed,
   failed and timed-out requests.
 - **On the app,** repeat the two-snapshot diff after the fix. The type should stay flat.
+- **In a lab,** `SCREENLAB_HOLD=<s>` pauses screen-lab at the measured point and prints its pid for `leaks`, and the
+  Debug app's `TG_ISOLATED_PROFILE=1 TG_LOOM_LAB=<dir> TG_LOOM_LAB_SCENE=leaks` run writes `<dir>/leaks.txt`, where
+  every scene must say `freed`.

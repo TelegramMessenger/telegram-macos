@@ -17,7 +17,6 @@ import MessageUtils
 import FoundationUtils
 import LocalAnimations
 import InputTextView
-import ChatHistoryModel
 
 public final class TranscribeAudioTextView : View {
     private let textView = FoldingTextView(frame: .zero)

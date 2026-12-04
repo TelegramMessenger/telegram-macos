@@ -2,7 +2,7 @@ import Cocoa
 import QuartzCore
 import TelegramCore
 import Postbox
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 
 public final class AvatarStoryControl : Control {
@@ -20,9 +20,6 @@ public final class AvatarStoryControl : Control {
                 self?.contentUpdated?(anyValue)
             }
         }
-    }
-    public func callContentUpdater() {
-        self.contentUpdated?(avatar.imageContents)
     }
     
     public required init(font: NSFont, size: NSSize) {
@@ -100,10 +97,6 @@ public final class AvatarStoryControl : Control {
         } else {
             return frame.height / 2
         }
-    }
-    
-    public var photoRect: NSRect {
-        return self.avatar.frame
     }
     
     public override func layout() {

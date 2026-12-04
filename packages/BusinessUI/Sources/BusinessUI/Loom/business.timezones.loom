@@ -1,0 +1,63 @@
+title "Business.Hours.Timezone"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 370
+meta height = 0
+meta modalBackground = "card"
+meta background = "card"
+meta analytics = "settings.business.timezone"
+meta ready = "data"
+
+import businessTimezones
+import ui
+
+state data = ["ready": false, "timezones": [], "selected": nil] from businessTimezones.state()
+state query = ""
+
+func utc(zone) = l10n("Business.Hours.UTC") + (zone.offset >= 0 ? "+" : "") + replace(replace(str(zone.offset / 60 / 60), ".5", ":30"), ".0", "")
+
+func result(zone) = [...zone, "utc": utc(zone)]
+
+on key(name) {
+    if name == "return" {
+        if data.ready { ui.done(result(data.selected)) }
+    } else {
+        ui.pass()
+    }
+}
+
+component TimezoneRow(zone, checked) {
+    let offset = utc(zone)
+    ZStack(alignment: .bottom) {
+        Divider().padding(h: 40)
+        Row(id: "timezone.\(zone.id)") {
+            ZStack(alignment: .topLeading) {
+                Text(zone.title).font(.row).lineLimit(1).padding(top: 10)
+                Text(offset).font(.body).color(.secondary).padding(top: 34, bottom: 6)
+            }
+            Spacer()
+            if checked { Image("icon.pollSelected") }
+        }.padding(h: 20).margin(h: 20).pixelCenter("round")
+            .accessibility(zone.title, role: "radioButton", value: checked, help: offset)
+            .onTap { ui.done(result(zone)) }
+    }
+}
+
+FillScreen {
+    if data.ready {
+        let term = lower(query)
+        let matches = term == "" ? data.timezones : filter(data.timezones, zone => contains(lower(zone.title + ", " + utc(zone)), term))
+        HStack(spacing: 0) {
+            SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
+        }.padding(h: 10, v: 10).frame(height: 50).fillWidth()
+        if count(matches) == 0 {
+            EmptyState().id("empty").accessibility(l10n("RequestJoin.List.SearchEmpty.Header"), role: "staticText")
+        } else {
+            List(spacing: 0) {
+                for zone in matches key zone.id {
+                    TimezoneRow(zone: zone, checked: zone == data.selected)
+                }
+            }
+        }
+    }
+}.background(.card)

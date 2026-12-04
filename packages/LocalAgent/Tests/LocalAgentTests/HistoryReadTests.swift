@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 @testable import LocalAgent
 
-final class HistoryReadTests: XCTestCase {
+final class HistoryReadTests: LocalAgentTestCase {
     private let passcodeGate = LocalAgentPasscodeGate(locked: false)
 
     override func invokeTest() {

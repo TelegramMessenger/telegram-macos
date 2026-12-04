@@ -3,7 +3,7 @@ import SwiftSignalKit
 import TelegramCore
 
 final class AgentPickerSession {
-    enum Mode {
+    enum Mode: String {
         case model
         case effort
     }

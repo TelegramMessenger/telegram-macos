@@ -17,11 +17,14 @@ let qrStudioRevealDiscImage: CGImage? = {
     return context.makeImage()
 }()
 
-final class QrStudioBackgroundStage: View {
+final class QrStudioBackgroundStage {
+    let layer = qrStudioMakeRootLayer(masksToBounds: true)
+
     var makeContent: ((QrStudioBackdrop) -> QrStudioBackgroundContent)?
     var updateContent: ((QrStudioBackgroundContent, QrStudioBackdrop) -> Void)?
 
     private var stack = QrStudioStageStack<QrStudioBackgroundContent>()
+    private var mounted: [ObjectIdentifier: QrStudioBackgroundContent] = [:]
     private var currentBackdrop: QrStudioBackdrop?
     private var size = CGSize()
     private var revealCenter = CGPoint()
@@ -40,9 +43,15 @@ final class QrStudioBackgroundStage: View {
         self.size = size
         self.revealCenter = revealCenter
 
-        for layer in self.stack.layers {
-            layer.item.frame = CGRect(origin: CGPoint(), size: size)
-            layer.item.update(size: size, revealCenter: revealCenter)
+        let frame = CGRect(origin: CGPoint(), size: size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for entry in self.stack.layers {
+            entry.item.layer.frame = frame
+        }
+        CATransaction.commit()
+        for entry in self.stack.layers {
+            entry.item.update(size: size, revealCenter: revealCenter)
         }
 
         guard let makeContent = self.makeContent else {
@@ -62,10 +71,14 @@ final class QrStudioBackgroundStage: View {
         self.currentBackdrop = backdrop
 
         let content = makeContent(backdrop)
-        content.frame = CGRect(origin: CGPoint(), size: size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        content.layer.frame = frame
+        self.layer.addSublayer(content.layer)
+        CATransaction.commit()
         content.update(size: size, revealCenter: revealCenter)
         content.setVisible(self.isVisible)
-        self.addSubview(content)
+        self.mounted[ObjectIdentifier(content.layer)] = content
         let id = self.stack.push(content)
 
         if isFirst || !animated || size.width <= 0.0 || size.height <= 0.0 {
@@ -73,7 +86,7 @@ final class QrStudioBackgroundStage: View {
         } else {
             let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: CACurrentMediaTime())
             content.beginReveal(at: QrStudioClock.now)
-            self.runReveal(on: content, id: id, reveal: reveal)
+            self.runReveal(on: content.layer, id: id, reveal: reveal)
             return reveal
         }
         return nil
@@ -103,22 +116,17 @@ final class QrStudioBackgroundStage: View {
         guard !removedIds.isEmpty else {
             return
         }
-        let remaining = Set(self.stack.layers.map { ObjectIdentifier($0.item) })
-        for subview in self.subviews {
-            if let content = subview as? QrStudioBackgroundContent, !remaining.contains(ObjectIdentifier(content)) {
-                content.setVisible(false)
-                content.removeFromSuperview()
-            }
+        let remaining = Set(self.stack.layers.map { ObjectIdentifier($0.item.layer) })
+        for (key, content) in self.mounted where !remaining.contains(key) {
+            content.setVisible(false)
+            content.layer.removeFromSuperlayer()
+            self.mounted.removeValue(forKey: key)
         }
     }
 
-    private func runReveal(on view: NSView, id: Int, reveal: QrStudioAppearanceReveal) {
-        guard let viewLayer = view.layer, let hostLayer = self.layer else {
-            self.revealCompleted(id: id)
-            return
-        }
+    private func runReveal(on viewLayer: CALayer, id: Int, reveal: QrStudioAppearanceReveal) {
         if #available(macOS 10.14, *) {
-            self.runRadialReveal(viewLayer: viewLayer, hostLayer: hostLayer, id: id, reveal: reveal)
+            self.runRadialReveal(viewLayer: viewLayer, hostLayer: self.layer, id: id, reveal: reveal)
         } else {
             self.runDiscReveal(viewLayer: viewLayer, id: id, reveal: reveal)
         }

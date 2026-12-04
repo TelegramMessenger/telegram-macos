@@ -76,7 +76,7 @@ final class BrowserPreparedShareAction {
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
             journey.metadataReady()
-            let preview = WebbotShareMessageModal(context: context, bot: EnginePeer(bot), preparedMessage: preparedMessage, window: window, analyticsContext: origin, analyticsJourney: journey, callback: { [weak self] status in
+            guard let preview = WebbotShareMessageModal(context: context, bot: EnginePeer(bot), preparedMessage: preparedMessage, window: window, analyticsContext: origin, analyticsJourney: journey, callback: { [weak self] status in
                 guard let self, self.finish(generation), canPresent() else { return }
                 let delivery = origin.beginPresentation()
                 defer { delivery.end() }
@@ -84,7 +84,13 @@ final class BrowserPreparedShareAction {
                 case .success: completion(true)
                 case .failed: completion(false)
                 }
-            })
+            }) else {
+                if self.finish(generation) {
+                    journey.discard()
+                    completion(false)
+                }
+                return
+            }
             guard canPresent(), self.isCurrent(generation) else {
                 _ = self.finish(generation)
                 preview.close()

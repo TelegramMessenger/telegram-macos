@@ -1,0 +1,316 @@
+import telegram
+import store
+import plugin
+import time
+import ui from "./chrome.loom"
+import filters from "./filters.loom"
+
+enum SearchTab { results, saved }
+
+state context = [:]
+state grants = [] from plugin.grants()
+state storedSaved = nil from store.watch("savedSearches", nil)
+state now = 1795350000 from time.now(60000, false)
+
+state activePeer = nil
+state draftQuery = ""
+state liveQuery = "spec"
+state filterKind = "files"
+state scopeKind = "everywhere"
+state chatOnly = false
+state cursor = nil
+state activeSavedId = "preset-specs"
+state tab: SearchTab = .results
+state refreshingCounts = false
+state feedback = ""
+state errorText = ""
+state toastJob = nil
+
+state searchPage = "__loading__" from telegram.search.messages(query: liveQuery == "" ? nil : liveQuery, filter: filterKind, peerId: chatOnly ? activePeer : nil, count: 20, cursor: cursor, fromPeerId: nil, minDate: nil, maxDate: nil, scope: scopeKind, folderId: nil)
+state matchCount = "__loading__" from telegram.search.count(query: liveQuery == "" ? nil : liveQuery, filter: filterKind, peerId: chatOnly ? activePeer : nil, fromPeerId: nil, minDate: nil, maxDate: nil, scope: scopeKind, folderId: nil)
+
+async func flash(message: string) {
+    feedback = message
+    toastJob.cancel()
+    toastJob = after(2.5) { feedback = "" }
+}
+
+async func requestPermission(name: string) {
+    errorText = ""
+    try {
+        let ok = await plugin.request(name)
+        if !ok { errorText = l10n("GrantDeclined", name) }
+    } catch err {
+        errorText = l10n("GrantError", err)
+    }
+}
+
+async func removeSaved(id: string, title: string) {
+    errorText = ""
+    try {
+        let ok = await plugin.confirm(l10n("DeleteTitle"), l10n("DeleteBody", title), l10n("DeleteAction"), true)
+        if ok {
+            let current = filters.resolvedSaved(store.get("savedSearches"))
+            store.set("savedSearches", filter(current, s => s.id != id))
+            if activeSavedId == id { activeSavedId = "" }
+            await flash(l10n("DeletedNotice"))
+        }
+    } catch err {
+        errorText = l10n("ConfirmError", err)
+    }
+}
+
+on invoke(input) {
+    if input.peerId != nil { activePeer = input.peerId }
+    if input.point == "command" && trim(input.arguments ?? "") != "" {
+        draftQuery = trim(input.arguments)
+        liveQuery = draftQuery
+        filterKind = "all"
+        cursor = nil
+        activeSavedId = ""
+    }
+}
+
+async func refreshAllSavedCounts() {
+    if !contains(grants, "messages.read") || !contains(grants, "store") { return }
+    refreshingCounts = true
+    errorText = ""
+    let current = filters.resolvedSaved(store.get("savedSearches"))
+    var updated = current
+    if count(current) > 0 {
+        let s0 = current[0]
+        try {
+            let c0 = await telegram.search.count(s0.query, s0.filter, s0.chatOnly ? activePeer : nil, nil, nil, nil, s0.scope, nil)
+            if c0 != nil { updated = filters.updateCount(updated, s0.id, c0) }
+        } catch err {}
+    }
+    if count(current) > 1 {
+        let s1 = current[1]
+        try {
+            let c1 = await telegram.search.count(s1.query, s1.filter, s1.chatOnly ? activePeer : nil, nil, nil, nil, s1.scope, nil)
+            if c1 != nil { updated = filters.updateCount(updated, s1.id, c1) }
+        } catch err {}
+    }
+    if count(current) > 2 {
+        let s2 = current[2]
+        try {
+            let c2 = await telegram.search.count(s2.query, s2.filter, s2.chatOnly ? activePeer : nil, nil, nil, nil, s2.scope, nil)
+            if c2 != nil { updated = filters.updateCount(updated, s2.id, c2) }
+        } catch err {}
+    }
+    store.set("savedSearches", updated)
+    refreshingCounts = false
+    await flash(l10n("CountsRefreshed"))
+}
+
+async func openHit(peerId: string, msgId: string) {
+    if peerId == "" { return }
+    let ok = await plugin.openChat(peerId, msgId)
+}
+
+on storeError(reason, key) { errorText = l10n("StoreError", reason) }
+on readError(src, reason) {
+    if reason == "budgetExceeded" || reason == "rateLimited" {
+        errorText = l10n("ReadError", src, reason)
+    }
+}
+exclusive on grantMessages() { await requestPermission("messages.read") }
+exclusive on deleteSaved(id, title) { await removeSaved(id, title) }
+exclusive on refreshSaved() { await refreshAllSavedCounts() }
+exclusive on jumpHit(peerId, msgId) { await openHit(peerId, msgId) }
+
+VStack(spacing: 10, alignment: .leading) {
+    let hasMessages = contains(grants, "messages.read")
+    let hasStore = contains(grants, "store")
+    let savedList = filters.orderedSaved(filters.resolvedSaved(storedSaved))
+    let totalNum = matchCount != "__loading__" && matchCount != nil ? matchCount : 0
+
+    ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
+        slot trailing {
+            if hasMessages && matchCount != "__loading__" && matchCount != nil {
+                Text(l10nPlural("MatchCount", totalNum))
+                    .font(size: 11, weight: .semibold)
+                    .padding(h: 8, v: 4)
+                    .background(color(.accent, opacity: 0.15))
+                    .color(.accent)
+                    .cornerRadius(10)
+                    .id("live-count-pill")
+            }
+        }
+    }
+
+    if !hasMessages {
+        ui.StateCard(kind: "denied", title: l10n("PermissionDeniedTitle"), detail: l10n("PermissionDeniedBody")) {
+            Button(l10n("GrantMessages")) { emit("grantMessages") }.id("grant-messages")
+        }.id("permission-denied")
+    } else {
+        SearchField(l10n("SearchPlaceholder"), text: $draftQuery)
+            .onChange {
+                let next = trim(newValue)
+                debounce("search", 0.25) {
+                    liveQuery = next
+                    cursor = nil
+                    activeSavedId = ""
+                    searchPage = "__loading__"
+                    matchCount = "__loading__"
+                }
+            }.id("search-field")
+
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                for f in filters.filterList key f {
+                    let on = filterKind == f
+                    Text(l10n("Filter_" + f))
+                        .font(size: 11, weight: on ? .semibold : .regular)
+                        .padding(h: 9, v: 4)
+                        .background(on ? .accent : .surface)
+                        .color(on ? .accentText : .text)
+                        .cornerRadius(10)
+                        .onTap {
+                            filterKind = f
+                            cursor = nil
+                            searchPage = "__loading__"
+                            matchCount = "__loading__"
+                        }.id("filter-" + f)
+                }
+            }
+        }.frame(height: 28)
+
+        HStack(spacing: 6, alignment: .center) {
+            for s in filters.scopeList key s {
+                let on = scopeKind == s
+                Text(l10n("Scope_" + s))
+                    .font(size: 10, weight: on ? .semibold : .regular)
+                    .padding(h: 7, v: 3)
+                    .background(on ? color(.accent, opacity: 0.18) : .surface)
+                    .color(on ? .accent : .secondary)
+                    .cornerRadius(8)
+                    .onTap {
+                        scopeKind = s
+                        cursor = nil
+                        searchPage = "__loading__"
+                        matchCount = "__loading__"
+                    }.id("scope-" + s)
+            }
+            Spacer()
+            Button(l10n("SaveSearch")) {
+                if !hasStore {
+                    errorText = l10n("StoreNeeded")
+                } else if trim(draftQuery) != "" {
+                    let current = filters.resolvedSaved(store.get("savedSearches"))
+                    let id = uuid(draftQuery + ":" + filterKind + ":" + scopeKind)
+                    let item = [
+                        "id": id,
+                        "name": trim(draftQuery) + " · " + l10n("Filter_" + filterKind),
+                        "query": trim(draftQuery),
+                        "filter": filterKind,
+                        "scope": scopeKind,
+                        "chatOnly": chatOnly,
+                        "pinned": false,
+                        "lastCount": totalNum
+                    ]
+                    let updated = [item] + filter(current, s => s.id != id)
+                    store.set("savedSearches", slice(updated, 0, 20))
+                    activeSavedId = id
+                    feedback = l10n("SavedNotice")
+                }
+            }.disabled(trim(draftQuery) == "").id("save-search")
+        }.fillWidth()
+
+        HStack(spacing: 8) {
+            Text(l10n("ThisChatOnly")).font(size: 12).color(.secondary)
+            Toggle(isOn: $chatOnly).disabled(activePeer == nil).onChange {
+                cursor = nil
+                searchPage = "__loading__"
+                matchCount = "__loading__"
+            }.id("chat-only-toggle")
+            Spacer()
+            Segments(titles: [l10n("TabResults"), l10n("TabSaved", count(savedList))], selected: tab == .results ? 0 : 1, compact: true)
+                .frame(width: 196, height: 28)
+                .onChange { tab = newValue == 0 ? .results : .saved }
+                .id("search-tabs")
+        }.fillWidth()
+
+        ScrollView {
+            VStack(spacing: 8, alignment: .leading) {
+                if tab == .results {
+                    if liveQuery == "" {
+                        ui.StateCard(kind: "empty", title: l10n("PromptTitle"), detail: l10n("PromptBody")).id("search-prompt")
+                    } else if searchPage == "__loading__" {
+                        ui.StateCard(kind: "loading", title: l10n("LoadingTitle"), detail: l10n("LoadingBody")).id("search-loading")
+                    } else if searchPage == nil {
+                        ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorBody")) {
+                            Button(l10n("Retry")) { searchPage = "__loading__"; matchCount = "__loading__" }.id("retry-search")
+                        }.id("search-error")
+                    } else if count(searchPage.messages ?? []) == 0 {
+                        ui.StateCard(kind: "empty", title: l10n("EmptyTitle"), detail: l10n("EmptyBody", liveQuery)).id("search-empty")
+                    } else {
+                        List(spacing: 8) {
+                            for msg in searchPage.messages ?? [] key msg.id {
+                                VStack(spacing: 4, alignment: .leading) {
+                                    HStack {
+                                        Text(msg.author.title ?? msg.peerId ?? "").font(size: 12, weight: .semibold).lineLimit(1)
+                                        Spacer()
+                                        Text(relativeDate(msg.timestamp ?? 0, now)).font(size: 10).color(.secondary)
+                                    }.fillWidth()
+                                    Text(msg.text ?? "").font(size: 12).lineLimit(3).fillWidth()
+                                }.padding(10).fillWidth().background(.card).cornerRadius(10).onTap {
+                                    emit("jumpHit", msg.peerId ?? "", msg.id ?? "")
+                                }.id("hit-" + msg.id)
+                            }
+                        }
+                        if searchPage.isComplete != true && searchPage.nextCursor != nil {
+                            Button(l10n("LoadMore")) {
+                                cursor = searchPage.nextCursor
+                                searchPage = "__loading__"
+                            }.id("load-more")
+                        }
+                    }
+                } else {
+                    HStack {
+                        Spacer()
+                        Button(refreshingCounts ? l10n("LoadingTitle") : l10n("RefreshCounts")) {
+                            emit("refreshSaved")
+                        }.disabled(refreshingCounts).id("refresh-saved-counts")
+                    }.fillWidth()
+                    for s in savedList key s.id {
+                        let selected = activeSavedId == s.id
+                        VStack(spacing: 6, alignment: .leading) {
+                            HStack(spacing: 6) {
+                                Text(s.name).font(size: 13, weight: .semibold).lineLimit(1)
+                                Spacer()
+                                Text(formatNumber(s.lastCount)).font(size: 11, weight: .bold).padding(h: 7, v: 2).background(selected ? .accent : .surface).color(selected ? .accentText : .accent).cornerRadius(8)
+                            }.fillWidth()
+                            HStack(spacing: 6) {
+                                Text(l10n("Filter_" + s.filter) + " · " + l10n("Scope_" + s.scope)).font(size: 11).color(.secondary)
+                                Spacer()
+                                Button(s.pinned ? l10n("Unpin") : l10n("Pin")) {
+                                    store.set("savedSearches", filters.togglePin(savedList, s.id))
+                                }.id("pin-" + s.id)
+                                Button(l10n("DeleteAction")) { emit("deleteSaved", s.id, s.name) }.id("del-" + s.id)
+                            }.fillWidth()
+                        }.padding(10).fillWidth().background(.card).cornerRadius(10).onTap {
+                            activeSavedId = s.id
+                            draftQuery = s.query
+                            liveQuery = s.query
+                            filterKind = s.filter
+                            scopeKind = s.scope
+                            chatOnly = s.chatOnly
+                            cursor = nil
+                            tab = .results
+                            searchPage = "__loading__"
+                            matchCount = "__loading__"
+                        }.id("saved-" + s.id)
+                    }
+                }
+            }.fillWidth()
+        }.grow(1)
+    }
+
+    if errorText != "" {
+        Text(errorText).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8)
+    }
+    if feedback != "" {
+        Text(feedback).font(size: 11).color(.accent).padding(8).fillWidth().background(color(.accent, opacity: 0.12)).cornerRadius(8)
+    }
+}.padding(14).fillWidth().fillHeight().background(.groupedBackground)

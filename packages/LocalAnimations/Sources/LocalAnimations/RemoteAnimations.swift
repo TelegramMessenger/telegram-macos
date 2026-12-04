@@ -3,7 +3,6 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramMediaResources
-import EmojiData
 
 public struct RemoteAnimationManifest: Codable, Equatable {
     public struct Entry: Codable, Equatable {
@@ -339,10 +338,12 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
     }
 
     private func updateEmojiOrdering(account: Account) -> Signal<Void, NoError> {
-        guard let channelPeerId = self.channelPeerId else {
+        let emojiHooks = RemoteAnimationsEmojiHooks.shared
+        let maxSize = emojiHooks.maximumSize()
+        guard let channelPeerId = self.channelPeerId, maxSize > 0 else {
             return .complete()
         }
-        let installed = EmojiPanelStore.shared.installedVersion
+        let installed = emojiHooks.installedVersion()
         let engine = TelegramEngine(account: account)
         return engine.peers.resolvePeerByName(name: self.username, referrer: nil)
         |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
@@ -363,7 +364,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         |> mapToSignal { messages -> Signal<Void, NoError> in
             var best: (Int, Message, TelegramMediaFile, Data)?
             for message in messages where message.id.peerId == channelPeerId {
-                guard let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile, let version = RemoteAnimations.emojiOrderingVersion(fileName: file.fileName), version > installed, let size = file.size, size > 0, size <= Int64(EmojiOrdering.maximumSize), let signature = RemoteAnimations.emojiOrderingSignature(caption: message.text) else {
+                guard let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile, let version = RemoteAnimations.emojiOrderingVersion(fileName: file.fileName), version > installed, let size = file.size, size > 0, size <= Int64(maxSize), let signature = RemoteAnimations.emojiOrderingSignature(caption: message.text) else {
                     continue
                 }
                 if best == nil || version > best!.0 {
@@ -377,9 +378,9 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             return Signal { subscriber in
                 let fetch = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(channelPeerId), userContentType: .file, reference: reference.resourceReference(file.resource)).start()
                 let data = (account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)).start(next: { resource in
-                    if resource.size <= Int64(EmojiOrdering.maximumSize), let bytes = resource.read(), bytes.count <= EmojiOrdering.maximumSize {
+                    if resource.size <= Int64(maxSize), let bytes = resource.read(), bytes.count <= maxSize {
                         do {
-                            try EmojiPanelStore.shared.installRemoteOrdering(data: bytes, signature: signature)
+                            try emojiHooks.installRemoteOrdering(bytes, signature)
                             Logger.shared.log("RemoteAnimations", "installed emoji ordering \(version)")
                         } catch {
                             Logger.shared.log("RemoteAnimations", "rejected emoji ordering \(version): \(error)")

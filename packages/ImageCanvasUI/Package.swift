@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -18,6 +18,9 @@ let package = Package(
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TextRecognizing", path: "../TextRecognizing"),
+        .package(name: "InputDataUI", path: "../InputDataUI"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ],
     targets: [
         .target(
@@ -32,8 +35,22 @@ let package = Package(
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TextRecognizing", package: "TextRecognizing", condition: nil),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Sources/ImageCanvasUI",
-            resources: [.process("Resources/Assets.xcassets")]),
+            exclude: ["Loom"], resources: [.process("Resources/Assets.xcassets")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "ImageCanvasUITests",
+            dependencies: [
+                "ImageCanvasUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+            ]),
     ]
 )

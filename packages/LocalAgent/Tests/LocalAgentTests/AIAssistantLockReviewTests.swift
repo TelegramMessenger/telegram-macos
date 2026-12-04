@@ -2,7 +2,7 @@ import XCTest
 import CommonCrypto
 @testable import LocalAgent
 
-final class AIAssistantLockReviewTests: XCTestCase {
+final class AIAssistantLockReviewTests: LocalAgentTestCase {
     private var directory: URL!
     private let key = Data(repeating: 0x31, count: 32)
 
@@ -292,7 +292,7 @@ final class AIAssistantLockReviewTests: XCTestCase {
     }
 }
 
-final class LocalAgentScreenLockTests: XCTestCase {
+final class LocalAgentScreenLockTests: LocalAgentTestCase {
     func testSessionStateDecidesTheScreenLock() {
         XCTAssertTrue(LocalAgentScreenLock.isLocked(session: nil))
         XCTAssertTrue(LocalAgentScreenLock.isLocked(session: ["CGSSessionScreenIsLocked": true, "kCGSSessionOnConsoleKey": true]))

@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+@testable import LoomNative
 @testable import TGUIKit
 
 private typealias WindowCaptureFunction = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?

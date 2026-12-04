@@ -1,0 +1,71 @@
+title "ProxySettings.Title"
+meta analytics = "settings.proxy"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import proxy
+
+state showUseCalls = true
+state settings = ["enabled": false, "active": false, "hasServers": false, "calls": false, "callsAllowed": true] from proxy.settings()
+state servers = [] from proxy.servers()
+
+
+component ProxyRow(server, last) {
+    let status = lower(server.kind == "mtp" ? l10n("ProxySettings.MTP") : (server.kind == "web" ? l10n("ProxySettings.WEB") : l10n("ProxySettings.Socks5"))) + ": " + (server.current ? (server.connection == "connecting" ? l10n("ConnectingStatus.connecting") : (server.availability == "available" ? l10n("ProxySettings.Item.ConnectedPing", str(server.ping)) : l10n("ProxySettings.Item.Connected"))) : (server.availability == "available" ? l10n("ProxySettings.Item.Available", str(server.ping)) : (server.availability == "checking" ? l10n("ProxySettings.Item.Checking") : (server.kind == "web" ? l10n("ProxySettings.Web.NotTested") : l10n("ProxySettings.Item.NeverConnected")))))
+    HStack(spacing: 0) {
+        ZStack(alignment: .leading) {
+            if server.current && server.connection == "connecting" {
+                Spinner().frame(width: 23, height: 22).padding(leading: 3, top: 2).color(.indicator).accessibility("", role: "none")
+            } else {
+                if server.waiting { Image("icon.proxyNextWaitingListItem").padding(top: 2) } else { if server.current { Image("icon.proxyConnectedListItem").padding(top: 2) } }
+            }
+        }.frame(width: 33)
+        VStack(spacing: 0, alignment: .leading) {
+            if server.address != "" {
+                Text(server.address).font(size: 13, weight: .medium).color(.text).lineLimit(1).accessibility("", role: "none")
+            } else {
+                Text("**" + server.host + "**:" + server.port).font(.body).color(.secondary).markdown(["weight": "medium", "color": "text"]).lineLimit(1).accessibility("", role: "none")
+            }
+            Spacer()
+            Text(status)
+                .font(.body).color(server.current && server.connection == "online" ? "accent" : (!server.current && server.availability == "unavailable" ? "red" : "secondary")).lineLimit(1).accessibility("", role: "none")
+        }.padding(top: 7, bottom: 6).fillHeight()
+        Spacer()
+        ZStack(alignment: .leading) {
+            Image("icon.proxyDeleteListItem").padding(leading: 10, top: 2).margin(leading: 30)
+                .onTap { proxy.remove(server.id) }.accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
+            Image("icon.proxyInfoListItem").padding(top: 2)
+                .onTap { proxy.edit(server.id) }.accessibility(l10n("VoiceOver.Common.Info"), role: "button")
+        }
+    }.padding(leading: 10, trailing: 14).frame(height: 49).fillWidth().pressColor(.highlight).onTap { proxy.connect(server.id) }.id(server.id)
+        .accessibility(server.address != "" ? server.address : server.host + ":" + server.port, role: "buttonWithChildren", value: status)
+        .accessibilityAction([l10n("VoiceOver.Common.Info"), l10n("VoiceOver.Common.Delete")]) {
+            if action == 0 { proxy.edit(server.id) } else { proxy.remove(server.id) }
+        }
+    if !last { Divider().padding(leading: 44) }
+}
+
+SettingsScreen {
+    SectionGap()
+    Card {
+        HStack(spacing: 0) { RowTitle(text: l10n("ProxySettings.Enable"), enabled: settings.hasServers || settings.active); Spacer(); RowSwitch(on: settings.active, enabled: settings.hasServers || settings.active) }
+            .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!(settings.hasServers || settings.active)).onTap { if settings.enabled { proxy.disable() } else { proxy.enable() } }.id("enable")
+        if showUseCalls {
+            RowSeparator()
+            HStack(spacing: 0) { RowTitle(text: l10n("ProxySettings.UseForCalls"), enabled: settings.callsAllowed); Spacer(); RowSwitch(on: settings.calls && settings.callsAllowed, enabled: settings.callsAllowed) }
+                .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!settings.callsAllowed).onTap { if settings.callsAllowed { proxy.useForCalls(!settings.calls) } }.id("calls")
+        }
+    }
+    SectionGap()
+    Card {
+        HStack(spacing: 0) { Image("icon.proxyAddProxy"); RowTitle(text: l10n("ProxySettings.AddProxy"), color: "accent").padding(leading: 5, bottom: 3); Spacer() }
+            .padding(leading: 9, top: 2, trailing: 14).frame(height: 40).fillWidth().pressColor(.highlight).onTap { proxy.edit("") }.id("add")
+        if count(servers) > 0 { Divider().padding(leading: 44, trailing: 14) }
+        List(spacing: 0) {
+            for server, i in servers key server.id {
+                ProxyRow(server: server, last: i == count(servers) - 1)
+            }
+        }
+    }
+}

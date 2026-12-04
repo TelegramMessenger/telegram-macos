@@ -1,5 +1,4 @@
 import XCTest
-import Cocoa
 @testable import QrStudioUI
 
 final class QrStudioLensTests: XCTestCase {
@@ -54,11 +53,5 @@ final class QrStudioLensTests: XCTestCase {
         XCTAssertGreaterThan(width, 250.0)
         XCTAssertLessThanOrEqual(width, 260.0)
         XCTAssertEqual(QrStudioLens.approach(259.95, to: 260.0, dt: 1.0 / 60.0), 260.0)
-    }
-
-    func testToastGlassColor() {
-        let ink = QrStudioColor(0.2, 0.1, 0.4)
-        XCTAssertEqual(QrStudioToastView.glassColor(ink: ink, isLight: true).usingColorSpace(.sRGB), NSColor.black.withAlphaComponent(0.55).usingColorSpace(.sRGB))
-        XCTAssertEqual(QrStudioToastView.glassColor(ink: ink, isLight: false).usingColorSpace(.sRGB), ink.nsColor.withAlphaComponent(0.55).usingColorSpace(.sRGB))
     }
 }

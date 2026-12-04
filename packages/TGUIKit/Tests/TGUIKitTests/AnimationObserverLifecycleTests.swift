@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class AnimationObserverTarget: NSObject {
     var firstCalls = 0
@@ -11,13 +12,6 @@ private final class AnimationObserverTarget: NSObject {
         lastObject = notification.object as AnyObject?
     }
     @objc func second() { secondCalls += 1 }
-}
-
-private final class ObserverCountingRow: TableRowView {
-    var animationCalls = 0
-    var independentCalls = 0
-    override func updateAnimatableContent() { animationCalls += 1 }
-    @objc func independent(_ notification: Notification) { independentCalls += 1 }
 }
 
 private final class NotificationPayload {}
@@ -198,41 +192,5 @@ final class AnimationObserverLifecycleTests: XCTestCase {
         XCTAssertNil(released)
         post(NSWindow.didBecomeKeyNotification, root.window!)
         XCTAssertEqual(calls, 1)
-    }
-
-    func testTableRowIgnoresUnrelatedGeometryAndKeepsSubclassListeners() {
-        let root = root(), row = ObserverCountingRow(frame: .zero), unrelated = NSView()
-        NotificationCenter.default.addObserver(row, selector: #selector(ObserverCountingRow.independent(_:)), name: NSView.frameDidChangeNotification, object: row)
-        root.addSubview(row); root.addSubview(unrelated)
-        row.animationCalls = 0; row.independentCalls = 0
-        for _ in 0..<1000 {
-            post(NSView.frameDidChangeNotification, unrelated)
-            post(NSView.boundsDidChangeNotification, unrelated)
-        }
-        XCTAssertEqual(row.animationCalls, 0)
-        post(NSView.frameDidChangeNotification, row)
-        XCTAssertEqual(row.animationCalls, 1)
-        XCTAssertEqual(row.independentCalls, 1)
-        post(NSWindow.didResizeNotification, root.window!)
-        XCTAssertEqual(row.animationCalls, 2)
-    }
-
-    func testTableRowFollowsReparentingInsideOneWindow() {
-        let root = root(), first = scroll(in: root), second = scroll(in: root)
-        let row = ObserverCountingRow(frame: .zero)
-        first.documentView!.addSubview(row)
-        row.animationCalls = 0
-        post(NSView.boundsDidChangeNotification, first.contentView)
-        XCTAssertEqual(row.animationCalls, 1)
-        second.documentView!.addSubview(row)
-        row.animationCalls = 0
-        post(NSView.boundsDidChangeNotification, first.contentView)
-        XCTAssertEqual(row.animationCalls, 0)
-        post(NSView.boundsDidChangeNotification, second.contentView)
-        XCTAssertEqual(row.animationCalls, 1)
-        row.removeFromSuperview()
-        row.animationCalls = 0
-        post(NSView.boundsDidChangeNotification, second.contentView)
-        XCTAssertEqual(row.animationCalls, 0)
     }
 }

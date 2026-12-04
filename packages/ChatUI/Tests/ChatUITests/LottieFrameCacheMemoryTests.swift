@@ -45,8 +45,9 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
         return Data(bytes)
     }
 
-    func testFinishedAnimationsReleaseTheirEncoderBuffers() {
+    func testCachingAnimationsKeepNoEncoderBuffers() {
         let count = 40
+        let before = mallocInUse()
         var supplyments: [(LottieFileSupplyment, Int)] = []
         for i in 0 ..< count {
             let (supplyment, bufferSize) = makeSupplyment("\(i)", side: 64)
@@ -56,20 +57,27 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
         for (supplyment, _) in supplyments {
             _ = supplyment.fps
         }
-
-        let before = mallocInUse()
-        for (supplyment, _) in supplyments {
-            supplyment.markFinished()
-        }
-        for (supplyment, _) in supplyments {
-            _ = supplyment.fps
-        }
-        let after = mallocInUse()
-
+        let grown = mallocInUse() - before + LottieFrameBufferPool.shared.pooled
         let perAnimation = compression_encode_scratch_buffer_size(COMPRESSION_LZFSE) + supplyments[0].1
-        let released = before - after
-        print("lottie frame cache: released \(released / 1024) KB for \(count) finished animations, expected about \(count * perAnimation / 1024) KB")
-        XCTAssertGreaterThan(released, count * perAnimation * 9 / 10)
+        print("lottie frame cache: \(count) caching animations hold \(grown / 1024) KB, per-animation encoder buffers would hold \(count * perAnimation / 1024) KB")
+        XCTAssertLessThan(grown, count * perAnimation / 4)
+    }
+
+    func testPooledFrameBuffersAreReturnedWhenIdle() {
+        let pool = LottieFrameBufferPool(byteLimit: 1024 * 1024, idleTrim: 0.05)
+        let size = 64 * 64 * 4
+        let buffers = (0 ..< 8).compactMap { _ in pool.take(size) }
+        XCTAssertEqual(buffers.count, 8)
+        for buffer in buffers { pool.give(buffer, size: size) }
+        XCTAssertEqual(pool.pooled, 8 * LottieFrameBufferPool.length(size))
+        let reused = pool.take(size)
+        XCTAssertTrue(buffers.contains { $0 == reused })
+        pool.give(reused!, size: size)
+        let deadline = Date().addingTimeInterval(2)
+        while pool.pooled > 0, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertEqual(pool.pooled, 0)
     }
 
     func testFramesStillReadBackAfterTheBuffersAreReleased() {
@@ -94,7 +102,6 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
         var supplyments: [(LottieFileSupplyment, Int)] = []
         for i in 0 ..< count {
             let (supplyment, bufferSize) = makeSupplyment("small-\(i)", side: 20)
-            XCTAssertLessThanOrEqual(bufferSize, LottieData.transientScratchBufferSize)
             supplyment.addFrame(nil, (frame(UInt8(i), size: bufferSize), 0))
             supplyments.append((supplyment, bufferSize))
         }

@@ -27,7 +27,7 @@ public enum LabPointer {
         _ = labImages
         System.updateScaleFactor(2)
         System.liquidGlass = false
-        System.legacyMenu = false
+        installLegacyPresentationAdapters()
         let method = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.pressedMouseButtons))!
         let block: @convention(block) (AnyObject) -> Int = { _ in LabPointer.pressedButtons }
         method_setImplementation(method, imp_implementationWithBlock(block))

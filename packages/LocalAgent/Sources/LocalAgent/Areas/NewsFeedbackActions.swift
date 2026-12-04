@@ -26,38 +26,50 @@ public struct LocalAgentNewsInterest: Equatable {
     }
 }
 
-public enum LocalAgentNewsAvailability {
-    public static let unavailable = L10n.newsFeedbackActionsServerNewsUnavailable
+public enum LocalAgentNewsAccess: Equatable {
+    case available
+    case needsPremium
+    case unavailable
+}
 
-    public static func serverAvailable(dev: Any?, enabled: Any?) -> Bool {
-        guard let dev = dev as? Double, dev == 1.0 else {
-            return false
-        }
-        switch enabled {
-        case let value as Bool:
-            return value
-        case let value as Double:
-            return value != 0
-        default:
-            return true
+public enum LocalAgentNewsAvailability {
+    public static let unavailable = L.newsFeedbackActions.serverNewsUnavailable
+    public static let premiumRequired = L.newsFeedbackActions.serverNewsNeedsPremium
+
+    public static func text(_ access: LocalAgentNewsAccess) -> String? {
+        switch access {
+        case .available:
+            return nil
+        case .needsPremium:
+            return premiumRequired
+        case .unavailable:
+            return unavailable
         }
     }
 }
 
 public protocol LocalAgentNewsFeedbackEnvironment: AnyObject {
-    var newsServerAvailable: Bool { get }
+    var newsAccess: LocalAgentNewsAccess { get }
     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String?
     func newsInterests() -> [LocalAgentNewsInterest]?
     func setNewsInterests(_ ids: [Int32]) -> String?
 }
 
 public extension LocalAgentNewsFeedbackEnvironment {
+    var newsAccess: LocalAgentNewsAccess {
+        return .available
+    }
+
     var newsServerAvailable: Bool {
-        return true
+        return newsAccess == .available
+    }
+
+    var newsUnavailableText: String {
+        return LocalAgentNewsAvailability.text(newsAccess) ?? LocalAgentNewsAvailability.unavailable
     }
 
     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String? {
-        return L10n.newsFeedbackActionsFeedbackUnavailable
+        return L.newsFeedbackActions.feedbackUnavailable
     }
 
     func newsInterests() -> [LocalAgentNewsInterest]? {
@@ -65,7 +77,7 @@ public extension LocalAgentNewsFeedbackEnvironment {
     }
 
     func setNewsInterests(_ ids: [Int32]) -> String? {
-        return L10n.newsFeedbackActionsTopicsUnavailable
+        return L.newsFeedbackActions.topicsUnavailable
     }
 }
 
@@ -74,7 +86,7 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "news_feedback":
             guard environment.newsServerAvailable else {
-                return .failure(.failed(LocalAgentNewsAvailability.unavailable))
+                return .failure(.failed(environment.newsUnavailableText))
             }
             guard let like = params["like"] as? Bool else {
                 return .failure(.invalid("like is true (more posts like this) or false (fewer)"))
@@ -86,7 +98,7 @@ extension LocalAgentActionDispatcher {
                 guard chat.kind == .channel else {
                     return .failure(.invalid("News posts come from channels; “\(chat.title)” is not one"))
                 }
-                return self.confirmIfNeeded(rule, self.request(like ? L10n.newsFeedbackActionsShowYouMorePostsLikeThisOne(chat.title) : L10n.newsFeedbackActionsShowYouFewerPostsLikeThisOne(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(like ? L.newsFeedbackActions.showYouMorePostsLikeThisOne(chat.title) : L.newsFeedbackActions.showYouFewerPostsLikeThisOne(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.newsFeedback(chat, messageId: messageId, like: like) {
                         return .failure(.failed(error))
                     }
@@ -95,14 +107,14 @@ extension LocalAgentActionDispatcher {
             }
         case "news_interests":
             guard environment.newsServerAvailable else {
-                return .failure(.failed(LocalAgentNewsAvailability.unavailable))
+                return .failure(.failed(environment.newsUnavailableText))
             }
             guard let interests = environment.newsInterests() else {
-                return .failure(.failed(L10n.newsFeedbackActionsTopicsLoadFailed))
+                return .failure(.failed(L.newsFeedbackActions.topicsLoadFailed))
             }
             guard let raw = params["set"] else {
-                return confirmIfNeeded(rule, request(L10n.newsFeedbackActionsSeeYourNewsTopics)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                    .success(["topics": interests.map(\.json), "note": L10n.newsFeedbackActionsChooseTopicsNote])
+                return confirmIfNeeded(rule, request(L.newsFeedbackActions.seeYourNewsTopics)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    .success(["topics": interests.map(\.json), "note": L.newsFeedbackActions.chooseTopicsNote])
                 }
             }
             let wanted = (raw as? [Any]) ?? [raw]
@@ -120,7 +132,7 @@ extension LocalAgentActionDispatcher {
             if Set(ids) == Set(interests.filter(\.selected).map(\.id)) {
                 return .success(["topics": titles, "changed": false])
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.newsFeedbackActionsChangeNewsTopicsQuestion, text: titles.isEmpty ? L10n.newsFeedbackActionsClearTopicsConfirmation : L10n.newsFeedbackActionsSetTopicsConfirmation(titles.joined(separator: ", ")), actionTitle: L10n.newsFeedbackActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.newsFeedbackActions.changeNewsTopicsQuestion, text: titles.isEmpty ? L.newsFeedbackActions.clearTopicsConfirmation : L.newsFeedbackActions.setTopicsConfirmation(titles.joined(separator: ", ")), actionTitle: L.newsFeedbackActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setNewsInterests(ids) {
                     return .failure(.failed(error))
                 }
@@ -133,9 +145,8 @@ extension LocalAgentActionDispatcher {
 }
 
 extension TelegramAgentEnvironment {
-    var newsServerAvailable: Bool {
-        let data = context.appConfiguration.data
-        return LocalAgentNewsAvailability.serverAvailable(dev: data?["dev"], enabled: data?["news_feed_enabled"])
+    var newsAccess: LocalAgentNewsAccess {
+        return LocalAgentHooks.shared?.newsAccess?(context) ?? .unavailable
     }
 
     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String? {
@@ -145,7 +156,7 @@ extension TelegramAgentEnvironment {
         let id = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: messageId)
         let vote = like ? context.engine.feed.likePost(id: id) : context.engine.feed.dislikePost(id: id)
         guard wait(vote |> map { _ -> Bool in false } |> then(.single(true)) |> take(1), timeout: 20) == true else {
-            return L10n.newsFeedbackActionsRequestFailed
+            return L.newsFeedbackActions.requestFailed
         }
         return nil
     }
@@ -159,7 +170,7 @@ extension TelegramAgentEnvironment {
 
     func setNewsInterests(_ ids: [Int32]) -> String? {
         guard wait(context.engine.feed.setInterestCategories(ids: ids) |> map { _ -> Bool in false } |> then(.single(true)) |> take(1), timeout: 20) == true else {
-            return L10n.newsFeedbackActionsRequestFailed
+            return L.newsFeedbackActions.requestFailed
         }
         return nil
     }

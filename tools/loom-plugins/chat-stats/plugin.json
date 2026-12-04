@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "id": "org.example.chat-stats",
+  "name": "Chat Stats",
+  "version": "1.0.1",
+  "author": "Loom Examples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom"
+  },
+  "permissions": [
+    {
+      "id": "messages.read",
+      "required": true,
+      "reason": "Read up to 40 recent messages to calculate incoming and outgoing totals."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "floatingPanel",
+      "id": "stats",
+      "document": "main",
+      "title": "Chat Activity"
+    },
+    {
+      "point": "chatHeader",
+      "id": "header",
+      "document": "main",
+      "title": "Stats"
+    },
+    {
+      "point": "chatMenu",
+      "id": "menu",
+      "document": "main",
+      "title": "Chat Activity"
+    },
+    {
+      "point": "chatListBadge",
+      "id": "badge",
+      "document": "main",
+      "title": "Stats"
+    },
+    {
+      "point": "command",
+      "id": "command",
+      "document": "main",
+      "title": "Chat Activity",
+      "trigger": "chat-stats"
+    },
+    {
+      "point": "widget",
+      "id": "widget",
+      "document": "main",
+      "title": "Chat Stats"
+    },
+    {
+      "point": "link",
+      "id": "link",
+      "document": "main",
+      "title": "Chat Stats",
+      "trigger": "open"
+    }
+  ]
+}

@@ -28,8 +28,8 @@ on:
       - 'Telegram-Mac/account/**'
       - 'Telegram-Mac/app/AppDelegate.swift'
       - 'packages/ChatListUI/**'
-      - 'packages/TGUIKit/Sources/Markdown.swift'
-      - 'packages/TGUIKit/Sources/Extensions.swift'
+      - 'packages/LoomNative/Sources/LoomNative/Presentation/Markdown.swift'
+      - 'packages/LoomNative/Sources/LoomNative/Support/AppKitExtensions.swift'
       - 'packages/TelegramUtils/**'
       - 'Telegram.xcodeproj/**'
       - 'submodules/telegram-ios'
@@ -126,7 +126,7 @@ jobs:
       - name: Build unsigned app and verify embedded versions
         run: |
           xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug \
-            -derivedDataPath "$RUNNER_TEMP/Telegram-Debug" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RESULTS_DIR/app.log"
+            -skipPackagePluginValidation -derivedDataPath "$RUNNER_TEMP/Telegram-Debug" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RESULTS_DIR/app.log"
           app="$RUNNER_TEMP/Telegram-Debug/Build/Products/Debug/Telegram.app"
           python3 tools/bundle_version.py verify Telegram-Mac/common.xcconfig \
             "$app/Contents/Info.plist" "$app/Contents/Extensions/FocusIntents.appex/Contents/Info.plist" \
@@ -166,7 +166,7 @@ jobs:
           mkdir -p "$RESULTS_DIR"
           { sw_vers; xcodebuild -version; xcrun swift --version; python3 --version; git rev-parse HEAD; } | tee "$RESULTS_DIR/environment.log"
       - name: Check out pinned Postbox and SwiftSignalKit sources
-        run: git -c submodule.recurse=false submodule update --init --depth 1 submodules/telegram-ios
+        run: git -c submodule.recurse=false -c submodule.submodules/telegram-ios.url=https://github.com/TelegramMessenger/Telegram-iOS.git submodule update --init --depth 1 submodules/telegram-ios
       - name: Build preparation and archive comparison regressions
         if: ${{ !cancelled() }}
         run: python3 -m unittest discover -s tools/tests/build-setup -v 2>&1 | tee "$RESULTS_DIR/setup.log"

@@ -31,64 +31,64 @@ final class CanvasImageSelectionTests: AppKitTestCase {
         XCTAssertGreaterThan(count(in: v.boxes[2]), 0)
     }
 
-    func test_shiftEnterInImageCaption_exitsIntoNewParagraph() {
+    func test_shiftEnterInImageCaption_exitsIntoNewParagraph() throws {
         let v = canvas()
-        let img = v.boxes[1] as! ImageBlockBox
-        v.setCaret(global: img.textStart + 2)   // inside the caption
+        let img = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
+        v.setCaret(global: img.textStart + 2)
         let before = v.boxes.count
-        let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0,
+        let e = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0,
                                  windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
-                                 isARepeat: false, keyCode: 36)!
+                                 isARepeat: false, keyCode: 36))
         v.keyDown(with: e)
         XCTAssertEqual(v.boxes.count, before + 1, "Shift+Enter adds a paragraph after the image")
         XCTAssertTrue(v.boxes[2] is BlockBox, "the new block after the image is a paragraph")
         XCTAssertEqual(v.head, v.boxes[2].textStart, "caret lands in the new paragraph")
     }
 
-    func test_clickImageBitmap_resolvesImageBox() {
+    func test_clickImageBitmap_resolvesImageBox() throws {
         let v = canvas()
-        let img = v.boxes[1] as! ImageBlockBox
-        let mid = CGPoint(x: img.imageRect().midX, y: img.imageRect().midY)
-        XCTAssertEqual(v.imageBoxAtCanvasPoint(mid)?.id, img.id, "a click on the bitmap resolves the image box")
-        XCTAssertNil(v.imageBoxAtCanvasPoint(CGPoint(x: img.imageRect().midX, y: img.textOrigin.y + 1)), "the caption area is not the bitmap")
+        let img = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
+        let rect = img.mediaAreaFrame
+        let mid = CGPoint(x: rect.midX, y: rect.midY)
+        let hit = try XCTUnwrap(v.mediaContext(atCanvasPoint: mid))
+        XCTAssertEqual(hit.blockID, img.id.rawValue)
+        XCTAssertEqual(hit.kind, "image")
+        XCTAssertNil(v.mediaContext(atCanvasPoint: CGPoint(x: rect.midX, y: img.textOrigin.y + 1)))
     }
 
-    func test_clickImage_selectsWithAccent_togglesOff_andDeletes() {
+    func test_clickImage_selectsWithAccent_togglesOff_andDeletes() throws {
         let v = canvas()
-        let img = v.boxes[1] as! ImageBlockBox
-        v.selectImageBlock(img)
-        XCTAssertEqual(v.soleSelectedImageBlock()?.id, img.id, "first click selects the image")
-        XCTAssertEqual(v.imageBoxesInSelection().count, 1, "the image atom is in the selection (drives the accent wash)")
-        v.selectImageBlock(img)
-        XCTAssertNil(v.soleSelectedImageBlock(), "second click deselects (toggle)")
-        v.selectImageBlock(img)
+        let img = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
+        v.selectMediaBlock(id: img.id)
+        XCTAssertEqual(v.soleSelectedMediaBlock()?.id, img.id, "first click selects the image")
+        XCTAssertEqual(v.mediaBoxesInSelection().count, 1, "the image atom is in the selection (drives the accent wash)")
+        v.selectMediaBlock(id: img.id)
+        XCTAssertNil(v.soleSelectedMediaBlock(), "second click deselects (toggle)")
+        v.selectMediaBlock(id: img.id)
         v.performDeleteBackward()
-        XCTAssertFalse(v.boxes.contains { $0 is ImageBlockBox }, "Backspace removes the click-selected image")
+        XCTAssertFalse(v.boxes.contains { $0 is MediaBlockBox }, "Backspace removes the click-selected image")
     }
 
-    func test_caretInCaption_isBelowImage() {
+    func test_caretInCaption_isBelowImage() throws {
         let v = canvas()
-        let imgBox = v.boxes[1] as! ImageBlockBox
+        let imgBox = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
         let caret = v.caretRect(forGlobal: imgBox.textStart)
-        XCTAssertGreaterThan(caret.minY, imgBox.imageRect().minY)   // caption caret sits below the image
+        XCTAssertGreaterThan(caret.minY, imgBox.mediaAreaFrame.minY)
     }
 
-    func test_caretAtImageGap_isVerticalBarAtImageLeadingEdge() {
+    func test_caretAtImageGap_isVerticalBarAtImageLeadingEdge() throws {
         let v = canvas()
-        let imgBox = v.boxes[1] as! ImageBlockBox
-        // The gap before the image atom is a real caret position; we must report a drawable rect so
-        // UITextSelectionDisplayInteraction renders the native caret there (not .zero, which is invisible).
+        let imgBox = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
         let caret = v.caretRect(forGlobal: imgBox.nodeStart)
-        let img = imgBox.imageRect()
         XCTAssertFalse(caret.isEmpty, "gap caret must be a drawable rect, not .zero")
-        XCTAssertEqual(caret.minX, img.minX, accuracy: 0.5, "vertical caret sits at the image's leading edge")
-        XCTAssertEqual(caret.height, img.height, accuracy: 0.5, "caret spans the image height")
+        XCTAssertEqual(caret.minX, imgBox.mediaOrigin.x, accuracy: 0.5, "vertical caret sits at the image's leading edge")
+        XCTAssertEqual(caret.height, imgBox.mediaAreaHeight, accuracy: 0.5, "caret spans the image height")
     }
 
-    func test_typingInCaption_editsCaptionText() {
+    func test_typingInCaption_editsCaptionText() throws {
         let v = canvas()
-        let imgBox = v.boxes[1] as! ImageBlockBox
-        v.selectedGlobalRange = (imgBox.textStart + 7, imgBox.textStart + 7) // end of "Caption"
+        let imgBox = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
+        v.selectedGlobalRange = (imgBox.textStart + 7, imgBox.textStart + 7)
         v.commitText("!")
         guard case .media(let out) = v.boxes[1].currentModelBlock() else { return XCTFail() }
         XCTAssertEqual(out.caption.map(\.text).joined(), "Caption!")

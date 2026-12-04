@@ -7,27 +7,27 @@ import TelegramTheme
 import ColorPalette
 import SwiftSignalKit
 
-public struct QrStudioEmojiPickerHooks {
-    public struct Picker {
-        public let controller: ViewController
-        public let setSelected: (_ fileIds: [Int64: Int], _ unicode: [String: Int]) -> Void
+public struct QrStudioEmojiPicker {
+    public let controller: ViewController
+    public let setSelected: (_ fileIds: [Int64: Int], _ unicode: [String: Int]) -> Void
 
-        public init(controller: ViewController, setSelected: @escaping (_ fileIds: [Int64: Int], _ unicode: [String: Int]) -> Void) {
-            self.controller = controller
-            self.setSelected = setSelected
-        }
+    public init(controller: ViewController, setSelected: @escaping (_ fileIds: [Int64: Int], _ unicode: [String: Int]) -> Void) {
+        self.controller = controller
+        self.setSelected = setSelected
     }
-
-    public static var make: ((_ context: any AccountContextProtocol, _ presentation: TelegramPresentationTheme, _ staticEmojiFilter: @escaping (String) -> Bool, _ select: @escaping (_ file: TelegramMediaFile?, _ unicode: String?) -> Void) -> Picker?)? = nil
 }
 
-final class QrStudioEmojiTabView: View {
+public extension AppAction where Input == (TelegramPresentationTheme, (String) -> Bool, (TelegramMediaFile?, String?) -> Void), Output == QrStudioEmojiPicker? {
+    static var qrStudioMakeEmojiPicker: Self { .init("qrStudio.makeEmojiPicker") }
+}
+
+final class QrStudioEmojiTabView: NSView {
     var resolveUnicode: ((String) -> QrStudioEmojiItem?)?
     var toggle: ((QrStudioEmojiItem) -> Bool)?
     var premiumRequired: (() -> Void)?
 
     private final class Slot {
-        let picker: QrStudioEmojiPickerHooks.Picker
+        let picker: QrStudioEmojiPicker
         var isAppeared = false
         var isOnStage = true
         var isReady = false
@@ -35,7 +35,7 @@ final class QrStudioEmojiTabView: View {
         var appliedUnicode: [String: Int]?
         let readyDisposable = MetaDisposable()
 
-        init(picker: QrStudioEmojiPickerHooks.Picker) {
+        init(picker: QrStudioEmojiPicker) {
             self.picker = picker
         }
 
@@ -54,14 +54,17 @@ final class QrStudioEmojiTabView: View {
     init(context: any AccountContextProtocol) {
         self.context = context
         super.init(frame: .zero)
+        self.wantsLayer = true
+        self.autoresizesSubviews = false
+        self.layer?.masksToBounds = true
     }
 
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required convenience init?(coder: NSCoder) {
+    required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isFlipped: Bool {
+        return true
     }
 
     deinit {
@@ -126,9 +129,6 @@ final class QrStudioEmojiTabView: View {
         if let current = self.slots[isDark] {
             return current
         }
-        guard let make = QrStudioEmojiPickerHooks.make else {
-            return nil
-        }
         let availableEmoji = self.availableEmoji
         let staticEmojiFilter: (String) -> Bool = { emoji in
             return availableEmoji.with { keys in
@@ -138,10 +138,9 @@ final class QrStudioEmojiTabView: View {
                 return keys.contains(qrStudioNormalizedEmoji(emoji)) || keys.contains(qrStudioNormalizedEmoji(emoji, removingSkinTone: true))
             }
         }
-        let picker = make(self.context, QrStudioEmojiTabView.presentation(isDark: isDark), staticEmojiFilter, { [weak self] file, unicode in
+        guard let picker = AppActions.perform(.qrStudioMakeEmojiPicker, self.context, (QrStudioEmojiTabView.presentation(isDark: isDark), staticEmojiFilter, { [weak self] file, unicode in
             self?.perform(file: file, unicode: unicode)
-        })
-        guard let picker else {
+        })) ?? nil else {
             return nil
         }
         let slot = Slot(picker: picker)

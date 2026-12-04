@@ -1,0 +1,53 @@
+title "Wallet.ConnectedAppsController.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta analytics = "wallet.connected_apps"
+meta ready = "data"
+meta closable = "idle"
+
+import ui
+import wallet
+
+state data = ["ready": false, "items": []] from wallet.connectedApps()
+state idle = true from wallet.connectedAppsIdle()
+
+on closeButton() { if idle { ui.done() } }
+on disconnectAllConfirmed() { wallet.disconnectAllApps() }
+
+component AppRow(app) {
+    HStack(spacing: 0) {
+        Image("\(app.icon):30").frame(width: 30, height: 30).margin(trailing: 10)
+        VStack(spacing: 6, alignment: .leading) {
+            Text(app.name).font(size: 14, weight: "medium").color(.text).lineLimit(1)
+            Text(app.domain).font(size: 13).color(.secondary).lineLimit(1)
+        }
+        Spacer()
+        RowNext().padding(bottom: 2)
+    }.padding(leading: 14, top: 2, trailing: 14).frame(minHeight: 48).fillWidth().pressColor(.highlight).mask("row").id(app.id).accessibility(app.name, role: "button", value: app.domain).onTap { wallet.openConnectedApp(app.id) }
+}
+
+Screen {
+    let apps = data.items
+    SectionGap().frame(height: 10)
+    Header(text: l10n("Wallet.ConnectedAppsController.ActiveConnections"))
+    Card {
+        if count(apps) > 1 {
+            Row(id: "disconnectAll") {
+                Image("icon.walletDisconnectAll").padding(top: 2, trailing: 10)
+                RowTitle(text: l10n("Wallet.ConnectedAppsController.DisconnectAllApps"), color: "red")
+                Spacer()
+            }.onTap {
+                wallet.confirm("disconnectAllConfirmed", l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmTitle"), l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmInfo"), l10n("Wallet.ConnectedAppsController.DisconnectAll"), l10n("Wallet.ConnectedAppsController.Cancel"))
+            }
+            RowSeparator(inset: 40)
+        }
+        List(spacing: 0) {
+            for app, i in apps key app.id {
+                if i > 0 { RowSeparator(inset: 40) }
+                AppRow(app: app)
+            }
+        }
+    }
+    Footer(text: l10n("Wallet.ConnectedAppsController.Footer"))
+}

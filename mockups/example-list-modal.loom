@@ -1,0 +1,29 @@
+meta presentation = "modal"
+meta width = 380
+meta titleState = "heading"
+meta closeButton = true
+
+import mock
+import ui
+import "./example-kit.loom"
+
+state heading = "Connect API Key"
+state providers = [
+    ["id": "claude", "title": "Claude", "subtitle": "Anthropic", "glyph": "✳︎", "color": "#D97757"],
+    ["id": "chatgpt", "title": "ChatGPT", "subtitle": "OpenAI", "glyph": "◎", "color": "#111111"],
+    ["id": "gemini", "title": "Gemini", "subtitle": "Google", "glyph": "✦", "color": "#3B82F6"],
+    ["id": "grok", "title": "Grok", "subtitle": "xAI", "glyph": "X", "color": "#111111"],
+    ["id": "openrouter", "title": "OpenRouter", "subtitle": "Hundreds of models", "glyph": "⇆", "color": "#6D6AF6"]
+]
+
+on row(id) { mock.toast(id) }
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .leading) {
+        Spacer().frame(height: 10)
+        KitList(header: "PROVIDER", footer: "Select the AI provider you have an account with.") {
+            for p in providers key p.id { KitIconRow(id: p.id, title: p.title, subtitle: p.subtitle, glyph: p.glyph, color: p.color, last: p.id == "openrouter") }
+        }
+        Spacer().frame(height: 20)
+    }.fillWidth()
+}

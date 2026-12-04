@@ -1,0 +1,127 @@
+import entertainmentPanel
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state data = ["tabs": ["emoji", "stickers", "gifs"], "edge": true, "backing": "#ffffff", "appearance": "", "dark": false] from entertainmentPanel.state()
+state shell = "glass" from entertainmentPanel.shell()
+state premium = nil from entertainmentPanel.premium()
+state page = 0
+state swipe = 0
+state picked = false
+
+on pick(index) {
+    page = index
+    swipe = index
+    entertainmentPanel.selected(index)
+}
+
+func title(tab) = tab == "emoji" ? l10n("Entertainment.Emoji.New") : (tab == "stickers" ? l10n("Entertainment.Stickers.New") : l10n("Entertainment.GIF.New"))
+func radius() = shell == "off" ? 0 : 18
+func rimColor() = data.dark ? "#ffffff1a" : "#ffffff80"
+
+component GlassShell() {
+    ZStack {
+        Rect().fillWidth().fillHeight().glass(radius: 18, tintAlpha: 0, appearance: data.appearance, shadow: false, border: false).id("glass")
+        Rect().fillWidth().fillHeight().background(color(data.backing, opacity: 0.6)).cornerRadius(18, curve: "continuous").id("veil")
+    }.fillWidth().fillHeight()
+}
+
+component MenuShell() {
+    Rect().fillWidth().fillHeight().backdrop(material: "menu", tint: color(data.backing, opacity: 0.6), appearance: data.appearance).cornerRadius(18, curve: "continuous").id("menu")
+}
+
+component PlainShell() {
+    Rect().fillWidth().fillHeight().glass(radius: 18, tint: color(data.backing, opacity: 0.55), appearance: data.appearance, shadow: false, border: true, forceBlur: true).id("plain")
+}
+
+component Rims() {
+    Rect().fillWidth().fillHeight().cornerRadius(18, curve: "continuous").border(rimColor(), 1).hitThrough().accessibility(role: "none").aboveNatives().id("rim")
+}
+
+component Tabs() {
+    ZStack {
+        if data.edge {
+            Rect().fillWidth().fillHeight()
+                .gradient(colors: [color(data.backing, opacity: 0), color(data.backing, opacity: 0.6), color(data.backing, opacity: 0.6)], angle: 90, stops: [0, 0.7, 1])
+                .cornerRadius(radius(), curve: "continuous")
+                .accessibility(role: "none").hitThrough().id("edge")
+        }
+        HStack(spacing: 0) {
+            Segments(titles: data.tabs.map(t => ["id": t, "title": title(t)]), selected: page, position: swipe, overlapping: true)
+                .glass(appearance: data.appearance)
+                .blocksPaging()
+                .id("tabs")
+                .onChange {
+                    picked = true
+                    if newValue == page {
+                        entertainmentPanel.scrollUp(data.tabs[page])
+                    } else if data.tabs[newValue] != nil {
+                        entertainmentPanel.show(data.tabs[newValue])
+                    }
+                }
+                .onTap {
+                    if !picked {
+                        entertainmentPanel.scrollUp(data.tabs[page])
+                    }
+                    picked = false
+                }
+        }.accessibility(l10n("VoiceOver.Entertainment.Tabs"), role: "tabGroup")
+    }.fillWidth().frame(height: 56).aboveNatives().id("strip")
+}
+
+component PremiumPreview(card) {
+    ZStack(alignment: .topLeading) {
+        Rect().backdrop(material: card.dark ? "dark" : "light").fillWidth().fillHeight().cornerRadius(radius(), curve: "continuous").onTap {}.accessibility(role: "none").id("premiumMaterial")
+        ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+            .glass(radius: 18).margin(leading: 12, top: 10).id("dismissPremium")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { entertainmentPanel.closePremium() }
+        VStack(spacing: 0) {
+            ZStack {
+                Media(card.sticker).frame(width: card.stickerWidth, height: card.stickerHeight).id("premiumSticker")
+                if card.effectHeight > 0 {
+                    Media(card.effect).frame(width: card.effectWidth, height: card.effectHeight)
+                        .offset(x: (card.effectWidth - card.stickerWidth) / 2 - 15, y: -1).id("premiumEffect")
+                }
+            }.frame(height: max(card.effectHeight, card.stickerHeight)).pixelCenter()
+            Spacer()
+            Text(l10n("Stickers.Preview.Premium")).font(size: 13).color(.secondary).textAlign(.center)
+                .padding(h: 20, bottom: 10)
+            ZStack {
+                Rect().fillWidth().fillHeight().gradient(type: "shimmer", colors: ["clear", "#ffffff4d"], static: true).accessibility(role: "none")
+                HStack(spacing: 10) {
+                    Text(l10n("Stickers.Premium.Unlock")).font(size: 13, weight: .medium).color(.white)
+                    Media("lottie:premium_unlock:tint").frame(width: 24, height: 24).color(.white).accessibility(role: "none")
+                }.padding(h: 20).frame(height: 40)
+            }.frame(height: 40).cornerRadius(20).clip()
+                .gradient(colors: ["#6b93ff", "#976fff", "#e46ace"], angle: 0)
+                .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")
+                .id("unlockPremium").onTap { entertainmentPanel.premiumBoarding() }
+        }.padding(top: 50, bottom: 20).fillWidth().fillHeight()
+    }.fillWidth().fillHeight().aboveNatives().swallowsScroll().transition("fade").animation(duration: 0.2, curve: "easeOut").id("premium")
+}
+
+ZStack(alignment: .bottom) {
+    if shell == "glass" { GlassShell() }
+    if shell == "menu" { MenuShell() }
+    if shell == "plain" { PlainShell() }
+    ZStack {
+        Pager(selection: page) {
+            for tab in slice(data.tabs, 0, 3) key tab {
+                Media("entertainment.page:" + tab).fillWidth().fillHeight().id("page." + tab)
+            }
+        }.fillWidth().fillHeight().id("sections").disabled(premium != nil)
+            .onChange {
+                page = newValue
+                swipe = newValue
+                entertainmentPanel.selected(newValue)
+            }
+            .onPage {
+                swipe = position
+                entertainmentPanel.paging(position, animated)
+            }
+    }.fillWidth().fillHeight().cornerRadius(shell == "glass" ? 18 : 0, curve: "continuous").clip().id("sectionsClip")
+    if shell == "menu" { Rims() }
+    Tabs()
+    if premium != nil { PremiumPreview(card: premium) }
+}.fillWidth().fillHeight()

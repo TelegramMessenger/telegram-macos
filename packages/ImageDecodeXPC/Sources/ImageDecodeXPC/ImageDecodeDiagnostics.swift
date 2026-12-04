@@ -1,3 +1,4 @@
+#if DEBUG || LOOM_BENCH
 import Foundation
 
 public final class ImageDecodeDiagnostics {
@@ -48,3 +49,4 @@ public final class ImageDecodeDiagnostics {
         lock.unlock()
     }
 }
+#endif

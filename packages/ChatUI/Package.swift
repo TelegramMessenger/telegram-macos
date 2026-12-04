@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 import Foundation
@@ -28,6 +28,7 @@ let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.app
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("HiddenChats", "../HiddenChats"),
     ("DocumentXPC", "../DocumentXPC"),
     ("PerfLab", "../PerfLab"),
@@ -47,16 +48,14 @@ let deps: [(String, String)] = [
     ("PhoneNumberUtils", "../PhoneNumberUtils"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("ImageCanvasUI", "../ImageCanvasUI"),
+    ("ChatHistoryPosition", "../ChatHistoryPosition"),
     ("OpusBinding", "../../submodules/telegram-ios/submodules/OpusBinding"),
-    ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("AlertsUI", "../AlertsUI"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
     ("FetchManager", "../FetchManager"),
     ("AvatarUI", "../AvatarUI"),
     ("BoostUI", "../BoostUI"),
     ("FilePanels", "../FilePanels"),
-    ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
     ("InputTextView", "../InputTextView"),
     ("InstantPageUI", "../InstantPageUI"),
@@ -68,24 +67,26 @@ let deps: [(String, String)] = [
     ("ShortPeerRow", "../ShortPeerRow"),
     ("StarsUI", "../StarsUI"),
     ("SystemPermissions", "../SystemPermissions"),
-    ("TGModernGrowingTextView", "../TGModernGrowingTextView"),
     ("Translate", "../Translate"),
     ("InlineMediaGrid", "../InlineMediaGrid"),
     ("RichTextEditorUI", "../RichTextEditorUI"),
     ("ArchiveUtils", "../ArchiveUtils"),
     ("ComponentsUI", "../ComponentsUI"),
     ("ExternalVideoUtils", "../ExternalVideoUtils"),
-    ("InAppVideoServices", "../InAppVideoServices"),
     ("Reactions", "../Reactions"),
     ("TGCurrencyFormatter", "../TGCurrencyFormatter"),
     ("SecureIdUtils", "../SecureIdUtils"),
     ("DiceCache", "../DiceCache"),
+    ("InlineStickers", "../InlineStickers"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
-    ("TGVideoCameraMovie", "../TGVideoCameraMovie"),
     ("HTMLBubbles", "../HTMLBubbles"),
+    ("LoomWidgets", "../LoomWidgets"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("HostedRows", "../HostedRows"),
 ]
+
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let package = Package(
     name: "ChatUI",
@@ -96,32 +97,37 @@ let package = Package(
     dependencies: [
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "HLSPlayback", path: "../HLSPlayback"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
-        .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
-            name: "VoiceOpusReader",
-            dependencies: [.product(name: "OpusBinding", package: "OpusBinding")],
-            path: "Sources/VoiceOpusReader"
-        ),
-        .target(
             name: "ChatUI",
             dependencies: [
-                "VoiceOpusReader",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor", condition: nil),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
-                .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
+                .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ChatUI",
+            exclude: ["Loom"],
+            swiftSettings: benchSettings,
             linkerSettings: [
                 .linkedFramework("Speech"),
-            ]),
-        .testTarget(name: "ChatUITests", dependencies: ["ChatUI", .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil), .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil), .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil), .product(name: "InstantPageUI", package: "InstantPageUI", condition: nil), .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "AudioPlayerCore", package: "AudioPlayerCore", condition: nil), .product(name: "FetchManager", package: "FetchManager", condition: nil), .product(name: "SharedCore", package: "SharedCore"), .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "GeneralRows", package: "GeneralRows", condition: nil), .product(name: "rnoise", package: "rnoise", condition: nil), .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil), .product(name: "StarsUI", package: "StarsUI", condition: nil)], path: "Tests/ChatUITests",
+            ], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "ChatUITests", dependencies: ["ChatUI", .product(name: "LoomWidgets", package: "LoomWidgets"), .product(name: "HostedRows", package: "HostedRows"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "TelegramCallsCore", package: "TelegramCallsCore"), .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "RichTextEditorCore", package: "RichTextEditor"), .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "ChatHistoryModel", package: "ChatHistoryModel"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil), .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil), .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil), .product(name: "InstantPageUI", package: "InstantPageUI", condition: nil), .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "AudioPlayerCore", package: "AudioPlayerCore", condition: nil), .product(name: "FetchManager", package: "FetchManager", condition: nil), .product(name: "SharedCore", package: "SharedCore"), .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "rnoise", package: "rnoise", condition: nil), .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil), .product(name: "StarsUI", package: "StarsUI", condition: nil), .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "CaptureExclusion", package: "CaptureExclusion"),
+            .product(name: "DiceCache", package: "DiceCache"),
+            .product(name: "InlineStickers", package: "InlineStickers"),
+            .product(name: "Reactions", package: "Reactions"),
+        ], path: "Tests/ChatUITests",
             linkerSettings: [
                 .unsafeFlags(coreLinkerFlags),
                 .linkedFramework("VideoToolbox"),

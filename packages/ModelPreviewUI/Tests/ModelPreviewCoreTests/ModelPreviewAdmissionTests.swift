@@ -1,3 +1,4 @@
+import LoomPayloadTransport
 import XCTest
 import Darwin
 @testable import ModelPreviewCore
@@ -34,6 +35,28 @@ final class ModelPreviewAdmissionTests: XCTestCase {
         let ticket = try XCTUnwrap(ModelPreviewAdmission().take())
         XCTAssertEqual(ticket.reply(nil, error: "busy"), .failure(.busy))
         ticket.finish()
+    }
+
+    func testPluginImportUsesItsOwnXPCMethodAndRejectsOversizedReplies() throws {
+        guard #available(macOS 15, *) else { return }
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
+        try Data(url.lastPathComponent.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let service = ControlledService()
+        service.pluginReply = Data(count: ModelPreviewLimits.plugin.maxPayloadBytes + 1)
+        let listener = NSXPCListener.anonymous()
+        listener.delegate = service
+        listener.resume()
+        defer { service.close(); listener.invalidate() }
+        let remote = ModelPreviewRemote(serviceName: "plugin-model-limit")
+        remote.makeConnection = { _ in NSXPCConnection(listenerEndpoint: listener.endpoint) }
+        let completed = expectation(description: "plugin reply rejected")
+        remote.importPluginModel(path: url.path, fileExtension: "obj", deadline: .now() + 3) { result, finish in
+            XCTAssertEqual(result, .failure(.invalidPayload))
+            finish()
+            completed.fulfill()
+        }
+        wait(for: [completed], timeout: 4)
     }
 
     func testAdmissionBoundsReplyBytesAndIgnoresDuplicateAndLateReplies() throws {
@@ -138,6 +161,7 @@ final class ModelPreviewAdmissionTests: XCTestCase {
         var shouldCrash = true
         var pingEnabled = true
         var importDelays: [TimeInterval] = []
+        var pluginReply: Data?
         func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
             lock.lock()
             connections.append(connection)
@@ -148,7 +172,17 @@ final class ModelPreviewAdmissionTests: XCTestCase {
             return true
         }
         @objc func ping(reply: @escaping () -> Void) { if pingEnabled { reply() } }
-        func importModel(_ file: FileHandle, fileExtension: String, reply: @escaping (Data?, String?) -> Void) {
+        func readPayloadPage(_ request: String, index: Int32, reply: @escaping (Int32, Data?) -> Void) { reply(index, nil) }
+        func discardPayload(_ request: String) {}
+
+        @available(macOS 10.15, *)
+        func importModel(_ file: FileHandle, fileExtension: String, request: String, policy: Int32,
+                         reply: @escaping (Data?, String?) -> Void) {
+            if policy == ModelPreviewServiceInterface.Policy.plugin.rawValue {
+                file.closeFile()
+                reply(pluginReply.map { LoomPayloadPages.inline($0, request: request, kind: policy) ?? $0 }, nil)
+                return
+            }
             let current = NSXPCConnection.current()
             file.closeFile()
             lock.lock()
@@ -162,7 +196,7 @@ final class ModelPreviewAdmissionTests: XCTestCase {
             if fail {
                 entered?()
             } else {
-                DispatchQueue.global().asyncAfter(deadline: .now() + delay) { reply(Data([42]), nil) }
+                DispatchQueue.global().asyncAfter(deadline: .now() + delay) { reply(LoomPayloadPages.inline(Data([42]), request: request, kind: policy), nil) }
             }
         }
         func failActive() {

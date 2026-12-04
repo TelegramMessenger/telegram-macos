@@ -18,7 +18,6 @@ import TelegramMedia
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import AvatarUI
 import AlertsUI
@@ -37,7 +36,7 @@ extension BrowserTabData.Data {
         case let .tonsite(url), let .instantView(url, _, _), let .game(url, _, _):
             return url
         default:
-            return peer.map { strings().browserStateOpenMiniAppInfo($0._asPeer().displayTitle) } ?? ""
+            return peer.map { L.browser.stateOpenMiniAppInfo($0._asPeer().displayTitle) } ?? ""
         }
     }
 
@@ -57,79 +56,6 @@ extension BrowserTabData.Data {
         case .tonsite, .instantView:
             return .links
         }
-    }
-}
-
-private final class Webapp : Window {
-    fileprivate let controller: ViewController
-    public init(controller: ViewController) {
-        self.controller = controller
-        let screen = NSScreen.main!
-        
-        
-        self.controller.viewWillAppear(true)
-        self.controller.measure(size: screen.frame.size)
-        
-        let rect = screen.frame.focus(controller.view.frame.insetBy(dx: -10, dy: -10).size)
-        
-        super.init(contentRect: rect, styleMask: [.fullSizeContentView, .titled, .borderless], backing: .buffered, defer: true)
-        
-        self.minSize = rect.size
-        
-        self.contentView?.wantsLayer = true
-        self.contentView?.autoresizesSubviews = false
-        
-        self.modalInset = 10
-
-        
-        controller.view.layer?.cornerRadius = 10
-        
-       
-        self.contentView?.addSubview(controller.view)
-        
-        self.isOpaque = false
-        self.hasShadow = false
-        self.backgroundColor = NSColor.clear
-       // self.contentView?.layer?.cornerRadius = 10
-        self.isMovableByWindowBackground = true
-        
-        self.titlebarAppearsTransparent = true
-        self.titleVisibility = .hidden
-
-    }
-    
-    public func show() {
-
-        let shadow = SimpleShapeLayer()
-        shadow.cornerRadius = 10
-        shadow.masksToBounds = false
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.4).cgColor
-        shadow.shadowOffset = CGSize(width: 0.0, height: 1)
-        shadow.shadowRadius = 5
-        shadow.shadowOpacity = 0.7
-        shadow.fillColor = controller.view.background.cgColor
-        shadow.path = CGPath(roundedRect: controller.view.bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
-        shadow.frame = self.controller.frame
-        
-        self.contentView?.layer?.addSublayer(shadow)
-        
-        self.makeKeyAndOrderFront(nil)
-        
-        self.contentView?.layer?.animateAlpha(from: 0, to: 1, duration: 0.2, removeOnCompletion: false)
-        self.contentView?.layer?.animateScaleSpring(from: 0.8, to: 1.0, duration: 0.2)
-        
-        
-        self.controller.viewDidAppear(true)
-        
-    }
-    
-    public override func close() {
-        super.close()
-    }
-    
-    deinit {
-        var bp = 0
-        bp += 1
     }
 }
 
@@ -495,7 +421,7 @@ public final class BrowserStateContext {
             request.resolve {
                 guard !cancelled.with({ $0 }), let self else { complete(false); return }
                 guard LockdownMode.effectiveRule(for: tab.lockdownCategory, scope: scope) != .never else {
-                    let information = tab.lockdownCategory == .miniApps ? "Mini apps and games are blocked by your Lockdown Mode settings." : "Links are blocked by your Lockdown Mode settings." //TODOLANG
+                    let information = tab.lockdownCategory == .miniApps ? L.lockdown.blockedMiniApps : L.lockdown.blockedLinks
                     showModalText(for: self.browser?.window ?? context.window, text: information)
                     complete(false)
                     return
@@ -505,7 +431,10 @@ public final class BrowserStateContext {
                     browser.addConfirmed(tab, uniqueId: uniqueId, analyticsContext: origin.context)
                     browser.makeKeyAndOrderFront()
                 } else {
-                    let controller = WebappBrowserController(context: context, initialTab: tab, initialUniqueId: uniqueId, analyticsContext: origin.context)
+                    guard let controller = WebappBrowserController(context: context, initialTab: tab, initialUniqueId: uniqueId, analyticsContext: origin.context) else {
+                        complete(false)
+                        return
+                    }
                     self.show(controller)
                 }
                 complete(true)
@@ -515,11 +444,11 @@ public final class BrowserStateContext {
         let category = tab.lockdownCategory
         if LockdownMode.effectiveRule(for: category, scope: scope) != .allow {
             let window = (browser?.markAsDeinit == false ? browser?.window : nil) ?? context.window
-            let title = category == .miniApps ? "Open Mini App or Game?" : "Open Link?" //TODOLANG
+            let title = category == .miniApps ? L.lockdown.confirmOpenMiniAppTitle : L.inApp.linksOpenLinkTitle
             let information = tab.lockdownInformation
-            let blocked = category == .miniApps ? "Mini apps and games are blocked by your Lockdown Mode settings." : "Links are blocked by your Lockdown Mode settings." //TODOLANG
+            let blocked = category == .miniApps ? L.lockdown.blockedMiniApps : L.lockdown.blockedLinks
             presented = true
-            confirmLockdownCategory(for: window, category: category, scope: scope, title: title, information: information, action: "Open", blockedInformation: blocked) { confirmed in //TODOLANG
+            confirmLockdownCategory(for: window, category: category, scope: scope, title: title, information: information, action: L.lockdown.confirmOpen, blockedInformation: blocked, useLoomCaption: true) { confirmed in
                 if confirmed {
                     invoke(false)
                 } else {
@@ -532,15 +461,13 @@ public final class BrowserStateContext {
                 guard !cancelled.with({ $0 }), let self else { return }
                 let window = self.browser?.markAsDeinit == false ? self.browser?.window : context.window
                 guard let window else { return }
-                let data = ModalAlertData(title: nil, info: strings().webAppFirstOpenTerms(privacyUrl ?? strings().botInfoLaunchInfoPrivacyUrl), description: nil, ok: strings().botLaunchApp, options: [], mode: .confirm(text: strings().modalCancel, isThird: false), header: .init(id: "header", value: { initialSize, stableId, presentation in
-                    return AlertHeaderItem(initialSize, stableId: stableId, presentation: presentation, context: context, peer: peer, info: strings().botMoreAbout, callback: { _ in
-                        guard !cancelled.with({ $0 }) else { return }
-                        request.resolve {
-                            BrowserHooks.shared.openChatObserved(context, peer.id, analyticsContext: origin.context)
-                            closeAllModals(window: window)
-                            complete(false)
-                        }
-                    })
+                let data = ModalAlertData(title: nil, info: L.webApp.firstOpenTerms(privacyUrl ?? L.botInfo.launchInfoPrivacyUrl), description: nil, ok: L.bot.launchApp, options: [], mode: .confirm(text: L.modal.cancel, isThird: false), header: WebAppTermsHeaderLoomLibrary.header(context: context, peer: peer, onInfo: {
+                    guard !cancelled.with({ $0 }) else { return }
+                    request.resolve {
+                        BrowserAppActions.openChatObserved(context, peer.id, analyticsContext: origin.context)
+                        closeAllModals(window: window)
+                        complete(false)
+                    }
                 }))
                 presented = true
                 showModalAlert(for: window, data: data, completion: { _ in

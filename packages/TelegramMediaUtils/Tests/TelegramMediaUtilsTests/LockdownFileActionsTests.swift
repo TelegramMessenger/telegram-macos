@@ -2,10 +2,21 @@ import Foundation
 import XCTest
 import Postbox
 import TelegramCore
+import TelegramTheme
 @testable import LockdownMode
 @testable import TelegramMediaUtils
 
 final class LockdownFileActionsTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        setMimeTypesFileURL(root.appendingPathComponent("Resources/data/mime-types.txt"))
+    }
     private func file(name: String, mimeType: String = "application/octet-stream") -> TelegramMediaFile {
         return TelegramMediaFile(fileId: MediaId(namespace: 0, id: 9001), partialReference: nil, resource: LocalFileMediaResource(fileId: 9001), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }

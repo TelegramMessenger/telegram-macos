@@ -297,10 +297,6 @@ public final class DevicesContext : NSObject {
         _signal.set(devicesList(queue: devicesQueue) |> filter { !$0.loading })
     }
     
-    @objc private func handleOutputNotification(_ notification: Notification) {
-        self.update()
-    }
-    
     public static func resolveCaptureDeviceId(selectedId: String?, candidates: [CaptureDeviceCandidate], defaultId: String?) -> String? {
         if let selectedId, let device = candidates.first(where: { $0.uniqueID == selectedId }), device.isAvailable {
             return device.uniqueID

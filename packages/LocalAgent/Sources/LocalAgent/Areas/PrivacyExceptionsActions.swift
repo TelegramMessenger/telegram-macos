@@ -51,19 +51,19 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("setting is one of \(LocalAgentActionDispatcher.privacyKeys.keys.sorted().joined(separator: ", "))"))
         }
         guard let current = environment.privacyExceptions(key) else {
-            return .failure(.failed(L10n.privacyExceptionsActionsPrivacyLoadFailed))
+            return .failure(.failed(L.privacyExceptionsActions.privacyLoadFailed))
         }
         return chats(params, key: "always_allow", permissions: permissions).flatMap { allow in
             self.chats(params, key: "never_allow", permissions: permissions).flatMap { deny in
                 self.chats(params, key: "remove", permissions: permissions).flatMap { remove -> Result<Any, LocalAgentActionError> in
                     if let wrong = (allow + deny).first(where: { $0.kind != .user && $0.kind != .group }) {
-                        return .failure(.invalid(L10n.privacyExceptionsActionsInvalidException(wrong.title)))
+                        return .failure(.invalid(L.privacyExceptionsActions.invalidException(wrong.title)))
                     }
                     if !allow.isEmpty, current.audience == "everybody" {
-                        return .failure(.invalid(L10n.privacyExceptionsActionsEverybodyAlreadyAllowed(label)))
+                        return .failure(.invalid(L.privacyExceptionsActions.everybodyAlreadyAllowed(label)))
                     }
                     if !deny.isEmpty, current.audience == "nobody" {
-                        return .failure(.invalid(L10n.privacyExceptionsActionsNobodyAlreadyDenied(label)))
+                        return .failure(.invalid(L.privacyExceptionsActions.nobodyAlreadyDenied(label)))
                     }
                     let dropping = Set(remove.map { $0.id } + allow.map { $0.id } + deny.map { $0.id })
                     var updated = current
@@ -74,17 +74,17 @@ extension LocalAgentActionDispatcher {
                     }
                     var changes: [String] = []
                     if !allow.isEmpty {
-                        changes.append(L10n.privacyExceptionsActionsAlwaysLet + allow.map { $0.title }.joined(separator: ", "))
+                        changes.append(L.privacyExceptions.actionsAlwaysLet + allow.map { $0.title }.joined(separator: ", "))
                     }
                     if !deny.isEmpty {
-                        changes.append(L10n.privacyExceptionsActionsNeverLet + deny.map { $0.title }.joined(separator: ", "))
+                        changes.append(L.privacyExceptions.actionsNeverLet + deny.map { $0.title }.joined(separator: ", "))
                     }
                     let cleared = (current.allow + current.deny).filter { chat in remove.contains { $0.id == chat.id } }
                     if !cleared.isEmpty {
-                        changes.append(L10n.privacyExceptionsActionsDropTheExceptionFor + cleared.map { $0.title }.joined(separator: ", "))
+                        changes.append(L.privacyExceptions.actionsDropTheExceptionFor + cleared.map { $0.title }.joined(separator: ", "))
                     }
-                    let text = changes.isEmpty ? L10n.privacyExceptionsActionsChangeExceptionsInfoChangeWhoCan(label) : L10n.privacyExceptionsActionsChangeExceptionsInfo + changes.joined(separator: "; ") + L10n.privacyExceptionsActionsPrivacyAction(label)
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.privacyExceptionsActionsChangePrivacyExceptions, text: text, actionTitle: L10n.privacyExceptionsActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    let text = changes.isEmpty ? L.privacyExceptions.actionsChangeExceptionsInfoChangeWhoCan(label) : L.privacyExceptions.actionsChangeExceptionsInfo + changes.joined(separator: "; ") + L.privacyExceptions.actionsPrivacyAction(label)
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.privacyExceptions.actionsChangePrivacyExceptions, text: text, actionTitle: L.privacyExceptions.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         self.environment.setPrivacyExceptions(key, updated).map { .failure(.failed($0)) } ?? .success(updated.json.merging(["setting": key]) { value, _ in value })
                     }
                 }
@@ -129,7 +129,7 @@ extension TelegramAgentEnvironment {
 
     func setPrivacyExceptions(_ key: String, _ exceptions: LocalAgentPrivacyExceptions) -> String? {
         guard let settings = wait(context.engine.privacy.requestAccountPrivacySettings(), timeout: 20), let (current, type) = TelegramAgentEnvironment.privacyRule(key, in: settings) else {
-            return L10n.privacyExceptionsActionsPrivacyUnavailable
+            return L.privacyExceptionsActions.privacyUnavailable
         }
         let ids = (exceptions.allow + exceptions.deny).compactMap { peerId($0) }
         let peers = wait(context.account.postbox.transaction { transaction -> [PeerId: Peer] in
@@ -178,6 +178,6 @@ extension TelegramAgentEnvironment {
             next = .disableEveryone(enableFor: allow, enableForCloseFriends: closeFriends, enableForPremium: premium, enableForBots: bots)
         }
         let done = context.engine.privacy.updateSelectiveAccountPrivacySettings(type: type, settings: next) |> map { true }
-        return wait(done, timeout: 20) == nil ? L10n.privacyExceptionsActionsSaveFailed : nil
+        return wait(done, timeout: 20) == nil ? L.privacyExceptionsActions.saveFailed : nil
     }
 }

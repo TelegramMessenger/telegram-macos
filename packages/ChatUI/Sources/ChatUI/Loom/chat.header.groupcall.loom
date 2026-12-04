@@ -1,0 +1,12 @@
+import chatHeader
+import "./chat.header.part.panels.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state width = 380
+state panel = ["title": "", "titleY": 0, "members": [], "membersLabel": "", "rollUp": true, "membersY": 20, "avatars": [], "avatarsShown": true, "dim": false, "joinShown": true, "joinActive": true, "join": "", "joinWidth": 0, "joinHeight": 0, "joinY": 0, "timer": "", "timerSegments": [], "timerAxis": [1, 1], "timerWidth": 0, "timerX": 0, "animateTimer": false, "timerGlyphTransition": "", "timerTextY": 0] from chatHeader.panel()
+
+HeaderGroupCall(p: panel, width: width, ns: "")

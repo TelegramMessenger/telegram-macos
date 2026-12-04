@@ -1,0 +1,26 @@
+meta presentation = "modal"
+meta width = 300
+meta height = 190
+meta size = "fixed"
+meta border = true
+meta background = "clear"
+meta single = true
+meta modalBackground = "card"
+meta analytics = "app.about"
+
+import about
+import ui
+
+state info = ["name": "", "version": "", "year": ""]
+
+VStack(spacing: 0, alignment: .center) {
+    Text {
+        Span(info.name).font(size: 15, weight: .medium).color(.text).link("copy")
+        Span("\n" + info.version).font(size: 13, weight: .medium).link("copy")
+        Span("\n\n").font(size: 13, weight: .regular)
+        Span(l10n("About.Description")).font(size: 13, weight: .regular).color(.text)
+    }.font("aboutText").font(size: 15, weight: .medium).textAlign(.center).frame(maxWidth: 260).id("description")
+        .onLink { about.copyVersion(); ui.toast(l10n("Share.Link.Copied")) }
+    Spacer()
+    Text("Copyright © 2016 - \(info.year) TELEGRAM MESSENGER").font("aboutText").font(size: 13, weight: .regular).color(.secondary).textAlign(.center).frame(maxWidth: 260).id("copyright")
+}.pixelCenter("round").padding(top: 20, bottom: 20).frame(width: 300, height: 190).background(.card)

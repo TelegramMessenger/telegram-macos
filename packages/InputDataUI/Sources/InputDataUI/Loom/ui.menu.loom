@@ -1,0 +1,16 @@
+state items = []
+state selected = -1
+state hovered = -1
+state scrolls = false
+
+on loadMore(id) {
+    emit("menuLoadMore")
+}
+
+if scrolls {
+    ScrollView {
+        Menu(items: items, selected: selected, hovered: hovered)
+    }.loadMore(id: "menu", threshold: 200, token: count(items))
+} else {
+    Menu(items: items, selected: selected, hovered: hovered)
+}

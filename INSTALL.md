@@ -53,6 +53,15 @@ cd telegram-macos
 For an existing checkout, run the following steps from its root. Step 2 initializes
 both top-level and nested submodules at their pinned commits.
 
+Two of the submodules are this app's own projects:
+
+- `packages/Loom`: Loom, the UI engine almost every screen is written in
+  ([TelegramMessenger/Loom](https://github.com/TelegramMessenger/Loom)). The screens themselves are
+  `.loom` documents inside the packages in `packages/`.
+- `tools/agent-harness`: Dictator, the local AI assistant app that pairs with Telegram
+  ([TelegramMessenger/Dictator](https://github.com/TelegramMessenger/Dictator)). The Telegram app builds
+  without it; build it with `tools/agent-harness/build.sh`.
+
 ## 2. Prepare the machine
 
 ```
@@ -355,14 +364,26 @@ from `Telegram-Mac/common.xcconfig` in every build configuration. Set
 ## Localized strings
 
 `Telegram-Mac/en.lproj/Localizable.strings` is UTF-16; keep it that way when editing.
-After adding strings, regenerate the Swift accessors:
+Use target-local `L` accessors in Swift and `l10n("Key")` in Loom. After adding a
+key and its use, run:
 
 ```
-brew install swiftgen
-sh tools/swiftgen.sh
+tools/l10n gen
+tools/l10n lint
 ```
 
-which writes `packages/Localization/Sources/Localization/Localizable.swift`.
+The generator writes `Strings+<Target>.swift` under each target that uses
+localized keys. Pass a target or package name to `tools/l10n gen` to regenerate
+only those targets. `sh tools/swiftgen.sh` runs the same generator.
+
+To name the arguments of a new Swift accessor, add a catalog comment like
+`/* l10n-params: sender, amount */` above its English entry.
+
+CI uses `tools/l10n gen --check --check-translations` to validate generated
+accessors and bundled translations. Run the same check against your staged
+files with `git -c core.hooksPath=.githooks commit`.
+If this checkout already has `extensions.worktreeConfig` enabled, you can set
+`git config --worktree core.hooksPath .githooks` for future commits here.
 
 ## Running package tests
 

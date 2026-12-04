@@ -93,7 +93,6 @@ final class MediaBox {
     func protect(directory: String) {}
 }
 enum System {
-    static var legacyMenu = false
     static func updateScaleFactor(_ value: CGFloat) {}
 }
 enum ImageDecodeClient {
@@ -156,7 +155,6 @@ func recordRustEngineCrash(accountManager: AccountManager<TelegramAccountManager
 #endif
 struct ThemePaletteSettings {
     static let defaultTheme = ThemePaletteSettings()
-    let legacyMenu = false
 }
 struct LocalizationSettings {}
 func themeSettingsView(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<ThemePaletteSettings, NoError> { .single(.defaultTheme) }

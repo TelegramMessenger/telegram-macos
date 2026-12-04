@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import CoreMedia
 import QuartzCore
 
@@ -108,9 +108,6 @@ public final class Animation<T: AnimationInterpolatable>: AnyAnimation {
 
 public class AnyAnimatedProperty {
     var didStartAnimation: (() -> Void)?
-    var hasRunningAnimation: Bool {
-        return false
-    }
     
     public func update() {
     }
@@ -118,10 +115,6 @@ public class AnyAnimatedProperty {
 
 public final class AnimatedProperty<T: AnimationInterpolatable>: AnyAnimatedProperty {
     private var animation: Animation<T>?
-    
-    override var hasRunningAnimation: Bool {
-        return self.animation != nil
-    }
     
     public private(set) var value: T
     

@@ -1,0 +1,420 @@
+title "Telegram.ChannelVisibilityController.Channel"
+meta done = "Navigation.Done"
+meta doneState = "bar"
+meta analytics = "peer_info.visibility"
+meta ready = "data"
+
+import channelVisibility
+import ui
+
+state data = ["ready": false, "kind": "none"] from channelVisibility.state()
+state selected = nil
+state username = ""
+state edited = false
+state validation = nil from channelVisibility.check(edited ? username : nil)
+state forwarding = nil
+state joinToSend = nil
+state approve = nil
+state items = []
+state revoking = ""
+state revokeTarget = ""
+state revoked = false
+state pendingName = nil
+state bar = ["title": "Navigation.Done", "enabled": true]
+
+func effective() = selected ?? (data.addressName != nil && data.addressName != "" ? "public" : "private")
+func revokeList() = revoked ? [] : data.revoke
+func showAvailability() = data.addressName == nil && (revokeList() == nil || count(revokeList()) > 0)
+func doneEnabled() = selected != "public" || (validation != nil ? validation.status == "available" : revokeList() == nil)
+func mode() = joinToSend ?? (data.joinToSend ? "members" : "everyone")
+func approved() = approve ?? data.requestToJoin
+func allowed() = forwarding ?? !data.copyProtected
+func showWrite() = data.supergroup && (selected == "public" || data.discussion || (selected == nil && data.addressName != nil))
+func showStatus() = validation != nil && validation.status != "checking"
+func activeCount(list) = findIndex(list, u => !u.active) == -1 ? count(list) : findIndex(list, u => !u.active)
+func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+func usernameStatus(u) = l10n(u.active ? "Username.Active" : "Username.NotActive")
+func barState() = ["title": "Navigation.Done", "enabled": doneEnabled()]
+func scoped(key) = key + (data.isGroup ? ".Group" : ".Channel")
+
+on change(name) {
+    if name == "data" {
+        items = data.usernames ?? []
+        if !edited { username = data.addressName ?? "" }
+    }
+    bar = barState()
+}
+
+on typed(value) { edited = true }
+
+on open(id) {
+    if id == "public" || id == "private" {
+        channelVisibility.step(id == "public" ? "select_public" : "select_private")
+        selected = id
+        bar = barState()
+    } else if id == "everyone" {
+        channelVisibility.step("set_write_everyone")
+        joinToSend = "everyone"
+        approve = false
+    } else if id == "members" {
+        channelVisibility.step("set_write_members")
+        joinToSend = "members"
+    } else if id == "manageLinks" {
+        channelVisibility.manageLinks()
+    }
+}
+
+on toggle(id) {
+    if id == "approve" {
+        if joinToSend != "everyone" { channelVisibility.step("toggle_approve_members") }
+        approve = !approved()
+    } else if id == "forwarding" {
+        channelVisibility.step("toggle_restrict_forwarding")
+        forwarding = !allowed()
+    }
+}
+
+on done() {
+    if data.kind != "none" && doneEnabled() {
+        channelVisibility.step("save")
+        channelVisibility.save("saveFailed", selected, edited ? username : nil, forwarding, joinToSend, approve)
+    }
+}
+
+on saveFailed() {}
+
+on link(url) {
+    if url == "fragment" && validation != nil { channelVisibility.fragment(validation.name) }
+}
+
+on copyLink(url) {
+    if url != nil && url != "" {
+        channelVisibility.copy(url)
+        ui.toast(l10n("Share.Link.Copied"))
+    }
+}
+
+on linkMenu() {
+    if data.link != nil {
+        ui.menu("linkAction", [
+            ["id": "copy", "title": l10n("ChannelVisibiltiy.Context.Copy"), "icon": "menu_copy"],
+            ["separator": true],
+            ["id": "revoke", "title": l10n("ChannelVisibiltiy.Context.Revoke"), "icon": "menu_delete", "destructive": true]
+        ])
+    }
+}
+
+on linkAction(action) {
+    if action == "copy" { emit("copyLink", data.link.url) }
+    if action == "revoke" {
+        ui.confirm("revokeLinkConfirmed", l10n("Channel.RevokeLink.Confirm.Header"), l10n("Channel.RevokeLink.Confirm.Text"), l10n("Channel.RevokeLink.Confirm.OK"), false, l10n("Modal.Cancel"))
+    }
+}
+
+on revokeLinkConfirmed() { channelVisibility.revokeLink() }
+
+on remove(id) {
+    if revoking == "" {
+        revokeTarget = id
+        ui.confirm("revokePeerConfirmed", nil, l10n("ChannelVisibility.Confirm.Revoke"))
+    }
+}
+
+on revokePeerConfirmed() {
+    if revokeTarget != "" && revoking == "" {
+        revoking = revokeTarget
+        channelVisibility.revokePeer("revokePeerFinished", revoking)
+    }
+    revokeTarget = ""
+}
+
+on revokePeerFinished(success) {
+    revoking = ""
+    if success { revoked = true }
+    bar = barState()
+}
+
+on toggleUsername(name, active, editable) {
+    if !editable {
+        pendingName = ["name": name, "active": !active]
+        let key = active ? "Channel.Username.Deactivate" : "Channel.Username.Activate"
+        ui.confirm("toggleUsernameConfirmed", l10n(scoped(key + ".Title")), l10n(scoped(key + ".Info")), l10n(scoped(key + ".Ok")))
+    }
+}
+
+on toggleUsernameConfirmed() {
+    let change = pendingName
+    pendingName = nil
+    if change != nil {
+        items = map(items, u => u.username == change.name ? ["id": u.id, "username": u.username, "active": change.active, "editable": u.editable] : u)
+        channelVisibility.setActive(change.name, change.active)
+    }
+}
+
+on reordered(from, to) {
+    let lead = activeCount(items)
+    if from != to && from >= 0 && to >= 0 && from < lead && to < lead {
+        items = moved(items, from, to)
+        channelVisibility.reorder(map(items, "username"))
+    }
+}
+
+component Note(text, color, top = 4, bottom = 7) {
+    Text(text).font(.body).color(color).padding(leading: 34, top: top, bottom: bottom, trailing: 20)
+}
+
+component TypeRows(groupTexts) {
+    Header(text: l10n(groupTexts ? "Channel.TypeHeaderGroup" : "Channel.TypeHeaderChannel"))
+    Card {
+        Row(id: "public") { RowTitle(text: l10n("Channel.Public")); Spacer(); RowCheck(on: effective() == "public") }
+        RowSeparator()
+        Row(id: "private") { RowTitle(text: l10n("Channel.Private")); Spacer(); RowCheck(on: effective() == "private") }
+    }
+    if effective() == "public" {
+        Footer(text: l10n(groupTexts ? "Channel.PublicAboutGroup" : "Channel.PublicAboutChannel"))
+    } else {
+        Footer(text: l10n(groupTexts ? "Channel.PrivateAboutGroup" : "Channel.PrivateAboutChannel"))
+    }
+}
+
+component UsernameInput() {
+    Card {
+        HStack(spacing: 0) {
+            TextField("", text: $username).prefix(data.prefix).limit(32).id("username").fillWidth()
+                .onChange { emit("typed", newValue) }.accessibility(l10n("VoiceOver.Common.Link"))
+            if validation != nil && validation.status == "checking" { RowLoading().padding(leading: 8) }
+        }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+    }
+}
+
+component LimitBadge(free, ratio, gradient) {
+    HStack(spacing: 0) {
+        Spacer().grow(ratio)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image("icon.premiumLimitLink").frame(width: 24, height: 24)
+                Text(free).font(size: 20, weight: .bold).color(.white).lineLimit(1)
+            }.padding(h: 20).frame(height: 40).pixelCenter("round")
+            Spacer().frame(height: 10)
+        }.gradient(colors: gradient, angle: 0).mask {
+            VStack(spacing: 0) {
+                Rect().fill(.white).frame(height: 40).fillWidth().cornerRadius(20)
+                Svg("<svg viewBox='0 0 30 10'><path d='M0 0 H28.6 C26.5 0 24.4 .84 22.95 2.34 L17.12 8.16 C15.57 9.72 13.04 9.72 11.47 8.16 L5.65 2.34 C4.15 .84 2.12 0 0 0 Z' fill='white'/></svg>")
+                    .frame(width: 30, height: 10)
+            }.fillWidth()
+        }
+        Spacer().grow(1 - ratio)
+    }.fillWidth()
+}
+
+component PublicLinkLimit(limit) {
+    let gradient = ["#6B93FF", "#976FFF", "#E46ACE"]
+    Card(trailing: 0) {
+        VStack(spacing: 0) {
+            HStack {
+                Text(l10n("Premium.Limit.Reached")).font(size: 14, weight: .medium).lineLimit(1).textAlign(.center)
+            }.frame(height: 50).fillWidth().pixelCenter("round")
+            Spacer().frame(height: 7)
+            LimitBadge(free: limit.free, ratio: limit.ratio, gradient: gradient)
+            Spacer().frame(height: 10)
+            HStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text(l10n("Premium.Limit.Free")).font(size: 13, weight: .medium).lineLimit(1)
+                    Spacer()
+                    Text(limit.free).font(size: 13, weight: .medium).lineLimit(1)
+                }.padding(leading: 10, trailing: 12).frame(width: 160, height: 30).background(.track).pixelCenter("round")
+                HStack(spacing: 0) {
+                    Text(l10n("Premium.Limit.Premium")).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+                    Spacer()
+                    Text(limit.premium).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+                }.padding(h: 10).frame(width: 160, height: 30).gradient(colors: gradient, angle: 45).pixelCenter("round")
+            }.cornerRadius(15, curve: "continuous").clip().fillWidth()
+            Spacer().frame(height: 20)
+            Text(l10n("Premium.Limit.PublicLink.Info", "\(limit.premium)")).font(.body).markdown("medium").textAlign(.center).fillWidth()
+            Spacer().frame(height: 20)
+            Button {
+                HStack(spacing: 10) {
+                    Text(l10n("Premium.Limit.Increase")).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+                    Media("lottie:premium_double").frame(width: 24, height: 24).color(.white)
+                }.padding(h: 50).frame(height: 40).pixelCenter("round")
+            }.frame(height: 40).gradient(colors: gradient, angle: 45).cornerRadius(20, curve: "continuous").clip()
+                .pressScale(0.98).pressOpacity(1).onTap { channelVisibility.premium() }.id("increaseLimit")
+            Spacer().frame(height: 30)
+        }.padding(h: 20).fillWidth().pixelCenter("round")
+    }
+}
+
+component RevokeList(list) {
+    Card {
+        for peer, i in list key peer.id {
+            if i > 0 { RowSeparator(inset: 50) }
+            PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: peer.status, enabled: peer.id != revoking, deleting: true)
+        }
+    }
+}
+
+component PublicLinkSection(groupBranch) {
+    if showAvailability() {
+        if revokeList() != nil {
+            if data.limit.show {
+                PublicLinkLimit(limit: data.limit)
+            } else {
+                Note(text: l10n("Channel.PublicNamesLimitError"), color: "red")
+            }
+            RevokeList(list: revokeList())
+        } else {
+            Note(text: l10n("ChannelVisibility.Checking"), color: "secondary")
+        }
+    } else {
+        UsernameInput()
+        if showStatus() {
+            Text(validation.text).font(.caption).color(validation.color).markdown().onLink { emit("link", url) }
+                .padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("status")
+        }
+        Footer(text: l10n(groupBranch || data.isGroup ? "Channel.UsernameAboutGroup" : "Channel.UsernameAboutChannel"))
+    }
+}
+
+component InviteButton(title, id, enabled) {
+    Button { Text(title).font(size: 13, weight: "medium").color(.accentText).lineLimit(1) }
+        .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
+        .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous").disabled(!enabled).id(id)
+}
+
+component PermanentLink(link, short) {
+    let url = link.url
+    let display = link != nil ? link.label : l10n("ChannelVisibility.Loading")
+    let people = link.joined ?? 0
+    let height = short ? 64 : 158
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Text(display).font(.body).color(link == nil ? "secondary" : "text").lineLimit(1).lineBreak(.head).textAlign(.center)
+            Spacer()
+            ImageButton(image: "icon.inviteLinkMore", width: 20, height: 20).accessibility(l10n("VoiceOver.Common.More"))
+                .id("linkMore").tapOnPress().onTap { emit("linkMenu") }
+        }.padding(h: 14).frame(height: 40).fillWidth().pixelCenter()
+            .background(.surface).cornerRadius(10, curve: "continuous").pressScale(1.03).pressOpacity(1)
+            .id("link").accessibility(l10n("VoiceOver.Common.Link"), value: display)
+            .onTap { if link != nil { emit("copyLink", url) } }.onMenu { emit("linkMenu") }
+        if !short {
+            HStack(spacing: 10) {
+                InviteButton(title: l10n("ManageLinks.Context.Copy"), id: "linkCopy", enabled: link != nil)
+                    .onTap { emit("copyLink", url) }
+                InviteButton(title: l10n("ManageLinks.Context.Share"), id: "linkShare", enabled: link != nil)
+                    .onTap { if link != nil { channelVisibility.share(url) } }
+            }.padding(top: 12).fillWidth()
+            HStack(spacing: 5) {
+                if count(data.joined) > 0 {
+                    HStack(spacing: -6) {
+                        for avatar in data.joined key avatar { Image(avatar).frame(width: 30, height: 30) }
+                    }
+                }
+                Text(l10n("InviteLink.JoinedNew_other", people)).font(.body).color(people > 0 ? "link" : "secondary").lineLimit(1)
+            }.justify(.center).pixelCenter().padding(top: 12).frame(height: 42).fillWidth()
+                .id("linkUsage").onTap { if link != nil && data.canOpenLink { channelVisibility.step("open_link"); channelVisibility.openLink("linkUsage") } }
+        }
+    }.padding(leading: 14, top: 12, trailing: 14).frame(height: height).fillWidth().clip()
+        .onMenu { emit("linkMenu") }
+}
+
+component ManageLinks() {
+    Card {
+        Row(id: "manageLinks") {
+            RowIcon(name: "icon.folderShareCreate")
+            RowTitle(text: l10n("ChannelVisibiltiy.ManageLinks"), color: "accent")
+            Spacer()
+        }
+    }
+}
+
+component UsernameRow(u) {
+    HStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Image(u.active ? "icon.invitePrivacyLink" : "icon.usernameExpired").crossfade(0.2)
+        }.pixelCenter().frame(width: 35, height: 35).background(u.active ? "accent" : "surfaceDarker").cornerRadius(17.5).animation(duration: 0.2, curve: "easeOut").margin(top: 1)
+        VStack(spacing: 0, alignment: .leading) {
+            Text("@" + u.username).font(size: 13).color(.text).lineLimit(1)
+            Spacer()
+            Text(usernameStatus(u)).font(size: 13).color(u.active ? "accent" : "secondary").lineLimit(1)
+        }.padding(leading: 14, top: 7, bottom: 7).fillHeight()
+        Spacer()
+        Image("icon.resort").opacity(u.active ? 1 : 0).accessibility(role: "none")
+    }.padding(h: 14).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row")
+        .onTap { emit("toggleUsername", u.username, u.active, u.editable) }.id("username_" + u.id)
+        .accessibility("@" + u.username, role: "button", value: usernameStatus(u))
+}
+
+component Usernames() {
+    let lead = activeCount(items)
+    SectionGap()
+    Header(text: l10n("Channel.Username.List.Title"))
+    Card(trailing: 0) {
+        for u, i in slice(items, 0, lead) key u.id {
+            UsernameRow(u: u)
+            if i < count(items) - 1 { RowSeparator().margin(top: -1) }
+        }.onMove { emit("reordered", from, to) }
+        for u, i in slice(items, lead, count(items)) key u.id {
+            UsernameRow(u: u)
+            if lead + i < count(items) - 1 { RowSeparator().margin(top: -1) }
+        }
+    }
+    Footer(text: l10n(data.isGroup ? "Channel.Username.List.Info.Group" : "Channel.Username.List.Info.Channel"))
+}
+
+component PrivateLinkSection(channelBranch) {
+    Header(text: l10n("ChannelVisibiltiy.PermanentLink"))
+    Card(trailing: 0) { PermanentLink(link: data.link, short: data.isNew) }
+    Footer(text: l10n(data.isGroup ? "Channel.ExportLinkAboutGroup" : "Channel.ExportLinkAboutChannel"))
+    SectionGap()
+    ManageLinks()
+    if channelBranch { Footer(text: l10n("ManageLinks.EmptyDesc")) }
+}
+
+component WriteSection() {
+    if data.discussion {
+        Header(text: l10n("ChannelVisibility.Messages.Who"))
+        Card {
+            Row(id: "everyone") { RowTitle(text: l10n("ChannelVisibility.Messages.Everyone")); Spacer(); RowCheck(on: mode() == "everyone") }
+            RowSeparator()
+            Row(id: "members") { RowTitle(text: l10n("ChannelVisibility.Messages.Members")); Spacer(); RowCheck(on: mode() == "members") }
+        }
+    }
+    if mode() == "members" || !data.discussion {
+        if data.discussion { SectionGap() }
+        Card { SwitchRow(title: l10n("ChannelVisibility.Messages.Approve"), on: approved(), id: "approve") }
+        Footer(text: l10n("ChannelVisibility.Messages.Approve.Info"))
+    }
+    SectionGap()
+}
+
+Screen {
+    SectionGap()
+    if data.kind == "channel" {
+        TypeRows(groupTexts: data.isGroup)
+        SectionGap()
+        if effective() == "public" {
+            PublicLinkSection(groupBranch: false)
+            if count(items) > 0 { Usernames() }
+            if data.addressName != nil {
+                SectionGap()
+                ManageLinks()
+            }
+        } else {
+            PrivateLinkSection(channelBranch: true)
+        }
+    } else if data.kind == "group" {
+        TypeRows(groupTexts: true)
+        SectionGap()
+        if effective() == "public" {
+            PublicLinkSection(groupBranch: true)
+        } else {
+            PrivateLinkSection(channelBranch: false)
+        }
+    }
+    if data.kind != "none" {
+        SectionGap()
+        if showWrite() { WriteSection() }
+        Card { SwitchRow(title: l10n("ChannelVisibility.Forwarding.Restrict"), on: !allowed(), id: "forwarding") }
+        Footer(text: l10n(data.broadcast ? (allowed() ? "ChannelVisibility.Forwarding.ChannelInfo1" : "ChannelVisibility.Forwarding.ChannelInfo1.Restrict") : (allowed() ? "ChannelVisibility.Forwarding.GroupInfo1" : "ChannelVisibility.Forwarding.GroupInfo1.Restrict")))
+    }
+}

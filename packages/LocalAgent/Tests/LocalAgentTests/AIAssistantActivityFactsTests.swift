@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantActivityFactsTests: XCTestCase {
+final class AIAssistantActivityFactsTests: LocalAgentTestCase {
     private static let goalPrefix = "◎ Goal · "
 
     private func card(_ fields: [String: Any], steps: Int = 3) -> String {

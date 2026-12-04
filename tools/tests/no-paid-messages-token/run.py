@@ -2,10 +2,17 @@ from pathlib import Path
 import base64
 import re
 import subprocess
+import sys
 import tempfile
 
 
 root = Path(__file__).resolve().parents[3]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(root / "tools"))
+from l10n_catalog import Catalog
+from l10n_generate import render
+from l10n_source import rewrite, scan_source
+
 strings_path = root / "Telegram-Mac/en.lproj/Localizable.strings"
 english = strings_path.read_text(encoding="utf-16")
 ios_english = (root / "submodules/telegram-ios/Telegram/Telegram-iOS/en.lproj/Localizable.strings").read_text()
@@ -18,27 +25,31 @@ for key in ["Notification.NoPaidMessagesTokenUsed", "Notification.NoPaidMessages
 
 def branch(path):
     source = path.read_text()
-    return source.split("case .noPaidMessagesTokenUsed:\n", 1)[1].split("case let .managedBotCreated", 1)[0]
+    start = re.search(r"\n( *)case \.noPaidMessagesTokenUsed:\n", source)
+    rest = source[start.end():]
+    end = re.search(r"\n" + start.group(1) + r"(case |default:)", rest)
+    return rest[:end.start() + 1]
 
 
-helper = (root / "packages/MessageTextUtils/Sources/MessageTextUtils/NoPaidMessagesTokenUsedText.swift").read_text().replace("import Localization\n", "")
-preview = branch(root / "packages/MessageTextUtils/Sources/MessageTextUtils/TextUtils.swift")
-row = branch(root / "packages/ChatUI/Sources/ChatUI/ChatServiceItem.swift")
-accessors = (root / "packages/Localization/Sources/Localization/Localizable.swift").read_text()
-functions = "\n".join(re.search(r'  public static func ' + name + r'\([^}]+\}', accessors).group(0) for name in ["notificationNoPaidMessagesTokenUsed", "notificationNoPaidMessagesTokenUsedYou"])
+helper_path = root / "packages/MessageTextUtils/Sources/MessageTextUtils/NoPaidMessagesTokenUsedText.swift"
+helper = helper_path.read_text().replace("import Localization\n", "")
+preview = branch(root / "packages/MessageTextUtils/Sources/MessageTextUtils/ServiceText/PaymentServiceText.swift")
+row = branch(root / "packages/ChatUI/Sources/ChatUI/ChatServiceContent+Payments.swift")
+catalog = Catalog.load(strings_path)
+helper = rewrite(helper, scan_source(helper_path, helper), catalog.legacy)
+accessors = render((catalog.entries[key] for key in templates), import_runtime=False)
 constants = "\n".join('    "' + key + '": String(data: Data(base64Encoded: "' + base64.b64encode(value.encode()).decode() + '")!, encoding: .utf8)!,' for key, value in templates.items())
 scaffold = '''import AppKit
+ACCESSORS
 
 var translations: [String: String] = [
 TEMPLATES
 ]
-final class L10n {
-ACCESSORS
-    static func tr(_ table: String, _ key: String, _ argument: String) -> String {
-        String(format: translations[key]!, argument)
+enum Localization {
+    static func translate(key: String, hash: UInt64, _ arguments: [CVarArg]) -> String {
+        String(format: translations[key]!, arguments: arguments)
     }
 }
-func strings() -> L10n.Type { L10n.self }
 struct Peer { let compactDisplayTitle: String }
 struct MessageId { let peerId: Int64 }
 struct Message { let id: MessageId; let peers: [Int64: Peer] }
@@ -68,7 +79,7 @@ extension NSMutableAttributedString {
         addAttributes([.link: link.peerId, .foregroundColor: color], range: range)
     }
 }
-func preview(_ message: Message, authorId: Int64?, account: Account) -> (String, [MessageTextEntity]) {
+func preview(_ message: Message, authorId: Int64?, accountPeerId: Int64) -> (String, [MessageTextEntity]) {
     var text = ""
     var entities: [MessageTextEntity] = []
 PREVIEW
@@ -82,7 +93,7 @@ func row(_ message: Message, authorId: Int64?, context: Account) -> NSAttributed
 ROW
     return attributedString
 }
-'''.replace("TEMPLATES", constants).replace("ACCESSORS", functions).replace("PREVIEW", preview).replace("ROW", row)
+'''.replace("TEMPLATES", constants).replace("ACCESSORS", accessors).replace("PREVIEW", preview).replace("ROW", row)
 tests = '''
 var checked = 0
 for name in ["Alice", "You", "link", "message", "👩🏽‍💻 café", "مرحبا", "שלום", "", "\\u{fffc}"] {
@@ -90,7 +101,7 @@ for name in ["Alice", "You", "link", "message", "👩🏽‍💻 café", "مرح
         for hasPeer in [true, false] {
             let message = Message(id: MessageId(peerId: 2), peers: hasPeer ? [2: Peer(compactDisplayTitle: name)] : [:])
             let account = Account(peerId: 1)
-            let result = preview(message, authorId: author, account: account)
+            let result = preview(message, authorId: author, accountPeerId: account.peerId)
             let attributed = row(message, authorId: author, context: account)
             let peerName = hasPeer ? name : ""
             let expected = author == 1 ? "You used \\(peerName)’s link to message for free" : "\\(peerName) used your link to message you for free"

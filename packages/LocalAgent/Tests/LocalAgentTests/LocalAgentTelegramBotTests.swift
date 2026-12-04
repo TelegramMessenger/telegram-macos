@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentTelegramBotTests: XCTestCase {
+final class LocalAgentTelegramBotTests: LocalAgentTestCase {
     private func decode(_ json: String) -> LocalAgentTelegramBot {
         let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
         return LocalAgentTelegramBot(object)
@@ -104,7 +104,7 @@ final class LocalAgentTelegramBotTests: XCTestCase {
     }
 }
 
-final class LocalAgentTelegramBotSourceTests: XCTestCase {
+final class LocalAgentTelegramBotSourceTests: LocalAgentTestCase {
     private final class Clock {
         var now: TimeInterval = 1000
     }

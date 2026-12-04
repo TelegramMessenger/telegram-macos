@@ -1,0 +1,63 @@
+meta presentation = "modal"
+meta width = 350
+meta height = 400
+meta analytics = "settings.appearance.theme_preview"
+meta structuralAnimation = 0
+
+import themePreview
+import ui
+
+state bubbled = true
+state preview = ["status": "loading", "bubbles": "", "list": "", "wallpaper": "", "slug": "", "glass": true] from themePreview.load()
+
+on change(name) {
+    if name == "preview" && preview.status == "failed" {
+        ui.done()
+        ui.info(l10n("UnknownError"))
+    }
+}
+
+on apply() {
+    if preview.status == "ready" {
+        themePreview.apply(bubbled)
+        ui.done()
+    }
+}
+
+component PreviewBubbles() {
+    let tint = bubbled ? "themePreviewServiceSelected" : "themePreviewService"
+    HStack(spacing: 10) {
+        Checkbox(selected: bubbled, selectedImage: "icon.themePreviewChecked", unselectedImage: "icon.themePreviewUnchecked")
+            .frame(width: 16, height: 16).id("bubbleCheck")
+        Text(l10n("AppearanceSettings.ChatView.Bubbles")).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+    }.padding(h: 10).frame(height: 28).pixelCenter("round")
+        .cornerRadius(14, curve: "continuous").background(preview.glass ? "" : tint)
+        .backdrop(preview.glass ? ["material": "glass", "radius": 14, "tint": tint, "appearance": "dark"] : nil)
+        .pressScale(1.03).onTap { bubbled.toggle() }
+        .accessibility(l10n("AppearanceSettings.ChatView.Bubbles"), role: "checkBox", value: bubbled).id("bubbles")
+}
+
+FillScreen(bottom: 0) {
+    ZStack(alignment: .topLeading) {
+        if preview.wallpaper != "" {
+            let spec = bubbled ? preview.wallpaper.bubbles : preview.wallpaper.list
+            Wallpaper(colors: spec.colors, rotation: spec.rotation, pattern: spec.pattern, intensity: spec.intensity, invert: false)
+                .frame(height: 350).fillWidth()
+                .accessibility("", role: "none")
+            Media(bubbled ? preview.bubbles : preview.list).frame(height: 286).fillWidth()
+        }
+        HStack { PreviewBubbles() }.justify(.center).pixelCenter("round").fillWidth().padding(top: 16).aboveNatives()
+        HStack {
+            ImageButton(image: "icon.glassClose", width: 36, height: 36).glass(radius: 18)
+                .onTap { ui.done() }.accessibility(l10n("VoiceOver.Common.Close")).id("close")
+            Spacer()
+            if preview.slug != "" {
+                ImageButton(image: "icon.themePreviewShare", width: 36, height: 36).glass(radius: 18)
+                    .onTap { themePreview.share(preview.slug) }.accessibility(l10n("VoiceOver.Common.Share")).id("share")
+            }
+        }.padding(h: 12, top: 12).fillWidth().aboveNatives()
+        TextButton(title: l10n("Modal.Set"), weight: "medium", color: "accentText", height: 40)
+            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1).id("apply").onTap { emit("apply") }
+            .margin(h: 12, bottom: 12).alignSelf(.bottom).aboveNatives()
+    }.frame(height: 350).fillWidth().accessibility(l10n("VoiceOver.Common.Theme"), role: "groupWithChildren")
+}

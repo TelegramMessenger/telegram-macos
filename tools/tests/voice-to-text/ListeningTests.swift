@@ -52,6 +52,7 @@ final class ListeningHarness {
     var token = 1
     var insertedText: String?
     var discarded = false
+    var failed = false
     var enhanceCancels = 0
     var closeClipRecorder: (() -> Bool)?
 
@@ -60,7 +61,10 @@ final class ListeningHarness {
     }
 
     func refresh(animated: Bool) {}
-    func fail(_ error: ChatDictationError) { dismiss(animated: false) }
+    func fail(_ error: ChatDictationError) {
+        failed = true
+        dismiss(animated: false)
+    }
     func restoreComposer() {}
     func discardRecording() {
         discarded = true
@@ -80,7 +84,7 @@ final class ListeningHarness {
         }
         dismiss(animated: true)
     }
-    func finish() { engineFinished(nil) }
+    func finish(_ error: ChatDictationError? = nil) { engineFinished(error) }
 
     __RECORDING_STOPPED__
     __PERFORM__
@@ -122,6 +126,16 @@ final class ListeningNavigationRouter {
 }
 
 final class ListeningLifecycleTests: XCTestCase {
+    func testFinishingAnEmptyDictationReportsTheEngineFailure() {
+        let session = ListeningHarness()
+        session.phase = .finishing
+        session.pendingAction = .edit
+        session.text = ""
+        session.finish(.failed)
+        XCTAssertTrue(session.failed)
+        XCTAssertNil(session.insertedText)
+    }
+
     func testLeavingTheChatWithdrawsTheEnhanceOfferEvenAfterDictationEnded() {
         let harness = ListeningHarness()
         harness.phase = .idle

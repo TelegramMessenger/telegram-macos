@@ -3,6 +3,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public struct LocalAgentStorageUsage {
     public let categories: [String: Int64]
@@ -121,9 +122,9 @@ extension LocalAgentActionDispatcher {
                 chat = nil
             }
             let top = LocalAgentActionDispatcher.int(params["top"], default: 10, range: 0...50)
-            return confirmIfNeeded(rule, request(L10n.storageActionsSeeStorageUsage)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.storage.actionsSeeStorageUsage)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let usage = self.environment.storageUsage(chat: chat) else {
-                    return .failure(.failed(L10n.storageActionsUsageLoadFailed))
+                    return .failure(.failed(L.storage.actionsUsageLoadFailed))
                 }
                 var categories: [String: Any] = [:]
                 for (key, bytes) in usage.categories where bytes > 0 {
@@ -145,7 +146,7 @@ extension LocalAgentActionDispatcher {
                         result.merge(LocalAgentStorage.json(settings)) { $1 }
                     }
                 }
-                result["note"] = L10n.storageActionsCacheGuide
+                result["note"] = L.storage.actionsCacheGuide
                 return .success(result)
             }
         case "clear_cache":
@@ -174,7 +175,7 @@ extension LocalAgentActionDispatcher {
             let what = categories.count == LocalAgentStorage.categories.count ? "all cached media" : categories.joined(separator: ", ")
             let place = chat.map { " of “\($0.title)”" } ?? ""
             let amount = usage == nil ? "" : " (\(LocalAgentStorage.size(bytes)))"
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.storageActionsClearCacheTitle, text: L10n.storageActionsClearCache(what, place, amount), actionTitle: L10n.storageActionsClear)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.storage.actionsClearCacheTitle, text: L.storage.actionsClearCache(what, place, amount), actionTitle: L.storage.actionsClear)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.clearCache(categories: categories, chat: chat) {
                     return .failure(.failed(error))
                 }
@@ -186,7 +187,7 @@ extension LocalAgentActionDispatcher {
             }
         case "set_keep_media":
             guard var settings = environment.cacheSettings() else {
-                return .failure(.failed(L10n.storageActionsSettingsLoadFailed))
+                return .failure(.failed(L.storage.actionsSettingsLoadFailed))
             }
             let before = settings
             var changes: [String] = []
@@ -215,16 +216,16 @@ extension LocalAgentActionDispatcher {
             guard settings != before else {
                 return .success(LocalAgentStorage.json(settings).merging(["changed": false]) { $1 })
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.storageActionsChangeCacheSettingsTitle, text: L10n.storageActionsChangeCacheSettings(changes.joined(separator: ", ")), actionTitle: L10n.storageActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.storage.actionsChangeCacheSettingsTitle, text: L.storage.actionsChangeCacheSettings(changes.joined(separator: ", ")), actionTitle: L.storage.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setCacheSettings(settings) {
                     return .failure(.failed(error))
                 }
                 return .success(LocalAgentStorage.json(self.environment.cacheSettings() ?? settings).merging(["changed": true]) { $1 })
             }
         case "auto_download":
-            return confirmIfNeeded(rule, request(L10n.storageActionsSeeAutoDownloadSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.storage.actionsSeeAutoDownloadSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let settings = self.environment.autoDownload() else {
-                    return .failure(.failed(L10n.storageActionsAutoDownloadUnavailable))
+                    return .failure(.failed(L.storage.actionsAutoDownloadUnavailable))
                 }
                 return .success(settings)
             }
@@ -269,7 +270,7 @@ extension LocalAgentActionDispatcher {
                 }
                 changes.append("download \(rule.media) " + parts.joined(separator: ", "))
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.storageActionsChangeAutoDownloadTitle, text: L10n.storageActionsChangeAutoDownload(changes.joined(separator: "; ")), actionTitle: L10n.storageActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.storage.actionsChangeAutoDownloadTitle, text: L.storage.actionsChangeAutoDownload(changes.joined(separator: "; ")), actionTitle: L.storage.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setAutoDownload(enabled: enabled, rules: rules) {
                     return .failure(.failed(error))
                 }
@@ -314,12 +315,12 @@ extension TelegramAgentEnvironment {
         var peerId: PeerId?
         if let chat {
             guard let found = self.peerId(chat) else {
-                return strings().storageActionsChatUnavailable
+                return L.storage.actionsChatUnavailable
             }
             peerId = found
         }
         let signal = context.engine.resources.clearStorage(peerId: peerId, categories: keys, includeMessages: [], excludeMessages: []) |> filter { _ in false } |> map { _ in () } |> then(.single(()))
-        return wait(signal, timeout: 120) == nil ? strings().storageActionsClearTimeout : nil
+        return wait(signal, timeout: 120) == nil ? L.storage.actionsClearTimeout : nil
     }
 
     func cacheSettings() -> LocalAgentCacheSettings? {
@@ -345,20 +346,20 @@ extension TelegramAgentEnvironment {
             current.defaultCacheStorageLimitGigabytes = settings.limitGigabytes
             return current
         }
-        return wait(update |> then(.single(())), timeout: 10) == nil ? strings().storageActionsSaveFailed : nil
+        return wait(update |> then(.single(())), timeout: 10) == nil ? L.storage.actionsSaveFailed : nil
     }
 
     func autoDownload() -> [String: Any]? {
-        guard let hook = LocalAgentHooks.shared?.autoDownload else {
+        guard let signal = AppActions.perform(.localAgentAutoDownload, context) else {
             return nil
         }
-        return wait(hook(context), timeout: 10)
+        return wait(signal, timeout: 10)
     }
 
     func setAutoDownload(enabled: Bool?, rules: [LocalAgentAutoDownloadRule]) -> String? {
-        guard let hook = LocalAgentHooks.shared?.setAutoDownload else {
-            return strings().storageActionsAutoDownloadSettingsUnavailable
+        guard let signal = AppActions.perform(.localAgentSetAutoDownload, context, (enabled, rules)) else {
+            return L.storage.actionsAutoDownloadSettingsUnavailable
         }
-        return wait(hook(context, enabled, rules), timeout: 10) == nil ? strings().storageActionsApplyFailed : nil
+        return wait(signal, timeout: 10) == nil ? L.storage.actionsApplyFailed : nil
     }
 }

@@ -9,7 +9,7 @@ final class Window {var messages:[String]=[]}
 final class View {weak var window:Window?;init(_ window:Window) {self.window=window}}
 class ViewController {let view:View;let frame=CGRect.zero;init(_ window:Window) {view=View(window)};func viewWillAppear(_ animated:Bool) {};func viewWillDisappear(_ animated:Bool) {}}
 protocol ChatBirthdayCalendar:ViewController {var date:Date {get};func hideYear()}
-final class CalendarController:ViewController,ChatBirthdayCalendar {var date:Date;init(_ date:Date,_ window:Window) {self.date=date;super.init(window)};func hideYear() {let c=Calendar(identifier:.gregorian);var components=c.dateComponents([.year,.month,.day],from:date);components.year=4;date=c.date(from:components)!}}
+final class CalendarController:ViewController,ChatBirthdayCalendar {var controller:ViewController {self};var date:Date;init(_ date:Date,_ window:Window) {self.date=date;super.init(window)};func hideYear() {let c=Calendar(identifier:.gregorian);var components=c.dateComponents([.year,.month,.day],from:date);components.year=4;date=c.date(from:components)!}}
 final class Navigation {var controller:ViewController;init(_ controller:ViewController) {self.controller=controller}}
 final class Modal {var closes=0;var resized=0;var onClose:(()->Void)?;func close() {closes+=1;onClose?()};func setInteractionHeight(height:Int,animated:Bool) {};func resize(with size:CGSize,animated:Bool) {resized+=1}}
 final class ModalInteractions {var updates=0;func updateBottomText(_ value:Int?) {updates+=1}}
@@ -28,11 +28,11 @@ final class ChatNavigationHooks {static let shared=ChatNavigationHooks();func up
 __HELPER__
 final class Wrap:ViewController {
     let context:Context;let controller:Navigation;var modal:Modal?=Modal();var isVisible=true;var hasSubmitted=false;let saveAction=ChatBirthdaySaveAction()
-    init(_ date:Date,context:Context=Context()) {self.context=context;controller=Navigation(CalendarController(date,context.window));super.init(context.window)}
+    let calendar:CalendarController
+    init(_ date:Date,context:Context=Context()) {self.context=context;calendar=CalendarController(date,context.window);controller=Navigation(calendar);super.init(context.window)}
     __LIFECYCLE__
     func makeAccept()->()->Void {let context=self.context;return __ACCEPT__}
     func makeHide(_ interactions:ModalInteractions)->(String)->Void {return __HIDE__}
-    var calendar:CalendarController {controller.controller as! CalendarController}
 }
 final class BirthdayModalTests:XCTestCase {
     override func setUp() {Progress.pending=[];Progress.predicates=[];Queue.mainQueue().drain()}

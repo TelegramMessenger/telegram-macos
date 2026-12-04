@@ -1,0 +1,24 @@
+{
+  "width": 400,
+  "height": 720,
+  "libraries": {
+    "contacts.candidate": {
+      "value": {
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "phone": null,
+        "canSharePhone": true,
+        "avatar": ""
+      }
+    }
+  },
+  "scenarios": {
+    "wide": {
+      "width": 937
+    },
+    "narrow": {
+      "width": 300,
+      "theme": "dark"
+    }
+  }
+}

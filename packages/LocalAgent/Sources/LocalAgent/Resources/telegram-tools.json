@@ -100,6 +100,10 @@
   {
    "id": "screen",
    "title": "On-screen controls"
+  },
+  {
+   "id": "addons",
+   "title": "Interface add-ons"
   }
  ],
  "tools": [
@@ -109,7 +113,7 @@
    "title": "Run several actions",
    "subtitle": "Many Telegram actions in one step",
    "rule": "allow",
-   "description": "Run up to 10 Telegram actions in one call, in order, e.g. [{\"name\":\"chat_info\",\"arguments\":{\"chat\":\"@a\"}},{\"name\":\"read_messages\",\"arguments\":{\"chat\":\"@b\",\"limit\":5}}]. Each action keeps its own permission and confirmation; the reply lists every result or error. Calls past the 10th are skipped and listed under skipped. stop_on_error stops at the first failure. Use it whenever you need several independent lookups or changes.",
+   "description": "Run up to 10 Telegram actions in one call, in order, e.g. [{\"name\":\"chat_info\",\"arguments\":{\"chat\":\"@a\"}},{\"name\":\"read_messages\",\"arguments\":{\"chat\":\"@b\",\"limit\":5}}]. Each action keeps its own permission and confirmation; the reply lists every result or error. Calls past the 10th are skipped and listed under skipped. stop_on_error stops at the first failure. Use it whenever you need several independent lookups or changes. Call add-on tools individually.",
    "parameters": {
     "calls": {
      "type": "array",
@@ -1976,13 +1980,14 @@
    "title": "Export chats",
    "subtitle": "Save a chat's history to a file",
    "rule": "confirm",
-   "description": "Save the latest messages of a chat (up to 5000) to a Markdown or JSON file in Downloads/Telegram Agent Exports on the Mac, oldest first, and return its path. send_file can share it. incomplete in the result means older messages are missing from the file.",
+   "description": "Save the newest limit messages of a chat (500 by default, up to 5000) to a Markdown or JSON file in Downloads/Telegram Agent Exports on the Mac, oldest first, and return its path. This is the export for text the agent itself reads; when the user names a number of messages, pass it as limit. send_file can share the file. incomplete in the result means older messages are missing from the file. For Telegram's own HTML export with media, use export_chat_html.",
    "parameters": {
     "chat": "@chat",
     "limit": {
      "type": "integer",
      "minimum": 1,
-     "maximum": 5000
+     "maximum": 5000,
+     "description": "How many of the newest messages to save; 500 by default."
     },
     "format": {
      "type": "string",
@@ -2002,7 +2007,7 @@
    "title": "Export chat as HTML",
    "subtitle": "Telegram's full HTML export with media",
    "rule": "confirm",
-   "description": "Start Telegram's own HTML export of a chat into the Downloads folder, with photos, videos, voice messages and files up to size_limit_mb each (media false for text only), optionally only between from_date and until_date. Telegram shows the progress and opens the result in Finder; the agent doesn't get the files. For text the agent can read, use export_chat.",
+   "description": "Start Telegram's own HTML export of a chat into the Downloads folder, with photos, videos, voice messages and files up to size_limit_mb each (media false for text only). Without last_messages, from_date and until_date it exports the whole chat. When the user asks for a number of messages (\"the last 100\"), always pass last_messages: the export then holds only the newest N messages of every kind, oldest first; with from_date or until_date it is the newest N inside that range. Telegram shows the progress and opens the result in Finder; the agent doesn't get the files. For text the agent itself must read, use export_chat (Markdown or JSON, up to 5000 messages).",
    "parameters": {
     "chat": {
      "type": "string",
@@ -2023,6 +2028,12 @@
     "until_date": {
      "type": "string",
      "description": "Last day to include."
+    },
+    "last_messages": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 100000,
+     "description": "Export only the newest N messages (of the date range, when one is given), counting every kind of message. Pass it whenever the user names a number of messages."
     }
    },
    "required": [
@@ -4415,10 +4426,18 @@
    "rule": "confirm",
    "description": "Create a Telegram Business chat link: whoever opens it gets a chat with the user with text already in the message box. Returns the new link.",
    "parameters": {
-    "text": {"type": "string", "description": "The message filled in when someone opens the link, up to 4096 characters."},
-    "title": {"type": "string", "description": "Optional name for the link, shown only to the user, up to 32 characters."}
+    "text": {
+     "type": "string",
+     "description": "The message filled in when someone opens the link, up to 4096 characters."
+    },
+    "title": {
+     "type": "string",
+     "description": "Optional name for the link, shown only to the user, up to 32 characters."
+    }
    },
-   "required": ["text"]
+   "required": [
+    "text"
+   ]
   },
   {
    "name": "edit_business_link",
@@ -4428,11 +4447,23 @@
    "rule": "confirm",
    "description": "Change the prepared message or name of one of the user's Telegram Business chat links. The link itself stays the same.",
    "parameters": {
-    "link": {"type": "string", "description": "The link, its last part or its title, as listed by business_links."},
-    "text": {"type": "string", "description": "The new prepared message."},
-    "title": {"type": "string", "description": "The new name; omit to clear it."}
+    "link": {
+     "type": "string",
+     "description": "The link, its last part or its title, as listed by business_links."
+    },
+    "text": {
+     "type": "string",
+     "description": "The new prepared message."
+    },
+    "title": {
+     "type": "string",
+     "description": "The new name; omit to clear it."
+    }
    },
-   "required": ["link", "text"]
+   "required": [
+    "link",
+    "text"
+   ]
   },
   {
    "name": "delete_business_link",
@@ -4442,9 +4473,14 @@
    "rule": "confirm",
    "description": "Delete one of the user's Telegram Business chat links; it stops working for everyone who has it.",
    "parameters": {
-    "link": {"type": "string", "description": "The link, its last part or its title, as listed by business_links."}
+    "link": {
+     "type": "string",
+     "description": "The link, its last part or its title, as listed by business_links."
+    }
    },
-   "required": ["link"]
+   "required": [
+    "link"
+   ]
   },
   {
    "name": "disconnect_business_bot",
@@ -7120,6 +7156,618 @@
    },
    "required": [
     "id"
+   ]
+  },
+  {
+   "name": "loom_docs",
+   "group": "screen",
+   "title": "Interface docs",
+   "subtitle": "How Telegram's Loom screens are written",
+   "rule": "allow",
+   "description": "Documentation for Loom, the language Telegram's screens are written in. Topics: language, prelude (Telegram rows, cards, headers), design (Telegram UI guidelines: rules, compiled snippets for settings pages, modals, headers, peer rows, empty states and lists, and the measured colours, fonts, spacing, radii and animations), screens, agents (how to work with these tools), reference (every view, property, function, component, colour token, font and image, generated from the running app). Without topic, lists topics. \"design <heading>\" prints one section, such as \"design snippets\". Read language, prelude, design and agents before writing or restyling a screen.",
+   "parameters": {
+    "topic": {
+     "type": "string",
+     "description": "language | prelude | design | screens | agents | reference"
+    }
+   },
+   "required": []
+  },
+  {
+   "name": "loom_strings",
+   "group": "screen",
+   "title": "Interface strings",
+   "subtitle": "Find localised strings for screens",
+   "rule": "allow",
+   "description": "Searches Telegram's localisation keys and their English text, so screens use l10n(\"Key\") instead of hard-coded text.",
+   "parameters": {
+    "query": {
+     "type": "string",
+     "description": "Words or a key fragment."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum results, default 20."
+    }
+   },
+   "required": [
+    "query"
+   ]
+  },
+  {
+   "name": "loom_list_screens",
+   "group": "screen",
+   "title": "Interface screens",
+   "subtitle": "Screens that can be changed",
+   "rule": "allow",
+   "description": "Lists the Loom screens of this app with their origin: bundled (shipped) or override (changed by the user or the assistant).",
+   "parameters": {},
+   "required": []
+  },
+  {
+   "name": "loom_read_screen",
+   "group": "screen",
+   "title": "Read a screen",
+   "subtitle": "A screen's source and contract",
+   "rule": "allow",
+   "description": "Returns a screen's current Loom source and its state contract: the state slots the app sets, which a changed screen must keep.",
+   "parameters": {
+    "id": {
+     "type": "string",
+     "description": "Screen id from loom_list_screens, e.g. settings.archive."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "loom_check",
+   "group": "screen",
+   "title": "Check a screen",
+   "subtitle": "Compile changed Loom source",
+   "rule": "allow",
+   "description": "Compiles Loom source and reports errors with line, column and the line's text; with id, also checks that a changed screen keeps that screen's state contract and returns a diff against its current source. With id and edits instead of source, checks the screen with those edits applied, so you can try a small change without sending the whole file.",
+   "parameters": {
+    "source": {
+     "type": "string",
+     "description": "Full Loom source of the screen; leave it out when you pass id and edits."
+    },
+    "id": {
+     "type": "string",
+     "description": "Screen id to check the contract against."
+    },
+    "edits": {
+     "type": "array",
+     "description": "Exact replacements on the screen's current source, applied in order, all or none: [{\"old\": text copied exactly from loom_read_screen, \"new\": its replacement}]. Each old must occur exactly once; include a whole line or two so it is unique.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "old": {
+        "type": "string"
+       },
+       "new": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "old",
+       "new"
+      ]
+     }
+    }
+   },
+   "required": []
+  },
+  {
+   "name": "loom_render",
+   "group": "screen",
+   "title": "Preview a screen",
+   "subtitle": "Render Loom source to a picture",
+   "rule": "allow",
+   "description": "Renders Loom source or a screen id to a PNG and returns its path and element tree, to look at a change before applying it. With id and edits, renders the screen with those edits applied.",
+   "parameters": {
+    "source": {
+     "type": "string",
+     "description": "Loom source."
+    },
+    "id": {
+     "type": "string",
+     "description": "Screen id instead of source."
+    },
+    "edits": {
+     "type": "array",
+     "description": "Exact replacements on the screen's current source, applied in order, all or none: [{\"old\": text copied exactly from loom_read_screen, \"new\": its replacement}]. Each old must occur exactly once; include a whole line or two so it is unique.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "old": {
+        "type": "string"
+       },
+       "new": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "old",
+       "new"
+      ]
+     }
+    },
+    "width": {
+     "type": "number",
+     "description": "Default 400."
+    },
+    "height": {
+     "type": "number",
+     "description": "Default 700."
+    }
+   },
+   "required": []
+  },
+  {
+   "name": "loom_write_screen",
+   "group": "screen",
+   "title": "Change Telegram's interface",
+   "subtitle": "Apply a changed screen",
+   "rule": "confirm",
+   "description": "Changes one of Telegram's own screens for this user: checks the source and its contract, asks the user once and applies it live; the change stays until reverted. Read the screen with loom_read_screen, change as little as needed and check it with loom_check first. For a small change, use loom_edit_screen instead: it sends only the edits. Always pass request: Telegram keeps it with a diff against the screen version the change was made for, and when an update brings a newer version of the screen it merges the change onto it, or asks you to redo it from the request (see loom_pending_changes). Redoing a change that waits in loom_pending_changes doesn't ask the user again. The main window layout is screen main.split: meta layout \"leading\" or \"trailing\" puts the chat list on the left or right. A changed screen may call Telegram's app functions, except ones that sign in or out, change the passcode or two-step verification, end sessions, delete the account, reveal keys or move money. Sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed.",
+   "parameters": {
+    "id": {
+     "type": "string",
+     "description": "Screen id from loom_list_screens."
+    },
+    "source": {
+     "type": "string",
+     "description": "The full changed Loom source."
+    },
+    "request": {
+     "type": "string",
+     "description": "What the user asked for, in English, in one or two sentences, e.g. \"put the chat list on the right\". Kept to redo the change after updates."
+    },
+    "apply": {
+     "type": "boolean",
+     "description": "Only matters while the screen is open in Loom Developer: without it the change becomes the editor's unapplied draft and nothing is asked; true applies it live after the user confirms. Pass true only when the user asked to apply."
+    }
+   },
+   "required": [
+    "id",
+    "source"
+   ]
+  },
+  {
+   "name": "loom_edit_screen",
+   "group": "screen",
+   "title": "Edit Telegram's interface",
+   "subtitle": "Apply a small change to a screen",
+   "rule": "confirm",
+   "description": "Changes one of Telegram's own screens by exact text replacements on its current source (the user's earlier change if there is one, else Telegram's version), so only the change is sent, not the whole file. Read the screen with loom_read_screen first and copy each old text exactly. Pass dry_run true to check the edits and get the diff without asking the user (the same as loom_check with id and edits); without dry_run it checks them like loom_write_screen, asks the user once and applies the change live. Returns a short diff, or compile errors with line numbers and the line's text. Always pass request, the user's wish in English: Telegram keeps it with the change to redo it after updates. Prefer it over loom_write_screen for small changes. Sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed.",
+   "parameters": {
+    "id": {
+     "type": "string",
+     "description": "Screen id from loom_list_screens."
+    },
+    "edits": {
+     "type": "array",
+     "description": "Exact replacements on the screen's current source, applied in order, all or none: [{\"old\": text copied exactly from loom_read_screen, \"new\": its replacement}]. Each old must occur exactly once; include a whole line or two so it is unique.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "old": {
+        "type": "string"
+       },
+       "new": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "old",
+       "new"
+      ]
+     }
+    },
+    "request": {
+     "type": "string",
+     "description": "What the user asked for, in English, in one or two sentences, e.g. \"add falling snowflakes to the music player\". Kept to redo the change after updates."
+    },
+    "dry_run": {
+     "type": "boolean",
+     "description": "Check the edits and return the diff without applying them."
+    },
+    "apply": {
+     "type": "boolean",
+     "description": "Only matters while the screen is open in Loom Developer: without it the change becomes the editor's unapplied draft and nothing is asked; true applies it live after the user confirms. Pass true only when the user asked to apply."
+    }
+   },
+   "required": [
+    "id",
+    "edits"
+   ]
+  },
+  {
+   "name": "loom_revert_screen",
+   "group": "screen",
+   "title": "Undo an interface change",
+   "subtitle": "Bring back the original screen",
+   "rule": "confirm",
+   "description": "Removes the user's change to a screen so Telegram's own version returns.",
+   "parameters": {
+    "id": {
+     "type": "string",
+     "description": "Screen id."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "loom_version",
+   "group": "screen",
+   "title": "Interface versions",
+   "subtitle": "Telegram's screen version and the user's changes",
+   "rule": "allow",
+   "description": "Reports which version of Telegram's screens is running: flavour (beta, stable, alpha, appstore), app build, Loom revision (0 means the app's own screens; higher numbers are screen updates delivered without an app update) and ABI. Lists every screen the user changed with the request, the version it was made against (base) and now (baseNow), whether it is shown, and its state: current, reapplied (merged onto a newer version of the screen automatically), pending (waiting for you to redo it) or failed (a redo didn't work; offer to retry). Use it to answer questions about versions or why a change isn't visible.",
+   "parameters": {},
+   "required": []
+  },
+  {
+   "name": "loom_pending_changes",
+   "group": "screen",
+   "title": "Changes to redo",
+   "subtitle": "Interface changes that need redoing after an update",
+   "rule": "allow",
+   "description": "Lists the user's screen changes that couldn't be merged onto a newer version of the screen, with the request, the old diff (or the old copy when it was made before versions were recorded), the reason and the versions. While a change waits, Telegram shows its own new screen. To redo one: read the new screen with loom_read_screen, make the same change as the request and diff describe with as few edits as possible, check it with loom_check and install it with loom_write_screen with the same request. If it can't be redone, pass failed with the screen id and a short reason; pass retry with a screen id to queue a failed change again when the user asks.",
+   "parameters": {
+    "failed": {
+     "type": "string",
+     "description": "Screen id whose redo failed."
+    },
+    "reason": {
+     "type": "string",
+     "description": "Why the redo failed, in English."
+    },
+    "retry": {
+     "type": "string",
+     "description": "Screen id of a failed change to queue again."
+    }
+   },
+   "required": []
+  },
+  {
+   "name": "loom_read_components",
+   "group": "screen",
+   "title": "Interface components",
+   "subtitle": "Components shared by custom screens",
+   "rule": "allow",
+   "description": "Returns the user's Loom component library, available to every changed screen.",
+   "parameters": {},
+   "required": []
+  },
+  {
+   "description": "Guide to what you can build in Telegram for the user: panels, side panels, message and chat menu buttons, header buttons, chat-list badges, widgets, settings pages, commands, links, foreground confirmed writes and background automations. Without arguments returns the overview and the build loop. topic: points, permissions, telegram (every read and confirmed write with parameters), images (where avatars, photos and gift stickers come from), libraries, views, design (Telegram's components, colors, spacing and motion; read before building any view), language (full reference), tests, examples, screens, limits. query searches one index of every add-on reference (Telegram reads and confirmed writes, places, starters, tools, permissions, libraries, the Loom language, views, modifiers and the design guide). Write the query in English, translating the user's request yourself, e.g. \"unread mentions\", \"a widget with my Stars balance\" or \"put it on the right\": matches have the exact signature, permission, result shape and a usage line, records lists the fields of the returned records, and docs lists the best documentation sections (id, title, excerpt, size; the best one in full when it fits). id returns one section by its id, at most 8 KB; part pages through a longer section or topic. A topic longer than 12 KB returns its contents and part 1. Read it before building and whenever unsure a feature exists.",
+   "group": "addons",
+   "name": "addon_capabilities",
+   "parameters": {
+    "id": {
+     "description": "A section id from a query result, e.g. telegram.chats.list, place/sidePanel, modifier/padding or design/typography. Returns that section, at most 8 KB.",
+     "type": "string"
+    },
+    "part": {
+     "description": "Part number for a long section or topic; the reply names the next part.",
+     "type": "integer"
+    },
+    "query": {
+     "description": "What to find, in English (translate the user's request). Returns matching reads, confirmed writes, places, starters, tools and limits with signatures, permissions, result records and usage, and the best documentation sections.",
+     "type": "string"
+    },
+    "topic": {
+     "description": "overview, points, permissions, telegram, images, libraries, views, design, language, tests, examples, screens or limits.",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "rule": "allow",
+   "subtitle": "Places, data and limits for add-ons",
+   "title": "What can be built"
+  },
+  {
+   "name": "addon_list",
+   "group": "addons",
+   "title": "Add-ons",
+   "subtitle": "What the assistant made, drafts and installed add-ons",
+   "rule": "allow",
+   "description": "Lists what the assistant made for the user (with versions, enabled state and permissions), the drafts being built, other installed add-ons (names only).",
+   "parameters": {},
+   "required": []
+  },
+  {
+   "name": "addon_new",
+   "group": "addons",
+   "title": "Start an add-on",
+   "subtitle": "A working starter with a test",
+   "rule": "allow",
+   "description": "Creates a draft from a starter that already compiles and passes its test, and returns its files. kind: panel, side_panel, menu_action, header_button, chat_badge, widget, settings_page, page, modal_window, automation, watcher, command, chart or confirmed_action (see addon_capabilities overview). name is what the user will see (Russian or non-ASCII names generate clean IDs automatically). Nothing changes in Telegram until addon_apply.",
+   "parameters": {
+    "id": {
+     "description": "Optional assistant.<name>; generated automatically from name when omitted.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "Starter kind: panel, side_panel, menu_action, header_button, chat_badge, widget, settings_page, page, modal_window, automation, watcher, command, chart or confirmed_action.",
+     "type": "string"
+    },
+    "name": {
+     "description": "Name the user sees, in their language.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "name"
+   ]
+  },
+  {
+   "name": "addon_read",
+   "group": "addons",
+   "title": "Read an add-on",
+   "subtitle": "Files of a draft or of something the assistant made",
+   "rule": "allow",
+   "description": "Returns the files of a draft (plugin.json, documents/*.loom, tests/*), or of the latest applied version of something the assistant made when there is no draft. Read before changing anything.",
+   "parameters": {
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    },
+    "path": {
+     "description": "One file only, e.g. documents/main.loom.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "addon_write",
+   "group": "addons",
+   "title": "Edit an add-on",
+   "subtitle": "Change draft files",
+   "rule": "allow",
+   "description": "Writes files into a draft (creating it when new). files maps paths to full text; null deletes a file. Paths: plugin.json, documents/<name>.loom, l10n/<lang>.json, tests/<document>.test.loom, tests/<document>.mock.json. Only the draft changes; check, test, preview, then apply.",
+   "parameters": {
+    "files": {
+     "description": "Path to full file text, or null to delete.",
+     "type": "object"
+    },
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "files"
+   ]
+  },
+  {
+   "name": "addon_check",
+   "group": "addons",
+   "title": "Check an add-on",
+   "subtitle": "Compile and validate without showing anything",
+   "rule": "allow",
+   "description": "Validates plugin.json and compiles every document in Telegram's sandboxed compiler with the add-on rules (allowed views, permissions for every data call, budgets). Returns errors with file, line and column and a hint.",
+   "parameters": {
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "addon_test",
+   "group": "addons",
+   "title": "Test an add-on",
+   "subtitle": "Run its tests and a smoke run",
+   "rule": "allow",
+   "description": "Runs tests/*.test.loom against each document with scripted data, then opens every entry once with a built-in sample account and runs background entries, reporting failures, budget and latency problems. addon_apply refuses drafts that changed since their last passing test.",
+   "parameters": {
+    "filter": {
+     "description": "Run only tests whose name contains this.",
+     "type": "string"
+    },
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "addon_preview",
+   "group": "addons",
+   "title": "Preview an add-on",
+   "subtitle": "Render a draft to an image",
+   "rule": "allow",
+   "description": "Renders one entry of a draft with the sample account (never the user's data) to a PNG and returns the image, visible texts, the element tree with frames, state, emitted events and timings. actions run in order first: {\"tap\": \"id or text\"}, {\"type\": [\"id\", \"text\"]}, {\"set\": {\"slot\": value}}, {\"scroll\": dy}, {\"handle\": \"name\", \"args\": []}. Check the night theme too.",
+   "parameters": {
+    "actions": {
+     "description": "Interactions to run before the capture.",
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "entry": {
+     "description": "Extension id from plugin.json; the first visible one by default.",
+     "type": "string"
+    },
+    "height": {
+     "description": "Default 480.",
+     "type": "number"
+    },
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    },
+    "payload": {
+     "description": "Arguments for a command or link entry.",
+     "type": "string"
+    },
+    "theme": {
+     "description": "day or night.",
+     "type": "string"
+    },
+    "width": {
+     "description": "Default 360.",
+     "type": "number"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "addon_inspect",
+   "group": "addons",
+   "title": "Inspect a running add-on",
+   "subtitle": "Live views, state, events, access journal and timings",
+   "rule": "allow",
+   "description": "Shows what an installed add-on is doing now: version, enabled state and any notice (why it was stopped), granted permissions, each open view's element tree, state, emitted events and timings, and the recent access journal. Live content requires the assistant's read-messages permission to be set to Allow. Use it when a view is empty or wrong, or to find a bug the user reports.",
+   "parameters": {
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "addon_apply",
+   "group": "addons",
+   "title": "Apply an add-on",
+   "subtitle": "Install or update it in Telegram",
+   "rule": "confirm",
+   "description": "Installs or updates the tested draft in Telegram. Telegram always shows the user an install sheet with each permission and its reason; nothing changes unless they accept, and permissions start unchecked. Applies live: open panels reload, menus, badges and widgets update at once. The version goes up by itself and every applied version is kept for undo.",
+   "parameters": {
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    },
+    "summary": {
+     "description": "One line in the user's language saying what this version does or fixes.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "summary"
+   ]
+  },
+  {
+   "name": "addon_rollback",
+   "group": "addons",
+   "title": "Undo an add-on change",
+   "subtitle": "Go back to an earlier version",
+   "rule": "confirm",
+   "description": "Undoes the last applied change (or returns to version), reinstalling the earlier files as a new version through the same install sheet. Undoing the first version removes the add-on. Removed add-ons come back with their last version.",
+   "parameters": {
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    },
+    "version": {
+     "description": "Version from addon_history to return to.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "addon_history",
+   "group": "addons",
+   "title": "Add-on history",
+   "subtitle": "Applied versions",
+   "rule": "allow",
+   "description": "Every applied version of something the assistant made, with dates, summaries and permissions.",
+   "parameters": {
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "addon_set_enabled",
+   "group": "addons",
+   "title": "Turn an add-on on or off",
+   "subtitle": "Keeps its data",
+   "rule": "confirm",
+   "description": "Turns an installed add-on off (its views close, background work stops, data stays) or back on. The user confirms in Telegram.",
+   "parameters": {
+    "enabled": {
+     "description": "true to turn on, false to turn off.",
+     "type": "boolean"
+    },
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled"
+   ]
+  },
+  {
+   "name": "addon_remove",
+   "group": "addons",
+   "title": "Remove an add-on",
+   "subtitle": "Deletes it and its data",
+   "rule": "confirm",
+   "description": "Removes an add-on the assistant made, with its stored data; the user confirms in Telegram. Its history stays, so addon_rollback can bring the last version back.",
+   "parameters": {
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "addon_request_permission",
+   "group": "addons",
+   "title": "Ask for a permission",
+   "subtitle": "The user answers in Telegram",
+   "rule": "confirm",
+   "description": "Asks the user in Telegram to allow a permission the installed add-on declares (for example messages.read after they declined it at install). Returns whether they allowed it. You can never grant permissions yourself.",
+   "parameters": {
+    "id": {
+     "description": "assistant.<name> for an add-on.",
+     "type": "string"
+    },
+    "permission": {
+     "description": "A permission declared in plugin.json, e.g. messages.read or network:api.example.com.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "permission"
    ]
   }
  ]

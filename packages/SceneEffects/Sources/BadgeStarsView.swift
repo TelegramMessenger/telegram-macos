@@ -1,6 +1,6 @@
 import Cocoa
 import Foundation
-import TGUIKit
+import LoomNative
 import SceneKit
 import SwiftSignalKit
 

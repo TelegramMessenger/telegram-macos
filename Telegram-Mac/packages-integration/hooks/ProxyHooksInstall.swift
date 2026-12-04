@@ -8,5 +8,7 @@ import ProxyUI
 func installProxyUIHooks() {
     installProxyHooks(.init(currentContext: {
         return appDelegate?.currentContext
+    }, loomUI: {
+        return telegramLoomUI
     }))
 }

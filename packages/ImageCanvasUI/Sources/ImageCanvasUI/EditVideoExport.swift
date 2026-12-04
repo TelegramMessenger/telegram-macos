@@ -20,23 +20,23 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
     public var title: String {
         switch self {
         case .enhance:
-            return strings().editVideoExportEnhance
+            return L.editVideo.exportEnhance
         case .exposure:
-            return strings().editVideoExportBrightness
+            return L.editVideo.exportBrightness
         case .contrast:
-            return strings().editVideoExportContrast
+            return L.editVideo.exportContrast
         case .saturation:
-            return strings().editVideoExportSaturation
+            return L.editVideo.exportSaturation
         case .warmth:
-            return strings().editVideoExportWarmth
+            return L.editVideo.exportWarmth
         case .fade:
-            return strings().editVideoExportFade
+            return L.editVideo.exportFade
         case .highlights:
-            return strings().editVideoExportHighlights
+            return L.editVideo.exportHighlights
         case .shadows:
-            return strings().editVideoExportShadows
+            return L.editVideo.exportShadows
         case .vignette:
-            return strings().editVideoExportVignette
+            return L.editVideo.exportVignette
         }
     }
 
@@ -51,10 +51,6 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
 
     public var maximum: Int {
         return 100
-    }
-
-    public var isBipolar: Bool {
-        return minimum < 0
     }
 }
 
@@ -462,11 +458,6 @@ public enum EditVideoExport {
         }
         let size = track.naturalSize.applying(track.preferredTransform)
         return CGSize(width: abs(size.width), height: abs(size.height))
-    }
-
-    public static func estimatedSize(duration: Double, quality: EditVideoQuality, muted: Bool) -> Int64 {
-        let audio = muted ? 0 : quality.audioBitrate * quality.audioChannels
-        return Int64(Double(quality.videoBitrate + audio) * duration / 8.0)
     }
 
     static func preferredAudioTrack(in asset: AVAsset) -> AVAssetTrack? {

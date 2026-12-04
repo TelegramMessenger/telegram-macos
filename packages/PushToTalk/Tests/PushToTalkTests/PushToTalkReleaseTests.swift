@@ -1,6 +1,6 @@
 import XCTest
 import AppKit
-import TGUIKit
+import LoomAppKit
 import InAppSettings
 @testable import PushToTalk
 
@@ -13,7 +13,7 @@ final class PushToTalkReleaseTests: XCTestCase {
     override func setUp() {
         super.setUp()
         window = Window(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
-        handler = KeyboardGlobalHandler(mode: .local(WeakReference(value: window)))
+        handler = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
         events = []
         let space = PushToTalkValue(keyCodes: [spaceKeyCode], otherMouse: [], modifierFlags: [], string: "⎵")
         handler.setKeyDownHandler(space, success: { [weak self] _ in self?.events.append("down") })

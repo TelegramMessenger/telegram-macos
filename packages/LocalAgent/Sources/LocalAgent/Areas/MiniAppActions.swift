@@ -107,7 +107,7 @@ extension LocalAgentActionDispatcher {
 
     private func miniApp(_ params: [String: Any]) -> Result<LocalAgentMiniApp, LocalAgentActionError> {
         guard let apps = environment.miniApps() else {
-            return .failure(.failed(L10n.miniAppActionsControlUnavailable))
+            return .failure(.failed(L.miniAppActions.controlUnavailable))
         }
         let app: LocalAgentMiniApp
         if let id = LocalAgentActionDispatcher.optionalInt(params["app"]) {
@@ -117,7 +117,7 @@ extension LocalAgentActionDispatcher {
             app = selected
         } else {
             guard let selected = apps.last(where: { $0.isFront }) ?? apps.last else {
-                return .failure(.failed(L10n.miniAppActionsNoneOpen))
+                return .failure(.failed(L.miniAppActions.noneOpen))
             }
             app = selected
         }
@@ -138,7 +138,7 @@ extension LocalAgentActionDispatcher {
     private func controllableMiniApp(_ params: [String: Any]) -> Result<LocalAgentMiniApp, LocalAgentActionError> {
         return miniApp(params).flatMap { app in
             guard app.kind != LocalAgentActionDispatcher.readOnlyMiniAppKind else {
-                return .failure(.failed(L10n.miniAppActionsInstantViewReadOnly(app.title)))
+                return .failure(.failed(L.miniAppActions.instantViewReadOnly(app.title)))
             }
             return .success(app)
         }
@@ -146,7 +146,7 @@ extension LocalAgentActionDispatcher {
 
     private func readOnlyPage(_ app: LocalAgentMiniApp, limit: Int) -> Result<Any, LocalAgentActionError> {
         guard let text = environment.readMiniAppText(app.id, limit: limit) else {
-            return .failure(.failed(L10n.miniAppActionsClosedOrLoading(app.title)))
+            return .failure(.failed(L.miniAppActions.closedOrLoading(app.title)))
         }
         return .success(["app": app.json, "title": app.title, "page": text, "truncated": text.count >= limit, "note": "Instant View page shown natively by Telegram: text only, nothing to click."])
     }
@@ -172,14 +172,14 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "mini_apps":
             guard let apps = environment.miniApps() else {
-                return .failure(.failed(L10n.miniAppActionsControlUnavailable))
+                return .failure(.failed(L.miniAppActions.controlUnavailable))
             }
-            return confirmIfNeeded(rule, request(L10n.miniAppActionsSeeWhichMiniAppsAreOpen)).map { () -> Any in
+            return confirmIfNeeded(rule, request(L.miniAppActions.seeWhichMiniAppsAreOpen)).map { () -> Any in
                 ["apps": apps.map(\.json), "note": apps.isEmpty ? "Nothing is open. open_in_app opens a mini app from its t.me link." : "mini_app_read shows the page with numbered elements to click or type into."]
             }
         case "mini_app_read":
             return miniApp(params).flatMap { app in
-                self.confirmIfNeeded(rule, self.request(L10n.miniAppActionsReadTheMiniApp(app.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.miniAppActions.readTheMiniApp(app.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if app.kind == LocalAgentActionDispatcher.readOnlyMiniAppKind {
                         return self.readOnlyPage(app, limit: self.readLimit(params))
                     }
@@ -209,7 +209,7 @@ extension LocalAgentActionDispatcher {
                 let label = found?["label"] as? String ?? text ?? ""
                 let effective: LocalAgentRule = LocalAgentActionDispatcher.isSensitiveMiniAppLabel(label) ? .confirm : rule
                 let what = label.isEmpty ? (x != nil ? "the point \(Int(x ?? 0)),\(Int(y ?? 0))" : "element \(ref ?? 0)") : "“\(label)”"
-                return self.confirmIfNeeded(effective, LocalAgentConfirmation(title: L10n.miniAppActionsClickInMiniAppQuestion, text: L10n.miniAppActionsClickConfirmation(what, app.title), actionTitle: L10n.miniAppActionsClick)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(effective, LocalAgentConfirmation(title: L.miniAppActions.clickInMiniAppQuestion, text: L.miniAppActions.clickConfirmation(what, app.title), actionTitle: L.miniAppActions.click)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.runInMiniApp(app.id, script: LocalAgentMiniAppScript.click, arguments: arguments, pageWorld: false).flatMap { self.pageResult(app, $0) }
                 }
             }
@@ -226,7 +226,7 @@ extension LocalAgentActionDispatcher {
                 let submit = params["submit"] as? Bool ?? false
                 let arguments: [String: Any] = ["ref": ref ?? 0, "label": label ?? "", "text": text, "clear": params["clear"] as? Bool ?? true, "submit": submit, "limit": self.readLimit(params), "wait": self.settleDelay(params)]
                 let preview = text.count > 80 ? String(text.prefix(79)) + "…" : text
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.miniAppActionsTypeInMiniAppQuestion, text: L10n.miniAppActionsTypeConfirmation(preview, app.title, submit ? L10n.miniAppActionsAndSubmitIt : ""), actionTitle: L10n.miniAppActionsType)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.miniAppActions.typeInMiniAppQuestion, text: L.miniAppActions.typeConfirmation(preview, app.title, submit ? L.miniAppActions.andSubmitIt : ""), actionTitle: L.miniAppActions.type)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.runInMiniApp(app.id, script: LocalAgentMiniAppScript.type, arguments: arguments, pageWorld: false).flatMap { self.pageResult(app, $0) }
                 }
             }
@@ -237,7 +237,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("direction is down, up, top or bottom"))
                 }
                 let arguments: [String: Any] = ["ref": LocalAgentActionDispatcher.optionalInt(params["ref"]) ?? 0, "direction": direction, "limit": self.readLimit(params), "wait": LocalAgentActionDispatcher.int(params["wait_ms"], default: 300, range: 0...5000)]
-                return self.confirmIfNeeded(rule, self.request(L10n.miniAppActionsScrollTheMiniApp(app.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.miniAppActions.scrollTheMiniApp(app.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.runInMiniApp(app.id, script: LocalAgentMiniAppScript.scroll, arguments: arguments, pageWorld: false).flatMap { self.pageResult(app, $0) }
                 }
             }
@@ -251,21 +251,21 @@ extension LocalAgentActionDispatcher {
                 switch control {
                 case "main":
                     guard let text = app.mainButton else {
-                        return .failure(.failed(L10n.miniAppActionsNoMainButton(app.title)))
+                        return .failure(.failed(L.miniAppActions.noMainButton(app.title)))
                     }
                     label = text
                 case "secondary":
                     guard let text = app.secondaryButton else {
-                        return .failure(.failed(L10n.miniAppActionsNoSecondaryButton(app.title)))
+                        return .failure(.failed(L.miniAppActions.noSecondaryButton(app.title)))
                     }
                     label = text
                 default:
                     label = control
                 }
                 let effective: LocalAgentRule = LocalAgentActionDispatcher.isSensitiveMiniAppLabel(label) ? .confirm : rule
-                return self.confirmIfNeeded(effective, LocalAgentConfirmation(title: L10n.miniAppActionsPressMiniAppButtonQuestion, text: L10n.miniAppActionsPressConfirmation(label, app.title), actionTitle: L10n.miniAppActionsPress)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(effective, LocalAgentConfirmation(title: L.miniAppActions.pressMiniAppButtonQuestion, text: L.miniAppActions.pressConfirmation(label, app.title), actionTitle: L.miniAppActions.press)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard self.environment.pressInMiniApp(app.id, control: control) else {
-                        return .failure(.failed(L10n.miniAppActionsNoControlButton(app.title, control)))
+                        return .failure(.failed(L.miniAppActions.noControlButton(app.title, control)))
                     }
                     Thread.sleep(forTimeInterval: Double(self.settleDelay(params) + (control == "reload" ? 1500 : 0)) / 1000)
                     var result: [String: Any] = ["pressed": label]
@@ -279,9 +279,9 @@ extension LocalAgentActionDispatcher {
             }
         case "close_mini_app":
             return miniApp(params).flatMap { app in
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.miniAppActionsCloseMiniAppQuestion, text: L10n.miniAppActionsCloseConfirmation(app.title), actionTitle: L10n.miniAppActionsClose)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.miniAppActions.closeMiniAppQuestion, text: L.miniAppActions.closeConfirmation(app.title), actionTitle: L.miniAppActions.close)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard self.environment.pressInMiniApp(app.id, control: "close") else {
-                        return .failure(.failed(L10n.miniAppActionsCloseUnavailable(app.title)))
+                        return .failure(.failed(L.miniAppActions.closeUnavailable(app.title)))
                     }
                     return .success(["closed": app.title, "note": "A mini app that asks before closing shows the user its confirmation first."])
                 }
@@ -292,7 +292,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("script is required: the body of an async JavaScript function; return a JSON value"))
                 }
                 let preview = script.count > 300 ? String(script.prefix(299)) + "…" : script
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.miniAppActionsRunCodeInMiniAppQuestion, text: L10n.miniAppActionsRunCodeConfirmation(app.title, preview), actionTitle: L10n.miniAppActionsRun)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.miniAppActions.runCodeInMiniAppQuestion, text: L.miniAppActions.runCodeConfirmation(app.title, preview), actionTitle: L.miniAppActions.run)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.runInMiniApp(app.id, script: LocalAgentMiniAppScript.custom(script), arguments: [:], pageWorld: true).map { value -> Any in
                         let text = value as? String ?? "null"
                         let parsed = text.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
@@ -319,7 +319,7 @@ extension TelegramAgentEnvironment {
 
     func runInMiniApp(_ id: Int, script: String, arguments: [String: Any], pageWorld: Bool) -> Result<Any?, LocalAgentActionError> {
         guard let run = LocalAgentHooks.shared?.runInMiniApp else {
-            return .failure(.failed(L10n.miniAppActionsControlUnavailable))
+            return .failure(.failed(L.miniAppActions.controlUnavailable))
         }
         let signal = Signal<(Any?, String?), NoError> { subscriber in
             self.onMainAsync {
@@ -331,7 +331,7 @@ extension TelegramAgentEnvironment {
             return EmptyDisposable
         }
         guard let (value, error) = wait(signal, timeout: 25) else {
-            return .failure(.failed(L10n.miniAppActionsRequestTimedOut))
+            return .failure(.failed(L.miniAppActions.requestTimedOut))
         }
         if let error {
             return .failure(.failed(error))

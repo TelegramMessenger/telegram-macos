@@ -6,8 +6,17 @@ import Postbox
 typealias EmojiFile = (String, TelegramMediaFile)
 typealias EmojiPayloadData = (String, Data?, TelegramMediaFile)
 
+private func emojiStickerReference(_ file: TelegramMediaFile) -> StickerPackReference? {
+    for attr in file.attributes {
+        if case let .Sticker(_, reference, _) = attr {
+            return reference
+        }
+    }
+    return nil
+}
+
 func emojiResourceReference(_ file: TelegramMediaFile) -> MediaResourceReference {
-    if let stickerReference = file.stickerReference {
+    if let stickerReference = emojiStickerReference(file) {
         return FileMediaReference.stickerPack(stickerPack: stickerReference, media: file).resourceReference(file.resource)
     } else {
         return FileMediaReference.standalone(media: file).resourceReference(file.resource)

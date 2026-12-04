@@ -1,4 +1,5 @@
 import Cocoa
+import HostedRows
 import TGUIKit
 
 final class ChatDraftLift {
@@ -11,7 +12,7 @@ final class ChatDraftLift {
 
     struct Pending {
         fileprivate let absorb: CGFloat
-        fileprivate let item: TableRowItem?
+        fileprivate let item: HostedRowItem?
         fileprivate let atBottom: Bool
         fileprivate let wasEmpty: Bool
         fileprivate let repin: Bool
@@ -19,18 +20,18 @@ final class ChatDraftLift {
 
     static let gap: CGFloat = 10
 
-    private weak var table: TableView?
+    private weak var table: ChatHistoryViewport?
     private let spacerId: AnyHashable
     private let base: () -> CGFloat
     private let apply: (CGFloat) -> Void
-    private let classify: (TableRowItem) -> Row
-    private let setAnchor: (TableRowItem, TableRowResizeAnchor?) -> Void
+    private let classify: (HostedRowItem) -> Row
+    private let setAnchor: (HostedRowItem, HostedRowResizeAnchor?) -> Void
     private(set) var anchor: AnyHashable?
     private(set) var space: CGFloat = 0
     private var adjusting = 0
     private var releaseAfterScroll = false
 
-    init(table: TableView, spacerId: AnyHashable, base: @escaping () -> CGFloat, apply: @escaping (CGFloat) -> Void, classify: @escaping (TableRowItem) -> Row, setAnchor: @escaping (TableRowItem, TableRowResizeAnchor?) -> Void) {
+    init(table: ChatHistoryViewport, spacerId: AnyHashable, base: @escaping () -> CGFloat, apply: @escaping (CGFloat) -> Void, classify: @escaping (HostedRowItem) -> Row, setAnchor: @escaping (HostedRowItem, HostedRowResizeAnchor?) -> Void) {
         self.table = table
         self.spacerId = spacerId
         self.base = base
@@ -43,25 +44,25 @@ final class ChatDraftLift {
         return anchor != nil
     }
 
-    func prepare(_ transition: TableUpdateTransition) -> Pending {
+    func prepare(_ transition: ChatHistoryTransition) -> Pending {
         guard let table else {
             return Pending(absorb: 0, item: nil, atBottom: false, wasEmpty: true, repin: false)
         }
         adjusting += 1
-        let atBottom = table.isAtBottom && !table.clipView.isAnimateScrolling
+        let atBottom = table.isAtBottom && !table.isAnimateScrolling
         var absorb: CGFloat = 0
-        var anchored: TableRowItem?
+        var anchored: HostedRowItem?
         var repin = false
         if anchor != nil, atBottom, !table.liveScrolling, let resized = resizedRows(transition, table: table), resized.inRange > 0 {
             repin = true
             if transition.inserted.isEmpty, transition.deleted.isEmpty, case .none = transition.state, resized.total == 1, let row = resized.row {
-                let clip = table.clipView.bounds
+                let clip = table.clipBounds
                 if row.delta > 0 {
                     let room = table.documentSize.height + row.delta - clip.height - clip.minY
                     absorb = floor(max(0, min(row.delta, space, room)))
                     if absorb >= 0.5 {
                         anchored = row.item
-                        setAnchor(row.item, TableRowResizeAnchor(from: 0, to: row.delta - absorb))
+                        setAnchor(row.item, HostedRowResizeAnchor(from: 0, to: row.delta - absorb))
                         repin = false
                     } else {
                         absorb = 0
@@ -69,7 +70,7 @@ final class ChatDraftLift {
                 } else if table.documentSize.height - clip.height - clip.minY >= 0 {
                     let grow = -row.delta
                     set(space + grow, animated: false, keepVisible: false)
-                    table.clipView.updateBounds(to: NSMakePoint(0, clip.minY + grow))
+                    table.setClipOrigin(NSMakePoint(0, clip.minY + grow), cancel: false)
                     anchored = row.item
                     setAnchor(row.item, .top)
                     repin = false
@@ -79,7 +80,7 @@ final class ChatDraftLift {
         return Pending(absorb: absorb, item: anchored, atBottom: atBottom, wasEmpty: table.isEmpty, repin: repin)
     }
 
-    func finish(_ pending: Pending, _ transition: TableUpdateTransition) {
+    func finish(_ pending: Pending, _ transition: ChatHistoryTransition) {
         guard let table else {
             return
         }
@@ -98,9 +99,9 @@ final class ChatDraftLift {
             return
         }
         if pending.absorb > 0 {
-            let y = table.clipView.bounds.minY
+            let y = table.clipBounds.minY
             set(space - pending.absorb, animated: false, keepVisible: false)
-            table.clipView.updateBounds(to: NSMakePoint(0, max(0, y - pending.absorb)))
+            table.setClipOrigin(NSMakePoint(0, max(0, y - pending.absorb)), cancel: false)
         }
         let atBottom = pending.atBottom && table.isAtBottom
         if anchor != nil, !pending.atBottom {
@@ -146,7 +147,7 @@ final class ChatDraftLift {
     }
 
     func update() {
-        guard anchor != nil, adjusting == 0, let table, table.isAtBottom, !table.clipView.isAnimateScrolling, let required = required() else {
+        guard anchor != nil, adjusting == 0, let table, table.isAtBottom, !table.isAnimateScrolling, let required = required() else {
             return
         }
         adjusting += 1
@@ -161,7 +162,7 @@ final class ChatDraftLift {
         guard adjusting == 0, byUser, space >= 0.5, let table, !table.isAtBottom else {
             return
         }
-        if table.liveScrolling || table.clipView.isAnimateScrolling {
+        if table.liveScrolling || table.isAnimateScrolling {
             releaseAfterScroll = true
             return
         }
@@ -182,17 +183,17 @@ final class ChatDraftLift {
     }
 
     private func retire() {
-        guard let table, !table.liveScrolling, !table.clipView.isAnimateScrolling else {
+        guard let table, !table.liveScrolling, !table.isAnimateScrolling else {
             return
         }
-        let y = table.clipView.bounds.minY
+        let y = table.clipBounds.minY
         let retired = min(space, y)
         guard retired >= 0.5 else {
             return
         }
         adjusting += 1
         set(space - retired, animated: false, keepVisible: false)
-        table.clipView.updateBounds(to: NSMakePoint(0, y - retired))
+        table.setClipOrigin(NSMakePoint(0, y - retired), cancel: false)
         adjusting -= 1
     }
 
@@ -218,7 +219,7 @@ final class ChatDraftLift {
         return max(0, floor(viewport - ChatDraftLift.gap - base() - below))
     }
 
-    private func isEmptyBelowAnchor(_ table: TableView) -> Bool {
+    private func isEmptyBelowAnchor(_ table: ChatHistoryViewport) -> Bool {
         guard let anchor, let anchorItem = table.item(stableId: anchor), let anchorIndex = table.index(of: anchorItem), let spacer = table.item(stableId: spacerId), let spacerIndex = table.index(of: spacer) else {
             return true
         }
@@ -228,13 +229,13 @@ final class ChatDraftLift {
         return true
     }
 
-    private func resizedRows(_ transition: TableUpdateTransition, table: TableView) -> (total: Int, inRange: Int, row: (item: TableRowItem, delta: CGFloat)?)? {
+    private func resizedRows(_ transition: ChatHistoryTransition, table: ChatHistoryViewport) -> (total: Int, inRange: Int, row: (item: HostedRowItem, delta: CGFloat)?)? {
         guard let anchor, let anchorItem = table.item(stableId: anchor), let anchorIndex = table.index(of: anchorItem), let spacer = table.item(stableId: spacerId), let spacerIndex = table.index(of: spacer) else {
             return nil
         }
         var total = 0
         var inRange = 0
-        var row: (item: TableRowItem, delta: CGFloat)?
+        var row: (item: HostedRowItem, delta: CGFloat)?
         for (_, item) in transition.updated {
             guard let previous = table.item(stableId: item.stableId), let index = table.index(of: previous) else {
                 continue
@@ -252,7 +253,7 @@ final class ChatDraftLift {
         return (total, inRange, row)
     }
 
-    private func arrival(_ transition: TableUpdateTransition, table: TableView) -> AnyHashable? {
+    private func arrival(_ transition: ChatHistoryTransition, table: ChatHistoryViewport) -> AnyHashable? {
         for (_, item) in transition.inserted where classify(item) == .liveDraft {
             guard let current = table.item(stableId: item.stableId), let draftIndex = table.index(of: current) else {
                 continue

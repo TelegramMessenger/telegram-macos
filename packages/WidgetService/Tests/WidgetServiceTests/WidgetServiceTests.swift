@@ -234,17 +234,17 @@ final class WidgetServiceTests: XCTestCase {
         func requestsFrame() {}
         func log(_ level: String, text: String) {}
         func diag(_ kind: String, detail: String) {}
-        func bridge(_ method: String, args: String) {}
+        func bridge(_ method: String, args: Data) {}
         func copyText(_ text: String) {}
         func request(_ id: Int, data: String, wallet: Bool) {}
         func wallet(_ id: Int, payload: Data) {}
-        func storage(_ json: String) {}
+        func storage(_ payload: Data) {}
         func resizeAnchor(_ edge: String) {}
         func watchesPublicData(_ on: Bool) {}
         func loaded() {}
         func stats(_ values: Data) {}
         func died(_ reason: String) {}
-        func message(_ json: String) {}
+        func preparedMessage(_ payload: Data, sourceBytes: Int) {}
         func reset() {}
         func surface(_ slot: Int, surface: IOSurface) {}
         func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {}
@@ -290,7 +290,7 @@ final class WidgetServiceTests: XCTestCase {
         proxy.validatorOpen(theme: "light", shared: false, icons: false) { opened = $0 }
         pump { opened != "pending" }
         XCTAssertNil(opened)
-        proxy.start(html: "<p>x</p>", config: Data())
+        proxy.start(html: "<p>x</p>", config: SandboxConfigWire(SandboxConfig(innerWidth: 300, innerHeight: 100, devicePixelRatio: 2, theme: "light")))
         pump { invalidated() }
         XCTAssertTrue(invalidated())
         XCTAssertEqual(service.engines.sessionsHoldingPriority, 0)

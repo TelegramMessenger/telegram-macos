@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "org.example.review-network",
+  "name": "Network Review Demo",
+  "version": "1.0.0",
+  "author": "Fixture Publisher",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {"main": "documents/main.loom"},
+  "permissions": [
+    {"id": "messages.read", "required": true, "reason": "Display a message in the demo."},
+    {"id": "network:status.example.com", "required": false, "reason": "Check a service status endpoint."}
+  ],
+  "extensions": [
+    {"id": "settings", "point": "settings", "document": "main", "title": "Network Review Demo"}
+  ]
+}

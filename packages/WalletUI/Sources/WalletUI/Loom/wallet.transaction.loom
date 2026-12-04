@@ -1,0 +1,336 @@
+title ""
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta modalBackground = "card"
+meta analytics = "wallet.transaction"
+meta ready = "data"
+meta titleState = "headerTitle"
+meta rightButton = "moreButton"
+meta button = "Wallet.TransactionController.Ok"
+meta buttonState = "primaryButton"
+meta returnKey = "primary"
+meta sensitive = true
+
+import time
+import ui
+import wallet
+import walletAmount
+import walletDetails
+import walletHero
+import walletIntro
+import walletTransaction
+
+state data = [
+    "ready": false,
+    "isPreview": false,
+    "isTerminal": false,
+    "usesGiftReceipt": false,
+    "usesCollectibleModalHeader": false,
+    "isKeyChange": false,
+    "headerTitle": "",
+    "modalBackground": "card",
+    "contentWidth": 360,
+    "showsTopGap": true,
+    "topGapHeight": 8,
+    "heroCollectible": nil,
+    "showsAmount": false,
+    "amount": nil,
+    "commentBubble": nil,
+    "detailsGapHeight": 16,
+    "detailsRows": [],
+    "showsCommentInput": false,
+    "hasCollectible": false,
+    "comment": "",
+    "encryptComment": false,
+    "lockEnabled": false,
+    "lockDescription": "",
+    "footerGapHeight": 3,
+    "showsWhatsGramLink": true,
+    "explorerUrl": "",
+    "showsWhatIsGramMenu": false,
+    "primaryButtonTitle": "Wallet.TransactionController.Ok",
+    "primaryButtonEnabled": true,
+    "openWalletOnFinish": false
+] from walletTransaction.state()
+state artwork = nil from walletHero.artwork()
+state commentInput = ""
+state commentInitialized = false
+state commentExpanded = false
+state headerTitle = ""
+state moreButton = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": true]
+state primaryButton = ["title": "Wallet.TransactionController.Ok", "enabled": true]
+state intro = ["phase": "", "at": 0, "pace": 1] from walletIntro.state()
+state addressClock = 0 from time.frame(60, intro.at, intro.phase == "reveal" && walletDetails.scrambleIntro(addressClock, intro.pace).phase == "reveal")
+
+on willAppear() {
+    if !data.isPreview { walletIntro.begin() }
+}
+
+on change(name) {
+    if name == "data" && data.ready {
+        headerTitle = data.headerTitle
+        moreButton = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": data.isPreview]
+        primaryButton = ["title": data.primaryButtonTitle, "enabled": data.primaryButtonEnabled]
+        if !commentInitialized {
+            commentInitialized = true
+            commentInput = data.comment
+        }
+    }
+}
+
+on appear() {
+    if data.isPreview && !data.isTerminal {
+        ui.focus("comment_input")
+    } else {
+        walletTransaction.onAppear()
+    }
+}
+
+on input(id, text) {
+    if id == "comment_input" {
+        let filtered = walletTransaction.filterComment(text)
+        if filtered != text {
+            commentInput = filtered
+        }
+        walletTransaction.updateComment(filtered)
+    }
+}
+
+on submit(id) {
+    if id == "comment_input" {
+        emit("primary")
+    }
+}
+
+on rightButton() {
+    var items = []
+    if data.explorerUrl != "" {
+        items = items + [["id": "explorer", "title": l10n("Wallet.TransactionController.ViewInExplorer"), "icon": "menu_open_with"]]
+    }
+    if data.showsWhatIsGramMenu {
+        items = items + [["id": "whats_gram", "title": l10n("Wallet.TransactionController.WhatIsGram"), "icon": "menu_show_info"]]
+    }
+    if count(items) > 0 {
+        ui.menu("headerMenu", items)
+    }
+}
+
+on replay() {
+    walletHero.replay()
+}
+
+on collection() {
+    if data.heroCollectible.collectionUrl != "" {
+        wallet.openUrl(data.heroCollectible.collectionUrl)
+    }
+}
+
+on headerMenu(id) {
+    if id == "explorer" && data.explorerUrl != "" {
+        wallet.openUrl(data.explorerUrl)
+    } else if id == "whats_gram" {
+        walletTransaction.showWhatsGram(false)
+    }
+}
+
+on primary() {
+    if data.isPreview && !data.isTerminal {
+        walletTransaction.send()
+    } else {
+        ui.done(true)
+        if data.openWalletOnFinish {
+            walletTransaction.openWallet()
+        }
+    }
+}
+
+component KeyUpdateHeader() {
+    VStack(spacing: 15, alignment: .center) {
+        Image("icon.walletKeyUpdate").frame(width: 90, height: 90)
+        Text(l10n("Wallet.TransactionKeyUpdateRowItem.Title")).font(size: 22, weight: "medium").color(.text).lineLimit(1).textAlign(.center).padding(h: 50)
+    }.padding(top: 31).frame(height: 168).fillWidth().id("key_update_header").accessibility(l10n("Wallet.TransactionKeyUpdateRowItem.Title"), role: "staticText")
+}
+
+component TransactionCollectibleHeader() {
+    let gift = data.heroCollectible.gift
+    let tint = gift ? artwork.tint : nil
+    let appearance = gift ? "light" : nil
+    HStack(spacing: 0) {
+        ImageButton(image: gift ? "icon.walletCollectible.close.white" : "icon.walletCollectible.close", width: 36, height: 36, scale: 1.03, hardImage: true)
+            .glass(radius: 999, tint: tint, appearance: appearance)
+            .id("transaction_collectible_close").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { ui.done() }
+        Spacer()
+        ImageButton(image: gift ? "icon.walletCollectible.more.white" : "icon.walletCollectible.more", width: 36, height: 36, scale: 1.03, hardImage: true)
+            .glass(radius: 999, tint: tint, appearance: appearance)
+            .id("transaction_collectible_menu").accessibility(l10n("VoiceOver.Common.More"), role: "button")
+            .tapOnPress(true).onTap { emit("rightButton") }
+    }.padding(leading: 16, top: 16, trailing: 16).fillWidth()
+}
+
+component LongCommentText(spans, x, y, w, h, smooth) {
+    Text(spans: spans).smoothFonts(smooth).frame(width: w, height: h).offset(x: x, y: y).accessibility(role: "none")
+}
+
+component LongCommentArtwork(c, expanded) {
+    let layout = expanded ? c.longLayout.expanded : c.longLayout.collapsed
+    ZStack(alignment: .topLeading) {
+        Image(c.longLayout.bubble).frame(width: c.longLayout.collapsed.width, height: c.longLayout.collapsed.height).opacity(expanded ? 0 : 1).accessibility(role: "none")
+        Image(c.longLayout.bubble).frame(width: c.longLayout.expanded.width, height: c.longLayout.expanded.height).opacity(expanded ? 1 : 0).accessibility(role: "none")
+        LongCommentText(spans: layout.bodySpans, x: layout.bodyX, y: layout.bodyY, w: layout.bodyWidth, h: layout.bodyHeight, smooth: c.longLayout.smooth)
+        if layout.toggleSpans != nil {
+            LongCommentText(spans: layout.toggleSpans, x: layout.toggleX, y: layout.toggleY, w: layout.toggleWidth, h: layout.toggleHeight, smooth: c.longLayout.smooth)
+        }
+    }.frame(width: layout.width, height: layout.height)
+     .offset(x: c.incoming ? -3 : 3)
+     .id("comment_bubble")
+}
+
+component LongCommentBubble(c, expanded) {
+    HStack(spacing: 0) {
+        if expanded {
+            LongCommentArtwork(c: c, expanded: true).accessibility(c.text, role: "staticText")
+        } else {
+            LongCommentArtwork(c: c, expanded: false).accessibility(c.text, role: "button").onTap { commentExpanded = true }
+        }
+    }.justify(.center).pixelCenter().fillWidth()
+}
+
+component CommentBubble(c) {
+    HStack(spacing: 0) {
+        Spacer()
+        VStack(spacing: 4, alignment: .leading) {
+            if c.isSpoiler {
+                Text {
+                    Span(c.text).spoiler()
+                }.font(size: 13).color(.text).opacity(c.isDecrypting ? 0.25 : 1)
+            } else {
+                Text(c.text).font(size: 13).color(.text)
+            }
+        }
+        .padding(h: 17, v: 7)
+        .frame(minHeight: 34, maxWidth: 274)
+        .background("surface")
+        .border("walletDetailsLine", 1)
+        .cornerRadius(17.5, curve: "continuous")
+        .offset(x: c.incoming ? -3 : 3)
+        .id("comment_bubble")
+        .accessibility(c.isSpoiler ? l10n("Wallet.TransactionController.EncryptedComment") : c.text, role: c.isSpoiler ? "button" : "staticText", value: c.isDecrypting ? l10n("VoiceOver.Common.Loading") : "")
+        .onTap { if c.isSpoiler { walletTransaction.decryptComment() } }
+        Spacer()
+    }.fillWidth()
+}
+
+component PreviewCommentInput() {
+    ZStack(alignment: .topTrailing) {
+        HStack(spacing: 0) {
+            Spacer().frame(width: 14)
+            TextField(l10n("Wallet.TransactionController.CommentPlaceholder"), text: $commentInput)
+                .rich(["transforms": false])
+                .id("comment_input")
+                .fillWidth()
+                .onChange { emit("input", "comment_input", commentInput) }
+                .onTap { emit("submit", "comment_input") }
+            Spacer().frame(width: data.hasCollectible ? 14 : 38)
+        }.padding(v: 12).fillWidth()
+        if !data.hasCollectible {
+            ZStack(alignment: .center) {
+                Media(data.encryptComment ? "walletCommentLock.closed" : "walletCommentLock.open")
+                    .frame(width: 24, height: 24)
+                    .disabled(!data.lockEnabled)
+                    .accessibility(role: "none")
+            }.frame(width: 32, height: 32)
+             .id("encrypt_comment")
+             .disabled(!data.lockEnabled)
+             .accessibility(data.lockDescription, role: "button", value: data.encryptComment ? "1" : "0")
+             .onTap { if data.lockEnabled { walletTransaction.toggleEncryptComment() } }
+             .margin(top: 4, trailing: 10)
+        }
+    }.frame(minHeight: 40).fillWidth().background(.surface).cornerRadius(20, curve: "path").clip()
+}
+
+func detailRow(id) = first(filter(data.detailsRows, row => row.id == id))
+
+on detail(id) {
+    let row = detailRow(id)
+    if row.clickKind == "copy" {
+        walletTransaction.copyAddress(row.clickArg)
+    } else if row.clickKind == "chat" {
+        ui.closeModals(true)
+        walletTransaction.openChat(row.clickArg)
+    }
+}
+
+on detailAction(id) {
+    let row = detailRow(id)
+    if row.actionKind == "send" {
+        walletTransaction.sendToCounterparty(row.actionPeerId, row.actionAddress)
+    } else if row.actionKind == "feeInfo" {
+        walletTransaction.showFeeInfo()
+    }
+}
+
+component TransactionBody() {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            if data.ready {
+                if data.showsTopGap {
+                    SectionGap().frame(height: data.topGapHeight)
+                }
+                if data.isKeyChange {
+                    KeyUpdateHeader()
+                } else if data.heroCollectible != nil {
+                    WalletCollectibleHero(hero: walletDetails.hero(data.heroCollectible, data.contentWidth), art: artwork, width: data.contentWidth).id("collectible_hero")
+                }
+                if data.showsAmount && data.amount != nil {
+                    WalletAmountHero(hero: walletAmount.hero(data.amount.fields, data.contentWidth, [l10n("Wallet.TransactionAmountRowItem.Gram"), l10n("Wallet.TransactionAmountRowItem.Usdt"), l10n("Wallet.TransactionAmountRowItem.Processing"), l10n("Wallet.TransactionAmountRowItem.Failed")]), width: data.contentWidth, intro: intro).id("amount")
+                }
+                if data.commentBubble != nil {
+                    SectionGap().frame(height: 16)
+                    if data.commentBubble.longLayout != nil {
+                        LongCommentBubble(c: data.commentBubble, expanded: commentExpanded)
+                    } else {
+                        CommentBubble(c: data.commentBubble)
+                    }
+                }
+                SectionGap().frame(height: data.detailsGapHeight)
+                WalletDetailsTable(
+                    table: walletDetails.table(data.detailsRows, data.contentWidth - 40, data.usesGiftReceipt),
+                    receipt: data.usesGiftReceipt,
+                    label: l10n("VoiceOver.Wallet.Details"),
+                    intro: intro.phase == "reveal" ? walletDetails.scrambleIntro(addressClock, intro.pace) : intro,
+                    colors: [
+                        "line": "walletDetailsLine",
+                        "background": data.usesGiftReceipt ? "walletGiftReceiptBg" : "card",
+                        "label": data.usesGiftReceipt ? "walletGiftReceiptLabelBg" : "walletDetailsLabelBg"
+                    ],
+                    id: "details"
+                )
+                if data.showsCommentInput {
+                    SectionGap().frame(height: 16)
+                    VStack(spacing: 0) {
+                        PreviewCommentInput()
+                    }.padding(h: 20)
+                }
+                SectionGap().frame(height: data.footerGapHeight)
+                if data.showsWhatsGramLink {
+                    HStack(spacing: 0) {
+                        Button {
+                            Text(l10n("Wallet.TransactionController.WhatsGram")).font(size: 12).color(.accent).lineLimit(1)
+                        }.padding(h: 10, v: 8).pressScale(1.03).pressOpacity(1)
+                            .id("whats_gram").onTap { walletTransaction.showWhatsGram(true) }
+                    }.justify(.center).pixelCenter().fillWidth()
+                    SectionGap().frame(height: 3)
+                }
+            }
+        }
+    }.background(data.modalBackground).fillHeight()
+}
+
+ZStack(alignment: .topLeading) {
+    TransactionBody()
+    if data.ready && data.usesCollectibleModalHeader {
+        TransactionCollectibleHeader()
+    }
+}.fillWidth().fillHeight()

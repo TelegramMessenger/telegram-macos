@@ -1,3 +1,5 @@
+import LoomAssetWire
+import LoomWireBytes
 import Foundation
 import WidgetSandbox
 import WidgetSandboxProtocol
@@ -8,6 +10,7 @@ public final class WidgetEngineXPCChannel: SandboxRemoteChannel {
     private let features: Set<String>
     private let backend: QuickJSBackend
     private var proxy: WidgetEngineServiceXPC?
+    fileprivate var initialHTML: String?
     private let priority: WidgetEnginePriority
     private let recovery: WidgetEngineRecoverySession
     private let shared: WidgetEngineRecovery
@@ -91,12 +94,14 @@ public final class WidgetEngineXPCChannel: SandboxRemoteChannel {
 
     public func prewarm(features: Set<String>) { proxy?.prewarm() }
     public func start(html: String, config: SandboxConfig) {
+        let html = initialHTML ?? html
+        initialHTML = nil
         guard recovery.start(html) else {
             receiver.disconnected(reason: "the widget content is quarantined")
             connection.invalidate()
             return
         }
-        proxy?.start(html: html, config: SandboxRemoteCoding.encode(config: config))
+        proxy?.start(html: html, config: SandboxConfigWire(config))
         priority.started(visible: config.visible)
     }
 
@@ -105,9 +110,9 @@ public final class WidgetEngineXPCChannel: SandboxRemoteChannel {
     public func frame(_ time: Double) { proxy?.frame(time) }
     public func viewport(innerWidth: Double, innerHeight: Double, dpr: Double) { proxy?.viewport(width: innerWidth, height: innerHeight, dpr: dpr) }
     public func resize(_ entriesJson: String) { proxy?.resize(entriesJson) }
-    public func theme(_ theme: String, params: [String: String]) { proxy?.theme(theme, params: WidgetEngineXPCInterface.encode(strings: params)) }
-    public func contentSafeArea(_ area: WidgetContentSafeArea) { proxy?.contentSafeArea(SandboxRemoteCoding.encode(safeArea: area)) }
-    public func setData(_ data: WidgetData) { proxy?.setData(SandboxRemoteCoding.encode(data: data)) }
+    public func theme(_ theme: String, params: [String: String]) { proxy?.theme(theme, params: params as NSDictionary) }
+    public func contentSafeArea(_ area: WidgetContentSafeArea) { proxy?.contentSafeArea(WidgetEngineXPCInterface.encode(doubles: SandboxRemoteCoding.values(safeArea: area))) }
+    public func setData(_ data: WidgetData) { proxy?.setData(chatData: data.chatData, publicData: data.publicData) }
     public func setVisible(_ visible: Bool) {
         proxy?.setVisible(visible)
         priority.visible(visible)
@@ -121,7 +126,10 @@ public final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         priority.stopped()
     }
 
-    public func answer(request id: Int, outcome: SandboxRemoteOutcome) { proxy?.answer(request: id, outcome: SandboxRemoteCoding.encode(outcome: outcome)) }
+    public func answer(request id: Int, outcome: SandboxRemoteOutcome) {
+        let wire = SandboxRemoteCoding.wire(outcome: outcome)
+        proxy?.answer(request: id, answered: wire.answered, result: wire.result, failure: wire.failure)
+    }
     public func collectGarbage() { proxy?.collectGarbage() }
 
     public func morph(html: String, completion: @escaping (Bool) -> Void) {
@@ -311,11 +319,16 @@ public final class WidgetEngineXPCChannel: SandboxRemoteChannel {
             guard words.count <= 32 << 20, strings.count <= 32 << 20, (canvas?.count ?? 0) <= 32 << 20,
                   words.count + strings.count + (canvas?.count ?? 0) <= 32 << 20 else { return disconnected(reason: "the widget callback payload was too large") }
             decode(on: sink, bytes: words.count + strings.count + (canvas?.count ?? 0)) { [self] in
-                guard let payload = SandboxRemoteCoding.decodeBinary(words: words, strings: strings), let decoded = self.decodeCanvas(canvas) else {
+                guard let payload = Self.decodeBinary(words: words, strings: strings), let decoded = self.decodeCanvas(canvas) else {
                     return sink.remoteDiag(kind: "protocol-violation", detail: "malformed binary ops from the engine")
                 }
                 sink.remoteBinaryOps(payload, canvas: decoded)
             }
+        }
+
+        private static func decodeBinary(words: Data, strings: Data) -> BinaryOpsPayload? {
+            guard words.count % 4 == 0, words.count <= 32 << 20, strings.count <= 32 << 20 else { return nil }
+            return BinaryOpsPayload(words: LoomWireBytes.signedWords32(words), strings: Array(strings))
         }
 
         private func decodeCanvas(_ data: Data?) -> [Int: WidgetCanvasBatch]? {
@@ -337,11 +350,35 @@ public final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         func requestsFrame() { current?.remoteRequestsFrame() }
         func log(_ level: String, text: String) { current?.remoteLog(level: level, text: text) }
         func diag(_ kind: String, detail: String) { current?.remoteDiag(kind: kind, detail: detail) }
-        func bridge(_ method: String, args: String) { current?.remoteBridge(method: method, argsJson: args) }
+        func bridge(_ method: String, args: Data) {
+            guard let client = current as? SandboxRemoteClient, method.utf8.count <= 64 else { return }
+            guard args.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
+                return disconnected(reason: "the widget bridge payload was too large")
+            }
+            client.remotePreparedBridge(method: method, bytes: args.count) {
+                (try? LoomAssetValuePayload.decode(args, limits: .widgetCallback))?.foundationObject as? [Any]
+            }
+        }
         func copyText(_ text: String) { current?.remoteCopyText(text) }
         func request(_ id: Int, data: String, wallet: Bool) { current?.remoteRequest(id: id, data: data, wallet: wallet) }
-        func wallet(_ id: Int, payload: Data) { current?.remoteWallet(id: id, payload: payload) }
-        func storage(_ json: String) { current?.remoteStorage(json) }
+        func wallet(_ id: Int, payload: Data) {
+            guard let client = current as? SandboxRemoteClient else { return }
+            guard payload.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
+                return disconnected(reason: "the widget wallet payload was too large")
+            }
+            client.remotePreparedWallet(id: id, bytes: payload.count) {
+                (try? LoomAssetValuePayload.decode(payload, limits: .widgetCallback))?.foundationObject as? [Any]
+            }
+        }
+        func storage(_ payload: Data) {
+            guard let client = current as? SandboxRemoteClient else { return }
+            guard payload.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
+                return disconnected(reason: "the widget storage payload was too large")
+            }
+            client.remotePreparedStorage(bytes: payload.count) {
+                (try? LoomAssetValuePayload.decode(payload, limits: .widgetCallback))?.foundationObject as? [String: Any]
+            }
+        }
         func resizeAnchor(_ edge: String) { current?.remoteResizeAnchor(edge) }
         func watchesPublicData(_ on: Bool) { current?.remoteWatchesPublicData(on) }
         func loaded() { current?.remoteLoaded() }
@@ -419,16 +456,61 @@ public enum WidgetEngineXPC {
         guard let serviceName = serviceName else {
             return false
         }
+        install(engine: { WidgetEngineXPCChannel(serviceName: serviceName, features: $0, backend: $1) },
+                validator: { RemoteWidgetValidator(serviceName: serviceName, theme: $0, shared: $1, onDiag: $2) })
+        return true
+    }
+
+    public static func install(endpoint: NSXPCListenerEndpoint) {
+        install(engine: { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1) },
+                validator: { RemoteWidgetValidator(endpoint: endpoint, theme: $0, shared: $1, onDiag: $2) })
+    }
+
+    private final class InitialHTML {
+        var source: String?
+
+        init(_ source: String) {
+            self.source = source
+        }
+    }
+
+    private static let initialHTMLKey = "Telegram.WidgetEngineXPC.InitialHTML"
+    private static var installed = false
+
+    private static func install(engine: @escaping (Set<String>, QuickJSBackend) -> WidgetEngineXPCChannel,
+                                validator: @escaping (String, Bool, @escaping (String, String) -> Void) -> RemoteWidgetValidator) {
         QuickJSBackend.default = .nova
         EnginePool.shared.backend = .nova
         SandboxEngine.remoteChannelFactory = { features, backend in
-            WidgetEngineXPCChannel(serviceName: serviceName, features: features, backend: backend)
+            let channel = engine(features, backend)
+            if let initial = Thread.current.threadDictionary[initialHTMLKey] as? InitialHTML {
+                channel.initialHTML = initial.source
+                initial.source = nil
+            }
+            return channel
         }
-        WidgetValidators.factory = { theme, _, shared, onDiag in
-            RemoteWidgetValidator(serviceName: serviceName, theme: theme, shared: shared, onDiag: onDiag)
-        }
+        WidgetValidators.factory = { theme, _, shared, onDiag in validator(theme, shared, onDiag) }
         EnginePool.shared.drain()
         ValidatorPool.shared.drain()
-        return true
+        installed = true
+    }
+
+    public static func makePreviewHost(html: String, theme: WidgetTheme, width: CGFloat, options: WidgetHost.Options, renderer: Renderer) -> WidgetHost? {
+        precondition(Thread.isMainThread)
+        guard installed, !html.isEmpty, html.utf8.count <= 4 << 20 else { return nil }
+        let initial = InitialHTML(html)
+        let scope = Thread.current.threadDictionary
+        guard scope[initialHTMLKey] == nil else { return nil }
+        scope[initialHTMLKey] = initial
+        defer { scope.removeObject(forKey: initialHTMLKey) }
+        var options = options
+        options.pools = false
+        options.sideChannels = []
+        guard let host = try? WidgetHost(html: "", theme: theme, width: width, options: options, rendererFactory: { _, _, _ in renderer }) else { return nil }
+        guard initial.source == nil else {
+            host.destroy()
+            return nil
+        }
+        return host
     }
 }

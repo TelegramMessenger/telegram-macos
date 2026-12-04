@@ -41,7 +41,7 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         guard let current = environment.archiveSettings() else {
-            return .failure(.failed(L10n.archiveSettingsActionsSettingsLoadFailed))
+            return .failure(.failed(L.archiveSettingsActions.settingsLoadFailed))
         }
         var wanted = current
         if let value = params["auto_archive_non_contacts"] as? Bool {
@@ -58,15 +58,15 @@ extension LocalAgentActionDispatcher {
         }
         var changes: [String] = []
         if wanted.autoArchiveNonContacts != current.autoArchiveNonContacts {
-            changes.append(wanted.autoArchiveNonContacts ? L10n.archiveSettingsActionsArchiveNonContacts : L10n.archiveSettingsActionsStopArchivingNonContacts)
+            changes.append(wanted.autoArchiveNonContacts ? L.archiveSettingsActions.archiveNonContacts : L.archiveSettingsActions.stopArchivingNonContacts)
         }
         if wanted.keepUnmuted != current.keepUnmuted {
-            changes.append(wanted.keepUnmuted ? L10n.archiveSettingsActionsKeepUnmutedArchived : L10n.archiveSettingsActionsUnarchiveUnmuted)
+            changes.append(wanted.keepUnmuted ? L.archiveSettingsActions.keepUnmutedArchived : L.archiveSettingsActions.unarchiveUnmuted)
         }
         if wanted.keepFolders != current.keepFolders {
-            changes.append(wanted.keepFolders ? L10n.archiveSettingsActionsKeepFoldersArchived : L10n.archiveSettingsActionsUnarchiveFolders)
+            changes.append(wanted.keepFolders ? L.archiveSettingsActions.keepFoldersArchived : L.archiveSettingsActions.unarchiveFolders)
         }
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.archiveSettingsActionsChangeArchiveSettings, text: L10n.archiveSettingsActionsRequestedChanges + changes.joined(separator: ", ") + ".", actionTitle: L10n.archiveSettingsActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.archiveSettingsActions.changeArchiveSettings, text: L.archiveSettingsActions.requestedChanges + changes.joined(separator: ", ") + ".", actionTitle: L.archiveSettingsActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
             self.environment.setArchiveSettings(wanted, from: current).map { .failure(.failed($0)) } ?? .success(wanted.json)
         }
     }
@@ -94,7 +94,7 @@ extension TelegramAgentEnvironment {
         }
         for update in updates {
             if finish(update, timeout: 20) == nil {
-                return L10n.archiveSettingsActionsChangeTimedOut
+                return L.archiveSettingsActions.changeTimedOut
             }
         }
         return nil

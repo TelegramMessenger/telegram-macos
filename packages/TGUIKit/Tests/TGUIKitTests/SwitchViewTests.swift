@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import SwiftUI
 @testable import TGUIKit
+@testable import LoomNative
 
 final class SwitchViewTests: XCTestCase {
     private var windows: [NSWindow] = []

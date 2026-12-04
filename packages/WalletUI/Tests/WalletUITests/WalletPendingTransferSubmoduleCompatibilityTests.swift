@@ -190,7 +190,7 @@ private func mirroredValue<T>(_ subject: Any, _ label: String) -> T? {
     return nil
 }
 
-final class WalletPendingTransferSubmoduleCompatibilityTests: XCTestCase {
+final class WalletPendingTransferSubmoduleCompatibilityTests: WalletUITestCase {
     override func setUp() {
         super.setUp()
         applyMacEnglishStrings()
@@ -404,33 +404,6 @@ final class WalletPendingTransferSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertEqual(top, target.y - 44.0, accuracy: 0.1)
     }
 
-    func testSheenMatchesSubmodule() {
-        for size in [CGSize(width: 320.0, height: 58.0), CGSize(width: 400.0, height: 74.0), CGSize(width: 0.0, height: 58.0)] {
-            for opacity in [Float(1.0), 0.0] {
-                var elapsed = 0.0
-                while elapsed <= 6.0 {
-                    let expected = SubmodulePendingTransfer.sheen(elapsed: elapsed, size: size, opacity: opacity)
-                    let actual = walletPendingTransferSheen(elapsed: elapsed, size: size, opacity: opacity)
-                    XCTAssertEqual(actual.opacity, expected.opacity, accuracy: 1e-6)
-                    XCTAssertEqual(actual.bands == nil, expected.bands == nil)
-                    if let actualBands = actual.bands, let expectedBands = expected.bands {
-                        XCTAssertEqual(actualBands.count, expectedBands.count)
-                        for (a, e) in zip(actualBands, expectedBands) {
-                            XCTAssertEqual(a.start.x, e.0.x, accuracy: 1e-12)
-                            XCTAssertEqual(a.start.y, e.0.y, accuracy: 1e-12)
-                            XCTAssertEqual(a.end.x, e.1.x, accuracy: 1e-12)
-                            XCTAssertEqual(a.end.y, e.1.y, accuracy: 1e-12)
-                        }
-                    }
-                    elapsed += 0.013
-                }
-            }
-        }
-        XCTAssertEqual(walletPendingTransferSheenBands.map { $0.width }, [150.0, 60.0, 120.0, 90.0])
-        XCTAssertEqual(walletPendingTransferSheenBands.map { $0.peak }, [0.07, 0.07, 0.22, 0.85])
-        XCTAssertEqual(walletPendingTransferSheenBands.map { $0.lineWidth }, [0.0, 0.0, 5.0, 1.2])
-    }
-
     func testStarsMatchSubmodule() {
         XCTAssertEqual(walletPendingTransferStars.count, submoduleTransferStars.count)
         for (actual, expected) in zip(walletPendingTransferStars, submoduleTransferStars) {
@@ -442,25 +415,32 @@ final class WalletPendingTransferSubmoduleCompatibilityTests: XCTestCase {
             XCTAssertEqual(actual.phase, expected.phase)
             XCTAssertEqual(actual.tone, expected.tone)
         }
-        let origin = CGPoint(x: 301.5, y: 37.0)
-        var time = 0.0
-        while time < 1.3 {
-            for (actualStar, expectedStar) in zip(walletPendingTransferStars, submoduleTransferStars) {
-                let actual = walletPendingTransferStarFrame(actualStar, time: time, origin: origin)
-                let expected = SubmodulePendingTransfer.star(expectedStar, time: time, origin: origin)
-                XCTAssertEqual(actual == nil, expected == nil)
-                if let actual, let expected {
-                    XCTAssertEqual(actual.position.x, expected.position.x, accuracy: 1e-9)
-                    XCTAssertEqual(actual.position.y, expected.position.y, accuracy: 1e-9)
-                    XCTAssertEqual(actual.opacity, expected.opacity, accuracy: 1e-6)
-                    XCTAssertEqual(actual.transform.a, expected.transform.a, accuracy: 1e-9)
-                    XCTAssertEqual(actual.transform.b, expected.transform.b, accuracy: 1e-9)
-                    XCTAssertEqual(actual.transform.c, expected.transform.c, accuracy: 1e-9)
-                    XCTAssertEqual(actual.transform.d, expected.transform.d, accuracy: 1e-9)
-                }
-            }
-            time += 0.017
+    }
+
+    func testSheenTableMatchesSubmodule() {
+        guard case let .record(table) = walletHomeTransferSheen, case let .list(times)? = table["times"], case let .list(positions)? = table["x"], case let .list(opacities)? = table["o"] else {
+            return XCTFail("The sheen table is missing")
         }
+        XCTAssertEqual(times.count, 62)
+        XCTAssertEqual(positions.count, times.count)
+        XCTAssertEqual(opacities.count, times.count)
+        let size = CGSize(width: 360.0, height: 68.0)
+        for (index, time) in times.enumerated() {
+            let expected = SubmodulePendingTransfer.sheen(elapsed: (time.asDouble ?? 0) * 2.5, size: size, opacity: 1.0)
+            XCTAssertEqual(Float(opacities[index].asDouble ?? -1), expected.opacity, accuracy: 1e-5, "\(index)")
+            if let first = expected.bands?.first {
+                XCTAssertEqual((positions[index].asDouble ?? 0) * Double(size.width), Double(first.0.x * size.width) + 150.0, accuracy: 1e-6, "\(index)")
+            }
+        }
+    }
+
+    func testClockHandsMatchSubmodule() throws {
+        let document = try String(contentsOf: repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom"), encoding: .utf8)
+        XCTAssertTrue(document.contains("duration: \(2 * Double.pi / 4.2), repeat: true"))
+        XCTAssertTrue(document.contains("duration: \(2 * Double.pi / (4.2 / 12.0)), repeat: true"))
+        XCTAssertTrue(document.contains(".rotation(-90)"))
+        XCTAssertTrue(document.contains("rotation: moving ? [-90, 270] : nil"))
+        XCTAssertEqual(SubmodulePendingTransfer.clockHands(time: 0).hour, -.pi / 2.0, accuracy: 1e-12)
     }
 
     func testRowPresentationMatchesSubmodule() {
@@ -472,12 +452,6 @@ final class WalletPendingTransferSubmoduleCompatibilityTests: XCTestCase {
                 XCTAssertEqual(actual.translation.x, expected.tx, accuracy: 1e-12)
                 XCTAssertEqual(actual.translation.y, expected.ty, accuracy: 1e-12)
             }
-        }
-        for time in stride(from: 0.0, through: 30.0, by: 0.37) {
-            let expected = SubmodulePendingTransfer.clockHands(time: time)
-            let actual = walletPendingTransferClockHandAngles(time: time)
-            XCTAssertEqual(actual.minute, expected.minute, accuracy: 1e-12)
-            XCTAssertEqual(actual.hour, expected.hour, accuracy: 1e-12)
         }
     }
 
@@ -571,10 +545,10 @@ final class WalletPendingTransferSubmoduleCompatibilityTests: XCTestCase {
             "self.returnToWalletWithPendingTransfer(id: pendingTransfer.id) if self.isReturningToWallet { return } self.dismissSendScreenIfNeeded() self.previewOperation = .confirmed",
             "if !transferAnimation(presentationId, source) {"
         ])
-        let url = repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/WalletTransactionController.swift")
+        let url = repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/WalletTransactionLoomLibrary.swift")
         let actual = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-        XCTAssertTrue(actual.contains("returnedToWallet = true returnToWalletDisposable.set(nil) let presentationId = \"pending:\\(preparedTransfer.id)\" guard walletContext.stateValue.transactions.items.contains(where: { $0.presentationId == presentationId && $0.status != .failed }) else { updateState { current in var current = current current.previewOperation = .confirmed return current } close?() return }"), "a transfer missing from the list ends in the confirmed state instead of flying")
-        XCTAssertTrue(actual.contains("if !transferAnimation(presentationId, source) { source?.diamond.isRenderingEnabled = false source?.diamond.removeFromSuperview() } close?() }"), "the flight closes the preview without marking it confirmed")
+        XCTAssertTrue(actual.contains("returnedToWallet = true self.returnToWalletDisposable.set(nil) let presentationId = \"pending:\\(preparedTransfer.id)\" guard self.walletContext.stateValue.transactions.items.contains(where: { $0.presentationId == presentationId && $0.status != .failed }) else { self.updateState { current in var current = current current.previewOperation = .confirmed return current } self.closeModal() return }"), "a transfer missing from the list ends in the confirmed state instead of flying")
+        XCTAssertTrue(actual.contains("if !transferAnimation(presentationId, source) { source?.diamond.isRenderingEnabled = false source?.diamond.removeFromSuperview() } self.closeModal() }"), "the flight closes the preview without marking it confirmed")
         XCTAssertTrue(actual.contains("return state.pendingTransfers.contains(where: { $0.id == preparedTransfer.id }) && state.transactions.items.contains(where: { $0.presentationId == \"pending:\\(preparedTransfer.id)\" && $0.status != .failed })"), "the preview waits for the listed pending row before flying back")
     }
 

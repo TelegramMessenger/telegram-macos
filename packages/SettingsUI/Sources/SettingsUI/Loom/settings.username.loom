@@ -1,0 +1,149 @@
+title "Telegram.UsernameSettingsViewController"
+meta done = "Navigation.Done"
+meta doneEnabled = "canSave"
+meta analytics = "settings.account.username"
+meta ready = "usernames"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import ui
+import usernames
+
+state usernames = ["ready": false, "username": "", "items": []] from usernames.list()
+state name = ""
+state seeded = false
+state query = nil
+state check = ["state": "none"] from usernames.check(query)
+state pending = [:]
+state toggling = ""
+state canSave = false
+
+func current() = query == nil ? ["state": "none", "username": name] : check
+func saveable(st) = st.state == "success" || (st.state == "none" && st.username != usernames.username)
+func isActive(u) = pending[u.username] ?? u.active
+func formatKey(f) = f == "underscoreStart" ? "Error.Username.UnderscopeStart" : f == "underscoreEnd" ? "Error.Username.UnderscopeEnd" : f == "digitStart" ? "Error.Username.NumberStart" : f == "tooShort" ? "Error.Username.MinimumLength" : "Error.Username.Invalid"
+func failText(st) = st.format != "" ? l10n(formatKey(st.format)) : st.availability == "taken" ? l10n("Error.Username.AlreadyTaken") : st.availability == "purchaseAvailable" ? l10n("Username.UsernamePurchaseAvailable") : st.availability == "available" ? l10n("UsernameSettings.available", st.username) : l10n("Error.Username.Invalid")
+func failColor(st) = st.availability == "available" ? "accent" : st.availability == "purchaseAvailable" ? "secondary" : "red"
+func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
+
+on change(slot) {
+    if slot == "usernames" {
+        pending = [:]
+        if !seeded && usernames.ready {
+            seeded = true
+            let editable = find(usernames.items, u => u.editable)
+            name = editable != nil ? editable.username : usernames.username
+        }
+    }
+    canSave = saveable(current())
+}
+
+on input(id, text) {
+    let filtered = usernames.filter(text)
+    if filtered != text { name = filtered }
+    query = filtered
+    canSave = saveable(current())
+}
+
+on done() {
+    let st = current()
+    if (st.state == "success" || st.state == "none") && saveable(st) {
+        usernames.save(st.username)
+        ui.done()
+    }
+}
+
+on toggle(username) {
+    let u = find(usernames.items, x => x.username == username)
+    if u != nil && !u.editable {
+        toggling = username
+        if isActive(u) {
+            ui.confirm("toggleConfirmed", l10n("Username.Deactivate.Title"), l10n("Username.Deactivate.Info"), l10n("Username.Deactivate.Ok"))
+        } else {
+            ui.confirm("toggleConfirmed", l10n("Username.Activate.Title"), l10n("Username.Activate.Info"), l10n("Username.Activate.Ok"))
+        }
+    }
+}
+
+on toggleConfirmed() {
+    let u = find(usernames.items, x => x.username == toggling)
+    if u != nil {
+        let active = !isActive(u)
+        usernames.setActive(u.username, active)
+        pending[u.username] = active
+    }
+}
+
+on reordered(from, to) {
+    if from != to {
+        usernames["items"] = moved(usernames.items, from, to)
+        usernames.reorder(map(usernames.items, "username"))
+    }
+}
+
+on link(url) {
+    let st = current()
+    usernames.fragment(st.username)
+}
+
+component Status(text, color, rich) {
+    if rich {
+        Text(text).font(.caption).color(color).markdown().onLink { emit("link", url) }.padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+    } else {
+        Text(text).font(.caption).color(color).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+    }
+}
+
+component UsernameRow(u, active) {
+    HStack(spacing: 0) {
+        HStack(spacing: 0) { Image(active ? "icon.invitePrivacyLink" : "icon.usernameExpired").crossfade(0.2) }.pixelCenter().frame(width: 35, height: 35).background(active ? "accent" : "surfaceDarker").cornerRadius(17.5).animation(duration: 0.2, curve: "easeOut").margin(top: 1)
+        VStack(spacing: 0, alignment: .leading) {
+            Text("@" + u.username).font(size: 13).color(.text).lineLimit(1)
+            Spacer()
+            Text(active ? l10n("Username.Active") : l10n("Username.NotActive")).font(size: 13).color(active ? "accent" : "secondary").lineLimit(1)
+        }.padding(leading: 14, top: 7, bottom: 7).fillHeight()
+        Spacer()
+        Image("icon.resort").opacity(active ? 1 : 0).accessibility(role: "none")
+    }.padding(h: 14).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row").onTap { emit("toggle", u.username) }.id(u.id)
+        .accessibility("@" + u.username, role: "button", value: active ? l10n("Username.Active") : l10n("Username.NotActive"))
+}
+
+SettingsScreen {
+    let st = current()
+    let items = usernames.items
+    let split = findIndex(items, u => !u.active)
+    let head = split == -1 ? items : slice(items, 0, split)
+    let tail = split == -1 ? [] : slice(items, split, count(items))
+    SectionGap()
+    Card {
+        ZStack(alignment: .trailing) {
+            HStack(spacing: 0) {
+                TextField(l10n("UsernameSettings.InputPlaceholder"), text: $name).limit(32).id("name").fillWidth().onChange { emit("input", "name", newValue) }
+            }.padding(leading: 14, top: 12, bottom: 11, trailing: st.state == "progress" ? 34 : 14).fillWidth()
+            if st.state == "progress" { Spinner().frame(width: 18, height: 18).color(.secondary).margin(trailing: 14) }
+        }.fillWidth()
+    }
+    if st.state == "fail" && st.username != "" {
+        Status(text: failText(st), color: failColor(st), rich: true)
+    }
+    if st.state == "success" && st.username != usernames.username && st.username != "" {
+        Status(text: l10n("UsernameSettings.available", st.username), color: "accent", rich: false)
+    }
+    Footer(text: l10n("UsernameSettings.ChangeDescription"))
+    SectionGap()
+    if count(items) > 0 {
+        Header(text: l10n("Username.List.Title"))
+        Card(trailing: 0) {
+            for u, i in head key u.id {
+                UsernameRow(u: u, active: isActive(u))
+                if i < count(items) - 1 { RowSeparator().margin(top: -1) }
+            }.onMove { emit("reordered", from, to) }
+            for u, i in tail key u.id {
+                UsernameRow(u: u, active: isActive(u))
+                if i + count(head) < count(items) - 1 { RowSeparator().margin(top: -1) }
+            }
+        }
+        Footer(text: l10n("Username.List.Info"))
+    }
+}

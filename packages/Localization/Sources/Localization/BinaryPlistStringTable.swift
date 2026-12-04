@@ -97,25 +97,31 @@ final class BinaryPlistStringTable {
         slots.deallocate()
     }
 
-    subscript(key: String) -> String? {
-        if let result = key.utf8.withContiguousStorageIfAvailable({ lookup($0) }) {
+    subscript(key: String, asciiHash: UInt64? = nil) -> String? {
+        if let result = key.utf8.withContiguousStorageIfAvailable({ lookup($0, asciiHash: asciiHash) }) {
             return result.found ? result.value : nonASCII[key]
         }
         var contiguous = key
         contiguous.makeContiguousUTF8()
-        guard let result = contiguous.utf8.withContiguousStorageIfAvailable({ lookup($0) }) else {
+        guard let result = contiguous.utf8.withContiguousStorageIfAvailable({ lookup($0, asciiHash: asciiHash) }) else {
             return nil
         }
         return result.found ? result.value : nonASCII[key]
     }
 
     @inline(__always)
-    private func lookup(_ utf8: UnsafeBufferPointer<UInt8>) -> (found: Bool, value: String?) {
+    private func lookup(_ utf8: UnsafeBufferPointer<UInt8>, asciiHash: UInt64?) -> (found: Bool, value: String?) {
         let length = utf8.count
         let key = UnsafeRawPointer(utf8.baseAddress ?? UnsafePointer(base))
-        let (hash, ascii) = localizedStringTableHash(key, length)
-        if !ascii {
-            return (false, nil)
+        let hash: UInt64
+        if let asciiHash {
+            hash = asciiHash
+        } else {
+            let computed = localizedStringTableHash(key, length)
+            guard computed.ascii else {
+                return (false, nil)
+            }
+            hash = computed.hash
         }
         var slot = Int(truncatingIfNeeded: hash) & mask
         while true {

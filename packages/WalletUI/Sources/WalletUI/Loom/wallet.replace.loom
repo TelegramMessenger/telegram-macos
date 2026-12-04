@@ -1,0 +1,33 @@
+title "Wallet.ReplaceController.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta analytics = "wallet.replace"
+
+import ui
+import wallet
+
+state creating = false
+
+on open(id) {
+    if id == "create" && !creating { creating = true; wallet.createNew("createFailed") }
+    if id == "import" && !creating { ui.done(); wallet.importExisting() }
+}
+on createFailed() { creating = false }
+
+Screen {
+    SectionGap()
+    Header(text: l10n("Wallet.ReplaceController.Header"))
+    Card {
+        Row(id: "create", enabled: !creating) {
+            RowTitle(text: l10n("Wallet.ReplaceController.CreateNew"), color: "accent", enabled: !creating)
+            Spacer()
+            if creating { RowLoading() }
+        }
+        RowSeparator()
+        Row(id: "import", enabled: !creating) {
+            RowTitle(text: l10n("Wallet.ReplaceController.ImportExisting"), color: "accent", enabled: !creating)
+            Spacer()
+        }
+    }
+}

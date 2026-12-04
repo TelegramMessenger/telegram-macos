@@ -1,0 +1,65 @@
+{
+  "width": 400,
+  "height": 720,
+  "libraries": {
+    "editAccountInfo.state": {
+      "value": {
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "about": "Mathematician",
+        "aboutKnown": true,
+        "aboutLimit": 32,
+        "premium": false,
+        "birthday": "",
+        "birthdayPrivacy": "",
+        "username": "@ada",
+        "phone": "+1 555 0100",
+        "nameColorWidth": 24,
+        "channel": "",
+        "hasBusinessHours": false,
+        "hasBusinessLocation": false,
+        "avatar": "",
+        "uploadProgress": null,
+        "uploadImage": null
+      }
+    }
+  },
+  "scenarios": {
+    "wide": {
+      "width": 937
+    },
+    "narrow": {
+      "width": 300,
+      "theme": "dark"
+    },
+    "logout-only": {
+      "width": 300,
+      "height": 300,
+      "theme": "dark",
+      "actions": [
+        {
+          "scroll": 4000
+        }
+      ],
+      "libraries": {
+        "account.canAdd": {
+          "value": false
+        }
+      }
+    },
+    "add-account-and-logout": {
+      "width": 937,
+      "height": 300,
+      "actions": [
+        {
+          "scroll": 4000
+        }
+      ],
+      "libraries": {
+        "account.canAdd": {
+          "value": true
+        }
+      }
+    }
+  }
+}

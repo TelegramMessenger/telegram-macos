@@ -128,22 +128,6 @@ public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any Mes
     return true
 }
 
-public struct ChatAvailableMessageActionOptions: OptionSet {
-    public var rawValue: Int32
-    
-    public init(rawValue: Int32) {
-        self.rawValue = rawValue
-    }
-    
-    public init() {
-        self.rawValue = 0
-    }
-    
-    public static let deleteLocally = ChatAvailableMessageActionOptions(rawValue: 1 << 0)
-    public static let deleteGlobally = ChatAvailableMessageActionOptions(rawValue: 1 << 1)
-    public static let unsendPersonal = ChatAvailableMessageActionOptions(rawValue: 1 << 7)
-}
-
 public func canDeleteForEveryoneMessage(_ message:Message, context: any AccountContextProtocol) -> Bool {
     if message.peers[message.id.peerId] is TelegramChannel || message.peers[message.id.peerId] is TelegramSecretChat {
         return false

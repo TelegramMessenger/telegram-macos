@@ -190,6 +190,14 @@ public struct LocalAgentConfirmation: Equatable {
         public var peer: Int64? = nil
         public var tool: String? = nil
         public var params: String? = nil
+
+        public init(chat: String, text: String, peer: Int64? = nil, tool: String? = nil, params: String? = nil) {
+            self.chat = chat
+            self.text = text
+            self.peer = peer
+            self.tool = tool
+            self.params = params
+        }
     }
 
     public let title: String
@@ -199,6 +207,17 @@ public struct LocalAgentConfirmation: Equatable {
     public var draft: Draft? = nil
     public var handsOff = false
     public var lockdownCategory: LockdownMode.Category? = nil
+    public var chatKey: String? = nil
+    public var call: LocalAgentDeferredCall? = nil
+    public var dispatched = false
+}
+
+public extension LocalAgentConfirmation {
+    init(title: String, text: String, actionTitle: String) {
+        self.title = title
+        self.text = text
+        self.actionTitle = actionTitle
+    }
 }
 
 public struct LocalAgentSendOptions: Equatable {

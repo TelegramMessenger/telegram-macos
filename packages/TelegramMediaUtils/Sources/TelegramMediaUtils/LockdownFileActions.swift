@@ -1,4 +1,3 @@
-import AlertsUI
 import Cocoa
 import LockdownMode
 import Localization
@@ -36,7 +35,7 @@ public func lockdownFileRule(_ file: TelegramMediaFile, scope: LockdownMode.Scop
 }
 
 public func explainLockdownFileBlock(for window: Window) {
-    alert(for: window, info: "Risky files are blocked by your Lockdown Mode settings.") //TODOLANG
+    alert(for: window, info: L.lockdown.blockedRiskyFiles)
 }
 
 public func confirmLockdownFileAction(_ file: TelegramMediaFile, for window: Window, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
@@ -44,12 +43,12 @@ public func confirmLockdownFileAction(_ file: TelegramMediaFile, for window: Win
         completion(true)
         return
     }
-    confirmLockdownCategory(for: window, category: .riskyFiles, scope: scope, title: title, information: information, action: action, blockedInformation: "Risky files are blocked by your Lockdown Mode settings.", completion: completion) //TODOLANG
+    confirmLockdownCategory(for: window, category: .riskyFiles, scope: scope, title: title, information: information, action: action, blockedInformation: L.lockdown.blockedRiskyFiles, completion: completion)
 }
 
 public func confirmLockdownFileExport(_ file: TelegramMediaFile, for window: Window, scope: LockdownMode.Scope = .extended, completion: @escaping (Bool) -> Void) {
-    let name = file.fileName ?? strings().quickLookPreview
-    confirmLockdownFileAction(file, for: window, scope: scope, title: "Export Risky File?", information: "\(name) may contain code or other unsafe content. Export it only if you trust the sender.", action: "Export File", completion: completion) //TODOLANG
+    let name = file.fileName ?? L.quickLook.preview
+    confirmLockdownFileAction(file, for: window, scope: scope, title: L.lockdown.fileActionsExportRiskyFileTitle, information: L.lockdown.fileActionsExportRiskyFileInfo(name), action: L.lockdown.fileActionsExportFile, completion: completion)
 }
 
 public func lockdownFileTemporaryCopy(_ file: TelegramMediaFile, path: String, fileName: String) -> String? {
@@ -59,7 +58,7 @@ public func lockdownFileTemporaryCopy(_ file: TelegramMediaFile, path: String, f
 
 func confirmLockdownFileDownload(_ file: TelegramMediaFile, for window: Window, userInitiated: Bool = true, scope: LockdownMode.Scope = .baseline) -> Signal<Bool, NoError> {
     guard lockdownFileRule(file, scope: scope) != .allow else { return .single(true) }
-    let name = file.fileName ?? strings().quickLookPreview
+    let name = file.fileName ?? L.quickLook.preview
     return Signal { subscriber in
         if !userInitiated, lockdownFileRule(file, scope: scope) != .allow {
             subscriber.putNext(false)
@@ -67,7 +66,7 @@ func confirmLockdownFileDownload(_ file: TelegramMediaFile, for window: Window, 
             return EmptyDisposable
         }
         let cancelled = Atomic(value: false)
-        confirmLockdownFileAction(file, for: window, scope: scope, title: strings().lockdownFileActionsDownloadRiskyFileTitle, information: strings().lockdownFileActionsDownloadRiskyFileInfo(name), action: strings().lockdownFileActionsDownload) { confirmed in
+        confirmLockdownFileAction(file, for: window, scope: scope, title: L.lockdown.fileActionsDownloadRiskyFileTitle, information: L.lockdown.fileActionsDownloadRiskyFileInfo(name), action: L.lockdown.fileActionsDownload) { confirmed in
             if !cancelled.with({ $0 }) {
                 subscriber.putNext(confirmed && lockdownFileRule(file, scope: scope) != .never)
                 subscriber.putCompletion()

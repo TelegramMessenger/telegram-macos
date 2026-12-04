@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentFileTransferTests: XCTestCase {
+final class LocalAgentFileTransferTests: LocalAgentTestCase {
     private var root: URL!
     private var folder: LocalAgentTransferFolder!
     private let key = Data(repeating: 5, count: 32)

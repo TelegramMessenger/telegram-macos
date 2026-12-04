@@ -1,5 +1,7 @@
 import Cocoa
 import TGUIKit
+import LoomCore
+import LoomUI
 import TelegramCore
 import Localization
 import Postbox
@@ -9,6 +11,95 @@ import BuildConfig
 
 
 
+private final class ShareRecoveryTextLabel: Control {
+    private static let inkInset = CGSize(width: 2, height: 3)
+    private static let document = Document(
+        state: [StateSlot(name: "content", initial: .list([]))],
+        exprs: [Expr(code: [.slot(0)])],
+        nodes: [Node(kind: .text, props: [
+            Prop(.spans, .expr(0)), Prop(.paddingH, .constant(.double(Double(inkInset.width)))),
+            Prop(.paddingV, .constant(.double(Double(inkInset.height)))), Prop(.accessibilityRole, .constant(.string("none")))
+        ])]
+    )
+
+    private let registry: LoomHostText
+    private let loom: LoomView
+    private var text = NSAttributedString(string: "")
+    private var measuredWidth: CGFloat?
+    private var spokenText: String?
+
+    required init(frame frameRect: NSRect) {
+        let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
+        self.registry = registry
+        loom = LoomView(document: Self.document, frame: .zero, trust: .app, rendersInitially: false, hostTextRegistry: registry)
+        super.init(frame: frameRect)
+        userInteractionEnabled = false
+        if #available(macOS 14.0, *) {
+            clipsToBounds = false
+        }
+        layer?.masksToBounds = false
+        loom.acceptsFocus = false
+        loom.backgroundToken = "clear"
+        addSubview(loom)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(_ text: NSAttributedString) {
+        guard self.text != text else { return }
+        self.text = text
+        let spoken = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(text))
+        spokenText = spoken.isEmpty ? nil : spoken
+        measuredWidth = nil
+    }
+
+    func measure(width: CGFloat) {
+        guard measuredWidth != width else { return }
+        measuredWidth = width
+        let layout = TextSystem.shapeAttributedText(text, maxWidth: width, alignment: .center)
+        let content: Value
+        if let layout {
+            let generation = registry.register("message", layout.withPaletteIdentity(loom.theme.identity))
+            content = .list([.record(["text": .string(text.string), "host": .string("message"), "gen": .int(Int(generation))])])
+        } else {
+            registry.unregister("message")
+            content = .list([])
+        }
+        loom.performPresentationUpdate {
+            setFrameSize(layout?.size ?? .zero)
+            loom.frame = layout == nil ? .zero : bounds.insetBy(dx: -Self.inkInset.width, dy: -Self.inkInset.height)
+            loom.runtime.set("content", content)
+        }
+        loom.updateNow()
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        TGUIKitAccessibility.isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self) && spokenText != nil
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        TGUIKitAccessibility.isEnabled ? .staticText : super.accessibilityRole()
+    }
+
+    override func accessibilityLabel() -> String? { nil }
+
+    override func accessibilityValue() -> Any? { spokenText }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformPress) {
+            return !TGUIKitAccessibility.isEnabled || userInteractionEnabled
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard bounds.contains(convert(point, from: superview)) else { return nil }
+        return super.hitTest(point) == nil ? nil : self
+    }
+}
+
 private class PasscodeLockView : Control, NSTextFieldDelegate {
     fileprivate let input = NSSecureTextField(frame: NSZeroRect)
     fileprivate let inputContainer = View()
@@ -16,8 +107,15 @@ private class PasscodeLockView : Control, NSTextFieldDelegate {
     
     fileprivate var cancel:ImageButton = ImageButton()
     private let animationView: SE_LottiePlayerView = .init(frame: NSMakeRect(0, 0, 150, 150))
-    private let recoveryTextView = TextView()
-    fileprivate let retryButton = TextButton()
+    private let recoveryTextView = ShareRecoveryTextLabel(frame: .zero)
+    fileprivate let retryButton: TextButton = {
+        let caption = LoomAttributedText(frame: NSMakeRect(0, 0, 16, 14), alignment: .center, usesNativeFontSmoothing: true)
+        return TextButton(titleView: caption, updateTitle: { text in
+            let filter = PresentationTheme.current.contentFilter
+            caption.setContentFilter(filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA))
+            caption.update(text, width: .greatestFiniteMagnitude, lineLimit: 1)
+        })
+    }()
     fileprivate private(set) var isShowingRecovery = false
         
     fileprivate let value:ValuePromise<String> = ValuePromise(ignoreRepeated: false)
@@ -28,7 +126,7 @@ private class PasscodeLockView : Control, NSTextFieldDelegate {
         self.backgroundColor = theme.colors.background
         
         cancel.set(image: theme.icons.modalClose, for: .Normal)
-        cancel.setAccessibilityLabel(L10n.voiceOverCommonClose)
+        cancel.setAccessibilityLabel(L.voiceOver.commonClose)
         _ = cancel.sizeToFit(.zero, NSMakeSize(30, 30), thatFit: true)
 
         
@@ -39,9 +137,6 @@ private class PasscodeLockView : Control, NSTextFieldDelegate {
         addSubview(cancel)
         addSubview(recoveryTextView)
         addSubview(retryButton)
-        recoveryTextView.userInteractionEnabled = false
-        recoveryTextView.isSelectable = false
-        recoveryTextView.disableBackgroundDrawing = true
         recoveryTextView.isHidden = true
         retryButton.isHidden = true
         retryButton.autohighlight = false
@@ -62,7 +157,7 @@ private class PasscodeLockView : Control, NSTextFieldDelegate {
         }
         
         let attr = NSMutableAttributedString()
-        _ = attr.append(string: L10n.shareExtensionPasscodePlaceholder, color: theme.colors.grayText, font: NSFont.normal(FontSize.text))
+        _ = attr.append(string: L.shareExtension.passcodePlaceholder, color: theme.colors.grayText, font: NSFont.normal(FontSize.text))
         attr.setAlignment(.left, range: attr.range)
         input.placeholderAttributedString = attr
         input.backgroundColor = .clear
@@ -91,7 +186,7 @@ private class PasscodeLockView : Control, NSTextFieldDelegate {
 
     func showRecovery(_ text: String, retryTitle: String?) {
         isShowingRecovery = true
-        recoveryTextView.update(TextViewLayout(.initialize(string: text, color: theme.colors.text, font: .normal(.text)), alignment: .center))
+        recoveryTextView.update(.initialize(string: text, color: theme.colors.text, font: .normal(.text)))
         recoveryTextView.isHidden = false
         if let retryTitle {
             retryButton.set(text: retryTitle, for: .Normal)
@@ -116,7 +211,7 @@ private class PasscodeLockView : Control, NSTextFieldDelegate {
         inputContainer.backgroundColor = theme.colors.grayBackground
         
         
-        nextButton.setAccessibilityLabel(L10n.voiceOverCommonUnlock)
+        nextButton.setAccessibilityLabel(L.voiceOver.commonUnlock)
         nextButton.autohighlight = false
         nextButton.scaleOnClick = true
         nextButton.set(background: theme.colors.accentIcon, for: .Normal)
@@ -154,8 +249,7 @@ private class PasscodeLockView : Control, NSTextFieldDelegate {
         cancel.setFrameOrigin(10, 10)
 
         if isShowingRecovery {
-            recoveryTextView.textLayout?.measure(width: frame.width - 60)
-            recoveryTextView.update(recoveryTextView.textLayout)
+            recoveryTextView.measure(width: frame.width - 60)
             recoveryTextView.centerX(y: animationView.frame.maxY + 10)
             _ = retryButton.sizeToFit(NSMakeSize(14, 0), NSMakeSize(0, 30), thatFit: true)
             retryButton.centerX(y: recoveryTextView.frame.maxY + 10)
@@ -210,7 +304,7 @@ class SEPasslockController: ModalViewController {
             return
         }
         showingOpening = true
-        genericView.showRecovery(L10n.coldStartRecoveryOpening, retryTitle: nil)
+        genericView.showRecovery(L.coldStart.recoveryOpening, retryTitle: nil)
     }
 
     private func apply(_ status: AppEncryptionStatus) {
@@ -218,7 +312,7 @@ class SEPasslockController: ModalViewController {
             guard let self else { return }
             self.verify(self.deviceKeyRecovery.loggingOutcome(of: self.retry), passcode: false)
         }, waiting: { [weak self] in
-            self?.showRecovery(L10n.deviceKeyRecoveryWaiting + "\n\n" + L10n.deviceKeyRecoveryAutomaticContinuation, retryTitle: L10n.coldStartPasslockControllerTryAgain)
+            self?.showRecovery(L.deviceKeyRecovery.waiting + "\n\n" + L.deviceKeyRecovery.automaticContinuation, retryTitle: L.coldStart.passlockControllerTryAgain)
         }) {
             if !deviceKeyRecovery.isWaiting {
                 showOpening()
@@ -234,16 +328,16 @@ class SEPasslockController: ModalViewController {
                 hideRecovery()
                 window?.makeFirstResponder(firstResponder())
             } else {
-                showRecovery(L10n.coldStartRecoveryNotReady, retryTitle: L10n.coldStartPasslockControllerTryAgain)
+                showRecovery(L.coldStart.recoveryNotReady, retryTitle: L.coldStart.passlockControllerTryAgain)
             }
         case .deviceKeyUnavailable:
             break
         case .databaseUnavailable:
-            showRecovery("Telegram can't open its data right now: the disk is busy, full or unavailable. Try again in a moment.", retryTitle: "Try Again") //TODOLANG
+            showRecovery(L.coldStart.shareExtensionDiskUnavailable, retryTitle: L.coldStart.passlockControllerTryAgain)
         case .deviceKeyMissing, .deviceKeyMismatch, .deviceKeyDamaged, .damaged:
-            showRecovery("Telegram can't open its data on this Mac. Open Telegram to recover access.", retryTitle: nil) //TODOLANG
+            showRecovery(L.coldStart.shareExtensionDataUnavailable, retryTitle: nil)
         @unknown default:
-            showRecovery(L10n.coldStartRecoveryNotReady, retryTitle: L10n.coldStartPasslockControllerTryAgain)
+            showRecovery(L.coldStart.recoveryNotReady, retryTitle: L.coldStart.passlockControllerTryAgain)
         }
     }
 

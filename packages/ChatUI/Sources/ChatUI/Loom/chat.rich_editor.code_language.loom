@@ -1,0 +1,27 @@
+title "RichTextEditorWindow.CodeLanguage"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 300
+meta height = 130
+meta button = "Modal.OK"
+meta returnKey = "primary"
+meta analytics = "chat.rich_editor.code_language"
+
+import ui
+
+state language = ""
+
+on submit(id) {
+    if id == "language" { emit("primary") }
+}
+
+on primary() {
+    ui.done(language)
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card(trailing: 0) {
+        InputRow(text: $language, id: "language", placeholder: "swift", limit: 30)
+    }
+}

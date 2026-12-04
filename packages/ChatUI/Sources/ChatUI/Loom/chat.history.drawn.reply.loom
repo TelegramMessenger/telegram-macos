@@ -1,0 +1,55 @@
+component DrawnReply(reply, key, selecting) {
+    ZStack(alignment: .topLeading) {
+        if reply.outer != "clear" {
+            Rect().fill(reply.background).frame(width: reply.w, height: reply.h)
+        }
+        if reply.bar {
+            let bar = reply.bar
+            Rect().fill(reply.main).frame(width: bar.w, height: bar.h)
+                .cornerRadius(reply.radius ? 0 : 1).offset(x: bar.x, y: bar.y)
+        }
+        if reply.particle {
+            Rect().frame(width: reply.w, height: reply.h)
+                .particles(image: reply.particle, shape: "rectangle", mode: "surface", birthRate: 20,
+                           lifetime: 3.2, velocity: 18, velocityRange: 3, emissionRange: 360,
+                           color: reply.main, scale: 0.1, scaleRange: 0.08, alphaSpeed: -0.25)
+        }
+        for image in reply.pattern key image.id {
+            Image(image.name).tint(reply.main).frame(width: image.w, height: image.h)
+                .offset(x: image.x, y: image.y).opacity(image.opacity)
+        }
+        for image in reply.images key image.id {
+            Image(image.name).frame(width: image.w, height: image.h).offset(x: image.x, y: image.y)
+        }
+        if reply.gift {
+            Text(spans: [["text": "🤡", "emoji": reply.gift, "size": 16, "color": reply.main]])
+                .frame(width: 20, height: 20).offset(x: reply.w - 31, y: 5).opacity(0.6)
+        }
+        if count(reply.loading) > 0 {
+            Rect().frame(width: reply.w, height: reply.h)
+                .gradient(type: "shimmer", colors: ["#74839133", "#74839159"])
+                .mask {
+                    ZStack(alignment: .topLeading) {
+                        for block in reply.loading key block.id {
+                            Rect().fill("white").cornerRadius(3).frame(width: block.w, height: block.h)
+                                .offset(x: block.x, y: block.y)
+                        }
+                    }.frame(width: reply.w, height: reply.h)
+                }
+                .id("reply-loading-\(key)").transition(.fade).animation(duration: 0.18, curve: "easeOut")
+        }
+        for part in reply.text key part.id {
+            Text(spans: part.spans).lineLimit(part.lines).offset(x: part.x, y: part.y).contentTransition("textMorph")
+                .transition(.fade).animation(duration: 0.18, curve: "easeOut")
+        }
+        if reply.info {
+            let info = reply.info
+            Image(info.name).frame(width: info.w, height: info.h).offset(x: info.x, y: info.y)
+                .pressScale(1.03).id("reply-info-\(key)").accessibility(selecting ? "" : reply.infoLabel, role: selecting ? "" : "button")
+                .onAccessibilityPress { emit("drawnRow", key, "replyInfo", 0) }
+        }
+    }.frame(width: reply.w, height: reply.h).background(reply.outer == "clear" ? reply.background : reply.outer)
+        .cornerRadius(reply.radius).clip().offset(x: reply.x, y: reply.y)
+        .id("reply-\(key)").accessibility(selecting ? "" : reply.label, role: selecting ? "" : "button")
+        .onAccessibilityPress { emit("drawnRow", key, "reply", 0) }
+}

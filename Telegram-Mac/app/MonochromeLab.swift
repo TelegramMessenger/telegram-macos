@@ -5,7 +5,6 @@ import SwiftSignalKit
 import ColorPalette
 import TelegramTheme
 import ThemeSettings
-import GeneralRows
 import WidgetUI
 import SettingsUI
 
@@ -622,16 +621,29 @@ final class MonochromeLab {
         card.layout()
         buildModes(modes, scene: scene)
 
-        let rows = TableView(frame: NSMakeRect(0, 348, 340, 250))
+        put(text("APPEARANCE", colors.listGrayText, .normal(12)), side, 34, 356)
+        let rows = box(NSMakeRect(20, 378, 300, 176), colors.background, radius: 10)
         side.addSubview(rows)
-        let width = NSMakeSize(340, 250)
-        _ = rows.addItem(item: GeneralTextRowItem(width, stableId: 0, text: .plain("APPEARANCE"), viewType: .textTopItem))
-        _ = rows.addItem(item: GeneralInteractedRowItem(width, stableId: 1, name: "Auto-Night Mode", type: .switchable(true), viewType: .firstItem))
-        _ = rows.addItem(item: GeneralInteractedRowItem(width, stableId: 2, name: "Large Emoji", type: .switchable(false), viewType: .innerItem))
-        _ = rows.addItem(item: GeneralInteractedRowItem(width, stableId: 3, name: "Color Theme", type: .nextContext("Monochrome"), viewType: .innerItem))
-        _ = rows.addItem(item: GeneralInteractedRowItem(width, stableId: 4, name: "Log Out", nameStyle: ControlStyle(font: .normal(.title), foregroundColor: colors.redUI), type: .none, viewType: .lastItem))
-        _ = rows.addItem(item: GeneralTextRowItem(width, stableId: 5, text: .plain("Monochrome uses one neutral ramp; only red and green keep a hue."), viewType: .textBottomItem))
-        keep.append(rows)
+        let specs: [(String, String?, Bool?, NSColor)] = [
+            ("Auto-Night Mode", nil, true, colors.text),
+            ("Large Emoji", nil, false, colors.text),
+            ("Color Theme", "Monochrome", nil, colors.text),
+            ("Log Out", nil, nil, colors.redUI),
+        ]
+        for (index, spec) in specs.enumerated() {
+            let y = CGFloat(index) * 44
+            put(text(spec.0, spec.3, .normal(.title)), rows, 14, y + 13)
+            if let value = spec.1 {
+                put(text(value, colors.grayText, .normal(.title)), rows, 190, y + 13)
+            }
+            if let on = spec.2 {
+                rows.addSubview(box(NSMakeRect(250, y + 13, 36, 20), on ? colors.accent : colors.grayForeground, radius: 10))
+            }
+            if index < specs.count - 1 {
+                rows.addSubview(box(NSMakeRect(14, y + 43, 286, 1), colors.border))
+            }
+        }
+        put(text("Monochrome uses one neutral ramp; only red and green keep a hue.", colors.listGrayText, .normal(12), width: 280), side, 34, 560)
 
         let primary = box(NSMakeRect(20, 604, 96, 32), colors.accent, radius: 10)
         side.addSubview(primary)

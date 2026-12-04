@@ -1,0 +1,242 @@
+meta done = "Navigation.Done"
+meta analytics = "passport.address"
+meta ready = "data"
+
+import navigate
+import passport
+import ui
+
+state data = ["ready": false, "hasMainField": false, "hasRelative": false, "hasTranslation": false, "canDelete": false, "deleteTitle": "", "deleteConfirm": "", "deleteOption": "", "street1": "", "street2": "", "city": "", "region": "", "countryCode": "", "countryName": "", "postcode": "", "errors": [:], "files": [], "translations": [], "canAddFile": true, "canAddTranslation": true] from passport.addressState()
+state street1 = ""
+state street2 = ""
+state city = ""
+state region = ""
+state countryCode = ""
+state countryName = ""
+state postcode = ""
+state postcodeLatinError = false
+state seeded = false
+state loaded = ["street1": "", "street2": "", "city": "", "region": "", "country": "", "postcode": ""]
+state cleared = [:]
+
+func draft() = ["street1": street1, "street2": street2, "city": city, "region": region, "country": countryCode, "postcode": postcode]
+func fieldError(id) = id == "postcode" && postcodeLatinError ? l10n("SecureId.InputError.LatinOnly") : (cleared[id] == true ? "" : (data.errors[id] ?? ""))
+
+on change(name) {
+    if name == "data" && data.ready && !seeded {
+        seeded = true
+        street1 = data.street1
+        street2 = data.street2
+        city = data.city
+        region = data.region
+        countryCode = data.countryCode
+        countryName = data.countryName
+        postcode = data.postcode
+        loaded = draft()
+    }
+}
+
+on edited() {
+    let d = draft()
+    if d.street1 != loaded.street1 { cleared["street1"] = true }
+    if d.street2 != loaded.street2 { cleared["street2"] = true }
+    if d.city != loaded.city { cleared["city"] = true }
+    if d.region != loaded.region { cleared["region"] = true }
+    if d.country != loaded.country { cleared["country"] = true }
+    if d.postcode != loaded.postcode { cleared["postcode"] = true }
+}
+
+on back() {
+    if draft() != loaded {
+        ui.confirm("discard", l10n("SecureId.DiscardChanges.Header"), l10n("SecureId.DiscardChanges.Text"), l10n("Alert.Confirm.Discard"))
+    } else {
+        navigate.back()
+    }
+}
+
+on discard() { navigate.back() }
+
+on input(id, raw) {
+    if id == "postcode" {
+        let filtered = passport.filterLatin(raw, true)
+        postcode = filtered.text
+        postcodeLatinError = filtered.invalid
+    }
+    emit("edited")
+}
+
+on pickCountry() {
+    passport.pickCountry("countryPicked", l10n("SecureId.Address.Country.Placeholder"), countryCode)
+}
+
+on countryPicked(code, name) {
+    countryCode = code
+    countryName = name
+    emit("edited")
+}
+
+on done() {
+    var failed = false
+    if data.hasMainField {
+        if street1 == "" { ui.shake("street1"); failed = true }
+        if countryCode == "" { ui.shake("country"); failed = true }
+        if city == "" { ui.shake("city"); failed = true }
+        if postcode == "" { ui.shake("postcode"); failed = true }
+    }
+    if data.hasRelative {
+        if count(data.files) == 0 { ui.shake("uploadScan"); failed = true }
+        let uploadingFile = find(data.files, d => d.uploading)
+        if uploadingFile != nil { ui.shake(uploadingFile.id); failed = true }
+        if data.hasTranslation {
+            let uploadingTr = find(data.translations, d => d.uploading)
+            if uploadingTr != nil { ui.shake(uploadingTr.id); failed = true }
+        }
+    }
+    if !failed {
+        passport.saveAddress("addressSaved", ["street1": street1, "street2": street2, "city": city, "region": region, "countryCode": countryCode, "postcode": postcode])
+    }
+}
+
+on addressSaved(ok, failedIds) {
+    if ok {
+        ui.done()
+    } else {
+        if count(failedIds) > 0 { ui.shake(failedIds[0]) }
+        if count(failedIds) > 1 { ui.shake(failedIds[1]) }
+        if count(failedIds) > 2 { ui.shake(failedIds[2]) }
+        if count(failedIds) > 3 { ui.shake(failedIds[3]) }
+    }
+}
+
+on deleteTap() {
+    if data.deleteOption != "" {
+        ui.confirmOption("deleteConfirmed", data.deleteConfirm, l10n("Alert.OK"), data.deleteOption, l10n("Telegram.PassportController"), true)
+    } else {
+        ui.confirm("deleteConfirmedSingle", l10n("Telegram.PassportController"), data.deleteConfirm)
+    }
+}
+
+on deleteConfirmed(includePrimary) {
+    passport.deleteAddress("deleted", includePrimary)
+}
+
+on deleteConfirmedSingle() {
+    passport.deleteAddress("deleted", !data.hasRelative)
+}
+
+on deleted(ok) {
+    if ok { ui.done() }
+}
+
+on removed() {
+    passport.clearAddressIntermediate()
+}
+
+component LegacyField(label, text, id, placeholder, limit = 255, error = "") {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text(label).font(.body).color(.text).lineLimit(1).frame(width: label == "" ? 32 : 104)
+            TextField(placeholder, text: text).limit(limit).id(id).fillWidth().onChange { emit("input", id, text) }
+        }.pixelCenter().padding(leading: 20, trailing: 20, top: 12, bottom: 9).frame(minHeight: 41).fillWidth()
+        if error != "" {
+            Text(error).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
+        }
+        Divider().padding(h: 20)
+    }.fillWidth()
+}
+
+component DocumentRow(doc, slot) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            ZStack {
+                Image(doc.thumb).frame(width: 60, height: 50).cornerRadius(4).id(doc.id).onTap { passport.openGallery(doc.id) }
+                if doc.uploading {
+                    RadialProgress("fetching", progress: doc.progress).frame(width: 36, height: 36).onTap { passport.removeDocument(slot, doc.id) }
+                }
+            }.frame(width: 60, height: 50).margin(trailing: 10)
+            VStack(spacing: 4, alignment: .leading) {
+                Text(doc.header).font(.body).color(.text).lineLimit(1)
+                Text(doc.status).font(.body).color(doc.isError ? "red" : "secondary").lineLimit(1)
+            }.fillWidth()
+            ImageButton(image: "icon.stickerPackDelete", scale: 1.03).onTap { passport.removeDocument(slot, doc.id) }.id("delete_" + doc.id).accessibility(l10n("VoiceOver.Common.Delete")).padding(leading: 10)
+        }.pixelCenter().padding(h: 20).frame(height: 60).fillWidth().id("row_" + doc.id)
+        Divider().padding(leading: 90, trailing: 20)
+    }.fillWidth()
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if data.ready {
+            SectionGap()
+            if data.hasMainField {
+                Text(l10n("SecureId.Address.Header")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 2, trailing: 20).fillWidth()
+                LegacyField(label: l10n("SecureId.Address.Street.Placeholder"), text: $street1, id: "street1", placeholder: l10n("SecureId.Address.Street.InputPlaceholder"), error: fieldError("street1"))
+                LegacyField(label: "", text: $street2, id: "street2", placeholder: l10n("SecureId.Address.Street1.InputPlaceholder"), error: fieldError("street2"))
+                LegacyField(label: l10n("SecureId.Address.City.Placeholder"), text: $city, id: "city", placeholder: l10n("SecureId.Address.City.InputPlaceholder"), error: fieldError("city"))
+                LegacyField(label: l10n("SecureId.Address.Region.Placeholder"), text: $region, id: "region", placeholder: l10n("SecureId.Address.Region.InputPlaceholder"), error: fieldError("region"))
+                VStack(spacing: 0, alignment: .leading) {
+                    HStack(spacing: 0) {
+                        Text(l10n("SecureId.Address.Country.Placeholder")).font(.body).color(.text).lineLimit(1).frame(width: 104)
+                        Text(countryName != "" ? countryName : l10n("SecureId.Address.Country.Placeholder")).font(.body).color(countryName != "" ? "text" : "secondary").lineLimit(1).fillWidth()
+                    }.pixelCenter().padding(h: 20).frame(height: 41).fillWidth().pressColor(.highlight).onTap { emit("pickCountry") }.id("country")
+                    if fieldError("country") != "" {
+                        Text(fieldError("country")).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
+                    }
+                    Divider().padding(h: 20)
+                }.fillWidth()
+                LegacyField(label: l10n("SecureId.Address.Postcode.Placeholder"), text: $postcode, id: "postcode", placeholder: l10n("SecureId.Address.Postcode.InputPlaceholder"), limit: 10, error: fieldError("postcode"))
+                SectionGap()
+            }
+            if data.hasRelative {
+                Text(l10n("SecureId.Scans.Header")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 2, trailing: 20).fillWidth()
+                if fieldError("scan") != "" {
+                    Text(fieldError("scan")).font(.body).color(.red).padding(leading: 20, top: 2, bottom: 4, trailing: 20).fillWidth()
+                }
+                for doc in data.files key doc.id {
+                    DocumentRow(doc: doc, slot: "file")
+                }
+                if data.canAddFile {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            RowTitle(text: count(data.files) > 0 ? l10n("SecureId.UploadAdditionalScan") : l10n("SecureId.UploadScan"), color: "accent")
+                            Spacer()
+                        }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("file") }.id("uploadScan")
+                        Divider().padding(h: 20)
+                    }.fillWidth()
+                }
+                Text(l10n("SecureId.IdentityScan.Description")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 2, trailing: 20).fillWidth()
+                if data.hasTranslation {
+                    SectionGap()
+                    Text(l10n("SecureId.Translation.Header")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 2, trailing: 20).fillWidth()
+                    if fieldError("translation") != "" {
+                        Text(fieldError("translation")).font(.body).color(.red).padding(leading: 20, top: 2, bottom: 4, trailing: 20).fillWidth()
+                    }
+                    for doc in data.translations key doc.id {
+                        DocumentRow(doc: doc, slot: "translation")
+                    }
+                    if data.canAddTranslation {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 0) {
+                                RowTitle(text: count(data.translations) > 0 ? l10n("SecureId.UploadAdditionalScan") : l10n("SecureId.UploadScan"), color: "accent")
+                                Spacer()
+                            }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("translation") }.id("uploadTranslation")
+                            Divider().padding(h: 20)
+                        }.fillWidth()
+                    }
+                    Text(l10n("SecureId.Translation.Desc")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 2, trailing: 20).fillWidth()
+                }
+            }
+            SectionGap()
+            if data.canDelete {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        RowTitle(text: data.deleteTitle, color: "red")
+                        Spacer()
+                    }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("deleteTap") }.id("delete")
+                    Divider().padding(h: 20)
+                }.fillWidth()
+                SectionGap()
+            }
+        }
+    }.background(.card)
+}.background(.background).fillHeight()

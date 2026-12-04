@@ -1,0 +1,152 @@
+import chatInputState
+import "./chat.input.state.chrome.view.loom"
+
+component ChatInputStatePart(key, st) {
+    let s = st.s
+    if s.chrome {
+        ChatInputStateChrome(key: key, c: s.chrome) {
+            ChatInputStateContent(key: key, s: s, pressed: false)
+        }
+    } else {
+        ChatInputStateContent(key: key, s: s, pressed: st.pressed)
+    }
+}
+
+component ChatInputStateContent(key, s, pressed) {
+    let idp = key == "" ? "" : key + "."
+    ZStack(alignment: .topLeading) {
+        if s.kind == "action" {
+            if s.mode == "accent" {
+                if s.chrome {
+                    ZStack {}
+                        .frame(width: s.cw - 4, height: s.ch - 4)
+                        .background(s.accent)
+                        .cornerRadius((s.ch - 4) / 2, curve: "continuous")
+                        .pressColor(s.accentPressed)
+                        .pressOpacity(1)
+                        .margin(leading: s.cx + 2, top: 2)
+                        .accessibility(role: "none")
+                        .onTap { chatInputState.action() }
+                        .id(idp + "accent")
+                } else {
+                    Rect()
+                        .frame(width: s.cw - 4, height: s.ch - 4)
+                        .margin(leading: s.cx + 2, top: 2)
+                        .cornerRadius((s.ch - 4) / 2, curve: "continuous")
+                        .fill(pressed ? s.accentPressed : s.accent)
+                        .id(idp + "accent")
+                }
+            }
+            if s.mode == "bot" {
+                Glare(radius: s.ch / 2)
+                    .frame(width: s.cw, height: s.ch)
+                    .margin(leading: s.cx)
+                    .id(idp + "shimmer")
+            }
+            for k in [s.key] key k {
+                Text(s.title)
+                    .font(size: 14, weight: s.weight)
+                    .color(s.color)
+                    .lineLimit(1)
+                    .frame(maxWidth: s.tw)
+                    .margin(leading: s.x, top: s.y)
+                    .transition("fade+blur8/0.2|fade+blur8/0.2")
+                    .animation(duration: 0.2, curve: "easeInOut")
+                    .accessibility(s.title, role: "button")
+                    .onTap { chatInputState.action() }
+                    .id(idp + "title." + str(k))
+            }
+        } else if s.kind == "block" {
+            ZStack {
+                Text(s.text)
+                    .font(size: 13)
+                    .color(s.color)
+                    .markdown(["weight": "medium", "color": s.color, "link": "medium"])
+                    .textAlign(.center)
+                    .frame(maxWidth: s.maxW)
+                    .onLink { chatInputState.link(url) }
+                    .id(idp + "block")
+            }
+                .pixelCenter("round")
+                .frame(width: s.w, height: s.h)
+        } else if s.kind == "restricted" {
+            ZStack {
+                Text(s.text)
+                    .font(size: 13)
+                    .color(s.color)
+                    .textAlign(.center)
+                    .frame(maxWidth: s.maxW)
+                    .id(idp + "restricted")
+            }
+                .pixelCenter("round")
+                .frame(width: s.w, height: s.h)
+        } else if s.kind == "frozen" {
+            ZStack {
+                Text(spans: s.spans)
+                    .font(size: 13)
+                    .textAlign(.center)
+                    .frame(maxWidth: s.maxW)
+                    .accessibility(s.label, role: "button")
+                    .onTap { chatInputState.action() }
+                    .id(idp + "frozen")
+            }
+                .pixelCenter("round")
+                .frame(width: s.w, height: s.h)
+        } else if s.kind == "setup" {
+            for k in [s.key] key k {
+                ZStack(alignment: .topLeading) {
+                    Text(s.title)
+                        .font(size: 13, weight: .medium)
+                        .color(s.titleColor)
+                        .lineLimit(1)
+                        .frame(maxWidth: s.textW)
+                        .margin(leading: 16, top: s.titleY)
+                        .id(idp + "setupTitle")
+                    Text(s.text)
+                        .font(size: 11)
+                        .color(s.textColor)
+                        .lineLimit(s.lines)
+                        .frame(maxWidth: s.textW)
+                        .margin(leading: 16, top: s.textY)
+                        .id(idp + "setupText")
+                }
+                    .frame(width: s.w, height: s.h)
+                    .transition("fade|")
+                    .animation(duration: 0.2, curve: "easeOut")
+                    .id(idp + "setupCopy." + str(k))
+            }
+            if s.progress {
+                Rect()
+                    .frame(width: s.textW, height: 3)
+                    .margin(leading: 16, top: s.trackY)
+                    .cornerRadius(1.5)
+                    .fill(s.track)
+                    .id(idp + "setupTrack")
+                Rect()
+                    .frame(width: s.fillW, height: 3)
+                    .margin(leading: 16, top: s.trackY)
+                    .cornerRadius(1.5)
+                    .fill(s.accent)
+                    .animation(s.motion)
+                    .id(idp + "setupFill")
+            }
+            ZStack(alignment: .topLeading) {
+                Text(s.action)
+                    .font(size: 13, weight: .medium)
+                    .color(s.actionColor)
+                    .lineLimit(1)
+                    .margin(leading: s.actionX, top: s.actionY)
+            }
+                .frame(width: s.bw, height: 30)
+                .background(s.accent)
+                .cornerRadius(15)
+                .pressColor(s.accentPressed)
+                .pressScale(1.03)
+                .margin(leading: s.bx, top: s.by)
+                .accessibility(s.action, role: "button")
+                .onTap { chatInputState.action() }
+                .id(idp + "setupButton")
+        }
+    }
+        .frame(width: s.w, height: s.h)
+}

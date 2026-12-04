@@ -1,0 +1,227 @@
+import telegram
+import store
+import plugin
+import time
+import ui from "./chrome.loom"
+import tpl from "./templates.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state storedTemplates = nil from store.watch("templates", nil)
+state draftLog = [] from store.watch("draftLog", [])
+state now = 1795350000 from time.now(60000, false)
+
+state activePeer = nil
+state category: tpl.ReplyCategory = .all
+state tab: tpl.ReplyTab = .browse
+state selectedId = "tpl-status"
+state topicInput = "Loom plugin release"
+state newTitle = ""
+state newSlug = ""
+state newBody = "Hi {{name}}, following up on {{topic}} — {{me}}"
+state notice = ""
+state errMsg = ""
+state toastJob = nil
+
+state meProfile = "__loading__" from telegram.profile.self()
+state peerProfile = "__loading__" from telegram.profile.peer(id: activePeer)
+
+async func flash(text: string) {
+    notice = text
+    toastJob.cancel()
+    toastJob = after(3.0) { notice = "" }
+}
+
+async func requestAccess(perm: string) {
+    errMsg = ""
+    try {
+        let ok = await plugin.request(perm)
+        if !ok { errMsg = l10n("GrantDeclined", perm) }
+    } catch err {
+        errMsg = l10n("GrantError", err)
+    }
+}
+
+async func insertDraftConfirmed(rendered: string, title: string) {
+    if trim(rendered) == "" { return }
+    errMsg = ""
+    var ok = false
+    if contains(grants, "drafts.write") && activePeer != nil {
+        try {
+            let res = await telegram.write.saveDraft(activePeer, rendered, nil, nil)
+            ok = res != nil && res.status == "executed"
+        } catch err {
+            ok = false
+        }
+    }
+    if !ok {
+        try {
+            ok = await plugin.confirm(
+                l10n("ConfirmDraftTitle"),
+                l10n("ConfirmDraftBody", title, rendered),
+                l10n("InsertDraftAction"),
+                false
+            )
+        } catch err {
+            errMsg = l10n("ConfirmError", err)
+            return
+        }
+    }
+    if ok {
+        let entry = [
+            "id": uuid(rendered + ":" + str(now)),
+            "peerId": activePeer ?? "",
+            "title": title,
+            "text": rendered,
+            "timestamp": round(now)
+        ]
+        let prev = store.get("draftLog") ?? []
+        store.set("draftLog", slice([entry] + prev, 0, 20))
+        if contains(grants, "notifications") {
+            let sent = await plugin.notify(l10n("DraftNotify", title))
+        }
+        await flash(l10n("DraftQueuedNotice"))
+    }
+}
+
+on invoke(input) {
+    if input.peerId != nil { activePeer = input.peerId }
+    let querySlug = input.point == "command" ? trim(input.arguments ?? "") : (input.payload != nil ? trim(input.payload.slug ?? "") : "")
+    if querySlug != "" {
+        let all = tpl.resolvedTemplates(store.get("templates"))
+        let matched = tpl.findBySlug(all, querySlug)
+        if matched != nil {
+            selectedId = matched.id
+            tab = .browse
+        }
+    }
+}
+
+on storeError(reason, key) { errMsg = l10n("StoreError", reason) }
+exclusive on grantProfile() { await requestAccess("profile.read") }
+exclusive on grantStore() { await requestAccess("store") }
+exclusive on insertDraft(rendered, title) { await insertDraftConfirmed(rendered, title) }
+
+ScrollView {
+    let hasStore = contains(grants, "store")
+    let hasProfile = contains(grants, "profile.read")
+    let allTemplates = tpl.resolvedTemplates(storedTemplates)
+    let visibleTemplates = tpl.byCategory(allTemplates, category)
+    let activeTemplate = tpl.findById(allTemplates, selectedId)
+    let peerTitle = peerProfile != "__loading__" && peerProfile != nil ? (peerProfile.title ?? l10n("DefaultChat")) : l10n("DefaultChat")
+    let selfName = meProfile != "__loading__" && meProfile != nil ? (meProfile.title ?? l10n("DefaultMe")) : l10n("DefaultMe")
+    let dateText = formatDate(now, "short") ?? "Today"
+    let rendered = activeTemplate != nil ? tpl.renderBody(activeTemplate.body, peerTitle, peerTitle, selfName, dateText, topicInput == "" ? l10n("DefaultTopic") : topicInput) : ""
+    let activeVars = activeTemplate != nil ? tpl.extractVars(activeTemplate.body) : []
+
+    VStack(spacing: 12, alignment: .leading) {
+        ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {}
+
+        Segments(titles: [l10n("TabBrowse"), l10n("TabCreate")], selected: tab == .browse ? 0 : 1, compact: true)
+            .frame(height: 30).fillWidth()
+            .onChange { tab = newValue == 0 ? .browse : .create }
+            .id("reply-tabs")
+
+        if !hasStore {
+            ui.StateCard(kind: "denied", title: l10n("StoreDeniedTitle"), detail: l10n("StoreDeniedBody")) {
+                Button(l10n("GrantStore")) { emit("grantStore") }.id("grant-store")
+            }.id("permission-denied")
+        } else {
+            if !hasProfile {
+                ui.StateCard(kind: "denied", title: l10n("ProfileHintTitle"), detail: l10n("ProfileHintBody")) {
+                    Button(l10n("GrantProfile")) { emit("grantProfile") }.id("grant-profile")
+                }.id("profile-denied")
+            } else if meProfile == "__loading__" {
+                ui.StateCard(kind: "loading", title: l10n("LoadingProfile"), detail: l10n("LoadingDetail")).id("profile-loading")
+            } else if meProfile == nil {
+                ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorProfileBody")).id("profile-error")
+            }
+
+            if tab == .browse {
+                HStack(spacing: 6) {
+                    for cat in tpl.categories key cat {
+                        let on = category == cat
+                        Text(l10n("Cat_" + cat))
+                            .font(size: 11, weight: on ? .semibold : .regular)
+                            .padding(h: 9, v: 4)
+                            .background(on ? .accent : .surface)
+                            .color(on ? .accentText : .text)
+                            .cornerRadius(10)
+                            .onTap { category = cat }
+                            .id("cat-" + cat)
+                    }
+                }
+
+                if count(visibleTemplates) == 0 {
+                    ui.StateCard(kind: "empty", title: l10n("EmptyCatTitle"), detail: l10n("EmptyCatBody")).id("templates-empty")
+                } else {
+                    VStack(spacing: 6, alignment: .leading) {
+                        for item in visibleTemplates key item.id {
+                            let chosen = activeTemplate != nil && activeTemplate.id == item.id
+                            HStack(spacing: 8) {
+                                VStack(spacing: 2, alignment: .leading) {
+                                    Text(item.title).font(size: 13, weight: .semibold).color(chosen ? .accentText : .text)
+                                    Text("/qr " + item.slug).font(size: 10).monospaced().color(chosen ? .accentText : .secondary)
+                                }.grow(1)
+                                Text(l10n("Cat_" + item.category)).font(size: 10).color(chosen ? .accentText : .secondary)
+                            }.padding(10).fillWidth().background(chosen ? .accent : .card).cornerRadius(10).onTap {
+                                selectedId = item.id
+                            }.id("tpl-" + item.id)
+                        }
+                    }
+                }
+
+                if activeTemplate != nil {
+                    VStack(spacing: 8, alignment: .leading) {
+                        HStack {
+                            Text(l10n("PreviewHeading")).font(size: 12, weight: .semibold)
+                            Spacer()
+                            Text(l10nPlural("VarCount", count(activeVars))).font(size: 10).color(.secondary)
+                        }.fillWidth()
+                        TextField(l10n("TopicPlaceholder"), text: $topicInput).limit(120).frame(height: 30).fillWidth().id("topic-input")
+                        Wrap(spacing: 5) {
+                            for v in activeVars key v {
+                                Text("{{\(v)}}").font(size: 10).monospaced().padding(h: 6, v: 2).background(.surface).color(.accent).cornerRadius(6)
+                            }
+                        }
+                        Text(rendered).font(size: 13).selectable().padding(10).fillWidth().background(.surface).cornerRadius(8).id("draft-preview")
+                        HStack(spacing: 8) {
+                            Button(l10n("InsertDraftAction")) { emit("insertDraft", rendered, activeTemplate.title) }.id("insert-draft")
+                            Spacer()
+                            Text(l10nPlural("QueuedCount", count(draftLog ?? []))).font(size: 11).color(.secondary)
+                        }.fillWidth()
+                    }.padding(12).fillWidth().background(.card).cornerRadius(12)
+                }
+            } else {
+                VStack(spacing: 8, alignment: .leading) {
+                    Text(l10n("NewTemplateHeading")).font(size: 13, weight: .semibold)
+                    TextField(l10n("TitlePlaceholder"), text: $newTitle).limit(60).frame(height: 30).fillWidth().id("new-title")
+                    TextField(l10n("SlugPlaceholder"), text: $newSlug).limit(24).frame(height: 30).fillWidth().id("new-slug")
+                    TextField(l10n("BodyPlaceholder"), text: $newBody).limit(300).frame(height: 34).fillWidth().id("new-body")
+                    Text(l10n("VarsHelp")).font(size: 11).color(.secondary).fillWidth()
+                    Button(l10n("SaveTemplateAction")) {
+                        if trim(newTitle) != "" && trim(newBody) != "" {
+                            let current = tpl.resolvedTemplates(store.get("templates"))
+                            let cleanSlug = trim(newSlug) == "" ? "custom" : lower(trim(newSlug))
+                            let id = uuid(newTitle + ":" + cleanSlug)
+                            let record = ["id": id, "slug": cleanSlug, "title": trim(newTitle), "category": "support", "body": trim(newBody)]
+                            store.set("templates", [record] + filter(current, x => x.id != id))
+                            selectedId = id
+                            newTitle = ""
+                            newSlug = ""
+                            tab = .browse
+                            notice = l10n("TemplateSaved")
+                        }
+                    }.disabled(trim(newTitle) == "" || trim(newBody) == "").id("save-template")
+                }.padding(12).fillWidth().background(.card).cornerRadius(12)
+            }
+        }
+
+        if errMsg != "" {
+            Text(errMsg).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8)
+        }
+        if notice != "" {
+            Text(notice).font(size: 11).color(.accent).padding(8).fillWidth().background(color(.accent, opacity: 0.12)).cornerRadius(8).id("draft-notice")
+        }
+    }.padding(14).fillWidth()
+}.fillWidth().fillHeight().background(.groupedBackground)

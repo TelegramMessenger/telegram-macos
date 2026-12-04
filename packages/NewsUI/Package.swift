@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 import Foundation
@@ -28,19 +28,20 @@ let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.app
 
 let deps: [(String, String)] = [
     ("AlertsUI", "../AlertsUI"),
+    ("AvatarUI", "../AvatarUI"),
+    ("InputDataUI", "../InputDataUI"),
     ("SharedCore", "../SharedCore"),
     ("HiddenChats", "../HiddenChats"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("LocalAnimations", "../LocalAnimations"),
-    ("AvatarUI", "../AvatarUI"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("PremiumStatusUI", "../PremiumStatusUI"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("MessageTextUtils", "../MessageTextUtils"),
     ("TelegramMedia", "../TelegramMedia"),
-    ("RevealOptions", "../RevealOptions"),
+    ("ShortPeerRow", "../ShortPeerRow"),
 ]
 
 let package = Package(
@@ -51,19 +52,29 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "NewsUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/NewsUI"),
+            path: "Sources/NewsUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "NewsUITests",
             dependencies: [
                 "NewsUI",
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "rnoise", package: "rnoise"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
             ],
             linkerSettings: [
                 .unsafeFlags(coreLinkerFlags),

@@ -1,8 +1,16 @@
 import Foundation
+import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import Postbox
 import TGUIKit
 import InAppSettings
+
+public func shareFolderPremiumLimits(context: any AccountContextProtocol, environment: SidebarUIEnvironment, current: ChatListFilter, links: [ExportedChatFolderLink]?) -> Signal<(limitFilters: Bool, limitInvites: Bool), NoError> {
+    return chatListFilterPreferences(engine: context.engine) |> take(1) |> map { data in
+        return sidebarSharingLimits(filters: data.list, current: current, links: links, isPremium: context.isPremium, limits: environment.limits)
+    }
+}
 
 func sidebarFilterIncluding(_ filter: ChatListFilter, peerIds: [PeerId], maximumPeers: Int, categoryForPeer: (PeerId) -> ChatListFilterPeerCategories?, keepsUnlisted: (PeerId) -> Bool = { _ in false }) -> ChatListFilter {
     let categories = peerIds.filter {
@@ -90,7 +98,8 @@ func sidebarMenuAddingPeers(_ data: ChatListFilterData, peerIds: [PeerId], keeps
 }
 
 func sidebarResortRange(rowCount: Int, isPremium: Bool) -> NSRange {
-    return isPremium ? NSMakeRange(1, rowCount - 1) : NSMakeRange(2, rowCount - 2)
+    let location = isPremium ? 0 : min(1, rowCount)
+    return NSRange(location: location, length: rowCount - location)
 }
 
 func sidebarReorderedFilters(_ filters: [ChatListFilter], from: Int, to: Int, rangeLocation: Int, offset: Int) -> [ChatListFilter] {

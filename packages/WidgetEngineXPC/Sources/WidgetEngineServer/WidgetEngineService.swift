@@ -1,3 +1,5 @@
+import LoomAssetServer
+import LoomAssetWire
 import Foundation
 import Security
 import WidgetSandbox
@@ -169,8 +171,9 @@ final class WidgetEngineSession: NSObject, WidgetEngineServiceXPC {
 
     func prewarm() { current?.prewarm() }
 
-    func start(html: String, config: Data) {
-        guard html.utf8.count <= 4 << 20, config.count <= 1 << 20, let decoded = SandboxRemoteCoding.decodeConfig(config) else {
+    func start(html: String, config: SandboxConfigWire) {
+        let decoded = config.config
+        guard html.utf8.count <= 4 << 20 else {
             sink.remoteDied("invalid widget start options")
             return
         }
@@ -189,19 +192,19 @@ final class WidgetEngineSession: NSObject, WidgetEngineServiceXPC {
         current?.viewport(innerWidth: width, innerHeight: height, dpr: dpr)
     }
     func resize(_ json: String) { if json.utf8.count <= 1 << 20 { current?.resize(json) } }
-    func theme(_ theme: String, params: Data) {
-        guard theme.utf8.count <= 64, params.count <= 1 << 20 else { return }
-        current?.theme(theme, params: WidgetEngineXPCInterface.decode(strings: params))
+    func theme(_ theme: String, params: NSDictionary) {
+        guard theme.utf8.count <= 64, let params = WidgetEngineXPCInterface.strings(params) else { return }
+        current?.theme(theme, params: params)
     }
 
     func contentSafeArea(_ area: Data) {
-        guard area.count <= 16384, let area = SandboxRemoteCoding.decodeSafeArea(area) else { return }
+        guard let values = WidgetEngineXPCInterface.decode(doubles: area, max: 6), let area = SandboxRemoteCoding.safeArea(values) else { return }
         current?.contentSafeArea(area)
     }
 
-    func setData(_ data: Data) {
-        guard data.count <= 1 << 20, let data = SandboxRemoteCoding.decodeData(data) else { return }
-        current?.setData(data)
+    func setData(chatData: String?, publicData: String?) {
+        guard (chatData?.utf8.count ?? 0) <= 1 << 20, (publicData?.utf8.count ?? 0) <= 1 << 20 else { return }
+        current?.setData(WidgetData(chatData: chatData, publicData: publicData))
     }
 
     func setVisible(_ visible: Bool) { current?.setVisible(visible) }
@@ -216,8 +219,8 @@ final class WidgetEngineSession: NSObject, WidgetEngineServiceXPC {
 
     func stop(_ reason: String) { if reason.utf8.count <= 4096 { current?.stop(reason: reason) } }
 
-    func answer(request id: Int, outcome: Data) {
-        guard outcome.count <= 1 << 20, let outcome = SandboxRemoteCoding.decodeOutcome(outcome) else { return }
+    func answer(request id: Int, answered: Bool, result: String?, failure: String?) {
+        guard (failure?.utf8.count ?? 0) <= 64, let outcome = SandboxRemoteCoding.outcome(answered: answered, result: result, failure: failure) else { return }
         current?.answer(request: id, outcome: outcome)
     }
 
@@ -269,11 +272,26 @@ final class ProxySink: SandboxRemoteSink {
     func remoteRequestsFrame() { proxy?.requestsFrame() }
     func remoteLog(level: String, text: String) { proxy?.log(level, text: text) }
     func remoteDiag(kind: String, detail: String) { proxy?.diag(kind, detail: detail) }
-    func remoteBridge(method: String, argsJson: String) { proxy?.bridge(method, args: argsJson) }
+    func remoteBridge(method: String, argsJson: String) {
+        guard method.utf8.count <= 64 else { return }
+        proxy?.bridge(method, args: Self.preparedJSON(Data(argsJson.utf8)))
+    }
     func remoteCopyText(_ text: String) { proxy?.copyText(text) }
     func remoteRequest(id: Int, data: String, wallet: Bool) { proxy?.request(id, data: data, wallet: wallet) }
-    func remoteWallet(id: Int, payload: Data) { proxy?.wallet(id, payload: payload) }
-    func remoteStorage(_ commitJson: String) { proxy?.storage(commitJson) }
+    func remoteWallet(id: Int, payload: Data) {
+        proxy?.wallet(id, payload: Self.preparedJSON(payload))
+    }
+    func remoteStorage(_ commitJson: String) {
+        let maximumCharacters = 2 * 12 * SdkPolicy.storageQuotaBytes + 64
+        let payload = commitJson.utf16.count <= maximumCharacters ? Self.preparedJSON(Data(commitJson.utf8)) : Data()
+        proxy?.storage(payload)
+    }
+
+    private static func preparedJSON(_ data: Data) -> Data {
+        let limits = LoomAssetValuePayload.Limits.widgetCallback
+        guard let value = try? LoomAssetJSONParser.parse(data, limits: limits, requiresRecord: false) else { return Data() }
+        return (try? LoomAssetValuePayload.encode(value, limits: limits)) ?? Data()
+    }
     func remoteResizeAnchor(_ edge: String) { proxy?.resizeAnchor(edge) }
     func remoteWatchesPublicData(_ on: Bool) { proxy?.watchesPublicData(on) }
     func remoteLoaded() { proxy?.loaded() }

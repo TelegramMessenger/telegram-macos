@@ -1,0 +1,25 @@
+export type ReminderItem { id: string, messageId: string, peerId: string, title: string, dueAt: int, done: bool, notified: bool }
+export enum ReminderFilter { upcoming, done }
+
+func defaultReminders(nowTs) = [
+    ["id": "rem-1", "messageId": "message:2:42:0:7", "peerId": "peer:2:42", "title": "Reply to Avery on TelegramEngine showcase", "dueAt": round(nowTs) + 1800, "done": false, "notified": false],
+    ["id": "rem-2", "messageId": "message:2:42:0:6", "peerId": "peer:2:42", "title": "Review PieChart Day/Night parity notes", "dueAt": round(nowTs) + 5400, "done": false, "notified": false]
+]
+
+func resolved(stored, nowTs) = stored != nil ? stored : defaultReminders(nowTs)
+
+func upcoming(items) = sortBy(filter(items ?? [], r => !(r.done ?? false)), r => r.dueAt ?? 0)
+
+func completed(items) = filter(items ?? [], r => r.done ?? false)
+
+func markDone(items, id) = map(items ?? [], r => r.id == id ? { ...r, done: true } : r)
+
+func snooze(items, id, deltaSeconds, nowTs) = map(items ?? [], r => r.id == id ? { ...r, dueAt: max(round(nowTs), r.dueAt ?? round(nowTs)) + deltaSeconds, done: false, notified: false } : r)
+
+func markNotified(items, dueIds) = map(items ?? [], r => contains(dueIds, r.id) ? { ...r, notified: true } : r)
+
+func dueNow(items, nowTs) = filter(items ?? [], r => !(r.done ?? false) && !(r.notified ?? false) && (r.dueAt ?? 0) <= round(nowTs))
+
+func dueLabel(dueAt, nowTs, overdueText, dueSoonText) =
+    dueAt <= round(nowTs) ? overdueText :
+    (dueAt - round(nowTs) < 60 ? dueSoonText : relativeDate(dueAt, round(nowTs)))

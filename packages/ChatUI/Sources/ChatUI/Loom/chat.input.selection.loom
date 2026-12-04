@@ -1,0 +1,34 @@
+import ui
+import "./chat.input.selection.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state s = [
+    "w": 0, "h": 52,
+    "motion": ["duration": 0],
+    "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "icon": "", "iconX": 0, "iconY": 0, "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": ""],
+    "forward": ["x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iconX": 0, "iconY": 0, "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": ""],
+    "count": ["x": 0, "y": 0, "w": 0, "h": 40, "text": "", "color": "text", "textX": 0, "textY": 0, "textW": 0, "textH": 0]
+]
+
+state held = false
+
+state glass = ["on": false, "hidden": false, "tint": [1, 1, 1, 0.4], "appearance": ""]
+
+on update(value) {
+    s = value
+}
+
+on hold(value) {
+    held = value
+}
+
+on glass(value) {
+    glass = value
+}
+
+ChatInputSelectionPart(key: "", st: ["s": s, "held": held, "glass": glass])

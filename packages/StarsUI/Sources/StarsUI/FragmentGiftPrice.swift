@@ -1,11 +1,7 @@
 import Cocoa
-import SwiftSignalKit
+import InputDataUI
 import TGUIKit
 import TelegramContext
-import TelegramTheme
-import InputDataUI
-import GeneralRows
-import Localization
 import CurrencyFormat
 
 public func fragmentGiftDisplayPrice(_ nanotons: Int64) -> String {
@@ -30,7 +26,7 @@ func fragmentGiftPriceNanotons(_ text: String) -> Int64? {
     return !scaleOverflow && !amountOverflow && amount > 0 ? amount : nil
 }
 
-private func fragmentGiftPriceInput(_ nanotons: Int64) -> String {
+func fragmentGiftPriceInput(_ nanotons: Int64) -> String {
     let whole = nanotons / 1_000_000_000
     let fraction = nanotons % 1_000_000_000
     guard fraction != 0 else { return String(whole) }
@@ -85,56 +81,18 @@ struct FragmentGiftPriceLimits {
 }
 
 func showFragmentGiftPrice(context: any AccountContextProtocol, window: Window, initialAmount: Int64?, title: String? = nil, isChangingPrice: Bool = false, completed: @escaping (Int64) -> Void) {
-    let limits = FragmentGiftPriceLimits(
-        minimum: context.appConfiguration.getGeneralValueDouble("ton_stargift_resale_amount_min", orElse: Double(FragmentGiftPriceLimits.defaultMinimum)),
-        maximum: context.appConfiguration.getGeneralValueDouble("ton_stargift_resale_amount_max", orElse: Double(FragmentGiftPriceLimits.defaultMaximum))
-    )
-    let title = title ?? strings().fragmentGiftPriceListOnFragment
-    let priceLabel = strings().fragmentGiftPricePriceInTON
-    let range = strings().fragmentGiftPriceAllowedPrice(fragmentGiftDisplayPrice(limits.minimum), fragmentGiftDisplayPrice(limits.maximum))
-    let icon = NSImage(named: "Wallet_TransactionGram")?.precomposed()
-    let identifier = InputDataIdentifier("fragment_listing_price")
-    let initial = initialAmount.map(fragmentGiftPriceInput) ?? ""
-    var lastAcceptedInput = initial
-    let rowData = InputDataRowData(
-        viewType: .singleItem,
-        allowsReplacementText: FragmentGiftPriceLimits.allowsReplacementText,
-        shouldShakeOnFilterCorrection: { limits.correctedInput($0)?.clamped == true }
-    )
-    let entries: [InputDataEntry] = [
-        .sectionId(0, type: .customModern(10)),
-        .input(sectionId: 1, index: 0, value: .string(initial), error: nil, identifier: identifier, mode: .plain, data: rowData, placeholder: .init(icon: icon, centersIconVertically: true), inputPlaceholder: priceLabel, filter: { text in
-            if text != lastAcceptedInput, let corrected = limits.correctedInput(text) {
-                lastAcceptedInput = corrected.text
+    let token = UUID().uuidString
+    if let controller = LoomScreens.controller(
+        "stars.fragment_price",
+        context: context,
+        state: FragmentGiftPriceLoomLibrary.state(initialAmount: initialAmount, title: title, isChangingPrice: isChangingPrice),
+        native: ["token": token],
+        onResult: { value in
+            if let amount = FragmentGiftPriceLoomLibrary.result(value, token: token) {
+                completed(amount)
             }
-            return lastAcceptedInput
-        }, limit: 30),
-        .desc(sectionId: 1, index: 1, text: .plain(range), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)),
-        .sectionId(1, type: .customModern(10)),
-    ]
-    let controller = InputDataController(dataSignal: .single(InputDataSignalValue(entries: entries)), title: title)
-    controller.autoInputAction = true
-    let acceptTitle = isChangingPrice ? strings().fragmentGiftPriceSavePrice : strings().starNftSellButtonSell
-    let interactions = ModalInteractions(acceptTitle: acceptTitle, accept: { [weak controller] in
-        controller?.validateInputValues()
-    }, singleButton: true)
-    controller.didAppear = { [weak controller] _ in
-        controller?.updateInputValues()
-    }
-    controller.updateDatas = { [weak interactions] data in
-        let text = data[identifier]?.stringValue ?? ""
-        interactions?.updateEnables(limits.validAmount(text) != nil)
-        return .none
-    }
-    let modal = InputDataModalController(controller, modalInteractions: interactions, size: NSMakeSize(340, 200))
-    controller.leftModalHeader = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak modal] in modal?.close() })
-    controller.validateData = { [weak modal] data in
-        guard let amount = data[identifier]?.stringValue.flatMap(limits.validAmount) else {
-            return .fail(.fields([identifier: .shake]))
         }
-        modal?.close()
-        completed(amount)
-        return .none
+    ) as? ModalViewController {
+        showModal(with: controller, for: window)
     }
-    showModal(with: modal, for: window)
 }

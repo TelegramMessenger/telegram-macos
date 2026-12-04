@@ -12,9 +12,9 @@ public enum HTMLRenderEngine: CaseIterable {
     var title: String {
         switch self {
         case .twidget:
-            return strings().htmlRenderEngineTwidget
+            return L.htmlRender.engineTwidget
         case .webKit:
-            return strings().htmlRenderEngineWebKit
+            return L.htmlRender.engineWebKit
         }
     }
 

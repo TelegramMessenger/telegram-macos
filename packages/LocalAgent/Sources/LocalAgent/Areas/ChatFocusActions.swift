@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentChatFocusEnvironment: AnyObject {
     func openChat(_ chat: LocalAgentChat, atMessage id: Int32) -> Bool
@@ -31,7 +32,7 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("date is an ISO 8601 date or a unix time, not in the future, e.g. 2026-10-27"))
         }
         guard let id = environment.messageId(in: chat, at: LocalAgentActionDispatcher.unixTime(date)) else {
-            return .failure(.failed(L10n.chatFocusActionsNoMessagesAroundDate(chat.title)))
+            return .failure(.failed(L.chatFocusActions.noMessagesAroundDate(chat.title)))
         }
         return .success(id)
     }
@@ -44,7 +45,7 @@ extension LocalAgentActionDispatcher {
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
+        formatter.timeZone = Calendar.current.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.date(from: text)
     }
@@ -52,13 +53,13 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func openChat(_ chat: LocalAgentChat, atMessage id: Int32) -> Bool {
-        guard let hook = LocalAgentHooks.shared?.openChatAtMessage, let peerId = peerId(chat) else {
+        guard AppActions.isRegistered(.localAgentOpenChatAtMessage), let peerId = peerId(chat) else {
             return false
         }
         let context = self.context
         let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
         self.onMainAsync {
-            hook(context, messageId)
+            AppActions.perform(.localAgentOpenChatAtMessage, context, messageId)
         }
         return true
     }

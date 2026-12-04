@@ -1,0 +1,7 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state content = []
+state smooth = false
+
+Text(spans: content).smoothFonts(smooth).accessibility(role: "none")

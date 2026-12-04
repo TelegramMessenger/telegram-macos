@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentDoNotTranslateEnvironment: AnyObject {
     func doNotTranslate() -> Set<String>?
@@ -43,19 +44,19 @@ extension LocalAgentActionDispatcher {
         return LocalAgentActionDispatcher.languageCodes(params["add"]).flatMap { add in
             LocalAgentActionDispatcher.languageCodes(params["remove"]).flatMap { remove -> Result<Any, LocalAgentActionError> in
                 guard let current = self.environment.doNotTranslate() else {
-                    return .failure(.failed(L10n.doNotTranslateActionsLoadFailed))
+                    return .failure(.failed(L.doNotTranslateActions.loadFailed))
                 }
                 guard !add.isEmpty || !remove.isEmpty else {
-                    return .success(["languages": current.sorted(), "note": L10n.doNotTranslateActionsExcludedLanguagesNote])
+                    return .success(["languages": current.sorted(), "note": L.doNotTranslateActions.excludedLanguagesNote])
                 }
                 let updated = current.union(add).subtracting(remove)
                 guard updated != current else {
                     return .success(["languages": current.sorted(), "changed": false])
                 }
-                let parts = [add.isEmpty ? nil : L10n.doNotTranslateActionsStopOfferingTranslation(add.joined(separator: ", ")), remove.isEmpty ? nil : L10n.doNotTranslateActionsOfferTranslationAgain(remove.joined(separator: ", "))].compactMap { $0 }.joined(separator: " and ")
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.doNotTranslateActionsChangeTranslation, text: L10n.doNotTranslateActionsChangeConfirmation(parts), actionTitle: L10n.doNotTranslateActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let parts = [add.isEmpty ? nil : L.doNotTranslate.actionsStopOfferingTranslation(add.joined(separator: ", ")), remove.isEmpty ? nil : L.doNotTranslate.actionsOfferTranslationAgain(remove.joined(separator: ", "))].compactMap { $0 }.joined(separator: " and ")
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.doNotTranslate.actionsChangeTranslation, text: L.doNotTranslate.actionsChangeConfirmation(parts), actionTitle: L.doNotTranslate.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard self.environment.setDoNotTranslate(updated) else {
-                        return .failure(.failed(L10n.doNotTranslateActionsChangeFailed))
+                        return .failure(.failed(L.doNotTranslateActions.changeFailed))
                     }
                     return .success(["languages": updated.sorted(), "changed": true])
                 }
@@ -66,16 +67,16 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func doNotTranslate() -> Set<String>? {
-        guard let hook = LocalAgentHooks.shared?.doNotTranslate else {
+        guard let signal = AppActions.perform(.localAgentDoNotTranslateRead, context) else {
             return nil
         }
-        return wait(hook.read(context) |> take(1), timeout: 10)
+        return wait(signal |> take(1), timeout: 10)
     }
 
     func setDoNotTranslate(_ languages: Set<String>) -> Bool {
-        guard let hook = LocalAgentHooks.shared?.doNotTranslate else {
+        guard let signal = AppActions.perform(.localAgentDoNotTranslateWrite, context, languages) else {
             return false
         }
-        return wait(hook.write(context, languages) |> then(.single(())) |> take(1), timeout: 10) != nil
+        return wait(signal |> then(.single(())) |> take(1), timeout: 10) != nil
     }
 }

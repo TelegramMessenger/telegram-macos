@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantStatusCardTests: XCTestCase {
+final class AIAssistantStatusCardTests: LocalAgentTestCase {
     private func card(_ id: Int32) -> AIAssistantRecord {
         return AIAssistantRecord(id: id, outgoing: false, text: "", date: 0, widget: AIAssistantRecord.Widget(html: "card", width: 0, height: 0, data: nil))
     }

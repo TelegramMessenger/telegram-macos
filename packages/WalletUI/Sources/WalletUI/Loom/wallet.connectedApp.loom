@@ -1,0 +1,44 @@
+title ""
+meta presentation = "modal"
+meta button = "Wallet.ConnectedAppsController.Disconnect"
+meta buttonStyle = "destructive"
+meta buttonState = "button"
+meta closable = "idle"
+meta width = 360
+meta modalBackground = "card"
+meta returnKey = "primary"
+meta analytics = "wallet.connected_app"
+
+import ui
+import wallet
+
+state app = ["id": "", "name": "", "domain": "", "url": "", "icon": ""]
+state idle = true
+state button = ["title": "Wallet.ConnectedAppsController.Disconnect", "enabled": true, "destructive": true]
+
+func buttonFor(busy) = ["title": busy ? "Wallet.ConnectedAppsController.Disconnecting" : "Wallet.ConnectedAppsController.Disconnect", "enabled": !busy, "destructive": true]
+
+on primary() {
+    if idle {
+        idle = false
+        button = buttonFor(true)
+        wallet.disconnectApp(app.id, "disconnected")
+    }
+}
+on disconnected(ok) {
+    idle = true
+    button = buttonFor(false)
+    if ok { ui.done() }
+}
+
+ScrollView { VStack(spacing: 0, alignment: .center) {
+    Spacer().frame(height: 10)
+    VStack(spacing: 0, alignment: .center) {
+        Image("\(app.icon):88").frame(width: 88, height: 88)
+        Text(app.name).font(size: 18, weight: "medium").color(.text).textAlign(.center).padding(top: 10).fillWidth()
+        Text(l10n("Wallet.ConnectedAppsController.AppInfoDescription")).font(size: 13).color(.text).textAlign(.center).padding(top: 10).fillWidth()
+    }.padding(leading: 20, top: 10, trailing: 20).fillWidth()
+    Spacer().frame(height: 23)
+    Text(app.domain).font(size: 14).color(.accent).textAlign(.center).padding(h: 20).fillWidth().accessibility(app.domain, role: "link").onTap { wallet.openUrl(app.url) }
+    Spacer().frame(height: 22)
+} }.background(.card).fillHeight()

@@ -3,6 +3,7 @@ import XCTest
 import QuartzCore
 import ObjcUtils
 @testable import TGUIKit
+@testable import LoomNative
 
 private let cachedDisabledActions: [String: CAAction] = ["onOrderIn": NSNull(), "sublayers": NSNull(), "bounds": NSNull(), "frame": NSNull(), "background": NSNull(), "position": NSNull(), "contents": NSNull(), "backgroundColor": NSNull(), "border": NSNull(), "shadowOffset": NSNull()]
 

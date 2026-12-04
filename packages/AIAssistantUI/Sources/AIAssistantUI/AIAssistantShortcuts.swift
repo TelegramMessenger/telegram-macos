@@ -11,6 +11,7 @@ import AlertsUI
 import LocalAnimations
 import LocalAgent
 import InputDataUI
+import LoomCore
 
 final class AIAssistantShortcuts {
     let store: AIShortcutStore
@@ -18,7 +19,7 @@ final class AIAssistantShortcuts {
     private let version = ValuePromise<Int>(0, ignoreRepeated: true)
     private var versionValue = 0
     private var runners: [String: AIShortcutRunner] = [:]
-    private var screens: [WeakReference<InputDataModalController>] = []
+    private var screens: [WeakReference<ModalViewController>] = []
 
     init(chats: AIAssistantChats) {
         self.chats = chats
@@ -77,18 +78,18 @@ final class AIAssistantShortcuts {
     func menuItems(_ contents: AIAssistantChatContents) -> [ContextMenuItem] {
         var items: [ContextMenuItem] = []
         if !storedChips(contents).isEmpty {
-            items.append(ContextMenuItem(chipsHidden ? strings().aiAssistantShortcutsShowShortcuts : strings().aiAssistantShortcutsHideShortcuts, handler: { [weak self] in
+            items.append(ContextMenuItem(chipsHidden ? L.aiAssistant.shortcutsShowShortcuts : L.aiAssistant.shortcutsHideShortcuts, handler: { [weak self] in
                 guard let self else {
                     return
                 }
                 self.chipsHidden = !self.chipsHidden
             }, itemImage: MenuAnimation.menu_apps.value))
         }
-        items.append(ContextMenuItem(strings().aiAssistantShortcutsNewShortcut, handler: { [weak self, weak contents] in
+        items.append(ContextMenuItem(L.aiAssistant.shortcutsNewShortcut, handler: { [weak self, weak contents] in
             self?.chipsHidden = false
             self?.edit(nil, window: contents?.floatingWindow)
         }, itemImage: MenuAnimation.menu_add.value))
-        items.append(ContextMenuItem(strings().aiAssistantShortcutsShortcutLibrary, handler: { [weak self, weak contents] in
+        items.append(ContextMenuItem(L.aiAssistant.shortcutsShortcutLibrary, handler: { [weak self, weak contents] in
             self?.openLibrary(contents: contents)
         }, itemImage: MenuAnimation.menu_folder.value))
         return items
@@ -172,25 +173,25 @@ final class AIAssistantShortcuts {
             case .separator:
                 return ContextSeparatorItem()
             case .stop:
-                return ContextMenuItem(strings().aiAssistantShortcutsStop, handler: handler, itemImage: MenuAnimation.menu_clear_history.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsStop, handler: handler, itemImage: MenuAnimation.menu_clear_history.value)
             case .keep:
-                return ContextMenuItem(strings().aiAssistantShortcutsKeepInAllChats, handler: handler, itemImage: MenuAnimation.menu_pin.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsKeepInAllChats, handler: handler, itemImage: MenuAnimation.menu_pin.value)
             case .edit:
-                return ContextMenuItem(strings().aiAssistantShortcutsEdit, handler: handler, itemImage: MenuAnimation.menu_edit.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsEdit, handler: handler, itemImage: MenuAnimation.menu_edit.value)
             case .library:
-                return ContextMenuItem(strings().aiAssistantShortcutsShortcutLibraryMenu, handler: handler, itemImage: MenuAnimation.menu_folder.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsShortcutLibraryMenu, handler: handler, itemImage: MenuAnimation.menu_folder.value)
             case .hide:
-                return ContextMenuItem(strings().aiAssistantShortcutsDontSuggest, handler: handler, itemMode: .destruct, itemImage: MenuAnimation.menu_hide.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsDontSuggest, handler: handler, itemMode: .destruct, itemImage: MenuAnimation.menu_hide.value)
             case .remove:
-                return ContextMenuItem(strings().aiAssistantShortcutsRemoveFromAllChats, handler: handler, itemImage: MenuAnimation.menu_clear_history.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsRemoveFromAllChats, handler: handler, itemImage: MenuAnimation.menu_clear_history.value)
             case .delete:
-                return ContextMenuItem(strings().aiAssistantShortcutsDelete, handler: handler, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsDelete, handler: handler, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
             }
         }
     }
 
     func confirmDelete(_ shortcut: AIShortcut, window: Window, done: (() -> Void)? = nil) {
-        verifyAlert(for: window, header: strings().aiAssistantShortcutsDeleteShortcut(shortcut.title), information: AIShortcutChipMenu.deleteInformation(shortcut, store: store), ok: strings().aiAssistantShortcutsDelete, successHandler: { [weak self] _ in
+        verifyAlert(for: window, header: L.aiAssistant.shortcutsDeleteShortcut(shortcut.title), information: AIShortcutChipMenu.deleteInformation(shortcut, store: store), ok: L.aiAssistant.shortcutsDelete, successHandler: { [weak self] _ in
             self?.store.delete(shortcut.id)
             self?.changed()
             done?()
@@ -242,7 +243,7 @@ final class AIAssistantShortcuts {
             return
         }
         if let problem = AIShortcutScript.check(shortcut.script, tools: LocalAgentCatalog.tools) {
-            contents.shortcutNote(strings().aiAssistantShortcutsCannotRun(shortcut.displayIcon, shortcut.title, problem.description))
+            contents.shortcutNote(L.aiAssistant.shortcutsCannotRun(shortcut.displayIcon, shortcut.title, problem.description))
             done?(.failed(line: problem.line, message: problem.message))
             return
         }
@@ -252,7 +253,7 @@ final class AIAssistantShortcuts {
             done?(.failed(line: 1, message: protectedChat.notice))
             return
         }
-        let host = AIAssistantShortcutHost(contents: contents, shortcut: shortcut, quote: focus)
+        let host = AIAssistantShortcutHost(context: chats?.context, contents: contents, shortcut: shortcut, quote: focus)
         let runner = AIShortcutRunner(shortcut: shortcut, chat: chat(contents), host: host, focus: focus)
         runners[runKey] = runner
         if AIShortcutScript.usesModel(shortcut.script) {
@@ -274,12 +275,12 @@ final class AIAssistantShortcuts {
                 let quiet = AIShortcutScript.usesModel(shortcut.script) || shortcut.script.contains("say:") || shortcut.script.contains("send:")
                 if !quiet {
                     let text = result.trimmingCharacters(in: .whitespacesAndNewlines)
-                    contents.shortcutNote("\(shortcut.displayIcon) **\(shortcut.title)**\n\n" + (text.isEmpty ? strings().aiAssistantShortcutsDone : String(text.prefix(4000))))
+                    contents.shortcutNote("\(shortcut.displayIcon) **\(shortcut.title)**\n\n" + (text.isEmpty ? L.aiAssistant.shortcutsDone : String(text.prefix(4000))))
                 }
             case .cancelled:
                 break
             case let .failed(line, message):
-                contents.shortcutNote(strings().aiAssistantShortcutsStoppedAtStepOther(shortcut.displayIcon, shortcut.title, Int(line), message))
+                contents.shortcutNote(L.aiAssistant.shortcutsStoppedAtStep(shortcut.displayIcon, shortcut.title, Int(line), message))
             }
         }
     }
@@ -289,7 +290,15 @@ final class AIAssistantShortcuts {
             return
         }
         let window = window ?? chats.context.window
-        let controller = AIShortcutEditorController(context: chats.context, shortcuts: self, shortcut: shortcut)
+        guard let controller = LoomScreens.modal(
+            "ai.shortcut.edit",
+            context: chats.context,
+            state: AIShortcutLoomLibrary.editorState(shortcut, store: store),
+            native: ["shortcuts": self]
+        ) as? LoomModalController else {
+            return
+        }
+        controller.screen.titleText = AIShortcutLoomLibrary.editorTitle(shortcut)
         screens.append(WeakReference(value: controller))
         showModal(with: controller, for: window, morphSource: source.map { view in { [weak view] in view } })
     }
@@ -299,7 +308,13 @@ final class AIAssistantShortcuts {
             return
         }
         let window = contents?.floatingWindow ?? chats.context.window
-        let controller = AIShortcutLibraryController(context: chats.context, shortcuts: self, contents: contents)
+        var native: [String: Any] = ["shortcuts": self]
+        if let contents {
+            native["contents"] = contents
+        }
+        guard let controller = LoomScreens.modal("ai.shortcut.library", context: chats.context, native: native) else {
+            return
+        }
         screens.append(WeakReference(value: controller))
         showModal(with: controller, for: window, morphSource: source.map { view in { [weak view] in view } })
     }
@@ -317,13 +332,15 @@ final class AIAssistantShortcuts {
 }
 
 final class AIAssistantShortcutHost: AIShortcutHost {
+    private weak var context: (any AccountContextProtocol)?
     private weak var contents: AIAssistantChatContents?
     private let shortcut: AIShortcut
     private var quote: AIAssistantRecord.Quote?
     private var announced: Int32?
     private let focused: Bool
 
-    init(contents: AIAssistantChatContents, shortcut: AIShortcut, quote: AIAssistantRecord.Quote? = nil) {
+    init(context: (any AccountContextProtocol)?, contents: AIAssistantChatContents, shortcut: AIShortcut, quote: AIAssistantRecord.Quote? = nil) {
+        self.context = context
         self.contents = contents
         self.shortcut = shortcut
         self.quote = quote
@@ -368,11 +385,20 @@ final class AIAssistantShortcutHost: AIShortcutHost {
     }
 
     func input(_ prompt: String, completion: @escaping (String?) -> Void) {
-        guard let window = contents?.window() else {
+        guard let window = contents?.window(), let context else {
             completion(nil)
             return
         }
-        showModal(with: AIShortcutInputController(title: shortcut.title, prompt: prompt, completion: completion), for: window)
+        let answer = AIShortcutAnswer(completion)
+        if let controller = LoomScreens.controller(
+            "ai.shortcut.input",
+            context: context,
+            state: ["prompt": .string(prompt)],
+            onResult: answer.finish
+        ) as? LoomModalController {
+            controller.screen.titleText = shortcut.title
+            showModal(with: controller, for: window)
+        }
     }
 
     func confirm(_ text: String, completion: @escaping (Bool) -> Void) {
@@ -380,7 +406,7 @@ final class AIAssistantShortcutHost: AIShortcutHost {
             completion(false)
             return
         }
-        verifyAlert(for: window, header: shortcut.title, information: text, ok: strings().aiAssistantShortcutsContinue, successHandler: { _ in
+        verifyAlert(for: window, header: shortcut.title, information: text, ok: L.aiAssistant.shortcutsContinue, successHandler: { _ in
             completion(true)
         }, cancelHandler: {
             completion(false)
@@ -405,13 +431,13 @@ public extension AIAssistantChats {
     static func runShortcut(context: any AccountContextProtocol, id: String, peer: Int64, completion: @escaping (Result<AIShortcutOutcome, LocalAgentActionError>) -> Void) {
         let chats = shared(context: context)
         guard let conversation = chats.store.conversation(peer: peer) else {
-            completion(.failure(.failed(strings().aiAssistantShortcutsConversationRequired)))
+            completion(.failure(.failed(L.aiAssistant.shortcutsConversationRequired)))
             return
         }
         let contents = chats.contents(conversation.id)
         let scope = chats.shortcuts.scope(contents)
         guard let shortcut = chats.shortcuts.store.shortcut(id) ?? chats.shortcuts.store.suggestion(id, in: scope) else {
-            completion(.failure(.invalid(strings().aiAssistantShortcutsShortcutNotFound(id))))
+            completion(.failure(.invalid(L.aiAssistant.shortcutsShortcutNotFound(id))))
             return
         }
         chats.shortcuts.run(shortcut, contents: contents, done: { outcome in

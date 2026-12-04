@@ -1,0 +1,15 @@
+import "./chat.input.fieldbuttons.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state s = ["w": 0, "h": 40, "anim": false, "move": ["duration": 0], "buttons": []]
+
+on update(value) {
+    s = value
+}
+
+ChatInputFieldButtonsPart(key: "", st: ["s": s])

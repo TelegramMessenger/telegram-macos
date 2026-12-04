@@ -3,7 +3,6 @@ import Accelerate
 import TGUIKit
 import TelegramTheme
 import TelegramContext
-import GeneralRows
 
 public struct WalletCardTilt: Equatable {
     public var tx: CGFloat = 0

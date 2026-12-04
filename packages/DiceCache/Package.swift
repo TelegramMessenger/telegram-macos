@@ -10,14 +10,14 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
+        .package(name: "TelegramContext", path: "../TelegramContext"),
     ],
     targets: [
         .target(
             name: "DiceCache",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
+                .product(name: "TelegramContext", package: "TelegramContext"),
             ],
             path: "Sources/DiceCache"),
     ]

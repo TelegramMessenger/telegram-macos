@@ -1,0 +1,35 @@
+title "Fragment.Star.Withdraw"
+meta presentation = "modal"
+meta button = "Fragment.Star.Withdraw"
+meta closeButton = true
+meta width = 360
+meta returnKey = "primary"
+
+import starsList
+
+state amountText = ""
+state selected = "wallet"
+
+on primary() {
+    starsList.withdrawTo(selected)
+}
+
+FillScreen(bottom: 10) {
+    VStack(spacing: 0, alignment: .leading) {
+        SectionGap()
+        Header(text: l10n("Star.ListScreen.WithdrawalDestinationInfo", amountText))
+        Card {
+            Row(id: "wallet") {
+                RowTitle(text: l10n("Star.ListScreen.ToGramWallet"))
+                Spacer()
+                RowCheck(on: selected == "wallet")
+            }.onTap { selected = "wallet" }
+            RowSeparator()
+            Row(id: "fragment") {
+                RowTitle(text: l10n("Star.ListScreen.ThroughFragment"))
+                Spacer()
+                RowCheck(on: selected == "fragment")
+            }.onTap { selected = "fragment" }
+        }
+    }
+}

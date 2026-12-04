@@ -1,4 +1,5 @@
 import Cocoa
+import HostedRows
 import TGUIKit
 import WidgetSandbox
 
@@ -10,8 +11,37 @@ public protocol HTMLTwidgetRow: AnyObject {
 
 public let pauseWhileScrollingKey = "HTMLBubbles.pauseWidgetsWhileScrolling"
 
+public protocol HTMLTwidgetHistory: AnyObject {
+    var twidgetClip: NSView { get }
+    var twidgetViewport: CGRect { get }
+    var twidgetWindow: NSWindow? { get }
+    var twidgetDocument: NSView? { get }
+    var twidgetCount: Int { get }
+    func twidgetVisibleRows(_ inset: CGFloat) -> NSRange
+    func twidgetItem(at index: Int) -> HostedRowItem
+    func twidgetRect(of item: HostedRowItem) -> CGRect
+}
+
+public enum HTMLTwidgetHistories {
+    public static var resolve: ((NSView) -> HTMLTwidgetHistory?)?
+
+    static func history(of view: NSView) -> HTMLTwidgetHistory? {
+        var current = view.superview
+        while let ancestor = current {
+            if let history = ancestor as? HTMLTwidgetHistory {
+                return history
+            }
+            if ancestor is NSScrollView {
+                break
+            }
+            current = ancestor.superview
+        }
+        return resolve?(view)
+    }
+}
+
 final class HTMLTwidgetTableSpace: WidgetFeedSpace {
-    private weak var table: TableView?
+    private weak var table: HTMLTwidgetHistory?
     private var observer: NSObjectProtocol?
     private struct Key: Hashable {
         let table: ObjectIdentifier
@@ -35,7 +65,7 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
         return engine == .webKit ? webKitFeed : .shared
     }
 
-    static func space(for table: TableView, engine: HTMLRenderEngine) -> HTMLTwidgetTableSpace {
+    static func space(for table: HTMLTwidgetHistory, engine: HTMLRenderEngine) -> HTMLTwidgetTableSpace {
         let key = Key(table: ObjectIdentifier(table), webKit: engine == .webKit)
         if let space = spaces[key], space.table === table {
             return space
@@ -49,12 +79,12 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
         return space
     }
 
-    private init(_ table: TableView, engine: HTMLRenderEngine) {
+    private init(_ table: HTMLTwidgetHistory, engine: HTMLRenderEngine) {
         self.webKit = engine == .webKit
         let feed = Self.feed(for: engine)
         self.feed = feed
         self.table = table
-        let clip = table.clipView
+        let clip = table.twidgetClip
         clip.postsBoundsChangedNotifications = true
         observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { _ in
             feed.setNeedsUpdate()
@@ -68,39 +98,39 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     }
 
     var feedViewport: CGRect {
-        return table?.clipView.bounds ?? .zero
+        return table?.twidgetViewport ?? .zero
     }
 
     var feedOnScreen: Bool {
-        guard let window = table?.window else {
+        guard let window = table?.twidgetWindow else {
             return false
         }
         return window.isVisible && window.occlusionState.contains(.visible)
     }
 
     func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] {
-        guard let table = table, table.count > 0 else {
+        guard let table = table, table.twidgetCount > 0 else {
             return []
         }
-        let viewport = table.clipView.bounds
+        let viewport = table.twidgetViewport
         let inset = max(0, viewport.minY - rect.minY, rect.maxY - viewport.maxY)
-        let range = table.visibleRows(inset)
+        let range = table.twidgetVisibleRows(inset)
         guard range.location != NSNotFound, range.length > 0 else {
             return []
         }
         var slots: [WidgetFeedSlot] = []
-        let end = min(table.count, range.location + range.length)
+        let end = min(table.twidgetCount, range.location + range.length)
         var index = max(0, range.location)
         while index < end {
-            let item = table.item(at: index)
+            let item = table.twidgetItem(at: index)
             if let row = item as? HTMLTwidgetRow, (row.htmlTwidgetState.engine == .webKit) == webKit, !row.htmlTwidgetState.twidgetShown(outside: table), let slot = row.htmlTwidgetState.twidgetSlot(appearance: row.htmlTwidgetAppearance, width: row.htmlTwidgetWidth, locate: { [weak item, weak table, weak state = row.htmlTwidgetState] in
                 guard let item = item, let table = table else {
                     return nil
                 }
-                if let document = table.clipView.documentView, let rect = state?.twidgetAttachedRect(in: document) {
+                if let document = table.twidgetDocument, let rect = state?.twidgetAttachedRect(in: document) {
                     return rect
                 }
-                let rect = table.rectOf(item: item)
+                let rect = table.twidgetRect(of: item)
                 return rect.isEmpty ? nil : rect
             }) {
                 slot.space = self

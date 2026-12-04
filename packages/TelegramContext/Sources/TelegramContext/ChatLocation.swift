@@ -27,24 +27,6 @@ extension ChatLocation {
         return .thread(.init(peerId: accountPeerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: false, isMonoforumPost: isMonoforum, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false))
     }
     
-    public var unreadMessageCountsItem: UnreadMessageCountsItem {
-        switch self {
-        case let .peer(peerId):
-            return .peer(id: peerId, handleThreads: false)
-        case let .thread(data):
-            return .peer(id: data.peerId, handleThreads: false)
-        }
-    }
-    
-    public var postboxViewKey: PostboxViewKey {
-        switch self {
-        case let .peer(peerId):
-            return .peer(peerId: peerId, components: [])
-        case let .thread(data):
-            return .peer(peerId: data.peerId, components: [])
-        }
-    }
-    
     public var pinnedItemId: PinnedItemId {
         switch self {
         case let .peer(peerId):

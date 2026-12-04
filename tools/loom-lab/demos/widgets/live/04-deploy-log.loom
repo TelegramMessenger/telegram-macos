@@ -1,0 +1,58 @@
+title "Deploy log"
+import time
+state t = 0 from time.tick(550, 13)
+state steps = [
+    [0, "info", "checking out 7db28f2 (main)"],
+    [0, "", "pnpm install · 412 packages, cached"],
+    [0, "ok", "build ok · 1.8 MB gzip, 14 chunks"],
+    [1, "", "vitest · 268 tests"],
+    [1, "warn", "1 flaky retry: feed.spec.ts > snapshot-and-drop"],
+    [1, "ok", "tests ok · 268 passed"],
+    [2, "", "docker build web:v2.14.0"],
+    [2, "ok", "pushed sha256:9f3a…c21e (92 MB)"],
+    [3, "info", "rolling 1/6 pods"],
+    [3, "info", "rolling 4/6 pods · readiness ok"],
+    [3, "ok", "6/6 pods healthy"],
+    [4, "ok", "smoke checks ok · p95 142 ms · deployed"]
+]
+state stages = ["Build", "Test", "Push", "Rollout", "Verify"]
+
+component Stage(name, k, cur, done) {
+    Text(name).font(size: 11, weight: .bold).textAlign(.center).padding(v: 5).fillWidth().grow().cornerRadius(8)
+        .color(done || k < cur ? .green : (k == cur ? .white : .muted))
+        .background(done || k < cur ? color(.green, opacity: 0.2) : (k == cur ? .blue : "#7f7f7f1f"))
+}
+
+component Body(n) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text { Span("Deploy "); Span("v2.14.0").monospaced() }.font(size: 16, weight: .bold)
+            Spacer()
+            Text(n >= 13 ? "deployed" : "running").font(size: 11, weight: .bold).padding(h: 9, v: 2).cornerRadius(9)
+                .color(n >= 13 ? .green : .blue).background(n >= 13 ? color(.green, opacity: 0.18) : color(.blue, opacity: 0.16))
+        }
+        Text("web · eu-west-1 · triggered by Leo").font(size: 11).color(.muted)
+        HStack(spacing: 5) {
+            for s, k in stages { Stage(name: s, k: k, cur: n >= 1 ? steps[min(n, 12) - 1][0] : 0 - 1, done: n >= 12) }
+        }.padding(top: 10)
+        VStack(spacing: 0, alignment: .leading) {
+            for line, k in slice(steps, 0, min(n, 12)) {
+                HStack(spacing: 0) {
+                    Text("\(fixed(0.3 + k * 0.55, 1))s").color("#6b7280").frame(width: 54)
+                    Text(line[2]).lineLimit(1).color(line[1] == "ok" ? "#7ee787" : (line[1] == "warn" ? "#ffd166" : (line[1] == "info" ? "#79c0ff" : "#d6deeb")))
+                }
+            }
+            if n >= 1 && n < 12 { Rect().frame(width: 7, height: 12).fill("#d6deeb").padding(leading: 2) }
+        }.font(size: 11.5).monospaced().padding(h: 12, v: 10).fillWidth().frame(minHeight: 180).background("#0f1117").cornerRadius(10).padding(top: 10)
+        HStack(spacing: 0) {
+            Text(n >= 13 ? "finished in 6.9 s" : "").font(size: 11).color(.muted)
+            Spacer()
+            Text("Run again").font(size: 14, weight: .semibold).padding(h: 14, v: 6).background("#7f7f7f1f").cornerRadius(9).pressColor("#7f7f7f38")
+        }.padding(top: 10)
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    Body(n: t).padding(h: 14, v: 12).frame(width: 392).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).fillWidth().fillHeight()

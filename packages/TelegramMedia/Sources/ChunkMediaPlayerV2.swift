@@ -198,7 +198,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
     
     private let mediaDataReaderParams: MediaDataReaderParams
     private let onSeeked: (() -> Void)?
-    private weak var playerNode: MediaPlayerView?
+    private weak var playerNode: MediaPlayerSurface?
     
     private let renderSynchronizer: AVSampleBufferRenderSynchronizer
     private var videoRenderer: AVSampleBufferDisplayLayer
@@ -218,10 +218,6 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
     private let statusPromise = ValuePromise<MediaPlayerStatus>()
     public var status: Signal<MediaPlayerStatus, NoError> {
         return isolatedDirectPlayer?.status ?? self.statusPromise.get()
-    }
-
-    public var audioLevelEvents: Signal<Float, NoError> {
-        return .never()
     }
 
     public var actionAtEnd: ChunkMediaPlayerActionAtEnd = .stop {
@@ -246,8 +242,6 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
     private var baseRate: Double = 1.0
     private var isSoundEnabled: Bool
     private var isMuted: Bool
-    private var isAmbientMode: Bool
-    private var continuePlayingWithoutSoundOnLostAudioSession: Bool
     private var volume: Float
 
     private var seekId: Int = 0
@@ -277,7 +271,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
     private var updateTimer: Foundation.Timer?
     private var updateTimerIsFast: Bool = false
     
-    public init(
+    public convenience init(
         params: MediaDataReaderParams,
         source: SourceDescription,
         video: Bool,
@@ -296,6 +290,28 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         minimumPlayableDuration: Double = 1.0,
         playerNode: MediaPlayerView
     ) {
+        self.init(params: params, source: source, video: video, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, playAndRecord: playAndRecord, soundMuted: soundMuted, ambient: ambient, mixWithOthers: mixWithOthers, keepAudioSessionWhilePaused: keepAudioSessionWhilePaused, continuePlayingWithoutSoundOnLostAudioSession: continuePlayingWithoutSoundOnLostAudioSession, isAudioVideoMessage: isAudioVideoMessage, onSeeked: onSeeked, minimumPlayableDuration: minimumPlayableDuration, playerSurface: playerNode.surface)
+    }
+
+    public init(
+        params: MediaDataReaderParams,
+        source: SourceDescription,
+        video: Bool,
+        playAutomatically: Bool = false,
+        enableSound: Bool,
+        baseRate: Double = 1.0,
+        volume: Float = 1.0,
+        playAndRecord: Bool = false,
+        soundMuted: Bool = false,
+        ambient: Bool = false,
+        mixWithOthers: Bool = false,
+        keepAudioSessionWhilePaused: Bool = false,
+        continuePlayingWithoutSoundOnLostAudioSession: Bool = false,
+        isAudioVideoMessage: Bool = false,
+        onSeeked: (() -> Void)? = nil,
+        minimumPlayableDuration: Double = 1.0,
+        playerSurface playerNode: MediaPlayerSurface
+    ) {
         self.dataQueue = ChunkMediaPlayerV2.sharedDataQueue
         
         self.mediaDataReaderParams = params
@@ -309,8 +325,6 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         
         self.isSoundEnabled = enableSound
         self.isMuted = soundMuted
-        self.isAmbientMode = ambient
-        self.continuePlayingWithoutSoundOnLostAudioSession = continuePlayingWithoutSoundOnLostAudioSession
         self.volume = volume
         self.baseRate = baseRate
 
@@ -329,7 +343,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: .never())
             let player = MediaPlayer(postbox: resource.postbox, userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: soundMuted ? 0 : volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: playAndRecord, keepAudioSessionWhilePaused: keepAudioSessionWhilePaused, isolateDecoder: true, resourceSize: resource.size)
             self.isolatedDirectPlayer = player
-            player.attachPlayerView(playerNode)
+            player.attachPlayerSurface(playerNode)
         case let .custom(source):
             self.source = source
         }
@@ -942,23 +956,6 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         }
     }
 
-    public func continueWithOverridingAmbientMode(isAmbient: Bool) {
-        if isolatedDirectPlayer != nil { self.isAmbientMode = isAmbient; return }
-        if self.isAmbientMode != isAmbient {
-            self.isAmbientMode = isAmbient
-            
-            self.updateInternalState()
-            
-            let currentTimestamp: CMTime
-            if let pendingSeekTimestamp = self.pendingSeekTimestamp {
-                currentTimestamp = CMTimeMakeWithSeconds(pendingSeekTimestamp, preferredTimescale: 44000)
-            } else {
-                currentTimestamp = self.synchronizerCurrentTime()
-            }
-            self.seek(timestamp: currentTimestamp.seconds, play: nil)
-        }
-    }
-
     public func continuePlayingWithoutSound(seek: MediaPlayerSeek) {
         guard !hasFailed else { return }
         if let player = isolatedDirectPlayer {
@@ -984,10 +981,6 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         case let .timecode(timestamp):
             self.seek(timestamp: timestamp, play: nil)
         }
-    }
-
-    public func setContinuePlayingWithoutSoundOnLostAudioSession(_ value: Bool) {
-        self.continuePlayingWithoutSoundOnLostAudioSession = value
     }
 
     public func setForceAudioToSpeaker(_ value: Bool) {

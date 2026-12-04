@@ -11,12 +11,14 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "TelegramContext", path: "../TelegramContext"),
     ],
     targets: [
         .target(
             name: "InlineStickers",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
             ],
             path: "Sources/InlineStickers"),
         .target(

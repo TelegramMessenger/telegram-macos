@@ -6,6 +6,7 @@ import Postbox
 import ColorPalette
 import TelegramTheme
 import TelegramContext
+import InlineStickers
 import TelegramUtils
 import InlineStickerLayer
 import Localization
@@ -283,16 +284,6 @@ public class ChatAccessoryView : Button {
     private let externalLayer: CALayer?
     public weak var visibilityView: NSView?
     public var layerHostScale: CGFloat = System.backingScale
-    public var layerHostFallback: (() -> Void)?
-    public var layerHostSizeDidChange: ((NSSize) -> Void)?
-
-    public override func setFrameSize(_ newSize: NSSize) {
-        let changed = newSize != frame.size
-        super.setFrameSize(newSize)
-        if changed, isLayerHosted {
-            layerHostSizeDidChange?(newSize)
-        }
-    }
 
     public var isLayerHosted: Bool {
         return externalLayer != nil
@@ -334,10 +325,6 @@ public class ChatAccessoryView : Button {
         imageLayer?.removeFromSuperlayer()
         imageLayer = nil
     }
-
-    #if DEBUG
-    public static var debugRejectsLayerUpdates: Bool = false
-    #endif
 
     public static func canHostInLayer(_ model: ChatAccessoryModel) -> Bool {
         guard let reply = model as? ReplyModel, type(of: model) == ReplyModel.self else { return false }
@@ -389,7 +376,7 @@ public class ChatAccessoryView : Button {
     private let borderLayer = DashLayer()
 
     public override var accessibilityDefaultLabel: String? {
-        if model is ChatLoadingReferenceModel { return strings().messagesReplyLoadingLoading }
+        if model is ChatLoadingReferenceModel { return L.messages.replyLoadingLoading }
         let parts = [headerContent.textLayout, messageContent.textLayout].compactMap { $0.map(\.attributedString).map(TGUIKitAccessibility.spokenText) }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ". ")
     }
@@ -455,13 +442,7 @@ public class ChatAccessoryView : Button {
     }
     
     public func updateModel(_ model: ChatAccessoryModel, animated: Bool) {
-        #if DEBUG
-        let rejected = ChatAccessoryView.debugRejectsLayerUpdates
-        #else
-        let rejected = false
-        #endif
-        if isLayerHosted, rejected || !ChatAccessoryView.canHostInLayer(model) {
-            layerHostFallback?()
+        if isLayerHosted, !ChatAccessoryView.canHostInLayer(model) {
             return
         }
         self.model = model
@@ -620,7 +601,7 @@ public class ChatAccessoryView : Button {
                 } else {
                     infoButton = ImageButton()
                     infoButton.autohighlight = false
-                    infoButton.setAccessibilityLabel(strings().voiceOverCommonInfo)
+                    infoButton.setAccessibilityLabel(L.voiceOver.commonInfo)
                     self.infoButton = infoButton
                     self.addSubview(infoButton)
                 }

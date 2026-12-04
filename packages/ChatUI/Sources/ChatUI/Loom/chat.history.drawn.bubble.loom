@@ -1,0 +1,112 @@
+import "./chat.history.drawn.hosttext.loom"
+import "./chat.history.drawn.chrome.loom"
+import "./chat.history.drawn.interaction.loom"
+import "./chat.history.drawn.rich.loom"
+
+component BubbleDirect(b, m = null) {
+    Image(b.fill).contentMode(b.fm).frame(width: b.w, height: b.h).animation(m)
+        .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale, flipOwner: true).offset(x: b.x, y: b.y)
+}
+
+component BubbleMasked(b, m = null) {
+    ZStack(alignment: .topLeading) {
+        Image(b.fill).contentMode(b.fm).frame(width: b.w, height: b.h).animation(m)
+    }.frame(width: b.w, height: b.h).mask {
+        Image(b.mask).contentMode(b.slice).frame(width: b.w, height: b.h).animation(m)
+    }.offset(x: b.x, y: b.y).animation(m)
+}
+
+component BubbleBackdrop(b, m = null) {
+    if b.hosted {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                Image(b.fill).contentMode("stretch").frame(width: b.w, height: b.h).id("bubbleFill")
+            }.frame(width: b.w, height: b.h).background("clear").id("bubbleGradient")
+        }.frame(width: b.w, height: b.h).background(b.base)
+            .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale)
+            .offset(x: b.x, y: b.y).id("bubbleBackdrop\(b.r)")
+    } else if b.direct {
+        BubbleDirect(b: b, m: m)
+    } else {
+        BubbleMasked(b: b, m: m)
+    }
+}
+
+component BubbleBox(x, m = null) {
+    if x.bi {
+        ZStack(alignment: .topLeading) {
+            Image(x.bi).contentMode("stretch").frame(width: x.bw, height: x.bh).offset(x: x.bx, y: x.by).animation(m)
+        }.frame(width: x.w, height: x.h).background(x.c).cornerRadius(x.r, curve: "continuous").clip().offset(x: x.x, y: x.y).animation(m)
+    } else {
+        Rect().background(x.c).frame(width: x.w, height: x.h).cornerRadius(x.r, curve: "continuous").offset(x: x.x, y: x.y).animation(m)
+    }
+}
+
+component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil) {
+    ZStack(alignment: .topLeading) {
+        if !b.list {
+            if b.direct && !b.hosted {
+                BubbleDirect(b: b, m: upd)
+            } else if !b.hosted {
+                BubbleMasked(b: b, m: upd)
+            } else {
+                BubbleBackdrop(b: b, m: upd)
+            }
+        }
+        if b.boxes || b.x5 || (x && (x.qh || x.sp)) {
+            for x, i in b.boxes key i {
+                BubbleBox(x: x, m: upd)
+            }
+            for e in b.x5 ?? [] key e.i {
+                RichElement(e: e, t: b.x5t, tk: tk)
+            }
+            if x && (x.qh || x.sp) {
+                DrawnSelection(x: x)
+            }
+        }
+        if !b.hb && !b.tf.block {
+            HostTextBlock(s: b.text, x: b.tx, y: b.ty, f: b.tf, m: upd, fade: !b.tf, ins: ins)
+        }
+        for m, i in (b.chrome ? b.chrome.um : nil) ?? [] key i {
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
+        }
+        if b.blocks {
+            for p in b.blocks key p.f.block {
+                HostTextBlock(s: p.s, x: p.x, y: p.y, f: p.f, m: upd, ins: ins)
+            }
+        }
+        for p, i in b.parts key (p.f.mf ?? i) {
+            HostTextBlock(s: p.s, x: p.x, y: p.y, f: p.f, m: upd)
+        }
+        if b.x6 || b.marks {
+            for e in b.x6 ?? [] key e.i {
+                RichElement(e: e, tk: tk)
+            }
+            for m, i in b.marks key i {
+                Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
+            }
+        }
+        Text(spans: b.time).offset(x: b.dx, y: b.dy).animation(upd).contentTransition("textMorph")
+        if b.edit || b.state || b.read {
+            if b.edit {
+                Text(spans: b.edit).offset(x: b.ex, y: b.ey).animation(upd).contentTransition("textMorph")
+            }
+            if b.state {
+                Image(b.state).frame(width: b.sw, height: b.sh).offset(x: b.sx, y: b.sy)
+                    .transition(ins || !b.sg ? "|shrink@0.01/0.2" : "grow@0.1/0.2|shrink@0.01/0.2").animation(upd)
+            }
+            if b.read {
+                Image(b.read).frame(width: b.rw, height: b.rh).offset(x: b.rx, y: b.ry)
+                    .transition(ins || !b.rg ? "|shrink@0.01/0.2" : "grow@0.1/0.2|shrink@0.01/0.2").animation(upd)
+            }
+        }
+        if b.media || b.chrome {
+            for m in b.media key m.s {
+                Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+            }
+            if b.chrome {
+                DrawnRowChrome(c: b.chrome, hovered: hovered, ins: ins, upd: upd)
+            }
+        }
+    }
+}

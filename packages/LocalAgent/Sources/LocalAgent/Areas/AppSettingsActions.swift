@@ -88,9 +88,9 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "app_settings":
             let group = LocalAgentActionDispatcher.string(params["group"])?.lowercased()
-            return confirmIfNeeded(rule, request(L10n.appSettingsActionsSeeSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.appSettings.actionsSeeSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let settings = self.environment.appSettings() else {
-                    return .failure(.failed(L10n.appSettingsActionsSettingsUnavailable))
+                    return .failure(.failed(L.appSettingsActions.settingsUnavailable))
                 }
                 let groups = Array(Set(settings.map(\.group))).sorted()
                 let shown = settings.filter { group == nil || $0.group.lowercased() == group || $0.key.lowercased() == group || $0.key.lowercased().hasPrefix(group! + ".") }
@@ -112,7 +112,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("pass key and value, or settings: {key: value} (up to 30); app_settings lists the keys"))
             }
             guard let settings = environment.appSettings() else {
-                return .failure(.failed(L10n.appSettingsActionsSettingsUnavailable))
+                return .failure(.failed(L.appSettingsActions.settingsUnavailable))
             }
             var values: [String: Any] = [:]
             var changes: [String] = []
@@ -134,7 +134,7 @@ extension LocalAgentActionDispatcher {
             guard !values.isEmpty else {
                 return .success(["changed": false, "note": "Everything already has these values."])
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.appSettingsActionsChangeSettings, text: L10n.appSettingsActionsSettingsChanges + changes.joined(separator: "\n"), actionTitle: L10n.appSettingsActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.appSettings.actionsChangeSettings, text: L.appSettings.actionsSettingsChanges + changes.joined(separator: "\n"), actionTitle: L.appSettings.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setAppSettings(values) {
                     return .failure(.failed(error))
                 }
@@ -163,14 +163,14 @@ extension TelegramAgentEnvironment {
 
     func setAppSettings(_ values: [String: Any]) -> String? {
         guard let settings = LocalAgentHooks.shared?.appSettings else {
-            return L10n.appSettingsActionsSettingsNotAvailable
+            return L.appSettingsActions.settingsNotAvailable
         }
         for (key, value) in values.sorted(by: { $0.key < $1.key }) {
             guard let setting = settings.first(where: { $0.key == key }) else {
-                return L10n.appSettingsActionsSettingMissing(key)
+                return L.appSettingsActions.settingMissing(key)
             }
             guard wait(setting.write(context, value) |> then(.single(())) |> take(1), timeout: 10) != nil else {
-                return L10n.appSettingsActionsSettingChangeFailed(setting.title)
+                return L.appSettingsActions.settingChangeFailed(setting.title)
             }
         }
         return nil

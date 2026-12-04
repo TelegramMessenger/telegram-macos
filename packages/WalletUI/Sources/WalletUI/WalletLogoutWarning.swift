@@ -9,7 +9,7 @@ public func walletLogoutConfirmationText(balance: Int64?, defaultText: String) -
     guard let balance else {
         return defaultText
     }
-    return strings().walletLogoutWarningBackupsWillBeDeleted(formatGramsText(balance, maxDecimalPositions: 1))
+    return L.wallet.logoutWarningBackupsWillBeDeleted(formatGramsText(balance, maxDecimalPositions: 1))
 }
 
 @available(macOS 10.15, *)

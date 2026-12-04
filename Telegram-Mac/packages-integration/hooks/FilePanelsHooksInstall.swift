@@ -1,5 +1,6 @@
 import Cocoa
 import Postbox
+import FilePanels
 
 func installFilePanelsHooks() {
     FilePanelsHooks.install(FilePanelsHooks(showSavedPathSuccess: { path in

@@ -1,6 +1,7 @@
 import XCTest
 import Cocoa
 @testable import TGUIKit
+@testable import LoomNative
 
 final class SpoilerGeometryTests: XCTestCase {
     override func setUp() {

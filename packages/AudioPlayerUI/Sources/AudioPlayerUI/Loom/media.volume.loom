@@ -1,0 +1,31 @@
+import audioVolume
+
+meta presentation = "popover"
+meta width = 30
+meta height = 100
+meta autoclose = false
+meta background = "clear"
+
+state volume = 0.8
+
+on setVolume(value) {
+    volume = value
+    audioVolume.apply(value)
+}
+
+ZStack(alignment: .topLeading) {
+    Slider(volume, step: 0.1, vertical: true)
+        .tint(.accent)
+        .background(.surface)
+        .foreground(.card)
+        .borderColor(.accentIcon)
+        .offTint(.grayIcon)
+        .padding(h: 6, v: 11)
+        .frame(width: 30, height: 100)
+        .clip()
+        .id("slider")
+        .onChange {
+            volume = newValue
+            audioVolume.apply(newValue)
+        }
+}.frame(width: 30, height: 100).glass(radius: 15, tintAlpha: 0.4, shadow: false)

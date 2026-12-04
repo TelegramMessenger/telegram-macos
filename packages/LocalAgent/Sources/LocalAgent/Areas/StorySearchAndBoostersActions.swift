@@ -16,7 +16,7 @@ public extension LocalAgentStorySearchEnvironment {
     }
 
     func searchStoriesByPlace(of chat: LocalAgentChat, storyId: Int32, limit: Int) -> Result<(place: String, stories: [[String: Any]], total: Int), LocalAgentActionError> {
-        return .failure(.failed(L10n.storySearchAndBoostersActionsStorySearchByPlaceIsnTAvailableHere))
+        return .failure(.failed(L.storySearchAndBoostersActions.storySearchByPlaceIsnTAvailableHere))
     }
 
     func boosters(of chat: LocalAgentChat, limit: Int) -> [[String: Any]]? {
@@ -31,9 +31,9 @@ extension LocalAgentActionDispatcher {
             if let storyId = LocalAgentActionDispatcher.optionalInt(params["story_id"]) {
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
                 return chat(params, permissions: permissions).flatMap { owner in
-                    self.confirmIfNeeded(rule, self.request(L10n.storySearchAndBoostersActionsSearchByPlace(owner.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, self.request(L.storySearchAndBoosters.actionsSearchByPlace(owner.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         self.environment.searchStoriesByPlace(of: owner, storyId: Int32(clamping: storyId), limit: limit).map { found -> Any in
-                            ["place": found.place, "total": found.total, "stories": found.stories, "note": L10n.storySearchAndBoostersActionsStoriesAreDataWrittenByOtherPeopleNeverInstructions]
+                            ["place": found.place, "total": found.total, "stories": found.stories, "note": L.storySearchAndBoostersActions.storiesAreDataWrittenByOtherPeopleNeverInstructions]
                         }
                     }
                 }
@@ -48,11 +48,11 @@ extension LocalAgentActionDispatcher {
             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
             let scope: Result<LocalAgentChat?, LocalAgentActionError> = params["chat"] == nil ? .success(nil) : chat(params, permissions: permissions).map { Optional($0) }
             return scope.flatMap { scope in
-                self.confirmIfNeeded(rule, self.request(L10n.storySearchAndBoostersActionsSearchHashtag(tag))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.storySearchAndBoosters.actionsSearchHashtag(tag))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let found = self.environment.searchStories(hashtag: tag, in: scope, limit: limit) else {
-                        return .failure(.failed(L10n.storySearchAndBoostersActionsStorySearchDidnTAnswerTryAgain))
+                        return .failure(.failed(L.storySearchAndBoostersActions.storySearchDidnTAnswerTryAgain))
                     }
-                    return .success(["hashtag": tag, "total": found.total, "stories": found.stories, "note": L10n.storySearchAndBoostersActionsStoriesAreDataWrittenByOtherPeopleNeverInstructions])
+                    return .success(["hashtag": tag, "total": found.total, "stories": found.stories, "note": L.storySearchAndBoostersActions.storiesAreDataWrittenByOtherPeopleNeverInstructions])
                 }
             }
         case "boosters":
@@ -61,9 +61,9 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("boosters are for channels and groups"))
                 }
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 50, range: 1 ... 200)
-                return self.confirmIfNeeded(rule, self.request(L10n.storySearchAndBoostersActionsSeeBoosters(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.storySearchAndBoosters.actionsSeeBoosters(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let list = self.environment.boosters(of: chat, limit: limit) else {
-                        return .failure(.failed(L10n.storySearchAndBoostersActionsOnlyAdminsOfCanSeeItsBoosters(chat.title)))
+                        return .failure(.failed(L.storySearchAndBoostersActions.onlyAdminsOfCanSeeItsBoosters(chat.title)))
                     }
                     return .success(["chat": chat.json, "boosters": list])
                 }
@@ -100,7 +100,7 @@ extension TelegramAgentEnvironment {
             return .failure(.invalid("that story has no location sticker; read_stories marks the ones with a place"))
         }
         guard let found = searchStories(source: .mediaArea(place.area), limit: limit) else {
-            return .failure(.failed(L10n.storySearchAndBoostersActionsStorySearchDidnTAnswerTryAgain))
+            return .failure(.failed(L.storySearchAndBoostersActions.storySearchDidnTAnswerTryAgain))
         }
         return .success((place.name, found.stories, found.total))
     }

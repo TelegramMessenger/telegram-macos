@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class AccessibilityReadingOrderTests: XCTestCase {
     private var window: NSWindow!
@@ -79,52 +80,5 @@ final class AccessibilityReadingOrderTests: XCTestCase {
         _ = label("Name", NSMakeRect(200, 10, 100, 20))
         _ = label("Avatar", NSMakeRect(20, 30, 60, 60))
         XCTAssertEqual(spoken(), ["Name", "Avatar"], "different columns never count as an inversion, so the authored order stays")
-    }
-}
-
-private final class LabeledStickItem: TableStickItem {
-    let title: String?
-
-    init(_ size: NSSize, title: String?) {
-        self.title = title
-        super.init(size)
-    }
-
-    required init(_ initialSize: NSSize) {
-        self.title = nil
-        super.init(initialSize)
-    }
-
-    override var accessibilityLabel: String? {
-        return title
-    }
-}
-
-final class AccessibilityStickyHeaderTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        TGUIKitTestBootstrap.install()
-        TGUIKitAccessibility.isEnabled = true
-    }
-
-    func testFloatingCopyOfALabeledRowIsHidden() {
-        let view = TableStickView(frame: NSMakeRect(0, 0, 320, 30))
-        view.set(item: LabeledStickItem(NSMakeSize(320, 30), title: "13 October"), animated: false)
-        view.header = true
-        XCTAssertFalse(view.isAccessibilityElement())
-        XCTAssertEqual(view.accessibilityChildren()?.count, 0)
-    }
-
-    func testInListRowAndUnlabeledFloatingHeaderStayReachable() {
-        let list = NSTableView(frame: NSMakeRect(0, 0, 320, 300))
-        let row = TableStickView(frame: NSMakeRect(0, 0, 320, 30))
-        list.addSubview(row)
-        row.set(item: LabeledStickItem(NSMakeSize(320, 30), title: "13 October"), animated: false)
-        XCTAssertTrue(row.isAccessibilityElement())
-        let unlabeled = TableStickView(frame: NSMakeRect(0, 0, 320, 30))
-        unlabeled.set(item: LabeledStickItem(NSMakeSize(320, 30), title: nil), animated: false)
-        unlabeled.addSubview(NSTextField(labelWithString: "Topic"))
-        unlabeled.header = true
-        XCTAssertEqual(unlabeled.accessibilityChildren()?.count, 1, "with no row in the list to speak for it, the floating header must keep its content")
     }
 }

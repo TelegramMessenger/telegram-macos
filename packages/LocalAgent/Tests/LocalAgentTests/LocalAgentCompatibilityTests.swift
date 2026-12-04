@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentCompatibilityTests: XCTestCase {
+final class LocalAgentCompatibilityTests: LocalAgentTestCase {
     func testJSONRoundTripPreservesPathsAndPrettyExports() throws {
         let object = ["url": "https://example.com/a/b", "path": "C:\\folder\\file", "text": "one/two\nтри"]
         for options in [LocalAgentCompatibility.jsonWritingOptions, LocalAgentCompatibility.jsonWritingOptions.union(.prettyPrinted)] {

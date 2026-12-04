@@ -409,6 +409,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         _ = StoryMorphTransitionTests.registerThemeImages
+        StoriesTestTheme.install()
         self.window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
         self.window.isReleasedWhenClosed = false
         let root = View(frame: NSRect(x: 0, y: 0, width: 1200, height: 760))

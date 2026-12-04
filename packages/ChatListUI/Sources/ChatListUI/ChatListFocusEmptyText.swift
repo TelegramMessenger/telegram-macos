@@ -6,7 +6,7 @@ func chatListFocusEmptyText(language: TelegramLocalization = appCurrentLanguage,
 }
 
 func chatListEmptyFolderText(language: TelegramLocalization = appCurrentLanguage, bundle: Bundle = .main) -> String {
-    focusFilterText("ChatList.Filter.Empty", fallback: strings().chatListFilterEmpty, language: language, bundle: bundle)
+    focusFilterText("ChatList.Filter.Empty", fallback: L.chatList.filterEmpty, language: language, bundle: bundle)
 }
 
 public func focusFilterConfigurationWarning(language: TelegramLocalization = appCurrentLanguage, bundle: Bundle = .main) -> (title: String, message: String) {

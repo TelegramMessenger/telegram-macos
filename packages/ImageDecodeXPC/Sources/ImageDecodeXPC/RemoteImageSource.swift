@@ -12,6 +12,7 @@ public final class RemoteImageSource {
     private var frameCount: Int?
     private var payloadKey: UInt64?
     private var terminalFailure = false
+    private var sourceIdentity: String?
     private let client: ImageDecodeClient
 
     public var hasTerminalFailure: Bool {
@@ -25,9 +26,10 @@ public final class RemoteImageSource {
         return (data.count <= ImageDecodeLimits.maximumMainThreadLookupBytes || !Thread.isMainThread) && client.isPayloadPoisoned(data)
     }
 
-    init(data: Data, incremental: Bool = false, client: ImageDecodeClient = .shared) {
+    init(data: Data, incremental: Bool = false, sourceIdentity: String? = nil, client: ImageDecodeClient = .shared) {
         self.data = data
         self.incremental = incremental
+        self.sourceIdentity = incremental ? nil : sourceIdentity
         self.client = client
     }
 
@@ -36,6 +38,7 @@ public final class RemoteImageSource {
         if self.data != data { terminalFailure = false }
         self.data = data.count <= ImageDecodeLimits.maximumInputBytes ? data : Data()
         incremental = !complete
+        sourceIdentity = nil
         generation &+= 1
         payloadKey = nil
         metadata.removeAll()
@@ -53,6 +56,7 @@ public final class RemoteImageSource {
         }
         let data = self.data
         let incremental = self.incremental
+        let sourceIdentity = self.sourceIdentity
         let generation = self.generation
         var payloadKey = self.payloadKey
         lock.unlock()
@@ -67,6 +71,7 @@ public final class RemoteImageSource {
         request.transform = thumbnail && (dictionary[kCGImageSourceCreateThumbnailWithTransform as String] as? NSNumber)?.boolValue == true
         request.incremental = incremental
         request.probeOnly = probe
+        request.sourceIdentity = sourceIdentity
         let outcome = client.decodeSynchronouslyWithStatus(data, options: request, payloadKey: &payloadKey)
         lock.lock()
         defer { lock.unlock() }
@@ -87,10 +92,10 @@ public final class RemoteImageSource {
     }
 }
 
-public func remoteImageSourceCreateWithData(_ data: CFData, _ options: CFDictionary?) -> RemoteImageSource? {
+public func remoteImageSourceCreateWithData(_ data: CFData, _ options: CFDictionary?, sourceIdentity: String? = nil) -> RemoteImageSource? {
     let data = data as Data
     guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes else { return nil }
-    return RemoteImageSource(data: data)
+    return RemoteImageSource(data: data, sourceIdentity: sourceIdentity)
 }
 
 public func isolatedImageData(contentsOf url: URL) -> Data? {
@@ -159,8 +164,9 @@ public func remoteImageSourceGetType(_ source: RemoteImageSource) -> CFString? {
     return source.result(index: 0, options: nil, thumbnail: false, probe: true)?.typeIdentifier as CFString?
 }
 
-public func isolatedCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false, preservingSourceBitDepth: Bool = false) -> CGImage? {
+public func isolatedCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false, preservingSourceBitDepth: Bool = false, sourceIdentity: String? = nil) -> CGImage? {
     var options = ImageDecodeOptions()
+    options.sourceIdentity = sourceIdentity
     options.maxPixelSize = maxPixelSize
     options.displayColorSpace = displayColorSpace
     options.preserveSourceColorSpace = preservingSourceColorSpace
@@ -169,20 +175,28 @@ public func isolatedCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageD
 }
 
 public extension NSImage {
-    convenience init?(isolatedData data: Data, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false) {
-        guard let image = isolatedCGImage(data: data, displayColorSpace: displayColorSpace, preservingSourceColorSpace: preservingSourceColorSpace) else { return nil }
+    convenience init?(isolatedData data: Data, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false, sourceIdentity: String? = nil) {
+        guard let image = isolatedCGImage(data: data, displayColorSpace: displayColorSpace, preservingSourceColorSpace: preservingSourceColorSpace, sourceIdentity: sourceIdentity) else { return nil }
         self.init(cgImage: image, size: CGSize(width: image.width, height: image.height))
     }
 
     convenience init?(isolatedContentsOfFile path: String, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false) {
-        guard let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)) else { return nil }
-        self.init(isolatedData: data, displayColorSpace: displayColorSpace, preservingSourceColorSpace: preservingSourceColorSpace)
+        let url = URL(fileURLWithPath: path)
+        guard let data = isolatedImageData(contentsOf: url) else { return nil }
+        self.init(isolatedData: data, displayColorSpace: displayColorSpace, preservingSourceColorSpace: preservingSourceColorSpace, sourceIdentity: isolatedFileIdentity(url, count: data.count))
     }
 
     convenience init?(isolatedContentsOf url: URL, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false) {
         guard let data = isolatedImageData(contentsOf: url) else { return nil }
-        self.init(isolatedData: data, displayColorSpace: displayColorSpace, preservingSourceColorSpace: preservingSourceColorSpace)
+        self.init(isolatedData: data, displayColorSpace: displayColorSpace, preservingSourceColorSpace: preservingSourceColorSpace, sourceIdentity: isolatedFileIdentity(url, count: data.count))
     }
+}
+
+public func isolatedFileIdentity(_ url: URL, count: Int) -> String? {
+    guard url.isFileURL else { return nil }
+    var info = stat()
+    guard stat(url.path, &info) == 0, Int(info.st_size) == count else { return nil }
+    return "file:\(url.path):\(info.st_size):\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec):\(info.st_ino)"
 }
 
 public struct RemoteWebPImageFrame {
@@ -287,18 +301,6 @@ public func isolatedWebPImage(_ data: Data) -> NSImage? {
 private func imageDecodeColor(_ color: NSColor?) -> [Double]? {
     guard let color = color?.usingColorSpace(.deviceRGB) else { return nil }
     return [Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent), Double(color.alphaComponent)]
-}
-
-public func isolatedDrawSvgImage(_ data: Data, _ size: CGSize, _ backgroundColor: NSColor?, _ foregroundColor: NSColor?, _ scale: CGFloat, _ opaque: Bool) -> NSImage? {
-    var options = ImageDecodeOptions()
-    options.format = .svg
-    options.size = size
-    options.scale = Double(scale)
-    options.backgroundRGBA = imageDecodeColor(backgroundColor)
-    options.foregroundRGBA = imageDecodeColor(foregroundColor)
-    options.opaque = opaque
-    guard let image = ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image else { return nil }
-    return NSImage(cgImage: image, size: size)
 }
 
 public func isolatedRenderPreparedImage(_ data: Data, _ size: CGSize, _ backgroundColor: NSColor, _ scale: CGFloat) -> NSImage? {

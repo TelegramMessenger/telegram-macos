@@ -6,7 +6,6 @@ import ColorPalette
 import Localization
 import TelegramContext
 import TelegramTheme
-import GeneralRows
 
 private let statusAnimationStepCount = 12
 
@@ -50,20 +49,20 @@ public final class GroupCallStatusBar {
         
         var items:[ContextMenuItem] = []
         if state.hasScreencast {
-            items.append(.init(strings().groupCallStatusBarStopScreen, handler: { [weak self] in
+            items.append(.init(L.groupCall.statusBarStopScreen, handler: { [weak self] in
                 self?.arguments.cancelShareScreencast()
             }, image: TelegramThemeHooks.shared.image(.groupCallStopShareScreen)))
         } else if !state.cantRunVideo {
-            items.append(.init(strings().groupCallStatusBarStartScreen, handler: { [weak self] in
+            items.append(.init(L.groupCall.statusBarStartScreen, handler: { [weak self] in
                 self?.arguments.shareSource(.screencast, true)
             }, image: TelegramThemeHooks.shared.image(.groupCallShareScreen)))
         }
         if state.hasVideo {
-            items.append(.init(strings().groupCallStatusBarStopVideo, handler: { [weak self] in
+            items.append(.init(L.groupCall.statusBarStopVideo, handler: { [weak self] in
                 self?.arguments.cancelShareVideo()
             }, image: TelegramThemeHooks.shared.image(.groupCallStopShareVideo)))
         } else if !state.cantRunVideo {
-            items.append(.init(strings().groupCallStatusBarStartVideo, handler: { [weak self] in
+            items.append(.init(L.groupCall.statusBarStartVideo, handler: { [weak self] in
                 self?.arguments.shareSource(.video, true)
             }, image: TelegramThemeHooks.shared.image(.groupCallShareVideo)))
         }

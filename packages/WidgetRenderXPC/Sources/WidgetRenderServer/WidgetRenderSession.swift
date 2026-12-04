@@ -1,3 +1,5 @@
+import LoomAssetServer
+import LoomAssetWire
 import AppKit
 import LiteHTML
 import QuartzCore
@@ -116,14 +118,18 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             guard let self = self, !self.destroyed else {
                 return
             }
-            let sizing = json.contains("\"type\":\"size\"")
-            if sizing || json.contains("\"type\":\"resize\"") {
+            let limits = LoomAssetValuePayload.Limits.widgetRenderMessage
+            guard json.utf8.count <= limits.inputBytes,
+                  let value = try? LoomAssetJSONParser.parse(Data(json.utf8), limits: limits, requiresRecord: true),
+                  case let .record(fields) = value, case let .string(type)? = fields["type"],
+                  let payload = try? LoomAssetValuePayload.encode(value, limits: limits) else { return }
+            if type == "size" || type == "resize" {
                 self.pushState()
             }
-            if sizing {
+            if type == "size" {
                 self.sizes += 1
             }
-            self.client?.message(json)
+            self.client?.preparedMessage(payload, sourceBytes: json.utf8.count)
         }
         renderer.onDiag = { [weak self] kind, detail in
             self?.client?.diag(kind, detail: detail)
@@ -173,7 +179,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             }
             return WidgetRemoteMenu.Item(kind: kind, title: String(item.title.prefix(WidgetRemoteMenu.maxTitle)), enabled: item.enabled, selected: item.selected)
         }, x: Double(anchor.minX), top: Double(top), width: Double(anchor.width), height: Double(anchor.height))
-        client.menu(WidgetRenderXPCInterface.encode(remote)) { [weak self] choice in
+        client.menu(WidgetRenderReplyEncoder.encode(remote)) { [weak self] choice in
             DispatchQueue.main.async {
                 guard let self = self, !self.destroyed else {
                     return
@@ -277,7 +283,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             return
         }
         lastSurfaces = bounded
-        client?.surfaces(WidgetRenderXPCInterface.encode(bounded))
+        client?.surfaces(WidgetRenderReplyEncoder.encode(bounded))
     }
 
     private func announce(_ surfaces: [(Int, IOSurface)]) {
@@ -482,7 +488,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             return
         }
         lastState = state
-        client?.state(WidgetRenderXPCInterface.encode(state))
+        client?.state(WidgetRenderReplyEncoder.encode(state))
     }
 
     func prewarm(width: Double, scale: Double) {
@@ -728,29 +734,31 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
 
     func ask(_ request: Data, reply: @escaping (Data) -> Void) {
         guard let ask = WidgetRenderXPCInterface.decode(WidgetRemoteAsk.self, from: request) else {
-            return reply(WidgetRenderXPCInterface.encode(WidgetRemoteAnswer(ok: false)))
+            return reply(WidgetRenderReplyEncoder.encode(WidgetRemoteAnswer(ok: false)))
         }
         DispatchQueue.main.async { [weak self] in
             guard let self = self, !self.destroyed, let renderer = self.renderer else {
-                return reply(WidgetRenderXPCInterface.encode(WidgetRemoteAnswer(ok: false)))
+                return reply(WidgetRenderReplyEncoder.encode(WidgetRemoteAnswer(ok: false)))
             }
             let finish = WidgetNativeWatchdog.shared.begin()
             defer { finish() }
-            reply(WidgetRenderXPCInterface.encode(self.answer(ask, renderer: renderer)))
+            reply(WidgetRenderReplyEncoder.encode(self.answer(ask, renderer: renderer)))
         }
     }
 
     private func answer(_ ask: WidgetRemoteAsk, renderer: LiteHTMLWidgetRenderer) -> WidgetRemoteAnswer {
-        if ask.call == .agentClick || ask.call == .agentPress || ask.call == .debugClick {
+        if ask.call == .agentClick || ask.call == .agentPress {
             lastInput = CACurrentMediaTime()
         }
         switch ask.call {
         case .agentState:
             let state = renderer.agentState()
-            guard JSONSerialization.isValidJSONObject(state), let data = try? JSONSerialization.data(withJSONObject: state) else {
+            guard JSONSerialization.isValidJSONObject(state),
+                  let data = try? JSONSerialization.data(withJSONObject: state),
+                  let payload = WidgetRenderReplyEncoder.prepareJSON(data) else {
                 return WidgetRemoteAnswer(ok: false)
             }
-            return WidgetRemoteAnswer(ok: true, json: String(decoding: data, as: UTF8.self))
+            return WidgetRemoteAnswer(ok: true, agentStatePayload: payload)
         case .agentClick:
             let point = ask.element.flatMap { renderer.agentPoint(element: $0) } ?? (ask.element == nil ? ask.x.flatMap { x in ask.y.map { CGPoint(x: x, y: $0) } } : nil)
             guard let target = point, renderer.agentClick(at: target) else {
@@ -764,12 +772,6 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             renderer.clearTextSelection()
             pushState()
             return WidgetRemoteAnswer(ok: true)
-        case .debugClick:
-            #if DEBUG
-            return WidgetRemoteAnswer(ok: renderer.debugClick(attributes: ask.attributes ?? [:]))
-            #else
-            return WidgetRemoteAnswer(ok: false)
-            #endif
         case .menuClick:
             guard let stage = stage, let x = ask.x, let y = ask.y, x.isFinite, y.isFinite else {
                 return WidgetRemoteAnswer(ok: false)

@@ -1,0 +1,94 @@
+title "Peer.RatingPreview.Title"
+meta presentation = "modal"
+meta button = "Peer.RatingPreview.Accept"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta analytics = "peer_info.rating"
+meta returnKey = "primary"
+
+import ui
+
+state rating = ["negative": false, "own": false, "title": "", "compactTitle": "", "stars": 0, "pending": 0, "level": ["progress": 0, "level": 0, "hasNext": false, "caption": nil, "crownWidth": 0, "badgeX": 0, "badgeWidth": 0, "a11yValue": ""]]
+
+func header() = rating.negative ? (rating.own ? l10n("Peer.Rating.Negative.Self", l10n("Star.List.Item.Count_other", rating.stars)) : l10n("Peer.Rating.Negative.Other", rating.title)) : (rating.own ? l10n("Peer.RatingPreview.Info.Header.You") : l10n("Peer.RatingPreview.Info.Header", rating.compactTitle))
+
+on primary() { ui.done() }
+on closeButton() { ui.done() }
+
+component LevelTexts(lv, color) {
+    HStack(spacing: 0) {
+        if !rating.negative {
+            Text(l10n("Peer.RatingPreview.Level", lv.level)).font(size: 13, weight: "medium").color(color).lineLimit(1)
+        }
+        Spacer()
+        if lv.hasNext {
+            Text(l10n("Peer.RatingPreview.NextLevel", lv.level + 1)).font(size: 13, weight: "medium").color(color).lineLimit(1)
+        } else if rating.negative {
+            Text(l10n("PeerRating.Preview.Negative")).font(size: 13, weight: "medium").color(color).lineLimit(1)
+        }
+    }.pixelCenter().padding(h: 10).frame(width: 300, height: 30)
+}
+
+component LevelBar() {
+    let lv = rating.level
+    let fill = 300 * lv.progress
+    let split = rating.negative ? 300 : min(300, fill)
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect().background(.track).frame(width: 300, height: 30)
+            if rating.negative {
+                Rect().background(.red).frame(width: fill, height: 30).offset(x: fill)
+            } else {
+                Rect().background(.accent).frame(width: fill, height: 30)
+            }
+            ZStack(alignment: .topLeading) { LevelTexts(lv: lv, color: "accentText") }.frame(width: split, height: 30).clip()
+            ZStack(alignment: .topLeading) { LevelTexts(lv: lv, color: "grayIcon").offset(x: 0 - split) }.frame(width: 300 - split, height: 30).offset(x: split).clip()
+        }.frame(width: 300, height: 30).cornerRadius(10, curve: "continuous").clip().offset(x: 20, y: 48)
+        if lv.badgeWidth > 0 {
+            Media("peerRating:badge").frame(width: lv.badgeWidth, height: 50).offset(x: lv.badgeX, y: 0)
+                .accessibility(role: "none")
+        }
+        if lv.caption != nil {
+            Text(spans: lv.caption.spans).lineLimit(1).padding(h: 2, v: 3)
+                .frame(width: lv.caption.width + 4, height: lv.caption.height + 6)
+                .offset(x: lv.badgeX + 15 + lv.crownWidth + 2, y: 5)
+                .accessibility(role: "none")
+        }
+    }.frame(height: 78).fillWidth().accessibility(rating.negative ? l10n("PeerRating.Preview.Negative") : l10n("Peer.RatingPreview.Level", lv.level), role: "staticText", value: lv.a11yValue)
+}
+
+component RatingOption(id, image, title, badge, badgeColor, text) {
+    ZStack(alignment: .topLeading) {
+        Image(image).frame(width: 28, height: 28).contentMode("fit").offset(x: -3, y: -3)
+        VStack(spacing: 5, alignment: .leading) {
+            Text(title).font(size: 13, weight: "medium").color(.text)
+            Text {
+                Span("  " + badge + " ").badge(badgeColor).color(.accentText).size(11).weight("bold")
+                Span("  " + text)
+            }.font(size: 13).color(.secondary)
+        }.padding(leading: 40)
+    }.fillWidth().accessibility(title, role: "staticText", value: badge + ", " + text).id(id)
+}
+
+Screen {
+    LevelBar().id("level")
+    if !rating.negative && rating.pending > 0 {
+        Text(l10n("Peer.RatingPreview.Info.Pending_other", rating.pending)).font(.body).color(.listGray).textAlign(.center)
+            .padding(h: 30, v: 6).fillWidth().id("pending")
+    }
+    SectionGap().frame(height: 10)
+    VStack(spacing: 0, alignment: .center) {
+        if rating.negative {
+            Text(header()).font(size: 13).color(.red).markdown("medium").textAlign(.center).fillWidth().id("header")
+        } else {
+            Text(header()).font(size: 14).color(.text).markdown("medium").textAlign(.center).fillWidth().id("header")
+        }
+        Spacer().frame(height: 20)
+        VStack(spacing: 20, alignment: .leading) {
+            RatingOption(id: "telegram", image: "peerRating:gift", title: l10n("Peer.RatingPreview.Telegram.Header"), badge: l10n("Peer.RatingPreview.Badge.Added"), badgeColor: "accent", text: l10n("Peer.RatingPreview.Telegram.Text", "100%"))
+            RatingOption(id: "users", image: "peerRating:stars", title: l10n("Peer.RatingPreview.Users.Header"), badge: l10n("Peer.RatingPreview.Badge.Added"), badgeColor: "accent", text: l10n("Peer.RatingPreview.Users.Text", "20%"))
+            RatingOption(id: "refunds", image: "peerRating:refund", title: l10n("Peer.RatingPreview.Refunds.Header"), badge: l10n("Peer.RatingPreview.Badge.Deducted"), badgeColor: "secondary@0.65", text: l10n("Peer.RatingPreview.Refunds.Text", "85%"))
+        }.fillWidth().id("options")
+    }.padding(h: 20).fillWidth()
+}

@@ -4,6 +4,7 @@ import TGUIKit
 import TelegramTheme
 import ChatModeTypes
 import TelegramContext
+import InlineStickers
 import InlineStickerLayer
 import InputView
 
@@ -83,7 +84,7 @@ final class ChatActionChipsView: View {
             if let (fileId, context) = customEmoji {
                 if emojiFileId != fileId {
                     emojiLayer?.removeFromSuperlayer()
-                    let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: ChatTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: chip.icon), size: NSMakeSize(ChipView.emojiSize, ChipView.emojiSize))
+                    let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: chip.icon), size: NSMakeSize(ChipView.emojiSize, ChipView.emojiSize))
                     layer.isPlayable = true
                     self.layer?.addSublayer(layer)
                     emojiLayer = layer
@@ -96,8 +97,8 @@ final class ChatActionChipsView: View {
             }
             glass.updateLocalizationAndTheme(theme: theme)
             glass.customTint = solidTint
-            setAccessibilityLabel(chip.style == .add ? strings().chatActionChipsViewNewShortcut : chip.title)
-            toolTip = chip.style == .add ? strings().chatActionChipsViewNewShortcut : chip.title
+            setAccessibilityLabel(chip.style == .add ? L.chat.actionChipsViewNewShortcut : chip.title)
+            toolTip = chip.style == .add ? L.chat.actionChipsViewNewShortcut : chip.title
             let string: String
             let color: NSColor
             switch chip.style {
@@ -155,18 +156,22 @@ final class ChatActionChipsView: View {
         }
 
         static func plus(_ color: NSColor) -> CGImage? {
-            return generateImage(NSMakeSize(14, 14), rotatedContext: { size, context in
-                context.clear(CGRect(origin: .zero, size: size))
-                context.setStrokeColor(color.cgColor)
-                context.setLineWidth(2)
-                context.setLineCap(.round)
-                context.move(to: CGPoint(x: size.width / 2, y: 1))
-                context.addLine(to: CGPoint(x: size.width / 2, y: size.height - 1))
-                context.move(to: CGPoint(x: 1, y: size.height / 2))
-                context.addLine(to: CGPoint(x: size.width - 1, y: size.height / 2))
-                context.strokePath()
-            })
+            return ChatActionChipsView.plusIcon(color)
         }
+    }
+
+    static func plusIcon(_ color: NSColor) -> CGImage? {
+        return generateImage(NSMakeSize(14, 14), rotatedContext: { size, context in
+            context.clear(CGRect(origin: .zero, size: size))
+            context.setStrokeColor(color.cgColor)
+            context.setLineWidth(2)
+            context.setLineCap(.round)
+            context.move(to: CGPoint(x: size.width / 2, y: 1))
+            context.addLine(to: CGPoint(x: size.width / 2, y: size.height - 1))
+            context.move(to: CGPoint(x: 1, y: size.height / 2))
+            context.addLine(to: CGPoint(x: size.width - 1, y: size.height / 2))
+            context.strokePath()
+        })
     }
 
     private let scrollView = HorizontalScrollView()

@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantPlanTests: XCTestCase {
+final class AIAssistantPlanTests: LocalAgentTestCase {
     func testParsesTheFencedPlanWithItsNote() {
         let reply = """
         I checked the folder first.

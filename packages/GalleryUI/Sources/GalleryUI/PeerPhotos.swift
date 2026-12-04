@@ -11,7 +11,6 @@ import TelegramTheme
 import TelegramContext
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import TelegramMedia
@@ -65,7 +64,7 @@ public func peerPhotosGalleryEntries(context: any AccountContextProtocol, peerId
         let isPersonal = image!.representations.contains(where: { $0.isPersonal })
         
         
-        let firstEntry: GalleryEntry = .photo(index: 0, stableId: firstStableId, photo: image!, reference: nil, peer: peer, message: msg, date: 0, caption: isPersonal ? strings().galleryContactPhotoByYou : nil, publicPhoto: publicPhoto)
+        let firstEntry: GalleryEntry = .photo(index: 0, stableId: firstStableId, photo: image!, reference: nil, peer: peer, message: msg, date: 0, caption: isPersonal ? L.gallery.contactPhotoByYou : nil, publicPhoto: publicPhoto)
         
         var foundIndex: Bool = peerId.namespace == Namespaces.Peer.CloudUser && !photos.isEmpty
         var currentIndex: Int = 0
@@ -109,7 +108,7 @@ public func peerPhotosGalleryEntries(context: any AccountContextProtocol, peerId
         
         
         if let publicPhoto = publicPhoto, !isLoading {
-            entries.append(.photo(index: .max, stableId: publicPhoto.imageId, photo: publicPhoto, reference: publicPhoto.reference, peer: peer, message: nil, date: 0, caption: strings().galleryPublicPhoto, publicPhoto: nil))
+            entries.append(.photo(index: .max, stableId: publicPhoto.imageId, photo: publicPhoto, reference: publicPhoto.reference, peer: peer, message: nil, date: 0, caption: L.gallery.publicPhoto, publicPhoto: nil))
         }
         isLoading = false
         return (entries: entries, selected: currentIndex, publicPhoto: publicPhoto)

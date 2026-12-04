@@ -2,11 +2,12 @@ import Cocoa
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import TelegramCore
+import HostedRows
 import TGUIKit
 import AvatarUI
 import ChatHistoryModel
 import TelegramContext
+import InlineStickers
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -30,110 +31,24 @@ extension ChatHistoryEntry.TopicType {
     }
 }
 
-public class ChatTopicSeparatorItem : TableStickItem {
-
-    public override var accessibilityLabel: String? {
-        let text = TGUIKitAccessibility.spokenText(layout.attributedString).trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
-    }
-    
-    public let layout:TextViewLayout
-    public let glassLayout: TextViewLayout
-    public let color: NSColor
-    public let entry: ChatHistoryEntry
-    public let interaction: ChatInteraction?
-    public let presentation: TelegramPresentationTheme
-    
-    public var context: (any AccountContextProtocol)? {
-        return interaction?.interactionContext
-    }
-
-    
-    public convenience init(_ initialSize:NSSize, _ entry:ChatHistoryEntry, interaction: ChatInteraction, theme: TelegramPresentationTheme) {
-        self.init(initialSize, entry: entry, interaction: interaction, theme: theme)
-    }
-
-    init(_ initialSize: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction? = nil, theme: TelegramPresentationTheme) {
-        self.entry = entry
-        self.interaction = interaction
-        self.presentation = theme
-        
-        guard case let .topicSeparator(_, type, _, _) = entry else {
-            fatalError()
-        }
-        
-        let color = theme.chatServiceItemTextColor
-        self.color = color
-        
-        self.layout = TextViewLayout(.initialize(string: type.title, color: color, font: .medium(theme.fontSize)), maximumNumberOfLines: 1, truncationType: .end, alignment: .center)
-        self.glassLayout = TextViewLayout(.initialize(string: type.title, color: theme.colors.text, font: .medium(theme.fontSize)), maximumNumberOfLines: 1, truncationType: .end, alignment: .center)
-
-
-        super.init(initialSize)
-    }
-    
-    public var shouldBlurService: Bool {
-        if TelegramUtilsHooks.shared.isLite(.blur) {
-            return false
-        }
-        return presentation.shouldBlurService || presentation.bubbled && presentation.backgroundMode.hasWallpaper
-    }
-    
-    public required init(_ initialSize: NSSize) {
-        self.entry = .empty(MessageIndex.absoluteLowerBound(), theme)
-        self.layout = TextViewLayout(NSAttributedString())
-        self.glassLayout = TextViewLayout(NSAttributedString())
-        self.interaction = nil
-        self.presentation = theme
-        self.color = .random
-        super.init(initialSize)
-    }
-    
-    public override var canBeAnchor: Bool {
-        return false
-    }
-    
-    public override func makeSize(_ width: CGFloat, oldWidth:CGFloat) -> Bool {
-        let success = super.makeSize(width, oldWidth: oldWidth)
-        layout.measure(width: width - 100)
-        glassLayout.measure(width: width - 100)
-        return success
-    }
-    
-    public override var stableId: AnyHashable {
-        return entry.stableId
-    }
-    
-    private var isForumTopic: Bool {
-        if case .topicSeparator(_, .topic, _, _) = entry {
-            return true
-        }
-        return false
-    }
-
-    fileprivate var pillHeight: CGFloat {
-        return isForumTopic ? 22 : 24
-    }
-
-    private var verticalPadding: CGFloat {
-        return isForumTopic ? 6 : 2
-    }
-
-    public override var height: CGFloat {
-        return pillHeight + verticalPadding * 2
-    }
-    
-    public override func viewClass() -> AnyClass {
-        return ChatTopicSeparatorItemView.self
-    }
-    
+protocol ChatHistoryTopicSeparator: AnyObject {
+    var entry: ChatHistoryEntry { get }
+    var interaction: ChatInteraction? { get }
+    var presentation: TelegramPresentationTheme { get }
+    var color: NSColor { get }
+    var shouldBlurService: Bool { get }
+    var pillHeight: CGFloat { get }
 }
 
-private class ChatTopicSeparatorItemView : TableStickView {
+extension ChatHistoryTopicSeparator {
+    var context: (any AccountContextProtocol)? { interaction?.interactionContext }
+}
+
+final class ChatTopicSeparatorItemView : ChatHistoryStickView {
     
     private final class LineView : View {
         
-        weak var item: ChatTopicSeparatorItem? {
+        weak var item: (any ChatHistoryTopicSeparator)? {
             didSet {
                 needsDisplay = true
             }
@@ -173,6 +88,7 @@ private class ChatTopicSeparatorItemView : TableStickView {
     }
     
     private let textView:TextView = TextView()
+    private var separatorLabel: ChatLoomHistorySeparatorLabel?
     private var avatarView: AvatarControl?
     private var iconView: InlineStickerView?
     private var topicIconIdentity: ChatTopicIconIdentity?
@@ -243,7 +159,7 @@ private class ChatTopicSeparatorItemView : TableStickView {
     }
 
     private func updateStyle(animated: Bool) {
-        guard let item = item as? ChatTopicSeparatorItem else {
+        guard let item = item as? ChatHistoryTopicSeparator else {
             return
         }
         let usesGlass = self.usesGlass
@@ -271,15 +187,16 @@ private class ChatTopicSeparatorItemView : TableStickView {
         let textColor = usesGlass ? item.presentation.colors.text : item.color
         chevron.image = TelegramThemeHooks.shared.image(.iconAffiliateChevron).precomposed(textColor.withAlphaComponent(0.6), zoom: 0.8)
         chevron.sizeToFit()
-        textView.update(usesGlass ? item.glassLayout : item.layout)
+        updateLayout(size: frame.size, transition: .immediate)
         if case let .topicSeparator(_, .topic(threadId, info), _, _) = item.entry {
             updateTopicIcon(threadId: threadId, info: info, item: item)
         }
     }
 
-    private func updateTopicIcon(threadId: Int64, info: Message.AssociatedThreadInfo, item: ChatTopicSeparatorItem) {
+    private func updateTopicIcon(threadId: Int64, info: Message.AssociatedThreadInfo, item: any ChatHistoryTopicSeparator) {
         guard let context = item.context else { return }
         let fileId = info.icon ?? 0
+        let side = ChatHistoryMetrics.current.topicIconSize
         let iconColor = usesGlass ? item.presentation.colors.text : item.color
         let identity = ChatTopicIconIdentity(account: context.account, fileId: fileId, title: info.title, iconColor: info.iconColor, isGeneral: threadId == 1, generalColor: theme.chatList.badgeMutedBackgroundColor, customColor: iconColor)
         if self.iconView == nil || topicIconIdentity != identity {
@@ -297,7 +214,7 @@ private class ChatTopicSeparatorItemView : TableStickView {
                 file = nil
             }
 
-            let animatedView = InlineStickerView(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId == 0 ? threadId : fileId, file: file, emoji: ""), size: NSMakeSize(18, 18), getColors: { file in
+            let animatedView = InlineStickerView(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId == 0 ? threadId : fileId, file: file, emoji: ""), size: NSMakeSize(side, side), getColors: { file in
                 file.isCustomTemplateEmoji ? [.init(keyPath: "", color: iconColor)] : []
             }, playPolicy: .framesCount(1))
 
@@ -311,7 +228,7 @@ private class ChatTopicSeparatorItemView : TableStickView {
     override func updateColors() {
         super.updateColors()
 
-        guard let item = item as? ChatTopicSeparatorItem else {
+        guard let item = item as? ChatHistoryTopicSeparator else {
             return
         }
         serviceView.backgroundColor = visualEffect == nil ? item.presentation.chatServiceItemColor : .clear
@@ -324,28 +241,38 @@ private class ChatTopicSeparatorItemView : TableStickView {
     override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)
         
-        guard let item = item as? ChatTopicSeparatorItem, let monoforumState = item.entry.additionalData.monoforumState else {
+        guard let item = item as? ChatHistoryTopicSeparator, let monoforumState = item.entry.additionalData.monoforumState else {
             return
         }
         
-        let animationView = self.avatarView ?? self.iconView
-
-        
-        let blockWidth = (animationView?.frame.width ?? 0) + textView.frame.width + chevron.frame.width + 5 + 3
-        
-        transition.updateFrame(view: containerView, frame: focus(NSMakeSize(blockWidth, size.height)).offsetBy(dx: monoforumState == .vertical ? 40 : 0, dy: 0))
-        
-        
-        
-        if let animationView {
-            transition.updateFrame(view: animationView, frame: animationView.centerFrameY(x: self.iconView != nil ? 1 : 0))
-            transition.updateFrame(view: textView, frame: textView.centerFrameY(x: animationView.frame.maxX + 5))
+        let metrics = ChatHistoryMetrics.current
+        let animationView = avatarView ?? iconView
+        let titleView: NSView
+        let titleSize: CGSize
+        if let item = item as? ChatLoomHistoryTopicItem {
+            let label = separatorLabel ?? ChatLoomHistorySeparatorLabel(container: containerView)
+            separatorLabel = label
+            let layout = item.label(glass: usesGlass) { [weak self] in guard let self else { return }; self.updateLayout(size: self.frame.size, transition: .immediate) }
+            label.update(layout)
+            titleView = label.view
+            titleSize = layout?.size ?? .zero
+        } else {
+            titleView = textView
+            titleSize = textView.frame.size
         }
-        transition.updateFrame(view: chevron, frame: chevron.centerFrameY(x: textView.frame.maxX + 3, addition: -1))
+        let blockWidth = (animationView?.frame.width ?? 0) + titleSize.width + chevron.frame.width + metrics.topicTitleGap + metrics.topicChevronGap
+        let offset = monoforumState == .vertical ? metrics.serviceVerticalTopicOffset : 0
+        transition.updateFrame(view: containerView, frame: focus(NSMakeSize(blockWidth, size.height)).offsetBy(dx: offset, dy: 0))
+        if let animationView {
+            transition.updateFrame(view: animationView, frame: animationView.centerFrameY(x: iconView != nil ? metrics.topicIconOffset : 0))
+        }
+        let textX = (animationView?.frame.maxX ?? 0) + metrics.topicTitleGap
+        transition.updateFrame(view: titleView, frame: CGRect(x: textX, y: round((size.height - titleSize.height) / 2), width: titleSize.width, height: titleSize.height))
+        transition.updateFrame(view: chevron, frame: chevron.centerFrameY(x: textX + titleSize.width + metrics.topicChevronGap, addition: -metrics.topicChevronRise))
         transition.updateFrame(view: overlay, frame: size.bounds)
-        
-        
-        let backgroundFrame = NSMakeRect(containerView.frame.minX - 3, (size.height - item.pillHeight) / 2, containerView.frame.width + 3, item.pillHeight)
+
+        let backgroundFrame = NSMakeRect(containerView.frame.minX - metrics.topicChevronGap, (size.height - item.pillHeight) / 2,
+                                         containerView.frame.width + metrics.topicChevronGap, item.pillHeight)
         transition.updateFrame(view: backgroundView, frame: backgroundFrame)
         transition.updateFrame(view: serviceView, frame: backgroundFrame.size.bounds)
         transition.updateFrame(view: glassView, frame: backgroundFrame.size.bounds)
@@ -359,13 +286,14 @@ private class ChatTopicSeparatorItemView : TableStickView {
 
     }
     
-    override func set(item: TableRowItem, animated: Bool) {
+    override func set(item: HostedRowItem, animated: Bool) {
         super.set(item: item, animated:animated)
         
-        guard let item = item as? ChatTopicSeparatorItem else {
-            return
-        }
-        overlay.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.layout.attributedString))
+        guard let topic = item as? ChatHistoryTopicSeparator else { return }
+        overlay.setAccessibilityLabel(item.accessibilityLabel ?? "")
+        let item = topic
+        textView.isHidden = item is ChatLoomHistoryTopicItem
+        separatorLabel?.view.isHidden = !textView.isHidden
         
         guard case let .topicSeparator(_, type, _, _) = item.entry else {
             return
@@ -411,7 +339,8 @@ private class ChatTopicSeparatorItemView : TableStickView {
                     current = view
                 } else {
                     current = AvatarControl(font: .avatar(10))
-                    current.setFrameSize(NSMakeSize(18, 18))
+                    let side = ChatHistoryMetrics.current.topicIconSize
+                    current.setFrameSize(NSMakeSize(side, side))
                     containerView.addSubview(current)
                     self.avatarView = current
                 }
@@ -444,5 +373,5 @@ private func topicSeparatorMaterial(dark: Bool) -> NSVisualEffectView.Material {
     if #available(macOS 10.14, *) {
         return dark ? .hudWindow : .titlebar
     }
-    return .appearanceBased
+    return .titlebar
 }

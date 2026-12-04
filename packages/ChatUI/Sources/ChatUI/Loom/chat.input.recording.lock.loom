@@ -1,0 +1,13 @@
+import "./chat.input.recording.lock.view.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state s = ["w": 40, "h": 50, "gx": 0, "gw": 40, "ax": 0, "ay": 5, "aw": 40, "ah": 40, "idle": true, "motion": 0]
+
+on update(value) {
+    s = value
+}
+
+ChatInputRecordingLockPart(key: "", st: ["s": s])

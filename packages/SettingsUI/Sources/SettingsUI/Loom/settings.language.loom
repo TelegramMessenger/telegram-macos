@@ -1,0 +1,127 @@
+title "Telegram.LanguageViewController"
+meta analytics = "settings.language"
+meta ready = "data"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta priority = "medium"
+meta autoFocus = false
+
+import language
+import navigate
+import ui
+
+state data = ["ready": false, "current": "", "loading": "", "saved": [], "official": [], "translateChats": false, "premium": false, "ignoreTitle": "", "codes": []] from language.list()
+state query = ""
+state searchResponding = false
+state focus = ""
+state removing = ""
+
+func matches(pack, text) = text == "" || contains(lower(pack.title), text) || contains(lower(pack.localized), text)
+func ignoreMenu() = map(data.codes, code => ["title": code.title, "id": code.id, "icon": code.checked ? "menu_check_selected" : ""])
+
+on appear() {
+    if focus != "" {
+        ui.reveal(focus)
+        focus = ""
+    }
+}
+on key(name) {
+    if name == "escape" && searchResponding {
+        query = ""
+        ui.unfocus()
+    } else {
+        ui.pass()
+    }
+}
+on select(id) {
+    if id == "doNotTranslate" { ui.menu("ignore", ignoreMenu()) }
+}
+on menu(id) {
+    if id == "doNotTranslate" { ui.menu("ignore", ignoreMenu()) }
+}
+on ignore(code) { language.doNotTranslate(code) }
+on toggle(id) {
+    if id == "translateChats" { language.toggleTranslateChats() }
+}
+on disabled(id) {
+    if id == "translateChats" { ui.alert(l10n("Language.TranslateMessages.Channel.Premium"), nil, "premium") }
+}
+on premium() { navigate.premium("translations", true) }
+on link(url) { navigate.premium("translations", true) }
+on packMenu(code) {
+    ui.menu("remove", [["title": l10n("Message.Context.Delete"), "id": code, "destructive": true, "icon": "menu_delete"]])
+}
+on remove(code) {
+    removing = code
+    ui.choose("removeConfirmed", l10n("Language.RemovePack"), "")
+}
+on removeConfirmed(choice) {
+    if choice == 0 && removing != "" {
+        language.remove(removing)
+        removing = ""
+    }
+}
+
+component PackRow(pack, current, loading, saved = false) {
+    Row(id: "pack." + pack.code, height: 48) {
+        RowTitleDesc(title: pack.title, desc: pack.localized, descColor: "secondary")
+        Spacer()
+        if loading == pack.code { RowLoading() } else { RowCheck(on: current == pack.code) }
+    }.onTap {
+        if current != pack.code { language.change(pack.code) }
+    }.onMenu {
+        if saved { emit("packMenu", pack.code) }
+    }
+}
+
+FillScreen {
+    let search = lower(query)
+    let official = data.ready ? filter(data.official, pack => matches(pack, search)) : []
+    SettingsColumn {
+        SectionGap()
+        Header(text: l10n("Language.TranslateMessages.Header"))
+        Card {
+            Row(id: "doNotTranslate") {
+                RowTitle(text: l10n("Language.TranslateMessages.DoNotTranslate"))
+                Spacer()
+                if data.ignoreTitle != "" {
+                    RowValue(text: data.ignoreTitle).lineLimit(1).padding(leading: 16)
+                    if count(data.codes) > 0 { RowNext() }
+                }
+            }.tapOnPress().onTap { emit("select", "doNotTranslate") }
+            RowSeparator()
+            SwitchRow(title: l10n("Language.TranslateMessages.Channel"), on: data.translateChats, id: "translateChats", enabled: data.premium)
+        }
+        Footer(text: l10n("Language.TranslateMessages.Channel.Info"))
+        SectionGap()
+        if data.ready {
+            if count(data.saved) > 0 {
+                Card {
+                    for pack, i in data.saved key pack.code {
+                        if i > 0 { RowSeparator() }
+                        PackRow(pack: pack, current: data.current, loading: data.loading, saved: true)
+                    }
+                }
+                if count(official) > 0 || query != "" { SectionGap() }
+            }
+            if count(official) > 0 || query != "" {
+                Card(trailing: count(official) > 0 ? 1 : 0) {
+                    HStack(spacing: 0) {
+                        SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
+                            .onFocus { searchResponding = responder }
+                    }.padding(h: 14, v: 10).frame(height: 50).fillWidth()
+                    for pack, i in official key pack.code {
+                        RowSeparator().padding(top: i == 0 ? -1 : 0)
+                        PackRow(pack: pack, current: data.current, loading: data.loading)
+                    }
+                }
+            }
+        }
+    }
+    if !data.ready {
+        Spacer().frame(height: 50)
+        LoadingState()
+    } else if count(official) == 0 && query != "" {
+        EmptyState().padding(top: 51)
+    }
+}

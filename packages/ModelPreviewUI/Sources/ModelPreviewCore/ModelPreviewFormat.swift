@@ -3,9 +3,14 @@ import Foundation
 public enum ModelPreviewFormat {
     public static let sceneKitExtensions: Set<String> = ["usdz", "usd", "usda", "usdc"]
     public static let modelIOExtensions: Set<String> = ["obj", "stl", "ply"]
+    public static let gltfExtensions: Set<String> = ["gltf", "glb"]
 
     public static var supportedExtensions: Set<String> {
         return sceneKitExtensions.union(modelIOExtensions)
+    }
+
+    public static var importExtensions: Set<String> {
+        return supportedExtensions.union(gltfExtensions)
     }
 
     private static let mimeTypes: [String: String] = [

@@ -62,7 +62,7 @@ internal class ZipUtilities {
             var isDirectory: ObjCBool = false
             fileManager.fileExists(atPath: filePath, isDirectory: &isDirectory)
             if !isDirectory.boolValue {
-                let processedPath = ProcessedFilePath(filePathURL: path, fileName: path.lastPathComponent)
+                let processedPath = ProcessedFilePath(filePathURL: path.resolvingSymlinksInPath(), fileName: path.lastPathComponent)
                 processedFilePaths.append(processedPath)
             }
             else {
@@ -88,7 +88,9 @@ internal class ZipUtilities {
             while let filePathComponent = enumerator.nextObject() as? String {
                 let path = directory.appendingPathComponent(filePathComponent)
                 let filePath = path.path
-
+                if (try? fileManager.destinationOfSymbolicLink(atPath: filePath)) != nil {
+                    continue
+                }
                 var isDirectory: ObjCBool = false
                 fileManager.fileExists(atPath: filePath, isDirectory: &isDirectory)
                 if !isDirectory.boolValue {

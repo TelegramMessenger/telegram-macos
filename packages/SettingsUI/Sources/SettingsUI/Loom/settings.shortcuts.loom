@@ -1,0 +1,85 @@
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta priority = "medium"
+meta removeAfterDisappear = true
+meta abolishWhenNavigationSame = true
+
+component ShortcutRow(title, value, id) {
+    Row(id: id) { RowTitle(text: title); Spacer(); Text(value).font(.row).color(.secondary).padding(top: 1) }
+}
+
+SettingsScreen {
+    SectionGap()
+    Header(text: l10n("ShortcutsController.Chat"))
+    Card {
+        ShortcutRow(title: l10n("ShortcutsController.Chat.OpenInfo"), value: "→", id: "chat_open_info")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Chat.SelectMessageToReply"), value: "⌘↑ / ⌘↓", id: "reply_to_message")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Chat.EditLastMessage"), value: "↑", id: "edit_message")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Chat.RecordVoiceMessage"), value: "⌘R", id: "edit_media")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Chat.SearchMessages"), value: "⌘F", id: "search_in_chat")
+    }
+    SectionGap()
+    Header(text: l10n("ShortcutsController.VideoChat"))
+    Card {
+        ShortcutRow(title: l10n("ShortcutsController.VideoChat.ToggleCamera"), value: "⌘E", id: "toggle_camera")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.VideoChat.ToggleScreencast"), value: "⌘T", id: "toggle_screen")
+    }
+    SectionGap()
+    Header(text: l10n("ShortcutsController.Search"))
+    Card {
+        ShortcutRow(title: l10n("ShortcutsController.Search.QuickSearch"), value: "⌘K", id: "quick_search")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Search.GlobalSearch"), value: "⇧⌘F", id: "global_search")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Search.SwitchAccount"), value: "⇧⌘M", id: "switch_account")
+    }
+    SectionGap()
+    Header(text: l10n("ShortcutsController.Markdown"))
+    Card {
+        ShortcutRow(title: l10n("ShortcutsController.Markdown.Bold"), value: "⌘B / **", id: "markdown_bold")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Markdown.Italic"), value: "⌘I / __", id: "markdown_italic")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Markdown.Monospace"), value: "⇧⌘K / `", id: "markdown_monospace")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Markdown.Hyperlink"), value: "⌘U", id: "markdown_url")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Markdown.Strikethrough"), value: "⇧⌘X / ~~", id: "markdown_strikethrough")
+        RowSeparator()
+        ShortcutRow(title: l10n("TextView.Transform.Underline"), value: "⇧⌘U", id: "markdown_underline")
+        RowSeparator()
+        ShortcutRow(title: l10n("TextView.Transform.Spoiler"), value: "⇧⌘P", id: "markdown_spoiler")
+        RowSeparator()
+        ShortcutRow(title: l10n("TextView.Transform.Quote"), value: "⇧⌘I", id: "markdown_quote")
+        RowSeparator()
+        ShortcutRow(title: l10n("TextView.Transform.RemoveAll"), value: "⌘\\", id: "markdown_remove_formatting")
+    }
+    SectionGap()
+    Header(text: l10n("ShortcutsController.Others"))
+    Card {
+        ShortcutRow(title: l10n("ShortcutsController.Others.LockByPasscode"), value: "⌘L", id: "lock_passcode")
+    }
+    SectionGap()
+    Header(text: l10n("ShortcutsController.Mouse"))
+    Card {
+        ShortcutRow(title: l10n("ShortcutsController.Mouse.FastReply"), value: l10n("ShortcutsController.Mouse.FastReply.Value"), id: "fast_reply")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Mouse.ScheduleMessage"), value: l10n("ShortcutsController.Mouse.ScheduleMessage.Value"), id: "schedule")
+    }
+    SectionGap()
+    Header(text: l10n("ShortcutsController.Gestures"))
+    Card {
+        ShortcutRow(title: l10n("ShortcutsController.Gestures.Reply"), value: l10n("ShortcutsController.Gestures.Reply.Value"), id: "swipe_reply")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Gestures.ChatAction"), value: l10n("ShortcutsController.Gestures.ChatAction.Value"), id: "swipe_actions")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Gestures.Navigation"), value: l10n("ShortcutsController.Gestures.Navigations.Value"), id: "swipe_navigation")
+        RowSeparator()
+        ShortcutRow(title: l10n("ShortcutsController.Gestures.Stickers"), value: l10n("ShortcutsController.Gestures.Stickers.Value"), id: "swipe_stickers")
+    }
+}

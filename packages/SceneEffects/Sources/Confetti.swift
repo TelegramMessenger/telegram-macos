@@ -1,12 +1,13 @@
 import Cocoa
 import TelegramMediaUtils
-import TGUIKit
+import LoomNative
 import CoreGraphics
 import QuartzCore
 import TelegramCore
 import SwiftSignalKit
 import TelegramMedia
 import TelegramContext
+import Reactions
 import TelegramUtils
 import LocalAnimations
 import InlineStickers

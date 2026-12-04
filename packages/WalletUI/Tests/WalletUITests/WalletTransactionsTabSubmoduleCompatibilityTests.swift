@@ -1,7 +1,7 @@
 import XCTest
 import Foundation
 
-final class WalletTransactionsTabSubmoduleCompatibilityTests: XCTestCase {
+final class WalletTransactionsTabSubmoduleCompatibilityTests: WalletUITestCase {
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
@@ -99,54 +99,39 @@ final class WalletTransactionsTabSubmoduleCompatibilityTests: XCTestCase {
     }
 
     func testWalletShowsTransactionsAfterReceiveAndCollectibleSendLikeSubmodule() throws {
-        let controller = try collapsedSource("packages/WalletUI/Sources/WalletUI/WalletController.swift")
+        let controller = try collapsedSource("packages/WalletUI/Sources/WalletUI/WalletHomeLoomLibrary.swift")
         for snippet in [
             """
-            let showTransactions: () -> Void = {
+            private func showTransactions() {
                 transferToReveal = nil
                 revealsLatestTransactions = true
-                if stateValue.with({ $0.selectedTab == .transactions }) {
-                    revealLatestTransactionsImpl?()
+                if state.selectedTab == .transactions {
+                    revealLatestTransactions()
                 } else {
-                    updateState { current in
-                        var current = current
-                        current.selectedTab = .transactions
-                        return current
-                    }
+                    update { $0.selectedTab = .transactions }
                 }
             }
             """,
             """
-            revealLatestTransactionsImpl = { [weak controller] in
-                guard revealsLatestTransactions, let controller, stateValue.with({ $0.selectedTab == .transactions }) else {
-                    return
-                }
+            private func revealLatestTransactions() {
+                guard revealsLatestTransactions, screen != nil, state.selectedTab == .transactions else { return }
                 revealsLatestTransactions = false
-                let id = stateValue.with { $0.walletState.flatMap { walletVisibleTransactions($0.transactions.items).first?.presentationId } }
-                if let id, let item = controller.tableView.item(stableId: InputDataEntryId.custom(walletHomeTransactionIdentifier(id))) {
-                    controller.tableView.scroll(to: .top(id: item.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: -16), toVisible: true)
-                } else {
-                    controller.tableView.scroll(to: .up(false))
-                }
-            }
-            """,
-            """
-            appeared: {
-                guard walletContext.stateValue.walletAddress == address else {
+                let id = state.walletState.flatMap { walletVisibleTransactions($0.transactions.items).first?.presentationId }
+                if let id, reveal(transactionId: id) {
                     return
                 }
-                showTransactions()
+                screen?.pageScroll(toY: 0)
             }
             """,
             """
-            current.suppressedCollectibleAddresses.insert(address)
-                return current
+            appeared: { [weak self] in
+                guard walletContext.stateValue.walletAddress == address else { return }
+                self?.showTransactions()
             }
-            showTransactions()
             """,
             """
-            transferToReveal = id
-            revealsLatestTransactions = false
+            self?.update { $0.suppressedCollectibleAddresses.insert(address) }
+            self?.showTransactions()
             """,
             """
             transferToReveal = sent.presentationId
@@ -158,29 +143,38 @@ final class WalletTransactionsTabSubmoduleCompatibilityTests: XCTestCase {
                 revealsLatestTransactions = false
             """,
             """
-            revealLatestTransactionsImpl?()
+            private func afterTransaction() {
+                if let id = transferToReveal, state.selectedTab == .transactions, reveal(transactionId: id) {
+                    transferToReveal = nil
+                }
+                revealLatestTransactions()
             }
             """
         ] {
             XCTAssertTrue(controller.contains(collapsed(snippet)), snippet)
         }
-        XCTAssertEqual(occurrences(of: "showTransactions()", in: controller), 2)
+        XCTAssertEqual(occurrences(of: "self?.showTransactions()", in: controller), 2)
 
         let behavior = try collapsedSource("packages/WalletUI/Sources/WalletUI/WalletUIBehavior.swift")
         XCTAssertTrue(behavior.contains("return transactions.filter { $0.isVisibleInWalletHistory && $0.kind != .deployContract }"))
 
-        let receive = try collapsedSource("packages/WalletUI/Sources/WalletUI/WalletReceiveController.swift")
+        let receive = try collapsedSource("packages/WalletUI/Sources/WalletUI/WalletReceiveLoomLibrary.swift")
         XCTAssertTrue(receive.contains(collapsed("""
-            controller.didAppear = { _ in
+            func didAppear() {
                 let completion = appeared
                 appeared = nil
                 completion?()
             }
             """)))
+        XCTAssertTrue(receive.contains(collapsed("""
+            modal.onAppear = { _ in
+                flow.didAppear()
+            }
+            """)))
 
         let modal = try collapsedSource("packages/TGUIKit/Sources/Modal.swift")
         XCTAssertTrue(modal.contains(collapsed("""
-            strongSelf.background.layer?.animateAlpha(from: 0, to: 1, duration: 0.15, completion:{[weak strongSelf] (completed) in
+            strongSelf.dimView.layer?.animateAlpha(from: 0, to: 1, duration: 0.15, completion:{[weak strongSelf] (completed) in
                 strongSelf?.controller?.viewDidAppear(true)
             })
             """)))

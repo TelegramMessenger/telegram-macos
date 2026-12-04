@@ -1,0 +1,52 @@
+import mainShell
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state status = ["visible": false, "text": "", "progress": false, "width": 40] from mainShell.connecting()
+state expanded = false
+
+func pillWidth() = expanded ? max(40, status.width) : 40
+
+on hover(inside) {
+    if status.visible {
+        emit("connectingWidth", inside)
+        expanded = inside
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    if status.visible {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                Spacer().frame(width: 28)
+                ZStack(alignment: .topLeading) {
+                    if expanded && status.textSpans != nil {
+                        Text(spans: status.textSpans).color(.text)
+                            .frame(width: max(0, status.width - 52), height: status.textHeight)
+                            .margin(top: floor((40 - status.textHeight) / 2))
+                            .offsetY((40 - status.textHeight) / 2 - floor((40 - status.textHeight) / 2)).id("text")
+                    } else {
+                        HStack(spacing: 0) {
+                            Text(status.text).font(size: 13, weight: .medium).color(.text).lineLimit(1).id("text")
+                        }.frame(width: max(0, pillWidth() - 52), height: 40, alignment: .leading)
+                    }
+                }.frame(width: max(0, pillWidth() - 52), height: 40, alignment: .topLeading).clip().id("text-clip")
+            }.padding(leading: 10, trailing: expanded ? 14 : 2).frame(width: pillWidth(), height: 40)
+            if status.progress {
+                InfiniteProgress(nil, lineWidth: 2).color(.text).frame(width: 20, height: 20)
+                    .margin(leading: 10, top: 10).id("progress")
+            }
+        }.frame(width: pillWidth(), height: 40, alignment: .topLeading)
+            .glass(radius: 20, tintAlpha: 0.5, shadow: true, border: true)
+            .animation(duration: 0.3, curve: "spring")
+            .id("connecting")
+            .onHover {
+                if status.visible {
+                    emit("connectingWidth", hovering)
+                    expanded = hovering
+                }
+            }
+    }
+}.padding(20).fillWidth().fillHeight()

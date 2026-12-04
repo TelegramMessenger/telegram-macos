@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.reminders",
+  "name": "Reminders",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom",
+    "widget": "documents/widget.loom",
+    "bg": "documents/bg.loom"
+  },
+  "permissions": [
+    {
+      "id": "messages.read",
+      "required": false,
+      "reason": "Read the chosen message text when you trigger Remind Me from a message context menu."
+    },
+    {
+      "id": "store",
+      "required": true,
+      "reason": "Save your upcoming reminders and sync them between the panel, widget, and timer."
+    },
+    {
+      "id": "notifications",
+      "required": true,
+      "reason": "Notify you when a scheduled message reminder becomes due."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "messageMenu",
+      "id": "remind",
+      "document": "main",
+      "title": "Remind Me About This"
+    },
+    {
+      "point": "floatingPanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Reminders"
+    },
+    {
+      "point": "widget",
+      "id": "widget",
+      "document": "widget",
+      "title": "Upcoming Reminders",
+      "size": "compact"
+    },
+    {
+      "point": "timer",
+      "id": "check",
+      "document": "bg",
+      "title": "Reminder Alarm Check",
+      "interval": 60
+    }
+  ]
+}

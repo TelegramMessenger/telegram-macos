@@ -2,16 +2,32 @@ import Cocoa
 import SwiftSignalKit
 import TGUIKit
 
-private enum MimeTableColumn {
-    case fileExtension
-    case mimeType
+private struct MimeTables {
+    let byExtension: [String: String]
+    let byMimeType: [String: String]
 }
 
-private func loadMimeTable(keyedBy key: MimeTableColumn) -> [String: String] {
-    guard let path = Bundle.main.path(forResource: "mime-types", ofType: "txt"), let content = FileManager.default.contents(atPath: path) else {
-        return [:]
+private let _mimeTypesFileURL = Atomic<URL?>(value: nil)
+private let _mimeTables = Atomic<MimeTables?>(value: nil)
+
+public func setMimeTypesFileURL(_ url: URL?) {
+    _ = _mimeTypesFileURL.swap(url)
+    _ = _mimeTables.swap(nil)
+}
+
+private func resolveMimeTypesPath() -> String? {
+    if let path = Bundle.main.path(forResource: "mime-types", ofType: "txt") {
+        return path
     }
-    var table: [String: String] = [:]
+    return _mimeTypesFileURL.with { $0?.path }
+}
+
+private func loadMimeTables() -> MimeTables {
+    guard let path = resolveMimeTypesPath(), let content = FileManager.default.contents(atPath: path) else {
+        return MimeTables(byExtension: [:], byMimeType: [:])
+    }
+    var byExtension: [String: String] = [:]
+    var byMimeType: [String: String] = [:]
     for line in content.split(whereSeparator: { $0 >= 0x0A && $0 <= 0x0D }) {
         let parts = line.split(separator: 0x3A, omittingEmptySubsequences: false)
         guard parts.count == 2 else {
@@ -19,18 +35,19 @@ private func loadMimeTable(keyedBy key: MimeTableColumn) -> [String: String] {
         }
         let fileExtension = String(decoding: parts[0], as: UTF8.self)
         let mimeType = String(decoding: parts[1], as: UTF8.self)
-        switch key {
-        case .fileExtension:
-            table[fileExtension] = mimeType
-        case .mimeType:
-            table[mimeType] = fileExtension
-        }
+        byExtension[fileExtension] = mimeType
+        byMimeType[mimeType] = fileExtension
     }
-    return table
+    return MimeTables(byExtension: byExtension, byMimeType: byMimeType)
 }
 
-private let mimeTypeByExtension: [String: String] = loadMimeTable(keyedBy: .fileExtension)
-private let extensionByMimeType: [String: String] = loadMimeTable(keyedBy: .mimeType)
+private func mimeTables() -> MimeTables {
+    if let cached = _mimeTables.with({ $0 }) {
+        return cached
+    }
+    let loaded = loadMimeTables()
+    return _mimeTables.modify { $0 ?? loaded } ?? loaded
+}
 
 public func resourceType(mimeType:String? = nil, orExt:String? = nil) -> Signal<String?, NoError> {
     
@@ -41,11 +58,12 @@ public func resourceType(mimeType:String? = nil, orExt:String? = nil) -> Signal<
     return Signal<String?, NoError> { (subscriber) -> Disposable in
         
         var result:String?
+        let tables = mimeTables()
         
         if let mimeType = mimeType {
-            result = extensionByMimeType[mimeType]
+            result = tables.byMimeType[mimeType]
         } else if let orExt = orExt {
-            result = mimeTypeByExtension[orExt.lowercased()]
+            result = tables.byExtension[orExt.lowercased()]
         }
         
         subscriber.putNext(result)
@@ -59,7 +77,7 @@ public func resourceType(mimeType:String? = nil, orExt:String? = nil) -> Signal<
 public func MIMEType(_ path: String, isExt: Bool = false) -> String {
     let fileExtension = isExt ? path.lowercased() : path.nsstring.pathExtension.lowercased()
     if !fileExtension.isEmpty {
-        if let ext = mimeTypeByExtension[fileExtension] {
+        if let ext = mimeTables().byExtension[fileExtension] {
             return ext
         } else {
             if !fileExtension.isEmpty {
@@ -84,7 +102,7 @@ public func MIMEType(_ path: String, isExt: Bool = false) -> String {
 }
 
 public func fileExt(_ mimeType: String) -> String? {
-    if let ext = extensionByMimeType[mimeType] {
+    if let ext = mimeTables().byMimeType[mimeType] {
         return ext
     }
     return nil

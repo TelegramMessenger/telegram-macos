@@ -1,0 +1,60 @@
+title "Gift.MoveToWallet.Title"
+meta presentation = "modal"
+meta header = true
+meta closeButton = true
+meta width = 280
+meta button = "Gift.MoveToWallet.Move"
+meta cancelButton = "Modal.Cancel"
+meta buttonLayout = "glass"
+meta buttonHeight = 80
+meta returnKey = "primary"
+meta modalBackground = "background"
+meta analytics = "app.alert"
+meta acceptsFocus = false
+
+import ui
+import walletTransaction
+
+state intro = ""
+state appear = ""
+state address = ""
+state addressSpans = []
+state copyLabel = ""
+state path = []
+state pathSpoken = ""
+state pathHeight = 16
+
+on primary() { ui.done(true) }
+on cancel() { ui.done(false) }
+on copy() { walletTransaction.copyAddress(address) }
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        Spacer().frame(height: 1)
+        VStack(spacing: 0, alignment: .center) {
+            Text(intro).font(size: 13).color("moveGiftGray").textAlign("center").id("intro")
+        }.padding(h: 20).fillWidth()
+        Spacer().frame(height: 16)
+        VStack(spacing: 0) {
+            VStack(spacing: 0, alignment: .center) {
+                Text(spans: addressSpans).textAlign("center").padding(h: 16, v: 12).fillWidth()
+            }.fillWidth().background("card").cornerRadius(10).pressScale(1.03).pressOpacity(1)
+                .accessibility(copyLabel, value: address, role: "button").onTap { emit("copy") }.id("address")
+        }.padding(h: 20).fillWidth()
+        Spacer().frame(height: 16)
+        VStack(spacing: 0, alignment: .center) {
+            Text(appear).font(size: 13).color(.text).textAlign("center").id("appear")
+        }.padding(h: 20).fillWidth()
+        Spacer().frame(height: 4)
+        HStack(spacing: 0, alignment: .center) {
+            for item, index in slice(path, 0, 8) key index {
+                if item.kind == "text" {
+                    Text(item.text).font(size: item.size).color("moveGiftPath").lineLimit(1).frame(maxWidth: item.width).margin(trailing: item.after).accessibility(role: "none")
+                } else {
+                    Image(item.image).frame(width: 14, height: 14).contentMode("fit").margin(trailing: item.after).accessibility(role: "none")
+                }
+            }
+        }.frame(height: pathHeight).justify(.center).fillWidth().accessibility(pathSpoken, role: "group")
+        Spacer().frame(height: 8)
+    }
+}.fillHeight()

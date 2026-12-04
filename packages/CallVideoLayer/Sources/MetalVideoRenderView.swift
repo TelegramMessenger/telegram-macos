@@ -60,37 +60,6 @@ private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFra
 }
 
 private final class AdaptedCallVideoSource: VideoSource {
-    final class I420DataBuffer: Output.DataBuffer {
-        private let buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer
-        
-        override var pixelBuffer: CVPixelBuffer? {
-            let ioSurfaceProperties = NSMutableDictionary()
-            let options = NSMutableDictionary()
-            options.setObject(ioSurfaceProperties, forKey: kCVPixelBufferIOSurfacePropertiesKey as NSString)
-            
-            var pixelBuffer: CVPixelBuffer?
-            CVPixelBufferCreate(
-                kCFAllocatorDefault,
-                self.buffer.width,
-                self.buffer.height,
-                kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-                options,
-                &pixelBuffer
-            )
-            if let pixelBuffer, copyI420BufferToNV12Buffer(buffer: buffer, pixelBuffer: pixelBuffer) {
-                return pixelBuffer
-            } else {
-                return nil
-            }
-        }
-        
-        init(buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer) {
-            self.buffer = buffer
-            
-            super.init()
-        }
-    }
-    
     final class PixelBufferPool {
         let width: Int
         let height: Int

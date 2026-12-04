@@ -1,0 +1,98 @@
+title "Long table"
+state sortKey = "id"
+state asc = true
+state cols = [["k": "id", "l": "Node", "num": false, "w": 62], ["k": "city", "l": "City", "num": false, "w": 0], ["k": "p95", "l": "p95 ms", "num": true, "w": 50], ["k": "rps", "l": "req/s", "num": true, "w": 54], ["k": "err", "l": "err %", "num": true, "w": 46], ["k": "up", "l": "up %", "num": true, "w": 50]]
+state rows = [
+    ["id": "edge-01", "city": "Lisbon", "p95": 195, "rps": 1636, "err": 1.3, "up": 99.96, "rpsText": "1,636", "errText": "1.30", "upText": "99.96", "st": "orange"],
+    ["id": "edge-02", "city": "Berlin", "p95": 215, "rps": 2740, "err": 2.09, "up": 99.75, "rpsText": "2,740", "errText": "2.09", "upText": "99.75", "st": "red"],
+    ["id": "edge-03", "city": "Tbilisi", "p95": 59, "rps": 4987, "err": 0.5, "up": 97.58, "rpsText": "4,987", "errText": "0.50", "upText": "97.58", "st": "green"],
+    ["id": "edge-04", "city": "Tokyo", "p95": 298, "rps": 483, "err": 0.92, "up": 97.09, "rpsText": "483", "errText": "0.92", "upText": "97.09", "st": "orange"],
+    ["id": "edge-05", "city": "Dublin", "p95": 59, "rps": 3434, "err": 2.22, "up": 99.43, "rpsText": "3,434", "errText": "2.22", "upText": "99.43", "st": "red"],
+    ["id": "edge-06", "city": "Madrid", "p95": 233, "rps": 506, "err": 1.48, "up": 98.49, "rpsText": "506", "errText": "1.48", "upText": "98.49", "st": "orange"],
+    ["id": "edge-07", "city": "Warsaw", "p95": 93, "rps": 4483, "err": 0.17, "up": 99.41, "rpsText": "4,483", "errText": "0.17", "upText": "99.41", "st": "green"],
+    ["id": "edge-08", "city": "Oslo", "p95": 78, "rps": 331, "err": 1.72, "up": 99.22, "rpsText": "331", "errText": "1.72", "upText": "99.22", "st": "red"],
+    ["id": "edge-09", "city": "Milan", "p95": 264, "rps": 4125, "err": 2.01, "up": 99.23, "rpsText": "4,125", "errText": "2.01", "upText": "99.23", "st": "red"],
+    ["id": "edge-10", "city": "Paris", "p95": 49, "rps": 1827, "err": 0.36, "up": 98.98, "rpsText": "1,827", "errText": "0.36", "upText": "98.98", "st": "green"],
+    ["id": "edge-11", "city": "Vienna", "p95": 140, "rps": 1637, "err": 1.9, "up": 97.94, "rpsText": "1,637", "errText": "1.90", "upText": "97.94", "st": "red"],
+    ["id": "edge-12", "city": "Prague", "p95": 267, "rps": 2879, "err": 0.48, "up": 98.39, "rpsText": "2,879", "errText": "0.48", "upText": "98.39", "st": "green"],
+    ["id": "edge-13", "city": "Zurich", "p95": 189, "rps": 2193, "err": 0.72, "up": 99.52, "rpsText": "2,193", "errText": "0.72", "upText": "99.52", "st": "green"],
+    ["id": "edge-14", "city": "Athens", "p95": 196, "rps": 1896, "err": 1.72, "up": 98.76, "rpsText": "1,896", "errText": "1.72", "upText": "98.76", "st": "red"],
+    ["id": "edge-15", "city": "Sofia", "p95": 144, "rps": 2954, "err": 0.57, "up": 97.26, "rpsText": "2,954", "errText": "0.57", "upText": "97.26", "st": "green"],
+    ["id": "edge-16", "city": "Lisbon", "p95": 194, "rps": 2720, "err": 1.09, "up": 97.89, "rpsText": "2,720", "errText": "1.09", "upText": "97.89", "st": "orange"],
+    ["id": "edge-17", "city": "Berlin", "p95": 157, "rps": 582, "err": 1.85, "up": 97.61, "rpsText": "582", "errText": "1.85", "upText": "97.61", "st": "red"],
+    ["id": "edge-18", "city": "Tbilisi", "p95": 71, "rps": 4281, "err": 1.45, "up": 98.85, "rpsText": "4,281", "errText": "1.45", "upText": "98.85", "st": "orange"],
+    ["id": "edge-19", "city": "Tokyo", "p95": 282, "rps": 1394, "err": 1.15, "up": 98.18, "rpsText": "1,394", "errText": "1.15", "upText": "98.18", "st": "orange"],
+    ["id": "edge-20", "city": "Dublin", "p95": 204, "rps": 3465, "err": 0.56, "up": 97.58, "rpsText": "3,465", "errText": "0.56", "upText": "97.58", "st": "green"],
+    ["id": "edge-21", "city": "Madrid", "p95": 201, "rps": 202, "err": 0.68, "up": 99.33, "rpsText": "202", "errText": "0.68", "upText": "99.33", "st": "green"],
+    ["id": "edge-22", "city": "Warsaw", "p95": 239, "rps": 2274, "err": 0.88, "up": 98.53, "rpsText": "2,274", "errText": "0.88", "upText": "98.53", "st": "orange"],
+    ["id": "edge-23", "city": "Oslo", "p95": 106, "rps": 1603, "err": 2.02, "up": 97.85, "rpsText": "1,603", "errText": "2.02", "upText": "97.85", "st": "red"],
+    ["id": "edge-24", "city": "Milan", "p95": 195, "rps": 483, "err": 2.1, "up": 99.06, "rpsText": "483", "errText": "2.10", "upText": "99.06", "st": "red"],
+    ["id": "edge-25", "city": "Paris", "p95": 157, "rps": 1036, "err": 1.99, "up": 97.86, "rpsText": "1,036", "errText": "1.99", "upText": "97.86", "st": "red"],
+    ["id": "edge-26", "city": "Vienna", "p95": 98, "rps": 2385, "err": 1.86, "up": 98.09, "rpsText": "2,385", "errText": "1.86", "upText": "98.09", "st": "red"],
+    ["id": "edge-27", "city": "Prague", "p95": 40, "rps": 2221, "err": 0.26, "up": 99.97, "rpsText": "2,221", "errText": "0.26", "upText": "99.97", "st": "green"],
+    ["id": "edge-28", "city": "Zurich", "p95": 112, "rps": 2965, "err": 1.42, "up": 99.7, "rpsText": "2,965", "errText": "1.42", "upText": "99.70", "st": "orange"],
+    ["id": "edge-29", "city": "Athens", "p95": 227, "rps": 4877, "err": 0.62, "up": 97.68, "rpsText": "4,877", "errText": "0.62", "upText": "97.68", "st": "green"],
+    ["id": "edge-30", "city": "Sofia", "p95": 169, "rps": 2093, "err": 1.89, "up": 98.52, "rpsText": "2,093", "errText": "1.89", "upText": "98.52", "st": "red"],
+    ["id": "edge-31", "city": "Lisbon", "p95": 285, "rps": 3938, "err": 1.21, "up": 99.75, "rpsText": "3,938", "errText": "1.21", "upText": "99.75", "st": "orange"],
+    ["id": "edge-32", "city": "Berlin", "p95": 141, "rps": 3005, "err": 2.13, "up": 98.39, "rpsText": "3,005", "errText": "2.13", "upText": "98.39", "st": "red"],
+    ["id": "edge-33", "city": "Tbilisi", "p95": 128, "rps": 3772, "err": 2.16, "up": 99.62, "rpsText": "3,772", "errText": "2.16", "upText": "99.62", "st": "red"],
+    ["id": "edge-34", "city": "Tokyo", "p95": 87, "rps": 1380, "err": 0.82, "up": 97.15, "rpsText": "1,380", "errText": "0.82", "upText": "97.15", "st": "orange"],
+    ["id": "edge-35", "city": "Dublin", "p95": 75, "rps": 3376, "err": 1.96, "up": 97.71, "rpsText": "3,376", "errText": "1.96", "upText": "97.71", "st": "red"],
+    ["id": "edge-36", "city": "Madrid", "p95": 184, "rps": 1570, "err": 0.45, "up": 98.8, "rpsText": "1,570", "errText": "0.45", "upText": "98.80", "st": "green"],
+    ["id": "edge-37", "city": "Warsaw", "p95": 207, "rps": 4603, "err": 2.19, "up": 97.74, "rpsText": "4,603", "errText": "2.19", "upText": "97.74", "st": "red"],
+    ["id": "edge-38", "city": "Oslo", "p95": 217, "rps": 771, "err": 1.98, "up": 98, "rpsText": "771", "errText": "1.98", "upText": "98.00", "st": "red"],
+    ["id": "edge-39", "city": "Milan", "p95": 121, "rps": 3528, "err": 0.27, "up": 99.53, "rpsText": "3,528", "errText": "0.27", "upText": "99.53", "st": "green"],
+    ["id": "edge-40", "city": "Paris", "p95": 132, "rps": 1523, "err": 1.47, "up": 98.42, "rpsText": "1,523", "errText": "1.47", "upText": "98.42", "st": "orange"],
+    ["id": "edge-41", "city": "Vienna", "p95": 185, "rps": 4673, "err": 1.08, "up": 99.95, "rpsText": "4,673", "errText": "1.08", "upText": "99.95", "st": "orange"],
+    ["id": "edge-42", "city": "Prague", "p95": 59, "rps": 3006, "err": 1.56, "up": 97.49, "rpsText": "3,006", "errText": "1.56", "upText": "97.49", "st": "orange"],
+    ["id": "edge-43", "city": "Zurich", "p95": 198, "rps": 3881, "err": 1.41, "up": 97.15, "rpsText": "3,881", "errText": "1.41", "upText": "97.15", "st": "orange"],
+    ["id": "edge-44", "city": "Athens", "p95": 273, "rps": 2483, "err": 1.04, "up": 99.48, "rpsText": "2,483", "errText": "1.04", "upText": "99.48", "st": "orange"],
+    ["id": "edge-45", "city": "Sofia", "p95": 237, "rps": 956, "err": 2.16, "up": 97.97, "rpsText": "956", "errText": "2.16", "upText": "97.97", "st": "red"],
+    ["id": "edge-46", "city": "Lisbon", "p95": 65, "rps": 1251, "err": 0.15, "up": 99.29, "rpsText": "1,251", "errText": "0.15", "upText": "99.29", "st": "green"],
+    ["id": "edge-47", "city": "Berlin", "p95": 239, "rps": 2975, "err": 0.03, "up": 98.22, "rpsText": "2,975", "errText": "0.03", "upText": "98.22", "st": "green"],
+    ["id": "edge-48", "city": "Tbilisi", "p95": 252, "rps": 2331, "err": 0.44, "up": 97.66, "rpsText": "2,331", "errText": "0.44", "upText": "97.66", "st": "green"],
+    ["id": "edge-49", "city": "Tokyo", "p95": 82, "rps": 3073, "err": 1.4, "up": 97.93, "rpsText": "3,073", "errText": "1.40", "upText": "97.93", "st": "orange"],
+    ["id": "edge-50", "city": "Dublin", "p95": 211, "rps": 793, "err": 2.05, "up": 97.33, "rpsText": "793", "errText": "2.05", "upText": "97.33", "st": "red"],
+    ["id": "edge-51", "city": "Madrid", "p95": 297, "rps": 871, "err": 0.62, "up": 97.27, "rpsText": "871", "errText": "0.62", "upText": "97.27", "st": "green"],
+    ["id": "edge-52", "city": "Warsaw", "p95": 220, "rps": 2299, "err": 1.63, "up": 97.09, "rpsText": "2,299", "errText": "1.63", "upText": "97.09", "st": "red"],
+    ["id": "edge-53", "city": "Oslo", "p95": 56, "rps": 202, "err": 0.29, "up": 98.48, "rpsText": "202", "errText": "0.29", "upText": "98.48", "st": "green"],
+    ["id": "edge-54", "city": "Milan", "p95": 56, "rps": 4936, "err": 0.75, "up": 97.46, "rpsText": "4,936", "errText": "0.75", "upText": "97.46", "st": "green"],
+    ["id": "edge-55", "city": "Paris", "p95": 95, "rps": 1752, "err": 1.12, "up": 98.54, "rpsText": "1,752", "errText": "1.12", "upText": "98.54", "st": "orange"],
+    ["id": "edge-56", "city": "Vienna", "p95": 295, "rps": 3608, "err": 1.43, "up": 97.47, "rpsText": "3,608", "errText": "1.43", "upText": "97.47", "st": "orange"],
+    ["id": "edge-57", "city": "Prague", "p95": 114, "rps": 4008, "err": 1.8, "up": 98.49, "rpsText": "4,008", "errText": "1.80", "upText": "98.49", "st": "red"],
+    ["id": "edge-58", "city": "Zurich", "p95": 63, "rps": 3684, "err": 1.78, "up": 97.18, "rpsText": "3,684", "errText": "1.78", "upText": "97.18", "st": "red"],
+    ["id": "edge-59", "city": "Athens", "p95": 69, "rps": 1730, "err": 0.53, "up": 97.78, "rpsText": "1,730", "errText": "0.53", "upText": "97.78", "st": "green"],
+    ["id": "edge-60", "city": "Sofia", "p95": 206, "rps": 2873, "err": 2.05, "up": 98.62, "rpsText": "2,873", "errText": "2.05", "upText": "98.62", "st": "red"]
+]
+
+component Num(value, w) {
+    Text(value).monospaced().textAlign(.trailing).lineLimit(1).padding(h: 4, v: 4).frame(width: w)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack {
+        Text("Edge nodes").font(size: 16, weight: .bold)
+        Spacer()
+        Text(sortKey == "id" && asc ? "60 rows · tap a header to sort" : "60 rows · sorted by \(first(where(cols, "k", sortKey)).l) \(asc ? "ascending" : "descending")").font(size: 11).color(.secondary)
+    }
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            for c in cols key c.k {
+                Text("\(upper(c.l))\(c.k == sortKey ? (asc ? " +" : " −") : "")").font(size: 10, weight: .bold).color(c.k == sortKey ? .blue : .secondary).textAlign(c.num ? .trailing : .leading).lineLimit(1).padding(h: 4, v: 5).frame(width: c.w > 0 ? c.w : nil).grow(c.w > 0 ? 0 : 1)
+                    .onTap { if c.k == sortKey { asc.toggle() } else { sortKey = c.k; asc = true } }
+            }
+        }
+        Divider()
+        for r, i in (asc ? sort(rows, sortKey) : reverse(sort(rows, sortKey))) key r.id {
+            HStack(spacing: 0) {
+                Text(r.id).monospaced().color(.secondary).lineLimit(1).padding(h: 4, v: 4).frame(width: 62)
+                HStack(spacing: 4) { Circle().frame(width: 7, height: 7).fill(r.st); Text(r.city).lineLimit(1) }.justify(.start).padding(h: 4, v: 4).grow()
+                Num(value: "\(r.p95)", w: 50)
+                Num(value: r.rpsText, w: 54)
+                Num(value: r.errText, w: 46)
+                Num(value: r.upText, w: 50)
+            }.background(i % 2 == 1 ? "#7f7f7f0f" : .clear)
+            Divider()
+        }
+    }.font(size: 12).padding(top: 8)
+}.font(size: 14).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

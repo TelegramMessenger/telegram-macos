@@ -19,7 +19,7 @@
 
 Default Ask applies to non-contact chats, media, risky files, links, mini apps, destructive actions and assistant access. Bots and web embeds default Allow; automatic media, web payments, advanced web features and rare image formats default Never. Destructive actions and assistant both have existing restrictions in the base. Categories defaulting Never cannot become stricter, so extended looping/preloading gates leave the base behavior intact for all supported choices.
 
-`confirmLockdownCategory` provides the drag modal / blocked explanation and delegates to shared authorization. File, chat, widget and assistant helpers pass the entry-point scope through to the same decision. New browser back/forward/reload/history and local calendar/call/assistant-history gates have been removed. The settings use feature-owned compact 30-point `FilledGlassSegmentView` rows with VoiceOver actions and stacked narrow layouts.
+`confirmLockdownCategory` provides the drag modal / blocked explanation and delegates to shared authorization. File, chat, widget and assistant helpers pass the entry-point scope through to the same decision. New browser back/forward/reload/history and local calendar/call/assistant-history gates have been removed. The settings use feature-owned `SegmentRow` rows of the Loom `Segments` control (`settings.lockdown.loom`) with VoiceOver actions and stacked narrow layouts.
 
 This file maps the app's explicit state machines (an enum `state`, `status` or `phase` with switch-driven transitions) and its implicit ones (clusters of flags, optionals, timers and disposables that together encode a lifecycle). For each machine it lists the states, the invariants the code is meant to keep, and a transition table with `file:line` evidence. It also lists the invalid states and transitions the code can actually reach, including through retries, late async completions and concurrency, grouped into issues and ranked by impact.
 
@@ -31,8 +31,9 @@ One pending-confirmation model (packages/LocalAgent/Sources/LocalAgent/LocalAgen
 
 | State | Rendered as | Leaves when |
 |---|---|---|
-| Pending, AI Assistant chat is the context | the existing inline card in that chat (draft card for sends, confirm widget otherwise); during a bot turn the bot also asks | a click on the card, the bot's buttons, or the 160 s card timeout |
-| Pending, no AI Assistant chat, the bot took the question | only the bot message's inline buttons; no Mac alert | a button, or Dictator's 170 s timeout (the message shows "No answer in time" and the request is declined) |
+| Pending, AI Assistant chat is the context | the existing inline card (draft card for sends, confirm widget otherwise) in the conversation whose request asked, found by the request's chat key (`LocalAgentConfirmation.chatKey`, e.g. an Ask in <chat> conversation); only a request with no conversation, or one that can't be found, falls back to the answering or viewed AI chat. A card in a conversation that isn't on screen adds an unread badge and a notification. During a bot turn the bot also asks | a click on the card or the bot's buttons within the short wait (`LocalAgentApprovalWindow.shortWait`, 140 s); then a card that can wait becomes Waiting, one that can't is `expired` |
+| Waiting (deferred), card or draft that can wait | the same card, still answerable, with a quiet countdown to its end (a draft gets the direct Send button and its "Do not send" menu); the approval (`AIAssistantRecord.approval`: the call, the shown title/text/action, asked, expires, the bot question's id) is stored in the conversation's history, so it survives a Telegram or Dictator relaunch | a click or a bot button any time within `LocalAgentApprovalWindow.lifetime` (12 h), then the card shows "Timed out" |
+| Pending, no AI Assistant chat, the bot took the question | only the bot message's inline buttons; no Mac alert | a button, or Dictator's 170 s timeout (the message shows "No answer in time" and the request ends unanswered) |
 | Pending, no AI Assistant chat, the bot did not take it (`none`, Mac-only kind, Lockdown, Dictator unreachable, the post failed) | the modal alert from `showDismissableModalAlert`, shown as soon as that is known | a click or closing the alert |
 | Pending, Lockdown category Ask | the slide-to-confirm Lockdown sheet, Mac only | the slider or cancel |
 | Settled | the card's result line, or the bot message's outcome line | — |
@@ -42,6 +43,10 @@ Rules:
 - `LocalAgentRemoteConfirmation.start` (the card's path) posts `/v1/confirm` next to the card. Only `send_message` and `send_file` drafts without a Lockdown category or hand-off are asked; Dictator decides whether to post (a bot turn is running, the bot is paired, Dictator's Lockdown is off). A Mac answer goes back as `/v1/confirm/resolve` with its outcome, and Dictator treats it as the truth: a resolve that arrives before Dictator registered the question stops the post, and one that arrives after a tap the app didn't take corrects the bot message to "on the Mac". A bot answer settles the card through `resolveConfirmation`.
 - The bot never sees Always allow, deletions, money, Lockdown asks or hand-offs.
 - Passcode and Lockdown checks in the hook's `answer` apply to the bot's answer exactly as to a click.
+- Long-lived approvals (`LocalAgentDeferredApproval.swift`). The dispatcher puts the exact call on every card it asks for (`LocalAgentConfirmation.call`: action, parameters, chat key, calling agent, hook flag); an add-on install asked by AssistantStudio gets the `addon_*` call that is running (`LocalAgentAmbientCall`). When the short wait passes, the card's completion gets `deferred`, the tool returns `{"awaiting_approval": true, "request", "open_until", "note"}` and the agent's turn ends normally. A later Approve runs the stored call again through `LocalAgentActionService.performApproved` with a one-shot approval that matches only the shown title, text and action: permissions, Lockdown, the passcode and the add-on's own checks run again, a changed request fails with `approvalChanged` and nothing runs, and a second Approve finds nothing to settle. A deferred draft is sent with `sendDraft` as a hand-off draft is. Then the conversation asks the agent with an `[Approval update: …]` note (approved with the result, failed, or declined); a note that arrives while the agent is answering waits for that turn to end.
+- What never waits: Dictator's own `harness_approve` (it belongs to an operation that is waiting right now), `call`, `batch`, every foreground/screen action (`foregroundActions`), Lockdown asks, hand-offs, a request whose parameters can't be stored (over 64 KB, or file bytes outside a draft) and confirmations shown as Mac alerts or Studio's install sheet. They keep the short wait and expire as before. A stale `send_message` draft still sends exactly the text shown, which is fine.
+- The bot side: a draft that can wait posts `/v1/confirm` with `lifetime`; Dictator's desk answers `waiting` after its window instead of `expired`, keeps the bot's buttons live until the lifetime ends, and the app polls again with `resume: true`, which attaches to the same question (it is never posted twice). A tap made while nobody polls is kept for the next poll. A desk that doesn't know `lifetime` ends the bot question after 170 s but the Mac card keeps waiting. After a Dictator relaunch the bot question is gone (the bot asks only during a bot turn); the Mac card is still answerable.
+- A timeout on any side (the short card wait for kinds that can't wait, the 12 h lifetime, the app's 170 s wait, the bot's 170 s, Dictator's 185 s wait for `harness_approve`) is `expired`, not a decline: the action fails with `unanswered`, `harness_approve` answers `{"approved": false, "answered": false}`, and Dictator's guard tells the agent it wasn't a refusal instead of remembering a no. What the user did (No, closing the alert, opening the draft in the chat, deleting the card) stays a decline.
 
 ## Profile gift modal return
 
@@ -87,6 +92,80 @@ Rules:
 
 An enabled cached configuration opens the requested route immediately. From a disabled cache, the first route waits up to five seconds for one forced app-configuration refresh. Additional clicks during that refresh do not replace the pending route. The response decides availability when it arrives and the preferences observer continues to own the account cache. The route uses the current cached availability if the refresh times out.
 
+## Loom action timers
+
+Each runtime owns its timer handles and keyed schedules. Scheduling and callbacks run on the main thread. Delayed actions retain a snapshot of locals and read current state when they run. The callback holds the runtime weakly. The view registers its window-close observer when its first timer is admitted. [ActionTimers.swift](../packages/Loom/Sources/LoomCore/ActionTimers.swift) and [Runtime.swift](../packages/Loom/Sources/LoomCore/Runtime.swift).
+
+| State | Event | Transition |
+| --- | --- | --- |
+| Idle | Admit `after` or `every` | Store a handle and begin waiting for the delay or first tick. |
+| Idle or waiting | Admit `debounce` | Replace any pending timer for the key and restart the delay. A rejected request preserves the pending timer. |
+| Idle | Admit `throttle` | Run the action immediately and hold the key until the window expires or the handle is cancelled. |
+| Throttled | Repeat a valid request for the key | Drop the request and keep the original expiry. |
+| Waiting | Timer fires | Remove a one-shot before running its action. Keep an interval scheduled for the next tick. |
+| Active | Cancel the handle, expire a throttle, or close or reload the screen | Remove the affected timers and keys. A replaced runtime also rejects new schedules. |
+
+## Loom editor completion cache
+
+Each editor view holds a completion session. The process shares one index for the current vocabulary. Completion queries hold the index for the duration of the query. [CompletionIndex.swift](../packages/Loom/Sources/LoomCompiler/CompletionIndex.swift)
+
+| State | Event | Transition |
+| --- | --- | --- |
+| Idle | Open an editor | Start a session. Build the index when a query needs it. |
+| Active with an index | Query the same vocabulary | Reuse the index. |
+| Active with an index | Query a different vocabulary | Replace the index and reuse prelude entries when the prelude matches. |
+| Active | Memory pressure warning or critical event | Evict the shared index. A later query can rebuild it. |
+| Active | End the last session | Evict the shared index and return to idle. |
+| Idle | Query completion directly | Build an index for that query and release it when the query completes. |
+
+## Loom plugin lifecycle
+
+The account owns the plugin registry, runtime and window hosts. The registry persists each package version and its current grants. Sessions hold that version's digest and consult the registry before every capability request. [Plugin guide](loom/plugins/README.md)
+
+| Current state | Event | Transition |
+|---|---|---|
+| Absent or installed | Select a repository release or signed local archive | Authenticate the source, compile the Loom documents in XPC, and simulate the plugin with sample data. |
+| Reviewing | Review completes | Show required grants on and optional grants off with publisher reasons and review findings. Reject an undeclared capability before showing consent. |
+| Awaiting consent | Toggle a grant | Recompute risk from selected grants. Disable Install if any required grant is off. High and critical risk also require an exact, case-insensitive typed phrase. |
+| Awaiting consent | Cancel, lock or switch account | Drop the plan. Leave the registry unchanged. |
+| Awaiting consent | Accept | Recheck the previous version and required grants, then persist the package and grants. Invalidate sessions that used the previous version. |
+| Enabled | Revoke, disable or make account unavailable | End affected sessions and cancel outstanding reads, awaits and timers. Revoking a required grant also disables the plugin. |
+| Disabled with missing required grants | Restore a required grant | Save the grant. The plugin can be enabled once every required grant is restored. |
+| Enabled | Over budget or active on an unclean exit | Disable the affected version and record a notice. |
+| Installed | Remove | Hide the plugin, invalidate sessions and persist a removal marker. Clear the marker after the store, cached package and journal are removed. Retry remaining removals on restart. |
+| Floating panel | Dock or undock | Reparent the same session view. Persist placement after the move. |
+| Background idle | Timer or eligible new message | Admit a single invocation, then release it on completion, suspension or deadline. |
+| Foreground write proposed | Interactive session and current grant allow the operation | Show the app-owned sheet with the exact action. Queue local changes proposed together into one sheet. |
+| Write awaiting approval | Confirm, cancel, revoke, lock or hide a target | Apply only with approval and current authorization. Telegram writes use a single-use receipt. A quiet-hours policy supplies scope for a proposal. |
+| Notification scheduled | Delivery time arrives | Consume and deliver the approved reminder when both rate limits allow it and the account is available. |
+| Composer accessory mounted | Slash prefix changes, chat closes, or visibility changes | Update the current session for the same chat. Close the session when the composer leaves its window, the prefix is cleared, or access is revoked. |
+
+## Statistics chart detail
+
+`StatisticsLoomCharts` owns one cancellable request per chart. The source revision and the request identity both have to match before a reply can update the channel statistics document.
+
+| State / event | Transition |
+|---|---|
+| Overview / click a zoomable day | Request detail at that timestamp and replace any pending request for that chart. |
+| Request completes with a chart | Publish detail for the same source revision. Keep the overview range available for Zoom Out. |
+| Request fails or progress is cancelled | Clear the request and keep the overview visible. |
+| Graph changes or the channel statistics source stops | Dispose its pending requests. The document drops detail for a superseded revision. |
+| Detail / Zoom Out | Clear detail for the chart and restore its overview selection. |
+
+## Assistant add-on lifecycle (AssistantStudio)
+
+The account's studio (`assistant-studio/` beside `loom-plugins/`) owns the assistant's drafts and its ledger of applied versions. Every change to the app goes through the plugin lifecycle above; the studio adds the draft, test and undo states. [Maintainer guide](../tools/agent-harness/docs/building-ui.md)
+
+| Current state | Event | Transition |
+|---|---|---|
+| No draft | `addon_new` or `addon_write` | Write the draft files (bounded paths and sizes). |
+| Draft | Any write | Mark it untested. |
+| Draft | `addon_test` passes (fixtures and smoke run) | Remember the digest of the draft files as tested. |
+| Tested | `addon_apply` | Compile with the next version and persist an undo snapshot before showing the install sheet. Acceptance installs the package and records its digest. A declined or cancelled sheet discards the pending snapshot. A restart reconciles the pending version against the installed digest. |
+| Applied | `addon_rollback` | Reinstall an earlier snapshot as the next version through the install sheet; from the first version, confirm and remove. |
+| Applied | `addon_set_enabled` or `addon_remove` | Confirm in Telegram, then disable, enable or remove (history stays). |
+| Removed | `addon_rollback` | Reinstall the last version through the install sheet. |
+
 ## Keeping this file current
 
 - When you fix a bug listed here, set its status to **Fixed**, and name the regression test in the bug table.
@@ -115,7 +194,7 @@ An enabled cached configuration opens the requested route immediately. From a di
 | # | Issue | Bugs | Impact |
 |---|---|---|---|
 | 1 | Calls keep audio or the microphone live after the state that justified it ended | CALL-B1, CALL-B2, CALL-B3, CALL-B7 | High: audible loop, hot mic while the UI shows muted |
-| 2 | Passcode lock triggers get lost or bypassed | APP-B1, APP-B2, APP-B12, APP-B14 | High: idle auto-lock silently stops working; links, notifications and Spotlight act on the account behind the lock screen |
+| 2 | Passcode lock triggers get lost or bypassed | APP-B1, APP-B2, APP-B12 | High: idle auto-lock silently stops working; links, notifications and Spotlight act on the account behind the lock screen |
 | 3 | Paid actions can run twice or report the wrong outcome | PAY-B1, PAY-B2, PAY-B3, PAY-B5, PAY-B7, APP-B10 | High: double charges, paid invoices reported as cancelled |
 | 4 | Composer state leaks across chats, topics and modes | CHAT-B1, CHAT-B2, CHAT-B3, CHAT-B5, CHAT-B7, CHAT-B8 | High: sending blocked by other chats, drafts overwritten, replies sent to the wrong topic |
 | 5 | Media players and recorders get stuck or ignore pause | MEDIA-B1, MEDIA-B2, MEDIA-B3, MEDIA-B4, MEDIA-B5, MEDIA-B6, MEDIA-B7, MEDIA-B8 | Medium-High: music plays behind the lock screen, lost video messages |
@@ -152,7 +231,7 @@ An enabled cached configuration opens the requested route immediately. From a di
 | CHAT-B3 | Medium | Fixed | Cancelling a suggested-post edit keeps suggest mode; the next normal send goes out as a priced suggestion | `ChatSuggestPostEditExitTests` |
 | CHAT-B4 | Medium | Fixed | The chat-list tab bar bypasses the folder reducer; a locked folder reopens the premium screen on every update | `ChatListFolderSelectionTests` |
 | CHAT-B5 | Low-Medium | Fixed | Dismissing a forward keeps and saves "hide sender names / captions" for the next forward | `ChatForwardOptionsResetTests` |
-| CHAT-B6 | Low | Fixed | A result after closing search scrolls the chat | `tools/tests/chat-search-integration` late-result fixture |
+| CHAT-B6 | Low | Fixed | A result after closing search scrolls the chat | `tools/tests/chat-search-integration/run.py` (`LateResult.swift`) |
 | CHAT-B7 | Low | Fixed | Deleting the message being edited can leave the composer editing a deleted message | none (controller wiring) |
 | CHAT-B8 | Low | Fixed | The delayed voice state missed immediate Esc, Return and mouse-up and could start a second recorder | Controller entry-point trace |
 | APP-B1 | High | Fixed | Idle auto-lock stops working for the session after the first Cmd+L or macOS screen lock | `PasscodeLockTriggerTests.testIdleTriggerStillFiresAfterManualLock` |
@@ -168,7 +247,6 @@ An enabled cached configuration opens the requested route immediately. From a di
 | APP-B11 | Low | Fixed | In QR login mode, every state update re-requests a login token | `AuthLoginTokenRefreshTests` |
 | APP-B12 | High | Fixed | `tg://` links, notifications and Spotlight run behind the passcode lock | `PasscodeLockDeferralTests`, `ChatBotForumControlsTests` |
 | APP-B13 | Medium | Fixed | An older StoreKit redelivery can complete a newer buyer of the same product | `InAppPurchaseManagerTests.testOlderPurchaseRedeliveryCannotCompleteNewBuyerOfSameProduct` |
-| APP-B14 | High | Fixed | A call window behind the passcode lock opens the contact picker, the chat share sheet and peer info | none; checked by hand with a mocked conference call: Add Member and Share Invite Link refused while locked, an open sheet closed on lock |
 | PAY-B1 | High | Fixed | Sending a star gift can buy it twice; a failed purchase shows nothing. Auction bids and gift transfers share the shape | `StarGiftPurchaseTests`, `StarGiftTransferTests` |
 | PAY-B2 | Medium-High | Fixed | Checkout can submit the same payment twice and report a paid invoice as cancelled | `CheckoutPaymentSubmissionTests`, `StarPurchaseSessionTests` |
 | PAY-B3 | Medium | Fixed | Wallet send: after a failed signing-access restore, Retry does nothing and Send stays disabled | `WalletUITests.testRetryAfterFailedSigningRestoreAllowsSendingAgain` |
@@ -200,7 +278,7 @@ This pass revisited the open call, chat, authentication, media, update, payment 
 | Card payment in flight | Server requests verification | Checkout still open | Waiting for verification | Keep Pay locked through the verification. A successful return reports paid. Closing verification while the checkout is open permits retry. [Card checkout](../packages/PaymentsUI/Sources/PaymentsUI/PaymentsCheckoutController.swift) |
 | No export, preparing takeout or exporting | Export requested | Shared slot free | Preparing or exporting | Hold the first job across modal dismissal and hand over ownership on takeout success. Further requests preserve the existing job. Release after delay, failure or job completion. [Export entry points](../packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift) |
 | Video segment preparing or finishing | Pause or send | Callback belongs to current recorder | Pending stop or paused preview | Wait for preparation and segment finish, use measured duration and ignore duplicate finish callbacks. The native writer cancels an empty segment before invoking its normal finished callback. [Pipeline](../packages/MediaRecorderUI/Sources/MediaRecorderUI/VideoRecorderPipeline.swift), [movie recorder](../packages/TGVideoCameraMovie/Sources/TGVideoCameraMovieRecorder.m) |
-| In-chat search with outstanding request | Cancel or replace search header | Header removed | Closed | Dispose result and mention lookup subscriptions before clearing highlights and loading. [Search header](../packages/ChatUI/Sources/ChatUI/ChatSearchHeader.swift) |
+| In-chat search with outstanding request | Cancel or replace search header | Header removed | Closed | Dispose result and mention lookup subscriptions before clearing highlights and loading. [Search controller](../packages/ChatUI/Sources/ChatUI/ChatSearchController.swift) |
 | Authorizing voice recording | Permission or paid confirmation | Same chat and normal composer, no recorder, hold still down when applicable | Recording | Publish recording state in the same main-queue turn that starts the recorder, enabling keyboard and mouse handlers immediately. [Chat controller](../packages/ChatUI/Sources/ChatUI/ChatController.swift) |
 
 ### PAY-B2 follow-up. Mini App invoice results outlived their sheet
@@ -217,23 +295,9 @@ The normal Telegram arm64 Debug workspace build succeeded. The app (build 283506
 
 All 26 controlled Swift checks passed across the updater, video-segment, FFmpeg seek and microphone-meter suites. Each suite reproduced failures on its original source. The existing recording-send suite passed all 41 tests. The native search replay reproduced an automatic jump after Cancel on the original source and passed on the patched source. These checks cover the recorded transitions and the package regressions. Live calls, device interaction, and server-backed purchases and exports remain outside the test environment.
 
-Build, test, and baseline evidence is in the [task logs](../../Workspace/T-00273/Logs).
+Build, test, and baseline evidence is in the T-00273 task logs.
 
 ## Calls
-
-### On-device call captions
-
-[CallCaptions](../packages/TelegramCallsCore/Sources/TelegramCallsCore/CallCaptions.swift) owns the audio sink and recognition worker for each call. A speaker is identified by the remote audio SSRC or by the reserved local microphone key. The private call's single remote participant uses a stable key.
-
-| From state | Event | Guard | To state | Effects |
-| --- | --- | --- | --- | --- |
-| Off | Captions enabled in call settings | Speech models available | Listening | Start the worker, request the starting model and attach the audio sink. |
-| Listening | Speaker reaches the RMS threshold | Four or fewer active speakers including the new speaker | Recognizing | Feed 500 ms of pre-roll followed by live PCM. |
-| Recognizing | Language identification confirms a different route | Speaker still owns the session | Recognizing | Load the requested route asynchronously and replay the current sentence when it is ready and reconfirmed. |
-| Recognizing | End of turn, permitted pause or long caption | Sentence boundary reached | Recognizing | Flush the sentence and start the next caption with the same route. |
-| Recognizing | Six seconds without speech | Speaker still tracked | Listening | Flush and release that speaker's session. |
-| Listening or recognizing | Captions disabled, service unavailable or call ended | | Off | Detach the sink, cancel workers and outstanding loads, and reject queued renders. |
-
 
 Scope: `packages/TelegramCallsCore`, `packages/CallsUI`, `packages/PrivateCallScreen`, `packages/GroupCallScreenUI`, `packages/PushToTalk`, `packages/CallVideoLayer` (nothing stateful worth a machine there), and call code in `Telegram-Mac/` (`account/SharedAccountContext.swift`, `account/SharedWakeupManager.swift`, `packages-integration/hooks/CallsCoreHooksInstall.swift`, `app/ApplicationContext.swift`).
 TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Signal_Dispatch.swift` were read only for semantics. Two of those semantics matter below:
@@ -389,10 +453,11 @@ Files:
 | settings change | any | handlers replaced | `PushToTalk.swift:462-503` |
 
 #### CALL-M5. `MicroListenerContextObject`: mic level preview in call settings
-File: `packages/CallsUI/Sources/CallsUI/MicroListenerController.swift`. Used by `MicrophonePreviewRowItem.swift:41-47`.
+The `calls.inputLevel` source in [CallSettingsLoomLibrary.swift](../packages/CallsUI/Sources/CallsUI/CallSettingsLoomLibrary.swift) owns the listener for the microphone preview. Both settings documents pass the UID of their displayed input device while visible. Changing devices replaces the listener and resets the meter. Hiding the screen or removing the meter also disposes the listener. Group call settings omit the microphone meter for streams.
 
 **States.**
 - `Paused`: `paused`, `devicesDisposable` empty, `audioUnit == nil`
+- Waiting for a microphone or permission: `!paused`, device subscription active, `audioUnit == nil`
 - `Listening`: `!paused`, `audioUnit != nil`, render holder registered
 
 Registry: `addAudioUnitHolder`/`removeAudioUnitHolder` (`TelegramMedia/Sources/AudioRecorder.swift:185-199`). `rendererInputProc` renders only if a holder exists (`:209-221, 222-257`).
@@ -405,12 +470,12 @@ Registry: `addAudioUnitHolder`/`removeAudioUnitHolder` (`TelegramMedia/Sources/A
 
 | Event | Effect | Code |
 |---|---|---|
-| init | `addAudioUnitHolder` (**only place**) | `:59` |
-| `resume` | `paused = false`; subscribe to devices × settings × permission | `:76-90` |
-| device emission with device + permission | `start(device)`: new AudioUnit, swapped into the Atomic | `:87, 96-215` |
-| device emission without device or permission | `stop()`: `paused = true`, unit disposed, **`removeAudioUnitHolder`**; subscription **kept** | `:89, 218-231` |
-| `pause` | `paused = true`, unsubscribe, `stop()` | `:69-74` |
-| deinit | remove context and holder, `stop()` | `:62-66` |
+| init | Register the audio unit holder | `addAudioUnitHolder` |
+| `resume` | Set `paused = false` and subscribe to device updates and microphone permission | `resume(onSpeaking:always:)` |
+| Approved microphone UID resolves | Bind the AudioUnit to that device ID and read its current nominal sample rate | `audioDeviceID(for:)`, `start(_:)` |
+| device emission without device or permission | Tear down the unit and keep the device subscription so the listener can recover | `tearDownAudioUnit()` |
+| `pause` | Set `paused`, unsubscribe and tear down the unit | `stop()` |
+| deinit | Remove the context and holder, tear down the unit and dispose the device subscription | `MicroListenerContextObject.deinit` |
 
 #### CALL-M6. `PeerCallScreen` presentation (no confirmed bug of its own)
 Files: `packages/PrivateCallScreen/Sources/PeerCallScreen.swift`, `packages/PrivateCallScreen/Sources/PeerCallLogic.swift`
@@ -690,11 +755,11 @@ Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfa
 | Submitted request | Attributed native fault | Quarantine only that payload for the rest of the process; unattributed exits quarantine nothing. |
 | Any | Decoder destroyed | Cancel queued work; keep attribution for up to 200 ms if native work is running. |
 
-Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 samples per channel at 48 kHz mono or stereo. Tests: `packages/CallsMediaIsolation/tests/run.sh` (transport, reconnect gate, and audio with NetEq and the mixer). Details: [calls-isolation.md](security/calls-isolation.md).
+Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 samples per channel at 48 kHz mono or stereo. Tests: `packages/CallsMediaIsolation/tests/run.sh` (transport, reconnect gate, and audio with NetEq and the mixer).
 
 ## Media playback and recording
 
-Scope: `packages/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `TGVideoCameraMovie`, `DetectSpeech`, and video playback in `GalleryUI`.
+Scope: `packages/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `TGVideoCameraMovie`, `DetectSpeech`, and video playback in `GalleryUI` and `StoriesUI`.
 
 **Confidence labels:**
 - **CONFIRMED**: every step was followed in the code.
@@ -779,6 +844,21 @@ Scope: `packages/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayb
 
 **Findings:** none. The ordering in `HLSNativePlayerSource` was checked: `ChunkMediaPlayerV2.seek` reports `updatePlaybackState(new)` before `seek(new)` (1019 vs 1022), and the controller handles that order correctly.
 
+#### Decoder range reads shared by Gallery and Stories
+
+[Gallery video](../packages/GalleryUI/Sources/GalleryUI/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
+
+| From state | Event | Guard | To state | Effect |
+| --- | --- | --- | --- | --- |
+| Reading a packet | FFmpeg requests bytes | The callback has bytes before the advertised end | Reading or packet ready | The callback reads at most 512 KiB and advances by the positive byte count. FFmpeg continues until it assembles the packet. |
+| Reading a packet | Input reaches EOF | No bytes remain | Draining | The decoder drains pending frames. After the last frame, `MediaPlayer` runs its end action. |
+| Reading a packet | Input or decoder returns an error | The active stream owns the result | Failed | `MediaPlayer` stops the renderers and publishes a paused status at the failure position. |
+| Seeking or closing | An earlier stream replies | The seek generation changed or the source was released | Unchanged | `IsolatedMediaFrameSource` discards the stale reply. |
+
+The reported 80.10-second clip failed around 78.44 seconds. `read_bytes` forwarded a 541,231-byte request, the decoder service rejected it at its 524,288-byte limit, FFmpeg marked the short packet corrupt, and VideoToolbox rejected it. The callback now caps each read before crossing the transport boundary, following the [bounded read pattern in iOS](../submodules/telegram-ios/submodules/MediaPlayer/Sources/ChunkMediaPlayerDirectFetchSourceImpl.swift). Normal EOF and actual I/O errors retain their existing transitions. `test-backend.py --large-video-read` compares every packet and EOF against the direct file path using an H.264 fixture with a packet larger than the cap. The regression fails with the original callback.
+
+The [Gallery pager](../packages/GalleryUI/Sources/GalleryUI/GalleryPageController.swift) forwards mouse-up to AppKit while the timeline is scrubbing or the release is over the video controls. AppKit delivers it once. [Scrub completion](../packages/GalleryUI/Sources/GalleryUI/GalleryVideoLoomLibrary.swift) clears the live preview, cancels its frame request and restores playback if scrubbing paused it. An ordinary click outside the controls still follows the pager's dismissal path.
+
 #### MEDIA-M3. `ChunkMediaPlayerV2` play/seek/end machine, plus the gallery's mirror of it
 
 Media-p3 routes fragment video and audio through `IsolatedChunkMediaDataReader`, including asynchronous open, seek, bounded decoded-frame prefetch and service recovery. A pending open or read reports waiting and rearms on data availability. A missing audio track ends only that track; a terminal decode error stops both renderers, clears the displayed frame, invalidates the generation and discards every loaded part. The failed payload remains quarantined in MediaDecodeClient. Direct fetch delegates to MediaPlayer with `isolateDecoder: true`, so the app never starts the FFmpeg lookahead on that route. Other MediaPlayer callers retain their existing frame source through LocalMediaFrameSource. HLS part preparation awaits sandboxed fragment timing and suppresses publication after cancellation. Gallery scrubbing uses IsolatedMediaFramePreviewSource with the same service boundary.
@@ -843,7 +923,7 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 | `play()` | `.paused` | `.playing`, or `seek(0)` if `stoppedAtEnd` | 471-485 |
 | `seek(t, action)` | `.paused` / `.playing` | `.seeking` | 224-300 |
 | `seek(t, action)` | `.seeking` | `.seeking` (new frame source) | 238-245, 300 |
-| Seek completes | `.seeking` | `.playing` / `.paused` | 323-435 |
+| Seek completes | `.seeking` | After the audio flush, the current frame source and latest intent determine whether playback is paused or playing. A superseded source cannot publish a transition. | `seekingCompleted` |
 | `pause()` | `.playing` | `.paused` | 606-627 |
 | `pause()` | `.seeking` | action `.pause` | 606-627 |
 | `tick` at end | `.playing` | loop seek, or `stoppedAtEnd` + `.paused` | 864-885 |
@@ -851,6 +931,10 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 **Violations:** MEDIA-B8 (K1).
 
 #### Profile music visualization
+
+Profile playback applies cached and fresh playlist snapshots in order. Each transition uses the previous applied snapshot as its base. The pill may seed the selected file while the first playlist response is pending. Queue entries retain the profile owner's saved-music reference, which TelegramCore uses when the file server expires a reference. The modal takes the shared player directly, so its controls work before the inline header mounts.
+
+At the end of a profile queue with repeat off, the last player stays paused and can replay. Repeat one reopens the same file, and repeat all wraps the queue. `tools/tests/audio-playback-session` covers the snapshot race and queue transitions. `tools/tests/media-production/run-profile-player.py` drives the real media player with a simulated expired reference and an audio renderer that consumes PCM against a Core Media clock. It checks progress and verifies that a pause made while a seek's audio flush is pending survives the flush.
 
 The profile observes the active inline player only while its gift header is visible and motion is enabled. Account and peer IDs select the matching saved-music controller, and the controller publishes the actual player instance for each track. The renderer feeds decoded PCM without consuming its playback buffer. The display link samples the analysis at the audible playhead.
 
@@ -899,6 +983,12 @@ The profile observes the active inline player only while its gift header is visi
 | `stop()` | any | item `.stoped`, player detached | 1566-1588 |
 
 **Violations:** MEDIA-B2 (A1/A2).
+
+#### Instant View audio (`InstantPageAudioPlayback`)
+**File:** `packages/InstantPageUI/Sources/InstantPageUI/InstantPageAudioPlayback.swift`. One per Instant View session; it publishes the `instantPage.audio` source for the drawn audio rows. It holds at most one controller:
+- **Owned:** tapping a row whose audio is not current creates an `APSingleResourceController`, held strongly. Releasing it (another row is tapped, the session goes away) calls `cleanup()`, so it stops.
+- **Adopted:** when the app's own player already plays the same file (`currentSong.entry.isEqual(to: wrapper)`), the session observes that global controller, held weakly and never stopped by the session. Toggle and seek go to it only while `InstantPageHooks.shared.audioPlayer()` is still that controller and its current song is still that file. Otherwise it is released, the source publishes nil and the tap starts an owned controller.
+- Only one audio is current: starting another row replaces the owned controller, and releases an adopted one without stopping it.
 
 #### MEDIA-M6. `ManagedAudioRecorderContext` (voice recording; implicit)
 **File:** `packages/TelegramMedia/Sources/AudioRecorder.swift`.
@@ -1282,7 +1372,7 @@ Regression lab: a scratch package that compiles the real `MemoryPressureMonitor.
 
 ### Emoji, sticker and GIF panels: data release while hidden (`EmojiesDataLifecycle`)
 
-An `EntertainmentViewController` lives as long as its host: one per account (built on the first chat open and preloaded on every chat open), the image editor's cached one, one per story viewer. Each of its panels, `EmojiesController`, `NStickersViewController` and `GifKeyboardController` (`packages/EntertainmentUI`), owns an `EmojiesDataLifecycle` driven by its own `viewWillAppear`/`viewWillDisappear` and by its host's: while the `EntertainmentViewController` is on screen (popover or the persistent trailing sidebar, across chat switches) no panel of it is released, the hidden tabs included, so a tab switch never finds an empty panel; the timers start when the host hides (`hostWillAppear`/`hostWillDisappear`; hosts that never call them, such as the standalone pickers, behave as before). 5 minutes after the panel was hidden it disposes its data subscriptions and clears its state and table rows; it rebuilds offscreen on the next chat open or when shown. Row views drop their sticker layers and GIF cells before the rows are removed, because `NSTableView` keeps removed row views in its reuse queue (7 of 7 stayed alive in an AppKit check). `ready` is never set back to false: `SectionViewController` binds it once and popovers wait on it, so a released panel presents at once and fills when its data arrives. Hosts that never forward appearance (the avatar constructor's embedded pickers) never arm the timer.
+An `EntertainmentViewController` lives as long as its host: one per account (built on the first chat open and preloaded on every chat open), the image editor's cached one, one per story viewer. Each of its panels, `EmojiesController`, `StickersPanelController` and `GifKeyboardController` (`packages/EntertainmentUI`), owns an `EmojiesDataLifecycle` driven by its own `viewWillAppear`/`viewWillDisappear` and by its host's: while the `EntertainmentViewController` is on screen (popover or the persistent trailing sidebar, across chat switches) no panel of it is released, the hidden tabs included, so a tab switch never finds an empty panel; the timers start when the host hides (`hostWillAppear`/`hostWillDisappear`; hosts that never call them, such as the standalone pickers, behave as before). 5 minutes after the panel was hidden it disposes its data subscriptions and clears its state and table rows; it rebuilds offscreen on the next chat open or when shown. Row views drop their sticker layers and GIF cells before the rows are removed, because `NSTableView` keeps removed row views in its reuse queue (7 of 7 stayed alive in an AppKit check). `ready` is never set back to false: `EntertainmentViewController` binds `ready` once to the selected section's `ready` at load and popovers wait on it; a tab switch waits for the target section's `ready` before the panel's pager slides to it (`on pick`), so a released panel presents at once and fills when its data arrives. Hosts that never forward appearance (the avatar constructor's embedded pickers) never arm the timer.
 
 - **Emoji**: releases the installed custom-emoji Postbox view, featured emoji packs (subscribed only while on stage), sections and row layers; keeps search, selection and the last-used pack, which is scrolled to after a rebuild.
 - **Stickers**: releases the windowed `itemCollectionsView` of installed packs (100 items at the top, up to about 900 after scrolling), the featured sticker packs, entries, search results and both tables' rows. One `featuredStickerPacks()` subscription (`PanelFeaturedPacks` in `PanelDataRelease.swift`) feeds both the pipeline and `hasUnreadFeatured` (the Featured tab's unread dot). The pipeline starts it and the release stops it, so nothing observes featured packs while released, and a rebuild reads the current unread state before its first transition. Keeps the search query and category, and the scroll position: the top visible pack and the offset into it become `StickerPacksScrollState.restore`, which rebuilds the Postbox view around that pack (as a click in the packs bar does), scrolls there without animation and centres the packs bar on it. At the top it rebuilds like the initial load, without the insert animation. A rebuild clears the previous entries on `prepareQueue` before it starts, so a transition computed for the old pipeline cannot become the diff base. The "choosing a sticker" activity is sent only while the panel itself is visible, and never for a scroll a transition caused (the rebuild restore, merges): TGUIKit reports clip-view scrolls one main-queue turn later, so each transition counts as suppressing until a block it queues after its merge runs. Before, an offscreen rebuild on chat open could send the activity to the chat just opened.
@@ -1340,7 +1430,7 @@ after those guards.
 #### CHAT-M1. Composer mode (ChatInterfaceState + derived `ChatPresentationInterfaceState.state`)
 
 Files: `CIS` (stored state and reducers), `CPIS:619-945` (`state` derivation), `CPIS:1011-1048` (`abilityToSend`, `effectiveInput`),
-`packages/ChatUI/Sources/ChatUI/ChatInputAccessory.swift:96-130` (which panel is shown).
+`packages/ChatUI/Sources/ChatUI/ChatInputAccessoryLoom.swift:491-514` (`ChatInputAccessoryResolver.keys`, which panel is shown).
 
 The stored part is a bag of independent fields: `editState: ChatEditState?`, `replyMessageId` + `replyMessage`,
 `forwardMessageIds` + `forwardMessages` + `hideSendersName`/`hideCaptions`/`tempSenderName`, `suggestPost: ChannelSuggestPost?`
@@ -1359,12 +1449,12 @@ Invariants that the code relies on:
 - I1 `editState != nil` ⇒ `inputState` is frozen (draft preserved); typing goes to `editState.inputState`
   (`CIS:556-558`, `withUpdatedInputState` ignores `inputState` while editing).
 - I2 `suggestPost.mode ∈ {.edit(id), .suggest(id)}` ⇒ `editState?.message.id == id`. The two are created together
-  (`CC:6378-6386`) and the suggest panel's dismiss clears both (`ChatInputAccessory.swift:68-71`). **Violated by CHAT-B3.**
+  (`CC:6378-6386`) and the suggest panel's dismiss clears both (`ChatInputAccessoryLoom.swift:474-478`). **Violated by CHAT-B3.**
 - I3 `forwardMessageIds.isEmpty` ⇒ `hideSendersName == false && hideCaptions == false` (`CIS:589` enforces it in
   `withUpdatedForwardMessageIds`). **Violated by CHAT-B5** (`withoutForwardMessages`, `CIS:598-600`).
 - I4 `forwardMessages` mirrors `forwardMessageIds` (loaded asynchronously by `CC:12736-12745`). Transiently false after
   `withoutForwardMessages()` because that reducer keeps `forwardMessages` (`CIS:599`); the panel guards with
-  `!forwardMessages.isEmpty && !forwardMessageIds.isEmpty` (`ChatInputAccessory.swift:113`), but `slowModeMultipleLocked`
+  `!forwardMessages.isEmpty && !forwardMessageIds.isEmpty` (`ChatInputAccessoryLoom.swift:503`), but `slowModeMultipleLocked`
   (`CPIS:974-996`) and the paid-stars count (`ChatInputView.swift:2265`) read the stale array until the loader re-emits.
 - I5 All composer fields are scoped to `chatLocation` (peer + thread): they are persisted per `(peerId, threadId)`
   (`CI:1632-1666`) and loaded once per controller (`CC:8974-8993`, `take(1)`). **Violated by CHAT-B2.**
@@ -1375,14 +1465,14 @@ Transition table:
 | Event | From | To | Code |
 |---|---|---|---|
 | Reply to message | any | +reply (replyMessage loaded async, guarded by subject) | `CC:4496-4533` |
-| Dismiss reply panel | +reply | −reply, `dismissedForceReplyId` set | `ChatInputAccessory.swift:57-59` |
+| Dismiss reply panel | +reply | −reply, `dismissedForceReplyId` set | `ChatInputAccessoryLoom.swift:466-468` |
 | Esc with empty text and reply | +reply | −reply | `CC:11359-11363` |
 | Begin edit (menu, row action, "Suggest changes") | Normal | Editing (+SuggestEdit if message has `suggestPostAttribute`) | `CC:6367-6434`, `CI:1613-1614` |
 | Begin edit while editing with changed text | Editing(A) | confirm → Editing(B) | `CC:6423-6432` |
 | Cancel edit (Esc / panel X / `beginEditingMessage(nil)`) | Editing | Normal (reply/forward/**suggestPost** kept) | `CC:11343-11345`, `CI:1169-1201`, `CIS:576-577` |
-| Dismiss suggest panel | SuggestX | Normal, `editState` cleared too | `ChatInputAccessory.swift:68-71` |
+| Dismiss suggest panel | SuggestX | Normal, `editState` cleared too | `ChatInputAccessoryLoom.swift:474-478` |
 | Forward into chat | any | +forward (`hideSendersName` kept if ids non-empty) | `CI:1258-1263`, `CI:1868-1871`, `CIS:588-589` |
-| Dismiss forward panel / "forward to another chat" | +forward | ids `[]`, hide flags and `forwardMessages` kept | `ChatInputAccessory.swift:54-56`, `:276`, `CIS:598-600` |
+| Dismiss forward panel / "forward to another chat" | +forward | ids `[]`, hide flags and `forwardMessages` kept | `ChatInputAccessoryLoom.swift:464-466`, `:652-654`, `CIS:598-600` |
 | Send succeeded (next history transaction) | Normal/Editing | Normal, clears input/reply/forward/effect/suggest/edit | `CC:4761-4801` |
 | Edit submitted (immediate path) | Editing | Normal | `CC:4914-4936` |
 | Start recording | Normal | Recording (after async permission + 0.1 s) | `CC:4547-4747` |
@@ -1391,7 +1481,7 @@ Transition table:
 
 #### CHAT-M2. Send gate and post-send cleanup (implicit lock)
 
-Files: `CC:4990-5372` (send), `CC:4752-4801` (after-send), `packages/TGUIKit/Sources/TransactionHandler.swift`,
+Files: `CC:4990-5372` (send), `CC:4752-4801` (after-send), `packages/LoomNative/Sources/LoomNative/Motion/TransactionHandler.swift`,
 `packages/ChatUI/Sources/ChatUI/ChatDeferredSendAction.swift`, `CI:138-157`.
 
 States: Idle (`nextTransaction.handler == nil`, no forward prep), Preparing-forward (`composerForwardPreparation.isPending`),
@@ -1450,7 +1540,7 @@ tooltip and `focusMessageId(sendingIds.last)` (`CC:5356-5363`, `CC:4561-4569`, `
 
 Files: `CC:8577-8636` (`updateChatLocationThread`), callers `CC:11813` (forum sidebar), `MonoforumHorizontalView.swift:284`,
 `MonoforumVerticalView.swift:401`, `ChatTopicSeparatorItem.swift:411`, `CC:10300` (new-topic move);
-reactions `CC:12881-12884`, `CI:396-411`, `ChatInputView.swift:1334-1346`, `ChatSearchHeader.swift:981-990`.
+reactions `CC:12881-12884`, `CI:396-411`, `ChatInputView.swift:1334-1346`, `ChatSearchController.swift:130-135`.
 
 States: `presentation.chatLocation` = `.peer(id)` | `.thread(msg)` (forum topic / saved / monoforum thread).
 
@@ -1459,12 +1549,12 @@ persists them for it and entering a location loads its stored state.
 
 Transitions on change: history location reset (`CC:12881-12884`), forward-selection/date-header/media-edit/deferred-send
 reset (`CI:396-411`), rich draft stored for old thread and reloaded for new (`ChatInputView.swift:1336-1345`), search
-re-query (`ChatSearchHeader.swift:981-990`). **Plain composer state is neither saved nor reloaded** (CHAT-B2).
+re-query (`ChatSearchController.swift:130-135`). **Plain composer state is neither saved nor reloaded** (CHAT-B2).
 
 #### CHAT-M6. In-chat search header
 
-Files: `packages/ChatUI/Sources/ChatUI/ChatSearchHeader.swift` (`CSearchContextState` 19-55, query pipeline 1050-1108,
-remove 809-812, deinit 1426-1441), `CC:547-566` (`ChatSearchInteractions`), `ChatHeaderController.swift:779-789`.
+Files: `packages/ChatUI/Sources/ChatUI/ChatSearchState.swift` (`CSearchContextState`), `packages/ChatUI/Sources/ChatUI/ChatSearchController.swift`
+(query pipeline, `remove(animated:)` 356, `deinit` 137-146), `CC:547-566` (`ChatSearchInteractions`), `ChatHeaderController.swift`.
 
 States: Inactive (no header), Typing (debounce 0.3 s), Loading (`loadingMessage = true`), Results(selectedIndex ≥ 0) / Empty,
 Token modes (`tokenState: none | from(query, complete) | emojiTag`).
@@ -1493,19 +1583,6 @@ States: Idle → (guard `recordingState == nil && state == .normal`, `CC:4583`) 
 Invariant: one live recorder per chat and it is reachable from `presentation.recordingState` while running. Between
 Started and Visible it is not (CHAT-B8, plausible).
 
-#### Composer dictation
-
-`ChatOnDeviceDictation` owns capture, recognition, and replay on a serial worker. `ChatVoiceTranscription` owns the composer and checks the session token before accepting a UI update. The recorder assigns the tap an ID, so delayed teardown affects only its own callback. Direct dictation starts with upload disabled. Switching an existing voice recording to dictation drops its pre-upload manager before tapping more PCM.
-
-| From state | Event | To state | Effects |
-| --- | --- | --- | --- |
-| Idle | Dictate on an available catalog | Capturing | Start the PCM tap immediately and resolve the starting route concurrently. |
-| Capturing | Route ready | Streaming | Feed the buffered capture from the start and publish committed words plus the latest partial. |
-| Streaming | Sure language with a different route | Loading replacement | Keep recognizing on the current model while loading the replacement. |
-| Loading replacement | Replacement ready | Streaming | Replace the session and replay the capture from the beginning. |
-| Capturing or streaming | Stop | Finishing | Drain the tap and remaining PCM, flush the recognizer, and run a final language verdict if needed. A changed final route triggers a full-context pass. |
-| Any active state | Cancel or navigate | Idle | End the tap and suppress queued output. |
-
 #### CHAT-M8. Chat list folder and paging (`FilterData`)
 
 Files: `CLC:663-760` (`FilterData`, `updateFilter`), `CLC:940-948` (view signal keyed by `filter`+`request`),
@@ -1526,7 +1603,7 @@ throttled by 0.5 s (`CLC:1284-1295`); folder list/badge emission → `updateFilt
 #### CHAT-M9. Forum topic icon search
 
 Files: `PeersListController.swift` (`SearchContainer`, `showSearchController`), `ForumTopicIconTagsView.swift`,
-`ForumSidebarRowsView.swift` (`search`), `SearchController.swift` (`updateForumTopicIcon`, `searchItems`).
+`ForumSidebarRows.swift` (`search`), `SearchController.swift` (`updateForumTopicIcon`, `searchItems`).
 
 | Event | Transition |
 | --- | --- |
@@ -1564,6 +1641,52 @@ The profile, mini app, and deep link open the same peer picker. It has at most o
 | RPC accepts at least one recipient | Close the picker and show aggregate confirmation. |
 | RPC fails or returns false | Show the error and enable another submission with the current selection. |
 | Picker is dismissed | Dispose the UI subscription. The server can still finish a request it already received. |
+
+#### CHAT-M12. Outgoing media flight and upload on the Loom chat history
+
+On `release`, `ChatMediaSendFlight` lifts the live `ChatRowView` into a window overlay and briefly fades the picker snapshot over it. `ChatInteractiveContentView` continues to observe the pending-message manager during flight, and `ChatRightView` continues to show the sending clock. The pending manager reports zero progress while waiting. It then reports the per-media value when available, falling back to overall progress. Photos use 85% of the pending value until acknowledgement, except for local forwards. Videos use the reported value. Acknowledgement and failure replace the upload state through the normal row update.
+
+The Loom regression was a snapshot of the outgoing row and a hidden live row during the spring. A cold photo could lose its pixels, and changes to upload progress and the sending clock could be missed until landing. The reported photo send from the media preview showed this even after the photo artwork had been made continuous.
+
+Loom now projects the existing row elements and their native media into the window overlay through `LoomView.setPresentationHosts`. `ChatLoomDrawnVisual` and the history documents still own the visual state and receive the same updates throughout the flight. The horizontal and scale duration is 0.185 s. The vertical spring starts after 0.07 s with stiffness 272 and damping 33. The sticker or attachment source snapshot fades over 0.1 s. A cold photo can retain the preview inside its image layer with the same per-corner radii as the decoded image. The upload ring and time stamp draw above the preview.
+
+| Event | Media flight transition |
+| --- | --- |
+| A picker or preview submits a send | Keep the source frame and its permitted snapshot while waiting for a new matching outgoing row. A hand-over timeout removes the parked source. |
+| The matching row is drawn and visible | Move its paint and native media to the window overlay. Preserve the existing element identities, subscriptions and target history geometry. |
+| Pending progress changes, upload fails, or the server acknowledges the message | The live history row updates its progress and status in place. If acknowledgement replaces the drawn element or moves the target, return it to history immediately. |
+| The animation lands while the upload is pending | Return the same row to the history immediately. The upload ring and sending clock continue there. |
+| The photo has decoded, or the preview reaches its post-landing timeout | Fade the preview out inside the photo layer. |
+| Scroll, a geometry change, chat exit, or a new flight invalidates the target | Restore the history row and remove the old overlay and preview. |
+
+A flight excludes protected or spoiler media, honours reduced motion, and leaves the normal row responsible for cancelling an unsent upload. The independent text flight still uses a counted `ChatLoomHistoryFlightHold` to stage a hosted row. It releases that hold after the text view reattaches or its landing glow ends.
+
+Regression coverage: the `chat.history` debug lab's `list-photo-flight` and `list-media-flight` scenes exercise the actual Loom history. The photo fixture delays decoded pixels and checks the rounded source artwork, progress updates in flight, progress through landing, and removal of the upload state on acknowledgement. `ChatLoomSendFlightHostingTests` and `ChatHistoryDrawnFlowTests.testAnArrivingOutgoingRowHostedForTheSendFlightKeepsItsTagHeightAndNeighboursThenReturnsDrawn` cover text flight holds.
+
+#### CHAT-M13. Drawn row animation one-shots on the Loom chat history
+
+Files: `ChatLoomTextBubble.swift` (`ChatLoomDrawnRows.stage`, `reactionsArriving`, `removeReactions`, `ChatLoomReactionsControl`),
+`ChatLoomDrawnRowNative.swift` (`checkSlides`, `menuKey`, `setMenuKey`, `refresh`, `check`),
+`ChatLoomHistoryModel.swift` (`morphs`, the `morphing` sets of `merge`), `ChatHistoryListLoomLibrary.swift` (`upd` in `drawnRowShape`, `drawnMorph`, `insertSignalled`).
+
+Short-lived flags that let a drawn row play a legacy animation once, and never on a row realized by scrolling.
+
+Invariants:
+- A reactions arrival mark lives until the end of the run loop that staged it; a control created later fills its reactions unanimated.
+- A check slide lives 0.25 s; an animated refresh that set one schedules a refresh after 0.3 s, which drops it.
+- `menuKey` names at most one row, the one whose row menu is shown; it is cleared when that menu closes or another row menu starts.
+- A row's `upd` (the edit morph, 0.2 s easeOut like the legacy `replace(item:animated:)`) is set only by the present that carries the updated item and only for a realized drawn row outside live scrolling and reading-space rows; the next publication of that row, or the run-loop clear shared with `ins`, writes it back to null. It never rides on the first present of a merge (the old item is still listed) nor on `reload`'s forced republish.
+
+| Event | Transition |
+| --- | --- |
+| A staged drawn update gains `.reactions` | Mark the key; the new reactions control takes the mark and fills animated (chips spring in). |
+| A staged drawn update loses `.reactions` while its view is shown | Move the reactions view from the control's container to the scroll document and remove it with `performSubviewRemoval(scale: true)`. |
+| An animated interaction refresh gives a row its first check | Record the distance to the row edge until now + 0.25 s; the check record carries it as `in` until then. |
+| A row menu is requested | Clear `menuKey`; when its items arrive and the menu shows, set it to that row (list-mode highlight). |
+| The shown row menu closes | Clear `menuKey` and refresh. |
+| An animated merge updates a realized drawn row (an edit, with or without a height change) | The present after `replace` writes `upd`; `TextBubble` puts it on the backdrop (the flipOwner mask follows the fill's bounds animation), quote boxes, body and extra text blocks, marks, time, edited label and the chrome header lines, boxes, texts, marks and avatars, so they move with the row motion instead of snapping. A text block whose size changes animates its bounds under the text layer's centre gravity, so the new text starts up to half the size change away from its place and crossfades in. |
+
+Regression tests: `ChatHistoryDrawnFlowTests.testASelectionCheckEnteringSelectionModeSlidesInFromTheRowEdge`, `ChatHistoryDrawnFlowTests.testAListRowWithItsMenuOpenDrawsTheSelectMessageBackdropUnderItsContent`, `ChatHistoryDrawnFlowTests.testAnEditedRowMorphsItsBubbleTextTimeMarksAndChromeForThatUpdateOnlyLikeTheLegacyUpdateTransition`, `ChatLoomHistoryModelFlowTests.testAnAnimatedEditOfARealizedDrawnRowAsksForTheInBubbleMorphOnlyOnThePresentThatCarriesTheNewItem` (the reactions marks have no test).
 
 ### Bugs
 
@@ -1660,8 +1783,8 @@ The profile, mini app, and deep link open the same peer picker. It has at most o
   2. Esc in `.editing` → `cancelEditing(userInitiated: true)` (`CC:11343-11345`) → `withoutEditMessage()`
      (`CI:1187-1196`), which sets only `editState: nil` (`CIS:576-577`). `suggestPost` stays. Same for the immediate edit
      submit (`CC:4929`) and `beginEditingMessage(nil)`.
-  3. Only the suggest panel's own X clears both (`ChatInputAccessory.swift:68-71`). While `suggestPost != nil` the
-     accessory shows only that panel (`ChatInputAccessory.swift:103-104`), so the user sees no "edit" context.
+  3. Only the suggest panel's own X clears both (`ChatInputAccessoryLoom.swift:474-478`). While `suggestPost != nil` the
+     accessory shows only that panel (`ChatInputAccessoryLoom.swift:493-494`), so the user sees no "edit" context.
   4. Next send: state is `.normal`; `abilityToSend` requires `suggestPost.amount != nil` (`CPIS:1013-1015`), else the
      price editor opens (`CC:5342-5344`). With an amount, `isSuggestEditing` is true (`CC:5138-5146`), the edit branch is
      skipped, `takeReplyId` forces `reply = id` (`CC:3415-3423`), and `Sender.enqueue(… suggestPost:)` attaches the
@@ -1716,7 +1839,7 @@ The profile, mini app, and deep link open the same peer picker. It has at most o
 - Evidence:
   1. Dismiss: `withoutForwardMessages()` sets `forwardMessageIds: []` but keeps `hideSendersName`, `hideCaptions`,
      `tempSenderName` and `forwardMessages` (`CIS:598-600`), unlike `withUpdatedForwardMessageIds([])` which resets them
-     (`CIS:588-589`). Callers: `ChatInputAccessory.swift:54-56`, `:274-277`.
+     (`CIS:588-589`). Callers: `ChatInputAccessoryLoom.swift:464-466`, `:652-654`.
   2. The flags are persisted: `encode` writes `f.hc`/`f.sn` (`CIS:372-373`), `decode` restores them (`CIS:511-520`).
   3. A new forward (`ShareModalController.swift:1390`, `:1431`, `CI:1258-1263`, `CI:1868-1871`) uses
      `withUpdatedForwardMessageIds(ids)`, which keeps `self.hideSendersName` because `ids` is non-empty (`CIS:589`).
@@ -1741,7 +1864,7 @@ The profile, mini app, and deep link open the same peer picker. It has at most o
 - Minimal fix: in `remove(animated:)`, `disposable.set(nil)` and dispose `contextQueryState`; or guard the result handler
   with `parentInteractions.presentation.searchMode.inSearch`.
 - Testability: **No** in isolation (view needs `ChatInteraction` with a context). The guard is a one-line check.
-- **Status: FIXED.** `ChatSearchHeader.remove(animated:)` now disposes the query pipeline (`disposable`) and the mention query (`contextQueryState`), and clears `loadingMessage`, so a result that arrives during the fade-out never runs its handler. Each search opens a new `ChatSearchHeader`, so nothing reuses the disposed pipeline. The header controller calls remove before fading even when search is the only header. The native fixture invokes Cancel, emits the outstanding result, and checks the jump callback. The old implementation jumped and the patched implementation ignored the result.
+- **Status: FIXED.** `ChatSearchController.remove(animated:)` (successor to `ChatSearchHeader.remove(animated:)`) disposes the query pipeline (`disposable`) and the mention query (`contextQueryState`), and clears `loadingMessage` and search highlights, so a result that arrives during the fade-out never runs its handler. Each search opens a new `ChatSearchController`, so nothing reuses the disposed pipeline. The header controller calls remove before fading even when search is the only header. `tools/tests/chat-search-integration/run.py` (`LateResult.swift`) runs `ChatSearchController.swift`, `ChatSearchState.swift` and `chat.header.part.search.loom`, taps the Cancel button in the Loom search row, emits outstanding search and mention results, and verifies both disposals and that no jump or highlight update occurs.
 
 #### CHAT-B7. Deleting a message that is being edited can leave the composer editing a deleted message
 
@@ -1813,13 +1936,13 @@ Library semantics used below were checked in `submodules/telegram-ios/submodules
 
 ### Machines
 
-#### APP-M1. Passcode app lock (implicit) — `Telegram-Mac/account/SharedNotificationManager.swift`, `packages/PasscodeUI/Sources/PasscodeUI/PasscodeLockController.swift`
+#### APP-M1. Passcode app lock (implicit) — `Telegram-Mac/account/SharedNotificationManager.swift`, `packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift` (shown as the Loom screen passcode.coldstart by `PasscodeLockController(...)` in `PasscodeLockLoomLibrary.swift`)
 
 State variables:
 - `_passlock: Promise<Bool>` (`:141`): the current **lock trigger source** (one source at a time).
 - `_lockedValue: LockNotificationsData {screenLock, passcodeLock}` (`:133-137`), mirrored into `screenLocked` promise and `PasscodeSession.setApplicationAvailable(!passcodeLock)` by `updateLocked` (`:148-154`).
-- `lockers: [PasscodeLockController]` (`:171`), one modal per account/external-chat window.
-- per-controller `_doneValue: Promise<Bool>(false)` (`PasscodeLockController.swift:359`).
+- `lockers: [ModalViewController]` (`:171`), one Loom lock modal per account/external-chat window.
+- per-window `unlocked: ValuePromise<Bool>(false)`, set to `true` by the host's `onUnlock` when the screen closes with `ui.done(true)` (`on lockUnlocked`).
 - `passcodeLockDeferral: PasscodeLockDeferral`: the latest external action (link, notification, Spotlight) received while `passcodeLock == true`; `updateLocked` runs it once on unlock.
 - `_isLockedValue` (screen lock only, `:367`).
 - `resignTimestamp` (`:165`) — never written in practice (observers commented out at `:196-197`), so the "time since window resigned key" branch of auto-lock (`:289-294`) is dead.
@@ -1828,15 +1951,14 @@ States (passcode axis; screen-lock is an orthogonal flag):
 - **U-poll** Unlocked, `_passlock` source = idle poll (`:276-306`: every 10 s, `true` iff passcode lockable and `SystemIdleTime() > timeout`, filtered by `!passcodeLock`).
 - **U-manual** Unlocked, `_passlock` source = one-shot transaction (after Cmd+L or screen lock).
 - **Pending** trigger emitted `true`, lockers being created (two main-queue hops before `passcodeLock` flips).
-- **Locked** `passcodeLock == true`, `lockers` non-empty, every window's `SplitView` hidden (`:239-246`).
+- **Locked** `passcodeLock == true`, `lockers` non-empty, every window's `LoomSplitView` hidden (`:239-246`).
 
 Intended invariants:
 - I1: an idle-timeout source is active whenever a lockable passcode exists and the app is unlocked.
-- I2: `passcodeLock == true` ⇒ at least one visible `PasscodeLockController` that can unlock it (`lockers` non-empty).
+- I2: `passcodeLock == true` ⇒ at least one visible lock modal that can unlock it (`lockers` non-empty).
 - I3: `passcodeLock == false` ⇒ `lockers` empty, split views visible, `PasscodeSession` available.
 - I4: consumers of "is the app locked" see the lock **state**, not a stale trigger value.
 - I5: while `passcodeLock == true`, no external entry point (`tg://` link, notification click or reply, Spotlight result) navigates, sends or changes settings; the latest one runs after unlock (see APP-B12).
-- I6: while `passcodeLock == true`, a 1:1 or group call window stays usable for the call itself but opens no contact picker, share sheet or peer info (`callActionBlockedByPasscodeLock`), and locking closes the modals already open in those windows (`SharedAccountContext.closeCallWindowModals`) (see APP-B14).
 
 Transition table:
 
@@ -1848,21 +1970,22 @@ Transition table:
 | Cmd+L (external chat window) | U-* | same | `SupportAccountContext.swift:153-158` |
 | `com.apple.screenIsLocked` | U-* | U-manual (→ Locked if passcode) ; `screenLock=true` | `:341-358` (`_passlock.set` at `:344`) |
 | `com.apple.screenIsUnlocked` | any | `screenLock=false` | `:360-365` |
-| correct passcode | Locked | Unlocked | `PasscodeLockController.swift:397-404` (`_doneValue=true`) → `:226-233` emits `false` → `:247-255` closes lockers, `passcodeLock=false` |
-| passcode submitted (Return or the arrow) | Locked | Locked, checking: the arrow morphs into a spinning arc and further submissions are ignored | `PasscodeLockController.submitPasscode` → `PasscodeLockView.setVerifying(true)` |
-| wrong passcode (also the public default key, a rejected legacy code) | Locked, checking | Locked once 1 s has passed since the submission; then the arc morphs back and the field shakes | `PasscodeLockView.rejectPasscode` → `PasscodeSubmitIndicator.reject(after:)` |
-| temporary device-key unavailability | Locked, checking | Quiet worker retries for 12 s, then calm waiting text with automatic retries; retain the pending code | `PasscodeLockController.swift:560`, `DeviceKeyRecovery.swift:32` |
-| other device key or envelope problem | Locked, checking | Locked with the existing recovery text immediately; the indicator resets without animation and a pending rejection is dropped | `PasscodeLockView.showRecovery` |
-| Touch ID success | Locked | Unlocked | `PasscodeLockController.swift:427-433` |
-| "Log out" on lock screen | Locked | **Locked with no UI** (see APP-B2) | `PasscodeLockController.swift:458-468` closes itself, `_doneValue` stays `false` |
+| correct passcode | Locked | Unlocked | `PasscodeLock.completePasscodeUnlock` → `unlock()` → `ui.done(true)` → `onUnlock` (`unlocked=true`) → `:226-233` emits `false` → `:247-255` closes lockers, `passcodeLock=false` |
+| passcode submitted (Return or the arrow) | Locked | Locked, checking: the arrow morphs into a spinning arc and further submissions are ignored | `PasscodeLock.submitPasscode` → `ColdStartLockModel.setVerifying(true)` |
+| wrong passcode (also the public default key, a rejected legacy code) | Locked, checking | Locked once 1 s has passed since the submission; then the arc morphs back and the field shakes | `ColdStartLockModel.rejectPasscode` (holds until 1 s after the submission, then `on lockRejected` shakes the field) |
+| temporary device-key unavailability | Locked, checking | Quiet worker retries for 12 s, then calm waiting text with automatic retries; retain the pending code | `PasscodeLock.applyDeviceKeyStatus`, `DeviceKeyRecovery.swift:32` |
+| other device key or envelope problem | Locked, checking | Locked with the existing recovery text immediately; the indicator resets without animation and a pending rejection is dropped | `ColdStartLockModel.showRecovery` |
+| Touch ID success | Locked | Unlocked | `PasscodeLock.callTouchId` → `unlock()` |
+| "Log out" on lock screen | Locked | **Locked with no UI** (see APP-B2) | `PasscodeLock.start` (`lockModel.logoutImpl`) closes itself, `unlocked` stays `false` |
 | lock trigger with no authorized context | U-* | **Locked with no UI** (see APP-B2) | `:224-234` with `signals == []` |
+| lock trigger, the Loom lock screen can't be built for a window | U-* | Locked; that window gets no lock screen and stays hidden (fails closed; another window's lock still unlocks all) | the `PasscodeLockController(...)` nil branch appends `.single(false)` and logs "the lock screen could not be loaded" |
 | `tg://` link, notification click or reply, Spotlight result | Locked | Locked; the action replaces any earlier deferred one, reply text is dropped | `AppDelegate.processURL`, `AppDelegate.processSpotlightAction`, `UNUserNotifications.activateNotification` → `deferUntilPasscodeUnlock` |
 | unlock (`passcodeLock=false`) | Locked | Unlocked, then the deferred action runs once; a deferred bot `start` link opens with a Start button (`ChatInitialActionBehavior.interactive`) | `updateLocked` → `PasscodeLockDeferral.updateLocked(false)`; `AppDelegate.processURL(_:receivedWhileLocked:)` |
 | "Log out" on lock screen, completed | Locked | deferred action discarded before the lock is released | `logoutImpl` → `discardPendingAction()` |
 
-#### APP-M2. Cold start / launch with app encryption — `Telegram-Mac/app/AppDelegate.swift`, `packages/PasscodeUI/Sources/PasscodeUI/ColdStartPasslockController.swift`
+#### APP-M2. Cold start / launch with app encryption — `Telegram-Mac/app/AppDelegate.swift`, `packages/PasscodeUI/Sources/PasscodeUI/ColdStartLock.swift`
 
-States: `NotLaunched` → (`appEncryption.decrypt()` ok) `Launching` (`AppDelegate.swift:498-500`) | `ColdLocked` (`:501-550`) → correct passcode → `Launching` (`:521-531`, controller's local `locked=true` blocks re-entry `ColdStartPasslockController.swift:74-85`) → context ready → `Running` (cold lock closed at `AppDelegate.swift:1121`). Logout from cold lock removes the container and calls `launchApp` again (`:535-548`).
+States: `NotLaunched` → (`appEncryption.decrypt()` ok) `Launching` (`AppDelegate.swift:498-500`) | `ColdLocked` (`:501-550`) → correct passcode → `Launching` (`:521-531`, controller's local `locked=true` blocks re-entry `ColdStartLock.swift:74-85`) → context ready → `Running` (cold lock closed at `AppDelegate.swift:1121`). Logout from cold lock removes the container and calls `launchApp` again (`:535-548`).
 Passcode entry on the cold lock uses the same checking state as APP-M1. The check runs synchronously on the main queue, so the controller sets the indicator to checking and runs the check on the next main-queue turn, after the click or key event has finished, flushing the Core Animation transaction first; the spinner and the button's press animation keep running on the render thread during the key derivation. A wrong code is shown after the same 1 s hold, any other failure status resets the indicator and shows its recovery text, and `.ok` keeps the spinner until the launch replaces the lock.
 Invariant: `launchApp` runs at most once per process. Holds for passcode entry; the logout path is not gated by `locked` (logout after a correct passcode but before the context is ready would call `launchApp` a second time on a deleted container) — PLAUSIBLE, needs a deliberate two-step click during launch; not reported as a bug.
 
@@ -2094,9 +2217,7 @@ Spotlight items (`SpotlightContext`, `Telegram-Mac/utils/Spotlight.swift`) are b
 
 #### APP-M11. Dictator from Settings: install, update, uninstall. `DictatorInstaller` in `packages/LocalAgent/Sources/LocalAgent/DictatorInstaller.swift`, checks in `DictatorInstall.swift`, panel in `packages/AIAssistantUI/Sources/AIAssistantUI/DictatorController.swift`
 
-In the dedicated Harness build, the Settings row "Dictator" opens the Dictator panel. The installer is a main-queue singleton whose state (`app`, `task`, `notice`) feeds both the row and the panel.
-
-Regular Telegram builds skip the Dictator hooks and account services while retaining the saved pairing. Contacts visibility follows the user's Contacts tab preference.
+The Settings row "Dictator" (every build: Debug, Beta, Stable and App Store) opens the Dictator panel. The installer is a main-queue singleton whose state (`app`, `task`, `notice`) feeds both the row and the panel.
 
 **States (`task`):** `idle`, `checking` (loading the update list of the Dictator channel), `downloading(percent)`, `installing` (unpacking, checking and moving on `workQueue`), `quitting` (waiting up to 60 s for Dictator to quit), `removing` (moving it to the Trash). `notice` keeps the last outcome: up to date, an available build, a local build, installed, updated, uninstalled, or a failure message. `app` is re-read from LaunchServices when Telegram becomes active and when Dictator launches or quits.
 
@@ -2154,7 +2275,7 @@ Regression coverage: `AgentHarnessAppTests/KeepMacAwakeTests.swift` covers defau
   2. Cmd+L: `ApplicationContext.swift:704-726` (also `SupportAccountContext.swift:153-158`) calls `updatePasslock(tx)`, which does `_passlock.set(signal)` (`SharedNotificationManager.swift:310-315`).
   3. Screen lock: `screenIsLocked` does `_passlock.set(accountManager.transaction{…})` (`:341-352`) — even when no passcode is set (the transaction returns `false`).
   4. `Promise.set` disposes the previous source (`Promise.swift:28-52`, `MetaDisposable.set`), so the 10-second poll subscription is gone.
-  5. After the user unlocks (`PasscodeLockController.swift:397-404` → `SharedNotificationManager.swift:226-255`), `_passlock`'s source is the completed one-shot transaction; nothing re-arms the poll. Invariant I1 is violated until relaunch.
+  5. After the user unlocks (`PasscodeLock.completePasscodeUnlock` → `SharedNotificationManager.swift:226-255`), `_passlock`'s source is the completed one-shot transaction; nothing re-arms the poll. Invariant I1 is violated until relaunch.
   6. Secondary effect (I4): `_passlock` keeps its last value `true`, and `AppDelegate.passlock` (`AppDelegate.swift:237-241`) replays it to every new subscriber: the free-space warning (`AccountContext.swift:869-877`) and the auto-archive suggestion (`ChatListController.swift:1655-1677`) are suppressed forever; `WalletWordsController.swift:125-150` consumes the stale `true` synchronously at subscribe (while `close` is still nil) and its `take(1)` disarms "dismiss on lock"; `WalletTransactionController.swift:1878-1883` calls `invalidateCommentSession()` immediately on open.
 - Minimal fix: never replace the poll. Install `_passlock` once as `merge(poll, manualTriggers.signal())` with a `ValuePipe<Bool>`; `updatePasslock`/`screenIsLocked` push into the pipe (keep the `!passcodeLock` guard). Expose the lock **state** (`isPasscodeLocked`, `:156-158`) instead of the trigger to `passlock` consumers.
 - Testability: not testable in place (app target, `AccountManager`, global `SystemIdleTime`). Extracting the trigger composition into a small type in `PasscodeUI` (inputs: tick signal, `idleTime: () -> Int64`, timeout signal, manual-trigger pipe, `isLocked: () -> Bool`) makes it a pure SwiftSignalKit unit testable in XCTest (regression: "manual trigger, unlock, then idle > timeout still emits true"). `PasscodeUI` has no test target yet; add one like `packages/CrashRecoveryUI/Package.swift:37`.
@@ -2167,9 +2288,10 @@ Regression coverage: `AgentHarnessAppTests/KeepMacAwakeTests.swift` covers defau
   - Logging out from a lock screen sets a `loggedOut` promise when the logout completes, which releases the lock and closes the lockers.
 
   Regression tests: `PasscodeLockStateTests`. The wiring in `SharedNotificationManager` is in the app target and has no unit test.
+  - A window whose Loom lock screen can't be built (`PasscodeLockController(...)` returns nil) is not a window without a lock: it appends `.single(false)`, so the app stays locked with that window hidden rather than unlocking (source check in `PasscodeLockFlowTests`).
 - Evidence, path (a): logout from the lock screen
-  1. Lock created per context with `_doneValue = Promise(false)` (`PasscodeLockController.swift:359`; `SharedNotificationManager.swift:213-223`); the unlock signal is `combineLatest(doneValues)` → `false` only when some controller reports `true` (`:226-233`).
-  2. "Log out" → `logoutImpl()` → `SharedNotificationManager.logout()` (`:321-330`) → on completion the controller just calls `close()` (`PasscodeLockController.swift:458-468`); `_doneValue` is never set to `true`.
+  1. Lock created per context with `unlocked = ValuePromise(false)` (`SharedNotificationManager.swift:213-223`); the unlock signal is `combineLatest(doneValues)` → `false` only when some controller reports `true` (`:226-233`).
+  2. "Log out" → `logoutImpl()` → `SharedNotificationManager.logout()` (`:321-330`) → on completion the lock just calls `close()` (`PasscodeLock.start`, `lockModel.logoutImpl`); `unlocked` is never set to `true`.
   3. So `start(next:)` (`:237-256`) never receives `false`; `_lockedValue.passcodeLock` stays `true`, `lockers` keep the closed controllers.
   4. `updateLocked` is the only writer (`:148-154`) and is reached only from `:253-255`, `:354-356`, `:361-363` — nothing resets it on logout or on the next login (no relaunch, `SharedAccountContext` simply moves to the auth context).
 - Evidence, path (b): trigger with no authorized context
@@ -2260,7 +2382,7 @@ Unsigned checks cover the framework build, production harness compilation, feed 
 - Evidence:
   1. `inProgress = true` on load (`WebpageModalController.swift:754-758`, `:1436`, `:1447`, `:1457`): webview at opacity 0, placeholder animation repeating 1000× (`:761-800`).
   2. It is cleared only by `didFinish` (`:1265-1267`) and by the page's `web_app_ready` (`:2922-2925`). A failed main-frame navigation calls neither.
-  3. The controller is the `WKNavigationDelegate` (`:1014`, `:1435`) but implements no `didFailProvisionalNavigation`/`didFail`/`webViewWebContentProcessDidTerminate` (grep: only `WebsiteController.swift:758` handles failures, for plain sites).
+  3. The controller is the `WKNavigationDelegate` (`:1014`, `:1435`) but implements no `didFailProvisionalNavigation`/`didFail`/`webViewWebContentProcessDidTerminate` (grep: the plain-site browser (`WebsiteController.swift:758` at the time, now `WebsiteSession` in `WebsiteLoomLibrary.swift`) handled failures; the mini-app page (`WebpageModalLoomLibrary.swift`) now also implements `didFailProvisionalNavigation`/`didFail`).
   4. `WebpageModalState.error` (`:959`) is never assigned, so `WebpageContainerView` (`WebappBrowser.swift:1612-1660`), which would show `ErrorLoadingView` with retry, never does for mini apps.
 - Minimal fix: implement `didFailProvisionalNavigation` and `didFail` for the main frame (ignore `NSURLErrorCancelled` and WebKit 102 "frame load interrupted"), set `inProgress = false` and publish `error` in the page state; reload or show the error in `webViewWebContentProcessDidTerminate`.
 - Testability: the controller needs an `AccountContextProtocol` and a WKWebView, so it is not testable in isolation. The error mapping (`Error -> RequestWebViewError?` with the cancel filters) can be extracted as a pure function and tested; WebAppUI has no test target yet.
@@ -2325,7 +2447,7 @@ Unsigned checks cover the framework build, production harness compilation, feed 
 - `LockNotificationsData.==` compares `lhs.passcodeLock == rhs.screenLock` (`SharedNotificationManager.swift:105-107`); no consumer dedupes on it today (`isPasscodeLocked` maps to Bool first, `:156-158`). Fix it before anyone adds `distinctUntilChanged`.
 - `resignTimestamp` is never written (observers commented out `:196-197`), so the "time since Telegram lost focus" auto-lock branch (`:289-294`) is dead; only system idle time counts.
 - IAP finishes transactions even on generic assignment errors (`:412-414`, `:440-442`). This is deliberate (commit e20a9a04f, test `testTerminalErrorFinishesTheTransaction…`), but it means a transient server-side RPC error loses the redelivery.
-- Cold start: logout on `ColdStartPasslockController` is not gated by its `locked` flag (`ColdStartPasslockController.swift:60-85`), so a logout clicked after a correct passcode but before the context is ready deletes the container under a launching app and calls `launchApp` again (`AppDelegate.swift:535-548`). PLAUSIBLE, requires deliberate clicks during launch.
+- Cold start: logout on `ColdStartLock` is not gated by its `locked` flag (`ColdStartLock.swift:60-85`), so a logout clicked after a correct passcode but before the context is ready deletes the container under a launching app and calls `launchApp` again (`AppDelegate.swift:535-548`). PLAUSIBLE, requires deliberate clicks during launch.
 
 ## Payments, transfers, downloads and export
 
@@ -2602,7 +2724,7 @@ File: `packages/FetchManager/Sources/FetchManager/FetchManagerImpl.swift` (an ap
 - **`StoryPrivacyModalController` submission** (`StoriesUI/.../StoryPrivacyModalController.swift:1289-1478`): `submissionId` plus `submissionCommitted`. Double submit and cancel are both guarded.
 - **`StoryCreationController` flags** (`busy`, `sharing`, `choosing`, `closing`, `savingDraft`, `confirmingClose`; `StoryCreationController.swift:114-136`): guards are consistent on every entry point I checked (`:1790-1792`, `:3033`, `:3062-3069`).
 - **`WalletTransactionController.PreviewOperation`** (ready / preparing / submitting / pending / submissionUnknown / confirmed; `:195-211`): every mutator I checked is guarded by `operation == .ready || .preparing` (`:1754`, `:1786`, `:1827`, `:1365-1366`).
-- **Proxy check** (`ProxyUI/.../ProxyAlert.swift:121-196`): a single `statusDisposable`, disposed on completion, cancel and deinit. A ping with no result stays "Checking..." forever, but that depends on library timeouts (MTProxyConnectivity), so I did not report it.
+- **Proxy check** (`ProxyUI/.../ProxyAlertLoomLibrary.swift:117-184`): a single `statusDisposable`, disposed on completion, cancel and deinit. A ping with no result stays "Checking..." forever, but that depends on library timeouts (MTProxyConnectivity), so I did not report it.
 
 
 ### Bugs
@@ -2942,7 +3064,7 @@ Tests: `python3 tools/tests/web-app-security/run.py` (also `--configuration rele
 | Refreshing on open | Pull or Reload Feed takes over | Clear the unseen posts and use the existing manual refresh presentation |
 | Unseen posts above the viewport | Scroll or tap New posts | Clear the marker as the user sees the posts, including all posts on reaching the top |
 
-The open refresh runs only while For you is visible outside search. Manual refreshes share its cooldown. The pill has no count and only scrolls to the top. The Added pill keeps its existing behavior. See `NewsController.refreshForYouOnOpen`, `applyForYouFeed` and `forYouPillTitle`.
+The open refresh runs only while For you is visible outside search. Manual refreshes share its cooldown. The pill has no count and only scrolls to the top. The Added pill keeps its existing behavior. See `NewsFeedModel.refreshForYouOnOpen`, `applyForYouFeed` and `forYouPillTitle`.
 
 ## November 15 beta editor and attachment follow-up
 
@@ -2983,7 +3105,7 @@ The chat context menu owns the displayed selection until it hands the reply to t
 | Quote offered | Select Quote | Mapping fails or the mapped selection trims to empty | Plain reply | Keep the reply target and omit quote data. |
 | Quote offered | Select Quote | Mapped selection exceeds the limit | Quote offered | Show the existing length error. |
 
-[Message display and summary substitutions](../packages/ChatUI/Sources/ChatUI/ChatMessageItem.swift) · [Quote menu and handler](../packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift)
+[Message display and summary substitutions](../packages/ChatUI/Sources/ChatUI/ChatCompactTextEntry.swift) · [Quote menu and handler](../packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift)
 
 ### Attachment preview caption
 
@@ -3021,7 +3143,7 @@ The row owns local attachment URLs, media layout and parameters. The controller 
 
 ## Profile gifts
 
-`SpawnGiftsView` in `packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoHeadItem.swift` presents pinned gift layers. Its relative Swift source links share the iOS orbit and snow-globe motion. The pointer, shared orbit and display link encode the gesture lifecycle.
+`SpawnGiftsView` in `packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoProfileHeader.swift` presents pinned gift layers. Its relative Swift source links share the iOS orbit and snow-globe motion. The pointer, shared orbit and display link encode the gesture lifecycle.
 
 - The view only owns a display link while its header is visible and the orbit has motion. A detached, hidden or fully collapsed header cancels its grab and invalidates the link.
 - A visible gift behind the avatar cannot receive input through the avatar. A gesture that crosses the drag threshold cannot open gift details.
@@ -3040,7 +3162,7 @@ The row owns local attachment URLs, media layout and parameters. The controller 
 
 ## Isolated code highlighting
 
-The client serial queue owns connection state (`packages/CodeHighlightXPC/Sources/CodeHighlightXPC/CodeHighlightClient.swift`). No request waits on main. Native loading/tokenization run only in CodeHighlightService on one serial worker. Bounds and measurements: [code-highlight-isolation.md](security/code-highlight-isolation.md).
+The client serial queue owns connection state (`packages/CodeHighlightXPC/Sources/CodeHighlightXPC/CodeHighlightClient.swift`). No request waits on main. Native loading/tokenization run only in CodeHighlightService on one serial worker.
 
 | State | Event | Transition and effects |
 |---|---|---|
@@ -3104,7 +3226,7 @@ Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on t
 | Ready | Theme with the same wallpaper/palette is derived | Reuse the already decoded image, including smaller preview sizes |
 | Ready | Async refresh runs after the active theme changed | Copy the current global theme, never restore the completed request's old theme |
 
-An appearance refresh increments a revision in a new theme copy so existing value-equality filtering delivers the decoded wallpaper. Derived themes preserve that revision. Emoticon wallpapers retain their theme-specific lookup and do not inherit a different emoticon theme's background. Pending work captures its theme weakly, and no registry retains views or themes. `docs/security/phase1-parser-boundaries.md` describes the related share Lottie boundary and validation limits.
+An appearance refresh increments a revision in a new theme copy so existing value-equality filtering delivers the decoded wallpaper. Derived themes preserve that revision. Emoticon wallpapers retain their theme-specific lookup and do not inherit a different emoticon theme's background. Pending work captures its theme weakly, and no registry retains views or themes.
 
 ## Isolated image publication
 
@@ -3215,7 +3337,7 @@ Validation: release tests pass the four boundary/transport cases; four H.264 wri
 
 Poll file imports keep decoding, temporary-image encoding and media generation under the existing per-slot `_gen` disposable. A replacement disposes the prior preparation and upload before starting; deletion and controller teardown suppress late decode publication. Invalid images retain the original-file generation fallback. `tools/tests/poll-image-import` covers replacement, deletion, teardown and fallback.
 
-Each wallpaper transformation owns an `active`, `released` or `obsolete` preparation state (`MediaUtils.swift:2590`). Preparation requests only missing images and merges successful results; once all required pixels are retained, subsequent preparation completes inline and drawing reads those pixels. A failed full-size or fallback request remains eligible for asynchronous preparation without discarding the other image. This ownership also covers images larger than the client's 32-MiB cache-entry limit. The subscription holds only a weak reference to its latest preparation state.
+Each wallpaper transformation owns an `active`, `released` or `obsolete` preparation state (`WallpaperPreparedImageState` in WallpaperImages.swift). Preparation requests only missing images and merges successful results; once all required pixels are retained, subsequent preparation completes inline and drawing reads those pixels. A failed full-size or fallback request remains eligible for asynchronous preparation without discarding the other image. This ownership also covers images larger than the client's 32-MiB cache-entry limit. The subscription holds only a weak reference to its latest preparation state.
 
 | State / event | Transition and invariant |
 |---|---|
@@ -3266,7 +3388,7 @@ External image bytes from file panels, pasteboards and drag operations are snaps
 
 Avatar video preparation serializes `.start` and `.complete` image requests ahead of their following progress events. Disposal invalidates queued results and releases its pending subscription; replacement cannot publish the previous preview. Profile acquisition owns the pending file decode and rejects superseded selections. Auth signup headers reject prior generations; reused thumbnail rows check item identity. Avatar paste installs its outer subscription before starting a potentially synchronous clipboard signal, so a new decode subscription cannot be overwritten when the clipboard emits inline.
 
-Validation: `LocalImageImportTests`, `tools/tests/image-import-editors`, `tools/tests/avatar-image-import-preparation`, `tools/tests/profile-avatar-acquisition`, `tools/tests/profile-photo`, `tools/tests/preview-editor-identity`, and `tools/tests/poll-image-import`.
+Validation: `LocalImageImportTests`, `tools/tests/image-import-editors`, `tools/tests/avatar-image-import-preparation`, `tools/tests/preview-editor-identity`, and `tools/tests/poll-image-import`.
 
 Compose picture preparation has one disposable per controller, retained across group-controller restarts. Selection, removal, cancellation and teardown invalidate the previous request; editor presentation and result callbacks check that request. Compression is allowed to finish after cancellation only so its temporary file can be removed. `tools/tests/compose-image-import` extracts both channel/group callbacks and covers supersession, cancellation, cleanup and successful publication.
 
@@ -3310,7 +3432,7 @@ An incoming or group call that publishes while the call manager processes the ou
 
 ### Profile media and generic section paging
 
-PeerMediaController owns the applied mode, swipe offset, pending interactive target and child readiness subscription. SectionViewController owns the selected index and its page-settle generation. The applied page stays selected during an unfinished gesture. A pending swipe may keep its interactive geometry while it still owns the requested tab. The profile media row pins the pane when it crosses its scroll threshold. [Media pager](../packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaController.swift), [section pager](../packages/TGUIKit/Sources/SectionViewController.swift), [profile media row](../packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaBlockRowItem.swift).
+`PeerMediaLoomProfileBlock` (replacing the deleted `PeerMediaController`) and `PeerMediaLoomPage` own the applied media mode and embedded tabs. `SectionViewController` owns the selected index and its page-settle generation. The applied page stays selected during an unfinished gesture. A pending swipe may keep its interactive geometry while it still owns the requested tab. The profile media row pins the pane when it crosses its scroll threshold. [Profile media block](../packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaLoomProfileBlock.swift), [section pager](../packages/TGUIKit/Sources/SectionViewController.swift), [profile media row](../packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaBlockRowItem.swift).
 
 | From state | Event | Guard | To state | Effects |
 | --- | --- | --- | --- | --- |
@@ -3334,18 +3456,6 @@ The profile view uses the embedded media pane's pin distance to choose a subtitl
 | Media pane detaches or profile stops owning the title | Reset to the profile subtitle and release the display link. |
 | Tab switches while the pane subtitle is settled | Slide the two labels in tab order and hold the outgoing label at zero opacity until it detaches. Pinning transitions and later tab switches clear the previous slide. |
 
-### Profile avatar morph
-
-A click on the chat header title arms the chat for two seconds, only on the paths that push that peer's profile. The first animated appearance of the profile over the same chat consumes the mark; another chat's profile leaves it alone. That chat stays the morph's partner until the profile leaves the stack. Each flight runs on its own overlay above the navigation view, appears only once its animations are committed, and hides both real avatars. Only one flight exists at a time. [Morph](../packages/PeerInfoUI/Sources/PeerInfoUI/ProfileAvatarMorph.swift), [profile view](../packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoController.swift), [chat source](../packages/ChatUI/Sources/ChatUI/ChatController+ProfileMorph.swift).
-
-| Event | Guard | Transition |
-| --- | --- | --- |
-| Profile push begins | Armed by this chat, not Reduce Motion or a live swipe, normal state, no thread, avatar collapsed, scroll within 8 points | Snapshot the header avatar now. On the next run loop, after the navigation commits the final frames, fly from the header avatar to the profile avatar. The profile owns this flight. |
-| Any animated pop of the profile | Profile removed from the stack | Lease the visible rows of the profile and its media pane for the slide, so the outgoing page stays drawn after the pop moves its frame off screen. |
-| Profile pops back to the chat | Same guards as the push | Snapshot the profile avatar and its frame now. On the next run loop, once the chat is on top and back in the window, fly to the header avatar. The profile avatar does not have to be in the window any more. |
-| Flight lands | | Remove the overlay and restore both avatars to full opacity. |
-| Another flight starts, the navigation's top controller is no longer the flight's destination, the profile disappears or deallocates, or the navigation view resizes | A flight is running | Cancel without landing, remove the overlay and restore both avatars to full opacity. A closing flight is cancelled the same way when the user opens the profile again or switches chats. |
-
 ### StoreKit purchase redelivery
 
 The purchase manager owns buyer subscriptions and pending purposes by product ID. Its assignment tracker owns in-progress and finished status by transaction ID. A buyer receives the first purchased notification for a new transaction. [Purchase manager](../packages/InAppPurchaseManager/Sources/InAppPurchaseManager/InAppPurchaseManager.swift), [assignment tracker](../packages/InAppPurchaseManager/Sources/InAppPurchaseManager/TransactionAssignments.swift).
@@ -3365,38 +3475,9 @@ The focused regressions reproduced the original failures. The final checks passe
 
 Call-state observation can still start after TelegramCore has removed a short-lived call context. The late-observer path in `CallSessionManagerContext.callState` waits for a future context by ID. The terminal-before-subscribe interleaving has not been replayed in the running app. Group-call creation and live receipt assignment were also outside this pass.
 
-
-### On-device speech model delivery
-
-`SpeechModels` serializes catalog, downloads, local manifest, and waiters in the app process. The preferred production account owns network work. The catalog is the source of eligibility. Installed handles are retained by each consumer, so catalog refresh, model replacement, and deletion can release the cache without invalidating active inference. The persisted install manifest points only at previously validated model files.
-
-| From state | Event | To state | Effects |
-| --- | --- | --- | --- |
-| Cached or unavailable | Eligible refresh or settings open | Refreshing | Check the native model version and rate limit before sending the request on a production account. |
-| Refreshing | Empty list or request error | Unavailable | Hide entry points, cancel obsolete downloads, and settle waiting consumers. |
-| Refreshing | No answer within 30 s | Cached or unavailable (unchanged) | Keep the cached catalog and installed models; the regular refresh schedule tries again. |
-| Refreshing | Valid list | Available | Save the catalog, preserve installed IDs, and queue eligible missing files and changed documents. |
-| Available | Missing document requested | Preparing | Authorize according to the active network and preset or a user's explicit selection. |
-| Installed | Different document ID reported | Installed or preparing replacement | Continue serving the installed file. Begin automatic replacement when the active path is neither expensive nor constrained and automatic downloads are enabled. |
-| Preparing | File ready and validated | Installed | Atomically publish the renamed file through the install manifest. Keep earlier live handles until their consumers finish. |
-| Preparing | Policy change, document superseded, fetch failure, or delete | Installed, missing, or unavailable | Discard late results. A failed fetch schedules a rate-limited catalog refresh. |
-| Any local model state | Delete all models | Missing | Release cached handles, remove files and IDs, and pause proactive installation pending fresh demand. |
-
-### On-device voice-message transcription
-
-The chat owns one request per message and media resource. Local words and times live in the message's derived data alongside independent server transcription. Switching resources or closing the chat cancels pending output.
-
-| From state | Event | To state | Effects |
-| --- | --- | --- | --- |
-| Collapsed | Transcribe | Loading | Fetch complete voice media and select an offline route when enabled. |
-| Loading | Recognition starts | Transcribing | Publish progressing words through the existing voice transcript row. |
-| Transcribing | Final words | Revealed | Persist the result with its media identity and use its time ranges during playback. |
-| Loading or transcribing | Failure or empty result | Retryable | Settle the row and allow the user to retry. |
-| Loading or transcribing | Resource replacement or feature unavailable | Collapsed | Dispose the request and ignore stale results. |
-
 ## Isolated media
 
-Rounds 2–3 migrate the main MediaPlayer source, chunk readers, direct resource playback, scrub previews, WebM renderer, software GIF frame manager, and downloaded-media thumbnail callers. The remaining parser inventory and signed acceptance limits are in [media-isolation.md](security/media-isolation.md).
+Rounds 2–3 migrate the main MediaPlayer source, chunk readers, direct resource playback, scrub previews, WebM renderer, software GIF frame manager, and downloaded-media thumbnail callers.
 
 The client serial queue owns connection generation, pending operations, and stable stream tokens. Input preparation and public stream callbacks use independent queues. Each service item owns a serial execution lane; hardware codec calls also enter one process-wide attributed lane. Decoded frames have bounded prefetch and retained IOSurface leases. Audio uses a bounded SPSC ring before entering the existing renderer and master clock.
 
@@ -3464,6 +3545,8 @@ Helper priority: between requests the helper runs throttled (task priority 4), l
 |---|---|---|
 | Resource read | Automatic fetch requested | Maintain an independent 4 MiB window, advancing with 2 MiB remaining; replies release only their own subscriptions, preserving download parallelism. |
 | Resource read-ahead | Seek moves window | Retain individual fetches for outstanding ranges outside the new window before replacing the window; no pending read loses its fetch. |
+| Resource range pending | Fetch terminates | Recheck the requested bytes in MediaBox. A completed fetch can be reported before its data callback, and a separate cache write can leave that callback pending. Serve readable bytes, or retry the exact missing range once. A terminal retry without bytes replies with an input error. |
+| Resource range pending | Fetch remains active or the data subscription completes without bytes | Keep waiting through network interruptions while the fetch is active. Complete an exhausted data subscription with an input error. Only the current window and outstanding request can resolve a read. |
 | Resource read-ahead | Helper interruption / owner cancellation | Interruption drains stale reads and preserves the reusable window. Final cancellation/deinit disposes window, individual fetches and pin. |
 | Editor media opening | Downloaded WebM/video selected | Open the attributed helper on a background worker; unknown duration uses bounded decoded-frame counting. Main-thread requests schedule work and return the current image. |
 | Editor media opening | Transient failure / attributed poison | Retry initial transient opens after 1/2/4/8 seconds; retain a terminal placeholder for known poison and malformed inputs. |
@@ -3859,7 +3942,7 @@ Evidence (scratch harnesses compiled from the production sources, HEAD vs workin
 
 ### Active phase 1a
 
-Only received PDF previews/thumbnails and automatic received-image QR/text recognition use the service in this phase. All other caller migrations described in the historical table below have been restored to beta `8c4109ea0`; dormant package APIs and their unit tests remain. SVG/gzip handling, local imports, rich text/Markdown, phones, Passport, artwork/icons and story import are outside the shipped service boundary. Inventory and evidence: [documents-isolation.md](security/documents-isolation.md).
+Only received PDF previews/thumbnails and automatic received-image QR/text recognition use the service in this phase. All other caller migrations described in the historical table below have been restored to beta `8c4109ea0`; dormant package APIs and their unit tests remain. SVG/gzip handling, local imports, rich text/Markdown, phones, Passport, artwork/icons and story import are outside the shipped service boundary.
 
 | State | Event | Transition and effects |
 |---|---|---|
@@ -3892,21 +3975,21 @@ Regression coverage: `DocumentPhaseOneBetaRoutesTests`, `DocumentPhaseOneIngress
 
 ### Received vCard contact preview
 
-`ChatContactRowItem.tryPreview` sends received vCard strings through `DocumentClient.fast.parseContact`; the existing sandboxed DocumentFastService runs `DocumentContactParser`. The app never falls back to Contacts parsing. Input admission precedes UTF-8 Data construction in `DocumentNativeParsing.swift:221`, and the service checks the byte cap before native parsing in `DocumentContactParser.swift:14`. The reply is one bounded plain contact record, preserving the existing first-contact behavior, with a versioned binary schema and no framework objects. Successful string requests retain validated records for at most 60 seconds since access, with at most 16 records and 1 MiB of input keys. Pending string requests also share one transport for identical admitted bytes, across row prefetch and modal opening, with at most 32 observers and 1 MiB of distinct input. Each observer cancels independently; the last cancellation cancels the transport. Success or failure removes the pending entry before delivery, and late replies cannot replace a new entry. Raw Data requests retain their existing transport behavior. Contact phone formatting in the helper separately reuses at most 128 results with 32768 aggregate input/output UTF-16 units.
+`ChatCardActions.openContact` (ChatUI, the drawn contact card) sends received vCard strings through `DocumentClient.fast.parseContact`; the existing sandboxed DocumentFastService runs `DocumentContactParser`. The app never falls back to Contacts parsing. Input admission precedes UTF-8 Data construction in `DocumentNativeParsing.swift:221`, and the service checks the byte cap before native parsing in `DocumentContactParser.swift:14`. The reply is one bounded plain contact record, preserving the existing first-contact behavior, with a versioned binary schema and no framework objects. Successful string requests retain validated records for at most 60 seconds since access, with at most 16 records and 1 MiB of input keys. Pending string requests also share one transport for identical admitted bytes, across row prefetch and modal opening, with at most 32 observers and 1 MiB of distinct input. Each observer cancels independently; the last cancellation cancels the transport. Success or failure removes the pending entry before delivery, and late replies cannot replace a new entry. Raw Data requests retain their existing transport behavior. Contact phone formatting in the helper separately reuses at most 128 results with 32768 aggregate input/output UTF-16 units.
 
 Row initialization also starts `DocumentContactPrefetcher` off-main. In-flight identity combines account/message identity with SHA-256 of admitted vCard bytes. At most two requests run, with 32 outstanding observers/jobs, 32 awaiting admission and 1 MiB of job input. Matching pending requests coalesce; successful records remain on their owning rows and in the existing bounded cache. Observers hold rows weakly. A row-owned `keepWarm(prewarm: false)` lease connects and retains the fast helper without PDF/Vision prewarming; reconnect preserves that mode. The launch prewarm of `DocumentClient.fast` warms text import and parses a synthetic vCard, so the first received contact skips the cold contact/phone initialization. Default PDF/recognition warm leases preserve their parser warmup behavior.
 
 | State | Event | Transition and effects |
 |---|---|---|
-| Row initialized | Received contact with details | Show message name/phone immediately; enqueue cancellable, bounded prefetch and lightweight helper warming (`ChatContactRowItem.swift:73`, `DocumentContactPrefetch.swift`) |
+| Row initialized | Received contact with details | Show message name/phone immediately; enqueue cancellable, bounded prefetch and lightweight helper warming (`ChatCardActions.swift`, formerly `ChatContactRowItem.swift:73`, `DocumentContactPrefetch.swift`) |
 | Prefetch queued/active | Valid reply | Populate only that message/payload's live row record, release the request slot and start the next job. Invalid/failing replies leave the row unavailable and release the slot |
 | Prefetch queued/active/delivered | Row deinitializes | Cancel that observer and its warm lease. Cancel the transport only when its last observer leaves. Late replies cannot populate a replacement job |
-| Row record ready or validated record cached | Preview click | Immediately present complete validated details through the existing promise without a helper request (`ChatContactRowItem.swift:203`) |
+| Row record ready or validated record cached | Preview click | Immediately present complete validated details through the existing promise without a helper request (`ChatCardActions.swift`, formerly `ChatContactRowItem.swift:203`) |
 | Prefetch not ready and cache miss | Preview click | Immediately show bounded plain-text phone data and attach an independently cancellable modal observer to the pending parse, or start a parse if none exists. Reject strings exceeding 256 KiB before request Data; the service repeats admission before parsing |
 | Contact preview and document work | OCR or PDF already active | Contacts use DocumentFastService, recognition uses DocumentRecognitionService, and PDF uses DocumentService. Neither contact opening nor PDF delivery waits for recognition. Within each helper, retain the process-wide FIFO (one native operation plus 15 waiting, one outstanding per session). Cancellation never releases admission before native work ends. Same-process serialization remains covered by `DocumentContactAdmissionTests`; production process separation by `tools/tests/vcard-wiring.py` and the signed contention lab |
 | Pending | Another preview click | Each visible modal retains its own request and open flag. A second preview cannot cancel the first modal's request |
 | Pending, modal visible | Valid reply | Validate names, bounded fields, date scalars, unique row identifiers, exact framing and aggregate text; cache the validated record and update the existing modal's promise without reopening it. Unknown kinds/flags, truncation and trailing bytes fail closed (`DocumentContactWire.swift:39`, `DocumentNativeParsing.swift:228`) |
-| Pending, modal visible | Rejection, oversize, timeout or helper loss | Retain the message's bounded plain-text phone record. Failures do not enter the result cache. No app-side native parse or retry fallback is permitted (`ChatContactRowItem.swift:201`) |
+| Pending, modal visible | Rejection, oversize, timeout or helper loss | Retain the message's bounded plain-text phone record. Failures do not enter the result cache. No app-side native parse or retry fallback is permitted (`ChatCardActions.swift`, formerly `ChatContactRowItem.swift:201`) |
 | Pending or delivered | Modal disappears or deinitializes | Clear this preview's open flag and dispose its request, suppressing already queued main-thread replies. Closing an older modal cannot cancel or invalidate another preview (`ChatContactRowItem.swift`, `VCardModalController.swift`) |
 | Pending or delivered, modal visible | Row deinitializes or history replaces the row | Keep the modal's request alive and deliver its validated details. Neither the request callback nor the modal's close callback retains the row |
 
@@ -3914,7 +3997,7 @@ Regression coverage: `DocumentContactAdmissionTests`, `DocumentContactPrefetchTe
 
 ### Historical broader integration
 
-`packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift` owns transport state on a serial queue. PDFKit, AppKit rich-text and received-Markdown import, Vision, vCard, native passport OCR and contact phone formatting run in `DocumentServer`. `DocumentService` handles documents and PDF, `DocumentRecognitionService` handles Vision; `DocumentFastService` uses the same implementation in a separate sandboxed process for rich-text imports and short native contact/phone requests, so cold Vision cannot hold rich paste or contact transitions. Peer-info, collectible-phone details, payment receipts, saved checkout and reset-confirmation link numbers also await bounded fast-service formatting before row construction; Add Contact input uses cancellable fast-service formatting with stale-value checks. The context-based synchronous utility returns masks, cached formatting or plain text; other generic synchronous phone utility callers remain outside this boundary. Inventory and signed evidence: [documents-isolation.md](security/documents-isolation.md).
+`packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift` owns transport state on a serial queue. PDFKit, AppKit rich-text and received-Markdown import, Vision, vCard, native passport OCR and contact phone formatting run in `DocumentServer`. `DocumentService` handles documents and PDF, `DocumentRecognitionService` handles Vision; `DocumentFastService` uses the same implementation in a separate sandboxed process for rich-text imports and short native contact/phone requests, so cold Vision cannot hold rich paste or contact transitions. Peer-info, collectible-phone details, payment receipts, saved checkout and reset-confirmation link numbers also await bounded fast-service formatting before row construction; Add Contact input uses cancellable fast-service formatting with stale-value checks. The context-based synchronous utility returns masks, cached formatting or plain text; other generic synchronous phone utility callers remain outside this boundary.
 
 | State | Event | Transition and effects |
 |---|---|---|
@@ -4022,4 +4105,4 @@ The docs-p2 callers use the existing fast document service and its canonical tex
 
 Received Markdown keeps inline HTML runs as before. Block HTML runs (intent bit 0x200) are converted in the helper to plain text: tags are stripped, entities decoded and whitespace collapsed, block tags (`p`, `div`, `summary`, `tr`, `li`, `br`, …) start new paragraphs, table cells are joined with spaces and `pre` becomes a code block, while comments, `img`, `script` and `style` (with their content) are dropped. Each block gets a fresh paragraph identity nested under the run's containers, within the validator's identity, node and run limits, so no run keeps an inline intent above 0x1ff. Scanning is linear (`DocumentMarkdownFidelityTests`).
 
-Strict text input is bounded to 2 MiB, 400,000 UTF-16 units and 20,000 runs. Plain clipboard fallbacks use UTF-16 limits, including combining sequences. Links allow only HTTP, HTTPS and TG; Markdown image attributes and RTFD attachments do not cross this boundary. Prepared formula pixels have a 16 MiB aggregate budget. See `tools/tests/docs-p2-lab/round3-report.md` for routes that still need migration; this table does not claim that every SVG or custom Markdown parser is isolated.
+Strict text input is bounded to 2 MiB, 400,000 UTF-16 units and 20,000 runs. Plain clipboard fallbacks use UTF-16 limits, including combining sequences. Links allow only HTTP, HTTPS and TG; Markdown image attributes and RTFD attachments do not cross this boundary. Prepared formula pixels have a 16 MiB aggregate budget. This table does not claim that every SVG or custom Markdown parser is isolated.

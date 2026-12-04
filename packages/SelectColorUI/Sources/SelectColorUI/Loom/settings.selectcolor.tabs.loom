@@ -1,0 +1,16 @@
+import selectColorParent
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state data = ["tabs": [], "selected": 0, "label": ""] from selectColorParent.tabs()
+state position = 0 from selectColorParent.position()
+
+ZStack {
+    HStack(spacing: 0) {
+        Segments(titles: data.tabs, selected: data.selected, position: position)
+            .onChange { if data.tabs[newValue] != nil { selectColorParent.select(newValue) } }
+            .id("tabs")
+    }.justify(.center).padding(h: 30).fillWidth()
+        .accessibility(data.label != "" ? data.label : nil, role: "tabGroup")
+}.fillWidth().fillHeight()

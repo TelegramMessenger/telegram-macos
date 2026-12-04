@@ -4,6 +4,7 @@ import WidgetEngineServer
 import WidgetRenderXPC
 import WidgetRenderServer
 import BoundedInflateNative
+import WidgetSandbox
 
 @objc public protocol WidgetServiceXPC: WidgetEngineServiceXPC, WidgetRenderServiceXPC, WidgetValidatorServiceXPC, WidgetPayloadServiceXPC {}
 
@@ -231,18 +232,18 @@ public final class WidgetServiceSession: NSObject, WidgetServiceXPC {
     }
 
     public func prewarm() { engine?.prewarm() }
-    public func start(html: String, config: Data) { engine?.start(html: html, config: config) }
+    public func start(html: String, config: SandboxConfigWire) { engine?.start(html: html, config: config) }
     public func event(_ json: String) { engine?.event(json) }
     public func activationEvent(_ json: String, gesture: Int) { engine?.activationEvent(json, gesture: gesture) }
     public func frame(_ time: Double) { engine?.frame(time) }
     public func viewport(width: Double, height: Double, dpr: Double) { engine?.viewport(width: width, height: height, dpr: dpr) }
     public func resize(_ json: String) { engine?.resize(json) }
-    public func theme(_ theme: String, params: Data) { engine?.theme(theme, params: params) }
+    public func theme(_ theme: String, params: NSDictionary) { engine?.theme(theme, params: params) }
     public func contentSafeArea(_ area: Data) { engine?.contentSafeArea(area) }
-    public func setData(_ data: Data) { engine?.setData(data) }
+    public func setData(chatData: String?, publicData: String?) { engine?.setData(chatData: chatData, publicData: publicData) }
     public func press(began: Bool) { engine?.press(began: began) }
     public func stop(_ reason: String) { engine?.stop(reason) }
-    public func answer(request id: Int, outcome: Data) { engine?.answer(request: id, outcome: outcome) }
+    public func answer(request id: Int, answered: Bool, result: String?, failure: String?) { engine?.answer(request: id, answered: answered, result: result, failure: failure) }
 
     public func morph(_ html: String, reply: @escaping (Bool) -> Void) {
         guard let engine else { return reply(false) }

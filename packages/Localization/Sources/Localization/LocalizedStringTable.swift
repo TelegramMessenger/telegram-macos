@@ -107,29 +107,30 @@ final class LocalizedStringTable {
         slots.deallocate()
     }
 
-    subscript(key: String) -> String? {
-        if let result = key.utf8.withContiguousStorageIfAvailable({ lookup($0) }) {
+    subscript(key: String, asciiHash: UInt64? = nil) -> String? {
+        if let result = key.utf8.withContiguousStorageIfAvailable({ lookup($0, asciiHash: asciiHash) }) {
             return result.found ? result.value : lookupNonASCII(key)
         }
         var contiguous = key
         contiguous.makeContiguousUTF8()
-        guard let result = contiguous.utf8.withContiguousStorageIfAvailable({ lookup($0) }) else {
+        guard let result = contiguous.utf8.withContiguousStorageIfAvailable({ lookup($0, asciiHash: asciiHash) }) else {
             return nil
         }
         return result.found ? result.value : lookupNonASCII(key)
     }
 
     @inline(__always)
-    private func lookup(_ utf8: UnsafeBufferPointer<UInt8>) -> (found: Bool, value: String?) {
+    private func lookup(_ utf8: UnsafeBufferPointer<UInt8>, asciiHash: UInt64?) -> (found: Bool, value: String?) {
         let length = utf8.count
-        guard let base = utf8.baseAddress, length > 0 else {
-            return (true, find(UnsafeRawPointer(keyBytes), 0, localizedStringTableHash(UnsafeRawPointer(keyBytes), 0).hash))
+        let key = UnsafeRawPointer(utf8.baseAddress ?? UnsafePointer(keyBytes))
+        if let asciiHash {
+            return (true, find(key, length, asciiHash))
         }
-        let (hash, ascii) = localizedStringTableHash(UnsafeRawPointer(base), length)
+        let (hash, ascii) = localizedStringTableHash(key, length)
         if !ascii {
             return (false, nil)
         }
-        return (true, find(UnsafeRawPointer(base), length, hash))
+        return (true, find(key, length, hash))
     }
 
     @inline(__always)
@@ -176,7 +177,7 @@ func localizedStringTableHash(_ base: UnsafeRawPointer, _ count: Int) -> (hash: 
     var bits: UInt64 = 0
     var offset = 0
     while offset + 8 <= count {
-        let word = base.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
+        let word = UInt64(littleEndian: base.loadUnaligned(fromByteOffset: offset, as: UInt64.self))
         bits |= word
         hash = (hash ^ word) &* multiplier
         hash ^= hash >> 29
@@ -186,7 +187,7 @@ func localizedStringTableHash(_ base: UnsafeRawPointer, _ count: Int) -> (hash: 
     if rest > 0 {
         var word: UInt64
         if count >= 8 {
-            word = base.loadUnaligned(fromByteOffset: count - 8, as: UInt64.self) >> UInt64(8 * (8 - rest))
+            word = UInt64(littleEndian: base.loadUnaligned(fromByteOffset: count - 8, as: UInt64.self)) >> UInt64(8 * (8 - rest))
         } else {
             word = 0
             var shift: UInt64 = 0

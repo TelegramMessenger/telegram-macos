@@ -1,0 +1,63 @@
+import chatInputActionChips
+component ChatInputActionChip(key, c, chip) {
+    let idp = key == "" ? "" : key + "."
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if c.glass {
+                ZStack {}
+                    .frame(width: chip.w, height: chip.h)
+                    .glass(radius: chip.h / 2, tint: c.tint, shadow: true, border: true, interactive: true)
+                    .id(idp + "chip.glass." + chip.id)
+            }
+            if chip.add {
+                Image(chip.plus)
+                    .frame(width: 14, height: 14)
+                    .margin(leading: chip.px, top: chip.py)
+                    .accessibility(role: "none")
+            } else {
+                if chip.emoji != "" {
+                    Media(chip.emoji)
+                        .frame(width: chip.es, height: chip.es)
+                        .margin(leading: chip.ex, top: chip.ey)
+                        .accessibility(role: "none")
+                        .id(idp + "chip.emoji." + chip.id)
+                }
+                Text(chip.text)
+                    .font(size: 13, weight: .medium)
+                    .color(chip.fg)
+                    .lineLimit(1)
+                    .lineBreak(.tail)
+                    .frame(width: chip.tw)
+                    .margin(leading: chip.tx, top: chip.ty)
+                    .accessibility(role: "none")
+            }
+        }
+            .frame(width: chip.w, height: chip.h)
+            .keyframes(opacity: chip.running ? [1, 0.45] : [1, 1], duration: 0.7, repeat: true, autoreverse: true, curve: "linear")
+            .id(idp + "chip.pulse." + chip.id)
+    }
+        .frame(width: chip.w, height: chip.h)
+        .opacity(chip.flown ? 0 : 1)
+        .pressScale(1.03)
+        .tooltip(chip.label)
+        .accessibility(chip.label, role: "button")
+        .onTap { chatInputActionChips.tap(chip.id) }
+        .onMenu { chatInputActionChips.menu(chip.id) }
+        .margin(leading: chip.lead, top: chip.y)
+        .animation(c.m)
+        .transition("springGrow@0.6/0.35|shrink@0.01")
+        .id(idp + "chip." + chip.id)
+}
+
+component ChatInputActionChipsPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let c = st.c
+    ScrollView(.horizontal) {
+        for chip in c.chips key chip.id {
+            ChatInputActionChip(key: key, c: c, chip: chip)
+        }
+    }
+        .frame(width: c.w, height: c.h)
+        .accessibility(role: "none")
+        .id(idp + "chips.root")
+}

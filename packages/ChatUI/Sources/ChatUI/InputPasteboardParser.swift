@@ -2,21 +2,13 @@ import Cocoa
 import ImageDecodeXPC
 import DocumentXPC
 import TelegramCore
-
 import SwiftSignalKit
 import Postbox
 import TGUIKit
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 import TelegramMedia
 import TelegramMediaUtils
-import TelegramMediaResources
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
 import ChatHistoryModel
 import AlertsUI
 import PremiumUI
@@ -80,7 +72,7 @@ public class InputPasteboardParser: NSObject {
             } else if let imageContent = imageContent {
                 return importImage(imageData: imageContent.data, compress: false, typeIdentifier: imageContent.type == .pdf ? nil : imageContent.type.rawValue) |> map { path in
                     guard let path else {
-                        alert(for: bestWindow(context, nil), info: strings().unknownError)
+                        alert(for: bestWindow(context, nil), info: L.unscoped.unknownError)
                         return []
                     }
                     return [URL(fileURLWithPath: path)]
@@ -230,7 +222,7 @@ public class InputPasteboardParser: NSObject {
                 _ = analyticsContext.preservingPresentation(importImage(imageData: imageData, typeIdentifier: imageType) |> mapToSignal { path -> Signal<(Media, String), NoError> in
                     guard let path else {
                         chatInteraction.failMediaReplacement(replacement, reason: .preparation)
-                        alert(for: window, info: strings().unknownError)
+                        alert(for: window, info: L.unscoped.unknownError)
                         return .complete()
                     }
                     return Sender.generateMedia(for: MediaSenderContainer(path: path, isFile: false), account: chatInteraction.interactionContext.account, isSecretRelated: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat)
@@ -248,7 +240,7 @@ public class InputPasteboardParser: NSObject {
                 _ = importImage(imageData: imageData, compress: false, typeIdentifier: imageType).start(next: { [weak chatInteraction] path in
                     guard let path else {
                         journey?.fail(.preparation)
-                        alert(for: window, info: strings().unknownError)
+                        alert(for: window, info: L.unscoped.unknownError)
                         return
                     }
                     chatInteraction?.showPreviewSender([URL(fileURLWithPath: path)], true, nil, analyticsContext: analyticsContext, journey: journey)

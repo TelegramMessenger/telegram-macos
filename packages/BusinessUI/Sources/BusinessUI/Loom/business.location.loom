@@ -1,0 +1,68 @@
+title "Business.Location.Title"
+meta done = "Navigation.Done"
+meta doneEnabled = "changed"
+meta ready = "loc"
+meta analytics = "settings.business.location"
+meta priority = "medium"
+
+import ui
+import business
+
+state loc = ["ready": false, "lat": nil, "lon": nil, "saved": nil] from business.location()
+state address = "" from business.address()
+state changed = false
+
+func mapped() = address == "" ? nil : ["address": address, "lat": loc.lat, "lon": loc.lon]
+func onMap() = loc.lat != nil && loc.lon != nil
+
+on edited() { changed = mapped() != loc.saved }
+on input(id, text) { emit("edited") }
+on picked(lat, lon) {
+    if address == "" { business.geocode("geocoded", lat, lon) }
+    loc["lat"] = lat
+    loc["lon"] = lon
+    emit("edited")
+}
+on geocoded(text) {
+    address = text
+    emit("edited")
+}
+on removeMap() {
+    loc["lat"] = nil
+    loc["lon"] = nil
+    emit("edited")
+}
+on done() {
+    if address == "" && onMap() {
+        ui.shake("address")
+    } else if changed {
+        business.saveLocation(address, loc.lat, loc.lon)
+        ui.toast(l10n("Business.Updated"))
+        ui.done()
+    }
+}
+
+SettingsScreen {
+    SectionGap()
+    StickerHeader(source: "lottie:business_location", text: l10n("Business.Location.Header"))
+    SectionGap()
+    Card {
+        InputRow(text: $address, id: "address", placeholder: l10n("Business.Location.EnterAddress"), limit: 96)
+    }
+    SectionGap()
+    Card(trailing: onMap() ? 0 : 1) {
+        SwitchRow(title: l10n("Business.Location.SetOnMap"), on: onMap(), id: "map").onTap {
+            if onMap() { emit("removeMap") } else { business.pickLocation("picked", loc.lat, loc.lon) }
+        }
+        if onMap() {
+            RowSeparator()
+            Media("map:\(loc.lat),\(loc.lon)").frame(height: 200).fillWidth().cornerRadius(20).accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap { business.pickLocation("picked", loc.lat, loc.lon) }
+        }
+    }
+    if onMap() {
+        SectionGap()
+        Card {
+            ActionRow(title: l10n("Business.Location.Remove"), id: "remove", color: "red").onTap { emit("removeMap") }
+        }
+    }
+}

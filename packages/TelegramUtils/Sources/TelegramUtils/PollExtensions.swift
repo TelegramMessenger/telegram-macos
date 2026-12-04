@@ -5,22 +5,22 @@ import Localization
 public extension TelegramMediaPoll {
     var title: String {
         if isClosed {
-            return strings().chatPollTypeClosed
+            return L.chat.pollTypeClosed
         } else {
             switch self.kind {
             case .quiz:
                 switch self.publicity {
                 case .anonymous:
-                    return strings().chatPollTypeAnonymousQuiz
+                    return L.chat.pollTypeAnonymousQuiz
                 case .public:
-                    return strings().chatPollTypeQuiz
+                    return L.chat.pollTypeQuiz
                 }
             case .poll:
                 switch self.publicity {
                 case .anonymous:
-                    return strings().chatPollTypeAnonymous
+                    return L.chat.pollTypeAnonymous
                 case .public:
-                    return strings().chatPollTypePublic
+                    return L.chat.pollTypePublic
                 }
             }
         }

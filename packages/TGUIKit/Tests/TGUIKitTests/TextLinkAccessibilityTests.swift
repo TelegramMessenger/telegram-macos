@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TextLinkAccessibilityTests: XCTestCase {
     override func setUp() {
@@ -43,12 +44,6 @@ final class TextLinkAccessibilityTests: XCTestCase {
         XCTAssertEqual(TGUIKitAccessibility.trimmingTrailingChevron("a > b"), "a > b")
     }
 
-    func testRowTextDropsItsTrailingChevron() {
-        let item = ChevronRowItem(NSMakeSize(300, 40))
-        XCTAssertEqual(item.accessibilitySpokenLabel, "Message Fee")
-        XCTAssertEqual(item.accessibilitySpokenValue as? String, "You receive 85%. Change Fee")
-    }
-
     func testLinkFrameCoversTheLinkText() {
         let (_, layout) = linkedText { _ in }
         let frame = layout.linkFrame(NSMakeRange(22, 8))
@@ -77,42 +72,5 @@ final class TextLinkAccessibilityTests: XCTestCase {
         let link = children.first as? TextViewLinkAccessibilityElement
         XCTAssertEqual(link?.accessibilityLabel(), "Reset it")
         XCTAssertFalse((link?.accessibilityParent() as AnyObject?) === text)
-    }
-
-    func testFlattenedRowOffersEachLinkAsAnAction() {
-        var opened: [String] = []
-        let (text, _) = linkedText { opened.append($0 as? String ?? "") }
-        let row = TableRowView(frame: NSMakeRect(0, 0, 300, 40))
-        row.set(item: FlatRowItem(NSMakeSize(300, 40), stableId: 0), animated: false)
-        row.addSubview(text)
-        let actions = row.accessibilityCustomActions() ?? []
-        let action = actions.first { $0.name == "Reset it" }
-        XCTAssertNotNil(action)
-        XCTAssertTrue(action?.handler?() ?? false)
-        XCTAssertEqual(opened, ["reset"])
-    }
-}
-
-private final class FlatRowItem: TableRowItem {
-    override var accessibilityLabel: String? {
-        return "Password"
-    }
-
-    override var accessibilityRole: NSAccessibility.Role? {
-        return .button
-    }
-
-    override var accessibilityIncludesChildren: Bool {
-        return false
-    }
-}
-
-private final class ChevronRowItem: TableRowItem {
-    override var accessibilityLabel: String? {
-        return "Message Fee"
-    }
-
-    override var accessibilityValue: String? {
-        return "You receive 85%. Change Fee >"
     }
 }

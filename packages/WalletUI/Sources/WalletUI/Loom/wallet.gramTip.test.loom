@@ -1,0 +1,9 @@
+test "the tooltip shows its text and leaves five seconds after it starts" {
+    expect(element("gramTip").exists)
+    handle("start")
+    advance(4900)
+    expect(element("gramTip").exists)
+    advance(300)
+    expect(!element("gramTip").exists)
+    expectEvent("hidden", count: 1)
+}

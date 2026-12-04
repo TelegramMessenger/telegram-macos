@@ -1,0 +1,18 @@
+import store
+import time
+import sched from "./schedule.loom"
+
+state context = [:]
+state now = 1795350000 from time.now(60000, false)
+
+on invoke(input) {
+    let cfg = sched.resolvedConfig(store.get("config"))
+    let active = (cfg.enabled ?? false) && sched.isInWindow(now, cfg.startHour ?? 9, cfg.startMin ?? 0, cfg.endHour ?? 17, cfg.endMin ?? 30)
+    if input.point == "timer" {
+        emit("quietHours", active)
+    } else if active && contains(cfg.mutedPeers ?? [], input.peerId ?? "") {
+        emit("quietHoursMessage", input.batchCount ?? 1)
+    }
+}
+
+Text("Focus Background")

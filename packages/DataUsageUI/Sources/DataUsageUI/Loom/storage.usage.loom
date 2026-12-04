@@ -1,0 +1,287 @@
+title "Telegram.StorageUsageController"
+meta ready = "data"
+meta widthState = "width"
+meta heightState = "viewport"
+meta done = "Navigation.Edit"
+meta doneState = "bar"
+meta analytics = "settings.storage_usage"
+
+import ui
+import format
+import navigate
+import storageUsageScreen
+
+state data = ["ready": false, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 0, "keep": ["privateChats": 2147483647, "groups": 2147483647, "channels": 2147483647, "stories": 2147483647], "exceptions": ["privateChats": 0, "groups": 0, "channels": 0, "stories": 0], "segments": false, "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": false, "hasPeers": false] from storageUsageScreen.state()
+state viewport = 0
+state width = 0
+state menuCategory = ""
+state unselected = []
+state otherRevealed = false
+state bar = ["title": "Navigation.Edit", "enabled": true]
+state pending = ["size": 0, "ids": [], "all": false]
+
+func title(id) = id == "photos" ? l10n("StorageUsage.Category.Photos") : id == "videos" ? l10n("StorageUsage.Category.Videos") : id == "files" ? l10n("StorageUsage.Category.Files") : id == "music" ? l10n("StorageUsage.Category.Music") : id == "other" ? l10n("StorageUsage.Category.Other") : id == "stickers" ? l10n("StorageUsage.Category.Stickers") : id == "avatars" ? l10n("StorageUsage.Category.Avatars") : id == "misc" ? l10n("StorageUsage.Category.Miscellaneous") : l10n("StorageUsage.Category.Stories")
+func tint(id) = id == "photos" ? "#5ac8fa" : id == "videos" ? "#3478f6" : id == "files" ? "#34c759" : id == "music" ? "#ff2d55" : id == "other" ? "#c4c4c6" : id == "stickers" ? "#5856d6" : id == "avatars" ? "#af52de" : id == "misc" ? "#ff9500" : "#3478f6"
+
+func bytes(id) = first(data.categories, c => c.id == id).bytes ?? 0
+func others() = count(data.categories) - min(4, count(data.categories)) > 1 ? map(slice(sortBy(data.categories, c => c.bytes), 0, 3), "id") : []
+func otherBytes(o) = sum(filter(data.categories, c => contains(o, c.id)), "bytes")
+func present() = sortBy(filter(["photos", "videos", "files", "music", "stickers", "avatars", "misc"], id => any(data.categories, c => c.id == id)), id => -bytes(id))
+func otherIndex(p, o) = findIndex(p, id => contains(o, id))
+func withOther(p, o) = otherIndex(p, o) >= 0 && otherBytes(o) > 0
+func pieOrder(p, o) = withOther(p, o) ? slice(p, 0, otherIndex(p, o)) + ["other"] + slice(p, otherIndex(p, o), count(p)) : p
+func chartOrder(p, o) = withOther(p, o) ? (otherRevealed ? pieOrder(p, o) : filter(p, id => !contains(o, id)) + ["other"]) : p
+func pieSize(k, o) = contains(unselected, k) ? 0 : (!otherRevealed && contains(o, k)) ? 0 : (otherRevealed && k == "other") ? 0 : (k == "other" ? otherBytes(o) : bytes(k))
+func raised(c, m) = c < m && c > 0 ? m : c
+func lowered(cs, m, minus) = map(cs, c => raised(c, m) > 0 ? raised(c, m) - minus : raised(c, m))
+func spread(cs, m) = lowered(cs, m, floor(sum(map(cs, c => raised(c, m) - c)) / count(cs)))
+func optimized(cs) = spread(cs, floor(sum(cs) * 0.01))
+func badge(k, size, used) = [["text": format.percent(size / used, 2), "weight": "medium"], ["text": "  "], ["text": title(k)], ["text": "  "], ["text": storageUsageScreen.size(size), "weight": "bold", "color": tint(k)]]
+func pieItems(keys, sizes, used, rows) = map(optimized(sizes + [used != 0 ? 0 : (data.total == 0 ? 1000 : data.total)]), (n, i) => i < count(keys) ? ["id": keys[i], "count": n, "color": tint(keys[i]), "badge": used > 0 && contains(rows, keys[i]) ? badge(keys[i], sizes[i], used) : nil, "particle": "icon.storageUsage.particle." + keys[i]] : ["id": "empty", "count": n, "color": "listGray@0.2", "badge": nil, "particle": nil])
+func pieText(used) = data.peer != "" ? "" : used != 0 ? storageUsageScreen.size(used) : l10n("StorageUsage.SelectedMedia.Empty")
+
+func usage() = data.peer != "" ? (data.allTotal > 0 ? data.total / data.allTotal * 100 : nil) : (data.device > 0 && data.total >= 0 ? min(1, data.total / data.device) * 100 : nil)
+func usageText(u) = u == nil ? "" : u < 0.01 ? (data.title != "" ? l10n("StorageUsage.TelegramUsage.Empty.Peer", "1%") : l10n("StorageUsage.Controller.UsageLessThan", "0.01%")) : (data.title != "" ? l10n("StorageUsage.TelegramUsage.Text.Peer", format.percent(u / 100, 2)) : l10n("StorageUsage.Controller.UsageText", format.percent(u / 100, 2)))
+func usageProgress(u) = u == nil ? 0 : min(1, max(0.03, u / 100))
+
+func selectedBytes() = sum(filter(data.categories, c => !contains(unselected, c.id)), "bytes")
+func rowBytes(k, o) = k == "other" ? otherBytes(o) : bytes(k)
+func percentText(size, total) = size / total * 100 < 0.1 ? "<0.1%" : fixed(size / total * 100, 1) + "%"
+func clearTitle(size) = size > 0 && count(unselected) == 0 ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Selected.ClearDisabled")
+
+func keepText(t) = t <= 86400 ? l10n("Timer.Days_other", 1) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
+func keepMenu(category, exceptions) = [["title": l10n("Timer.Days_other", 1), "id": 86400, "icon": "menu_autodelete_1d"], ["title": l10n("Timer.Weeks_other", 1), "id": 604800, "icon": "menu_autodelete_1w"]] + (category == "stories" ? [] : [["title": l10n("Timer.Months_other", 1), "id": 2678400, "icon": "menu_autodelete_1m"]]) + [["title": l10n("Timer.Forever"), "id": 2147483647, "icon": "menu_forever"]] + (category == "stories" ? [] : [["separator": true], ["title": l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions), "id": -1, "icon": exceptions == 0 ? "menu_add" : "menu_report"]])
+func limitIndex(limit) = limit == 5 ? 0 : limit == 16 ? 1 : limit == 32 ? 2 : 3
+
+func flipped(u, k) = contains(u, k) ? filter(u, x => x != k) : u + [k]
+func withGroup(u, o) = u + filter(o, x => !contains(u, x))
+func sameSet(a, b) = count(a) == count(b) && all(a, x => contains(b, x))
+func everyId(o) = map(data.categories, "id") + (count(o) > 0 ? ["other"] : [])
+func canEdit() = data.peer != "" ? data.hasMessages : data.hasMessages && data.hasPeers
+func panelText(b) = b > 0 ? l10n("StorageUsage.Selected.ClearPart", storageUsageScreen.size(b)) : b == 0 ? l10n("StorageUsage.Selected.ClearDisabled") : ""
+func clearedText(b) = l10n("StorageUsage.ClearedText", storageUsageScreen.size(b))
+
+on change(name) {
+    if name == "data" { bar = ["title": data.editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true] }
+}
+on done() { storageUsageScreen.setEditing(!data.editing) }
+on key(name) {
+    if name == "return" {
+        if canEdit() { storageUsageScreen.setEditing(!data.editing) }
+    } else if name == "escape" && data.editing {
+        storageUsageScreen.setEditing(false)
+    } else {
+        ui.pass()
+    }
+}
+on pickCategory(k) {
+    let o = others()
+    let every = everyId(o)
+    let rest = filter(every, x => !(k == "other" ? contains(o, x) || x == "other" : x == k))
+    if sameSet(unselected, rest) {
+        unselected = []
+    } else if !contains(unselected, k) {
+        unselected = rest
+    } else {
+        unselected = every
+    }
+}
+on toggleCategory(k) {
+    let o = others()
+    let u = flipped(unselected, k)
+    if k == "other" {
+        unselected = contains(u, "other") ? withGroup(u, o) : filter(u, x => !contains(o, x))
+    } else if contains(o, k) && contains(u, k) {
+        unselected = contains(u, "other") ? u : u + ["other"]
+    } else if contains(o, k) {
+        unselected = any(u, x => contains(o, x)) ? u : filter(u, x => x != "other")
+    } else {
+        unselected = u
+    }
+}
+on toggleOther() { otherRevealed = !otherRevealed }
+on clearAll() {
+    pending = ["size": selectedBytes(), "ids": map(filter(data.categories, c => !contains(unselected, c.id)), "id"), "all": count(filter(unselected, k => k != "other")) == 0]
+    ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
+}
+on clearAllConfirmed() {
+    storageUsageScreen.clearAll(pending.ids, pending.all)
+    unselected = []
+    if pending.size > 0 { ui.toast(clearedText(pending.size)) }
+}
+on clearSelected() {
+    if data.selecting && data.selectedBytes > 0 {
+        pending["size"] = data.selectedBytes
+        ui.confirm("clearSelectedConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    }
+}
+on clearSelectedConfirmed() {
+    storageUsageScreen.clearSelected()
+    if pending.size > 0 { ui.toast(clearedText(pending.size)) }
+}
+on refreshed(cleared) {
+    if cleared {
+        if data.peer != "" { navigate.back() } else { storageUsageScreen.scrollTop() }
+    }
+}
+on select(id) {
+    menuCategory = id
+    ui.menu("keepPicked", keepMenu(id, data.exceptions[id]))
+}
+on keepPicked(seconds) {
+    if seconds == -1 { storageUsageScreen.exceptions(menuCategory) } else { storageUsageScreen.keepMedia(menuCategory, seconds) }
+}
+
+component UsageHeader(header, text, progress, width) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(header).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 10)
+        Text(text).font(.body).color(.listGray).markdown("medium").textAlign(.center).padding(top: 5)
+        if progress > 0 {
+            let barWidth = max(0, min(260, storageUsageScreen.textWidth(text, max(0, width - 60)) - 40))
+            VStack(spacing: 0, alignment: .center) {
+                Media("storageUsage:progress").value(progress).frame(width: barWidth, height: 4).accessibility(role: "none")
+            }.pixelCenter("round").fillWidth().margin(top: 5, bottom: 1)
+        }
+    }.pixelCenter().padding(h: 30).fillWidth().accessibility(header, value: text)
+}
+
+component GlobalUsageHeader(header, text, progress, width) {
+    let layout = storageUsageScreen.headerText(header, text, max(0, min(width, 640) - 60), data.headerAppearance)
+    VStack(spacing: 0, alignment: .center) {
+        Text(spans: layout.title).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 10).accessibility(role: "none")
+        Text(spans: layout.subtitle).font(.body).color(.listGray).textAlign(.center).padding(top: 5).accessibility(role: "none")
+        if progress > 0 {
+            let barWidth = max(0, min(260, layout.subtitleWidth - 40))
+            Media("storageUsage:progress").value(progress).frame(width: barWidth, height: 4)
+                .margin(top: 5, bottom: 1).accessibility(role: "none")
+        }
+    }.pixelCenter("round").padding(h: 30).fillWidth().accessibility(header, role: "group", value: layout.spokenSubtitle)
+}
+
+component CategoryRow(k, sub, chevron, revealed, size, total, on) {
+    ZStack(alignment: .trailing) {
+        VStack(spacing: 0) { Spacer(); RowSeparator(inset: sub ? 32 : 0) }.frame(height: 42).fillWidth()
+        HStack(spacing: 0) {
+            Checkbox(selected: on, selectedImage: "icon.storageUsage.check." + k).padding(leading: sub ? 32 : 0).onTap { emit("toggleCategory", k) }
+            Text(spans: on ? [["text": title(k)], ["text": " " + percentText(size, total), "color": "secondary"]] : [["text": title(k)]]).font(.row).color(.text).lineLimit(1).padding(leading: 14)
+            Spacer()
+            Text(storageUsageScreen.size(size)).font(.row).color(.secondary).lineLimit(1).padding(leading: 14, trailing: chevron ? 20 : 0)
+        }.padding(h: 14).frame(height: 42).fillWidth()
+        if chevron { Image(revealed ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(trailing: 14) }
+    }.frame(height: 42).fillWidth().pressColor(.highlight).onTap { if chevron { emit("toggleOther") } else { emit("toggleCategory", k) } }
+        .accessibility(title(k), role: "checkBox", value: on).accessibilityAction(chevron ? (revealed ? l10n("VoiceOver.Common.Collapse") : l10n("VoiceOver.Common.Expand")) : "") { emit("toggleOther") }
+        .id("category." + k)
+}
+
+component KeepRow(id, title, value, exceptions) {
+    HStack(spacing: 0) {
+        RowIcon(name: "icon.storageUsage." + id)
+        if exceptions > 0 {
+            VStack(spacing: 3, alignment: .leading) {
+                Text(title).font(.row).color(.text).padding(bottom: 1)
+                Text(l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions)).font(.body).color(.secondary).padding(bottom: 1)
+            }.justify(.spaceBetween).padding(top: 3, bottom: 5).fillHeight()
+        } else {
+            RowTitle(text: title)
+        }
+        Spacer()
+        RowValue(text: value).lineLimit(1).padding(leading: 16)
+        RowNext()
+    }.padding(h: 14).frame(minHeight: exceptions > 0 ? 48 : 40).fillWidth().pressColor(.highlight).mask("row").tapOnPress().onTap { emit("select", id) }.id("keep." + id)
+}
+
+ZStack(alignment: .bottom) {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            if data.ready {
+                let o = others()
+                let p = present()
+                let keys = pieOrder(p, o)
+                let rows = chartOrder(p, o)
+                let sizes = map(keys, k => pieSize(k, o))
+                let used = sum(sizes)
+                let u = usage()
+                SettingsColumn {
+                    SectionGap()
+                    if data.hasStats && !data.cleared && data.total > 0 {
+                        ZStack {
+                            if data.avatar != "" { Image(data.avatar).frame(width: 70, height: 70) }
+                            PieChart(pieItems(keys, sizes, used, rows), text: pieText(used)).borderColor(.background).lineWidth(1).color(.text).tint(.white).fillWidth()
+                                .onChange { if newValue != "empty" { emit("pickCategory", newValue) } }
+                        }.frame(height: 200).fillWidth().accessibility(pieText(used))
+                        if data.peer == "" {
+                            GlobalUsageHeader(header: l10n("StorageUsage.Header"), text: usageText(u), progress: usageProgress(u), width: width)
+                        } else {
+                            UsageHeader(header: data.title != "" ? data.title : l10n("StorageUsage.Header"), text: usageText(u), progress: usageProgress(u), width: width)
+                        }
+                        SectionGap()
+                        let visible = filter(rows, k => k == "other" || bytes(k) != 0)
+                        if count(visible) > 0 {
+                            let total = selectedBytes()
+                            Card(trailing: 0) {
+                                for k in visible key k {
+                                    let sub = k != "other" && contains(o, k)
+                                    CategoryRow(k: k, sub: sub, chevron: k == "other", revealed: otherRevealed, size: rowBytes(k, o), total: total, on: !contains(unselected, k))
+                                }
+                                HStack(spacing: 4) {
+                                    Text(clearTitle(total)).font(size: 14, weight: .medium).color(.accentText).lineLimit(1)
+                                    if total > 0 { Text(storageUsageScreen.size(total)).font(size: 14, weight: .medium).color(.accentText, opacity: 0.6).lineLimit(1).contentTransition("textMorph") }
+                                }.justify(.center).pixelCenter().frame(height: 40).fillWidth().opacity(total > 0 ? 1 : 0.5)
+                                    .glass(radius: 20, tint: .accent, tintAlpha: 1).pressScale(1.03).disabled(total == 0)
+                                    .onTap { if total > 0 { emit("clearAll") } }
+                                    .margin(h: 14, v: 12).accessibility(total > 0 ? clearTitle(total) + " " + storageUsageScreen.size(total) : clearTitle(total), role: "button").id("clear")
+                            }
+                            Footer(text: l10n("StorageUsage.CategoryText"))
+                            SectionGap()
+                        }
+                    } else {
+                        ZStack {
+                            Image("icon.networkUsage.clearedCircle").frame(width: 100, height: 100).transition(.bounce)
+                            Image("icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
+                        }.frame(height: 100).fillWidth().accessibility(l10n("StorageUsage.Cleared")).id("cleared")
+                        if data.peer == "" {
+                            GlobalUsageHeader(header: l10n("StorageUsage.Cleared"), text: l10n("StorageUsage.Cleared.Info"), progress: 0, width: width)
+                        } else {
+                            UsageHeader(header: l10n("StorageUsage.Cleared"), text: l10n("StorageUsage.Cleared.Info"), progress: 0, width: width)
+                        }
+                        SectionGap()
+                    }
+                    if data.peer == "" {
+                        Header(text: l10n("StorageUsage.Limit.Header"))
+                        Card(trailing: 0) {
+                            StepSlider(value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")]).padding(h: 28, v: 12).fillWidth()
+                                .onChange { storageUsageScreen.limit([5, 16, 32, 2147483647][newValue]) }.id("limit")
+                        }
+                        Footer(text: l10n("StorageUsage.Limit.InfoUpdated"))
+                        SectionGap()
+                        Header(text: l10n("StorageUsage.KeepMedia.Header"))
+                        Card {
+                            KeepRow(id: "privateChats", title: l10n("StorageUsage.KeepMedia.Private"), value: keepText(data.keep.privateChats), exceptions: data.exceptions.privateChats)
+                            RowSeparator(inset: 34)
+                            KeepRow(id: "groups", title: l10n("StorageUsage.KeepMedia.Groups"), value: keepText(data.keep.groups), exceptions: data.exceptions.groups)
+                            RowSeparator(inset: 34)
+                            KeepRow(id: "channels", title: l10n("StorageUsage.KeepMedia.Channels"), value: keepText(data.keep.channels), exceptions: data.exceptions.channels)
+                            RowSeparator(inset: 34)
+                            KeepRow(id: "stories", title: l10n("StorageUsage.KeepMedia.Stories"), value: keepText(data.keep.stories), exceptions: data.exceptions.stories)
+                        }
+                        Footer(text: l10n("StorageUsage.KeepMedia.Description1"))
+                    }
+                }
+                if data.segments {
+                    Media("storageUsage:segments").frame(height: max(1, viewport - 64)).fillWidth().accessibility(l10n("VoiceOver.StorageUsage.ChatsAndMedia")).id("segments")
+                } else {
+                    SectionGap()
+                }
+            }
+        }.fillWidth()
+    }.fillHeight()
+    if data.selecting {
+        HStack(spacing: 0) {
+            Text(panelText(data.selectedBytes)).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).contentTransition("textMorph")
+        }.justify(.center).pixelCenter().frame(height: 40).fillWidth()
+            .glass(radius: 20, tint: .accent, tintAlpha: 1).pressScale(1.03).disabled(data.selectedBytes <= 0)
+            .onTap { emit("clearSelected") }
+            .margin(h: 20, v: 10).transition(.fade).animation(duration: 0.2, curve: "easeOut")
+            .accessibility(panelText(data.selectedBytes), role: "button").id("selectPanel").aboveNatives()
+    }
+}.fillWidth().fillHeight()

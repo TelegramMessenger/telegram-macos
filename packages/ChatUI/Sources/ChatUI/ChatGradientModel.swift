@@ -1,9 +1,6 @@
 import Cocoa
 import TGUIKit
 
-private let maskInset: CGFloat = 1.0
-
-
 /// Identity of a composed cut-out, so `updateLayout` (which runs on every layout pass) only rebuilds
 /// the bitmap when something it depends on actually changed.
 private struct ChatBubbleCutKey: Equatable {
@@ -70,15 +67,106 @@ public final class ChatMessageBubbleBackdrop: NSView {
     private var appliedCut: ChatBubbleCutKey?
     private var currentSize: NSSize = .zero
 
+    private weak var loomBackdropOwner: ChatLoomHostedBackdrop?
+    private weak var loomBackdropPaint: CALayer?
+    private weak var loomBackdropGradient: CALayer?
+    private weak var loomBackdropFill: CALayer?
+    private var nativeBackdropColor: CGColor?
+
     var gradientLayer: CALayer? {
-        return self.gradientHost
+        loomBackdropGradient ?? gradientHost
     }
 
-    #if DEBUG
-    var debugGradientContent: CALayer? {
-        return self.backgroundContent
+    func setBackdropColor(_ color: NSColor) {
+        let fill = color.cgColor
+        nativeBackdropColor = fill
+        if !gradientHost.isHidden { layer?.backgroundColor = fill }
     }
-    #endif
+
+    func mountLoomBackdrop(_ owner: ChatLoomHostedBackdrop, paint: CALayer, gradient: CALayer, fill: CALayer) -> Bool {
+        guard let shape = layer, let parent = shape.superlayer, cutZones.isEmpty,
+              maskData != nil, borderData == nil, paint.mask?.contents != nil, fill.contents != nil,
+              paint.bounds.size == shape.bounds.size else {
+            unmountLoomBackdrop()
+            return false
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if loomBackdropPaint !== paint { unmountLoomBackdrop() }
+        if paint.superlayer !== parent || paint.zPosition != shape.zPosition {
+            paint.zPosition = shape.zPosition
+            parent.insertSublayer(paint, below: shape)
+        }
+        guard paint.superlayer === parent else {
+            unmountLoomBackdrop()
+            return false
+        }
+        let movesGradient = loomBackdropGradient !== gradient
+        loomBackdropOwner = owner
+        loomBackdropPaint = paint
+        loomBackdropGradient = gradient
+        loomBackdropFill = fill
+        updateLoomBackdropGeometry()
+        gradient.frame = gradientHost.frame
+        updateLoomGradient(transition: .immediate)
+        if movesGradient { copyGradientMotion(from: gradientHost, to: gradient) }
+        gradientHost.isHidden = true
+        borderLayer.isHidden = true
+        shape.backgroundColor = nil
+        return true
+    }
+
+    func unmountLoomBackdrop(owner: ChatLoomHostedBackdrop? = nil) {
+        if let owner, loomBackdropOwner !== owner { return }
+        guard loomBackdropPaint != nil || gradientHost.isHidden else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let shape = layer, let parent = shape.superlayer, loomBackdropPaint?.superlayer === parent {
+            loomBackdropPaint?.removeFromSuperlayer()
+        }
+        if let gradient = loomBackdropGradient { copyGradientMotion(from: gradient, to: gradientHost) }
+        loomBackdropOwner = nil
+        loomBackdropPaint = nil
+        loomBackdropGradient = nil
+        loomBackdropFill = nil
+        gradientHost.isHidden = false
+        borderLayer.isHidden = false
+        layer?.backgroundColor = nativeBackdropColor
+        CATransaction.commit()
+    }
+
+    private func copyGradientMotion(from source: CALayer, to target: CALayer) {
+        let keys = (source.animationKeys() ?? []).filter { $0.hasPrefix(ChatReadingSpace.gradientKey) }
+        for key in target.animationKeys() ?? [] where key.hasPrefix(ChatReadingSpace.gradientKey) && !keys.contains(key) {
+            target.removeAnimation(forKey: key)
+        }
+        for key in keys {
+            if let animation = source.animation(forKey: key) { target.add(animation, forKey: key) }
+        }
+    }
+
+    private func updateLoomBackdropGeometry() {
+        guard let shape = layer, let paint = loomBackdropPaint, paint.frame != shape.frame else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        paint.frame = shape.frame
+        CATransaction.commit()
+    }
+
+    private func updateLoomGradient(transition: ContainedViewLayoutTransition) {
+        guard let fill = loomBackdropFill, let source = backgroundContent else { return }
+        let transform = source.affineTransform()
+        if fill.affineTransform() != transform { fill.setAffineTransform(transform) }
+        if fill.frame != source.frame {
+            if case .immediate = transition {
+                fill.frame = source.frame
+            } else {
+                transition.updateFrame(layer: fill, frame: source.frame)
+            }
+        }
+    }
 
     public init() {
         
@@ -106,14 +194,6 @@ public final class ChatMessageBubbleBackdrop: NSView {
     }
     
     
-    public func makeShapeLayer() -> CALayer? {
-        guard let data = maskLayer?.data else {
-            return nil
-        }
-        let layer = ChatBubbleSliceLayer()
-        layer.data = data
-        return layer
-    }
 
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         if let layer = maskLayer {
@@ -122,6 +202,11 @@ public final class ChatMessageBubbleBackdrop: NSView {
         transition.updateFrame(layer: borderLayer, frame: size.bounds)
         self.currentSize = size
         self.applyImages()
+        if let loomBackdropOwner, loomBackdropOwner.frame == frame {
+            updateLoomBackdropGeometry()
+        } else {
+            unmountLoomBackdrop()
+        }
     }
 
     /// Bands of the bubble to erase, in this view's coordinates. Empty — the overwhelmingly common case
@@ -133,6 +218,7 @@ public final class ChatMessageBubbleBackdrop: NSView {
         }
         self.cutZones = zones
         self.cutIncoming = incoming
+        if !zones.isEmpty { unmountLoomBackdrop() }
         // Callers set the bubble's frame immediately before this (both change together while a rich
         // message streams), so take the size from the frame rather than waiting for `updateLayout` —
         // otherwise every frame composes the mask twice, once at the stale size.
@@ -147,6 +233,7 @@ public final class ChatMessageBubbleBackdrop: NSView {
         if let applied = self.appliedType, applied.image === image?.0, NSEdgeInsetsEqual(applied.imageInsets, image?.1 ?? noInsets), applied.border === border?.0, NSEdgeInsetsEqual(applied.borderInsets, border?.1 ?? noInsets), applied.background === background {
             return
         }
+        unmountLoomBackdrop()
         self.appliedType = (image?.0, image?.1 ?? noInsets, border?.0, border?.1 ?? noInsets, background)
         lastUpdate = nil
         if let _ = image {
@@ -288,7 +375,14 @@ public final class ChatMessageBubbleBackdrop: NSView {
             }
         }
 
+        updateLoomGradient(transition: transition)
         lastUpdate = (rect, containerSize, rotated)
     }
 
+}
+
+extension ChatMessageBubbleBackdrop {
+    static func loomComposeCut(_ data: (CGImage, NSEdgeInsets), size: NSSize, bands: [ChatUnsupportedPapercutBand], tailInsets: ChatUnsupportedPapercutTailInsets) -> CGImage? {
+        composeCut(data, size: size, bands: bands, tailInsets: tailInsets)
+    }
 }

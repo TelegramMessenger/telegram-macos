@@ -1,5 +1,4 @@
 import AppKit
-import TGUIKit
 
 struct StoryPreviewHandoffFrame {
     let rect: CGRect
@@ -11,8 +10,17 @@ struct StoryPreviewHandoffFrame {
     }
 }
 
-final class StoryPreviewHandoffView: View {
+final class StoryPreviewHandoffView: NSView {
     private static let duration: CFTimeInterval = 0.4
+
+    override var isFlipped: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { nil }
 
     func animate(from start: StoryPreviewHandoffFrame, to end: StoryPreviewHandoffFrame, completion: @escaping () -> Void) {
         guard let layer else {
@@ -137,16 +145,5 @@ enum StoryCameraHandoffMotion {
         layer.addSublayer(blackout)
         blackout.add(fade, forKey: "storyShutter")
         CATransaction.commit()
-    }
-
-    static func fadeChrome(_ layer: CALayer, entering: Bool) {
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = entering ? 0 : layer.presentation()?.opacity ?? layer.opacity
-        fade.toValue = entering ? layer.opacity : 0
-        fade.duration = 0.2
-        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        fade.fillMode = .forwards
-        fade.isRemovedOnCompletion = entering
-        layer.add(fade, forKey: "storyCameraChrome")
     }
 }

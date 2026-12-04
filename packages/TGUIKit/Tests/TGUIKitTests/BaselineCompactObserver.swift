@@ -1,5 +1,6 @@
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class BaselineObserverNotificationTarget: NSObject {
     weak var target: AnyObject?

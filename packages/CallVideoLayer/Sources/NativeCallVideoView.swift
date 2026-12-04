@@ -1,7 +1,7 @@
 import Foundation
 import AppKit
 import Metal
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import TelegramVoip
 

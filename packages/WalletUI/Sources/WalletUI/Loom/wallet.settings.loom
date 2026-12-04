@@ -1,0 +1,71 @@
+title "Wallet.SettingsController.KeysAndBackup"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta analytics = "wallet.settings"
+meta ready = "info"
+
+import wallet
+
+state info = ["ready": false, "phase": "wallet", "reveal": false, "enter": false, "canEnableBackup": false, "backupEnabled": false, "previous": []] from wallet.settings()
+
+on deleteConfirmed() { wallet.delete() }
+
+component PreviousWalletRow(address, spoken, subtitle, id) {
+    HStack(spacing: 0) {
+        VStack(spacing: 4, alignment: .leading) {
+            Text(address).font(.headline).monospaced()
+            Text(subtitle).font(.callout).color(.secondary).lineLimit(1)
+        }.padding(top: 12, bottom: 11, trailing: 11)
+        Spacer()
+        RowNext().padding(top: 2)
+    }.padding(h: 14).fillWidth().id(id).accessibility(spoken, role: "button", value: subtitle).onTap { wallet.openPrevious(id) }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if info.phase == "wallet" {
+        if info.reveal {
+            Header(text: l10n("Wallet.SettingsController.SecretPhraseHeader"))
+            Card { ActionRow(title: l10n("Wallet.SettingsController.ShowSecretPhrase"), id: "show_phrase").onTap { wallet.showPhrase() } }
+            Footer(text: l10n("Wallet.SettingsController.ShowSecretPhraseInfo"))
+            SectionGap()
+        } else if info.enter {
+            Header(text: l10n("Wallet.SettingsController.SecretPhraseHeader"))
+            Card { ActionRow(title: l10n("Wallet.SettingsController.EnterSecretPhrase"), id: "enter_phrase").onTap { wallet.enterPhrase() } }
+            Footer(text: l10n("Wallet.SettingsController.EnterSecretPhraseInfo"))
+            SectionGap()
+        }
+        if info.canEnableBackup || info.backupEnabled {
+            Header(text: l10n("Wallet.SettingsController.EncryptedBackupHeader"))
+            Card {
+                if info.canEnableBackup { ActionRow(title: l10n("Wallet.SettingsController.EnableBackup"), id: "enable_backup").onTap { wallet.enableBackup() } }
+                if info.canEnableBackup && info.backupEnabled { RowSeparator() }
+                if info.backupEnabled { ActionRow(title: l10n("Wallet.SettingsController.DisableBackup"), id: "disable_backup", color: "red").onTap { wallet.disableBackup() } }
+            }
+            Footer(text: info.backupEnabled ? l10n("Wallet.SettingsController.BackupEnabledInfo") : l10n("Wallet.SettingsController.BackupDisabledInfo"))
+            SectionGap()
+        }
+    } else {
+        Footer(text: info.phase == "failed" ? l10n("Wallet.SettingsController.DataUnreadable") : l10n("Wallet.SettingsController.SettingUp"))
+        SectionGap()
+    }
+    Card {
+        ActionRow(title: l10n("Wallet.SettingsController.DeleteWallet"), id: "delete_wallet", color: "red").onTap {
+            wallet.confirm("deleteConfirmed", l10n("Wallet.SettingsController.DeleteWalletConfirmTitle"), l10n("Wallet.SettingsController.DeleteWalletConfirm"), l10n("Wallet.SettingsController.DeleteAnyway"), l10n("Wallet.SettingsController.Cancel"))
+        }
+    }
+    if count(info.previous) > 0 {
+        SectionGap()
+        Header(text: l10n("Wallet.SettingsController.PreviousWalletsHeader"))
+        Card {
+            List(spacing: 0) {
+                for item, i in info.previous key item.id {
+                    if i > 0 { RowSeparator() }
+                    PreviousWalletRow(address: item.address, spoken: item.spoken, subtitle: l10n("Wallet.SettingsController.PreviousWalletSubtitle", item.balance, item.when == "today" ? l10n("Wallet.SettingsController.LastUsedToday") : item.when == "yesterday" ? l10n("Wallet.SettingsController.LastUsedYesterday") : item.date), id: item.id)
+                }
+            }
+        }
+        Footer(text: l10n("Wallet.SettingsController.PreviousWalletsInfo"))
+    }
+}

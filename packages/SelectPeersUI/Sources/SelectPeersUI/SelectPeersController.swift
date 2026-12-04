@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TGUIKit
 import TelegramCore
 import HiddenChats
@@ -10,10 +11,8 @@ import ColorPalette
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import AlertsUI
-import ShortPeerRow
 import TelegramIconsTheme
 
 public enum SelectPeerEntryStableId : Hashable {
@@ -23,17 +22,17 @@ public enum SelectPeerEntryStableId : Hashable {
     case requirements
     case separator(Int32)
     case inviteLink(Int)
-    case empty
+    case botRequestEmpty
 }
 
 public enum SelectPeerEntry : Comparable, Identifiable {
     case peer(SelectPeerValue, Int32, Bool)
-    case searchEmpty(GeneralRowItem.Theme, CGImage)
-    case empty(GeneralRowItem.Theme, InputDataEquatable?, (NSSize, AnyHashable)->TableRowItem)
-    case separator(Int32, GeneralRowItem.Theme, String)
-    case actionButton(String, CGImage, Int, GeneralRowItem.Theme, (Int)->Void, Bool, NSColor)
+    case searchEmpty(SelectPeersTheme, CGImage)
+    case botRequestEmpty(requirements: NSAttributedString, button: String, create: (() -> Void)?)
+    case separator(Int32, SelectPeersTheme, String)
+    case actionButton(String, CGImage, Int, SelectPeersTheme, (Int)->Void, Bool, NSColor)
     case requirements(NSAttributedString)
-    case search(GeneralRowItem.Theme)
+    case search(SelectPeersTheme)
     public var stableId: SelectPeerEntryStableId {
         switch self {
         case .searchEmpty:
@@ -42,8 +41,8 @@ public enum SelectPeerEntry : Comparable, Identifiable {
             return .requirements
         case .search:
             return .search
-        case .empty:
-            return .empty
+        case .botRequestEmpty:
+            return .botRequestEmpty
         case .separator(let index, _, _):
             return .separator(index)
         case let .peer(peer, index, _):
@@ -61,9 +60,9 @@ public enum SelectPeerEntry : Comparable, Identifiable {
             } else {
                 return false
             }
-        case let .empty(theme, equatable, _):
-            if case .empty(theme, equatable, _) = rhs {
-                return true
+        case let .botRequestEmpty(requirements, button, _):
+            if case let .botRequestEmpty(otherRequirements, otherButton, _) = rhs {
+                return requirements.isEqual(to: otherRequirements) && button == otherButton
             } else {
                 return false
             }
@@ -103,7 +102,7 @@ public enum SelectPeerEntry : Comparable, Identifiable {
 
     public var index:Int32 {
         switch self {
-        case .empty:
+        case .botRequestEmpty:
             return 0
         case .searchEmpty:
             return 1
@@ -181,20 +180,95 @@ public func <(lhs:Peer, rhs:Peer) -> Bool {
     return lhs.indexName.isLessThan(other: rhs.indexName) == .orderedAscending
 }
 
+public struct SelectPeersTheme: Equatable {
+    public let backgroundColor: NSColor
+    public let grayBackground: NSColor
+    public let highlightColor: NSColor
+    public let borderColor: NSColor
+    public let accentColor: NSColor
+    public let textColor: NSColor
+    public let grayTextColor: NSColor
+    public let underSelectedColor: NSColor
+    public let accentSelectColor: NSColor
+    public let redColor: NSColor
+    public let appearance: NSAppearance
+
+    public init(backgroundColor: NSColor = theme.colors.background,
+                grayBackground: NSColor = theme.colors.grayBackground,
+                highlightColor: NSColor = theme.colors.grayHighlight,
+                borderColor: NSColor = theme.colors.border,
+                accentColor: NSColor = theme.colors.accent,
+                textColor: NSColor = theme.colors.text,
+                grayTextColor: NSColor = theme.colors.grayText,
+                underSelectedColor: NSColor = theme.colors.underSelectedColor,
+                accentSelectColor: NSColor = theme.colors.accentSelect,
+                redColor: NSColor = theme.colors.redUI,
+                appearance: NSAppearance = theme.colors.appearance) {
+        self.backgroundColor = backgroundColor
+        self.grayBackground = grayBackground
+        self.highlightColor = highlightColor
+        self.borderColor = borderColor
+        self.accentColor = accentColor
+        self.textColor = textColor
+        self.grayTextColor = grayTextColor
+        self.underSelectedColor = underSelectedColor
+        self.accentSelectColor = accentSelectColor
+        self.redColor = redColor
+        self.appearance = appearance
+    }
+
+    public static func initialize(_ presentation: TelegramPresentationTheme) -> SelectPeersTheme {
+        return SelectPeersTheme(backgroundColor: presentation.colors.background,
+                                grayBackground: presentation.colors.grayBackground,
+                                highlightColor: presentation.colors.grayHighlight,
+                                borderColor: presentation.colors.border,
+                                accentColor: presentation.colors.accent,
+                                textColor: presentation.colors.text,
+                                grayTextColor: presentation.colors.grayText,
+                                underSelectedColor: presentation.colors.underSelectedColor,
+                                accentSelectColor: presentation.colors.accentSelect,
+                                redColor: presentation.colors.redUI,
+                                appearance: presentation.colors.appearance)
+    }
+}
+
+public struct SelectPeerRightActions: Equatable {
+    public static func == (lhs: SelectPeerRightActions, rhs: SelectPeerRightActions) -> Bool {
+        return lhs.actions == rhs.actions
+    }
+
+    public struct RightAction: Equatable {
+        public var icon: CGImage
+        public var index: Int
+        public var accessibilityLabel: String?
+        public init(icon: CGImage, index: Int, accessibilityLabel: String? = nil) {
+            self.icon = icon
+            self.index = index
+            self.accessibilityLabel = accessibilityLabel
+        }
+    }
+    public var actions: [RightAction] = []
+    public var callback: (PeerId, Int) -> Void = { _, _ in }
+    public init(actions: [RightAction] = [], callback: @escaping (PeerId, Int) -> Void = { _, _ in }) {
+        self.actions = actions
+        self.callback = callback
+    }
+}
+
 public struct SelectPeerValue : Equatable {
     
     
     public let peer: Peer
     public let presence: PeerPresence?
     public let subscribers: Int?
-    public let customTheme: GeneralRowItem.Theme?
+    public let customTheme: SelectPeersTheme?
     public let ignoreStatus: Bool
     public let isLookSavedMessage: Bool
     public let savedStatus: String?
     public let selectLeft: Bool
     public let passLeftAction: Bool
-    public let rightActions:ShortPeerRowItem.RightActions
-    public init(peer: Peer, presence: PeerPresence?, subscribers: Int?, customTheme: GeneralRowItem.Theme? = nil, ignoreStatus: Bool = false, isLookSavedMessage: Bool = true, savedStatus: String? = nil, selectLeft: Bool = false, passLeftAction: Bool = false, rightActions:ShortPeerRowItem.RightActions = .init()) {
+    public let rightActions:SelectPeerRightActions
+    public init(peer: Peer, presence: PeerPresence?, subscribers: Int?, customTheme: SelectPeersTheme? = nil, ignoreStatus: Bool = false, isLookSavedMessage: Bool = true, savedStatus: String? = nil, selectLeft: Bool = false, passLeftAction: Bool = false, rightActions:SelectPeerRightActions = .init()) {
         self.peer = peer
         self.presence = presence
         self.subscribers = subscribers
@@ -256,16 +330,16 @@ public struct SelectPeerValue : Equatable {
         }
         
         var color:NSColor = customTheme?.grayTextColor ?? theme.colors.grayText
-        var string:String = strings().peerStatusLongTimeAgo
+        var string:String = L.peer.statusLongTimeAgo
         
         if let count = subscribers, peer.isGroup || peer.isSupergroup {
-            let countValue = strings().privacySettingsGroupMembersCountOther(count)
+            let countValue = L.privacySettings.groupMembersCount(count)
             string = countValue.replacingOccurrences(of: "\(count)", with: count.separatedNumber)
         } else if peer.isGroup || peer.isSupergroup || peer.isChannel {
             return (nil, color)
         } else if let presence = presence as? TelegramUserPresence {
             let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-            (string, _, color) = stringAndActivityForUserPresence(presence, timeDifference: difference, relativeTo: Int32(timestamp), customTheme: customTheme)
+            (string, _, color) = userPresenceText(presence, timeDifference: difference, relativeTo: Int32(timestamp), customTheme: customTheme.map { UserPresenceColors(grayTextColor: $0.grayTextColor, accentColor: $0.accentColor) })
         } else {
             if let addressName = peer.addressName {
                 color = customTheme?.accentColor ?? theme.colors.accent
@@ -273,7 +347,7 @@ public struct SelectPeerValue : Equatable {
             }
         }
         if peer.isBot {
-            string = strings().presenceBot.lowercased()
+            string = L.presence.bot.lowercased()
             if let addressName = peer.addressName {
                 color = customTheme?.accentColor ?? theme.colors.accent
                 string = "@\(addressName)" + " (\(string))"
@@ -286,12 +360,12 @@ public struct SelectPeerValue : Equatable {
     }
 }
 
-private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searchPeers:[PeerId], searchView:MultiplePeersView, recentPeers: RecentPeers? = nil, excludeIds:[PeerId] = [], blocks: [SelectPeersBlock] = [], defaultSelected: [PeerId] = [], linkInvation: ((Int)->Void)? = nil, theme: GeneralRowItem.Theme, additionTopItem: SelectPeers_AdditionTopItem? = nil, isLookSavedMessage: Bool = true, savedStatus: String? = nil, excludeBots: Bool, visibility: HiddenChatsVisibility) -> [SelectPeerEntry] {
+private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searchPeers:[PeerId], searchView:MultiplePeersView, recentPeers: RecentPeers? = nil, excludeIds:[PeerId] = [], blocks: [SelectPeersBlock] = [], defaultSelected: [PeerId] = [], linkInvation: ((Int)->Void)? = nil, theme: SelectPeersTheme, additionTopItem: SelectPeers_AdditionTopItem? = nil, isLookSavedMessage: Bool = true, savedStatus: String? = nil, excludeBots: Bool, visibility: HiddenChatsVisibility) -> [SelectPeerEntry] {
     var entries: [SelectPeerEntry] = []
     
     if let linkInvation = linkInvation {
         let icon = TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed(theme.accentColor, flipVertical: true)
-        entries.append(SelectPeerEntry.actionButton(strings().peerSelectInviteViaLink, icon, 0, theme, linkInvation, true, theme.accentColor))
+        entries.append(SelectPeerEntry.actionButton(L.peerSelect.inviteViaLink, icon, 0, theme, linkInvation, true, theme.accentColor))
     }
     if let item = additionTopItem {
         entries.append(SelectPeerEntry.actionButton(item.title, item.icon, 0, theme, { _ in
@@ -359,7 +433,7 @@ private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searc
                     isset[$0.id] == nil && (!excludeBots || isVisible($0)) && visibility.allowsActivity(from: $0.id)
                 })
                 if !recent.isEmpty {
-                    entries.append(.separator(index, theme, strings().selectPeersFrequent))
+                    entries.append(.separator(index, theme, L.selectPeers.frequent))
                     for peer in recent {
                         if !peer.isEqual(accountPeer) {
                             isset[peer.id] = peer.id
@@ -371,7 +445,7 @@ private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searc
                         isset[$0.id] == nil
                     })
                     if !peers.isEmpty {
-                        entries.append(.separator(index, theme, strings().selectPeersContacts))
+                        entries.append(.separator(index, theme, L.selectPeers.contacts))
                     }
                 }
             default:
@@ -402,7 +476,7 @@ private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searc
     return entries
 }
 
-private func searchEntriesForPeers(_ peers:[SelectPeerValue], _ global: [SelectPeerValue], account: Account, isLoading: Bool, customTheme: GeneralRowItem.Theme, excludeIds:Set<PeerId> = Set()) -> [SelectPeerEntry] {
+private func searchEntriesForPeers(_ peers:[SelectPeerValue], _ global: [SelectPeerValue], account: Account, isLoading: Bool, customTheme: SelectPeersTheme, excludeIds:Set<PeerId> = Set()) -> [SelectPeerEntry] {
     var entries: [SelectPeerEntry] = []
     
     var excludeIds = excludeIds
@@ -437,7 +511,7 @@ private func searchEntriesForPeers(_ peers:[SelectPeerValue], _ global: [SelectP
         }
         
         if !global.isEmpty {
-            entries.append(.separator(index, customTheme, strings().searchSeparatorGlobalPeers))
+            entries.append(.separator(index, customTheme, L.search.separatorGlobalPeers))
             index += 1
             
         }
@@ -455,172 +529,6 @@ private func searchEntriesForPeers(_ peers:[SelectPeerValue], _ global: [SelectP
     
     return entries
 }
-
-private final class TokenizedRowItem: TableRowItem {
-    public let tokenView: TokenizedView
-    public let customTheme: GeneralRowItem.Theme
-    fileprivate var _rowHeight: CGFloat
-    public let topInset: CGFloat
-
-    public init(_ initialSize: NSSize, stableId: AnyHashable, tokenView: TokenizedView, customTheme: GeneralRowItem.Theme, topInset: CGFloat = 10) {
-        self.tokenView = tokenView
-        self.customTheme = customTheme
-        self.topInset = topInset
-        self._rowHeight = tokenView.frame.height + topInset + 10
-        super.init(initialSize, stableId: stableId)
-    }
-
-    public override var height: CGFloat { _rowHeight }
-    public override func viewClass() -> AnyClass { TokenizedRowView.self }
-
-    public override var accessibilityLabel: String? {
-        return strings().voiceOverCommonSearch
-    }
-}
-
-private final class TokenizedRowView: TableRowView, TokenizedProtocol {
-    public override var backdorColor: NSColor {
-        return (item as? TokenizedRowItem)?.customTheme.backgroundColor ?? super.backdorColor
-    }
-
-    public override func set(item: TableRowItem, animated: Bool = false) {
-        super.set(item: item, animated: animated)
-        guard let item = item as? TokenizedRowItem else { return }
-        if item.tokenView.superview !== self {
-            item.tokenView.removeFromSuperview()
-            addSubview(item.tokenView)
-        }
-        item.tokenView.delegate = self
-        item.tokenView.frame = NSMakeRect(10, item.topInset, frame.width - 20, item.tokenView.frame.height)
-    }
-
-    public override func layout() {
-        super.layout()
-        if let item = item as? TokenizedRowItem {
-            item.tokenView.frame = NSMakeRect(10, item.topInset, frame.width - 20, item.tokenView.frame.height)
-        }
-    }
-
-    public func tokenizedViewDidChangedHeight(_ view: TokenizedView, height: CGFloat, animated: Bool) {
-        guard let item = item as? TokenizedRowItem else { return }
-        item._rowHeight = height + item.topInset + 10
-        if let table = item.table {
-            table.noteHeightOfRow(item.index, animated)
-        }
-    }
-}
-
-fileprivate func prepareEntries(from:[SelectPeerEntry]?, to:[SelectPeerEntry], context: any AccountContextProtocol, initialSize:NSSize, animated:Bool, interactions:SelectPeerInteraction, singleAction:((Peer)->Void)? = nil, contextMenuItems: ((Peer, @escaping () -> Void) -> Signal<[ContextMenuItem], NoError>)? = nil, scroll: TableScrollState = .none(nil), tokenView: TokenizedView? = nil, customTheme: GeneralRowItem.Theme? = nil) -> Signal<TableUpdateTransition, NoError> {
-    return Signal { subscriber in
-        var cancelled = false
-        
-        func makeItem(_ entry: SelectPeerEntry) -> TableRowItem {
-            var item:TableRowItem
-            
-            switch entry {
-            case let .peer(peer, _, enabled):
-                
-                let interactionType:ShortPeerItemInteractionType
-                if singleAction != nil {
-                    interactionType = .plain
-                } else {
-                    interactionType = .selectable(interactions, side: peer.selectLeft ? .left : .right)
-                }
-                
-                var (status, color) = peer.status(context.account)
-                
-                status = peer.peer.id == context.peerId ? peer.savedStatus ?? status : status
-                color = peer.peer.id == context.peerId  && peer.savedStatus != nil ? theme.colors.grayText : color
-                item = ShortPeerRowItem(initialSize, peer: peer.peer, account: context.account, context: context, stableId: entry.stableId, enabled: enabled, height: 42, photoSize: NSMakeSize(32, 32), titleStyle: ControlStyle(font: .medium(.title), foregroundColor: peer.customTheme?.textColor ?? theme.colors.text, highlightColor: .white), statusStyle: ControlStyle(foregroundColor: color), status: status, isLookSavedMessage: peer.isLookSavedMessage, drawLastSeparator: true, inset: NSEdgeInsets(left: 10, right:10), drawSeparatorIgnoringInset: true, interactionType:interactionType, action: {
-                    if let singleAction = singleAction {
-                        singleAction(peer.peer)
-                    }
-                }, contextMenuItems: {
-                    return contextMenuItems?(peer.peer, interactions.close) ?? .single([])
-                }, highlightVerified: true, customTheme: peer.customTheme, passLeftAction: peer.passLeftAction, rightActions: peer.rightActions)
-            case let .searchEmpty(theme, icon):
-                return SearchEmptyRowItem(initialSize, stableId: entry.stableId, icon: icon, customTheme: theme)
-            case let .empty(_, _, callback):
-                return callback(initialSize, entry.stableId)
-            case let .separator(_, customTheme, text):
-                return SeparatorRowItem(initialSize, entry.stableId, string: text.uppercased(), customTheme: customTheme)
-            case let .actionButton(text, image, index, customTheme, action, close, color):
-                let style = ControlStyle(font: .normal(.title), foregroundColor: color)
-                return GeneralInteractedRowItem(initialSize, stableId: entry.stableId, name: text, nameStyle: style, type: .none, action: {
-                    action(index)
-                    if close {
-                        interactions.close()
-                    }
-                }, drawCustomSeparator: false, thumb: GeneralThumbAdditional(thumb: image, textInset: 41), inset: NSEdgeInsetsMake(0, 6, 0, 0), customTheme: customTheme)
-            case let .requirements(string):
-                return GeneralTextRowItem(initialSize, stableId: entry.stableId, text: string, border: [.Top], inset: NSEdgeInsets(left: 10, right: 10, top: 0, bottom: 4))
-            case .search:
-                return TokenizedRowItem(initialSize, stableId: entry.stableId, tokenView: tokenView!, customTheme: customTheme ?? GeneralRowItem.Theme())
-            }
-
-            let _ = item.makeSize(initialSize.width)
-            
-            return item
-        }
-        
-
-        
-        if Thread.isMainThread {
-            var initialIndex:Int = 0
-            var height:CGFloat = 0
-            var firstInsertion:[(Int, TableRowItem)] = []
-            let entries = Array(to)
-            
-            let index:Int = 0
-            
-            for i in index ..< entries.count {
-                let item = makeItem(to[i])
-                height += item.height
-                firstInsertion.append((i, item))
-                if initialSize.height < height {
-                    break
-                }
-            }
-            
-            
-            initialIndex = firstInsertion.count
-            subscriber.putNext(TableUpdateTransition(deleted: [], inserted: firstInsertion, updated: [], state: scroll))
-            
-            prepareQueue.async {
-                if !cancelled {
-                    
-                    
-                    var insertions:[(Int, TableRowItem)] = []
-                    let updates:[(Int, TableRowItem)] = []
-                    
-                    for i in initialIndex ..< entries.count {
-                        let item:TableRowItem
-                        item = makeItem(to[i])
-                        insertions.append((i, item))
-                    }
-                    
-                    
-                    subscriber.putNext(TableUpdateTransition(deleted: [], inserted: insertions, updated: updates, state: scroll))
-                    subscriber.putCompletion()
-                }
-            }
-        } else {
-            let (deleted,inserted,updated) = proccessEntriesWithoutReverse(from, right: to, { entry -> TableRowItem in
-                return makeItem(entry)
-            })
-            
-            subscriber.putNext(TableUpdateTransition(deleted: deleted, inserted: inserted, updated:updated, animated:animated, state: scroll))
-            subscriber.putCompletion()
-        }
-        
-        return ActionDisposable {
-            cancelled = true
-        }
-        
-    }
-    
-}
-
 
 public struct SelectPeerSettings: OptionSet {
     public var rawValue: UInt32
@@ -641,6 +549,7 @@ public struct SelectPeerSettings: OptionSet {
 }
 
 open class SelectPeersBehavior {
+    public typealias CustomTheme = SelectPeersTheme
     public var contextMenuItems: ((Peer, @escaping () -> Void) -> Signal<[ContextMenuItem], NoError>)?
     open var result:[PeerId:TemporaryPeer] {
         return _peersResult.modify({$0})
@@ -661,8 +570,8 @@ open class SelectPeersBehavior {
     fileprivate let settings:SelectPeerSettings
     fileprivate let excludePeerIds:[PeerId]
     public let limit:Int32
-    public let customTheme:()->GeneralRowItem.Theme
-    public init(settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT32_MAX, customTheme: @escaping()->GeneralRowItem.Theme = { GeneralRowItem.Theme() }) {
+    public let customTheme:()->SelectPeersTheme
+    public init(settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT32_MAX, customTheme: @escaping()->SelectPeersTheme = { SelectPeersTheme() }) {
         self.settings = settings
         self.excludePeerIds = excludePeerIds
         self.limit = limit
@@ -1062,7 +971,7 @@ private func channelOwnerEntries(admins: [RenderedChannelParticipant], members: 
     var index: Int32 = 0
 
     if !filteredAdmins.isEmpty {
-        entries.append(.separator(index, GeneralRowItem.Theme(), strings().adminsGroupAdmins))
+        entries.append(.separator(index, SelectPeersTheme(), L.admins.groupAdmins))
         index += 1
         for participant in filteredAdmins {
             entries.append(.peer(SelectPeerValue(peer: participant.peer._asPeer(), presence: participant.presences[participant.peer.id], subscribers: nil), index, true))
@@ -1072,7 +981,7 @@ private func channelOwnerEntries(admins: [RenderedChannelParticipant], members: 
 
     if !filteredMembers.isEmpty {
         if !filteredAdmins.isEmpty {
-            entries.append(.separator(index, GeneralRowItem.Theme(), strings().statsGroupMembersTitle))
+            entries.append(.separator(index, SelectPeersTheme(), L.stats.groupMembersTitle))
             index += 1
         }
         for participant in filteredMembers {
@@ -1127,7 +1036,7 @@ private func channelMembersEntries(_ participants:[RenderedChannelParticipant], 
         }
     }
     if let users = users, !users.isEmpty {
-        entries.append(.separator(index, GeneralRowItem.Theme(), strings().channelSelectPeersContacts))
+        entries.append(.separator(index, SelectPeersTheme(), L.channel.selectPeersContacts))
         index += 1
         for peer in users {
             if account.peerId != peer.peer.id {
@@ -1139,7 +1048,7 @@ private func channelMembersEntries(_ participants:[RenderedChannelParticipant], 
     }
     
     if !remote.isEmpty {
-        entries.append(.separator(index, GeneralRowItem.Theme(), strings().channelSelectPeersGlobal))
+        entries.append(.separator(index, SelectPeersTheme(), L.channel.selectPeersGlobal))
         index += 1
         for peer in remote {
             if account.peerId != peer.peer.id {
@@ -1164,7 +1073,7 @@ open class SelectChatsBehavior: SelectPeersBehavior {
     public var premiumBlock: Bool
     public var miniappsBlock: Bool
     public var additionTopItem: SelectPeers_AdditionTopItem?
-    public init(settings: SelectPeerSettings = [.contacts, .remote], excludePeerIds: [PeerId] = [], limit: Int32 = INT32_MAX, customTheme: @escaping () -> GeneralRowItem.Theme = { GeneralRowItem.Theme() }, premiumBlock: Bool = false, miniappsBlock: Bool = false, additionTopItem: SelectPeers_AdditionTopItem? = nil) {
+    public init(settings: SelectPeerSettings = [.contacts, .remote], excludePeerIds: [PeerId] = [], limit: Int32 = INT32_MAX, customTheme: @escaping () -> SelectPeersTheme = { SelectPeersTheme() }, premiumBlock: Bool = false, miniappsBlock: Bool = false, additionTopItem: SelectPeers_AdditionTopItem? = nil) {
         self.premiumBlock = premiumBlock
         self.miniappsBlock = miniappsBlock
         self.additionTopItem = additionTopItem
@@ -1183,25 +1092,25 @@ open class SelectChatsBehavior: SelectPeersBehavior {
         }
 
         if premiumBlock {
-            entries.append(.separator(index, customTheme(), strings().selectPeersUserTypes))
+            entries.append(.separator(index, customTheme(), L.selectPeers.userTypes))
             index += 1
 
             entries.append(.peer(SelectPeerValue(peer: TelegramFilterCategory(category: .premiumUsers), presence: nil, subscribers: nil, ignoreStatus: true), index, true))
             index += 1
             
-            entries.append(.separator(index, customTheme(), strings().selectPeersChats))
+            entries.append(.separator(index, customTheme(), L.selectPeers.chats))
             index += 1
 
         }
         
         if miniappsBlock {
-            entries.append(.separator(index, customTheme(), strings().selectPeersUserTypes))
+            entries.append(.separator(index, customTheme(), L.selectPeers.userTypes))
             index += 1
 
             entries.append(.peer(SelectPeerValue(peer: TelegramFilterCategory(category: .miniApps), presence: nil, subscribers: nil, ignoreStatus: true), index, true))
             index += 1
             
-            entries.append(.separator(index, customTheme(), strings().selectPeersChats))
+            entries.append(.separator(index, customTheme(), L.selectPeers.chats))
             index += 1
 
         }
@@ -1321,7 +1230,7 @@ public class SelectContactsBehavior : SelectPeersBehavior {
     public let isLookSavedMessage: Bool
     public let savedStatus: String?
     
-    public init(settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT32_MAX, blocks: [SelectPeersBlock] = [], additionTopItem: SelectPeers_AdditionTopItem? = nil, defaultSelected: [PeerId] = [], customTheme: @escaping()->GeneralRowItem.Theme = { GeneralRowItem.Theme() }, isLookSavedMessage: Bool = true, savedStatus: String? = nil) {
+    public init(settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT32_MAX, blocks: [SelectPeersBlock] = [], additionTopItem: SelectPeers_AdditionTopItem? = nil, defaultSelected: [PeerId] = [], customTheme: @escaping()->SelectPeersTheme = { SelectPeersTheme() }, isLookSavedMessage: Bool = true, savedStatus: String? = nil) {
         self.defaultSelected = defaultSelected
         self.blocks = blocks
         self.additionTopItem = additionTopItem
@@ -1456,682 +1365,45 @@ public class SelectContactsBehavior : SelectPeersBehavior {
     
 }
 
-public final class SelectPeersControllerView: View, TokenizedProtocol {
-    public let tableView: TableView = TableView()
-    public let tokenView: TokenizedView
-    private let separatorView: View = View()
-    private let containerView: View = View()
-
-    public static let edgeInset: CGFloat = 20
-    public static let topInset: CGFloat = 64
-    public static let bottomInset: CGFloat = 20
-    public static let containerCornerRadius: CGFloat = 16
-
-    public required init(frame frameRect: NSRect) {
-        let containerWidth = max(0, frameRect.width - 2 * Self.edgeInset)
-        tokenView = TokenizedView(frame: NSMakeRect(0, 0, max(0, containerWidth - 20), 30), localizationFunc: { key in
-            return translate(key: key, [])
-        }, placeholderKey: "Compose.SelectGroupUsers.Placeholder")
-
-        super.init(frame: frameRect)
-
-        containerView.layer?.cornerRadius = Self.containerCornerRadius
-        containerView.layer?.masksToBounds = true
-
-        addSubview(containerView)
-        containerView.addSubview(tableView)
-        containerView.addSubview(tokenView)
-        containerView.addSubview(separatorView)
-
-        tokenView.delegate = self
-        needsLayout = true
-        updateLocalizationAndTheme(theme: theme)
-    }
-
-    public override func accessibilityChildren() -> [Any]? {
-        guard TGUIKitAccessibility.isEnabled else {
-            return super.accessibilityChildren()
-        }
-        let ordered: [NSView] = [tokenView, tableView]
-        let rest = containerView.subviews.filter { view in !ordered.contains(where: { $0 === view }) } + subviews.filter { $0 !== containerView }
-        return NSAccessibility.unignoredChildren(from: ordered + rest)
-    }
-
-    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        backgroundColor = .clear
-        containerView.backgroundColor = theme.colors.background
-        separatorView.backgroundColor = theme.colors.border
-    }
-
-    public func tokenizedViewDidChangedHeight(_ view: TokenizedView, height: CGFloat, animated: Bool) {
-        tokenView._change(pos: NSMakePoint(tokenView.frame.minX, 10), animated: animated)
-        tableView.change(size: NSMakeSize(containerView.frame.width, max(0, containerView.frame.height - height - 20)), animated: animated)
-        tableView.change(pos: NSMakePoint(0, height + 20), animated: animated)
-        separatorView.change(pos: NSMakePoint(0, tokenView.frame.maxY + 10), animated: animated)
-    }
-
-    public override func layout() {
-        super.layout()
-        let edge = Self.edgeInset
-        let topInset = Self.topInset
-        let bottomInset = Self.bottomInset
-        containerView.frame = NSMakeRect(edge, topInset, max(0, frame.width - 2 * edge), max(0, frame.height - topInset - bottomInset))
-        tokenView.frame = NSMakeRect(0, 10, max(0, containerView.frame.width - 20), 30)
-        tokenView.centerX()
-        tableView.frame = NSMakeRect(0, 50, containerView.frame.width, max(0, containerView.frame.height - 50))
-        separatorView.frame = NSMakeRect(0, tokenView.frame.maxY + 10, containerView.frame.width, .borderSize)
-    }
-    
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+public func closeSelectModalPeers(in window: Window? = nil) {
+    let target = window ?? InputDataUIHooks.shared.mainWindow()
+    for case let modal as LoomModalController in activeModalControllers(for: target) where modal.screen.screenId == "app.peer_picker" {
+        modal.close()
     }
 }
 
-open class SelectPeersMainController<T,I,R>: GenericViewController<R> where R:NSView {
-    public let onChange:Promise<T> = Promise()
-    public let onComplete:Promise<T> = Promise()
-    public let onCancel:Promise<Void> = Promise()
-    public var previousResult:ComposeState<I>? = nil
-    public func restart(with result:ComposeState<I>) {
-        self.previousResult = result
-    }
-    
-    public let titles:ComposeTitles
-    fileprivate(set) var enableNext:Bool = true
-    
-    public override func getRightBarViewOnce() -> BarView {
-        return TextButtonBarView(controller: self, text: titles.done, style: navigationButtonStyle)
-    }
-    
-    public override func executeReturn() -> Void {
-        onCancel.set(Signal<Void, NoError>.single(Void()))
-        super.executeReturn()
-    }
-    
-    public override func requestUpdateRightBar() {
-        super.requestUpdateRightBar()
-        rightBarView.style = navigationButtonStyle
-    }
-
-    public override func returnKeyAction() -> KeyHandlerResult {
-         self.executeNext()
-         return .invoked
-    }
-
-    public func nextEnabled(_ enable:Bool) {
-        self.enableNext = enable
-        rightBarView.isEnabled = enable
-    }
-    
-    public func executeNext() -> Void {
-        
-    }
-    
-    public override var enableBack: Bool {
-        return true
-    }
-    
-    public override func loadView() {
-        super.loadView()
-        
-        setCenterTitle(titles.center)
-        
-        self.rightBarView.set(handler:{ [weak self] _ in
-            self?.executeNext()
-        }, for: .Click)
-    }
-    
-    public let context: any AccountContextProtocol
-    
-    public init(titles:ComposeTitles, context: any AccountContextProtocol) {
-        self.titles = titles
-        self.context = context
-        super.init()
-    }
-    
-}
-
-public class SelectPeersController: SelectPeersMainController<[PeerId], Void, SelectPeersControllerView>, Notifable {
-
-    public override var defaultBarTitle: String {
-        return strings().telegramSelectPeersController
-    }
-
-    
-    
-    private let behavior:SelectContactsBehavior
-    private let search:Promise<String> = Promise()
-    private let disposable:MetaDisposable = MetaDisposable()
-    public let interactions:SelectPeerInteraction = SelectPeerInteraction()
-    private var previous:Atomic<[SelectPeerEntry]?> = Atomic(value:nil)
-    private let tokenDisposable: MetaDisposable = MetaDisposable()
-    private let isNewGroup: Bool
-    private var limitsConfiguration: LimitsConfiguration? {
-        didSet {
-            if oldValue == nil {
-                requestUpdateCenterBar()
-                return
-            }
-            if let limitsConfiguration = limitsConfiguration {
-                self.interactions.update({$0.withUpdateLimit(limitsConfiguration.maxGroupMemberCount)})
-                if limitsConfiguration != oldValue  {
-                    requestUpdateCenterBar()
-                }
-            }
+public func selectModalPeers(window: Window, context: any AccountContextProtocol, title: String, status: String? = nil, settings: SelectPeerSettings = [.contacts, .remote], excludePeerIds: [PeerId] = [], limit: Int32 = INT_MAX, behavior: SelectPeersBehavior? = nil, confirmation: @escaping ([PeerId]) -> Signal<Bool, NoError> = { _ in return .single(true) }, linkInvation: ((Int) -> Void)? = nil, selectedPeerIds: Set<PeerId> = Set(), okTitle: String = translate(key: "Modal.OK", []), morphSource: (() -> NSView?)? = nil, preventsConcurrentConfirmation: Bool = false) -> Signal<[PeerId], NoError> {
+    let resultPromise: Promise<[PeerId]> = Promise()
+    let dismissed = DisposableSet()
+    guard let modal = makeSelectPeersModalController(
+        context: context,
+        title: title,
+        status: status,
+        settings: settings,
+        excludePeerIds: excludePeerIds,
+        limit: limit,
+        confirmation: confirmation,
+        behavior: behavior,
+        linkInvation: linkInvation,
+        selectedPeerIds: selectedPeerIds,
+        okTitle: okTitle,
+        preventsConcurrentConfirmation: preventsConcurrentConfirmation,
+        onResult: { peerIds in
+            resultPromise.set(.single(peerIds))
+        },
+        onClose: {
+            dismissed.dispose()
         }
+    ) else {
+        return .complete()
     }
-    
-    public func notify(with value: Any, oldValue: Any, animated: Bool) {
-        if let value = value as? SelectPeerPresentation, let oldValue = oldValue as? SelectPeerPresentation {
-            
-            let added = value.selected.subtracting(oldValue.selected)
-            let removed = oldValue.selected.subtracting(value.selected)
-            
-            if added.count == 0 && value.isLimitReached {
-                alert(for: context.window, info: strings().composeCreateGroupLimitError)
-            }
-            
-            let tokens = value.orderedSelected.filter { added.contains($0) }.map {
-                return SearchToken(name: value.peers[$0]?.compactDisplayTitle ?? strings().peerDeletedUser, uniqueId: $0.toInt64())
-            }
-            genericView.tokenView.addTokens(tokens: tokens, animated: animated)
-            
-            let idsToRemove:[Int64] = removed.map {
-                $0.toInt64()
-            }
-            genericView.tokenView.removeTokens(uniqueIds: idsToRemove, animated: animated)
-            
-            self.nextEnabled(!value.selected.isEmpty || isNewGroup)
-            
-            
-            
-            if let limits = limitsConfiguration {
-                let attributed = NSMutableAttributedString()
-                _ = attributed.append(string: strings().telegramSelectPeersController, color: theme.colors.text, font: .medium(.title))
-                _ = attributed.append(string: "   ")
-                _ = attributed.append(string: "\(interactions.presentation.selected.count.formattedWithSeparator)/\(limits.maxSupergroupMemberCount.formattedWithSeparator)", color: theme.colors.grayText, font: .normal(.title))
-                self.centerBarView.text = attributed
-                self.centerBarView.setAccessibilityLabel(strings().voiceOverSelectPeersCounter(strings().telegramSelectPeersController, interactions.presentation.selected.count.formattedWithSeparator, limits.maxSupergroupMemberCount.formattedWithSeparator))
-            } else {
-                self.centerBarView.setAccessibilityLabel(nil)
-                setCenterTitle(defaultBarTitle)
-            }
-            
-        }
-    }
-    
-    public override func requestUpdateCenterBar() {
-        notify(with: interactions.presentation, oldValue: interactions.presentation, animated: false)
-    }
-    
-    public func isEqual(to other: Notifable) -> Bool {
-        if  other is SelectPeersController {
-            return true
-        }
-        return false
-    }
-    
-    public override func returnKeyAction() -> KeyHandlerResult {
-        return super.returnKeyAction()
-    }
-
-    public override func viewDidLoad() {
-        super.viewDidLoad()
-        self.nextEnabled(false)
-        
-
-        let context = self.context
-        let account = self.context.account
-        let interactions = self.interactions
-        let behavior = self.behavior
-        
-        interactions.add(observer: self)
-        
-        search.set(genericView.tokenView.textUpdater)
-        
-        tokenDisposable.set(genericView.tokenView.tokensUpdater.start(next: { tokens in
-            let ids = Set(tokens.map({PeerId($0.uniqueId)}))
-            let unselected = interactions.presentation.selected.symmetricDifference(ids)
-            
-            interactions.update( { unselected.reduce($0, { current, value in
-                return current.deselect(peerId: value)
-            })})
-        }))
-        
-        let previous = self.previous
-        let initialSize = atomicSize
-        
-        let limitsSignal:Signal<LimitsConfiguration?, NoError> = isNewGroup ? account.postbox.preferencesView(keys: [PreferencesKeys.limitsConfiguration]) |> map { values -> LimitsConfiguration? in
-            return values.values[PreferencesKeys.limitsConfiguration]?.get(LimitsConfiguration.self)
-        } : .single(nil)
-        
-        let first: Atomic<Bool> = Atomic(value: true)
-        
-        let transition = combineLatest(queue: prepareQueue, hiddenChatsFiltered(behavior, context: context, search: search.get() |> distinctUntilChanged |> map {SearchState(state: .None, request: $0)}), limitsSignal) |> mapToQueue { entries, limits -> Signal<(TableUpdateTransition, LimitsConfiguration?), NoError> in
-            return prepareEntries(from: previous.swap(entries.0), to: entries.0, context: context, initialSize: initialSize.modify({$0}), animated: false, interactions: interactions, contextMenuItems: behavior.contextMenuItems, scroll: entries.1 ? .up(false) : .none(nil)) |> runOn(first.swap(false) ? .mainQueue() : prepareQueue) |> map { ($0, limits) }
-        } |> deliverOnMainQueue
-        
-        disposable.set(transition.start(next: { [weak self] transition, limits in
-            self?.readyOnce()
-            self?.genericView.tableView.merge(with: transition)
-            self?.limitsConfiguration = limits
-        }))
-    }
-    
-    
-    
-    public var tokenView:TokenizedView {
-        return genericView.tokenView
-    }
-    
-    
-    public init(titles: ComposeTitles, context: any AccountContextProtocol, settings:SelectPeerSettings = [.contacts], excludePeerIds:[PeerId] = [], limit: Int32 = INT32_MAX, isNewGroup: Bool = false, selectedPeers:Set<PeerId> = Set()) {
-        let behavior = SelectContactsBehavior(settings: settings, excludePeerIds: excludePeerIds, limit: limit)
-        self.behavior = behavior
-        self.isNewGroup = isNewGroup
-        super.init(titles: titles, context: context)
-        
-        let peers = context.account.postbox.transaction { transaction in
-            return selectedPeers.map {
-                transaction.getPeer($0)
-            }.compactMap { $0 }
-        } |> deliverOnMainQueue
-        
-        _ = peers.start(next: { [weak self] peers in
-            self?.interactions.update { state in
-                var state = state
-                for peer in peers  {
-                    state = state.withToggledSelected(peer.id, peer: peer)
-                }
-                return state
-            }
-        })
-        
-    }
-
-    public override func firstResponder() -> NSResponder? {
-        return genericView.tokenView
-    }
-    
-    public override func becomeFirstResponder() -> Bool? {
-        return true
-    }
-
-    public override func executeNext() {
-        onComplete.set(.single(interactions.presentation.orderedSelected))
-    }
-
-    deinit {
-        disposable.dispose()
-        tokenDisposable.dispose()
-        interactions.remove(observer: self)
-    }
-    
-}
-
-fileprivate class SelectPeersView : View {
-    public let tableView:TableView = TableView()
-
-    public var customTheme: (()->GeneralRowItem.Theme)? = nil {
-        didSet {
-            updateLocalizationAndTheme(theme: theme)
-        }
-    }
-
-    var bottomInset: CGFloat = 60 {
-        didSet {
-            needsLayout = true
-        }
-    }
-
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(tableView)
-
-        tableView.layer?.masksToBounds = false
-        tableView.contentView.layer?.masksToBounds = false
-        tableView.view.layer?.masksToBounds = false
-
-        tableView.getBackgroundColor = { [weak self] in
-            return self?.customTheme?().backgroundColor ?? theme.colors.background
-        }
-
-        updateLocalizationAndTheme(theme: theme)
-        layout()
-    }
-
-    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        backgroundColor = customTheme?().backgroundColor ?? theme.colors.background
-    }
-
-    fileprivate override func layout() {
-        super.layout()
-        tableView.frame = NSMakeRect(0, 50, frame.width, frame.height - 50 - bottomInset)
-    }
-
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-}
-
-
-open class SelectPeersModalController : ModalViewController, Notifable {
-    
-    private let behavior:SelectPeersBehavior
-    private let search:Promise<SearchState> = Promise()
-    private let disposable:MetaDisposable = MetaDisposable()
-    public let interactions:SelectPeerInteraction = SelectPeerInteraction()
-    private var previous:Atomic<[SelectPeerEntry]?> = Atomic(value:nil)
-    private let context: any AccountContextProtocol
-    private let defaultTitle:String
-    private let confirmation:([PeerId])->Signal<Bool,NoError>
-    fileprivate let onComplete:Promise<[PeerId]> = Promise()
-    private let completeDisposable = MetaDisposable()
-    private let tokenDisposable = MetaDisposable()
-    private let selectedPeerIds: Set<PeerId>
-    private let okTitle: String
-    private let defaultStatus: String?
-    public let tokenView: TokenizedView
-    public func notify(with value: Any, oldValue: Any, animated: Bool) {
-        if let value = value as? SelectPeerPresentation, let oldValue = oldValue as? SelectPeerPresentation {
-            if behavior.limit > 1 {
-
-                let added = value.selected.subtracting(oldValue.selected)
-                let removed = oldValue.selected.subtracting(value.selected)
-
-                if value.selected.count > behavior.limit, let first = added.first {
-                    behavior.limitReached()
-                    DispatchQueue.main.async {
-                        if let peer = value.peers[first] {
-                            self.interactions.toggleSelection(peer)
-                        }
-                    }
-                } else {
-
-                    let tokens = value.orderedSelected.filter { added.contains($0) }.map {
-                        return SearchToken(name: value.peers[$0]?.compactDisplayTitle ?? strings().peerDeletedUser, uniqueId: $0.toInt64())
-                    }
-
-                    tokenView.addTokens(tokens: tokens, animated: animated)
-
-                    let idsToRemove:[Int64] = removed.map {
-                        $0.toInt64()
-                    }
-                    tokenView.removeTokens(uniqueIds: idsToRemove, animated: animated)
-
-                    modal?.interactions?.updateEnables(!isConfirming && (!preventsConcurrentConfirmation || !value.selected.isEmpty))
-                }
-
-            }
-        }
-    }
-    
-    public override func firstResponder() -> NSResponder? {
-        return tokenView
-    }
-    
-    public override var dynamicSize: Bool {
-        return true
-    }
-    
-    override open func measure(size: NSSize) {
-        self.modal?.resize(with:NSMakeSize(genericView.frame.width, min(size.height - 120, max(genericView.tableView.listHeight, 400))), animated: false)
-    }
-
-    public func updateSize(_ animated: Bool) {
-        if let contentSize = self.modal?.window.contentView?.frame.size {
-            self.modal?.resize(with:NSMakeSize(genericView.frame.width, min(contentSize.height - 120, max(genericView.tableView.listHeight, 400))), animated: animated)
-        }
-    }
-    
-    public override func escapeKeyAction() -> KeyHandlerResult {
-        return .rejected
-    }
-    
-    public func isEqual(to other: Notifable) -> Bool {
-        if let other = other as? ModalViewController {
-            return other == self
-        }
-        return false
-    }
-    
-    fileprivate var genericView:SelectPeersView {
-        return self.view as! SelectPeersView
-    }
-    
-    public override func viewClass() -> AnyClass {
-        return SelectPeersView.self
-    }
-    
-    public override var modal: Modal? {
-        didSet {
-            if behavior.limit > 1 {
-                modal?.interactions?.updateEnables(false)
-            }
-        }
-    }
-    
-    public override func viewDidLoad() {
-        super.viewDidLoad()
-        
-        let context = self.context
-        let interactions = self.interactions
-        let initialSize = atomicSize
-        let account = context.account
-        let behavior = self.behavior
-        genericView.customTheme = behavior.customTheme
-        genericView.bottomInset = behavior.limit == 1 ? 0 : 60
-        
-        
-        let selectedPeerIds = self.selectedPeerIds
-        
-        let peers: Signal<[Peer], NoError> = context.account.postbox.transaction { transaction in
-            var peers:[Peer] = []
-            for peerId in selectedPeerIds.sorted() {
-                if let peer = transaction.getPeer(peerId) {
-                    peers.append(peer)
-                } else if peerId.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace {
-                    peers.append(TelegramFilterCategory(category: .init(rawValue: Int32(peerId.id._internalGetInt64Value()))))
-                }
-            }
-            return peers
-        } |> deliverOnMainQueue
-        
-        _ = peers.start(next: { peers in
-            interactions.update { current in
-                var current = current
-                for peer in peers {
-                    current = current.withToggledSelected(peer.id, peer: peer)
-                }
-                return current
-            }
-        })
-         
-        interactions.close = { [weak self] in
-            self?.close()
-        }
-        
-        interactions.add(observer: self)
-        
-        search.set(tokenView.textUpdater |> map {SearchState(state: .None, request: $0)})
-
-        tokenDisposable.set(tokenView.tokensUpdater.start(next: { tokens in
-            let ids = Set(tokens.map({PeerId($0.uniqueId)}))
-            let unselected = interactions.presentation.selected.symmetricDifference(ids)
-            
-            interactions.update( { unselected.reduce($0, { current, value in
-                return current.deselect(peerId: value)
-            })})
-        }))
-        
-        let previous = self.previous
-        
-        var singleAction:((Peer)->Void)? = nil
-        if behavior.limit == 1 {
-            singleAction = { [weak self] peer in
-                
-                _ = (account.postbox.transaction { transaction -> Void in
-                    updatePeersCustom(transaction: transaction, peers: [peer], update: { _, updated -> Peer? in
-                        return updated
-                    })
-                }).start()
-            self?.confirmSelected([peer.id], [peer])
-            }
-        }
-        
-        let first: Atomic<Bool> = Atomic(value: true)
-        let tokenView = self.tokenView
-        let customTheme = behavior.customTheme
-
-        let transition = hiddenChatsFiltered(behavior, context: context, search: search.get() |> distinctUntilChanged, linkInvation: linkInvation) |> mapToQueue { entries, updateSearch -> Signal<TableUpdateTransition, NoError> in
-            var allEntries = entries
-            allEntries.append(.search(.init()))
-            allEntries.sort()
-            return prepareEntries(from: previous.swap(allEntries), to: allEntries, context: context, initialSize: initialSize.modify({$0}), animated: false, interactions:interactions, singleAction: singleAction, contextMenuItems: behavior.contextMenuItems, scroll: updateSearch ? .up(false) : .none(nil), tokenView: tokenView, customTheme: customTheme()) |> runOn(first.swap(false) ? .mainQueue() : prepareQueue)
-        } |> deliverOnMainQueue
-
-        disposable.set(transition.start(next: { [weak self] transition in
-            self?.genericView.tableView.merge(with: transition)
-            self?.readyOnce()
-        }))
-    }
-    
-    private let linkInvation: ((Int)->Void)?
-    private let preventsConcurrentConfirmation: Bool
-    private var isConfirming = false
-
-    public init(context: any AccountContextProtocol, title:String, status: String? = nil, settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT32_MAX, confirmation:@escaping([PeerId])->Signal<Bool,NoError>, behavior: SelectPeersBehavior? = nil, linkInvation:((Int)->Void)? = nil, selectedPeerIds: Set<PeerId> = Set(), okTitle: String = strings().modalOK, preventsConcurrentConfirmation: Bool = false) {
-        self.context = context
-        self.defaultTitle = title
-        self.defaultStatus = status
-        self.preventsConcurrentConfirmation = preventsConcurrentConfirmation
-        self.confirmation = confirmation
-        self.linkInvation = linkInvation
-        let behavior = behavior ?? SelectContactsBehavior(settings: settings, excludePeerIds: excludePeerIds, limit: limit)
-        self.behavior = behavior
-        self.selectedPeerIds = selectedPeerIds
-        self.okTitle = okTitle
-        let customTheme = behavior.customTheme
-        self.tokenView = TokenizedView(frame: NSMakeRect(0, 0, 340, 30), localizationFunc: { key in
-            return translate(key: key, [])
-        }, placeholderKey: "SearchField.Search", customTheme: {
-            let custom = customTheme()
-            return TokenizedView.Theme(background: custom.backgroundColor,
-                                       grayBackground: custom.grayBackground,
-                                       textColor: custom.textColor,
-                                       grayTextColor: custom.grayTextColor,
-                                       underSelectColor: custom.underSelectedColor,
-                                       accentColor: custom.accentColor,
-                                       accentSelectColor: custom.accentSelectColor,
-                                       redColor: custom.redColor)
-        })
-        super.init(frame: NSMakeRect(0, 0, 360, 380))
-        self.tokenView.appearance = customTheme().appearance
-        bar = .init(height: 0)
-        completeDisposable.set((onComplete.get() |> take(1) |> deliverOnMainQueue).start(completed: { [weak self] in
-            self?.close()
-        }))
-    }
-    
-    public func confirmSelected(_ peerIds:[PeerId], _ peers:[Peer]) {
-        if preventsConcurrentConfirmation {
-            guard !isConfirming, !peerIds.isEmpty else {
-                return
-            }
-            isConfirming = true
-            modal?.interactions?.updateEnables(false)
-            modal?.interactions?.updateDone { $0.set(text: strings().selectPeersControllerInviting, for: .Normal) }
-        }
-        let signal = context.account.postbox.transaction { transaction -> Void in
-            updatePeersCustom(transaction: transaction, peers: peers.filter { $0.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace }, update: { (_, updated) -> Peer? in
-                return updated
-            })
-        } |> deliverOnMainQueue |> mapToSignal { [weak self] () -> Signal<[PeerId], NoError> in
-            if let strongSelf = self {
-                let confirmation = strongSelf.confirmation(peerIds)
-                let result: Signal<Bool, NoError>
-                if strongSelf.preventsConcurrentConfirmation {
-                    result = confirmation |> deliverOnMainQueue |> beforeNext { [weak self] accepted in
-                        if !accepted, let self {
-                            self.isConfirming = false
-                            self.modal?.interactions?.updateDone { $0.set(text: self.behavior.okTitle ?? self.okTitle, for: .Normal) }
-                            self.modal?.interactions?.updateEnables(!self.interactions.presentation.selected.isEmpty)
-                        }
-                    }
-                } else {
-                    result = confirmation
-                }
-                return result |> filter { $0 } |> map {  _ -> [PeerId] in
-                    return peerIds
-                }
-            }
-            return .complete()
-        }
-        onComplete.set(signal)
-    }
-    
-    public override func returnKeyAction() -> KeyHandlerResult {
-        if !interactions.presentation.peers.values.isEmpty {
-            self.confirmSelected(interactions.presentation.orderedSelected, Array(interactions.presentation.peers.values))
-        }
-        
-        return .invoked
-    }
-    
-    public override var modalHeader: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? {
-        return (left: ModalHeaderData(image: TelegramThemeHooks.shared.image(.iconChatSearchCancel).precomposed(behavior.customTheme().accentColor), handler: {  [weak self] in
-            self?.close()
-        }), center: ModalHeaderData(title: self.defaultTitle, subtitle: self.defaultStatus), right: nil)
-    }
-    
-    public override var modalTheme: ModalViewController.Theme {
-        let customTheme = behavior.customTheme()
-        return .init(text: customTheme.textColor, grayText: customTheme.grayTextColor, background: customTheme.backgroundColor, border: .clear, accent: customTheme.accentColor, grayForeground: customTheme.grayBackground, listBackground: customTheme.backgroundColor)
-    }
-    
-    public override var containerBackground: NSColor {
-        return behavior.customTheme().backgroundColor
-    }
-    
-    public override var modalInteractions: ModalInteractions? {
-        if behavior.limit == 1 {
-            return nil
-        } else {
-            return ModalInteractions(acceptTitle: behavior.okTitle ?? self.okTitle, accept: { [weak self] in
-                if let interactions = self?.interactions {
-                   self?.confirmSelected(interactions.presentation.orderedSelected, Array(interactions.presentation.peers.values))
-                }
-            }, drawBorder: false, height: 50, singleButton: true, customTheme: { [weak self] in
-                return self?.modalTheme ?? .init()
-            })
-            
-            
-        }
-    }
-    
-
-    deinit {
-        disposable.dispose()
-        interactions.remove(observer: self)
-        completeDisposable.dispose()
-        tokenDisposable.dispose()
-    }
-    
-}
-
-
-public func selectModalPeers(window: Window, context: any AccountContextProtocol, title:String, status: String? = nil, settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT_MAX, behavior: SelectPeersBehavior? = nil, confirmation:@escaping ([PeerId]) -> Signal<Bool,NoError> = {_ in return .single(true) }, linkInvation:((Int)->Void)? = nil, selectedPeerIds: Set<PeerId> = Set(), okTitle: String = strings().modalOK, morphSource: (() -> NSView?)? = nil, preventsConcurrentConfirmation: Bool = false) -> Signal<[PeerId], NoError> {
-
-    let modal = SelectPeersModalController(context: context, title: title, status: status, settings: settings, excludePeerIds: excludePeerIds, limit: limit, confirmation: confirmation, behavior: behavior, linkInvation: linkInvation, selectedPeerIds: selectedPeerIds, okTitle: okTitle, preventsConcurrentConfirmation: preventsConcurrentConfirmation)
 
     showModal(with: modal, for: window, morphSource: morphSource)
 
-    let result = modal.onComplete.get() |> take(1)
-    let dismissed = DisposableSet()
+    let result = resultPromise.get() |> take(1)
+    let previousDeinit = modal.onDeinit
     modal.onDeinit = {
+        previousDeinit?()
         dismissed.dispose()
     }
 
@@ -2147,10 +1419,9 @@ public func selectModalPeers(window: Window, context: any AccountContextProtocol
         })
         return disposable
     }
-
 }
 
-private func hiddenChatsFiltered(_ behavior: SelectPeersBehavior, context: any AccountContextProtocol, search: Signal<SearchState, NoError>, linkInvation: ((Int)->Void)? = nil) -> Signal<([SelectPeerEntry], Bool), NoError> {
+func hiddenChatsFiltered(_ behavior: SelectPeersBehavior, context: any AccountContextProtocol, search: Signal<SearchState, NoError>, linkInvation: ((Int)->Void)? = nil) -> Signal<([SelectPeerEntry], Bool), NoError> {
     let showsStrangers = behavior.showsHiddenStrangers
     let currentQuery = Atomic<String>(value: "")
     let signal = behavior.start(context: context, search: search |> map { state -> SearchState in

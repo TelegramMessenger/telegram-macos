@@ -11,15 +11,7 @@ import AudioPlayerCore
 import ChatHistoryModel
 import RichTextEditorUI
 import RichTextEditorCore
-import TelegramUtils
 import TelegramMedia
-import TelegramMediaUtils
-import TelegramMediaResources
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
 
 public protocol ChatInputControllerView: NSView {
     var inputView: ChatInputView { get }
@@ -36,20 +28,33 @@ public enum ChatInputStickerPackPreviewSource : Hashable {
 }
 
 @available(macOS 10.15, *)
-public struct ChatInputWalletHooks {
-    public var normalizeTransferAddress: (String) -> String? = { _ in nil }
-    public let walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)?
-    public let makeWalletSendController: (any AccountContextProtocol, any ChatWalletContext, ChatWalletSendRecipient, ChatWalletSendHandlers) -> ModalViewController
+public extension AppAction where Input == Void, Output == (any ChatWalletContext)? {
+    static var chatInputWalletContext: Self { .init("chatInput.walletContext") }
+}
 
-    public var makeWalletSendControllerWithContext: ((any AccountContextProtocol, any ChatWalletContext, ChatWalletSendRecipient, ChatWalletSendHandlers, AnalyticsContext) -> ModalViewController)?
+@available(macOS 10.15, *)
+public extension AppAction where Input == (any ChatWalletContext, ChatWalletSendRecipient, ChatWalletSendHandlers), Output == ModalViewController? {
+    static var chatInputMakeWalletSendController: Self { .init("chatInput.makeWalletSendController") }
+}
 
-    public func makeWalletSendControllerObserved(_ context: any AccountContextProtocol, _ walletContext: any ChatWalletContext, _ recipient: ChatWalletSendRecipient, _ handlers: ChatWalletSendHandlers, analyticsContext: AnalyticsContext) -> ModalViewController {
+@available(macOS 10.15, *)
+public extension AppAction where Input == (any ChatWalletContext, ChatWalletSendRecipient, ChatWalletSendHandlers, AnalyticsContext), Output == ModalViewController? {
+    static var chatInputMakeWalletSendControllerWithContext: Self { .init("chatInput.makeWalletSendControllerWithContext") }
+}
+
+@available(macOS 10.15, *)
+public enum ChatInputWalletAppActions {
+    public static func makeWalletSendControllerObserved(_ context: any AccountContextProtocol, _ walletContext: any ChatWalletContext, _ recipient: ChatWalletSendRecipient, _ handlers: ChatWalletSendHandlers, analyticsContext: AnalyticsContext) -> ModalViewController? {
         let presentation = analyticsContext.beginPresentation()
-        let controller: ModalViewController
-        if let makeWalletSendControllerWithContext {
-            controller = makeWalletSendControllerWithContext(context, walletContext, recipient, handlers, analyticsContext)
+        let made: ModalViewController?
+        if AppActions.isRegistered(.chatInputMakeWalletSendControllerWithContext) {
+            made = AppActions.perform(.chatInputMakeWalletSendControllerWithContext, context, (walletContext, recipient, handlers, analyticsContext)) ?? nil
         } else {
-            controller = makeWalletSendController(context, walletContext, recipient, handlers)
+            made = AppActions.perform(.chatInputMakeWalletSendController, context, (walletContext, recipient, handlers)) ?? nil
+        }
+        guard let controller = made else {
+            presentation.end()
+            return nil
         }
         controller.analyticsContext = analyticsContext
         let onDeinit = controller.onDeinit
@@ -59,25 +64,58 @@ public struct ChatInputWalletHooks {
         }
         return controller
     }
-
-    public init(walletContext: @escaping (any AccountContextProtocol) -> (any ChatWalletContext)?,
-                makeWalletSendController: @escaping (any AccountContextProtocol, any ChatWalletContext, ChatWalletSendRecipient, ChatWalletSendHandlers) -> ModalViewController) {
-        self.walletContext = walletContext
-        self.makeWalletSendController = makeWalletSendController
-    }
 }
 
-public struct ChatInputUIHooks {
-    public let makeEntertainmentsPopover: (ChatInteraction) -> ViewController
-    public let makeSuggestPostPanelModel: (ChatInterfaceState.ChannelSuggestPost, any AccountContextProtocol) -> ChatAccessoryModel
-    public let makeUrlPreviewModel: (any AccountContextProtocol, TelegramMediaWebpage, String) -> ChatAccessoryModel
-    public let makeEditMessageModel: (ChatEditState, any AccountContextProtocol) -> ChatAccessoryModel
-    public let makeForwardPanelModel: ([Message], Bool, any AccountContextProtocol) -> ChatAccessoryModel
-    public let makeForwardMessagesModal: (any AccountContextProtocol, [Message]) -> ModalViewController
-    public let makeTranslateModal: (any AccountContextProtocol, String?, String, ChatTextInputState, @escaping (NSAttributedString) -> Void, @escaping (NSAttributedString) -> Void) -> ModalViewController
-    public var makeTranslateModalWithContext: ((any AccountContextProtocol, String?, String, ChatTextInputState, PeerId?, AnalyticsContext, @escaping (NSAttributedString) -> Void, @escaping (NSAttributedString) -> Void) -> ModalViewController)?
+public extension AppAction where Input == ChatInterfaceState.ChannelSuggestPost, Output == ChatAccessoryModel {
+    static var chatInputMakeSuggestPostPanelModel: Self { .init("chatInput.makeSuggestPostPanelModel") }
+}
 
-    public func makeTranslateModalObserved(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ draft: ChatTextInputState, alwaysUsePeerId: PeerId?, analyticsContext: AnalyticsContext, onUse: @escaping (NSAttributedString) -> Void, onSend: @escaping (NSAttributedString) -> Void) -> ModalViewController {
+public extension AppAction where Input == (TelegramMediaWebpage, String), Output == ChatAccessoryModel {
+    static var chatInputMakeUrlPreviewModel: Self { .init("chatInput.makeUrlPreviewModel") }
+}
+
+public extension AppAction where Input == ChatEditState, Output == ChatAccessoryModel {
+    static var chatInputMakeEditMessageModel: Self { .init("chatInput.makeEditMessageModel") }
+}
+
+public extension AppAction where Input == ([Message], Bool), Output == ChatAccessoryModel {
+    static var chatInputMakeForwardPanelModel: Self { .init("chatInput.makeForwardPanelModel") }
+}
+
+public extension AppAction where Input == [Message], Output == ModalViewController? {
+    static var chatInputMakeForwardMessagesModal: Self { .init("chatInput.makeForwardMessagesModal") }
+}
+
+public extension AppAction where Input == (String?, String, ChatTextInputState, (NSAttributedString) -> Void, (NSAttributedString) -> Void), Output == ModalViewController? {
+    static var chatInputMakeTranslateModal: Self { .init("chatInput.makeTranslateModal") }
+}
+
+public extension AppAction where Input == (String?, String, ChatTextInputState, PeerId?, AnalyticsContext, (NSAttributedString) -> Void, (NSAttributedString) -> Void), Output == ModalViewController? {
+    static var chatInputMakeTranslateModalWithContext: Self { .init("chatInput.makeTranslateModalWithContext") }
+}
+
+public extension AppAction where Input == (String?, String, String, [MessageTextEntity], [Block], ([Block]) -> Void), Output == ModalViewController? {
+    static var chatInputMakeRichTranslateModal: Self { .init("chatInput.makeRichTranslateModal") }
+}
+
+public extension AppAction where Input == (String?, String, String, [MessageTextEntity], [Block], AnalyticsContext, ([Block]) -> Void), Output == ModalViewController? {
+    static var chatInputMakeRichTranslateModalWithContext: Self { .init("chatInput.makeRichTranslateModalWithContext") }
+}
+
+public extension AppAction where Input == (PeerId?, [ChatInputStickerPackPreviewSource]), Output == ModalViewController? {
+    static var chatInputMakeStickerPackPreview: Self { .init("chatInput.makeStickerPackPreview") }
+}
+
+public extension AppAction where Input == ((StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, (String, CGRect?) -> Void), Output == ViewController? {
+    static var chatInputMakeEmojiPicker: Self { .init("chatInput.makeEmojiPicker") }
+}
+
+public extension AppAction where Input == (AnalyticsContext, (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, (String, CGRect?) -> Void), Output == ViewController? {
+    static var chatInputMakeEmojiPickerWithContext: Self { .init("chatInput.makeEmojiPickerWithContext") }
+}
+
+public enum ChatInputAppActions {
+    public static func makeTranslateModalObserved(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ draft: ChatTextInputState, alwaysUsePeerId: PeerId?, analyticsContext: AnalyticsContext, onUse: @escaping (NSAttributedString) -> Void, onSend: @escaping (NSAttributedString) -> Void) -> ModalViewController? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -89,17 +127,14 @@ public struct ChatInputUIHooks {
                 callback(current.isExcluded || current.scope?.isValid != true ? chatInputTextExcludingAnalytics(translated) : translated)
             }
         }
-        if let makeTranslateModalWithContext {
-            return makeTranslateModalWithContext(context, from, toLang, draft, alwaysUsePeerId, origin, guarded(onUse), guarded(onSend))
+        if AppActions.isRegistered(.chatInputMakeTranslateModalWithContext) {
+            return AppActions.perform(.chatInputMakeTranslateModalWithContext, context, (from, toLang, draft, alwaysUsePeerId, origin, guarded(onUse), guarded(onSend))) ?? nil
         } else {
-            return makeTranslateModal(context, from, toLang, draft, guarded(onUse), guarded(onSend))
+            return AppActions.perform(.chatInputMakeTranslateModal, context, (from, toLang, draft, guarded(onUse), guarded(onSend))) ?? nil
         }
     }
 
-    public let makeRichTranslateModal: (any AccountContextProtocol, String?, String, String, [MessageTextEntity], [Block], @escaping ([Block]) -> Void) -> ModalViewController
-    public var makeRichTranslateModalWithContext: ((any AccountContextProtocol, String?, String, String, [MessageTextEntity], [Block], AnalyticsContext, @escaping ([Block]) -> Void) -> ModalViewController)?
-
-    public func makeRichTranslateModalObserved(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ text: String, _ entities: [MessageTextEntity], _ blocks: [Block], analyticsContext: AnalyticsContext, onUse: @escaping ([Block], AnalyticsContext) -> Void) -> ModalViewController {
+    public static func makeRichTranslateModalObserved(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ text: String, _ entities: [MessageTextEntity], _ blocks: [Block], analyticsContext: AnalyticsContext, onUse: @escaping ([Block], AnalyticsContext) -> Void) -> ModalViewController? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -111,24 +146,17 @@ public struct ChatInputUIHooks {
                 onUse(blocks, current)
             }
         }
-        if let makeRichTranslateModalWithContext {
-            return makeRichTranslateModalWithContext(context, from, toLang, text, entities, blocks, origin, guarded(origin))
+        if AppActions.isRegistered(.chatInputMakeRichTranslateModalWithContext) {
+            return AppActions.perform(.chatInputMakeRichTranslateModalWithContext, context, (from, toLang, text, entities, blocks, origin, guarded(origin))) ?? nil
         } else {
             let unresolved = Analytics.shared.unresolvedContext()
             let presentation = unresolved.beginPresentation()
             defer { presentation.end() }
-            return makeRichTranslateModal(context, from, toLang, text, entities, blocks, guarded(unresolved))
+            return AppActions.perform(.chatInputMakeRichTranslateModal, context, (from, toLang, text, entities, blocks, guarded(unresolved))) ?? nil
         }
     }
-    public let wallet: Any?
-    public let getAudioPlayer: ((any AccountContextProtocol)?) -> APController?
-    public let makeStickerPackPreview: (any AccountContextProtocol, PeerId?, [ChatInputStickerPackPreviewSource]) -> ModalViewController
-    public let resolveInAppLink: (Any?) -> ChatInputInAppLink?
-    public let highlightRichTextSyntax: (String, String, @escaping () -> TelegramPresentationTheme, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void
-    public let makeEmojiPicker: (any AccountContextProtocol, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, @escaping (String, CGRect?) -> Void) -> ViewController
-    public var makeEmojiPickerWithContext: ((any AccountContextProtocol, AnalyticsContext, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, @escaping (String, CGRect?) -> Void) -> ViewController)?
 
-    public func makeEmojiPickerObserved(_ context: any AccountContextProtocol, analyticsContext: AnalyticsContext, sendAnimatedEmoji: @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, sendEmoji: @escaping (String, CGRect?) -> Void) -> ViewController {
+    public static func makeEmojiPickerObserved(_ context: any AccountContextProtocol, analyticsContext: AnalyticsContext, sendAnimatedEmoji: @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, sendEmoji: @escaping (String, CGRect?) -> Void) -> ViewController? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -144,53 +172,52 @@ public struct ChatInputUIHooks {
             defer { presentation.end() }
             sendEmoji(emoji, rect)
         }
-        if let makeEmojiPickerWithContext {
-            return makeEmojiPickerWithContext(context, origin, animated, plain)
+        if AppActions.isRegistered(.chatInputMakeEmojiPickerWithContext) {
+            return AppActions.perform(.chatInputMakeEmojiPickerWithContext, context, (origin, animated, plain)) ?? nil
         } else {
             origin.scope?.exclude()
             let unresolved = Analytics.shared.unresolvedContext()
             let presentation = unresolved.beginPresentation()
             defer { presentation.end() }
-            let controller = makeEmojiPicker(context, animated, plain)
-            controller.analyticsContext = unresolved
+            let controller = AppActions.perform(.chatInputMakeEmojiPicker, context, (animated, plain)) ?? nil
+            controller?.analyticsContext = unresolved
             return controller
         }
     }
+}
+
+@available(macOS 10.15, *)
+public struct ChatInputWalletHooks {
+    public var normalizeTransferAddress: (String) -> String? = { _ in nil }
+
+    public init(normalizeTransferAddress: @escaping (String) -> String? = { _ in nil }) {
+        self.normalizeTransferAddress = normalizeTransferAddress
+    }
+}
+
+public struct ChatInputUIHooks {
+    public let makeEntertainmentsPopover: (ChatInteraction) -> ViewController
+    public let wallet: Any?
+    public let getAudioPlayer: ((any AccountContextProtocol)?) -> APController?
+    public let resolveInAppLink: (Any?) -> ChatInputInAppLink?
+    public let highlightRichTextSyntax: (String, String, @escaping () -> TelegramPresentationTheme, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void
     public let isEntertainmentSidebarAvailable: (NSWindow?) -> Bool
     public let isEntertainmentSidebarVisible: (NSWindow?) -> Bool
     public let updateEntertainmentSidebar: (Bool) -> Void
 
     public init(makeEntertainmentsPopover: @escaping (ChatInteraction) -> ViewController,
-                makeSuggestPostPanelModel: @escaping (ChatInterfaceState.ChannelSuggestPost, any AccountContextProtocol) -> ChatAccessoryModel,
-                makeUrlPreviewModel: @escaping (any AccountContextProtocol, TelegramMediaWebpage, String) -> ChatAccessoryModel,
-                makeEditMessageModel: @escaping (ChatEditState, any AccountContextProtocol) -> ChatAccessoryModel,
-                makeForwardPanelModel: @escaping ([Message], Bool, any AccountContextProtocol) -> ChatAccessoryModel,
-                makeForwardMessagesModal: @escaping (any AccountContextProtocol, [Message]) -> ModalViewController,
-                makeTranslateModal: @escaping (any AccountContextProtocol, String?, String, ChatTextInputState, @escaping (NSAttributedString) -> Void, @escaping (NSAttributedString) -> Void) -> ModalViewController,
-                makeRichTranslateModal: @escaping (any AccountContextProtocol, String?, String, String, [MessageTextEntity], [Block], @escaping ([Block]) -> Void) -> ModalViewController,
                 wallet: Any?,
                 getAudioPlayer: @escaping ((any AccountContextProtocol)?) -> APController?,
-                makeStickerPackPreview: @escaping (any AccountContextProtocol, PeerId?, [ChatInputStickerPackPreviewSource]) -> ModalViewController,
                 resolveInAppLink: @escaping (Any?) -> ChatInputInAppLink?,
                 highlightRichTextSyntax: @escaping (String, String, @escaping () -> TelegramPresentationTheme, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void,
-                makeEmojiPicker: @escaping (any AccountContextProtocol, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, @escaping (String, CGRect?) -> Void) -> ViewController,
                 isEntertainmentSidebarAvailable: @escaping (NSWindow?) -> Bool,
                 updateEntertainmentSidebar: @escaping (Bool) -> Void,
                 isEntertainmentSidebarVisible: @escaping (NSWindow?) -> Bool = { _ in false }) {
         self.makeEntertainmentsPopover = makeEntertainmentsPopover
-        self.makeSuggestPostPanelModel = makeSuggestPostPanelModel
-        self.makeUrlPreviewModel = makeUrlPreviewModel
-        self.makeEditMessageModel = makeEditMessageModel
-        self.makeForwardPanelModel = makeForwardPanelModel
-        self.makeForwardMessagesModal = makeForwardMessagesModal
-        self.makeTranslateModal = makeTranslateModal
-        self.makeRichTranslateModal = makeRichTranslateModal
         self.wallet = wallet
         self.getAudioPlayer = getAudioPlayer
-        self.makeStickerPackPreview = makeStickerPackPreview
         self.resolveInAppLink = resolveInAppLink
         self.highlightRichTextSyntax = highlightRichTextSyntax
-        self.makeEmojiPicker = makeEmojiPicker
         self.isEntertainmentSidebarAvailable = isEntertainmentSidebarAvailable
         self.updateEntertainmentSidebar = updateEntertainmentSidebar
         self.isEntertainmentSidebarVisible = isEntertainmentSidebarVisible
@@ -222,30 +249,12 @@ public struct ChatInputUIHooks {
 
     public static let placeholder = ChatInputUIHooks(makeEntertainmentsPopover: { _ in
         ViewController()
-    }, makeSuggestPostPanelModel: { _, context in
-        ChatAccessoryModel(context: context)
-    }, makeUrlPreviewModel: { context, _, _ in
-        ChatAccessoryModel(context: context)
-    }, makeEditMessageModel: { _, context in
-        ChatAccessoryModel(context: context)
-    }, makeForwardPanelModel: { _, _, context in
-        ChatAccessoryModel(context: context)
-    }, makeForwardMessagesModal: { _, _ in
-        ModalViewController()
-    }, makeTranslateModal: { _, _, _, _, _, _ in
-        ModalViewController()
-    }, makeRichTranslateModal: { _, _, _, _, _, _, _ in
-        ModalViewController()
     }, wallet: nil, getAudioPlayer: { _ in
         nil
-    }, makeStickerPackPreview: { _, _, _ in
-        ModalViewController()
     }, resolveInAppLink: { _ in
         nil
     }, highlightRichTextSyntax: { _, _, _, completion in
         completion(nil)
-    }, makeEmojiPicker: { _, _, _ in
-        ViewController()
     }, isEntertainmentSidebarAvailable: { _ in
         false
     }, updateEntertainmentSidebar: { _ in

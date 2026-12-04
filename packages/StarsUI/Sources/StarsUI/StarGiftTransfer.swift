@@ -23,8 +23,8 @@ func starGiftTransferOutcome(_ transfer: Signal<Never, TransferStarGiftError>) -
 func presentStarGiftTransferFailure(_ error: TransferStarGiftError, window: Window) {
     switch error {
     case .disallowedStarGift:
-        alert(for: window, info: strings().giftSendDisallowError)
+        alert(for: window, info: L.gift.sendDisallowError)
     case .generic:
-        alert(for: window, info: strings().unknownError)
+        alert(for: window, info: L.unscoped.unknownError)
     }
 }

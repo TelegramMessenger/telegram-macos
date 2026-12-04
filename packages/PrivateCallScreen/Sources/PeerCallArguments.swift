@@ -5,44 +5,42 @@ import AppKit
 import SwiftSignalKit
 import TGUIKit
 import CallVideoLayer
+import InputDataUI
 
 internal final class Arguments {
-    let toggleSecretKey:()->Void
-    let makeAvatar:(NSView?, Peer?)->NSView?
-    let makeParticipants:(NSView?, [EnginePeer])->NSView
-    let openSettings:()->Void
-    let addMembers:()->Void
-    init(toggleSecretKey:@escaping()->Void, makeAvatar:@escaping(NSView?, Peer?)->NSView?, makeParticipants:@escaping(NSView?, [EnginePeer])->NSView, openSettings:@escaping()->Void, addMembers:@escaping()->Void) {
+    let toggleSecretKey: () -> Void
+    let openSettings: () -> Void
+    let addMembers: () -> Void
+    var loomEnvironment: () -> LoomUIEnvironment? = { nil }
+    var loomParticipantAvatars: (any PeerCallParticipantAvatars)?
+    var loomCallAvatar: (any PeerCallAvatarImages)?
+    var swapVideo: (Bool) -> Void = { _ in }
+    init(toggleSecretKey: @escaping () -> Void, openSettings: @escaping () -> Void, addMembers: @escaping () -> Void) {
         self.toggleSecretKey = toggleSecretKey
-        self.makeAvatar = makeAvatar
         self.openSettings = openSettings
         self.addMembers = addMembers
-        self.makeParticipants = makeParticipants
     }
 }
-
 
 public final class PeerCallArguments {
     let peerId: PeerId
     let engine: TelegramEngine
-    let makeAvatar:(NSView?, Peer?)->NSView
-    let makeParticipants:(NSView?, [EnginePeer])->NSView
-    let toggleMute:()->Void
-    let toggleCamera:(ExternalPeerCallState)->Void
-    let toggleScreencast:(ExternalPeerCallState)->Void
-    let endcall:(ExternalPeerCallState)->Void
-    let recall:()->Void
-    let acceptcall:()->Void
-    let video:(Bool)->VideoSource?
-    let nativeVideo:(Bool, @escaping(CallVideoView?)->Void)->Void
-    let audioLevel:()->Signal<Float, NoError>
-    let openSettings:(Window)->Void
-    let upgradeToConference:(Window)->Void
-    public init(engine: TelegramEngine, peerId: PeerId, makeAvatar: @escaping (NSView?, Peer?) -> NSView, makeParticipants:@escaping(NSView?, [EnginePeer])->NSView, toggleMute:@escaping()->Void, toggleCamera:@escaping(ExternalPeerCallState)->Void, toggleScreencast:@escaping(ExternalPeerCallState)->Void, endcall:@escaping(ExternalPeerCallState)->Void, recall:@escaping()->Void, acceptcall:@escaping()->Void, video:@escaping(Bool)->VideoSource?, nativeVideo:@escaping(Bool, @escaping(CallVideoView?)->Void)->Void, audioLevel:@escaping()->Signal<Float, NoError>, openSettings:@escaping(Window)->Void, upgradeToConference:@escaping(Window)->Void) {
+    let toggleMute: () -> Void
+    let toggleCamera: (ExternalPeerCallState) -> Void
+    let toggleScreencast: (ExternalPeerCallState) -> Void
+    let endcall: (ExternalPeerCallState) -> Void
+    let recall: () -> Void
+    let acceptcall: () -> Void
+    let video: (Bool) -> VideoSource?
+    let nativeVideo: (Bool, @escaping (CallVideoView?) -> Void) -> Void
+    let audioLevel: () -> Signal<Float, NoError>
+    let openSettings: (Window) -> Void
+    let upgradeToConference: (Window) -> Void
+    public var loomEnvironment: LoomUIEnvironment?
+    public var loomParticipantAvatars: (any PeerCallParticipantAvatars)?
+    public init(engine: TelegramEngine, peerId: PeerId, toggleMute: @escaping () -> Void, toggleCamera: @escaping (ExternalPeerCallState) -> Void, toggleScreencast: @escaping (ExternalPeerCallState) -> Void, endcall: @escaping (ExternalPeerCallState) -> Void, recall: @escaping () -> Void, acceptcall: @escaping () -> Void, video: @escaping (Bool) -> VideoSource?, nativeVideo: @escaping (Bool, @escaping (CallVideoView?) -> Void) -> Void, audioLevel: @escaping () -> Signal<Float, NoError>, openSettings: @escaping (Window) -> Void, upgradeToConference: @escaping (Window) -> Void) {
         self.engine = engine
         self.peerId = peerId
-        self.makeParticipants = makeParticipants
-        self.makeAvatar = makeAvatar
         self.toggleMute = toggleMute
         self.toggleCamera = toggleCamera
         self.toggleScreencast = toggleScreencast

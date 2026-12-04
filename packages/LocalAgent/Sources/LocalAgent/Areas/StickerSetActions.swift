@@ -56,10 +56,10 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("action is list, create, add, rename or delete"))
         }
         guard let sets = environment.ownStickerSets() else {
-            return .failure(.failed(L10n.stickerSetActionsLoadFailed))
+            return .failure(.failed(L.stickerSetActions.loadFailed))
         }
         if operation == "list" {
-            return confirmIfNeeded(rule, request(L10n.stickerSetActionsViewOwnSets)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.stickerSetActions.viewOwnSets)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 .success(["sets": sets.map(\.json), "note": "create makes a set from one image, add puts more in; images are 512×512 PNG or WEBP for stickers, 100×100 for emoji."])
             }
         }
@@ -98,12 +98,12 @@ extension LocalAgentActionDispatcher {
             }
             let emoji = LocalAgentActionDispatcher.string(params["kind"])?.lowercased() == "emoji"
             edit = sticker().map { file in
-                (.create(title: title, shortName: shortName, emoji: emoji, sticker: file, emojis: emojis), LocalAgentConfirmation(title: L10n.stickerSetActionsCreateSetTitle(emoji ? L10n.stickerSetActionsEmoji : L10n.stickerSetActionsSticker), text: L10n.stickerSetActionsCreateSetConfirmation(emoji ? L10n.stickerSetActionsEmoji : L10n.stickerSetActionsSticker, title, file.name), actionTitle: L10n.stickerSetActionsCreate))
+                (.create(title: title, shortName: shortName, emoji: emoji, sticker: file, emojis: emojis), LocalAgentConfirmation(title: L.stickerSetActions.createSetTitle(emoji ? L.stickerSetActions.emoji : L.stickerSetActions.sticker), text: L.stickerSetActions.createSetConfirmation(emoji ? L.stickerSetActions.emoji : L.stickerSetActions.sticker, title, file.name), actionTitle: L.stickerSetActions.create))
             }
         case "add":
             edit = existing().flatMap { set in
                 sticker().map { file in
-                    (.add(shortName: set.shortName, sticker: file, emojis: emojis), LocalAgentConfirmation(title: L10n.stickerSetActionsAddStickerTitle, text: L10n.stickerSetActionsAddStickerConfirmation(file.name, set.title), actionTitle: L10n.stickerSetActionsAdd))
+                    (.add(shortName: set.shortName, sticker: file, emojis: emojis), LocalAgentConfirmation(title: L.stickerSetActions.addStickerTitle, text: L.stickerSetActions.addStickerConfirmation(file.name, set.title), actionTitle: L.stickerSetActions.add))
                 }
             }
         case "rename":
@@ -112,11 +112,11 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("title is 1 to 64 characters"))
             }
             edit = existing().map { set in
-                (.rename(shortName: set.shortName, title: title), LocalAgentConfirmation(title: L10n.stickerSetActionsRenameSetTitle, text: L10n.stickerSetActionsRenameSetConfirmation(set.title, title), actionTitle: L10n.stickerSetActionsRename))
+                (.rename(shortName: set.shortName, title: title), LocalAgentConfirmation(title: L.stickerSetActions.renameSetTitle, text: L.stickerSetActions.renameSetConfirmation(set.title, title), actionTitle: L.stickerSetActions.rename))
             }
         default:
             edit = existing().map { set in
-                (.delete(shortName: set.shortName), LocalAgentConfirmation(title: L10n.stickerSetActionsDeleteSetTitle, text: L10n.stickerSetActionsDeleteSetConfirmation(set.title), actionTitle: L10n.stickerSetActionsDelete))
+                (.delete(shortName: set.shortName), LocalAgentConfirmation(title: L.stickerSetActions.deleteSetTitle, text: L.stickerSetActions.deleteSetConfirmation(set.title), actionTitle: L.stickerSetActions.delete))
             }
         }
         return edit.flatMap { edit, confirmation in
@@ -144,13 +144,13 @@ extension TelegramAgentEnvironment {
 
     private func uploadedSticker(_ file: LocalAgentFile, emojis: [String]) -> Result<ImportSticker, LocalAgentActionError> {
         guard let source = remoteImageSourceCreateWithData(file.data as CFData, nil), let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int else {
-            return .failure(.invalid(strings().stickerSetActionsInvalidImage(file.name)))
+            return .failure(.invalid(L.stickerSetActions.invalidImage(file.name)))
         }
         guard max(width, height) <= 512 else {
-            return .failure(.invalid(strings().stickerSetActionsImageDimensions(file.name, width, height)))
+            return .failure(.invalid(L.stickerSetActions.imageDimensions(file.name, width, height)))
         }
         guard let me = wait(context.account.postbox.transaction { $0.getPeer(self.context.peerId) }).flatMap({ $0 }) else {
-            return .failure(.failed(strings().stickerSetActionsAccountLoadFailed))
+            return .failure(.failed(L.stickerSetActions.accountLoadFailed))
         }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agent-files/\(UUID().uuidString)", isDirectory: true)
         let url = folder.appendingPathComponent(file.name)
@@ -158,7 +158,7 @@ extension TelegramAgentEnvironment {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try file.data.write(to: url)
         } catch {
-            return .failure(.failed(strings().stickerSetActionsStageImageFailed))
+            return .failure(.failed(L.stickerSetActions.stageImageFailed))
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 600) {
             try? FileManager.default.removeItem(at: folder)
@@ -181,9 +181,9 @@ extension TelegramAgentEnvironment {
         case let .some(.some((uploaded, uploadedMime))):
             return .success(ImportSticker(resource: .standalone(resource: uploaded._asResource()), emojis: emojis, dimensions: dimensions, duration: nil, mimeType: uploadedMime, keywords: ""))
         case .some(.none):
-            return .failure(.failed(strings().stickerSetActionsStickerRejected(file.name)))
+            return .failure(.failed(L.stickerSetActions.stickerRejected(file.name)))
         case .none:
-            return .failure(.failed(strings().stickerSetActionsUploadTimeout(file.name)))
+            return .failure(.failed(L.stickerSetActions.uploadTimeout(file.name)))
         }
     }
 
@@ -194,7 +194,7 @@ extension TelegramAgentEnvironment {
             return uploadedSticker(file, emojis: emojis).flatMap { sticker in
                 let name = shortName ?? wait(stickers.getStickerSetShortNameSuggestion(title: title) |> take(1), timeout: 15).flatMap { $0 }
                 guard let name else {
-                    return .failure(.invalid(strings().stickerSetActionsShortNameRequired))
+                    return .failure(.invalid(L.stickerSetActions.shortNameRequired))
                 }
                 let type: CreateStickerSetType = emoji ? .emoji(content: .image, textColored: false) : .stickers(content: .image)
                 let created = stickers.createStickerSet(title: title, shortName: name, stickers: [sticker], thumbnail: nil, type: type, software: nil)
@@ -212,9 +212,9 @@ extension TelegramAgentEnvironment {
                 case let .some(.some(set)):
                     return .success(set)
                 case .some(.none):
-                    return .failure(.failed(strings().stickerSetActionsCreateFailed))
+                    return .failure(.failed(L.stickerSetActions.createFailed))
                 case .none:
-                    return .failure(.failed(strings().stickerSetActionsCreateTimeout))
+                    return .failure(.failed(L.stickerSetActions.createTimeout))
                 }
             }
         case let .add(shortName, file, emojis):
@@ -223,9 +223,9 @@ extension TelegramAgentEnvironment {
                 case .some(true):
                     return .success(ownStickerSets()?.first { $0.shortName == shortName })
                 case .some(false):
-                    return .failure(.failed(strings().stickerSetActionsAddFailed))
+                    return .failure(.failed(L.stickerSetActions.addFailed))
                 case .none:
-                    return .failure(.failed(strings().stickerSetActionsResponseTimeout))
+                    return .failure(.failed(L.stickerSetActions.responseTimeout))
                 }
             }
         case let .rename(shortName, title):
@@ -233,18 +233,18 @@ extension TelegramAgentEnvironment {
             case .some(.none):
                 return .success(ownStickerSets()?.first { $0.shortName == shortName })
             case .some(.some):
-                return .failure(.failed(strings().stickerSetActionsRenameFailed))
+                return .failure(.failed(L.stickerSetActions.renameFailed))
             case .none:
-                return .failure(.failed(strings().stickerSetActionsResponseTimeout))
+                return .failure(.failed(L.stickerSetActions.responseTimeout))
             }
         case let .delete(shortName):
             switch finish(stickers.deleteStickerSet(packReference: .name(shortName)), timeout: 20) {
             case .some(.none):
                 return .success(nil)
             case .some(.some):
-                return .failure(.failed(strings().stickerSetActionsDeleteFailed))
+                return .failure(.failed(L.stickerSetActions.deleteFailed))
             case .none:
-                return .failure(.failed(strings().stickerSetActionsResponseTimeout))
+                return .failure(.failed(L.stickerSetActions.responseTimeout))
             }
         }
     }

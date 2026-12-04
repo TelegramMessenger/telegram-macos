@@ -15,6 +15,6 @@ fixture = Path(__file__).with_name("AvatarClipCacheTests.swift").read_text()
 (scratch / "main.swift").write_text(fixture.replace("__AVATAR_CACHE__", source))
 pressure = (root / "Telegram-Mac/utils/MemoryPressureMonitor.swift").read_text()
 assert "purgeAvatarClipImageCache()" in pressure
-command = ["swiftc", "-swift-version", "5", "-module-cache-path", str(scratch / "module-cache"), "-o", str(scratch / "avatar-clip-cache-tests"), str(root / "packages/TGUIKit/Sources/ScopedImageCache.swift"), str(scratch / "main.swift")]
+command = ["swiftc", "-swift-version", "5", "-module-cache-path", str(scratch / "module-cache"), "-o", str(scratch / "avatar-clip-cache-tests"), str(root / "packages/LoomNative/Sources/LoomNative/Graphics/ScopedImageCache.swift"), str(scratch / "main.swift")]
 subprocess.run(command, check=True)
 raise SystemExit(subprocess.run([str(scratch / "avatar-clip-cache-tests")]).returncode)

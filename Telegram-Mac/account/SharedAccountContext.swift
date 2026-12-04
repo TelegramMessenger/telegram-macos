@@ -11,10 +11,18 @@ import ApiCredentials
 #if SHARE
 import TelegramContextShare
 #else
-import OnDeviceSpeech
 import LocalAgent
+import OnDeviceSpeech
+import ChatListUI
 import PrivateCallScreen
 import TelegramContext
+import AudioPlayerCore
+import AudioPlayerUI
+import TelegramCallsCore
+import GroupCallScreenUI
+import TelegramMediaUtils
+import TelegramUtils
+import WebAppUI
 #endif
 
 
@@ -122,11 +130,6 @@ class SharedAccountContext {
     var appEncryptionValue: AppEncryptionParameters {
         return appEncryption.with { $0 }
     }
-    
-    func updateAppEncryption(_ f: (AppEncryptionParameters)->AppEncryptionParameters) {
-        _ = self.appEncryption.modify(f)
-    }
-    
     
     private var activeAccountsValue: (primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)?
     private let activeAccountsPromise = Promise<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)>()
@@ -246,7 +249,7 @@ class SharedAccountContext {
                 menu.addItem(ContextSeparatorItem())
             }
             
-            menu.addItem(ContextMenuItem(strings().statusBarActivate, handler: {
+            menu.addItem(ContextMenuItem(L.statusBar.activate, handler: {
                 if !mainWindow.isKeyWindow  {
                     NSApp.activate(ignoringOtherApps: true)
                     mainWindow.deminiaturize(nil)
@@ -255,10 +258,10 @@ class SharedAccountContext {
                 }
                 
             }, dynamicTitle: {
-                return !mainWindow.isKeyWindow ? strings().statusBarActivate : strings().statusBarHide
+                return !mainWindow.isKeyWindow ? L.statusBar.activate : L.statusBar.hide
             }))
                     
-            menu.addItem(ContextMenuItem(strings().statusBarQuit, handler: {
+            menu.addItem(ContextMenuItem(L.statusBar.quit, handler: {
                 NSApp.terminate(nil)
             }))
         }
@@ -567,7 +570,7 @@ class SharedAccountContext {
         
         #if !SHARE
         SpeechModels.shared.bind(accounts: self.activeAccounts |> map { primary, accounts, _ in
-            if let primary = primary, !primary.testingEnvironment {
+            if let primary, !primary.testingEnvironment {
                 return primary
             }
             return accounts.lazy.map { $0.1 }.first { !$0.testingEnvironment }

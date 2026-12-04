@@ -49,12 +49,12 @@ final class PeerMediaGridLayoutTests: XCTestCase {
     }
 
     private func layout(_ window: (messages: [Message], bounds: PeerMediaGridBounds), perRow: Int, hint: PeerMediaGridHint?) -> [PeerMediaMonthEntry] {
-        return peerMediaMonthEntries(messages: window.messages, perRowCount: perRow, timeDifference: 0, isExternalSearch: false, bounds: window.bounds, hint: hint)
+        return peerMediaMonthEntries(messages: window.messages, perRowCount: perRow, timeDifference: 0, bounds: window.bounds, hint: hint)
     }
 
     private func rows(_ entries: [PeerMediaMonthEntry]) -> [[MessageId]] {
         return entries.compactMap { entry in
-            if case let .line(_, _, items, _, _, _) = entry {
+            if case let .line(_, _, items, _, _) = entry {
                 return items.map { $0.id }
             }
             return nil
@@ -67,7 +67,7 @@ final class PeerMediaGridLayoutTests: XCTestCase {
             switch entry {
             case .date, .section:
                 result.append([])
-            case let .line(_, _, items, _, _, _):
+            case let .line(_, _, items, _, _):
                 result[result.count - 1].append(items.map { $0.id })
             }
         }
@@ -119,7 +119,7 @@ final class PeerMediaGridLayoutTests: XCTestCase {
             messages.append(self.message(id: 20, timestamp: 1_000_200, namespace: 0x0010_0000 + Int32(index)))
         }
         messages.append(self.message(id: 10, timestamp: 1_000_100))
-        let entries = peerMediaMonthEntries(messages: messages, perRowCount: 3, timeDifference: 0, isExternalSearch: false, bounds: .complete, hint: nil)
+        let entries = peerMediaMonthEntries(messages: messages, perRowCount: 3, timeDifference: 0, bounds: .complete, hint: nil)
         XCTAssertEqual(self.rows(entries).flatMap { $0 }, messages.map { $0.id })
         self.assertStrictlyOrdered(entries)
     }
@@ -149,7 +149,7 @@ final class PeerMediaGridLayoutTests: XCTestCase {
             case .date:
                 headers += 1
                 lineMonth = nil
-            case let .line(_, _, items, _, _, _):
+            case let .line(_, _, items, _, _):
                 let months = Set(items.map { mediaDateId(for: $0.timestamp) })
                 XCTAssertEqual(months.count, 1)
                 if let lineMonth {
@@ -182,7 +182,7 @@ final class PeerMediaGridLayoutTests: XCTestCase {
             let currentRows = Dictionary(self.rows(current).map { ($0[0], $0) }, uniquingKeysWith: { lhs, _ in lhs })
             let kept = Set(previousRows.filter { currentRows[$0.key] == $0.value }.map { $0.key })
             let deletedKept = applied.deleted.filter { index in
-                if case let .line(_, _, items, _, _, _) = previous[index] {
+                if case let .line(_, _, items, _, _) = previous[index] {
                     return kept.contains(items[0].id)
                 }
                 return false
@@ -285,7 +285,7 @@ final class PeerMediaGridLayoutTests: XCTestCase {
     private func columns(_ entries: [PeerMediaMonthEntry]) -> [MessageId: Int] {
         var result: [MessageId: Int] = [:]
         for entry in entries {
-            if case let .line(_, _, items, _, _, gap) = entry {
+            if case let .line(_, _, items, _, gap) = entry {
                 for (index, message) in items.enumerated() {
                     result[message.id] = gap + index
                 }
@@ -309,7 +309,7 @@ final class PeerMediaGridLayoutTests: XCTestCase {
             for (id, column) in self.columns(entries) {
                 XCTAssertEqual(column, canonical[id], "message \(id.id) sits in column \(column) instead of \(canonical[id] ?? -1)")
             }
-            if case let .line(_, _, items, _, _, gap)? = entries.first {
+            if case let .line(_, _, items, _, gap)? = entries.first {
                 XCTAssertEqual(gap + items.count <= perRow, true)
             }
         }

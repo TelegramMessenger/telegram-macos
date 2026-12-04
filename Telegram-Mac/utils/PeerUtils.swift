@@ -20,7 +20,7 @@ extension Peer {
             } else if let lastName = user.lastName, !lastName.isEmpty {
                 return [lastName[lastName.startIndex ..< lastName.index(after: lastName.startIndex)].uppercased()]
             } else {
-                let name = strings().peerDeletedUser
+                let name = L.peer.deletedUser
                 if !name.isEmpty {
                     return [name[name.startIndex ..< name.index(after: name.startIndex)].uppercased()]
                 }

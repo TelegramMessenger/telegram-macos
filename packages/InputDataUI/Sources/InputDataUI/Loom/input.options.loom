@@ -1,0 +1,59 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 300
+meta returnKey = "primary"
+meta analytics = "app.option_picker"
+
+import ui
+
+state options = []
+state selection = []
+state selectOne = false
+state heading = nil
+state description = nil
+state submitted = false
+
+on choose(index) {
+    if !submitted && options[index].editable {
+        if selectOne {
+            selection = map(range(count(options)), i => i == index)
+        } else {
+            selection[index] = !selection[index]
+        }
+    }
+}
+
+on primary() {
+    if !submitted {
+        submitted = true
+        ui.done(selection)
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if heading != nil {
+        Header(text: heading)
+    }
+    if description != nil {
+        Card(trailing: 0) {
+            Text(description).font(.body).color(.text).markdown().padding(h: 14, top: 12, bottom: 12).fillWidth()
+        }
+        SectionGap()
+    }
+    if count(options) > 0 {
+        Card {
+            for option, index in options key index {
+                if index > 0 { RowSeparator() }
+                Row(id: "option-" + index, enabled: option.editable) {
+                    Text(option.title).font(.row).color(option.editable ? "text" : "secondary").lineLimit(1).padding(bottom: 1)
+                    Spacer()
+                    HStack(spacing: 0) {
+                        Spacer()
+                        Image("check").opacity(selection[index] ? (option.editable ? 1 : 0.7) : 0)
+                    }.frame(width: 40)
+                }.onTap { emit("choose", index) }.accessibility(role: "radioButton", value: selection[index])
+            }
+        }
+    }
+}

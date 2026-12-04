@@ -1,0 +1,89 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 400
+meta height = 520
+meta button = "Wallet.Controller.Confirm"
+meta cancelButton = "Wallet.Controller.Cancel"
+meta buttonLayout = "glass"
+meta cancelStyle = "filled"
+meta buttonHeight = 80
+meta buttonState = "button"
+meta returnKey = "primary"
+meta ready = "data"
+meta titleState = "headerTitle"
+meta subtitleState = "headerSubtitle"
+meta analytics = "wallet.ton_connect.connect"
+
+import walletTonConnect
+
+state data = ["ready": false, "mode": "connection", "button": ["title": "Wallet.Controller.Confirm"], "inputLocked": true, "processing": false, "appIcon": "", "domain": "", "appTitle": "", "permission": "", "notice": "", "fee": "", "footer": "", "signing": nil, "preview": nil] from walletTonConnect.state()
+state headerTitle = ""
+state headerSubtitle = ""
+state signing = false
+state button = ["title": "Wallet.Controller.Confirm", "enabled": false]
+
+func canApprove() = data.inputLocked == false && data.processing == false
+
+on change(name) {
+    if name == "data" { button = ["title": data.button.title, "enabled": canApprove()] }
+}
+
+on primary() {
+    if canApprove() { walletTonConnect.approve() }
+}
+
+on close() { walletTonConnect.reject() }
+
+component SigningCard(content) {
+    VStack(spacing: 12, alignment: .leading) {
+        Text(l10n("Wallet.Controller.SigningData")).font(size: 14, weight: "semibold").color(.secondary).padding(leading: 16)
+        VStack(spacing: 2, alignment: .leading) {
+            if content.kind == "text" {
+                Text(content.text).font(size: 13).monospaced().color(.text).selectable().fillWidth().id("signingText")
+            } else if content.kind == "fields" {
+                Text(spans: content.spans).font(size: 12).monospaced().color(.text).selectable().fillWidth().id("signingFields")
+            } else {
+                HStack(spacing: 6) {
+                    Image("walletTC:signingWarning").frame(width: 16, height: 16).accessibility(role: "none").id("binaryWarningIcon")
+                    Text(l10n("Wallet.TonConnectSigningRowItem.BinaryTitle")).font(size: 14).color(.text).fillWidth()
+                }.fillWidth()
+                Text(l10n("Wallet.TonConnectSigningRowItem.BinaryWarning")).font(size: 14).color(.text).fillWidth()
+            }
+        }.padding(h: 16, v: 14).background(.card).cornerRadius(20).fillWidth()
+    }.padding(h: 20).fillWidth()
+}
+
+Screen {
+    if data.ready {
+        if data.mode == "signing" {
+            SectionGap().frame(height: 10)
+            SigningCard(content: data.signing)
+            if data.footer != "" {
+                Footer(text: data.footer, bold: false)
+            }
+        } else {
+            SectionGap().frame(height: 4)
+            VStack(spacing: 0, alignment: .center) {
+                Image(data.appIcon).frame(width: 88, height: 88).cornerRadius(44).clip().id("appIcon")
+                Text(data.appTitle).font(size: 18, weight: "bold").color(.text).textAlign(.center).lineBreak(.balance).padding(top: 18).fillWidth().id("appTitle")
+                Text(data.domain).font(size: 13, weight: "semibold").color(.accent).textAlign(.center).padding(top: 5).fillWidth()
+            }.padding(h: 36, top: 5, bottom: 10).fillWidth()
+            if data.mode == "connection" {
+                SectionGap().frame(height: 9)
+                Text(data.permission).font(size: 13).color(.text).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("permission")
+                SectionGap().frame(height: 18)
+                Media("wallet.card").padding(h: 20).id("card")
+                SectionGap().frame(height: 20)
+                Text(data.notice).font(size: 12).color(.secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("notice")
+            } else {
+                SectionGap().frame(height: 15)
+                Media("wallet.transferCard").padding(h: 20).id("transferCard")
+                if data.fee != "" {
+                    SectionGap().frame(height: 18)
+                    Text(data.fee).font(size: 12).color(.secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("fee")
+                }
+            }
+        }
+        SectionGap().frame(height: 16)
+    }
+}

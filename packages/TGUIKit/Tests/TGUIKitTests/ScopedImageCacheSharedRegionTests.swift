@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class RegionClock {
     var now: CFAbsoluteTime = 1000

@@ -1,0 +1,211 @@
+meta ready = "data"
+meta background = "clear"
+meta structuralAnimation = 0
+meta widthState = "width"
+
+import peerMediaPhotos
+import ui
+
+state width = 600
+state data = ["ready": false, "loading": true, "searching": false, "external": false, "selecting": false, "selected": [:], "tile": 92, "columns": 4, "transparent": false, "custom": false, "dateColor": "", "rows": []] from peerMediaPhotos.state()
+state pending = ""
+state paintSelected = false
+
+func menuItem(item, action, title, icon, destructive) = [
+    "id": ["action": action, "message": item.id, "quality": nil],
+    "title": l10n(title),
+    "icon": icon,
+    "destructive": destructive
+]
+
+func qualityItem(item, quality) = [
+    "id": ["action": "save", "message": item.id, "quality": quality.index],
+    "title": quality.title
+]
+
+func saveItem(item) = count(item.qualities) > 0 ? ["title": l10n("Gallery.Context.SaveVideo"), "icon": "menu_save_as", "items": map(item.qualities, q => qualityItem(item, q))] : menuItem(item, "save", "Context.SaveMedia", "menu_save_as", false)
+
+on scrollEnd() {
+    if data.searching {
+        peerMediaPhotos.searchMore()
+    } else if !data.external {
+        peerMediaPhotos.page("older")
+    }
+}
+
+on scrollTop() {
+    if !data.searching && !data.external { peerMediaPhotos.page("newer") }
+}
+
+on press(item) {
+    if data.selecting {
+        paintSelected = data.selected[item.id] != true
+        peerMediaPhotos.select(item.id)
+    } else {
+        emit("open", item)
+    }
+}
+
+on open(item) {
+    let sensitivity = peerMediaPhotos.sensitivity()
+    if !item.sensitive || sensitivity.enabled {
+        peerMediaPhotos.open(item.id)
+    } else if sensitivity.canAdjust && sensitivity.needVerification {
+        peerMediaPhotos.verifyAge()
+    } else {
+        pending = item.id
+        if sensitivity.canAdjust {
+            ui.confirmOption("sensitiveChecked", l10n("Chat.SensitiveContent.Confirm"), l10n("Chat.SensitiveContent.Confirm.Ok"), l10n("Chat.SensitiveContent.Confirm.Third"), l10n("Chat.SensitiveContent"), false)
+        } else {
+            ui.confirm("sensitiveAccepted", l10n("Chat.SensitiveContent"), l10n("Chat.SensitiveContent.Confirm"), l10n("Chat.SensitiveContent.Confirm.Ok"))
+        }
+    }
+}
+
+on sensitiveChecked(checked) {
+    if checked { peerMediaPhotos.showSensitive() }
+    emit("sensitiveAccepted")
+}
+
+on sensitiveAccepted() {
+    peerMediaPhotos.open(pending)
+    pending = ""
+}
+
+on menu(item) {
+    var items = []
+    if item.forward { items = items + [menuItem(item, "forward", "Message.Context.Forward", "menu_forward", false)] }
+    items = items + [menuItem(item, "showMessage", "Message.Context.Goto", "menu_show_message", false)]
+    if item.save != "" { items = items + [saveItem(item)] }
+    if item.delete {
+        items = items + [["separator": true], menuItem(item, "delete", "Message.Context.Delete", "menu_delete", true)]
+    }
+    ui.menu("menuPicked", items)
+}
+
+on menuPicked(picked) {
+    if picked.action == "forward" {
+        peerMediaPhotos.forward(picked.message)
+    } else if picked.action == "showMessage" {
+        peerMediaPhotos.showMessage(picked.message)
+    } else if picked.action == "save" {
+        peerMediaPhotos.save(picked.message, picked.quality)
+    } else if picked.action == "delete" {
+        peerMediaPhotos.delete(picked.message)
+    }
+}
+
+component Duration(item) {
+    Text(item.duration).font(size: 10).color(.white).lineLimit(1)
+        .padding(h: 6, v: 3).background(.black, opacity: 0.6)
+        .cornerRadius(item.streamable ? 8 : 9.5).margin(leading: 5, top: 5).zIndex(1).id("duration.\(item.id)")
+}
+
+component Tile(item, tile) {
+    let picked = data.selected[item.id] == true
+    ZStack(alignment: .topLeading) {
+        if item.native {
+            if item.spoiler == true {
+                if item.fullTileSpoiler == true {
+                    Image(item.art).contentMode("fill").frame(width: tile, height: tile)
+                        .anchor(.leading).scale(x: (tile - 1) / tile).id("spoilerUnderlay.\(item.id)")
+                    ZStack(alignment: .topLeading) {
+                        Image(item.art).contentMode("stretch").frame(width: tile, height: tile)
+                            .anchor(.leading).scale(x: (tile - 1) / tile).id("art.\(item.id)")
+                        Rect().frame(width: tile - 1, height: tile)
+                            .particles(style: "spoiler", revealed: false).id("dust.\(item.id)")
+                    }.frame(width: tile - 1, height: tile).cornerRadius(4, curve: "continuous").clip()
+                } else {
+                    Image(item.art).contentMode("stretch").frame(width: tile - 1, height: tile).id("art.\(item.id)")
+                    Rect().frame(width: tile - 1, height: tile).cornerRadius(4).clip().particles(style: "spoiler", revealed: false).id("dust.\(item.id)")
+                }
+                if data.selecting {
+                    Checkbox(selected: picked, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
+                        .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
+                }
+            } else {
+                Media("peermedia:\(item.id)").value(data.selecting ? (picked ? 2 : 1) : 0)
+                    .frame(width: tile, height: tile).id("art.\(item.id)")
+            }
+        } else if item.kind == "unsupported" {
+            Text(l10n("MediaCell.Unsupported")).font(size: 12, weight: .italic).color(.listGray).lineLimit(1)
+                .frame(maxWidth: tile - 10).alignSelf(.center)
+        } else {
+            Image(item.art).frame(width: tile - 1, height: tile).id("art.\(item.id)")
+            if item.duration != "" { Duration(item: item) }
+            if item.live { Image("icon.storySearchLivePhoto").margin(leading: 5, top: 5) }
+            if data.selecting {
+                Checkbox(selected: picked, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
+                    .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
+            }
+        }
+    }.frame(width: tile, height: tile).pressOpacity(1).tapOnPress(data.selecting)
+        .accessibility(item.title, value: data.selecting ? picked : item.date, role: data.selecting ? "checkBox" : "button")
+        .onTap { emit("press", item) }
+        .onDrag { if data.selecting && !ended { peerMediaPhotos.dragSelection(paintSelected) } }
+        .onMenu { emit("menu", item) }.id(item.id)
+}
+
+component DateHeader(text) {
+    HStack(spacing: 0) {
+        Text(text).font(size: 12).color(data.custom ? data.dateColor : "listGray").lineLimit(1)
+        Spacer()
+    }.padding(leading: 12).frame(height: 30).fillWidth()
+        .background(data.custom ? "clear" : "background", opacity: data.custom ? 1 : 0.8)
+}
+
+component Empty() {
+    VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            Spacer()
+            Image("icon.peerMediaEmpty").offset(x: 1)
+        }.fillWidth().grow()
+        VStack(spacing: 0) {
+            Text(l10n("Peer.Media.SharedMediaEmptyList")).font(size: 15).color(data.custom ? data.dateColor : "secondary")
+                .textAlign(.center).frame(maxWidth: width - 60).padding(top: 16).offset(x: 1)
+            Spacer()
+        }.fillWidth().grow()
+    }.fillWidth().fillHeight().background(data.custom ? "clear" : "background").id("empty")
+}
+
+component SkeletonGrid() {
+    let cols = max(1, data.columns ?? 4)
+    let tile = data.tile
+    let rowW = cols * tile
+    let totalH = 3 * (tile + 1)
+    VStack(spacing: 0) {
+        for r in [0, 1, 2] key r {
+            HStack(spacing: 0) {
+                for c in slice([0, 1, 2, 3, 4, 5, 6], 0, cols) key c {
+                    ShimmerBlock(radius: 0, background: "clear", within: [rowW, totalH], at: [c * tile, r * (tile + 1)])
+                        .frame(width: tile - 1, height: tile).margin(trailing: 1)
+                }
+            }.justify(.start).align(.top).frame(height: tile + 1).fillWidth()
+        }
+    }.fillWidth().id("skeleton")
+}
+
+ZStack {
+    ScrollView {
+        if data.ready && !data.loading && count(data.rows) == 0 {
+            Empty()
+        } else if count(data.rows) == 0 && (!data.ready || data.loading) && !data.searching {
+            SkeletonGrid()
+        } else {
+            List(spacing: 0) {
+                for row in data.rows key row.id {
+                    if row.date != "" {
+                        DateHeader(text: row.date).id(row.id)
+                    } else {
+                        HStack(spacing: 0) {
+                            if row.gap > 0 { Spacer().frame(width: row.gap * data.tile) }
+                            for item in row.items key item.id {
+                                Tile(item: item, tile: data.tile)
+                            }
+                        }.justify(.start).align(.top).frame(height: data.tile + 1).fillWidth().clip().id(row.id)
+                    }
+                }
+            }.fillWidth()
+        }
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight().background(data.transparent ? "clear" : "card").id("root")

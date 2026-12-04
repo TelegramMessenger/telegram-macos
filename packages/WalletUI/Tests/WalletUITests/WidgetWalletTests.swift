@@ -8,7 +8,7 @@ import WalletEngineFFI
 private struct InvalidWidgetPayload: Error {}
 
 @available(macOS 10.15, *)
-final class WidgetWalletTests: XCTestCase {
+final class WidgetWalletTests: WalletUITestCase {
     private let address = "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c"
     private var wallet: WalletContext.WalletInfo {
         .init(address: "0:" + String(repeating: "0", count: 64), publicKey: String(repeating: "1", count: 64), canSign: true)

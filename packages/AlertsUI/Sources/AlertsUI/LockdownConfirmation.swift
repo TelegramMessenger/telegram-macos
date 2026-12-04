@@ -2,175 +2,90 @@ import Localization
 import Cocoa
 import QuartzCore
 import Metal
-import RadialDust
-import TelegramMedia
-import LocalAnimations
+import InputDataUI
+import LoomCore
+import LoomUI
 import TelegramTheme
 import TGUIKit
 
-public func confirmLockdownAction(for window: Window, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
-    let controller = LockdownConfirmationController(title: title, information: information, action: action, completion: completion)
+public func confirmLockdownAction(for window: Window, title: String, information: String, action: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
+    AlertsLoomScreens.ensureRegistered()
+    let screen = LockdownConfirmationLoomLibrary.make(title: title, information: information, action: action, useLoomCaption: useLoomCaption, completion: completion)
+    guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+          let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, native: ["screen": screen]) else {
+        screen.onClose()
+        return
+    }
     showModal(with: controller, for: window, animationType: .scaleCenter)
-}
-
-private final class LockdownConfirmationController: ModalViewController {
-    private let content = NSView()
-    private let slider: ConfirmationSlider
-    private let warningAnimation: LottiePlayerView?
-    private static let warningData = Bundle.module.url(forResource: "LockdownWarning", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
-    private var completion: ((Bool) -> Void)?
-    private var destruction: RadialDustView?
-    private var destroying = false
-
-    init(title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
-        self.completion = completion
-        let width: CGFloat = 370
-        let inset: CGFloat = 20
-        let textWidth = width - 2 * inset
-        let heading = NSTextField(wrappingLabelWithString: title)
-        heading.font = .themed(17, weight: .bold)
-        heading.textColor = theme.colors.text
-        heading.alignment = .center
-        let centered = NSMutableParagraphStyle()
-        centered.alignment = .center
-        let paragraph = NSAttributedString(string: information, attributes: [.font: NSFont.normal(13), .foregroundColor: theme.colors.text, .paragraphStyle: centered])
-        let textHeight = ceil(paragraph.boundingRect(with: NSSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
-        let bodyHeight = min(max(textHeight, 24), 150)
-        let headingHeight = heading.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: textWidth, height: 100)).height ?? 22
-        let animationSize: CGFloat = Self.warningData == nil ? 0 : 104
-        let animationHeight = animationSize > 0 ? animationSize + 10 : 0
-        let sliderHeight: CGFloat = 46
-        let sliderY = inset
-        let bodyY = sliderY + sliderHeight + inset
-        let topInset: CGFloat = animationSize > 0 ? inset : 56
-        let height = bodyY + bodyHeight + 10 + headingHeight + animationHeight + topInset
-        if animationSize > 0 {
-            warningAnimation = LottiePlayerView(frame: NSRect(x: (width - animationSize) / 2, y: height - inset - animationSize, width: animationSize, height: animationSize))
-        } else {
-            warningAnimation = nil
-        }
-        self.slider = ConfirmationSlider(frame: NSRect(x: inset, y: sliderY, width: textWidth, height: sliderHeight), action: action)
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
-        bar = NavigationBarStyle(height: 0)
-
-        heading.frame = NSRect(x: inset, y: bodyY + bodyHeight + 10, width: textWidth, height: headingHeight)
-        let body = NSScrollView(frame: NSRect(x: inset, y: bodyY, width: textWidth, height: bodyHeight))
-        body.drawsBackground = false
-        body.hasVerticalScroller = textHeight > bodyHeight
-        let text = NSTextView(frame: NSRect(origin: .zero, size: body.contentSize))
-        text.isEditable = false
-        text.drawsBackground = false
-        text.isVerticallyResizable = true
-        text.autoresizingMask = [.width]
-        text.textContainer?.widthTracksTextView = true
-        text.textContainer?.lineFragmentPadding = 0
-        text.textContainerInset = .zero
-        text.textStorage?.setAttributedString(paragraph)
-        body.documentView = text
-
-        content.wantsLayer = true
-        content.layer?.masksToBounds = false
-        content.frame = NSRect(x: 0, y: 0, width: width, height: height)
-        if let warningAnimation {
-            warningAnimation.userInteractionEnabled = false
-            warningAnimation.setAccessibilityElement(false)
-            content.addSubview(warningAnimation)
-        }
-        let closeButton = ImageButton(frame: NSRect(x: 10, y: height - 46, width: 36, height: 36))
-        closeButton.set(image: NSImage(named: "Icon_Pip_Close")!.precomposed(theme.colors.text), for: .Normal)
-        closeButton.setGlassEffect(size: NSMakeSize(36, 36), forceAppearance: theme.colors.listBackground.lightness < 0.5 ? .forceDark : .forceLight)
-        closeButton.sizeToFit(.zero, NSMakeSize(36, 36), thatFit: true)
-        closeButton.layer?.masksToBounds = false
-        closeButton.autohighlight = false
-        closeButton.scaleOnClick = true
-        closeButton.opticalCentering = true
-        closeButton.disableActions()
-        closeButton.imageView.isEventLess = true
-        closeButton.set(handler: { [weak self] _ in
-            self?.finish(false)
-        }, for: .Click)
-        content.addSubview(heading)
-        content.addSubview(body)
-        content.addSubview(slider.ashCanvas)
-        content.addSubview(slider)
-        content.addSubview(closeButton)
-        slider.ashCanvas.frame = content.bounds
-        slider.ashCanvas.autoresizingMask = [.width, .height]
-        slider.confirm = { [weak self] in self?.destroyPanel() }
-    }
-
-    override func initializer() -> NSView {
-        return content
-    }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        if let warningAnimation, let data = Self.warningData {
-            let reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            let key = LottieAnimationEntryKey(key: .bundle("LockdownWarning"), size: warningAnimation.frame.size)
-            warningAnimation.set(LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: reducedMotion ? .framesCount(1) : .onceEnd))
-        }
-        readyOnce()
-    }
-
-    override func firstResponder() -> NSResponder? {
-        return slider
-    }
-
-    override func returnKeyAction() -> KeyHandlerResult {
-        return .invokeNext
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        slider.stopParticles()
-        destruction?.cancel()
-        destruction = nil
-        let callback = completion
-        completion = nil
-        callback?(false)
-    }
-
-    override var closable: Bool { !destroying }
-
-    override func escapeKeyAction() -> KeyHandlerResult {
-        return destroying ? .invoked : super.escapeKeyAction()
-    }
-
-    private func destroyPanel() {
-        guard !destroying, let panel = modal?.containerView, let backdrop = panel.superview, let host = panel.window?.contentView else { return }
-        destroying = true
-        let effect = RadialDustView(panel: panel, host: host, originView: slider, origin: slider.releaseCenter(in: slider), prepareFallback: { [weak self] in self?.slider.prepareDestructionSnapshot() })
-        destruction = effect
-        effect.start(backdrop: backdrop) { [weak self] in
-            guard let self else { return }
-            self.destruction = nil
-            let callback = self.completion
-            self.completion = nil
-            self.modal?.close(animationType: .noneDelayed(duration: 0))
-            callback?(true)
-        }
-    }
-
-    private func finish(_ confirmed: Bool) {
-        guard !destroying else { return }
-        if !confirmed { slider.stopParticles() }
-        let callback = completion
-        completion = nil
-        close()
-        callback?(confirmed)
-    }
-
-    deinit {
-        completion?(false)
-    }
 }
 
 private final class ConfirmationAshCanvas: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-private final class ConfirmationSlider: NSView {
+private final class LockdownSliderCaption: NSView {
+    private static let document = Document(
+        state: [StateSlot(name: "spans", initial: .list([]))],
+        exprs: [Expr(code: [.slot(0)])],
+        nodes: [Node(kind: .text, props: [
+            Prop(.spans, .expr(0)),
+            Prop(.accessibilityRole, .constant(.string("none")))
+        ])],
+        meta: LoomRecord(["background": .string("clear"), "acceptsFocus": .bool(false), "structuralAnimation": .int(0)])
+    )
+
+    private let spokenText: String
+    private let loom: LoomView
+
+    init(text: NSAttributedString, width: CGFloat) {
+        self.spokenText = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(text))
+        let layout = TextSystem.shapeAttributedText(text, maxWidth: width, alignment: .center, lineLimit: 1)
+        let frame = CGRect(origin: .zero, size: layout?.size ?? .zero)
+        let registry = LoomHostText(limit: 1)
+        loom = LoomView(document: Self.document, frame: frame, trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: registry)
+        super.init(frame: frame)
+        wantsLayer = true
+        addSubview(loom)
+        loom.backgroundToken = "clear"
+        loom.acceptsFocus = false
+        if let layout {
+            let generation = registry.register("caption", layout.withPaletteIdentity(loom.theme.identity))
+            loom.runtime.set("spans", .list([.record(["text": .string(text.string), "host": "caption", "gen": .int(Int(generation))])]))
+        }
+        loom.updateNow()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func setShimmering(_ shimmering: Bool) {
+        loom.setTextShimmering(shimmering)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func isAccessibilityElement() -> Bool {
+        TGUIKitAccessibility.isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self) && !spokenText.isEmpty
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        TGUIKitAccessibility.isEnabled ? .staticText : super.accessibilityRole()
+    }
+
+    override func accessibilityLabel() -> String? { nil }
+
+    override func accessibilityValue() -> Any? { spokenText.isEmpty ? nil : spokenText }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformPress) {
+            return !TGUIKitAccessibility.isEnabled
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+}
+
+final class ConfirmationSlider: NSView {
     let ashCanvas: NSView = ConfirmationAshCanvas()
     private let ashField = CAMetalLayer()
     private var lastTrackTexture: MTLTexture?
@@ -180,7 +95,8 @@ private final class ConfirmationSlider: NSView {
     private var lockIcon: NSView?
     private let lockAnimation = ConfirmationLockAnimation()
     private let fill = NSView()
-    private let caption = TextView()
+    private let caption: LockdownSliderCaption
+    private let captionLabel: NSAttributedString
     private let particleField = CAMetalLayer()
     private let simulation = ConfirmationParticles()
     private let clock = ConfirmationParticleClock()
@@ -205,8 +121,12 @@ private final class ConfirmationSlider: NSView {
     private var completionDelivered = false
     private var completionHapticDelivered = false
 
-    init(frame: NSRect, action: String) {
+    init(frame: NSRect, action: String, useLoomCaption _: Bool = true) {
         let thumbSize = frame.height - Self.thumbInset * 2
+        let label = NSAttributedString(string: L.lockdown.confirmationSlideToConfirm, attributes: [.font: NSFont.semibold(13), .foregroundColor: theme.colors.text])
+        let textWidth = frame.width - (thumbSize + Self.thumbInset) * 2
+        captionLabel = label
+        caption = LockdownSliderCaption(text: label, width: textWidth)
         thumb = NSView(frame: NSRect(x: Self.thumbInset, y: Self.thumbInset, width: thumbSize, height: thumbSize))
         thumb.wantsLayer = true
         thumb.layer?.cornerRadius = thumbSize / 2
@@ -240,15 +160,8 @@ private final class ConfirmationSlider: NSView {
         fill.setAccessibilityElement(false)
         addSubview(fill)
 
-        let label = NSAttributedString(string: strings().lockdownConfirmationSlideToConfirm, attributes: [.font: NSFont.semibold(13), .foregroundColor: theme.colors.text])
-        let layout = TextViewLayout(label, maximumNumberOfLines: 1, alignment: .center)
-        layout.measure(width: frame.width - (thumbSize + Self.thumbInset) * 2)
-        caption.update(layout)
         caption.setFrameOrigin(NSPoint(x: floor((frame.width - caption.frame.width) / 2), y: floor((frame.height - caption.frame.height) / 2)))
-        ConfirmationParticleRenderer.shared?.prepareCaption(label, rect: caption.frame, scale: window?.backingScaleFactor ?? 2)
-        caption.isSelectable = false
-        caption.userInteractionEnabled = false
-        caption.setAccessibilityElement(false)
+        prepareCaption()
         addSubview(caption)
 
         let icon = NSView(frame: NSRect(x: (thumbSize - 24) / 2, y: (thumbSize - 24) / 2, width: 24, height: 24))
@@ -272,7 +185,7 @@ private final class ConfirmationSlider: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
         setAccessibilityLabel(action)
-        setAccessibilityHelp(strings().lockdownConfirmationSliderAccessibilityHelp)
+        setAccessibilityHelp(L.lockdown.confirmationSliderAccessibilityHelp)
         setAccessibilityMinValue(0)
         setAccessibilityMaxValue(100)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displayOptionsDidChange(_:)), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
@@ -453,13 +366,11 @@ private final class ConfirmationSlider: NSView {
     }
 
     private func prepareCaption() {
-        if let label = caption.textLayout?.attributedString {
-            ConfirmationParticleRenderer.shared?.prepareCaption(label, rect: caption.frame, scale: window?.backingScaleFactor ?? 2)
-        }
+        ConfirmationParticleRenderer.shared?.prepareCaption(captionLabel, rect: caption.frame, scale: window?.backingScaleFactor ?? 2)
     }
 
     private func updateShimmer() {
-        caption.setIsTextShimmering(window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        caption.setShimmering(window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     override var acceptsFirstResponder: Bool { true }
@@ -738,22 +649,15 @@ private final class ConfirmationLockAnimation {
     private var backingScale = 0
     private var images: [CGImage?] = []
 
-    private static func render(scale: Int, data: Data) -> [CGImage?] {
-        let colors = [LottieColor(keyPath: "**", color: .white)]
-        let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
-        guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
-        return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
-    }
-
     func prepare(scale: Int, synchronous: Bool = false) {
         guard backingScale != scale else { return }
-        guard let data = LocalAnimatedSticker.menu_lock.data else { return }
         backingScale = scale
+        let render = AlertsUIHooks.shared.renderLockFrames
         if synchronous {
-            images = DispatchQueue.global(qos: .userInitiated).sync { Self.render(scale: scale, data: data) }
+            images = DispatchQueue.global(qos: .userInitiated).sync { render(scale) }
         } else {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let images = Self.render(scale: scale, data: data)
+                let images = render(scale)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.backingScale == scale else { return }
                     self.images = images
@@ -777,46 +681,5 @@ private final class ConfirmationParticleClock: NSObject {
 
     @objc func fire() {
         tick?()
-    }
-}
-
-@_spi(LockdownConfirmationLab) public func renderLockdownConfirmationLabSnapshots(receive: (String, CGImage) throws -> Void) throws {
-    let size = CGSize(width: 330, height: 46)
-    let lockAnimation = ConfirmationLockAnimation()
-    lockAnimation.prepare(scale: 2, synchronous: true)
-    let label = NSAttributedString(string: strings().lockdownConfirmationSlideToConfirm, attributes: [.font: NSFont.semibold(13), .foregroundColor: theme.colors.text])
-    let labelSize = label.size()
-    ConfirmationParticleRenderer.shared?.prepareCaption(label, rect: CGRect(x: floor((size.width - labelSize.width) / 2), y: floor((size.height - labelSize.height) / 2), width: ceil(labelSize.width), height: ceil(labelSize.height)), scale: 2)
-    for progress in [CGFloat(0), 0.3, 0.6, 0.9, 1] {
-        let simulation = ConfirmationParticles()
-        for frame in 0...1 {
-            let background = theme.colors.grayBackground
-            guard let particles = ConfirmationParticles.particleQueue.sync(execute: {
-                if frame == 0 {
-                    for step in 0..<60 {
-                        _ = simulation.advance(size: size, progress: progress * CGFloat(step) / 60, steps: 1)
-                    }
-                }
-                return simulation.renderForLab(size: size, progress: progress, scale: 2, steps: 2, background: background)
-            }) else {
-                throw NSError(domain: "LockdownParticleSnapshots", code: 1, userInfo: [NSLocalizedDescriptionKey: "Metal offscreen rendering unavailable"])
-            }
-            let context = CGContext(data: nil, width: 660, height: 188, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            context.scaleBy(x: 2, y: 2)
-            context.translateBy(x: 0, y: ConfirmationParticles.overflow)
-            context.draw(particles, in: CGRect(x: 0, y: -ConfirmationParticles.overflow, width: size.width, height: size.height + ConfirmationParticles.overflow * 2))
-            let x = 4 + (size.width - 46) * progress
-            context.setFillColor(confirmationThumbColor(progress: progress).cgColor)
-            context.fillEllipse(in: CGRect(x: x, y: 4, width: 38, height: 38))
-            if let lock = lockAnimation.image(progress: progress, scale: 2, reduced: false) {
-                context.saveGState()
-                context.translateBy(x: x + 7, y: 35)
-                context.scaleBy(x: 1, y: -1)
-                context.draw(lock, in: CGRect(x: 0, y: 0, width: 24, height: 24))
-                context.restoreGState()
-            }
-            let name = "\(theme.colors.grayBackground.lightness < 0.5 ? "dark" : "light")-\(Int(progress * 100))-\(frame).png"
-            try receive(name, context.makeImage()!)
-        }
     }
 }

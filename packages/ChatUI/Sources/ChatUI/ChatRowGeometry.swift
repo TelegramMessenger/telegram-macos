@@ -1,10 +1,14 @@
 import Cocoa
 
 struct ChatRowGeometry {
-    static let adminBadgePadding = NSEdgeInsets(top: 1, left: 1, bottom: 1, right: 4)
+    static var adminBadgePadding: NSEdgeInsets {
+        let metrics = ChatHistoryMetrics.current
+        return NSEdgeInsets(top: metrics.adminBadgeInset, left: metrics.adminBadgeInset, bottom: metrics.adminBadgeInset, right: metrics.adminBadgeTrailingInset)
+    }
 
     static func listAdminBadgeSpacing(statusWidth: CGFloat) -> CGFloat {
-        return 6 + max(0, statusWidth - 2)
+        let metrics = ChatHistoryMetrics.current
+        return metrics.plainAdminBadgeGap + max(0, statusWidth - metrics.plainAdminBadgeStatusOverlap)
     }
 
     struct Bubble {
@@ -48,7 +52,7 @@ struct ChatRowGeometry {
     @inline(__always) static func bubbleFrame(_ input: Bubble) -> NSRect {
         var frame = NSRect(x: input.isIncoming ? input.layoutFrame.minX : input.rowWidth - input.layoutFrame.width - input.leftInset, y: input.layoutFrame.minY, width: input.layoutFrame.width, height: input.layoutFrame.height)
         if input.isCenteredThread {
-            frame.origin.x = round((input.rowWidth - (frame.width + 8)) / 2)
+            frame.origin.x = round((input.rowWidth - (frame.width + ChatHistoryMetrics.current.centeredThreadTailInset)) / 2)
         }
         return frame
     }
@@ -65,28 +69,29 @@ struct ChatRowGeometry {
     @inline(__always) static func timestampFrame(_ input: Timestamp) -> NSRect {
         var frame = NSRect(x: input.rowWidth - input.size.width - input.rightInset, y: input.topOffset, width: input.size.width, height: input.size.height)
         if input.isBubbled {
-            frame.origin = NSPoint(x: (input.hasBubble ? input.bubbleFrame.maxX : input.contentFrame.maxX) - input.size.width - input.bubbleInset - (input.isIncoming ? 0 : input.additionInset), y: input.bubbleFrame.maxY - input.size.height - 6 - (input.isOverlay && !input.hasBubble ? 2 : 0))
+            let metrics = ChatHistoryMetrics.current
+            frame.origin = NSPoint(x: (input.hasBubble ? input.bubbleFrame.maxX : input.contentFrame.maxX) - input.size.width - input.bubbleInset - (input.isIncoming ? 0 : input.additionInset), y: input.bubbleFrame.maxY - input.size.height - metrics.timestampBottomInset - (input.isOverlay && !input.hasBubble ? metrics.timestampBareOverlayInset : 0))
             if input.isOverlay {
                 if input.isVideoMessage {
-                    frame.origin.y = input.contentFrame.maxY - frame.height - 3
+                    frame.origin.y = input.contentFrame.maxY - frame.height - metrics.timestampVideoBottomInset
                 } else {
-                    frame.origin.x += 5
-                    frame.origin.y -= 2
-                    frame.origin.x = max(20, frame.origin.x)
+                    frame.origin.x += metrics.timestampOverlayTrailingOffset
+                    frame.origin.y -= metrics.timestampOverlayBottomOffset
+                    frame.origin.x = max(metrics.timestampOverlayMinimumX, frame.origin.x)
                 }
             }
             if input.isVideoMessage {
                 if input.canTranscribeVideo && input.isIncoming {
-                    frame.origin.x = input.contentFrame.maxX + 5
+                    frame.origin.x = input.contentFrame.maxX + metrics.timestampTranscriptionGap
                 } else {
-                    frame.origin.x = input.isIncoming ? input.contentFrame.maxX - 40 : input.contentFrame.maxX - input.size.width
+                    frame.origin.x = input.isIncoming ? input.contentFrame.maxX - metrics.timestampIncomingVideoTrailingInset : input.contentFrame.maxX - input.size.width
                 }
-                frame.origin.y += 3
+                frame.origin.y += metrics.timestampVideoBottomInset
             }
             if input.containsBigEmoji {
                 frame.origin.y = input.bubbleFrame.maxY - input.size.height
             } else if let height = input.actionButtonHeight {
-                frame.origin.y = input.bubbleFrame.maxY - input.size.height - height - 6
+                frame.origin.y = input.bubbleFrame.maxY - input.size.height - height - metrics.timestampBottomInset
             }
             frame.origin.y -= input.commentsHeight
         }

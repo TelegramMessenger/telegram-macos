@@ -103,68 +103,6 @@ final class PreparationTests: XCTestCase {
     }
 }
 
-private final class SuggestItem {
-    let thumb: URL
-    init(_ path: String) { thumb = URL(fileURLWithPath: path) }
-}
-private final class SuggestImageView { var image: ObjectIdentifier? }
-private var imageRequests: [(URL, (NSImage?) -> Void)] = []
-private func isolatedImage(contentsOf url: URL, completion: @escaping (NSImage?) -> Void) {
-    imageRequests.append((url, completion))
-}
-private final class SuggestView {
-    var item: SuggestItem?
-    let newPhoto = SuggestImageView()
-    var photoURL: URL?
-    func set(_ item: SuggestItem) {
-        self.item = item
-__SUGGEST_PHOTO__
-    }
-}
-final class SuggestPhotoTests: XCTestCase {
-    override func setUp() { imageRequests = [] }
-    func testSameURLKeepsPendingDecodeAndVisiblePixels() {
-        let view = SuggestView()
-        let item = SuggestItem("/a")
-        view.set(item)
-        view.set(item)
-        XCTAssertEqual(imageRequests.count, 1)
-        let image = NSImage(size: NSSize(width: 2, height: 2))
-        imageRequests[0].1(image)
-        XCTAssertEqual(view.newPhoto.image, ObjectIdentifier(image))
-        view.set(item)
-        XCTAssertEqual(view.newPhoto.image, ObjectIdentifier(image))
-        XCTAssertEqual(imageRequests.count, 1)
-    }
-    func testFailedPreviewCanRetryOnNextBinding() {
-        let view = SuggestView()
-        let item = SuggestItem("/a")
-        view.set(item)
-        imageRequests[0].1(nil)
-        view.set(item)
-        XCTAssertEqual(imageRequests.count, 2)
-    }
-    func testReusedRowDoesNotPublishAnOlderURL() {
-        let view = SuggestView()
-        view.set(SuggestItem("/a"))
-        view.set(SuggestItem("/b"))
-        let image = NSImage(size: NSSize(width: 2, height: 2))
-        imageRequests[0].1(image)
-        XCTAssertNil(view.newPhoto.image)
-        imageRequests[1].1(image)
-        XCTAssertEqual(view.newPhoto.image, ObjectIdentifier(image))
-    }
-    func testEquivalentNewItemCanUsePendingDecode() {
-        let view = SuggestView()
-        view.set(SuggestItem("/a"))
-        view.set(SuggestItem("/a"))
-        let image = NSImage(size: NSSize(width: 2, height: 2))
-        imageRequests[0].1(image)
-        XCTAssertEqual(view.newPhoto.image, ObjectIdentifier(image))
-        XCTAssertEqual(imageRequests.count, 1)
-    }
-}
-
 private final class DragItem {
     var images: [ObjectIdentifier] = []
     func updatePhoto(_ image: NSImage, _ control: Int) { images.append(ObjectIdentifier(image)) }
@@ -177,7 +115,7 @@ private func isolatedImage(pasteboard: Int, completion: @escaping (NSImage?) -> 
 private final class DragView {
     var activeDragging = true
     var item: AnyObject?
-    let photoEditableView = 0
+    let photoEditControl = 0
     var photoImportGeneration: UInt64 = 0
     var window: Int? = 1
 __AVATAR_DROP__

@@ -1,0 +1,38 @@
+title "AIAgent.ProfileController.Instructions"
+
+import ui
+import ai
+meta priority = "medium"
+
+state agentId = 0
+state name = ""
+state instructions = ""
+state saving = false
+
+on submit(id) { emit("save") }
+on save() {
+    if trim(instructions) == "" {
+        ui.shake("instructions")
+    } else if !saving {
+        saving = true
+        ai.saveAgent("saved", agentId, name, trim(instructions), nil)
+    }
+}
+on saved(error, agent) {
+    saving = false
+    if error == "" { ui.done(agent) } else { ui.info(error) }
+}
+
+Screen {
+    SectionGap()
+    Header(text: l10n("AIAgent.ProfileController.InstructionsHeader"))
+    Card { InputRow(text: $instructions, id: "instructions", placeholder: l10n("AIAgent.ProfileController.InstructionsPlaceholder"), limit: 8000) }
+    SectionGap()
+    Card {
+        Row(id: "save", enabled: !saving) {
+            RowTitle(text: saving ? l10n("AIAgent.ProfileController.Saving") : l10n("AIAgent.ProfileController.Save"), color: "accent", enabled: !saving)
+            Spacer()
+            if saving { RowLoading() }
+        }.onTap { emit("save") }
+    }
+}

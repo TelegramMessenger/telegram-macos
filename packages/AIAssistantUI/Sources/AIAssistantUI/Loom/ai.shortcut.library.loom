@@ -1,0 +1,125 @@
+title "AIShortcut.LibraryController.Shortcuts"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 380
+meta height = 500
+meta ready = "library"
+
+import shortcutLibrary
+import ui
+
+state library = nil from shortcutLibrary.items()
+state deleting = nil
+
+func menuItem(action, title, icon, id) = ["id": [action, id], "title": l10n(title), "icon": icon]
+func canRun(item) = library.hasContents && (library.hasChat || !item.needsChat)
+func savedShortcut(id) = find(library.saved, item => item.id == id)
+func shortcut(id) = savedShortcut(id) ?? find(library.starters, item => item.id == id)
+
+on openShortcut(id) {
+    let item = shortcut(id)
+    if item != nil {
+        var items = []
+        if canRun(item) {
+            items = items + [menuItem("run", "AIShortcut.LibraryController.Run", "menu_play", id)]
+        }
+        if item.pinned {
+            items = items + [menuItem("unpin", "AIShortcut.LibraryController.RemoveFromAllChats", "menu_clear_history", id)]
+        } else {
+            items = items + [menuItem("pin", "AIShortcut.LibraryController.AddToAllChats", "menu_add", id)]
+        }
+        items = items + [menuItem("edit", "AIShortcut.LibraryController.Edit", "menu_edit", id)]
+        items = items + [menuItem("duplicate", "AIShortcut.LibraryController.Duplicate", "menu_copy", id)]
+        if savedShortcut(id) != nil {
+            items = items + [["separator": true]]
+            items = items + [["id": ["delete", id], "title": l10n("AIShortcut.LibraryController.Delete"), "icon": "menu_delete", "destructive": true]]
+        }
+        ui.menu("shortcutPicked", items)
+    }
+}
+
+on shortcutPicked(pick) {
+    let action = pick[0]
+    let id = pick[1]
+    let item = shortcut(id)
+    if item != nil {
+        if action == "run" && canRun(item) {
+            ui.done()
+            shortcutLibrary.run(id)
+        } else if action == "pin" || action == "unpin" {
+            shortcutLibrary.setPinned(id, action == "pin")
+        } else if action == "edit" {
+            shortcutLibrary.edit(id, "shortcut." + id)
+        } else if action == "duplicate" {
+            shortcutLibrary.duplicate(id, item.title + l10n("AIShortcut.LibraryController.CopySuffix"))
+        } else if action == "delete" && savedShortcut(id) != nil {
+            deleting = id
+            let message = item.pinned ? "AIShortcut.ChipMenu.RemovedFromAllChats" : "AIShortcut.ChipMenu.RemovedFromLibrary"
+            ui.confirm("deleteConfirmed", l10n("AIAssistant.Shortcuts.DeleteShortcut", item.title), l10n(message), l10n("AIAssistant.Shortcuts.Delete"))
+        }
+    }
+}
+
+on deleteConfirmed() {
+    let id = deleting
+    deleting = nil
+    if savedShortcut(id) != nil { shortcutLibrary.delete(id) }
+}
+
+component ShortcutRow(item) {
+    let label = join(filter([item.title, item.summary, item.pinned ? l10n("AIShortcut.LibraryController.InAllChats") : ""], text => text != ""), l10n("AIShortcut.LibraryController.ListSeparator"))
+    Row(id: "shortcut." + item.id, height: 0) {
+        ZStack {
+            HStack(spacing: 12) {
+                VStack(spacing: 0) {
+                    Text(item.icon).font(size: 17).lineLimit(1)
+                }.frame(width: 32, height: 32).pixelCenter("round").background(.surface).cornerRadius(9, curve: "continuous")
+                VStack(spacing: 0, alignment: .leading) {
+                    Text(item.title).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                    Spacer().frame(height: 2)
+                    if item.summary != "" { Text(item.summary).font(size: 11).color(.secondary).lineLimit(1) }
+                }.fillWidth()
+            }.pixelCenter().padding(trailing: item.pinned ? 54 : 30).fillWidth()
+            HStack(spacing: 8) {
+                Spacer()
+                if item.pinned { Image("icon.shortcutLibraryPinned") }
+                Image("icon.shortcutLibraryMore")
+            }.pixelCenter().fillWidth().fillHeight()
+        }.fillWidth().padding(v: 10)
+    }.onTap { emit("openShortcut", item.id) }.onMenu { emit("openShortcut", item.id) }.accessibility(label)
+}
+
+Screen {
+    if library != nil {
+        SectionGap().frame(height: 10)
+        Card {
+            ActionRow(title: l10n("AIShortcut.LibraryController.NewShortcut"), id: "new")
+                .onTap { shortcutLibrary.edit(nil, "new") }
+        }
+        if count(library.saved) > 0 {
+            SectionGap()
+            Header(text: l10n("AIShortcut.LibraryController.YourShortcuts"))
+            Card(trailing: 0) {
+                List(spacing: 0) {
+                    for item, i in library.saved key item.id {
+                        ShortcutRow(item: item)
+                        if i < count(library.saved) - 1 { RowSeparator(inset: 44).margin(top: -1) }
+                    }.onMove {
+                        if from != to { shortcutLibrary.move(library.saved[from].id, to) }
+                    }
+                }
+            }
+        }
+        if count(library.starters) > 0 {
+            SectionGap()
+            Header(text: l10n("AIShortcut.LibraryController.Starters"))
+            Card(trailing: 0) {
+                for item, i in library.starters key item.id {
+                    ShortcutRow(item: item)
+                    if i < count(library.starters) - 1 { RowSeparator(inset: 44).margin(top: -1) }
+                }
+            }
+        }
+        Footer(text: l10n("AIShortcut.LibraryController.ShortcutsHelp"), bold: false)
+    }
+}

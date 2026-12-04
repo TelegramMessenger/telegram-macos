@@ -96,6 +96,10 @@
 	<true/>
 	<key>SOURCE</key>
 	<string>${SOURCE}</string>
+	<key>LoomPluginRepositoryURL</key>
+	<string>$(LOOM_PLUGIN_REPOSITORY_URL)</string>
+	<key>LoomPluginPublisherKey</key>
+	<string>$(LOOM_PLUGIN_PUBLISHER_KEY)</string>
 	<key>SUFeedURL</key>
 	<string>${SFEED_URL}</string>
 	<key>SUPublicDSAKeyFile</key>

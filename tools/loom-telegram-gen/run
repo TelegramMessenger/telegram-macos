@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+engine="${TELEGRAM_ENGINE_SOURCES:-$root/submodules/telegram-ios/submodules/TelegramCore/Sources/TelegramEngine}"
+if [[ -d "$engine/TelegramEngine" ]]; then
+    engine="$engine/TelegramEngine"
+fi
+build="$root/.build/loom-telegram-gen"
+mkdir -p "$build"
+toolchain="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host"
+if [[ ! -x "$build/inventory" || "$root/tools/loom-telegram-gen/Inventory.swift" -nt "$build/inventory" ]]; then
+    nice -n 10 swiftc -num-threads 4 -module-cache-path "$build/modules" -I "$toolchain" -L "$toolchain" \
+        -Xlinker -rpath -Xlinker "$toolchain" "$root/tools/loom-telegram-gen/Inventory.swift" -o "$build/inventory"
+fi
+"$build/inventory" "$engine" > "$build/methods.json"
+export PYTHONDONTWRITEBYTECODE=1
+exec python3 "$root/tools/loom-telegram-gen/generate.py" "$build/methods.json" "$root" "$@"

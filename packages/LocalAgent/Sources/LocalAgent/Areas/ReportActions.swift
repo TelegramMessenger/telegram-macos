@@ -115,8 +115,8 @@ extension LocalAgentActionDispatcher {
                     return .success(base.merging(self.reportOptions(title, options)) { $1 }.merging(["reported": false, "note": "Nothing was sent. Call report again with reasons: the chosen reason, then each follow-up reason Telegram asks for, in order."]) { $1 })
                 }
                 let path = reasons.joined(separator: " → ")
-                let text = L10n.reportActionsReportInfo(subject.describe, path, comment.map { L10n.reportActionsComment($0) } ?? "")
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.reportActionsReport, text: text, actionTitle: L10n.reportActionsReportAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let text = L.report.actionsReportInfo(subject.describe, path, comment.map { L.report.actionsComment($0) } ?? "")
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.report.actionsReport, text: text, actionTitle: L.report.actionsReportAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     var step = LocalAgentReportStep.options(title: title, options: options)
                     var chosen: [String] = []
                     for reason in reasons {
@@ -152,7 +152,7 @@ extension LocalAgentActionDispatcher {
                     case let .options(title, options):
                         return .success(base.merging(self.reportOptions(title, options)) { $1 }.merging(["reported": false, "chosen": chosen, "note": "Telegram asks for one more reason; call report again with these reasons plus one of the new ones."]) { $1 })
                     case .comment:
-                        return .failure(.failed(L10n.reportActionsReportFailed))
+                        return .failure(.failed(L.reportActions.reportFailed))
                     }
                 }
             }
@@ -163,7 +163,7 @@ extension LocalAgentActionDispatcher {
 extension TelegramAgentEnvironment {
     func report(_ subject: LocalAgentReportSubject, option: Data?, comment: String?) -> Result<LocalAgentReportStep, LocalAgentActionError> {
         guard let peerId = peerId(subject.chat) else {
-            return .failure(.failed(L10n.reportActionsChatUnavailable))
+            return .failure(.failed(L.reportActions.chatUnavailable))
         }
         let content: ReportContentSubject
         switch subject {
@@ -180,7 +180,7 @@ extension TelegramAgentEnvironment {
             return .single(nil)
         }
         guard let result = wait(signal, timeout: 20) else {
-            return .failure(.failed(L10n.reportActionsRequestTimedOut))
+            return .failure(.failed(L.reportActions.requestTimedOut))
         }
         switch result {
         case let .some(.options(title, options)):
@@ -191,9 +191,9 @@ extension TelegramAgentEnvironment {
             return .success(.reported)
         case .none:
             if case .messageIdRequired = failure {
-                return .failure(.invalid(L10n.reportActionsMessageIdsRequired))
+                return .failure(.invalid(L.reportActions.messageIdsRequired))
             }
-            return .failure(.failed(L10n.reportActionsReportFailed))
+            return .failure(.failed(L.reportActions.reportFailed))
         }
     }
 }

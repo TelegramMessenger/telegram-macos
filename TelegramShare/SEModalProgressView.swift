@@ -1,95 +1,113 @@
 import Cocoa
 import Localization
+import LoomCore
+import LoomUI
 import TGUIKit
 
-class SEModalProgressView: View {
-    private let progress:LinearProgressControl = LinearProgressControl(progressHeight: 8)
-    private let cancel:ImageButton = ImageButton()
-    private let header:TextView = TextView()
-    private let borderView:View = View()
-    private let containerView:View = View()
-    private let animationView: SE_LottiePlayerView = SE_LottiePlayerView(frame: NSMakeRect(0, 0, 150, 150))
+private final class ShareUploadAnimationControl: LoomNativeControl {
+    private static let size = CGSize(width: 150, height: 150)
+    private let animationView = SE_LottiePlayerView(frame: CGRect(origin: .zero, size: size))
+
+    var view: NSView { animationView }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+
+    func start(bundle: Bundle) {
+        play("duck_uploads", policy: .loop, bundle: bundle)
+    }
+
+    func complete(bundle: Bundle) {
+        play("duck_upload_complete", policy: .toEnd(from: animationView.currentFrame ?? 0), bundle: bundle)
+    }
+
+    private func play(_ name: String, policy: SE_LottiePlayPolicy, bundle: Bundle) {
+        guard let url = bundle.url(forResource: name, withExtension: "tgs"),
+              let data = try? Data(contentsOf: url) else {
+            return
+        }
+        animationView.set(SE_LottieAnimation(
+            compressed: data,
+            key: .init(key: .bundle(name), size: Self.size),
+            playPolicy: policy
+        ))
+    }
+}
+
+final class SEModalProgressView: View {
+    private static let libraries = LoomLibraries()
+    private static let bundle = Bundle(for: SEModalProgressView.self)
+    private static let document: Document? = {
+        do {
+            guard let url = bundle.url(forResource: "share.extension.progress", withExtension: "loomb") else {
+                NSLog("ShareLoom: missing share.extension.progress.loomb")
+                return nil
+            }
+            return try Document(data: Data(contentsOf: url), limits: .bundled)
+        } catch {
+            NSLog("ShareLoom: failed to load share.extension.progress.loomb: %@", String(describing: error))
+            return nil
+        }
+    }()
+
+    private let animation = ShareUploadAnimationControl()
+    private var loomView: LoomView?
+    var cancelImpl: (() -> Void)?
+
     override init() {
         super.init()
-        containerView.addSubview(animationView)
-        containerView.addSubview(progress)
-        containerView.addSubview(cancel)
-        containerView.addSubview(borderView)
-        containerView.addSubview(header)
-        addSubview(containerView)
-        self.containerView.backgroundColor = theme.colors.background
-        
-        
-
-        let path = Bundle.main.path(forResource: "duck_uploads", ofType: "tgs")
-        if let path = path {
-            let data = try? Data(contentsOf: URL(fileURLWithPath: path))
-            if let data = data {
-                animationView.set(SE_LottieAnimation(compressed: data, key: .init(key: .bundle("duck_uploads"), size: NSMakeSize(150, 150)), playPolicy: .loop))
+        guard let document = Self.document else { return }
+        let animation = self.animation
+        let loomView = LoomView(
+            document: document,
+            context: shareExtensionLoomContext(theme, libraries: Self.libraries),
+            initialState: ["smoothText": .bool(backingScaleFactor == 1)],
+            frame: bounds,
+            media: { element, _ in
+                element.style.image == "shareExtension:uploadAnimation" ? animation : nil
+            },
+            trust: .app
+        )
+        loomView.onEmit = { [weak self] name, _ in
+            if name == "cancel" {
+                self?.cancelImpl?()
             }
         }
-        
-        
-        progress.style = ControlStyle(foregroundColor: theme.colors.accent, backgroundColor: theme.colors.grayBackground)
-        progress.setFrameSize(250, 8)
-        
-        progress.layer?.cornerRadius = 4
-        
-        
-        cancel.set(image: theme.icons.modalClose, for: .Normal)
-        cancel.scaleOnClick = true
-        cancel.setAccessibilityLabel(L10n.voiceOverCommonCancel)
-        _ = cancel.sizeToFit(.zero, NSMakeSize(30, 30), thatFit: true)
-        
-        cancel.set(handler: { [weak self] _ in
-            self?.cancelImpl?()
-        }, for: .Click)
-        
-        progress.set(progress: 0.5)
+        loomView.autoresizingMask = [.width, .height]
+        self.loomView = loomView
+        autoresizesSubviews = true
+        addSubview(loomView)
+        animation.start(bundle: Self.bundle)
     }
-    
-    var cancelImpl:(()->Void)? = nil
-    
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateTextSmoothing()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateTextSmoothing()
+    }
+
+    private func updateTextSmoothing() {
+        loomView?.publish("smoothText", .bool(backingScaleFactor == 1))
+    }
+
     func set(progress: CGFloat) {
-        self.progress.set(progress: progress, animated: true)
-        
         let percent = Int(ceil(progress * 100))
-        
-       
-        let layout = TextViewLayout(.initialize(string:  strings().shareExtensionUploading("\(strings().bullet) \(percent)%"), color: theme.colors.text, font: .normal(.title)))
-        layout.measure(width: .greatestFiniteMagnitude)
-        header.update(layout)
-        
-        needsLayout = true
+        let uploading = L.shareExtension.uploading("\(L.unscoped.bullet) \(percent)%")
+        loomView?.handle("updateProgress", [.double(Double(progress)), .string(uploading)])
     }
-    
-    func markComplete() {
-        let path = Bundle.main.path(forResource: "duck_upload_complete", ofType: "tgs")
-        if let path = path {
-            let data = try? Data(contentsOf: URL(fileURLWithPath: path))
-            if let data = data {
-                animationView.set(SE_LottieAnimation(compressed: data, key: .init(key: .bundle("duck_upload_complete"), size: NSMakeSize(150, 150)), playPolicy: .toEnd(from: self.animationView.currentFrame ?? 0)))
-            }
-        }
-    }
-    
-    override func layout() {
-        super.layout()
-        containerView.frame = bounds
-        cancel.setFrameOrigin(NSMakePoint(10, 10))
 
-        animationView.centerX(y: 90)
-        header.centerX(y: animationView.frame.maxY + 20)
-        
-        progress.centerX(y: header.frame.maxY + 20)
+    func markComplete() {
+        animation.complete(bundle: Self.bundle)
     }
-    
+
     required init(frame frameRect: NSRect) {
         fatalError("init(frame:) has not been implemented")
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
 }

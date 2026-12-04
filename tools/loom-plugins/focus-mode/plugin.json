@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.focus-mode",
+  "name": "Focus Mode",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom",
+    "bg": "documents/bg.loom"
+  },
+  "permissions": [
+    {
+      "id": "chats.read",
+      "required": true,
+      "reason": "List your chats and inspect their current mute state so you can pick chats for Focus Mode."
+    },
+    {
+      "id": "chats.mute.scheduled",
+      "required": true,
+      "reason": "Propose mute and unmute changes for the visible chats in your quiet-hours policy."
+    },
+    {
+      "id": "messages.read",
+      "required": false,
+      "reason": "Monitor incoming messages during an active focus window to count suppressed alerts."
+    },
+    {
+      "id": "store",
+      "required": true,
+      "reason": "Persist your focus schedule, chosen chats, and background transition log."
+    },
+    {
+      "id": "notifications",
+      "required": false,
+      "reason": "Alert you when a focus window starts, ends, or a VIP message arrives."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "floatingPanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Focus Mode"
+    },
+    {
+      "point": "chatMenu",
+      "id": "menu",
+      "document": "main",
+      "title": "Focus Mode"
+    },
+    {
+      "point": "settings",
+      "id": "settings",
+      "document": "main",
+      "title": "Focus Mode Schedule"
+    },
+    {
+      "point": "timer",
+      "id": "schedule",
+      "document": "bg",
+      "title": "Focus Schedule Check",
+      "interval": 60
+    },
+    {
+      "point": "newMessage",
+      "id": "guard",
+      "document": "bg",
+      "title": "Focus Incoming Guard"
+    }
+  ]
+}

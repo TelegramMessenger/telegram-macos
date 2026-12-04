@@ -115,7 +115,7 @@ private func actualFeeRequest(_ request: WalletSendFeeRequest?) -> SubmoduleSend
     return request.map { SubmoduleSendFeeRequest(walletAddress: $0.walletAddress, walletPublicKey: $0.walletPublicKey, address: $0.address, comment: $0.comment) }
 }
 
-final class WalletSendFeeEstimateSubmoduleCompatibilityTests: XCTestCase {
+final class WalletSendFeeEstimateSubmoduleCompatibilityTests: WalletUITestCase {
     private let walletAddress = "0:" + String(repeating: "1", count: 64)
     private let otherAddress = "0:" + String(repeating: "2", count: 64)
     private let comments: [String?] = [nil, "", "  \n", "Dinner", "  Dinner \n", "Привет 👋"]

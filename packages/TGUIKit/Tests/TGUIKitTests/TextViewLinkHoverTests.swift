@@ -4,6 +4,7 @@ import SwiftSignalKit
 import Darwin
 import ObjectiveC
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class LinkHoverTextView: TextView {
     override func mouseInside() -> Bool { true }

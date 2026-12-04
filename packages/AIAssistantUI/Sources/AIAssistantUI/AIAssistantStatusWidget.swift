@@ -69,7 +69,7 @@ enum AIAssistantStatusWidget {
         if let detail, state.card == .queued {
             object["detail"] = detail
             if state == .queued {
-                object["title"] = strings().aiAssistantStatusWidgetWaitingForModel
+                object["title"] = L.aiAssistant.statusWidgetWaitingForModel
                 object["text"] = detail
             }
         }
@@ -83,21 +83,21 @@ enum AIAssistantStatusWidget {
     private static func text(_ state: State) -> (title: String, kicker: String, text: String) {
         switch state {
         case .offline:
-            return (strings().aiAssistantStatusWidgetDictatorNotRunning, strings().aiAssistantStatusWidgetNotSent, strings().aiAssistantStatusWidgetOpenDictatorInfo)
+            return (L.aiAssistant.statusWidgetDictatorNotRunning, L.aiAssistant.statusWidgetNotSent, L.aiAssistant.statusWidgetOpenDictatorInfo)
         case .opening:
-            return (strings().aiAssistantStatusWidgetOpeningDictator, strings().aiAssistantStatusWidgetWaitingToConnect, strings().aiAssistantStatusWidgetWaitingToConnectInfo)
+            return (L.aiAssistant.statusWidgetOpeningDictator, L.aiAssistant.statusWidgetWaitingToConnect, L.aiAssistant.statusWidgetWaitingToConnectInfo)
         case .retrying:
-            return (strings().aiAssistantStatusWidgetSendingAgain, strings().aiAssistantStatusWidgetConnecting, strings().aiAssistantStatusWidgetTryingAgainInfo)
+            return (L.aiAssistant.statusWidgetSendingAgain, L.aiAssistant.statusWidgetConnecting, L.aiAssistant.statusWidgetTryingAgainInfo)
         case .queued:
-            return (strings().aiAssistantStatusWidgetAgentAway, strings().aiAssistantStatusWidgetMessageSaved, strings().aiAssistantStatusWidgetMessageSavedInfo)
+            return (L.aiAssistant.statusWidgetAgentAway, L.aiAssistant.statusWidgetMessageSaved, L.aiAssistant.statusWidgetMessageSavedInfo)
         case .checking:
-            return (strings().aiAssistantStatusWidgetCheckingAgent, strings().aiAssistantStatusWidgetMessageSaved, strings().aiAssistantStatusWidgetCheckingAgentInfo)
+            return (L.aiAssistant.statusWidgetCheckingAgent, L.aiAssistant.statusWidgetMessageSaved, L.aiAssistant.statusWidgetCheckingAgentInfo)
         case .replaying:
-            return (strings().aiAssistantStatusWidgetAgentBack, strings().aiAssistantStatusWidgetAnsweringNow, strings().aiAssistantStatusWidgetAnsweringInfo)
+            return (L.aiAssistant.statusWidgetAgentBack, L.aiAssistant.statusWidgetAnsweringNow, L.aiAssistant.statusWidgetAnsweringInfo)
         case .answered:
-            return (strings().aiAssistantStatusWidgetAgentBack, strings().aiAssistantStatusWidgetAnswered, strings().aiAssistantStatusWidgetAnsweredInfo)
+            return (L.aiAssistant.statusWidgetAgentBack, L.aiAssistant.statusWidgetAnswered, L.aiAssistant.statusWidgetAnsweredInfo)
         case .superseded:
-            return (strings().aiAssistantStatusWidgetDictatorWasNotRunning, strings().aiAssistantStatusWidgetNotSent, strings().aiAssistantStatusWidgetMessageNotSentInfo)
+            return (L.aiAssistant.statusWidgetDictatorWasNotRunning, L.aiAssistant.statusWidgetNotSent, L.aiAssistant.statusWidgetMessageNotSentInfo)
         }
     }
 

@@ -1,0 +1,23 @@
+title "Accordion"
+state open = 0
+state faq = [["q": "What can a widget use?", "a": "One HTML file with inline CSS and JS. Flexbox, tables, gradients, custom properties. No network, no external fonts, no images except `data:`."], ["q": "How wide is a bubble?", "a": "About 360–420 px. Design for 400 px and let the height follow the content; anything over ~900 px scrolls inside the bubble."], ["q": "Can the widget talk to the bot?", "a": "Yes: `TelegramWidget.sendMessage(text)` sends a message to the chat as the user, and links open through a confirmation dialog."], ["q": "What happens if my script hangs?", "a": "The sandbox has a CPU budget of about 300 ms per second. Over budget, timers are deferred; a tight loop is killed and the last render stays on screen."], ["q": "Does dark mode work?", "a": "Use `@media (prefers-color-scheme: dark)`. It reflects the chat theme, not the OS setting, and switches live."]]
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        Text("Rich messages: FAQ").font(size: 16, weight: .bold).padding(bottom: 4)
+        for f, i in faq key f.q {
+            VStack(spacing: 0, alignment: .leading) {
+                if i > 0 { Rect().frame(height: 1).fillWidth().background(color(light: "#0000001a", dark: "#ffffff24")) }
+                HStack(spacing: 8) {
+                    Text(f.q).font(weight: .bold).grow()
+                    Text(open == i ? "−" : "+").font(size: 14, weight: .heavy).textAlign(.center).color(open == i ? .white : .text)
+                        .frame(width: 22, height: 22).background(open == i ? .blue : "#7f7f7f1f").cornerRadius(11)
+                }.padding(v: 10).fillWidth().onTap { open = open == i ? -1 : i }
+                if open == i {
+                    Text(f.a).markdown(.rich).font(size: 13).color(.muted).padding(bottom: 12)
+                }
+            }
+        }
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

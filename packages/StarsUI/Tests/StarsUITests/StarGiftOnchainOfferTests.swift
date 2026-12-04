@@ -5,6 +5,11 @@ import TelegramCore
 @testable import StarsUI
 
 final class StarGiftOnchainOfferTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        EnglishCatalog.install()
+    }
+
     private let servicePeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000))
 
     private struct OfferFixture: Encodable {
@@ -132,6 +137,16 @@ final class StarGiftOnchainOfferTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testRequestErrorsMatchTheWalletOfferFailureRoutes() {
+        XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "WALLET_REQUIRED"), .walletSetup)
+        XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "OFFER_ALREADY_ACTIVE"), .message(L.starGift.onchainOfferErrorAlreadyActive))
+        XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "OFFER_INTENT_CONFLICT"), .message(L.starGift.onchainOfferErrorInProgress))
+        XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "GIFT_NOT_MINTED"), .message(L.starGift.onchainOfferErrorNotMinted))
+        XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "GIFT_RESALE_ACTIVE"), .message(L.starGift.onchainOfferErrorOnSale))
+        XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "GIFT_NOT_OWNER"), .message(L.starGift.onchainOfferErrorNotOwner))
+        XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "PRICE_INVALID"), .message(L.starGift.onchainOfferErrorPrice))
     }
 
     func testRepliesCannotPerformOfferActionsOrNavigateAcrossChats() throws {

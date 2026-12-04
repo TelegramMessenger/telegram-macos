@@ -1,6 +1,9 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
+
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let package = Package(
     name: "WalletUI",
@@ -16,7 +19,6 @@ let package = Package(
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "TelegramMedia", path: "../TelegramMedia"),
         .package(name: "WalletContext", path: "../../submodules/telegram-ios/submodules/WalletContext"),
         .package(name: "SceneEffects", path: "../SceneEffects"),
@@ -28,6 +30,9 @@ let package = Package(
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
         .package(name: "WalletEngine", path: "../WalletEngine"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "ShortPeerRow", path: "../ShortPeerRow"),
     ],
     targets: [
         .target(
@@ -40,7 +45,6 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "WalletContext", package: "WalletContext", condition: nil),
                 .product(name: "WalletEngineFFI", package: "WalletEngine"),
@@ -50,9 +54,14 @@ let package = Package(
                 .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer", condition: nil),
                 .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "ShortPeerRow", package: "ShortPeerRow"),
             ],
             path: "Sources/WalletUI",
-            resources: [.copy("Resources/ChatListNoResults.tgs"), .copy("Resources/GramDiamondLight.tgs"), .copy("Resources/WalletCommentLock.tgs"), .copy("Resources/WalletTransactionKey.pdf"), .copy("Resources/WalletTransactionKeyLarge.pdf"), .copy("Resources/WalletAddressInfo.pdf")]),
-        .testTarget(name: "WalletUITests", dependencies: ["WalletUI", .product(name: "SharedCore", package: "SharedCore"), .product(name: "SceneEffects", package: "SceneEffects"), .product(name: "WalletContext", package: "WalletContext"), .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "WalletEngineFFI", package: "WalletEngine"), .product(name: "rnoise", package: "rnoise")]),
+            exclude: ["Loom"], resources: [.copy("Resources/ChatListNoResults.tgs"), .copy("Resources/GramDiamondLight.tgs"), .copy("Resources/WalletCommentLock.tgs"), .copy("Resources/WalletTransactionKey.pdf"), .copy("Resources/WalletTransactionKeyLarge.pdf"), .copy("Resources/WalletAddressInfo.pdf")],
+            swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "WalletUITests", dependencies: ["WalletUI", .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "SceneEffects", package: "SceneEffects"), .product(name: "WalletContext", package: "WalletContext"), .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "WalletEngineFFI", package: "WalletEngine"), .product(name: "rnoise", package: "rnoise")]),
     ]
 )

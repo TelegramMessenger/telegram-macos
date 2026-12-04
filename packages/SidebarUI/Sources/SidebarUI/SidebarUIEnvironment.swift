@@ -4,9 +4,6 @@ import TelegramContext
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import InputView
-import InputDataUI
-import GeneralRows
 
 public struct SidebarState {
     public let tabs: [ChatListFilter]
@@ -32,14 +29,6 @@ public enum SidebarPremiumLimit {
     case folders, sharedFolders, sharedInvites, channels
 }
 
-public enum SidebarHeaderAnimation {
-    case folder, newFolder
-}
-
-public protocol SidebarAnimatedHeaderView: NSView {
-    func update(animation: SidebarHeaderAnimation, table: TableView?, animated: Bool)
-}
-
 public protocol SidebarUIEnvironment: AnyObject {
     var context: any AccountContextProtocol { get }
     var limits: SidebarLimits { get }
@@ -59,12 +48,6 @@ public protocol SidebarUIEnvironment: AnyObject {
     func category(for peerId: PeerId) -> ChatListFilterPeerCategories?
     func categoryPeer(_ category: ChatListFilterPeerCategories) -> Peer
     func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>)
-    func titleInputState(_ filter: ChatListFilter) -> Updated_ChatTextInputState
-    func titleEntities(_ state: Updated_ChatTextInputState) -> [MessageTextEntity]
-    func inputStatesEqual(_ lhs: Updated_ChatTextInputState, _ rhs: Updated_ChatTextInputState) -> Bool
-    func makeNameRow(_ size: NSSize, stableId: AnyHashable, state: Updated_ChatTextInputState, rightItem: InputDataRightItem, updateState: @escaping (Updated_ChatTextInputState) -> Void, playAnimation: Bool) -> TableRowItem
-    func makePeerRow(_ size: NSSize, peer: Peer, stableId: AnyHashable, viewType: GeneralViewType, action: @escaping () -> Void, remove: @escaping () -> Void, contextMenuItems: @escaping () -> Signal<[ContextMenuItem], NoError>) -> TableRowItem
-    func makeAnimatedHeader() -> SidebarAnimatedHeaderView
     func applyInlineStickers(to text: NSMutableAttributedString, entities: [MessageTextEntity], isPremium: Bool, animated: Bool)
     func image(_ image: SidebarImage) -> NSImage
     func folderImage(_ name: String) -> NSImage

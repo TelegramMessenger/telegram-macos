@@ -71,7 +71,7 @@ extension EngineEnvironment {
     }
 }
 
-final class LocalAgentInsightActionTests: XCTestCase {
+final class LocalAgentInsightActionTests: LocalAgentTestCase {
     private var environment: EngineEnvironment!
     private var dispatcher: LocalAgentActionDispatcher!
 
@@ -490,7 +490,7 @@ final class LocalAgentInsightActionTests: XCTestCase {
     }
 }
 
-final class LocalAgentHostileNumberTests: XCTestCase {
+final class LocalAgentHostileNumberTests: LocalAgentTestCase {
     private let huge = NSNumber(value: 9_999_999_999)
 
     private func refused(_ dispatcher: LocalAgentActionDispatcher, _ action: String, _ params: [String: Any], file: StaticString = #filePath, line: UInt = #line) {

@@ -1,13 +1,7 @@
 import Foundation
 import Postbox
 import TelegramCore
-
 import SwiftSignalKit
-#if SHARE
-import TelegramThemeShare
-#else
-import TelegramTheme
-#endif
 
 
 public func storedMessageFromSearchPeer(account: Account, peer: Peer) -> Signal<PeerId, NoError> {

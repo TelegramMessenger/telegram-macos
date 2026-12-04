@@ -1,0 +1,167 @@
+import "./chat.history.drawn.chrome.loom"
+component CardKeys(k) {
+    ZStack(alignment: .topLeading) {
+        if k.rep {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    content
+                }.opacity(k.ob).keyframes(opacity: k.o, times: k.ot, duration: k.od, curve: k.oc, repeat: true, since: k.since)
+            }.keyframes(opacity: k.m, times: k.mt, duration: k.md, curve: "linear", since: k.ms)
+        } else {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        content
+                    }.opacity(k.ob).keyframes(opacity: k.o, times: k.ot, duration: k.od, curve: k.oc, since: k.since, delay: k.delay)
+                }.keyframes(blur: k.b, duration: k.bd, curve: "easeInOut", since: k.since, delay: k.delay)
+            }.anchor(x: k.ax, y: k.ay).keyframes(scale: k.s, x: k.x, y: k.y, times: k.t, duration: k.d, curve: k.c, since: k.since, delay: k.delay)
+        }
+    }
+}
+
+component CardLeaf(l) {
+    if l.t == "fill" {
+        Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
+    }
+    if l.t == "img" {
+        Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+    }
+    if l.t == "text" {
+        Text(spans: l.s).offset(x: l.x, y: l.y)
+    }
+    if l.t == "media" {
+        Media(l.s).frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+    }
+    if l.t == "tap" {
+        Rect().background("clear").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y).onTap { emit("chatCard", l.s) }
+    }
+}
+
+component CardLayer(l) {
+    if l.t == "anim" {
+        CardKeys(k: l.kf) {
+            for i, pos in l.items key pos {
+                CardLeaf(l: i)
+            }
+        }.frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+    } else if l.t == "fill" || l.t == "text" || l.t == "img" {
+        if l.t == "fill" {
+            Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
+        } else if l.t == "text" {
+            Text(spans: l.s).offset(x: l.x, y: l.y)
+        } else if l.t == "img" {
+            Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+        }
+    } else if l.t == "strip" || l.t == "bubble" || l.t == "blur" {
+        if l.t == "strip" {
+            ScrollView(.horizontal) {
+                ZStack(alignment: .topLeading) {
+                    for i, pos in l.items key pos {
+                        CardLeaf(l: i)
+                    }
+                }.frame(width: l.cw, height: l.h)
+            }.frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+        } else if l.t == "bubble" && l.direct {
+            Image(l.s).contentMode(l.fm).frame(width: l.w, height: l.h)
+                .mask(image: l.m, slice: l.slice, assetScale: l.assetScale, flipOwner: true).offset(x: l.x, y: l.y)
+        } else if l.t == "bubble" {
+            ZStack(alignment: .topLeading) {
+                Image(l.s).contentMode(l.fm).frame(width: l.w, height: l.h)
+            }.frame(width: l.w, height: l.h).mask {
+                Image(l.m).contentMode(l.slice).frame(width: l.w, height: l.h)
+            }.offset(x: l.x, y: l.y)
+        } else if l.t == "blur" {
+            Rect().backdrop(material: "window", tint: l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").clip().opacity(l.o).offset(x: l.x, y: l.y)
+        }
+    } else if l.t == "blurMask" || l.t == "flip" || l.t == "media" || l.t == "shimmer" {
+        if l.t == "blurMask" {
+            ZStack(alignment: .topLeading) {
+                Rect().backdrop(material: "window", tint: l.c).frame(width: l.w, height: l.h)
+            }.frame(width: l.w, height: l.h).clip().mask {
+                ZStack(alignment: .topLeading) {
+                    Image(l.m).contentMode("stretch").frame(width: l.mw, height: l.mh).scale(x: 1, y: -1)
+                }.frame(width: l.w, height: l.h)
+            }.opacity(l.o).offset(x: l.x, y: l.y)
+        } else if l.t == "flip" {
+            Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).scale(x: 1, y: -1).offset(x: l.x, y: l.y)
+        } else if l.t == "media" {
+            Media(l.s).frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+        } else if l.t == "shimmer" {
+            ZStack(alignment: .topLeading) {
+                ShimmerBlock(radius: 0, background: "clear").frame(width: l.w, height: l.h)
+            }.frame(width: l.w, height: l.h).background(l.c).cornerRadius(l.r, curve: "continuous").clip().offset(x: l.x, y: l.y)
+        }
+    } else {
+        if l.t == "glass" {
+            Rect().frame(width: l.w, height: l.h).glass(radius: l.r, tint: l.c, shadow: false, border: false).offset(x: l.x, y: l.y)
+        } else if l.t == "glassChrome" {
+            Rect().frame(width: l.w, height: l.h).glass(radius: l.r, tint: l.c, shadow: true, border: true).offset(x: l.x, y: l.y)
+        } else if l.t == "hover" {
+            Rect().background("clear").hoverColor(l.c).tooltip(l.tip).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
+        } else if l.t == "radial" {
+            RadialProgress("fetching", progress: l.v).background(l.c).color(l.k).frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+        } else if l.t == "tap" {
+            Rect().background("clear").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y).onTap { emit("chatCard", l.s) }
+        }
+    }
+}
+
+component CardGroupBody(g, pass, dx = 0, dy = 0) {
+    ZStack(alignment: .topLeading) {
+        for l, pos in g.layers key pos {
+            if (l.t == "text" || l.t == "tap") == (pass == 1) {
+                CardLayer(l: l)
+            }
+        }
+    }.frame(width: g.w, height: g.h).cornerRadius(g.clip ? g.r : 0, curve: "continuous").clip(g.clip).opacity(g.o).offset(x: dx, y: dy)
+}
+
+component CardGroups(c, pass, ins) {
+    for g in c.groups key "\(g.id).\(pass)" {
+        if g.a && ins {
+            ZStack(alignment: .topLeading) {
+                CardGroupBody(g: g, pass: pass)
+            }.frame(width: g.w, height: g.h).transition("grow@0.1|shrink@0.1").animation(duration: 0.2, curve: "easeOut").offset(x: g.x, y: g.y)
+        } else if g.kf && g.tr {
+            CardKeys(k: g.kf) {
+                ZStack(alignment: .topLeading) {
+                    CardGroupBody(g: g, pass: pass)
+                }.frame(width: g.w, height: g.h)
+            }.frame(width: g.w, height: g.h).transition(g.tr).animation(duration: g.ad, curve: g.ac).offset(x: g.x, y: g.y)
+        } else if g.kf {
+            CardKeys(k: g.kf) {
+                ZStack(alignment: .topLeading) {
+                    CardGroupBody(g: g, pass: pass)
+                }.frame(width: g.w, height: g.h)
+            }.frame(width: g.w, height: g.h).animation(duration: g.ad, curve: g.ac).offset(x: g.x, y: g.y)
+        } else if g.tr {
+            ZStack(alignment: .topLeading) {
+                CardGroupBody(g: g, pass: pass)
+            }.frame(width: g.w, height: g.h).transition(g.tr).animation(duration: g.ad, curve: g.ac).offset(x: g.x, y: g.y)
+        } else if g.ad > 0 {
+            ZStack(alignment: .topLeading) {
+                CardGroupBody(g: g, pass: pass)
+            }.frame(width: g.w, height: g.h).animation(duration: g.ad, curve: g.ac).offset(x: g.x, y: g.y)
+        } else {
+            CardGroupBody(g: g, pass: pass, dx: g.x, dy: g.y)
+        }
+    }
+}
+
+component CardRow(c, x = null, ins = 0, hovered = false) {
+    ZStack(alignment: .topLeading) {
+        for pass in [0, "selection", 1] key pass {
+            if pass == "selection" {
+                slot selection(x) {}
+            } else {
+                CardGroups(c: c, pass: pass, ins: ins)
+            }
+        }
+        if c.chrome {
+            for m in c.chrome.um key m.n {
+                Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+            }
+            DrawnRowChrome(c: c.chrome, hovered: hovered, ins: ins)
+        }
+    }
+}

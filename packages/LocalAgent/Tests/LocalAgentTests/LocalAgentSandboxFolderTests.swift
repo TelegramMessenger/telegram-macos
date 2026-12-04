@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentSandboxFolderTests: XCTestCase {
+final class LocalAgentSandboxFolderTests: LocalAgentTestCase {
     private let group = URL(fileURLWithPath: "/Users/me/Library/Group Containers/6N38VWS5BX.ru.keepcoder.Telegram", isDirectory: true)
     private let support = URL(fileURLWithPath: "/Users/me/Library/Application Support", isDirectory: true)
 

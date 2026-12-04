@@ -1,3 +1,4 @@
+import LoomPayloadTransport
 import XCTest
 @testable import ModelPreviewCore
 @testable import ModelPreviewImport
@@ -33,7 +34,12 @@ final class ModelPreviewReadinessTests: XCTestCase {
             callback?()
         }
 
-        func importModel(_ file: FileHandle, fileExtension: String, reply: @escaping (Data?, String?) -> Void) {
+        func readPayloadPage(_ request: String, index: Int32, reply: @escaping (Int32, Data?) -> Void) { reply(index, nil) }
+        func discardPayload(_ request: String) {}
+
+        @available(macOS 10.15, *)
+        func importModel(_ file: FileHandle, fileExtension: String, request: String, policy: Int32,
+                         reply: @escaping (Data?, String?) -> Void) {
             lock.lock()
             requests += 1
             let index = requests
@@ -42,7 +48,7 @@ final class ModelPreviewReadinessTests: XCTestCase {
                 self.entered?(index)
                 if index == 1 { _ = self.firstGate.wait(timeout: .now() + 5) }
                 if index == 2 { _ = self.secondGate.wait(timeout: .now() + 5) }
-                reply(Data([42]), nil)
+                reply(LoomPayloadPages.inline(Data([42]), request: request, kind: policy), nil)
             }
         }
 

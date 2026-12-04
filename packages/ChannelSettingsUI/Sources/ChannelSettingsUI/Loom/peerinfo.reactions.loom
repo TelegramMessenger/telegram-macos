@@ -1,0 +1,55 @@
+title "Reaction.Settings.Title"
+meta analytics = "peer_info.reactions"
+meta priority = "medium"
+
+import reactions
+
+state peer = 0
+state mode = "group"
+state allowed = ["chat": "all", "ids": []]
+state settings = ["chat": "all", "allowed": false, "reactions": []] from reactions.settings(peer, mode, allowed)
+
+Screen {
+    SectionGap()
+    if mode == "quick" {
+        Header(text: l10n("Reaction.Settings.Quick.Info"))
+    } else {
+        if mode == "group" {
+            Card {
+                Row(id: "all") { RowTitle(text: l10n("Reaction.Settings.Group.All")); Spacer(); RowCheck(on: settings.chat == "all") }
+                    .onTap { reactions.setChat("all") }
+                RowSeparator()
+                Row(id: "some") { RowTitle(text: l10n("Reaction.Settings.Group.Some")); Spacer(); RowCheck(on: settings.chat == "some") }
+                    .onTap { reactions.setChat("some") }
+                RowSeparator()
+                Row(id: "none") { RowTitle(text: l10n("Reaction.Settings.Group.None")); Spacer(); RowCheck(on: settings.chat == "none") }
+                    .onTap { reactions.setChat("none") }
+            }
+            Footer(text: l10n("Reaction.Settings.Allow.Group.Info"))
+        } else {
+            Card {
+                SwitchRow(title: l10n("Reaction.Settings.Allow"), on: settings.allowed, id: "allow")
+                    .onTap { reactions.toggleAll() }
+            }
+            Footer(text: l10n("Reaction.Settings.Allow.Channel.Info"))
+        }
+        SectionGap()
+    }
+    if count(settings.reactions) > 0 && (mode != "group" || settings.chat == "some") {
+        Card {
+            List(spacing: 0) {
+                for reaction, i in settings.reactions key reaction.id {
+                    if i > 0 { RowSeparator(inset: 30) }
+                    Row(id: reaction.id) {
+                        Image("reaction:" + reaction.id).frame(width: 30, height: 22).padding(top: 2, trailing: 10)
+                        RowTitle(text: reaction.title)
+                        Spacer()
+                        if mode == "quick" { RowCheck(on: reaction.on) } else { RowSwitch(on: reaction.on) }
+                    }
+                    .onTap { if mode == "quick" { reactions.setQuick(reaction.id) } else { reactions.toggle(reaction.id) } }
+                }
+            }
+        }
+    }
+    SectionGap()
+}

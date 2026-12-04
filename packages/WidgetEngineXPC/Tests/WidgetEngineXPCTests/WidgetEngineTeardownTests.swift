@@ -67,19 +67,19 @@ final class WidgetEngineTeardownTests: XCTestCase {
 
         func open(features: String, backend: String, reply: @escaping (String?) -> Void) { reply(nil) }
         func prewarm() {}
-        func start(html: String, config: Data) {}
+        func start(html: String, config: SandboxConfigWire) {}
         func event(_ json: String) {}
         func activationEvent(_ json: String, gesture: Int) {}
         func frame(_ time: Double) {}
         func viewport(width: Double, height: Double, dpr: Double) {}
         func resize(_ json: String) {}
-        func theme(_ theme: String, params: Data) {}
+        func theme(_ theme: String, params: NSDictionary) {}
         func contentSafeArea(_ area: Data) {}
-        func setData(_ data: Data) {}
+        func setData(chatData: String?, publicData: String?) {}
         func setVisible(_ visible: Bool) {}
         func press(began: Bool) {}
         func stop(_ reason: String) {}
-        func answer(request id: Int, outcome: Data) {}
+        func answer(request id: Int, answered: Bool, result: String?, failure: String?) {}
         func morph(_ html: String, reply: @escaping (Bool) -> Void) { reply(false) }
         func evaluate(_ code: String, reply: @escaping (String?) -> Void) { reply(nil) }
         func collectGarbage() {}

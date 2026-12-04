@@ -81,11 +81,11 @@ extension LocalAgentActionDispatcher {
             switch operation {
             case "joined", "suggested":
                 let suggested = operation == "suggested"
-                return self.confirmIfNeeded(rule, self.request(suggested ? L10n.affiliateActionsSeeSuggested(whose) : L10n.affiliateActionsSeeJoined(whose))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(suggested ? L.affiliate.actionsSeeSuggested(whose) : L.affiliate.actionsSeeJoined(whose))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let programs = self.environment.affiliatePrograms(for: owner, suggested: suggested, sort: sort) else {
-                        return .failure(.failed(L10n.affiliateActionsProgramsLoadFailed))
+                        return .failure(.failed(L.affiliate.actionsProgramsLoadFailed))
                     }
-                    let note = suggested ? L10n.affiliateActionsSuggestedProgramsNote : (programs.isEmpty ? L10n.affiliateActionsNoProgramsNote : L10n.affiliateActionsJoinedProgramsNote)
+                    let note = suggested ? L.affiliate.actionsSuggestedProgramsNote : (programs.isEmpty ? L.affiliate.actionsNoProgramsNote : L.affiliate.actionsJoinedProgramsNote)
                     let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1...100)
                     let shown = programs.filter { !permissions.isBlocked($0.bot) }
                     return .success(["owner": who, "programs": shown.prefix(limit).map(\.json), "total": shown.count, "note": note])
@@ -95,19 +95,19 @@ extension LocalAgentActionDispatcher {
                     guard bot.kind == .bot else {
                         return .failure(.invalid("bot is a bot with an affiliate program; action suggested lists them"))
                     }
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.affiliateActionsJoinProgram, text: L10n.affiliateActionsJoinConfirmation(whose, bot.title), actionTitle: L10n.affiliateActionsJoin)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.affiliate.actionsJoinProgram, text: L.affiliate.actionsJoinConfirmation(whose, bot.title), actionTitle: L.affiliate.actionsJoin)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         self.environment.joinAffiliateProgram(for: owner, bot: bot).map { ["owner": who, "program": $0.json] as [String: Any] }
                     }
                 }
             default:
                 guard let joined = self.environment.affiliatePrograms(for: owner, suggested: false, sort: sort) else {
-                    return .failure(.failed(L10n.affiliateActionsProgramsLoadFailed))
+                    return .failure(.failed(L.affiliate.actionsProgramsLoadFailed))
                 }
                 let wanted = LocalAgentActionDispatcher.string(params["link"]) ?? LocalAgentActionDispatcher.string(params["bot"]).map { "\($0)".lowercased() }
                 guard let wanted, let program = joined.first(where: { $0.link == wanted || $0.bot.id == wanted || $0.bot.title.lowercased() == wanted || $0.bot.username.map { "@" + $0.lowercased() } == wanted || $0.bot.username?.lowercased() == wanted }), let link = program.link else {
                     return .failure(.invalid("pass bot or link of a joined program: " + joined.map(\.bot.title).joined(separator: ", ")))
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.affiliateActionsLeaveProgram, text: L10n.affiliateActionsLeaveConfirmation(whose, program.bot.title), actionTitle: L10n.affiliateActionsLeave)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.affiliate.actionsLeaveProgram, text: L.affiliate.actionsLeaveConfirmation(whose, program.bot.title), actionTitle: L.affiliate.actionsLeave)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.leaveAffiliateProgram(for: owner, link: link) {
                         return .failure(.failed(error))
                     }
@@ -154,7 +154,7 @@ extension TelegramAgentEnvironment {
 
     func joinAffiliateProgram(for owner: LocalAgentChat?, bot: LocalAgentChat) -> Result<LocalAgentAffiliateProgram, LocalAgentActionError> {
         guard let peerId = affiliateOwner(owner), let botId = self.peerId(bot) else {
-            return .failure(.failed(L10n.affiliateActionsChatUnavailable))
+            return .failure(.failed(L.affiliate.actionsChatUnavailable))
         }
         var joined: EngineConnectedStarRefBotsContext.Item?
         let signal = context.engine.peers.connectStarRefBot(id: peerId, botId: botId) |> map { item -> Void in
@@ -163,29 +163,29 @@ extension TelegramAgentEnvironment {
         switch finish(signal, timeout: 20) {
         case .some(.none):
             guard let item = joined else {
-                return .failure(.failed(L10n.affiliateActionsLinkMissing))
+                return .failure(.failed(L.affiliate.actionsLinkMissing))
             }
             return .success(LocalAgentAffiliateProgram(bot: bot, commissionPermille: item.commissionPermille, durationMonths: item.durationMonths, link: item.url, joined: item.participants, earned: item.revenue))
         case .some(.some):
-            return .failure(.failed(L10n.affiliateActionsProgramUnavailable(bot.title)))
+            return .failure(.failed(L.affiliate.actionsProgramUnavailable(bot.title)))
         case .none:
-            return .failure(.failed(L10n.affiliateActionsRequestTimedOut))
+            return .failure(.failed(L.affiliate.actionsRequestTimedOut))
         }
     }
 
     func leaveAffiliateProgram(for owner: LocalAgentChat?, link: String) -> String? {
         guard let peerId = affiliateOwner(owner) else {
-            return L10n.affiliateActionsChatUnavailable
+            return L.affiliate.actionsChatUnavailable
         }
         guard let list = makeOnMain({ context.engine.peers.connectedStarRefBots(id: peerId) }) else {
             return LocalAgentActionError.passcodeLocked.text
         }
         guard wait(list.state |> filter { $0.isLoaded } |> take(1), timeout: 20) != nil else {
-            return L10n.affiliateActionsRequestTimedOut
+            return L.affiliate.actionsRequestTimedOut
         }
         onMain { list.remove(url: link) }
         Thread.sleep(forTimeInterval: 1.5)
         let remaining = affiliatePrograms(for: owner, suggested: false, sort: "date")
-        return remaining?.contains(where: { $0.link == link }) == true ? L10n.affiliateActionsRemovalPending : nil
+        return remaining?.contains(where: { $0.link == link }) == true ? L.affiliate.actionsRemovalPending : nil
     }
 }

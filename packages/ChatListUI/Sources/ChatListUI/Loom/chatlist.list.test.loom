@@ -1,0 +1,16 @@
+test "opening a chat dispatches its row id" {
+    expect(element("chat-1").visible)
+    expect(contains(element("chat-1").text, "Design team"))
+    tap("chat-1")
+    expectCall("chatList.open", args: ["chat-1"])
+    scroll(240)
+    expect(!element("chat-1").visible)
+}
+test "empty list has no chat rows" {
+    scenario("empty")
+    expect(!element("chat-1").exists)
+}
+test "RTL renders localized chat titles" {
+    scenario("rtl")
+    expect(contains(element("chat-1").text, "فريق التصميم"))
+}

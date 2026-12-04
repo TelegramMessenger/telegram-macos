@@ -4,7 +4,7 @@ import ColorPalette
 import ThemeSettings
 import InAppSettings
 import TelegramTheme
-import GeneralRows
+import TelegramUtils
 
 enum UITestBootstrap {
     private static var retained: [NSImage] = []
@@ -14,17 +14,15 @@ enum UITestBootstrap {
         NSApp.setActivationPolicy(.accessory)
         System.updateScaleFactor(2)
         System.liquidGlass = false
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] {
+        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode", "Icon_Pip_Close"] {
             let image = TestImages.named(name)
             _ = image.setName(name)
             retained.append(image)
         }
-        GeneralRowsHooks.install(.placeholder)
+        LinkHooks.install(LinkHooks(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { text, _ in text }, linkPayload: { $0 as? String }, detectLinks: { _, _ in }))
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.theme($0) },
             icons: { generateIcons(from: $0, bubbled: $1) },
-            sendingFrame: { generateSendingFrame($0) },
-            clockMinImage: { generateClockMinImage($0) },
             chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) },
             chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) },
             setDefaultTheme: { _ in },

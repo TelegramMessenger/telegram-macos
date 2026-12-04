@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import TelegramContext
 @_exported import UniqueGiftRenderer

@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -34,6 +34,10 @@ let package = Package(
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "InputDataUI", path: "../InputDataUI"),
+        .package(name: "ShortPeerRow", path: "../ShortPeerRow"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "CallVideoLayer", path: "../CallVideoLayer"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
@@ -46,16 +50,24 @@ let package = Package(
         .target(
             name: "PrivateCallScreen",
             dependencies: [.product(name: "SharedCore", package: "SharedCore"),
+                           .product(name: "LoomCore", package: "Loom"),
+                           .product(name: "LoomTelegram", package: "LoomTelegram"),
+                           .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "InputDataUI", package: "InputDataUI"),
+                           .product(name: "ShortPeerRow", package: "ShortPeerRow"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
                            .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
                            .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil)],
             path: "Sources/",
-            resources: [.process("Resources/Assets.xcassets")]),
+            exclude: ["Loom"], resources: [.process("Resources/Assets.xcassets")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PrivateCallScreenTests",
             dependencies: [
                 "PrivateCallScreen",
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                 .product(name: "rnoise", package: "rnoise"),

@@ -1,0 +1,133 @@
+meta ready = "settings"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta priority = "medium"
+
+import notifications
+import ui
+
+state stories = false
+state focus = ""
+state settings = ["ready": false, "loaded": false, "enabled": true, "storyMute": "default", "previews": true, "sound": "", "exceptions": [], "automatic": []] from notifications.category()
+state menuId = ""
+state untilId = ""
+
+func notifying() = stories ? settings.storyMute != "muted" : settings.enabled
+func rows() = settings.exceptions + (stories && settings.storyMute == "default" ? filter(settings.automatic, a => !any(settings.exceptions, e => e.id == a.id)) : [])
+func parts(list) = join(filter(list, s => s != ""), ", ")
+func storyStatus(e) = e.storyMute == "muted" ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([e.storyMute == "unmuted" ? l10n("NotificationSettings.Exceptions.AlwaysOn") : "", e.hideSender == "show" ? l10n("NotificationSettings.Exceptions.ShowName") : e.hideSender == "hide" ? l10n("NotificationSettings.Exceptions.HideName") : ""])
+func muteStatus(e) = e.mute == "unmuted" ? l10n("NotificationSettings.Exceptions.AlwaysOn") : e.mute == "muted" ? (e.mutedNow ? l10n("NotificationSettings.Exceptions.MutedUntil", e.until) : l10n("NotificationSettings.Exceptions.AlwaysOn")) : ""
+func messageStatus(e) = e.mute == "muted" && e.forever ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([muteStatus(e), e.sound ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.previews == "show" ? l10n("NotificationSettings.Exceptions.ShowPreview") : e.previews == "hide" ? l10n("NotificationSettings.Exceptions.HidePreview") : ""])
+func status(e) = e.automatic ? l10n("NotificationSettings.Exceptions.Automatic", l10n("NotificationSettings.Exceptions.AlwaysOn")) : stories ? storyStatus(e) : messageStatus(e)
+func showName(e) = e.hideSender == "default" ? settings.previews : e.hideSender == "show"
+func showPreview(e) = e.previews == "default" ? settings.previews : e.previews == "show"
+func muteItems() = [
+    ["title": l10n("ChatList.Mute.1Hour"), "id": "mute1h", "icon": "menu_mute_for_1_hour"],
+    ["title": l10n("ChatList.Mute.8Hours"), "id": "mute8h", "icon": "menu_mute_for_1_hour"],
+    ["title": l10n("ChatList.Mute.3Days"), "id": "mute3d", "icon": "menu_mute_for_2_days"],
+    ["separator": true],
+    ["title": l10n("ChatList.Mute.Until"), "id": "muteUntil", "icon": "menu_schedule_message"],
+    ["title": l10n("ChatList.Mute.Forever"), "id": "muteForever", "icon": "menu_mute"]
+]
+func storyItems(e) = [
+    ["title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "id": "storyOn", "icon": e.storyMute == "unmuted" || e.automatic ? "menu_check_selected" : "menu_unmuted"],
+    ["title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "id": "storyOff", "icon": e.storyMute == "muted" ? "menu_check_selected" : "menu_mute"],
+    ["title": showName(e) ? l10n("NotificationSettings.Exceptions.HideName") : l10n("NotificationSettings.Exceptions.ShowName"), "id": "sender", "icon": "menu_eye"]
+]
+func messageItems(e) = [e.mutedNow ? ["title": l10n("ChatList.Context.Unmute"), "id": "unmute", "icon": "menu_unmuted"] : ["title": l10n("ChatList.Context.Mute"), "icon": "menu_mute", "items": muteItems()], ["title": showPreview(e) ? l10n("NotificationSettings.Exceptions.HidePreview") : l10n("NotificationSettings.Exceptions.ShowPreview"), "id": "previews", "icon": "menu_eye"]]
+func exceptionMenu(e) = (stories ? storyItems(e) : messageItems(e)) + [["title": l10n("NotificationSettings.Category.Sound"), "id": "sound", "icon": "menu_music"]] + (e.automatic ? [] : [["separator": true], ["title": l10n("NotificationSettings.Exceptions.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]])
+
+on appear() { if focus != "" { ui.reveal(focus) } }
+
+on menu(id) {
+    let e = find(rows(), r => r.id == id)
+    if e != nil {
+        menuId = id
+        ui.menu("exceptionMenu", exceptionMenu(e))
+    }
+}
+
+on exceptionMenu(value) {
+    let e = find(rows(), r => r.id == menuId)
+    if value == "storyOn" { notifications.setExceptionStories(menuId, false) }
+    if value == "storyOff" { notifications.setExceptionStories(menuId, true) }
+    if value == "sender" { notifications.setExceptionSender(menuId, showName(e)) }
+    if value == "unmute" { notifications.muteException(menuId, 0) }
+    if value == "mute1h" { notifications.muteException(menuId, 3600) }
+    if value == "mute8h" { notifications.muteException(menuId, 28800) }
+    if value == "mute3d" { notifications.muteException(menuId, 259200) }
+    if value == "muteForever" { notifications.muteException(menuId, 2147483647) }
+    if value == "muteUntil" {
+        untilId = menuId
+        ui.pickDate("muteUntil", 0, l10n("ChatList.Mute.Until.Title"), l10n("ChatList.Mute.Until.OK"))
+    }
+    if value == "previews" { notifications.setExceptionPreviews(menuId, !showPreview(e)) }
+    if value == "sound" { notifications.exceptionSound(menuId) }
+    if value == "remove" { notifications.removeExceptions([menuId]) }
+}
+
+on muteUntil(seconds) { notifications.muteExceptionUntil(untilId, seconds) }
+
+on deleteAll() { notifications.removeExceptions(map(settings.exceptions, "id")) }
+
+SettingsScreen {
+    if settings.ready {
+        let list = rows()
+        let loading = !settings.loaded && count(list) == 0
+        SectionGap()
+        if stories {
+            Header(text: l10n("NotificationSettings.NotifyMeAbout"))
+            Card {
+                SwitchRow(title: l10n("NotificationSettings.Stories.New"), on: settings.storyMute == "unmuted", id: "enabled").onTap { notifications.toggleCategory() }
+                if settings.storyMute != "unmuted" {
+                    RowSeparator()
+                    SwitchRow(title: l10n("NotificationSettings.Stories.Important"), on: settings.storyMute == "default", id: "important").onTap { notifications.toggleImportant() }
+                }
+            }
+            if settings.storyMute != "unmuted" { Footer(text: l10n("NotificationSettings.Stories.ImportantInfo")) }
+        } else {
+            Card {
+                SwitchRow(title: l10n("NotificationSettings.Category.ShowNotifications"), on: settings.enabled, id: "enabled").onTap { notifications.toggleCategory() }
+            }
+        }
+        SectionGap()
+        if notifying() || count(settings.exceptions) > 0 {
+            Header(text: l10n("NotificationSettings.Options"))
+            Card {
+                SwitchRow(title: stories ? l10n("NotificationSettings.Category.ShowSender") : l10n("NotificationSettings.MessagesPreview"), on: settings.previews, id: "previews").onTap { notifications.toggleCategoryPreviews() }
+                RowSeparator()
+                Row(id: "sound") {
+                    RowTitle(text: l10n("NotificationSettings.Category.Sound"))
+                    Spacer()
+                    RowValue(text: settings.sound).lineLimit(1).padding(leading: 16)
+                    RowNext()
+                }.onTap { notifications.categorySound() }
+            }
+            SectionGap()
+        }
+        Header(text: l10n("NotificationSettings.Exceptions.Header"))
+        Card {
+            Row(id: "addException") {
+                Image("icon.peerInfoAddMember").padding(leading: 5, top: 2)
+                RowTitle(text: l10n("NotificationSettings.Exceptions.Add"), color: "accent").padding(leading: 17)
+                Spacer()
+            }.onTap { notifications.addException() }
+            if loading {
+                RowSeparator(inset: 52)
+                LoadingRow()
+            }
+            List(spacing: 0) {
+                for r, i in list key r.id {
+                    RowSeparator(inset: i == 0 ? 52 : 42)
+                    PeerRow(id: r.id, avatar: r.avatar, title: r.title, status: status(r), height: 46, photo: 32).onTap { notifications.editException(r.id, r.automatic) }
+                }
+            }
+        }
+        if count(settings.exceptions) > 0 {
+            SectionGap()
+            Card {
+                ActionRow(title: l10n("NotificationSettings.Exceptions.DeleteAll"), id: "deleteAll", color: "red").onTap { ui.confirm("deleteAll", nil, l10n("NotificationSettings.Exceptions.DeleteAllConfirm"), l10n("NotificationSettings.Exceptions.DeleteAll")) }
+            }
+        }
+    }
+}

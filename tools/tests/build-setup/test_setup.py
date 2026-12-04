@@ -99,6 +99,7 @@ class SetupTests(TemporaryTest):
         git_command = next(command for command in commands if command.startswith("git "))
         self.assertIn("url.https://github.com/.insteadOf=git@github.com:", git_command)
         self.assertNotIn("gitlab.com/.insteadOf", git_command)
+        self.assertIn("submodule.submodules/telegram-ios.url=https://github.com/TelegramMessenger/Telegram-iOS.git", git_command)
         self.assertIn("submodule update --init --recursive", git_command)
         self.assertIn("sdk /Applications/Xcode.app/Contents/Developer", commands)
         self.assertIn("Environment ready.", result.stdout)
@@ -134,6 +135,7 @@ class TelegramIOSPreparationTests(TemporaryTest):
         self.copy_script("prepare-telegram-ios.sh")
         self.ios = self.root / "submodules/telegram-ios"
         self.postbox = write(self.ios / "submodules/Postbox/Sources/Postbox.swift", "original\n")
+        self.account_manager = write(self.ios / "submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift", "private queue\n")
         self.legacy_dependency = '.package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit")\n'
         self.fixed_dependency = '.package(name: "SSignalKit", path: "../SSignalKit")\n'
         self.managed_file = write(self.ios / "submodules/ManagedFile/Package.swift", self.legacy_dependency)
@@ -141,6 +143,7 @@ class TelegramIOSPreparationTests(TemporaryTest):
         self.stage_sources()
         for name, source, before, after in [
             ("focus", self.postbox, "original\n", "focus\n"),
+            ("shutdown", self.account_manager, "private queue\n", "public queue accessor\n"),
             ("managed-file", self.managed_file, self.legacy_dependency, self.fixed_dependency),
         ]:
             path = source.relative_to(self.ios).as_posix()
@@ -160,17 +163,29 @@ class TelegramIOSPreparationTests(TemporaryTest):
         self.prepare()
         self.assertEqual(self.postbox.read_text(), "focus\n")
         self.assertEqual(self.managed_file.read_text(), self.fixed_dependency)
+        self.assertEqual(self.account_manager.read_text(), "public queue accessor\n")
         self.prepare("--reverse")
         self.prepare("--reverse")
         self.assertEqual(self.postbox.read_text(), "original\n")
         self.assertEqual(self.managed_file.read_text(), self.legacy_dependency)
         self.assertEqual(unrelated.read_text(), "local\n")
+        self.assertEqual(self.account_manager.read_text(), "private queue\n")
 
-    def test_prepared_focus_checkout_updates_only_missing_dependency_path(self):
-        self.postbox.write_text("focus\n")
-        self.prepare()
-        self.assertEqual(self.managed_file.read_text(), self.fixed_dependency)
-        self.assertEqual(self.postbox.read_text(), "focus\n")
+    def test_partially_prepared_checkout_converges_in_either_direction(self):
+        sources = [
+            (self.postbox, "original\n", "focus\n"),
+            (self.managed_file, self.legacy_dependency, self.fixed_dependency),
+            (self.account_manager, "private queue\n", "public queue accessor\n"),
+        ]
+        for arguments in [(), ("--reverse",)]:
+            for prepared_mask in range(1 << len(sources)):
+                with self.subTest(arguments=arguments, prepared_mask=prepared_mask):
+                    for index, (path, original, prepared) in enumerate(sources):
+                        path.write_text(prepared if prepared_mask & (1 << index) else original)
+                    self.prepare(*arguments)
+                    self.prepare(*arguments)
+                    for path, original, prepared in sources:
+                        self.assertEqual(path.read_text(), original if arguments else prepared)
 
     def test_upstreamed_focus_and_new_dependency_layout_survive_reverse(self):
         self.postbox.write_text("focus\n")
@@ -183,13 +198,26 @@ class TelegramIOSPreparationTests(TemporaryTest):
         self.assertEqual(self.managed_file.read_text(), dependency)
 
     def test_conflict_leaves_every_file_untouched_in_either_direction(self):
-        self.managed_file.write_text("local\n")
-        for arguments, postbox in [((), "original\n"), (("--reverse",), "focus\n")]:
-            self.postbox.write_text(postbox)
-            result = self.run_script("prepare-telegram-ios.sh", *arguments)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(self.postbox.read_text(), postbox)
-            self.assertEqual(self.managed_file.read_text(), "local\n")
+        original = {
+            self.postbox: "original\n",
+            self.managed_file: self.legacy_dependency,
+            self.account_manager: "private queue\n",
+        }
+        prepared = {
+            self.postbox: "focus\n",
+            self.managed_file: self.fixed_dependency,
+            self.account_manager: "public queue accessor\n",
+        }
+        for arguments, sources in [((), original), (("--reverse",), prepared)]:
+            for conflicting_path in sources:
+                with self.subTest(arguments=arguments, conflict=conflicting_path):
+                    for path, contents in sources.items():
+                        path.write_text(contents)
+                    conflicting_path.write_text("local\n")
+                    before = {path: path.read_bytes() for path in sources}
+                    result = self.run_script("prepare-telegram-ios.sh", *arguments)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual({path: path.read_bytes() for path in sources}, before)
 
 
 class Xcode27Tests(TemporaryTest):

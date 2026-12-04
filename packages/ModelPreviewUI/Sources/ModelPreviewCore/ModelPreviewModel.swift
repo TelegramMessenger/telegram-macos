@@ -97,8 +97,16 @@ public final class ModelPreviewModel {
     public let byteCost: Int
     private let content: SCNNode
 
-    public init(payload: ModelPreviewPayload, limits: ModelPreviewLimits = .standard) throws {
+    public convenience init(payload: ModelPreviewPayload, limits: ModelPreviewLimits = .standard) throws {
         try payload.validate(limits: limits)
+        try self.init(validatedPayload: payload)
+    }
+
+    public convenience init(data: Data, limits: ModelPreviewLimits = .standard) throws {
+        try self.init(validatedPayload: ModelPreviewPayload.decode(data, limits: limits))
+    }
+
+    private init(validatedPayload payload: ModelPreviewPayload) throws {
         guard let statistics = ModelPreviewStatistics(payload: payload) else {
             throw ModelPreviewPayloadError.empty
         }

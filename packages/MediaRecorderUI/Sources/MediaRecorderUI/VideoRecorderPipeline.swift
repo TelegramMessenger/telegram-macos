@@ -180,7 +180,6 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
     }
     
     private var resultDuration: Int = 0
-    private var startTimeInterval: TimeInterval = 0
     private var decorationStartTime: CMTime?
 
     private static let queue: Queue = Queue(name: "org.telegram.InstantVideoQueue")
@@ -431,7 +430,6 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
 
         renderingEnabled = true
         status = .recording
-        startTimeInterval = Date().timeIntervalSince1970
 
         configureRecorderTracks()
     }

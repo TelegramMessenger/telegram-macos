@@ -2,7 +2,7 @@ import XCTest
 @testable import LockdownMode
 @testable import LocalAgent
 
-final class LockdownMiniAppDispatchTests: XCTestCase {
+final class LockdownMiniAppDispatchTests: LocalAgentTestCase {
     private func withDefaults(_ test: () -> Void) {
         let suite = "LockdownMiniAppDispatchTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

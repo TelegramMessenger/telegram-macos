@@ -1,7 +1,7 @@
 import Cocoa
 import Foundation
 import TelegramCore
-import TGUIKit
+import LoomNative
 
 private extension EnginePeer {
     var compactDisplayTitle: String {
@@ -154,36 +154,6 @@ public func chatTextInputAddLinkAttribute(_ state: Updated_ChatTextInputState, s
         }
         result.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: updatedRange)
         return Updated_ChatTextInputState(inputText: result, selectionRange: updatedRange.lowerBound ..< updatedRange.upperBound)
-    } else {
-        return state
-    }
-}
-
-public func chatTextInputAddMentionAttribute(_ state: Updated_ChatTextInputState, peer: EnginePeer) -> Updated_ChatTextInputState {
-    let inputText = NSMutableAttributedString(attributedString: state.inputText)
-    
-    let range = NSMakeRange(state.selectionRange.startIndex, state.selectionRange.endIndex - state.selectionRange.startIndex)
-    
-    if let addressName = peer.addressName, !addressName.isEmpty {
-        let replacementText = "@\(addressName) "
-        
-        inputText.replaceCharacters(in: range, with: replacementText)
-        
-        let selectionPosition = range.lowerBound + (replacementText as NSString).length
-        
-        return Updated_ChatTextInputState(inputText: inputText, selectionRange: selectionPosition ..< selectionPosition)
-    } else if !peer.compactDisplayTitle.isEmpty {
-        let replacementText = NSMutableAttributedString()
-        replacementText.append(NSAttributedString(string: peer.compactDisplayTitle, attributes: [TextInputAttributes.textMention: ChatTextInputTextMentionAttribute(peerId: peer.id)]))
-        replacementText.append(NSAttributedString(string: " "))
-        
-        let updatedRange = NSRange(location: range.location , length: range.length)
-        
-        inputText.replaceCharacters(in: updatedRange, with: replacementText)
-        
-        let selectionPosition = updatedRange.lowerBound + replacementText.length
-        
-        return Updated_ChatTextInputState(inputText: inputText, selectionRange: selectionPosition ..< selectionPosition)
     } else {
         return state
     }

@@ -2,17 +2,10 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import LoomAppKit
 import TGUIKit
 import ColorPalette
 import InAppSettings
-#if !SHARE
-import InlineStickers
-import TelegramTheme
-import FetchManager
-import Reactions
-import DiceCache
-import CaptureExclusion
-#endif
 
 public protocol AccountContextProtocol: AnyObject {
     associatedtype Shared: SharedAccountContextProtocol
@@ -52,13 +45,9 @@ public protocol AccountContextProtocol: AnyObject {
     var globalPeerHandler: Promise<ChatLocation?> { get }
     var globalForumId: ValuePromise<PeerId?> { get }
     var globalLocationId: ChatLocation? { get }
-    var diceCache: DiceCache { get }
-    var captureExclusionManager: CaptureExclusionManager { get }
     var autoplayMedia: AutoplayMediaPreferences { get }
-    var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { get }
     var layoutValue: Signal<SplitViewState, NoError> { get }
     var isInGlobalSearch: Bool { get set }
-    var closeFolderFirst: Bool { get set }
     var stickerSettings: StickerSettings { get }
     var emojiGameInfo: EmojiGameInfo { get }
     func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput
@@ -71,7 +60,6 @@ public protocol AccountContextProtocol: AnyObject {
     #endif
 
     #if !SHARE
-    var inlinePacksContext: InlineStickersContext { get }
     var giftAuctionsManager: GiftAuctionsManager { get }
     var debug: Bool { get }
     var privacy: Signal<AccountPrivacySettings?, NoError> { get }
@@ -79,7 +67,6 @@ public protocol AccountContextProtocol: AnyObject {
     func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings)
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext
     func marketComission(_ currency: CurrencyAmount.Currency) -> Double
-    var emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] { get }
     var temporaryPassword: String? { get }
     func setTemporaryPwd(_ password: String) -> Void
     func resetTemporaryPwd()
@@ -89,12 +76,10 @@ public protocol AccountContextProtocol: AnyObject {
     #if !SHARE
     var premiumIsBlocked: Bool { get }
     var contentConfig: ContentSettingsConfiguration { get set }
-    var fetchManager: FetchManager { get }
     var inAppPurchaseManager: any InAppPurchaseManagerProtocol { get }
     var starsContext: StarsContext { get }
     var tonContext: StarsContext { get }
     var starsSubscriptionsContext: StarsSubscriptionsContext { get }
-    var reactions: Reactions { get }
     var activeSessionsContext: ActiveSessionsContext { get }
     var blockedPeersContext: BlockedPeersContext { get }
     var webSessions: WebSessionsContext { get }

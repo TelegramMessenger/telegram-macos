@@ -16,17 +16,29 @@ webrtc="$root/core-xprojects/webrtc/build/webrtc/libmac_framework_objc_static.a"
 opus="$root/core-xprojects/libopus/build/libopus/lib/libopus.a"
 if [[ -f "$webrtc" && -f "$opus" ]]; then
     owt="$root/submodules/tg_owt/src"
-    headers=(-I"$package/include" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus")
-    defines=(-DWEBRTC_POSIX=1 -DWEBRTC_MAC=1 -DNDEBUG=1)
-    xcrun clang++ -std=c++20 -O2 -w "${defines[@]}" -DHAVE_SCTP -DABSL_ALLOCATOR_NOTHROW=1 -DWEBRTC_APM_DEBUG_DUMP=0 -DWEBRTC_LIBRARY_IMPL -DWEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS=1 \
-        -I"$owt" -I"$owt/third_party/abseil-cpp" -c "$owt/modules/audio_coding/neteq/neteq_impl.cc" -o "$output/neteq_impl.o"
+    headers=(-I"$package/include" -I"$package/audio" -I"$root/submodules/tg_owt/deps/libyuv" -I"$root/submodules/tg_owt/deps/libsrtp" -I"$owt" -I"$root/submodules/tg_owt/deps/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus" -I"$root/core-xprojects/libopus/build/libopus/webrtc")
+    define_list=$(python3 -I "$directory/webrtc_defines.py" "$root")
+    read -r -a defines <<< "$define_list"
     xcrun clang++ -std=c++20 -O2 -fobjc-arc -Wno-deprecated-builtins "${defines[@]}" -DCALLS_REMOTE_AUDIO_LAB=1 "${headers[@]}" \
         "$directory/audio_tests.mm" "$package/audio/Proxy.mm" "$package/audio/XpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" \
-        "$output/neteq_impl.o" "$webrtc" "$opus" \
+        "$webrtc" "$opus" \
         -framework Foundation -framework AppKit -framework AudioToolbox -framework CoreAudio -framework CoreMedia -framework CoreVideo -framework VideoToolbox \
         -framework AVFoundation -framework Metal -framework MetalKit -framework QuartzCore -framework IOSurface -framework Security -framework SystemConfiguration \
         -framework CoreGraphics -framework ApplicationServices -framework IOKit -Wl,-dead_strip -o "$output/audio-tests"
     suites+=("$output/audio-tests")
+    for helper in "$package/remote/Service.mm" "$package/service/MediaHelper.mm" "$package/remote/SoftwareDecoder.cpp"; do
+        xcrun clang++ -x objective-c++ -std=c++20 -fobjc-arc -fsyntax-only -w "${defines[@]}" -DCALLS_REMOTE_VIDEO_SERVICE=1 -DRTC_ENABLE_VP9=1 "${headers[@]}" "$helper"
+    done
+    tarball="$root/submodules/telegram-ios/third-party/opus/opus-1.6.1.tar.gz"
+    if [[ -z "${OPUS_DNN_WEIGHTS:-}" && -f "$tarball" ]]; then
+        mkdir -p "$output/opus"
+        tar -xzf "$tarball" -C "$output/opus"
+        source="$output/opus/opus-1.6.1"
+        xcrun clang -O1 -w -DENABLE_DRED -I"$source/include" -I"$source/celt" -I"$source/silk" -I"$source/dnn" \
+            "$source/dnn/write_lpcnet_weights.c" "$source/dnn/parse_lpcnet_weights.c" -lm -o "$output/opus/write-weights"
+        (cd "$output/opus" && ./write-weights)
+        export OPUS_DNN_WEIGHTS="$output/opus/weights_blob.bin"
+    fi
 else
     echo "SKIP audio suite: build WebRTC and libopus in core-xprojects first"
 fi

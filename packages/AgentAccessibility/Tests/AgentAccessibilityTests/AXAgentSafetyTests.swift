@@ -2,6 +2,11 @@ import XCTest
 @testable import AgentAccessibility
 
 final class AXAgentSafetyTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        EnglishCatalog.install()
+    }
+
     private func verdict(_ role: String, _ label: String?, action: AXAgentAction = .press, classes: [String] = [], screen: [String] = [], value: String? = nil, name: String? = nil) -> AXAgentVerdict.Level {
         return AXAgentSafety.classify(AXAgentElementInfo(role: role, label: label, value: value, classes: classes, screen: screen), action: action, actionName: name).level
     }

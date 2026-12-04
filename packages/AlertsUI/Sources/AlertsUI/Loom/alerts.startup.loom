@@ -1,0 +1,51 @@
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state m = ["title": "", "info": "", "infoColor": "secondary", "secondaryColor": "text", "buttons": []]
+
+component StartupButton(b, index) {
+    ModalWideButton(title: b.title, color: b.primary ? "accentText" : m.secondaryColor)
+        .frame(maxWidth: "infinity")
+        .glass(radius: 999, tint: b.tint != "" ? b.tint : nil)
+        .onTap { emit("press", index) }
+        .accessibility(b.title, role: "button")
+        .id("button." + str(index))
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        VStack(spacing: 0, alignment: .center) {
+            Text(m.title)
+                .font(size: 14, weight: "medium")
+                .color(.text)
+                .textAlign(.center)
+                .id("title")
+        }.pixelCenter("round").padding(leading: 20, trailing: 20, top: 20, bottom: 19).fillWidth()
+        if m.info != "" {
+            VStack(spacing: 0, alignment: .center) {
+                Text(m.info)
+                    .font(.body)
+                    .color(m.infoColor)
+                    .textAlign("center")
+                    .id("info")
+            }.pixelCenter("floor").padding(h: 20).fillWidth()
+            Spacer().frame(height: 20)
+        }
+        if count(m.buttons) == 2 {
+            HStack(spacing: 10) {
+                StartupButton(b: m.buttons[1], index: 1)
+                StartupButton(b: m.buttons[0], index: 0)
+            }.justify(.start).padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+        } else {
+            VStack(spacing: 10) {
+                StartupButton(b: m.buttons[0], index: 0)
+                if count(m.buttons) > 1 {
+                    StartupButton(b: m.buttons[1], index: 1)
+                }
+                if count(m.buttons) > 2 {
+                    StartupButton(b: m.buttons[2], index: 2)
+                }
+            }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+        }
+    }.fillWidth()
+}.background("background").fillHeight()

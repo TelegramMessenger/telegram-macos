@@ -18,13 +18,14 @@ start = paste.index('        let decode = Signal<')
 end = paste.index('        pasteDisposable.set(decode.start', start)
 paste = paste[:start] + '        let decode = decoded.signal()\n' + paste[end:]
 paste_fixture = Path(__file__).with_name('PasteTests.swift').read_text().replace('__PASTE__', paste)
-media = (root / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift').read_text()
+media = (root / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FileImages.swift').read_text()
 start = media.index('public func putToTemp(image:NSImage,')
-end = media.index('public func chatSecretPhoto(', start)
+end = media.find('\npublic func ', start + 1)
+end = len(media) if end < 0 else end
 encoding_fixture = Path(__file__).with_name('ClipboardEncodingTests.swift').read_text().replace('__ENCODER__', media[start:end])
 editor_load = editor[editor.index('    public static func load('):editor.index('    public init?(', editor.index('    public static func load('))]
 editor_load = editor_load.replace('isolatedImage(contentsOf: path)', 'isolatedImage(contentsOf: path, client: editorClient)').replace('isolatedEditorImage(contentsOf: path)', 'isolatedEditorImage(contentsOf: path, client: editorClient)')
-preview = (root / 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift').read_text()
+preview = (root / 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift').read_text()
 start = preview.index('            let decoded: Signal<CGImage?, NoError>')
 end = preview.index('            self.editorDisposable.set(decoded.start', start)
 preview_decode = preview[start:end].replace('NSImage(isolatedContentsOf: data.originalUrl, preservingSourceColorSpace: true)?._cgImage', 'isolatedImageData(contentsOf: data.originalUrl).flatMap { isolatedCGImage(data: $0, client: editorClient, preservingSourceColorSpace: true) }').replace('isolatedEditorImage(contentsOf: data.originalUrl)', 'isolatedEditorImage(contentsOf: data.originalUrl, client: editorClient)')

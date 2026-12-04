@@ -1,0 +1,30 @@
+meta analytics = "bot.game"
+meta background = "clear"
+
+import webGame
+
+state game = [
+    "ready": false,
+    "title": "",
+    "subtitle": "",
+    "shareUser": "",
+    "gameName": "",
+    "linkPrefix": "",
+] from webGame.state()
+
+Media("webGame:page")
+    .fillWidth()
+    .fillHeight()
+    .id("game")
+    .onChange {
+        if newValue == "share_game" {
+            if game.ready {
+                let user = game.shareUser != "" ? game.shareUser : "gamebot"
+                webGame.shareLink("\(game.linkPrefix)\(user)?game=\(game.gameName)")
+            }
+        } else if newValue == "share_score" {
+            webGame.shareScore()
+        } else if newValue == "escape" {
+            webGame.close()
+        }
+    }

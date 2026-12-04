@@ -1,0 +1,60 @@
+title "Quiz"
+state i = 0
+state score = 0
+state picked = -1
+state results = []
+state done = false
+state Q = [["q": "Which CSS layout do all three renderers share?", "a": ["Grid", "Flexbox", "Multi-column", "Subgrid"], "ok": 1, "why": "Flexbox is in litehtml, Blitz and every WebView; grid is not in litehtml."], ["q": "What does litehtml do on every DOM update?", "a": ["Patches the box tree", "Re-parses the whole document", "Nothing until paint", "Asks the host"], "ok": 1, "why": "litehtml has no DOM API: the host serialises HTML and rebuilds the document."], ["q": "Which element is NOT in the common profile?", "a": ["<table>", "<ul>", "<svg>", "<b>"], "ok": 2, "why": "Inline SVG renders only in the WebView; litehtml skips it, Blitz ignores its CSS."], ["q": "How are these answer buttons coloured?", "a": ["A transition", "An SVG mask", "A class swap and plain colours", "A box-shadow"], "ok": 2, "why": "No transitions or shadows in the profile; a class toggles the colours."], ["q": "Dark mode in this profile comes from…", "a": ["light-dark()", "color-scheme only", "a prefers-color-scheme media query", "the host repainting"], "ok": 2, "why": "light-dark() is unknown to litehtml; the media query is rewritten by the validator for every renderer."]]
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Rendering quiz").font(size: 16, weight: .bold)
+            Spacer()
+            Text(done ? "done" : "\(i + 1) of 5").font(size: 11).color(.muted)
+        }
+        HStack(spacing: 4) {
+            for d in range(5) key d {
+                Rect().frame(height: 5).grow().cornerRadius(3)
+                    .background(d < count(results) ? (results[d] ? .green : .red) : (d == i && !done ? .blue : "#7f7f7f38"))
+            }
+        }.padding(top: 8)
+        if !done {
+            VStack(spacing: 0, alignment: .leading) {
+                Spacer().frame(height: 12)
+                Text(Q[i].q).font(size: 17, weight: .bold).frame(minHeight: 44)
+                for a, k in Q[i].a key k {
+                    Spacer().frame(height: 8)
+                    HStack(spacing: 10) {
+                        Text("ABCD"[k]).font(size: 12, weight: .heavy).textAlign(.center).frame(width: 22, height: 22).cornerRadius(11)
+                            .background(picked >= 0 && k == Q[i].ok ? .green : (picked == k ? .red : "#7f7f7f1f"))
+                            .color(picked >= 0 && (k == Q[i].ok || picked == k) ? .white : .text)
+                        Text(a).color(picked >= 0 && k != picked && k != Q[i].ok ? .muted : .text)
+                        Spacer()
+                    }.padding(h: 12, v: 9).fillWidth().cornerRadius(10)
+                        .border(picked >= 0 && k == Q[i].ok ? .green : (picked == k ? .red : color(light: "#0000001a", dark: "#ffffff24")), 1)
+                        .background(picked >= 0 && k == Q[i].ok ? color(.green, opacity: 0.14) : (picked == k ? color(.red, opacity: 0.12) : .clear))
+                        .onTap { if picked < 0 { picked = k; results.append(k == Q[i].ok); if k == Q[i].ok { score += 1 } } }
+                }
+                Text(picked < 0 ? "" : (picked == Q[i].ok ? "Right. " : "Not quite. ") + Q[i].why).font(size: 13).frame(minHeight: 28).padding(top: 10)
+                HStack(spacing: 0) {
+                    Spacer()
+                    if picked >= 0 {
+                        Text(i == 4 ? "See score" : "Next").font(weight: .semibold).color(.white).padding(h: 14, v: 6).background(.blue).cornerRadius(9)
+                            .onTap { if i < 4 { i += 1; picked = -1 } else { done = true } }
+                    }
+                }.padding(top: 6)
+            }
+        } else {
+            VStack(spacing: 0, alignment: .center) {
+                ZStack { Circle().frame(width: 96, height: 96).border(.green, 8); Text("\(score)/5").font(size: 44, weight: .heavy) }
+                Text(score == 5 ? "Flawless." : (score >= 3 ? "Solid." : "Worth a re-read.")).font(weight: .bold).padding(top: 10)
+                Text("\(score) correct out of 5 · \(score * 20)%").font(size: 12).color(.muted).padding(top: 4)
+                Spacer().frame(height: 12)
+                Text("Play again").font(weight: .semibold).color(.white).padding(h: 14, v: 6).background(.blue).cornerRadius(9)
+                    .onTap { i = 0; score = 0; picked = -1; results = []; done = false }
+            }.fillWidth().padding(top: 16, bottom: 6)
+        }
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

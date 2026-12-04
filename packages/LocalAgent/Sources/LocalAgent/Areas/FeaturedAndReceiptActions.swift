@@ -25,18 +25,18 @@ extension LocalAgentActionDispatcher {
         case "featured_sticker_sets":
             let emoji = params["emoji"] as? Bool ?? false
             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 100)
-            return confirmIfNeeded(rule, request(L10n.featuredAndReceiptActionsViewTrendingSets(emoji ? L10n.featuredAndReceiptActionsEmoji : L10n.featuredAndReceiptActionsSticker))).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.featuredAndReceipt.actionsViewTrendingSets(emoji ? L.featuredAndReceipt.actionsEmoji : L.featuredAndReceipt.actionsSticker))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let sets = self.environment.featuredStickerSets(emoji: emoji, limit: limit) else {
-                    return .failure(.failed(L10n.featuredAndReceiptActionsTrendingSetsLoadFailed))
+                    return .failure(.failed(L.featuredAndReceipt.actionsTrendingSetsLoadFailed))
                 }
-                return .success(["sets": sets, "note": L10n.featuredAndReceiptActionsInstallSetNote])
+                return .success(["sets": sets, "note": L.featuredAndReceiptActions.installSetNote])
             }
         case "payment_receipt":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { messageId in
-                    self.confirmIfNeeded(rule, self.request(L10n.featuredAndReceiptActionsReadPaymentReceipt(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, self.request(L.featuredAndReceipt.actionsReadPaymentReceipt(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         guard let receipt = self.environment.paymentReceipt(in: chat, messageId: messageId) else {
-                            return .failure(.failed(L10n.featuredAndReceiptActionsReceiptNotFound(Int(messageId), chat.title)))
+                            return .failure(.failed(L.featuredAndReceipt.actionsReceiptNotFound(Int(messageId), chat.title)))
                         }
                         return .success(receipt)
                     }

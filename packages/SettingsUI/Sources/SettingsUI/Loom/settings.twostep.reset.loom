@@ -1,0 +1,69 @@
+title "TwoStepAuth.RecoveryTitle"
+meta done = "Navigation.Done"
+meta doneState = "bar"
+meta analytics = "settings.privacy.two_step.reset"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import ui
+import text
+import twoStep
+
+state pattern = ""
+state code = ""
+state checking = false
+state error = ""
+state bar = ["title": "Navigation.Done", "enabled": false, "loading": false, "hidden": false]
+
+func doneBar() = ["title": "Navigation.Done", "enabled": code != "", "loading": checking, "hidden": false]
+func notSet() = ["ready": true, "set": false, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 0, "pending": false, "pendingPattern": "", "pendingCodeLength": 0]
+
+on appear() { bar = doneBar() }
+
+on input(id, raw) {
+    code = text.digits(raw)
+    error = ""
+    bar = doneBar()
+}
+
+on done() {
+    if checking {
+        ui.beep()
+    } else {
+        if code == "" { ui.shake("code") } else { checking = true; error = ""; twoStep.recover("recovered", code) }
+    }
+    bar = doneBar()
+}
+
+on recovered(e) {
+    checking = false
+    if e == "" {
+        emit("reset")
+    } else {
+        error = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "limitExceeded" ? l10n("TwoStepAuth.FloodError") : l10n("TwoStepAuth.GenericError")
+        ui.shake("code")
+    }
+    bar = doneBar()
+}
+
+on reset() { twoStep.show("settings.twostep", ["mode": "access", "config": notSet()], true, true) }
+
+on link(url) {
+    ui.confirm("resetConfirmed", l10n("TwoStepAuth.ResetSuccess.Header"), l10n("TwoStepAuth.RecoveryEmailResetText"), l10n("TwoStepAuth.Error.HaventEmail.Reset"))
+}
+
+on resetConfirmed() { twoStep.reset("resetDone", false) }
+
+on resetDone(r) {
+    if r.result == "done" || r.result == "waiting" { emit("reset") }
+    if r.result == "limit" { ui.toast(r.at > 0 ? l10n("TwoStepAuth.FloodError") + " (" + r.fullDate + ")" : l10n("UnknownError")) }
+    if r.result == "error" { ui.toast(l10n("UnknownError")) }
+}
+
+SettingsScreen {
+    SectionGap()
+    Card { InputRow(text: $code, id: "code", placeholder: l10n("TwoStepAuth.RecoveryCode"), limit: 255, counter: true) }
+    if error != "" { InputError(text: error) }
+    Footer(text: l10n("TwoStepAuth.RecoveryCodeHelp") + "\n\n" + l10n("TwoStepAuth.RecoveryEmailUnavailableNew", pattern), bold: false)
+}

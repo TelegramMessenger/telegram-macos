@@ -33,11 +33,11 @@ public class SuggestPostPanelModel: ChatAccessoryModel {
         let title: String
         switch data.mode {
         case .edit:
-            title = strings().suggestPostPanelTitleEdit
+            title = L.suggestPostPanel.titleEdit
         case .new:
-            title = strings().suggestPostPanelTitleNew
+            title = L.suggestPostPanel.titleNew
         case .suggest:
-            title = strings().suggestPostPanelTitleSuggest
+            title = L.suggestPostPanel.titleSuggest
         }
 
         
@@ -47,8 +47,8 @@ public class SuggestPostPanelModel: ChatAccessoryModel {
         let text: NSMutableAttributedString = NSMutableAttributedString()
 
         if let amount = data.amount, amount.amount.value > 0 {
-            let dateString = data.date.flatMap({ stringForDate(timestamp: $0) }) ?? strings().suggestPostPanelTextAnytime
-            let formatted = strings().suggestPostPanelTextPriceAndDate(amount.fullyFormatted, dateString)
+            let dateString = data.date.flatMap({ stringForDate(timestamp: $0) }) ?? L.suggestPostPanel.textAnytime
+            let formatted = L.suggestPostPanel.textPriceAndDate(amount.fullyFormatted, dateString)
             text.append(string: "\(clown_space)\(formatted)", color: theme.colors.text, font: .normal(.text))
 
             switch amount.currency {
@@ -60,11 +60,11 @@ public class SuggestPostPanelModel: ChatAccessoryModel {
 
         } else if let time = data.date {
             let dateString = stringForDate(timestamp: time)
-            let formatted = strings().suggestPostPanelTextFreeAndDate(dateString)
+            let formatted = L.suggestPostPanel.textFreeAndDate(dateString)
             text.append(string: "\(clown_space)\(formatted)", color: theme.colors.text, font: .normal(.text))
             text.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file), for: clown)
         } else {
-            text.append(string: strings().suggestPostPanelTextOfferPrice, color: theme.colors.text, font: .normal(.text))
+            text.append(string: L.suggestPostPanel.textOfferPrice, color: theme.colors.text, font: .normal(.text))
         }
 
         

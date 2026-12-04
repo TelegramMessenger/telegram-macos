@@ -1,0 +1,16 @@
+meta background = "clear"
+
+state title = ""
+
+ZStack(alignment: .topLeading) {
+    ModalEventCatcher(height: 56)
+    HStack(spacing: 0) {
+        ImageButton(image: "icon.modalClose", width: 36, height: 36, scale: 1.03, hardImage: true)
+            .accessibility(label: l10n("VoiceOver.Common.Close")).onTap { emit("close") }
+            .glass(radius: 999, appearance: "chrome", interactive: true)
+        Spacer()
+    }.padding(h: 10).frame(height: 56).fillWidth()
+    VStack(spacing: 0, alignment: .center) {
+        Text(title).font("modalWindowTitle").color(.text).lineLimit(2).textAlign(.center).padding(h: 56).accessibility(role: "staticTextValue")
+    }.pixelCenter("round").frame(height: 56).fillWidth()
+}.frame(height: 56).fillWidth()

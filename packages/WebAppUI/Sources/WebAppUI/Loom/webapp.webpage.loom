@@ -1,0 +1,431 @@
+meta analytics = "bot.mini_app"
+meta structuralAnimation = 0.2
+meta background = "clear"
+
+import ui
+import webpage
+
+state view = [
+    "standalone": false,
+    "title": "",
+    "subtitle": "",
+    "backgroundColor": "card",
+    "headerBackground": "card",
+    "headerTextColor": "#000000",
+    "headerSubtitleColor": "#999999",
+    "headerLight": true,
+    "isBackButton": false,
+    "backButtonWidth": 50,
+    "backButtonHeight": 18,
+    "backLabelWidth": 0,
+    "backLabelHeight": 0,
+    "backTitleSpans": [],
+    "hasVerification": false,
+    "verificationMedia": "",
+    "verificationWidth": 0,
+    "verificationHeight": 0,
+    "hasStatus": false,
+    "statusMedia": "",
+    "statusWidth": 0,
+    "statusHeight": 0,
+    "inProgress": true,
+    "placeholderKind": "spinner",
+    "preloadSticker": "",
+    "estimatedProgress": 0,
+    "bottomBarColor": "track",
+    "bottomBarBorderColor": "separator",
+    "main": nil,
+    "secondary": nil,
+    "needCloseConfirmation": false,
+    "canShowMenuActions": true,
+    "isFullscreen": false,
+    "hasSettings": false,
+    "canInviteToBot": false,
+    "attachMenuState": "none",
+    "closeIcon": "webpage:close:dark",
+    "closeIconWidth": 14,
+    "closeIconHeight": 14,
+    "backIcon": "webpage:back:dark",
+    "backIconWidth": 10,
+    "backIconHeight": 16,
+    "moreIcon": "webpage:more:dark",
+    "moreIconWidth": 20,
+    "moreIconHeight": 20
+] from webpage.state()
+
+on tapButton(isMain) {
+    if isMain {
+        webpage.pressMain()
+    } else {
+        webpage.pressSecondary()
+    }
+}
+
+on leftAction() {
+    if view.isBackButton {
+        webpage.back()
+    } else {
+        emit("requestClose")
+    }
+}
+
+on requestClose() {
+    if view.needCloseConfirmation {
+        ui.confirm("confirmClose", nil, l10n("Webpage.Confirm.Close"), l10n("Webpage.Confirm.Ok"))
+    } else {
+        webpage.close(true)
+    }
+}
+
+on confirmClose() {
+    webpage.close(true)
+}
+
+on escape(isBackButton) {
+    if isBackButton {
+        webpage.back()
+    } else {
+        webpage.close()
+    }
+}
+
+on openMenu() {
+    var items = []
+    if view.canShowMenuActions {
+        items = items + [[
+            "title": view.isFullscreen ? l10n("WebApp.ExitFullscreen") : l10n("WebApp.Fullscreen"),
+            "id": "fullscreen",
+            "icon": view.isFullscreen ? "menu_collapse" : "menu_expand"
+        ]]
+        items = items + [[
+            "title": l10n("WebApp.Reload"),
+            "id": "reload",
+            "icon": "menu_reload"
+        ]]
+        if view.hasSettings {
+            items = items + [[
+                "title": l10n("WebApp.Settings"),
+                "id": "settings",
+                "icon": "menu_gear"
+            ]]
+        }
+        if view.canInviteToBot {
+            items = items + [[
+                "title": l10n("Webpage.ModalController.InviteToBot"),
+                "id": "invite",
+                "icon": "menu_plus"
+            ]]
+        }
+        if view.attachMenuState == "remove" {
+            items = items + [["separator": true]]
+            items = items + [[
+                "title": l10n("WebApp.RemoveBot"),
+                "id": "removeBot",
+                "destructive": true,
+                "icon": "menu_delete"
+            ]]
+        } else if view.attachMenuState == "install" {
+            items = items + [[
+                "title": l10n("WebApp.InstallBot"),
+                "id": "installBot",
+                "icon": "menu_plus"
+            ]]
+        }
+    }
+    if view.isBackButton && view.standalone {
+        items = items + [[
+            "title": l10n("WebApp.Close"),
+            "id": "close",
+            "icon": "menu_clear_history"
+        ]]
+    }
+    if count(items) > 0 {
+        ui.menu("menuPicked", items)
+    }
+}
+
+on menuPicked(action) {
+    if action == "fullscreen" {
+        webpage.toggleFullscreen()
+    } else if action == "reload" {
+        webpage.reload()
+    } else if action == "settings" {
+        webpage.openSettings()
+    } else if action == "invite" {
+        webpage.inviteToBot()
+    } else if action == "removeBot" {
+        webpage.removeBot()
+    } else if action == "installBot" {
+        webpage.installBot()
+    } else if action == "close" {
+        emit("requestClose")
+    }
+}
+
+component WebpageButtonContent(btn, id) {
+    ZStack {
+        Text(btn.text)
+            .font(size: 13, weight: "medium")
+            .color(btn.textColor)
+            .lineLimit(1)
+            .lineBreak(.middle)
+            .textAlign(.center)
+            .padding(h: 30)
+            .opacity(btn.isLoading ? 0 : 1)
+            .animation(duration: 0.2, curve: "easeOut")
+        if btn.isLoading {
+            InfiniteProgress(nil, lineWidth: 2)
+                .color(btn.textColor)
+                .frame(width: 20, height: 20)
+                .id(id + "-loading")
+        }
+    }.fillWidth().fillHeight()
+}
+
+component WebpageActionButton(btn, id, isMain) {
+    Button {
+        WebpageButtonContent(btn: btn, id: id)
+    }
+        .spacing(0)
+        .frame(height: 50)
+        .fillWidth()
+        .background(btn.backgroundColor)
+        .pressColor(btn.pressColor)
+        .pressOpacity(1)
+        .cornerRadius(10)
+        .clip()
+        .shader(btn.isShining ? "shimmer" : "none", "#ffffff4d", 0.35, 2.0, animated: btn.isShining)
+        .accessibility(btn.text, role: "button")
+        .id(id)
+        .onTap { emit("tapButton", isMain) }
+}
+
+component WebpageButtons(view, hasMain, hasSecondary) {
+    let position = hasSecondary ? (view.secondary.position ?? "bottom") : "bottom"
+    if hasMain && hasSecondary {
+        if position == "top" {
+            VStack(spacing: 10) {
+                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
+                WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
+            }
+                .padding(10)
+                .frame(height: 130)
+                .fillWidth()
+                .background(view.bottomBarColor)
+                .border(view.bottomBarBorderColor, top: 1)
+                .id("buttons-block")
+        } else if position == "left" {
+            HStack(spacing: 10) {
+                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false).grow()
+                WebpageActionButton(btn: view.main, id: "main-button", isMain: true).grow()
+            }
+                .padding(10)
+                .frame(height: 70)
+                .fillWidth()
+                .background(view.bottomBarColor)
+                .border(view.bottomBarBorderColor, top: 1)
+                .id("buttons-block")
+        } else if position == "right" {
+            HStack(spacing: 10) {
+                WebpageActionButton(btn: view.main, id: "main-button", isMain: true).grow()
+                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false).grow()
+            }
+                .padding(10)
+                .frame(height: 70)
+                .fillWidth()
+                .background(view.bottomBarColor)
+                .border(view.bottomBarBorderColor, top: 1)
+                .id("buttons-block")
+        } else {
+            VStack(spacing: 10) {
+                WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
+                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
+            }
+                .padding(10)
+                .frame(height: 130)
+                .fillWidth()
+                .background(view.bottomBarColor)
+                .border(view.bottomBarBorderColor, top: 1)
+                .id("buttons-block")
+        }
+    } else if hasMain {
+        VStack(spacing: 0) {
+            WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
+        }
+            .padding(10)
+            .frame(height: 70)
+            .fillWidth()
+            .background(view.bottomBarColor)
+            .border(view.bottomBarBorderColor, top: 1)
+            .id("buttons-block")
+    } else {
+        VStack(spacing: 0) {
+            WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
+        }
+            .padding(10)
+            .frame(height: 70)
+            .fillWidth()
+            .background(view.bottomBarColor)
+            .border(view.bottomBarBorderColor, top: 1)
+            .id("buttons-block")
+    }
+}
+
+component WebpageHeader(view) {
+    let leftWidth = view.isBackButton ? view.backButtonWidth : 36
+    let sidePadding = 20 + 36 + leftWidth
+    let subtitleText = view.subtitle != "" ? view.subtitle : l10n("Presence.miniapp")
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 2, alignment: .center) {
+            VStack(spacing: 0, alignment: .center) {
+                HStack(spacing: 0) {
+                    if view.hasVerification {
+                        Media(view.verificationMedia ?? "")
+                            .frame(width: view.verificationWidth, height: view.verificationHeight)
+                            .margin(trailing: 4)
+                            .id("header-verification")
+                    }
+                    Text(view.title)
+                        .font(size: 14, weight: "medium")
+                        .color(view.headerTextColor)
+                        .lineLimit(1)
+                        .id("header-title")
+                    if view.hasStatus {
+                        Media(view.statusMedia ?? "")
+                            .frame(width: view.statusWidth, height: view.statusHeight)
+                            .margin(leading: 2)
+                            .id("header-status")
+                    }
+                }.pixelCenter()
+            }.justify(.end).frame(height: 24).fillWidth()
+            VStack(spacing: 0, alignment: .center) {
+                Text(subtitleText)
+                    .font(size: 13)
+                    .color(view.headerSubtitleColor)
+                    .lineLimit(1)
+                    .id("header-subtitle")
+            }.justify(.start).frame(height: 24).fillWidth()
+        }.padding(h: sidePadding).frame(height: 50).fillWidth()
+
+        HStack(spacing: 0) {
+            if view.isBackButton {
+                Button {
+                    Image(view.backIcon)
+                        .frame(width: view.backIconWidth, height: view.backIconHeight)
+                        .hardEdges(true)
+                    if count(view.backTitleSpans) > 0 {
+                        Text(spans: view.backTitleSpans)
+                            .font(size: 14, weight: "regular")
+                            .frame(width: view.backLabelWidth, height: view.backLabelHeight)
+                            .accessibility(role: "none")
+                            .offsetY(-1)
+                    }
+                }
+                    .spacing(6)
+                    .frame(width: view.backButtonWidth, height: view.backButtonHeight).clip().anchor(view.backButtonAnchor)
+                    .justify(.center)
+                    .pixelCenter("round")
+                    .pressScale(1.03)
+                    .pressOpacity(1)
+                    .accessibility(l10n("Navigation.back"), role: "button")
+                    .id("header-back")
+                    .onTap { emit("leftAction") }
+            } else {
+                Button {
+                    Image(view.closeIcon)
+                        .frame(width: view.closeIconWidth, height: view.closeIconHeight)
+                        .hardEdges(true)
+                }
+                    .spacing(0)
+                    .justify(.center)
+                    .pixelCenter()
+                    .frame(width: 36, height: 36)
+                    .glass(radius: 18)
+                    .pressScale(1.03)
+                    .pressOpacity(1)
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                    .id("header-close")
+                    .onTap { emit("leftAction") }
+            }
+            Spacer()
+            Button {
+                Image(view.moreIcon)
+                    .frame(width: view.moreIconWidth, height: view.moreIconHeight)
+                    .hardEdges(true)
+            }
+                .spacing(0)
+                .justify(.center)
+                .pixelCenter()
+                .frame(width: 36, height: 36)
+                .glass(radius: 18)
+                .pressScale(1.03)
+                .pressOpacity(1)
+                .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                .id("header-more")
+                .onTap { emit("openMenu") }
+        }.pixelCenter("round").padding(h: 20).frame(height: 50).fillWidth()
+    }
+        .frame(height: 50)
+        .fillWidth()
+        .background(view.headerBackground)
+        .id("header")
+}
+
+component WebpageRoot(view) {
+    let hasMain = view.main != nil && (view.main.text ?? "") != ""
+    let hasSecondary = view.secondary != nil && (view.secondary.text ?? "") != ""
+    let hasButtons = hasMain || hasSecondary
+    let showProgress = view.estimatedProgress > 0 && view.estimatedProgress < 1
+
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 0) {
+            if view.standalone {
+                WebpageHeader(view: view)
+            }
+            Media("webpage:webview")
+                .fillWidth()
+                .grow()
+                .opacity(view.inProgress ? 0 : 1)
+                .id("webview")
+            if hasButtons {
+                WebpageButtons(view: view, hasMain: hasMain, hasSecondary: hasSecondary)
+            }
+        }.fillWidth().fillHeight()
+
+        if view.inProgress && view.placeholderKind != "none" {
+            VStack(spacing: 0) {
+                if view.placeholderKind == "placeholder" {
+                    Image("webpage:placeholder")
+                        .frame(width: 50, height: 50)
+                        .keyframes(opacity: [1, 0.2], duration: 2.0, repeat: 1000, autoreverse: true, curve: "easeOut")
+                        .id("loading-placeholder")
+                } else if view.placeholderKind == "sticker" {
+                    Media(view.preloadSticker)
+                        .color(.secondary)
+                        .frame(width: 50, height: 50)
+                        .keyframes(opacity: [1, 0.2], duration: 2.0, repeat: 1000, autoreverse: true, curve: "easeOut")
+                        .id("loading-sticker")
+                } else {
+                    Spinner()
+                        .color(.text)
+                        .frame(width: 30, height: 30)
+                        .id("loading-spinner")
+                }
+            }.justify(.center).pixelCenter().fillWidth().fillHeight().id("loading-overlay")
+        }
+
+        ZStack(alignment: .topLeading) {
+            Rect()
+                .background(.accent)
+                .frame(width: "\(view.estimatedProgress * 100)%", height: 2)
+                .animation(duration: 0.2, curve: "linear")
+        }
+            .frame(height: 2)
+            .fillWidth()
+            .opacity(showProgress ? 1 : 0)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("loading-progress")
+    }.fillWidth().fillHeight().background(view.backgroundColor)
+}
+
+WebpageRoot(view: view)

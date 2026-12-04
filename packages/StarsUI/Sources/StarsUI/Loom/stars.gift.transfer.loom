@@ -1,0 +1,107 @@
+title "Gift.TransferController.Title"
+meta typeFocus = "search"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta analytics = "gifts.transfer.recipient"
+meta ready = "recipients"
+
+import giftTransfer
+import time
+import ui
+
+state recipients = ["ready": false, "birthdays": [], "frequent": [], "contacts": []] from giftTransfer.recipients()
+state destination = nil from giftTransfer.destination()
+state now = 0 from time.now(1000, destination != nil)
+state query = ""
+state search = ["query": "", "searching": false, "peers": []] from giftTransfer.search(query)
+state confirming = false
+
+func unlockDays() = ceil((destination.unlockAt - now) / 86400)
+func unlockPending() = destination != nil && (now == 0 || now < destination.unlockAt)
+
+on open(id) {
+    if !confirming {
+        confirming = true
+        giftTransfer.select(id)
+    }
+}
+on recipientUnavailable() { confirming = false }
+on reappear() { confirming = false }
+on transferAccepted() { ui.done() }
+on closeButton() { ui.done() }
+
+on blockchain() {
+    if destination != nil && now > 0 {
+        if unlockPending() {
+            let days = l10n("Timer.Days_other", unlockDays())
+            ui.info(l10n("Gift.Transfer.UnlockPending.Title") + "\n\n" + l10n("Gift.Transfer.UnlockPending.Text", days))
+        } else {
+            giftTransfer.openDestination()
+        }
+    }
+}
+
+component Recipients(items, section) {
+    Card {
+        List(spacing: 0) {
+            for peer, i in items key peer.id {
+                if i > 0 { RowSeparator(inset: 40) }
+                PeerRow(id: section + "." + peer.id, avatar: peer.avatar, title: peer.title, status: peer.status, statusColor: peer.statusColor, height: 44, photo: 30)
+                    .onTap { emit("open", peer.id) }
+            }
+        }
+    }
+}
+
+FillScreen(bottom: 20) {
+    if recipients.ready {
+        SectionGap().frame(height: 10)
+        Card(trailing: 0) {
+            HStack {
+                SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
+            }.padding(h: 14, v: 10)
+        }
+        if query == "" {
+            if destination != nil {
+                SectionGap().frame(height: 12)
+                Card(trailing: 0) {
+                    HStack(spacing: 10) {
+                        Image(destination.icon).frame(width: 32, height: 32).contentMode("stretch")
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text(destination.title).font(size: 14, weight: .medium).lineLimit(1)
+                            if now > 0 && unlockPending() {
+                                Text(l10n("Gift.Transfer.SendUnlocks", l10n("Timer.Days_other", unlockDays())))
+                                    .font(.body).color(.secondary).lineLimit(1)
+                            }
+                        }.fillWidth()
+                    }.padding(leading: 18, trailing: 14).frame(height: 50).fillWidth().pixelCenter()
+                        .pressColor(.highlight).id("blockchain").onTap { emit("blockchain") }
+                }
+            }
+            if count(recipients.birthdays) > 0 {
+                SectionGap().frame(height: 12)
+                Header(text: l10n("Birthday.Separator.Today"))
+                Recipients(items: recipients.birthdays, section: "birthday")
+            }
+            if count(recipients.frequent) > 0 {
+                SectionGap().frame(height: 12)
+                Header(text: l10n("Gift.TransferController.FrequentContacts"))
+                Recipients(items: recipients.frequent, section: "frequent")
+            }
+            for section in recipients.contacts key section.letter {
+                SectionGap().frame(height: 12)
+                Header(text: section.letter)
+                Recipients(items: section.peers, section: "contact")
+            }
+        } else if search.query == query {
+            if count(search.peers) > 0 {
+                SectionGap().frame(height: 12)
+                Recipients(items: search.peers, section: "search")
+            } else if !search.searching {
+                SectionGap().frame(height: 12)
+                EmptyState().id("empty").accessibility(l10n("RequestJoin.List.SearchEmpty.Header"), role: "staticText")
+            }
+        }
+    }
+}

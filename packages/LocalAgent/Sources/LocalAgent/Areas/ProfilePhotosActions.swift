@@ -47,7 +47,7 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         guard let photos = environment.profilePhotos() else {
-            return .failure(.failed(L10n.profilePhotosActionsPhotosLoadFailed))
+            return .failure(.failed(L.profilePhotosActions.photosLoadFailed))
         }
         let listed: [[String: Any]] = photos.enumerated().map { index, photo in
             var item: [String: Any] = ["number": index + 1, "date": LocalAgentProfilePhoto.day(photo.date)]
@@ -74,11 +74,11 @@ extension LocalAgentActionDispatcher {
             guard number > 1 else {
                 return .success(["main": 1, "note": "It already is the main photo."])
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.profilePhotosActionsChangeYourProfilePhoto, text: L10n.profilePhotosActionsChangePhotoInfo(date), actionTitle: L10n.profilePhotosActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.profilePhotos.actionsChangeYourProfilePhoto, text: L.profilePhotos.actionsChangePhotoInfo(date), actionTitle: L.profilePhotos.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.makeProfilePhotoMain(at: number - 1).map { .failure(.failed($0)) } ?? .success(["main": date])
             }
         }
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.profilePhotosActionsDeleteAProfilePhoto, text: L10n.profilePhotosActionsDeletePhotoInfo(date, number == 1 ? L10n.profilePhotosActionsYourCurrentOne : ""), actionTitle: L10n.profilePhotosActionsDelete)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.profilePhotos.actionsDeleteAProfilePhoto, text: L.profilePhotos.actionsDeletePhotoInfo(date, number == 1 ? L.profilePhotos.actionsYourCurrentOne : ""), actionTitle: L.profilePhotos.actionsDelete)).flatMap { () -> Result<Any, LocalAgentActionError> in
             self.environment.deleteProfilePhoto(at: number - 1).map { .failure(.failed($0)) } ?? .success(["deleted": date, "left": photos.count - 1])
         }
     }
@@ -95,16 +95,16 @@ extension TelegramAgentEnvironment {
 
     func deleteProfilePhoto(at index: Int) -> String? {
         guard let photos = loadProfilePhotos(), photos.indices.contains(index), let reference = photos[index].image.reference else {
-            return L10n.profilePhotosActionsPhotoGone
+            return L.profilePhotosActions.photoGone
         }
-        return wait(context.engine.accountData.removeAccountPhoto(reference: reference) |> take(1), timeout: 20) == nil ? L10n.profilePhotosActionsDeleteTimedOut : nil
+        return wait(context.engine.accountData.removeAccountPhoto(reference: reference) |> take(1), timeout: 20) == nil ? L.profilePhotosActions.deleteTimedOut : nil
     }
 
     func makeProfilePhotoMain(at index: Int) -> String? {
         guard let photos = loadProfilePhotos(), photos.indices.contains(index), let reference = photos[index].image.reference else {
-            return L10n.profilePhotosActionsPhotoGone
+            return L.profilePhotosActions.photoGone
         }
         let photo = photos[index].image
-        return wait(context.engine.accountData.updatePeerPhotoExisting(reference: reference, representations: photo.representations, videoRepresentations: photo.videoRepresentations) |> take(1), timeout: 20) == nil ? L10n.profilePhotosActionsChangeTimedOut : nil
+        return wait(context.engine.accountData.updatePeerPhotoExisting(reference: reference, representations: photo.representations, videoRepresentations: photo.videoRepresentations) |> take(1), timeout: 20) == nil ? L.profilePhotosActions.changeTimedOut : nil
     }
 }

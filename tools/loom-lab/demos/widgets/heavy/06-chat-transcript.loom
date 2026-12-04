@@ -1,0 +1,63 @@
+title "Chat transcript"
+state batch = 0
+state older = ["1 day ago", "2 days ago", "3 days ago", "4 days ago"]
+state people = ["M": ["n": "Maya", "ini": "MA", "c": "#5856d6"], "L": ["n": "Leo", "ini": "LE", "c": "#ff9500"], "P": ["n": "Priya", "ini": "PR", "c": "#34c759"], "T": ["n": "Tom", "ini": "TO", "c": "#ff2d55"]]
+state lines = [
+    ["i": 0, "w": "M", "t": "Morning! Kit v2 review at 11, same room.", "at": "09:02", "q": "", "rx": false],
+    ["i": 1, "w": "me", "t": "On it. Did the chips land?", "at": "09:03", "q": "", "rx": false],
+    ["i": 2, "w": "M", "t": "They did. 9px radius, 12px text, tinted backgrounds.", "at": "09:05", "q": "", "rx": true],
+    ["i": 3, "w": "L", "t": "The pricing card looks great on litehtml now.", "at": "09:11", "q": "They did. 9px radius, 12px text, tinted backgrounds.", "rx": false],
+    ["i": 4, "w": "P", "t": "Timetable rows were double height on Blitz, fixed by dropping the cell height.", "at": "09:14", "q": "", "rx": false],
+    ["i": 5, "w": "me", "t": "Nice catch. Tables are the tricky ones.", "at": "09:15", "q": "", "rx": false],
+    ["i": 6, "w": "T", "t": "Can someone check the receipt? Columns collided for me.", "at": "09:20", "q": "", "rx": false],
+    ["i": 7, "w": "M", "t": "Already fixed: explicit widths and nowrap on the numbers.", "at": "09:21", "q": "", "rx": true],
+    ["i": 8, "w": "me", "t": "I will rerun the gallery after lunch.", "at": "09:24", "q": "", "rx": false],
+    ["i": 9, "w": "L", "t": "Ticker at 2 Hz is fine on all three, log lines too.", "at": "09:30", "q": "", "rx": false],
+    ["i": 10, "w": "P", "t": "The typewriter is 30 updates per second of text; litehtml rebuilds every time, which is the point.", "at": "09:33", "q": "Ticker at 2 Hz is fine on all three, log lines too.", "rx": false],
+    ["i": 11, "w": "T", "t": "Agreed, keep it.", "at": "09:34", "q": "", "rx": false],
+    ["i": 12, "w": "me", "t": "What about the skeleton swap?", "at": "09:40", "q": "", "rx": true],
+    ["i": 13, "w": "M", "t": "One innerHTML after 1.4 s. Cheap for everyone.", "at": "09:41", "q": "", "rx": false],
+    ["i": 14, "w": "L", "t": "Slideshow caption lives in position: absolute, worked everywhere.", "at": "09:45", "q": "", "rx": false],
+    ["i": 15, "w": "P", "t": "Should we add a 300-chip cloud?", "at": "09:52", "q": "", "rx": false],
+    ["i": 16, "w": "me", "t": "Added. Also a 60-row table and a tree.", "at": "09:53", "q": "", "rx": false],
+    ["i": 17, "w": "T", "t": "The article is 900 words, pure text layout.", "at": "09:58", "q": "Added. Also a 60-row table and a tree.", "rx": true],
+    ["i": 18, "w": "M", "t": "That is the one litehtml will feel.", "at": "10:04", "q": "", "rx": false],
+    ["i": 19, "w": "L", "t": "Good. Numbers at 11.", "at": "10:05", "q": "", "rx": false]
+]
+
+component Bubble(m) {
+    HStack(spacing: 6, alignment: .bottom) {
+        if m.w != "me" { ZStack { Text(people[m.w].ini).font(size: 10, weight: .heavy).color(.white) }.frame(width: 26, height: 26).background(people[m.w].c).cornerRadius(13) }
+        VStack(spacing: 0, alignment: .leading) {
+            if m.w != "me" { Text(people[m.w].n).font(size: 11, weight: .bold).color(people[m.w].c).padding(bottom: 1) }
+            if m.q != "" {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        Rect().frame(width: 3).fillHeight().fill(m.w == "me" ? .white : .blue)
+                        Text(m.q).font(size: 12).color(m.w == "me" ? "#ffffffd9" : .secondary).padding(h: 8, v: 2).grow()
+                    }.background(m.w == "me" ? "#ffffff26" : "#7f7f7f1a").cornerRadius(4).clip()
+                }.padding(bottom: 4)
+            }
+            Text(m.t).font(size: 13).color(m.w == "me" ? .white : .text)
+            if m.rx {
+                HStack(spacing: 4) { for r in ["+1 · 3", "ok · 1"] key r { Text(r).font(size: 10, weight: .bold).color(m.w == "me" ? .white : .text).padding(h: 6, v: 1).background("#7f7f7f38").cornerRadius(7) } }.padding(top: 3)
+            }
+            Text(m.at).font(size: 10).color(m.w == "me" ? "#ffffffbf" : .secondary).textAlign(.trailing).fillWidth().padding(top: 2)
+        }.padding(h: 10, v: 7).background(m.w == "me" ? .blue : .surface).cornerRadius(14).frame(maxWidth: 270)
+    }.justify(m.w == "me" ? .end : .start).fillWidth().padding(top: 6)
+}
+
+component Block(label) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack { Spacer(); Text(label).font(size: 11, weight: .bold).color(.secondary).padding(h: 9, v: 2).background(.surface).cornerRadius(8); Spacer() }.padding(top: 10, bottom: 4)
+        for m in lines key m.i { Bubble(m: m) }
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack { Spacer(); Text("Load older").font(size: 12, weight: .semibold).padding(h: 12, v: 4).background(.surface).cornerRadius(9).onTap { batch = min(4, batch + 1) }; Spacer() }.padding(bottom: 6)
+    for l in reverse(slice(older, 0, batch)) key l { Block(label: l) }
+    Block(label: "Yesterday")
+    Block(label: "Today")
+    Text("\(40 + batch * 20) messages").font(size: 11).color(.secondary).textAlign(.center).fillWidth().padding(top: 10)
+}.font(size: 14).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

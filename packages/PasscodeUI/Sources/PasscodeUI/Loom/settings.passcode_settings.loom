@@ -1,0 +1,66 @@
+title "Telegram.PasscodeSettingsViewController"
+meta analytics = "settings.privacy.passcode"
+meta ready = "data"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import passcodeSettings
+import ui
+
+state data = ["ready": false, "hasPasscode": false, "timeout": -1, "biometric": false, "useTouchId": false, "walletAvailable": false, "walletEditable": false, "walletProtection": false, "walletBiometrics": false, "showWalletBiometrics": false] from passcodeSettings.state()
+
+func duration(t) = t < 60 ? l10n("Timer.Seconds_other", t) : t < 3600 ? l10n("Timer.Minutes_other", floor(t / 60)) : t < 86400 ? l10n("Timer.Hours_other", floor(t / 3600)) : l10n("Timer.Days_other", floor(t / 86400))
+func autoLock(t) = t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", duration(t))
+func autoLockMenu() = [
+    ["title": l10n("Passcode.AutoLock.Disabled"), "id": -1],
+    ["title": autoLock(60), "id": 60],
+    ["title": autoLock(300), "id": 300],
+    ["title": autoLock(3600), "id": 3600],
+    ["title": autoLock(18000), "id": 18000]
+]
+
+on timeoutPicked(seconds) { passcodeSettings.setTimeout(seconds) }
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        if !data.hasPasscode {
+            Card { ActionRow(title: l10n("Passcode.TurnOn"), id: "turnOn").onTap { passcodeSettings.open("install") } }
+            Footer(text: l10n("PasscodeController.Text"), tight: true)
+        } else {
+            Card {
+                ActionRow(title: l10n("Passcode.TurnOff"), id: "turnOff").onTap { passcodeSettings.open("disable") }
+                RowSeparator()
+                ActionRow(title: l10n("Passcode.Change"), id: "change").onTap { passcodeSettings.open("change") }
+            }
+            Footer(text: l10n("PasscodeController.Text"), tight: true)
+            SectionGap()
+            Header(text: l10n("Passcode.SettingsViewController.LockTelegram"), tight: true)
+            Card {
+                Row(id: "autoLock") {
+                    RowTitle(text: l10n("Passcode.Autolock"))
+                    Spacer()
+                    RowValue(text: autoLock(data.timeout)).lineLimit(1).padding(leading: 16)
+                }.onTap { ui.menu("timeoutPicked", autoLockMenu()) }
+                if data.biometric {
+                    RowSeparator()
+                    SwitchRow(title: l10n("Passcode.UseTouchId"), on: data.useTouchId, id: "touchId").onTap { passcodeSettings.setTouchId(!data.useTouchId) }
+                }
+            }
+            if data.walletAvailable {
+                SectionGap()
+                Header(text: l10n("Passcode.SettingsViewController.LockWallet"), tight: true)
+                Card {
+                    SwitchRow(title: l10n("Passcode.SettingsViewController.ConfirmWithPasscode"), on: data.walletProtection, id: "walletProtection", enabled: data.walletEditable, controlled: true)
+                        .onTap { if data.walletEditable { passcodeSettings.open("walletProtection", !data.walletProtection) } }
+                    if data.showWalletBiometrics {
+                        RowSeparator()
+                        SwitchRow(title: l10n("Passcode.SettingsViewController.ConfirmWithTouchId"), on: data.walletBiometrics, id: "walletBiometrics", enabled: data.walletEditable, controlled: true)
+                            .onTap { if data.walletEditable { passcodeSettings.open("walletBiometrics", !data.walletBiometrics) } }
+                    }
+                }
+                Footer(text: l10n("Passcode.SettingsViewController.WalletInfo"), tight: true)
+            }
+        }
+    }
+}

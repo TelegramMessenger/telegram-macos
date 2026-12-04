@@ -1,0 +1,44 @@
+import widgetCarousel
+import ui
+
+meta title = "Telegram.WidgetController"
+meta background = "clear"
+meta ready = "firstReady"
+meta structuralAnimation = 0
+
+state leadingCards = []
+state includesAppIcon = false
+state initialSelection = 0
+state selected = 0
+state firstReady = false from widgetCarousel.firstReady(cards()[initialSelection])
+
+func cards() = leadingCards + ["widgetCarousel:appearance"]
+    + (includesAppIcon ? ["widgetCarousel:appIcon"] : [])
+    + ["widgetCarousel:stickers", "widgetCarousel:recentPeers"]
+
+func stepped(index, delta, total) = (index + delta + total) % total
+
+on key(code) {
+    if code == "left" { selected = stepped(selected, -1, count(cards())) }
+    else if code == "right" { selected = stepped(selected, 1, count(cards())) }
+    else { ui.pass() }
+}
+
+VStack(spacing: 10) {
+    for card in [cards()[selected]] key card {
+        Media(card).frame(width: 320, height: 320).id("card")
+    }
+
+    HStack(spacing: 0) {
+        TextButton(title: l10n("EmptyChat.Navigation.Prev"), weight: "medium", color: "text",
+            height: 32, padH: 28, image: "icon.widgetCarouselPrevious", gap: 4, textOffsetY: 1)
+            .glass(radius: 20, tintAlpha: 0.4, interactive: true)
+            .id("previous").onTap { selected = stepped(selected, -1, count(cards())) }
+        Spacer()
+        TextButton(title: l10n("EmptyChat.Navigation.Next"), weight: "medium", color: "text",
+            height: 32, padH: 28, image: "icon.widgetCarouselNext", imageRight: true, gap: 4)
+            .glass(radius: 20, tintAlpha: 0.4, interactive: true)
+            .id("next").onTap { selected = stepped(selected, 1, count(cards())) }
+    }.frame(width: 320)
+        .keyframes(opacity: [0, 1], duration: 0.2, curve: "easeOut")
+}.fillWidth().justify(.top).pixelCenter("round")

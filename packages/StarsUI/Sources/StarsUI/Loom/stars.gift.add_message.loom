@@ -1,0 +1,186 @@
+title ""
+meta presentation = "modal"
+meta width = 340
+meta height = 300
+meta returnKey = "send"
+meta acceptsFocus = false
+meta analytics = "gifts.purchase_message"
+
+import starGiftAddMessage
+import ui
+
+state isPublic = false
+state draft = [
+    "backdrop": "",
+    "fromText": "",
+    "fromCaption": nil,
+    "fromAccessibility": nil,
+    "titleText": "",
+    "titleCaption": nil,
+    "titleAccessibility": nil,
+    "titleColor": "#ffffffcc",
+    "avatar": "",
+    "messageBody": ["spans": [], "textWidth": 0, "textHeight": 0, "bubbleWidth": 60, "bubbleHeight": 36],
+    "messageAccessibility": nil,
+    "inputHeight": 56,
+    "input": [
+        "capsuleHeight": 36,
+        "rowHeight": 36,
+        "textHeight": 18,
+        "textTop": 9,
+        "emojiWidth": 24,
+        "emojiHeight": 24,
+        "counter": "",
+        "counterColor": "#ffffff",
+        "sendColor": "#2481cc",
+        "sendIcon": ""
+    ],
+    "ribbonGlass": false
+] from starGiftAddMessage.draft()
+state submitted = false
+
+on send() {
+    if !submitted {
+        starGiftAddMessage.send("sendResult", isPublic)
+    }
+}
+
+on sendResult(ok) {
+    if ok {
+        submitted = true
+        ui.done(true)
+    } else {
+        ui.shakeWhole("inputBar")
+    }
+}
+
+on pickEmoji() {
+    starGiftAddMessage.pickEmoji("emojiButton")
+}
+
+ZStack(alignment: .topLeading) {
+    Wallpaper(colors: ["#dbddbb", "#6ba587", "#d5d88d", "#88b884"]).fillWidth().fillHeight()
+
+    ScrollView {
+        VStack(spacing: 0, alignment: .center) {
+            Spacer().frame(height: 20)
+            ZStack(alignment: .center) {
+                Text(l10n("StarGift.AddMessage.PreviewInChat")).font(.body).color(.white).markdown("medium").textAlign(.center).padding(h: 14)
+            }.frame(height: 30).glass(radius: 15, tint: "#3a624c", appearance: "light").id("caption")
+            Spacer().frame(height: 10)
+            ZStack(alignment: .center) {
+                ZStack(alignment: .topLeading) {
+                    if draft.backdrop != "" {
+                        ZStack(alignment: .topLeading) {
+                            Image(draft.backdrop).fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+                        }.padding(4).fillWidth().fillHeight()
+                    }
+                    VStack(spacing: 0, alignment: .center) {
+                        Media("starGiftAddMessage:sticker").frame(width: 120, height: 120).id("previewSticker")
+                        Spacer().frame(height: 10)
+                        if draft.fromCaption != nil {
+                            ZStack(alignment: .center) {
+                                Text(spans: draft.fromCaption.spans).frame(width: draft.fromCaption.width, height: draft.fromCaption.height).accessibility(role: "none").id("previewFrom")
+                            }.pixelCenter("round").frame(width: 220)
+                        } else {
+                            Text(draft.fromText).font(size: 15, weight: .medium).color(.white).textAlign(.center).padding(h: 10).fillWidth().accessibility(role: "none").id("previewFrom")
+                        }
+                        Spacer().frame(height: 4)
+                        if draft.titleCaption != nil {
+                            ZStack(alignment: .center) {
+                                Text(spans: draft.titleCaption.spans).frame(width: draft.titleCaption.width, height: draft.titleCaption.height).accessibility(role: "none").id("previewTitle")
+                            }.pixelCenter("round").frame(width: 220)
+                        } else {
+                            Text(draft.titleText).font(size: 13, weight: .medium).color(draft.titleColor).textAlign(.center).padding(h: 10).fillWidth().accessibility(role: "none").id("previewTitle")
+                        }
+                        Spacer().frame(height: 14)
+                        ZStack(alignment: .center) {
+                            HStack(spacing: 6, alignment: .bottom) {
+                                if draft.avatar != "" {
+                                    Image(draft.avatar).frame(width: 20, height: 20).cornerRadius(10).clip().accessibility(role: "none")
+                                } else {
+                                    Spacer().frame(width: 20, height: 20)
+                                }
+                                let body = draft.messageBody
+                                ZStack(alignment: .topLeading) {
+                                    Image("starGiftAddMessage:bubble").contentMode("stretch").frame(width: body.bubbleWidth, height: body.bubbleHeight).accessibility(role: "none")
+                                    VStack(spacing: 0, alignment: .center) {
+                                        Text(spans: body.spans).frame(width: body.textWidth, height: body.textHeight)
+                                            .accessibility(role: draft.messageAccessibility == "" ? "none" : "staticTextValue", value: draft.messageAccessibility)
+                                    }.justify(.center).pixelCenter("pixel").frame(width: body.bubbleWidth - 6, height: body.bubbleHeight).offset(x: 6, y: 0)
+                                }.frame(width: body.bubbleWidth, height: body.bubbleHeight)
+                            }
+                        }.pixelCenter("round").fillWidth().padding(h: 10).id("previewMessage")
+                        Spacer().frame(height: 14)
+                        Button {
+                            ZStack(alignment: .center) {
+                                Media("starGiftAddMessage:buttonStars").fillWidth().fillHeight()
+                                Text(l10n("StarGift.AddMessage.SendNow")).font(size: 13, weight: .medium).color(.white).lineLimit(1).padding(h: 19)
+                            }.frame(height: 34)
+                        }.spacing(0).frame(height: 34).background("#0000001f").cornerRadius(17, curve: "continuous").clip()
+                            .pressScale(1.03).pressOpacity(1)
+                            .onTap { emit("send") }
+                            .id("sendNow")
+                    }.padding(top: 10, bottom: 10).frame(width: 220)
+                    ZStack(alignment: .topLeading) {
+                        if draft.ribbonGlass {
+                            Rect().frame(width: 58, height: 58).glass(radius: 0, tintAlpha: 0.2, appearance: "dark").mask(image: "icon.giftRibbon")
+                        }
+                        Image("starGiftAddMessage:ribbonArt").frame(width: 58, height: 58).contentMode("stretch")
+                        Image("starGiftAddMessage:ribbonText").frame(width: 58, height: 58).contentMode("stretch")
+                    }.frame(width: 58, height: 58).padding(leading: 162).offsetX(2).offsetY(-2)
+                }.frame(width: 220).background("#ffffff33").cornerRadius(24, curve: "continuous").id("previewCard")
+            }.fillWidth().accessibility(draft.titleAccessibility ?? draft.titleText, role: "groupWithChildren", value: draft.fromAccessibility ?? draft.fromText)
+                .id("previewRow")
+            Spacer().frame(height: 10)
+            Button {
+                HStack(spacing: 0, alignment: .center) {
+                    Checkbox(selected: isPublic, selectedImage: "icon.chatToggleSelected", unselectedImage: "starGiftAddMessage:toggleUnselected").padding(leading: 10, trailing: 6)
+                    Text(l10n("StarGift.AddMessage.MakePublic")).font(.body).color(.white).lineLimit(1).padding(trailing: 14)
+                }.pixelCenter("round").frame(height: 30)
+            }.spacing(0).glass(radius: 15, tint: "#3a624c", appearance: "light")
+                .pressScale(1.03).pressOpacity(1)
+                .accessibility(l10n("StarGift.AddMessage.MakePublic"), role: "checkBox", value: isPublic)
+                .onTap { isPublic = !isPublic }
+                .id("publicToggle")
+            Spacer().frame(height: draft.inputHeight + 10)
+        }.fillWidth()
+    }.background("clear").fillHeight()
+
+    ImageButton(image: "icon.pipCloseWhite", width: 36, height: 36, scale: 1.03)
+        .glass(radius: 18, tint: "#3a624c", appearance: "light")
+        .margin(top: 10, leading: 10)
+        .accessibility(l10n("VoiceOver.Common.Close"))
+        .onTap { ui.done() }
+        .id("dismiss")
+
+    VStack(spacing: 0, alignment: .leading) {
+        Spacer()
+        ZStack(alignment: .topLeading) {
+            Media("starGiftAddMessage:input").fillWidth().frame(height: draft.input.textHeight)
+                .margin(leading: 14, trailing: draft.input.emojiWidth + 46, top: draft.input.textTop)
+                .onChange { emit("send") }
+                .id("input")
+            ZStack(alignment: .bottomTrailing) {
+                HStack(spacing: 6, alignment: .center) {
+                    if draft.input.counter != "" {
+                        Text(draft.input.counter).font(size: 11).color(draft.input.counterColor).lineLimit(1)
+                            .accessibility(role: "staticTextValue", value: draft.input.counter)
+                            .id("limitCounter")
+                    }
+                    ImageButton(image: "starGiftAddMessage:emoji", width: draft.input.emojiWidth, height: draft.input.emojiHeight, scale: 1.03)
+                        .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
+                        .onTap { emit("pickEmoji") }
+                        .id("emojiButton")
+                    ImageButton(image: draft.input.sendIcon, width: 30, height: 30, background: draft.input.sendColor, radius: 15, scale: 1.03)
+                        .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
+                        .onTap { emit("send") }
+                        .id("sendButton")
+                }.pixelCenter().frame(height: draft.input.rowHeight).margin(trailing: 4)
+            }.fillWidth().fillHeight()
+        }.fillWidth().frame(height: draft.input.capsuleHeight)
+            .glass(radius: 18, tint: "#3a624c", appearance: "light")
+            .id("inputBar")
+            .margin(10)
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

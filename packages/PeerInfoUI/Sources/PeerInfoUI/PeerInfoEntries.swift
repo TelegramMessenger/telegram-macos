@@ -3,6 +3,7 @@ import TelegramCore
 
 import SwiftSignalKit
 import Postbox
+import HostedRows
 import TGUIKit
 import AvatarEditorUI
 import TelegramContext
@@ -10,12 +11,6 @@ import TelegramUtils
 import WebAppUI
 
 
-
-protocol PeerInfoSection {
-    var rawValue: UInt32 { get }
-    func isEqual(to: PeerInfoSection) -> Bool
-    func isOrderedBefore(_ section: PeerInfoSection) -> Bool
-}
 
 class PeerInfoState : Equatable {
     
@@ -51,7 +46,7 @@ protocol PeerInfoEntry {
     var stableId: PeerInfoEntryStableId { get }
     func isEqual(to: PeerInfoEntry) -> Bool
     func isOrderedBefore(_ entry: PeerInfoEntry) -> Bool
-    func item<C: AccountContextProtocol>(initialSize:NSSize, arguments:PeerInfoArguments<C>) -> TableRowItem
+    func item<C: AccountContextProtocol>(initialSize:NSSize, arguments:PeerInfoArguments<C>) -> HostedRowItem
 }
 
 
@@ -62,16 +57,20 @@ func peerInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadData
     } else if arguments is TopicInfoArguments<Context> {
         return []
     } else if peerViewMainPeer(view) is TelegramUser {
-        return userInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppPermissionsState: webAppPermissionsState, savedMuicProfileState: savedMuicProfileState, mutedByDefault: mutedByDefault)
+        let entries = userInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppPermissionsState: webAppPermissionsState, savedMuicProfileState: savedMuicProfileState, mutedByDefault: mutedByDefault)
+        return PeerInfoLoomEditEntry.replace(entries, arguments: arguments, view: view)
     } else if let channel = peerViewMainPeer(view) as? TelegramChannel {
         switch channel.info {
         case .broadcast:
-            return channelInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, stories: stories, revenueState: revenueState, tonRevenueState: tonRevenueState, mutedByDefault: mutedByDefault)
+            let entries = channelInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, stories: stories, revenueState: revenueState, tonRevenueState: tonRevenueState, mutedByDefault: mutedByDefault)
+            return PeerInfoLoomEditEntry.replace(entries, arguments: arguments, view: view)
         case .group:
-            return groupInfoEntries(view: view, arguments: arguments, inputActivities: inputActivities, channelMembers: channelMembers, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, revenueState: revenueState, mutedByDefault: mutedByDefault)
+            let entries = groupInfoEntries(view: view, arguments: arguments, inputActivities: inputActivities, channelMembers: channelMembers, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, revenueState: revenueState, mutedByDefault: mutedByDefault)
+            return PeerInfoLoomEditEntry.replace(entries, arguments: arguments, view: view)
         }
     } else if peerViewMainPeer(view) is TelegramGroup {
-        return groupInfoEntries(view: view, arguments: arguments, inputActivities: inputActivities, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, revenueState: revenueState, mutedByDefault: mutedByDefault)
+        let entries = groupInfoEntries(view: view, arguments: arguments, inputActivities: inputActivities, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, revenueState: revenueState, mutedByDefault: mutedByDefault)
+        return PeerInfoLoomEditEntry.replace(entries, arguments: arguments, view: view)
     }
     return []
 }

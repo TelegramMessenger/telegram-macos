@@ -1,7 +1,7 @@
 import Cocoa
 import Metal
 import MetalEngine
-import TGUIKit
+import LoomNative
 
 struct DiamondStyle: Equatable {
     typealias Appearance = InteractiveDiamondView.Appearance
@@ -16,7 +16,6 @@ struct DiamondStyle: Equatable {
     var referenceAnimationLoops: Bool = true
     var animateOnAppear: Bool = false
     var rotationSpeed: Float = 2 * .pi / 18 * 1.70775
-    var isRotating: Bool = true
     var sparkles: Bool = true
     var mainSparkleOnRotation: Bool = false
     var backgroundStars: Bool = true
@@ -549,7 +548,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         self.motion.swayScale = style.swayScale
         self.motion.tilt = style.tilt
         self.motion.targetLean = style.lean
-        self.motion.step(dt: animationDt, speed: style.isRotating ? style.rotationSpeed : 0, reduceMotion: self.reduceMotion, mode: style.animationMode, time: self.elapsed, appearance: style.appearance)
+        self.motion.step(dt: animationDt, speed: style.rotationSpeed, reduceMotion: self.reduceMotion, mode: style.animationMode, time: self.elapsed, appearance: style.appearance)
         if dt > animationDt {
             self.motion.step(dt: dt - animationDt, speed: 0, reduceMotion: self.reduceMotion, mode: style.animationMode, time: self.elapsed, appearance: style.appearance)
         }
@@ -589,7 +588,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         self.updateMotion(at: CACurrentMediaTime())
         guard let triggersBurst = self.motion.tap(
             direction: horizontalOffset < 0 ? -1 : 1,
-            speed: self.diamondStyle.isRotating ? self.diamondStyle.rotationSpeed : 0,
+            speed: self.diamondStyle.rotationSpeed,
             mode: self.diamondStyle.animationMode,
             time: self.elapsed,
             appearance: self.diamondStyle.appearance

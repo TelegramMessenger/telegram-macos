@@ -20,7 +20,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import AvatarUI
@@ -249,11 +248,11 @@ public class GalleryViewer: NSResponder {
     
     public let window:Window
   //  private var controls:GalleryControls!
-    private var controls: GalleryModernControls!
+    private var controls: GalleryControlsLoomLibrary!
+    private var controlsController: ViewController?
     public let pager:GalleryPageController
     private let backgroundView: GalleryBackgroundView = GalleryBackgroundView()
     private let ready = Promise<Bool>()
-    private var didSetReady = false
     private var presentationGeneration = 0
     fileprivate var feedViewingSession: (index: Int, started: TimeInterval, onEnd: (Int32) -> Void)?
     
@@ -305,32 +304,28 @@ public class GalleryViewer: NSResponder {
         self.cachedPeerData = cachedPeerData
         self.reversed = reversed
         self.contentInteractions = contentInteractions
-        if let screen = NSScreen.main {
-            let bounds = NSMakeRect(0, 0, screen.frame.width, screen.frame.height)
+        let screen = NSScreen.main
+        let bounds = NSRect(origin: .zero, size: screen?.frame.size ?? context.window.contentLayoutRect.size)
+        if let screen {
             self.window = Window(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
-            self.window.colorSpace = nil
-            self.window.contentView?.wantsLayer = true
-
-            self.window.level = .popUpMenu
-            self.window.title = strings().voiceOverGalleryTitle
-            self.window.isOpaque = false
-            self.window.backgroundColor = .clear
-          //  self.window.appearance = theme.appearance
-            backgroundView.wantsLayer = true
-            backgroundView.background = NSColor.black.withAlphaComponent(0.9)
-            backgroundView.frame = bounds
-            
-            var topInset: CGFloat = 0
-            
-            if #available(macOS 12.0, *) {
-                topInset = screen.safeAreaInsets.top
-            }
-            
-            self.pager = GalleryPageController(frame: bounds, contentInset:NSEdgeInsets(left: 0, right: 0, top: topInset, bottom: 95), interactions:interactions, window:window, reversed: reversed)
-
         } else {
-            fatalError("main screen not found for MediaViewer")
+            self.window = Window(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
         }
+        self.window.colorSpace = nil
+        self.window.contentView?.wantsLayer = true
+        self.window.level = .popUpMenu
+        self.window.title = L.voiceOver.galleryTitle
+        self.window.isOpaque = false
+        self.window.backgroundColor = .clear
+        backgroundView.wantsLayer = true
+        backgroundView.background = NSColor.black.withAlphaComponent(0.9)
+        backgroundView.frame = bounds
+
+        var topInset: CGFloat = 0
+        if #available(macOS 12.0, *) {
+            topInset = screen?.safeAreaInsets.top ?? 0
+        }
+        self.pager = GalleryPageController(frame: bounds, contentInset: NSEdgeInsets(left: 0, right: 0, top: topInset, bottom: 95), interactions: interactions, window: window, reversed: reversed)
         
         
         super.init()
@@ -408,9 +403,9 @@ public class GalleryViewer: NSResponder {
             self.close()
             closeAllModals(window: self.window)
             
-            GalleryHooks.shared.openAdUrl(adAttribute.url, context, { [weak self] peerId, toChat, messageId, action in
+            AppActions.perform(.galleryOpenAdUrl, context, (adAttribute.url, { [weak self] peerId, toChat, messageId, action in
                 self?.openInfo(peerId, toChat, messageId, action)
-            })
+            }))
             
             context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: true)
         }
@@ -418,13 +413,13 @@ public class GalleryViewer: NSResponder {
             guard let self else {
                 return
             }
-            GalleryHooks.shared.openRecognizedLink(url, context, { peerId, toChat, messageId, action in
+            AppActions.perform(.galleryOpenRecognizedLink, context, (url, { peerId, toChat, messageId, action in
                 self.openInfo(peerId, toChat, messageId, action)
             }, { [weak self] completed in
                 if completed {
                     self?.close()
                 }
-            })
+            }))
         }
         interactions.canShare = { [weak self] in
             let isProtected = self?.pager.selectedItem?.entry.message?.isCopyProtected(cachedData: self?.cachedPeerData) ?? false
@@ -497,20 +492,21 @@ public class GalleryViewer: NSResponder {
         window.copyhandler = { [weak self] in
             self?.copy(nil)
         }
-        window.masterCopyhandler = { [weak self] in
-            self?.copy(nil)
-        }
         
         window.firstResponderFilter = { responder in
             return responder
         }
         
-        self.controls = GalleryModernControls(context, interactions: interactions, frame: NSMakeRect(0, -150, window.frame.width, 150), thumbsControl: pager.thumbsControl)
-        
+        self.controls = GalleryControlsLoomLibrary(context: context, interactions: interactions, thumbs: pager.thumbsControl)
+        self.controlsController = galleryControlsLoomController(context: context, controls: controls)
+        self.controlsController?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, GalleryControlsLoomLibrary.height))
 
         self.pager.view.addSubview(self.backgroundView)
         self.window.contentView?.addSubview(self.pager.view)
-        self.window.contentView?.addSubview(self.controls.view)
+        if let controlsView = self.controlsController?.view {
+            self.window.contentView?.addSubview(controlsView)
+            self.pager.controlsView = controlsView
+        }
     }
     
     @objc open func windowDidBecomeKey() {
@@ -519,7 +515,11 @@ public class GalleryViewer: NSResponder {
     
     
     @objc open func windowDidResignKey() {
-        self.window.makeKeyAndOrderFront(self)
+        let window = self.window
+        if NSApp.windows.contains(where: { $0 !== window && $0.isVisible && $0.level == .screenSaver && $0.canBecomeKey }) {
+            return
+        }
+        window.makeKeyAndOrderFront(self)
       //  window.makeFirstResponder(self)
     }
     
@@ -1063,7 +1063,7 @@ public class GalleryViewer: NSResponder {
             if let item = pager.selectedItem as? MGalleryVideoItem, let message = item.entry.message {
                 if let quality = item.videoQualityState() {
                     
-                    let download = ContextMenuItem(strings().galleryContextSaveVideo, itemImage: MenuAnimation.menu_save_as.value)
+                    let download = ContextMenuItem(L.gallery.contextSaveVideo, itemImage: MenuAnimation.menu_save_as.value)
                     let downloadMenu = ContextMenu()
                     
                     let downloadOrShow:(TelegramMediaFile)->Void = { [weak self] file in
@@ -1076,17 +1076,17 @@ public class GalleryViewer: NSResponder {
                             if let window = self?.window {
                                 let text: String
                                 if status == .Local {
-                                    text = strings().galleryContextAlertDownloaded
+                                    text = L.gallery.contextAlertDownloaded
                                 } else {
                                     _ = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: .init(message), file: file, userInitiated: true).startStandalone()
-                                    text = strings().galleryContextAlertDownloading
+                                    text = L.gallery.contextAlertDownloading
                                 }
                                 showModalText(for: window, text: text, callback: { _ in
                                     self?.close()
                                     if status == .Local {
                                         showInFinder(file, account: context.account)
                                     } else {
-                                        GalleryHooks.shared.openDownloadSearch(context)
+                                        AppActions.perform(.galleryOpenDownloadSearch, context)
                                     }
                                 })
                             }
@@ -1099,7 +1099,7 @@ public class GalleryViewer: NSResponder {
                     
                     if context.isPremium {
                         if let size = item.media.size {
-                            downloadMenu.addItem(ContextMenuItem(strings().galleryContextOriginal + " (\(String.prettySized(with: size)))", handler: {
+                            downloadMenu.addItem(ContextMenuItem(L.gallery.contextOriginal + " (\(String.prettySized(with: size)))", handler: {
                                 downloadOrShow(item.media)
                             }))
                         }
@@ -1123,7 +1123,7 @@ public class GalleryViewer: NSResponder {
                 }
             }
             if keepSaveAs {
-                items.append(ContextMenuItem(strings().galleryContextSaveAs, handler: { [weak self] in
+                items.append(ContextMenuItem(L.gallery.contextSaveAs, handler: { [weak self] in
                     self?.saveAs()
                 }, itemImage: MenuAnimation.menu_save_as.value))
             }
@@ -1147,14 +1147,14 @@ public class GalleryViewer: NSResponder {
             if file.isAnimated && file.isVideo {
                 let reference = item.entry.fileReference(file)
                 if savedGifs.contains(where: { $0.media.fileId == file.fileId }) {
-                    items.append(ContextMenuItem(strings().galleryRemoveGif, handler: { [weak control] in
+                    items.append(ContextMenuItem(L.gallery.removeGif, handler: { [weak control] in
                         _ = removeSavedGif(postbox: context.account.postbox, mediaId: file.fileId).start()
                         if let window = control?._window {
-                            showModalText(for: window, text: strings().chatContextGifRemoved)
+                            showModalText(for: window, text: L.chat.contextGifRemoved)
                         }
                     }, itemImage: MenuAnimation.menu_remove_gif.value))
                 } else {
-                    items.append(ContextMenuItem(strings().gallerySaveGif, handler: { [weak control, weak self] in
+                    items.append(ContextMenuItem(L.gallery.saveGif, handler: { [weak control, weak self] in
                         
                         guard let window = control?._window else {
                             return
@@ -1162,15 +1162,15 @@ public class GalleryViewer: NSResponder {
                         
                         let limit = context.isPremium ? context.premiumLimits.saved_gifs_limit_premium : context.premiumLimits.saved_gifs_limit_default
                         if limit <= savedGifs.count, !context.isPremium {
-                            showModalText(for: window, text: strings().chatContextFavoriteGifsLimitInfo("\(context.premiumLimits.saved_gifs_limit_premium)"), title: strings().chatContextFavoriteGifsLimitTitle, callback: { value in
-                                FeatureNavigationHooks.shared.showPremiumLimit(context, .savedGifs)
+                            showModalText(for: window, text: L.chat.contextFavoriteGifsLimitInfo("\(context.premiumLimits.saved_gifs_limit_premium)"), title: L.chat.contextFavoriteGifsLimitTitle, callback: { value in
+                                AppActions.perform(.featureShowPremiumLimit, context, (.savedGifs, nil))
                                 self?.close()
                             })
                             return
                         }
                         let _ = addSavedGif(postbox: context.account.postbox, fileReference: reference).start()
                         if let window = control?._window {
-                            showModalText(for: window, text: strings().chatContextGifAdded)
+                            showModalText(for: window, text: L.chat.contextGifAdded)
                         }
                     }, itemImage: MenuAnimation.menu_add_gif.value))
                 }
@@ -1178,7 +1178,7 @@ public class GalleryViewer: NSResponder {
         }
         
         if !isProtected, keepSaveAs {
-            items.append(ContextMenuItem(strings().galleryContextCopyToClipboard, handler: { [weak self] in
+            items.append(ContextMenuItem(L.gallery.contextCopyToClipboard, handler: { [weak self] in
                 self?.copy(nil)
             }, itemImage: MenuAnimation.menu_copy.value))
         }
@@ -1196,20 +1196,20 @@ public class GalleryViewer: NSResponder {
         if self.contentInteractions != nil, acceptInteractions {
             if let message = pager.selectedItem?.entry.message, let pageItem = pager.selectedItem {
                 if self.type == .history {
-                    items.append(ContextMenuItem(strings().galleryContextShowMessage, handler: { [weak self] in
+                    items.append(ContextMenuItem(L.gallery.contextShowMessage, handler: { [weak self] in
                         self?.showMessage()
                     }, itemImage: MenuAnimation.menu_show_message.value))
                 }
                 if chatMode == .history && message.id.peerId != repliesPeerId && self.type == .history {
                     if chatLocation.threadId == nil {
-                        items.append(ContextMenuItem(strings().galleryContextShowGallery, handler: { [weak self] in
+                        items.append(ContextMenuItem(L.gallery.contextShowGallery, handler: { [weak self] in
                             self?.showSharedMedia()
                         }, itemImage: MenuAnimation.menu_shared_media.value))
                     }
                     
-                    if GalleryHooks.shared.canSendHere(context, message) {
+                    if AppActions.perform(.galleryCanSendHere, context, message) == true {
                         if let _ = message.anyMedia as? TelegramMediaImage {
-                            items.append(ContextMenuItem(strings().gallerySendHere, handler: { [weak self] in
+                            items.append(ContextMenuItem(L.gallery.sendHere, handler: { [weak self] in
 
                                 self?.close(false)
 
@@ -1222,7 +1222,7 @@ public class GalleryViewer: NSResponder {
                                 |> deliverOnMainQueue
                                 _ = signal.start(next: { copy in
                                     if let copy {
-                                        GalleryHooks.shared.sendHere(context, copy)
+                                        AppActions.perform(.gallerySendHere, context, copy)
                                     }
                                 })
                             }, itemImage: MenuAnimation.menu_edit.value))
@@ -1236,7 +1236,7 @@ public class GalleryViewer: NSResponder {
                         items.append(ContextSeparatorItem())
                     }
                     
-                    let item = ContextMenuItem(strings().galleryContextDeletePhoto, handler: { [weak self] in
+                    let item = ContextMenuItem(L.gallery.contextDeletePhoto, handler: { [weak self] in
                         self?.deleteMessages([message])
                     }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
                     
@@ -1246,9 +1246,9 @@ public class GalleryViewer: NSResponder {
                         
                         let thisTitle: String
                         if message.anyMedia is TelegramMediaImage {
-                            thisTitle = strings().galleryContextShareThisPhoto
+                            thisTitle = L.gallery.contextShareThisPhoto
                         } else {
-                            thisTitle = strings().galleryContextShareThisVideo
+                            thisTitle = L.gallery.contextShareThisVideo
                         }
                         items.append(ContextMenuItem(thisTitle, handler: { [weak self] in
                             self?.deleteMessages([message])
@@ -1256,11 +1256,11 @@ public class GalleryViewer: NSResponder {
                        
                         let allTitle: String
                         if messages.filter({$0.anyMedia is TelegramMediaImage}).count == messages.count {
-                            allTitle = strings().galleryContextShareAllPhotosOther(messages.count)
+                            allTitle = L.gallery.contextShareAllPhotos(messages.count)
                         } else if messages.filter({$0.anyMedia is TelegramMediaFile}).count == messages.count {
-                            allTitle = strings().galleryContextShareAllVideosOther(messages.count)
+                            allTitle = L.gallery.contextShareAllVideos(messages.count)
                         } else {
-                            allTitle = strings().galleryContextShareAllItemsOther(messages.count)
+                            allTitle = L.gallery.contextShareAllItems(messages.count)
                         }
                         
                         items.append(ContextMenuItem(allTitle, handler: { [weak self] in
@@ -1284,14 +1284,14 @@ public class GalleryViewer: NSResponder {
         case .profile(let peerId):
             if peerId == context.peerId {
                 if pager.currentIndex != 0 {
-                    items.append(ContextMenuItem(strings().galleryContextMainPhoto, handler: { [weak self] in
+                    items.append(ContextMenuItem(L.gallery.contextMainPhoto, handler: { [weak self] in
                         self?.updateMainPhoto()
                     }, itemImage: MenuAnimation.menu_copy_media.value))
                 }
                 if !items.isEmpty {
                     items.append(ContextSeparatorItem())
                 }
-                items.append(ContextMenuItem(strings().galleryContextDeletePhoto, handler: { [weak self] in
+                items.append(ContextMenuItem(L.gallery.contextDeletePhoto, handler: { [weak self] in
                     self?.deletePhoto()
                 }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
             }
@@ -1388,11 +1388,11 @@ public class GalleryViewer: NSResponder {
                 }
                 
                 if canDelete {
-                    let thrid:String? = (canDeleteForEveryone ? peer.isUser ? strings().chatMessageDeleteForMeAndPerson(peer.compactDisplayTitle) : strings().chatConfirmDeleteMessagesForEveryone : nil)
+                    let thrid:String? = (canDeleteForEveryone ? peer.isUser ? L.chat.messageDeleteForMeAndPerson(peer.compactDisplayTitle) : L.chat.confirmDeleteMessagesForEveryone : nil)
                     let delete: (InteractiveMessagesDeletionType) -> Void = { [weak self] type in
                         guard let self else { return }
-                        let scope = type == .forEveryone ? "This removes the selected messages for everyone." : "This removes your copy of the selected messages." //TODOLANG
-                        confirmLockdownDestructiveAction(for: self.window, scope: .extended, title: strings().chatConfirmDeleteMessages1Other(messages.count), information: peer.compactDisplayTitle + "\n\n" + scope, action: strings().confirmDelete) { [weak self] confirmed in
+                        let scope = type == .forEveryone ? L.chat.confirmDeleteScopeForEveryone : L.chat.confirmDeleteScopeForMe
+                        confirmLockdownDestructiveAction(for: self.window, scope: .extended, title: L.chat.confirmDeleteMessages1(messages.count), information: peer.compactDisplayTitle + "\n\n" + scope, action: L.confirm.delete) { [weak self] confirmed in
                             if confirmed, let self {
                                 _ = self.context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
                             }
@@ -1401,7 +1401,7 @@ public class GalleryViewer: NSResponder {
                     
                     
                     if let thrid = thrid {
-                        verifyAlert(for: self.window, header: strings().chatConfirmDeleteMessages1Other(messages.count), information: nil, ok: strings().confirmDelete, option: thrid, successHandler: { [weak self] result in
+                        verifyAlert(for: self.window, header: L.chat.confirmDeleteMessages1(messages.count), information: nil, ok: L.confirm.delete, option: thrid, successHandler: { [weak self] result in
                             guard let `self` = self else {return}
                             
                             let type:InteractiveMessagesDeletionType
@@ -1414,7 +1414,7 @@ public class GalleryViewer: NSResponder {
                             delete(type)
                         })
                     } else {
-                        verifyAlert(for: self.window, header: strings().chatConfirmActionUndonable, information: _mustDeleteForEveryoneMessage ? strings().chatConfirmDeleteForEveryoneOther(messages.count) : strings().chatConfirmDeleteMessages1Other(messages.count), ok: strings().confirmDelete, successHandler: { [weak self] _ in
+                        verifyAlert(for: self.window, header: L.chat.confirmActionUndonable, information: _mustDeleteForEveryoneMessage ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count), ok: L.confirm.delete, successHandler: { [weak self] _ in
                             guard let `self` = self else {return}
                             delete(.forLocalPeer)
                         })
@@ -1469,7 +1469,7 @@ public class GalleryViewer: NSResponder {
                 if item.entry.message?.isCopyProtected(cachedData: self.cachedPeerData) == true {
 
                 } else {
-                    menu.addItem(ContextMenuItem(strings().galleryContextSaveAs, handler: { [weak self] in
+                    menu.addItem(ContextMenuItem(L.gallery.contextSaveAs, handler: { [weak self] in
                         self?.saveAs()
                     }, itemImage: MenuAnimation.menu_save_as.value))
                 }
@@ -1478,7 +1478,7 @@ public class GalleryViewer: NSResponder {
                 
             } else {
                 if let text = self.pager.selectedText {
-                    menu.addItem(ContextMenuItem(strings().chatCopySelectedText, handler: {
+                    menu.addItem(ContextMenuItem(L.chat.copySelectedText, handler: {
                         copyToClipboard(text)
                     }, itemImage: MenuAnimation.menu_copy.value))
                     
@@ -1486,8 +1486,8 @@ public class GalleryViewer: NSResponder {
                     let toLang = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode])
                     
                     if fromLang == nil || !toLang.contains(fromLang!) {
-                        menu.addItem(ContextMenuItem.init(strings().peerInfoTranslate, handler: {
-                            GalleryHooks.shared.showTranslate(context, fromLang, appAppearance.languageCode, text, window)
+                        menu.addItem(ContextMenuItem.init(L.peerInfo.translate, handler: {
+                            AppActions.perform(.galleryShowTranslate, context, (fromLang, appAppearance.languageCode, text, window))
                         }, itemImage: MenuAnimation.menu_translate.value))
                     }
                 }
@@ -1495,14 +1495,14 @@ public class GalleryViewer: NSResponder {
             
             
             if let _ = self.contentInteractions {
-                menu.addItem(ContextMenuItem(strings().galleryContextShowMessage, handler: { [weak self] in
+                menu.addItem(ContextMenuItem(L.gallery.contextShowMessage, handler: { [weak self] in
                     self?.showMessage()
                 }, itemImage: MenuAnimation.menu_show_message.value))
             }
             if item.entry.isProtected == true || item.entry.message?.isCopyProtected(cachedData: self.cachedPeerData) == true {
 
             } else {
-                menu.addItem(ContextMenuItem(strings().galleryContextCopyToClipboard, handler: { [weak self] in
+                menu.addItem(ContextMenuItem(L.gallery.contextCopyToClipboard, handler: { [weak self] in
                     self?.copy(nil)
                 }, itemImage: MenuAnimation.menu_copy_media.value))
             }
@@ -1510,7 +1510,7 @@ public class GalleryViewer: NSResponder {
             if let recognition = self.pager.recognition, self.pager.selectedText == nil {
                 if #available(macOS 10.15, *) {
                     if recognition.canTranslate() {
-                        let text: String = !recognition.hasTranslation() ? strings().galleryTranslate : strings().galleryHideTranslation
+                        let text: String = !recognition.hasTranslation() ? L.gallery.translate : L.gallery.hideTranslation
                         menu.addItem(ContextMenuItem.init(text, handler: { [weak recognition] in
                             recognition?.toggleTranslate(to: appAppearance.languageCode)
                         }, itemImage: MenuAnimation.menu_translate.value))
@@ -1521,12 +1521,12 @@ public class GalleryViewer: NSResponder {
             if let recognition = self.pager.recognition, recognition.canLiftSubject, self.pager.selectedText == nil, item.entry.isProtected == false, item.entry.message?.isCopyProtected(cachedData: self.cachedPeerData) != true {
                 let point = NSApp.currentEvent?.locationInWindow
                 recognition.prewarmSubjectLifting()
-                menu.addItem(ContextMenuItem(strings().galleryContextCopySubject, handler: { [weak recognition] in
+                menu.addItem(ContextMenuItem(L.gallery.contextCopySubject, handler: { [weak recognition] in
                     recognition?.copySubject(at: point)
                 }, itemImage: MenuAnimation.menu_copy_media.value))
                 
-                if let message = item.entry.message, let send = GalleryHooks.shared.stickerSender(context, message) {
-                    menu.addItem(ContextMenuItem(strings().galleryContextSendSubjectAsSticker, handler: { [weak self, weak recognition] in
+                if let message = item.entry.message, let send = AppActions.perform(.galleryStickerSender, context, message) ?? nil {
+                    menu.addItem(ContextMenuItem(L.gallery.contextSendSubjectAsSticker, handler: { [weak self, weak recognition] in
                         recognition?.sendSubjectAsSticker(at: point, send: { path in
                             self?.close()
                             send(path)
@@ -1568,7 +1568,7 @@ public class GalleryViewer: NSResponder {
                     case .Local:
                         return item.path.get() |> take(1)
                     default:
-                        alert(for: self.window, info: isPhoto ? strings().galleryWaitDownloadPhoto : strings().galleryWaitDownloadVideo)
+                        alert(for: self.window, info: isPhoto ? L.gallery.waitDownloadPhoto : L.gallery.waitDownloadVideo)
                         return .complete()
                     }
                 }
@@ -1579,11 +1579,11 @@ public class GalleryViewer: NSResponder {
 
                             let text: String
                             if item is MGalleryVideoItem {
-                                 text = strings().galleryViewFastSaveVideo1
+                                 text = L.galleryView.fastSaveVideo1
                             } else if item is MGalleryGIFItem {
-                                text = strings().galleryViewFastSaveGif1
+                                text = L.galleryView.fastSaveGif1
                             } else {
-                                text = strings().galleryViewFastSaveImage1
+                                text = L.galleryView.fastSaveImage1
                             }
 
                             let dateFormatter = makeNewDateFormatter()
@@ -1605,21 +1605,19 @@ public class GalleryViewer: NSResponder {
 
                             let context = strongSelf.context
                             let attributedText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .bold(15), textColor: .white), bold: MarkdownAttributeSet(font: .bold(15), textColor: .white), link: MarkdownAttributeSet(font: .bold(15), textColor: .link), linkAttribute: { contents in
-                                return GeneralRowsHooks.shared.linkAttribute(contents, { _ in })
-                            })).mutableCopy() as! NSMutableAttributedString
+                                return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink(contents, { _ in }))
+                            }))
 
-                            let layout = TextViewLayout(attributedText, alignment: .center, lineSpacing: 5.0, alwaysStaticItems: true)
-                            layout.interactions = TextViewInteractions(processURL: { [weak strongSelf] url  in
-                                 if let file = file {
+                            let reveal: () -> Void = { [weak strongSelf] in
+                                if let file {
                                     showInFinder(file, account: context.account)
                                     strongSelf?.close(false)
                                 }
-                            })
-                            layout.measure(width: 160)
+                            }
 
                             if let file = file {
 
-                                _ = (copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true) |> map { _ in } |> deliverOnMainQueue |> take(1) |> then (showSaveModal(for: strongSelf.window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, text: layout, delay: 3.0))).start()
+                                _ = (copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true) |> map { _ in } |> deliverOnMainQueue |> take(1) |> then (showSaveModal(for: strongSelf.window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, text: attributedText, onReveal: reveal, delay: 3.0))).start()
                             } else {
                                 savePanel(file: path.nsstring.deletingPathExtension, ext: path.nsstring.pathExtension, for: strongSelf.window)
                             }
@@ -1645,14 +1643,14 @@ public class GalleryViewer: NSResponder {
     public func showSharedMedia() {
         close()
         if let message = self.pager.selectedItem?.entry.message {
-            GalleryHooks.shared.openSharedMedia(context, message.id.peerId)
+            AppActions.perform(.galleryOpenSharedMedia, context, message.id.peerId)
         }
     }
     
     public func openInfo(_ peerId: PeerId, _ toChat: Bool = false, _ messageId: MessageId? = nil, _ initialAction: ChatInitialAction? = nil) {
         close()
         closeAllModals()
-        GalleryHooks.shared.openInfo(context, peerId, toChat, messageId, initialAction)
+        AppActions.perform(.galleryOpenInfo, context, (peerId, toChat, messageId, initialAction))
     }
     
     public func share(_ control: Control) -> Void {
@@ -1668,35 +1666,35 @@ public class GalleryViewer: NSResponder {
                 let thisTitle: String
                 let thisMedia = message.anyMedia ?? message.effectiveMedia.first
                 if thisMedia is TelegramMediaImage {
-                    thisTitle = strings().galleryContextShareThisPhoto
+                    thisTitle = L.gallery.contextShareThisPhoto
                 } else if thisMedia?.isVideoFile == true {
-                    thisTitle = strings().galleryContextShareThisVideo
+                    thisTitle = L.gallery.contextShareThisVideo
                 } else if thisMedia?.isGraphicFile == true {
-                    thisTitle = strings().galleryContextShareThisPhoto
+                    thisTitle = L.gallery.contextShareThisPhoto
                 } else {
-                    thisTitle = strings().galleryContextShareThisFile
+                    thisTitle = L.gallery.contextShareThisFile
                 }
                 
                 items.append(ContextMenuItem(thisTitle, handler: { [weak self] in
                     guard let self, viewer === self, self.presentationGeneration == generation else { return }
-                    GalleryHooks.shared.showShareObserved(self.context, message, nil, self.window, analyticsContext: origin)
+                    GalleryAppActions.showShareObserved(self.context, message, nil, self.window, analyticsContext: origin)
                 }, itemImage: MenuAnimation.menu_share.value))
                 
                 let allTitle: String
                 if messages.filter({ ($0.anyMedia ?? $0.effectiveMedia.first) is TelegramMediaImage }).count == messages.count {
-                    allTitle = strings().galleryContextShareAllPhotosOther(messages.count)
+                    allTitle = L.gallery.contextShareAllPhotos(messages.count)
                 } else if messages.filter({ ($0.anyMedia ?? $0.effectiveMedia.first)?.isVideoFile == true }).count == messages.count {
-                    allTitle = strings().galleryContextShareAllVideosOther(messages.count)
+                    allTitle = L.gallery.contextShareAllVideos(messages.count)
                 } else if messages.filter({ ($0.anyMedia ?? $0.effectiveMedia.first)?.isGraphicFile == true }).count == messages.count {
-                    allTitle = strings().galleryContextShareAllPhotosOther(messages.count)
+                    allTitle = L.gallery.contextShareAllPhotos(messages.count)
                 } else {
-                    allTitle = strings().galleryContextShareAllItemsOther(messages.count)
+                    allTitle = L.gallery.contextShareAllItems(messages.count)
                 }
                 
                 items.append(ContextMenuItem(allTitle, handler: { [weak self] in
                     guard let self, viewer === self, self.presentationGeneration == generation else { return }
                     self.analyticsOrigin.restrict(messages: messages)
-                    GalleryHooks.shared.showShareObserved(self.context, message, messages, self.window, analyticsContext: origin)
+                    GalleryAppActions.showShareObserved(self.context, message, messages, self.window, analyticsContext: origin)
                 }, itemImage: MenuAnimation.menu_share.value))
                 
                 let menu = ContextMenu(presentation: .current(darkPalette), betterInside: true)
@@ -1707,7 +1705,7 @@ public class GalleryViewer: NSResponder {
                     AppMenu.show(menu: menu, event: event, for: control)
                 }
             } else {
-                GalleryHooks.shared.showShareObserved(self.context, message, nil, self.window, analyticsContext: origin)
+                GalleryAppActions.showShareObserved(self.context, message, nil, self.window, analyticsContext: origin)
             }
         }
     }
@@ -1840,7 +1838,6 @@ public class GalleryViewer: NSResponder {
         Analytics.shared.screens.hideStandalone(owner: self)
         disposable.dispose()
         readyDispose.set(nil)
-        didSetReady = false
         NotificationCenter.default.removeObserver(self)
         (pager.selectedItem as? MGalleryVideoItem)?.deactivateMediaControls()
         if animated {
@@ -1912,9 +1909,9 @@ public class GalleryViewer: NSResponder {
             || pager.selectedItem?.entry.message?.isCopyProtected(cachedData: cachedPeerData) == true
         if isProtected {
             if captureExclusionToken == nil {
-                captureExclusionToken = context.captureExclusionManager.addExclusion(for: window, view: self.pager.view)
+                captureExclusionToken = accountCaptureExclusionManager(for: context)?.addExclusion(for: window, view: self.pager.view)
             } else {
-                context.captureExclusionManager.forceReapply(for: window)
+                accountCaptureExclusionManager(for: context)?.forceReapply(for: window)
             }
         } else {
             removeCaptureExclusion()
@@ -1923,7 +1920,7 @@ public class GalleryViewer: NSResponder {
 
     private func removeCaptureExclusion() {
         if let token = captureExclusionToken {
-            context.captureExclusionManager.removeExclusion(token, for: window)
+            accountCaptureExclusionManager(for: context)?.removeExclusion(token, for: window)
             captureExclusionToken = nil
         }
     }

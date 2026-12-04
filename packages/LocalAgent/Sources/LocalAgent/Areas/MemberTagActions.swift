@@ -10,7 +10,7 @@ public protocol LocalAgentMemberTagEnvironment: AnyObject {
 
 public extension LocalAgentMemberTagEnvironment {
     func setMemberTag(_ user: LocalAgentChat, in chat: LocalAgentChat, tag: String?) -> String? {
-        return L10n.memberTagActionsChangeUnavailable
+        return L.memberTagActions.changeUnavailable
     }
 }
 
@@ -41,8 +41,8 @@ extension LocalAgentActionDispatcher {
             }
             return self.person(params, permissions: permissions).flatMap { user in
                 LocalAgentActionDispatcher.memberTag(params["tag"]).flatMap { tag -> Result<Any, LocalAgentActionError> in
-                    let text = tag.map { L10n.memberTagActionsSetTagConfirmation(user.title, $0, chat.title) } ?? L10n.memberTagActionsRemoveTagConfirmation(user.title, chat.title)
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: tag == nil ? L10n.memberTagActionsRemoveTagQuestion : L10n.memberTagActionsSetTagQuestion, text: text, actionTitle: tag == nil ? L10n.memberTagActionsRemove : L10n.memberTagActionsSetTag)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    let text = tag.map { L.memberTagActions.setTagConfirmation(user.title, $0, chat.title) } ?? L.memberTagActions.removeTagConfirmation(user.title, chat.title)
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: tag == nil ? L.memberTagActions.removeTagQuestion : L.memberTagActions.setTagQuestion, text: text, actionTitle: tag == nil ? L.memberTagActions.remove : L.memberTagActions.setTag)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.setMemberTag(user, in: chat, tag: tag) {
                             return .failure(.failed(error))
                         }
@@ -57,7 +57,7 @@ extension LocalAgentActionDispatcher {
 extension TelegramAgentEnvironment {
     func setMemberTag(_ user: LocalAgentChat, in chat: LocalAgentChat, tag: String?) -> String? {
         guard let chatId = peerId(chat), chatId.namespace == Namespaces.Peer.CloudChannel || chatId.namespace == Namespaces.Peer.CloudGroup, let userId = peerId(user) else {
-            return L10n.memberTagActionsNotGroup(chat.title)
+            return L.memberTagActions.notGroup(chat.title)
         }
         let signal: Signal<UpdateChatRankError?, NoError> = context.engine.peers.updateChatRank(peerId: chatId, userId: userId, rank: tag)
             |> map { _ -> UpdateChatRankError? in
@@ -67,21 +67,21 @@ extension TelegramAgentEnvironment {
                 return .single(error)
             }
         guard let outcome = wait(signal |> take(1), timeout: 20) else {
-            return L10n.memberTagActionsRequestFailed
+            return L.memberTagActions.requestFailed
         }
         switch outcome {
         case .none:
             return nil
         case .chatAdminRequired?:
-            return L10n.memberTagActionsAdminRequired(chat.title)
+            return L.memberTagActions.adminRequired(chat.title)
         case .chatCreatorRequired?:
-            return L10n.memberTagActionsOwnerRequired(chat.title)
+            return L.memberTagActions.ownerRequired(chat.title)
         case .notParticipant?:
-            return L10n.memberTagActionsNotMember(user.title, chat.title)
+            return L.memberTagActions.notMember(user.title, chat.title)
         case .changeForbidden?:
-            return L10n.memberTagActionsChangeDisallowed(user.title, chat.title)
+            return L.memberTagActions.changeDisallowed(user.title, chat.title)
         case .generic?:
-            return L10n.memberTagActionsChangeFailed
+            return L.memberTagActions.changeFailed
         }
     }
 }

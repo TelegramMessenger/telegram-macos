@@ -1,0 +1,321 @@
+import telegram
+import store
+import plugin
+import time
+import ui from "./chrome.loom"
+import triage from "./triage.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state now = 1795350000 from time.now(60000, false)
+state triaged = [] from store.watch("triaged", [])
+state savedFolderId = 2 from store.watch("folderId", 2)
+
+state activeFolderId = 2
+state selectedPeer = nil
+state filterMode: triage.InboxFilter = .all
+state toast = ""
+state toastJob = nil
+state statusError = ""
+
+state folders = "__loading__" from telegram.chats.folders()
+state folderChats = "__loading__" from telegram.chats.folderChats(folderId: activeFolderId, count: 20)
+state mentions = "__loading__" from telegram.messages.unseenMentions(peerId: selectedPeer, count: 20)
+state replies = "__loading__" from telegram.messages.unseenReplies(peerId: selectedPeer, count: 20)
+
+async func showToast(message: string) {
+    toast = message
+    toastJob.cancel()
+    toastJob = after(3.0) { toast = "" }
+}
+
+async func requestAccess(permission: string) {
+    statusError = ""
+    try {
+        let allowed = await plugin.request(permission)
+        if !allowed {
+            statusError = l10n("GrantDeclined", permission)
+        }
+    } catch err {
+        statusError = l10n("GrantError", err)
+    }
+}
+
+async func markSingleRead(itemId: string, peerId: string, author: string) {
+    statusError = ""
+    var ok = false
+    if contains(grants, "messages.markRead") && peerId != "" {
+        try {
+            let res = await telegram.write.markRead(peerId, itemId)
+            ok = res != nil && res.status == "executed"
+        } catch err {
+            ok = false
+        }
+    }
+    if !ok {
+        try {
+            ok = await plugin.confirm(
+                l10n("ConfirmOneTitle"),
+                l10n("ConfirmOneBody", author),
+                l10n("MarkReadAction"),
+                false
+            )
+        } catch err {
+            statusError = l10n("ConfirmFailed", err)
+            return
+        }
+    }
+    if ok {
+        let current = store.get("triaged") ?? []
+        if !contains(current, itemId) {
+            store.set("triaged", current + [itemId])
+        }
+        await showToast(l10n("TriagedOneNotice"))
+    }
+}
+
+async func markAllRead(itemIds) {
+    if count(itemIds) == 0 { return }
+    statusError = ""
+    var ok = false
+    if contains(grants, "messages.markRead") && selectedPeer != nil {
+        try {
+            let res = await telegram.write.markRead(selectedPeer, itemIds[0])
+            ok = res != nil && res.status == "executed"
+        } catch err {
+            ok = false
+        }
+    }
+    if !ok {
+        try {
+            ok = await plugin.confirm(
+                l10n("ConfirmBatchTitle"),
+                l10nPlural("ConfirmBatchBody", count(itemIds)),
+                l10n("MarkAllReadAction"),
+                true
+            )
+        } catch err {
+            statusError = l10n("ConfirmFailed", err)
+            return
+        }
+    }
+    if ok {
+        let current = store.get("triaged") ?? []
+        let merged = unique(current + itemIds)
+        store.set("triaged", merged)
+        if contains(grants, "notifications") {
+            let sent = await plugin.notify(l10nPlural("ClearedNotify", count(itemIds)))
+        }
+        await showToast(l10nPlural("TriagedBatchNotice", count(itemIds)))
+    }
+}
+
+async func openMessage(peerId: string, msgId: string) {
+    if peerId == "" { return }
+    let ok = await plugin.openChat(peerId, msgId)
+}
+
+on invoke(input) {
+    if input.peerId != nil && selectedPeer == nil {
+        selectedPeer = input.peerId
+    }
+}
+
+on change(name) {
+    if name == "savedFolderId" && savedFolderId != nil {
+        activeFolderId = savedFolderId
+    }
+    if name == "folders" && folders != "__loading__" && folders != nil {
+        let work = triage.workFolders(folders)
+        if count(work) > 0 && !any(work, f => f.id == activeFolderId) {
+            activeFolderId = triage.defaultFolderId(folders)
+        }
+    }
+    if name == "folderChats" && folderChats != "__loading__" && folderChats != nil {
+        let items = folderChats.items ?? []
+        if selectedPeer == nil && count(items) > 0 {
+            selectedPeer = items[0].peerId
+        }
+    }
+}
+
+on storeError(reason, key) {
+    statusError = l10n("StoreError", reason)
+}
+
+on readError(src, reason) {
+    if reason == "budgetExceeded" || reason == "rateLimited" {
+        statusError = l10n("ReadError", src, reason)
+    }
+}
+
+exclusive on requestChats() { await requestAccess("chats.read") }
+exclusive on requestMessages() { await requestAccess("messages.read") }
+exclusive on markItem(itemId, peerId, author) { await markSingleRead(itemId, peerId, author) }
+exclusive on markBatch(ids) { await markAllRead(ids) }
+exclusive on jumpTo(peerId, msgId) { await openMessage(peerId, msgId) }
+
+VStack(spacing: 12, alignment: .leading) {
+    let hasChats = contains(grants, "chats.read")
+    let hasMessages = contains(grants, "messages.read")
+    let workList = folders != "__loading__" && folders != nil ? triage.workFolders(folders) : []
+    let chatItems = folderChats != "__loading__" && folderChats != nil ? (folderChats.items ?? []) : []
+    let allItems = mentions != "__loading__" && mentions != nil ? triage.combinedItems(mentions, replies != "__loading__" && replies != nil ? replies : ["items": []], triaged) : []
+    let visibleItems = triage.filteredItems(allItems, filterMode)
+
+    ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
+        slot trailing {
+            if count(triaged ?? []) > 0 {
+                Button(l10n("ResetTriaged")) {
+                    store.set("triaged", [])
+                    toast = l10n("ResetDone")
+                }.id("reset-triaged")
+            }
+        }
+    }
+
+    if !hasChats || !hasMessages {
+        ui.StateCard(kind: "denied", title: l10n("PermissionDeniedTitle"), detail: l10n("PermissionDeniedBody")) {
+            HStack(spacing: 8) {
+                if !hasChats {
+                    Button(l10n("GrantChats")) { emit("requestChats") }.id("grant-chats")
+                }
+                if !hasMessages {
+                    Button(l10n("GrantMessages")) { emit("requestMessages") }.id("grant-messages")
+                }
+            }
+        }.id("permission-denied")
+    } else {
+        HStack(spacing: 8) {
+            ui.MetricTile(label: l10n("MetricUnreadChats"), value: str(triage.unreadChatsCount(folderChats)), tint: "accent").id("metric-chats")
+            ui.MetricTile(label: l10n("MetricActionable"), value: str(count(allItems)), tint: "orange").id("metric-items")
+            ui.MetricTile(label: l10n("MetricTriaged"), value: str(count(triaged ?? [])), tint: "green").id("metric-triaged")
+        }.fillWidth()
+
+        if count(workList) > 0 {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    for folder in workList key folder.id {
+                        let active = activeFolderId == folder.id
+                        Text("\(folder.emoticon ?? "") \(folder.title ?? "")")
+                            .font(size: 12, weight: active ? .semibold : .regular)
+                            .padding(h: 10, v: 5)
+                            .background(active ? .accent : .surface)
+                            .color(active ? .accentText : .text)
+                            .cornerRadius(12)
+                            .onTap {
+                                activeFolderId = folder.id
+                                selectedPeer = nil
+                                folderChats = "__loading__"
+                                if contains(grants, "store") {
+                                    store.set("folderId", folder.id)
+                                }
+                            }.id("folder-\(folder.id)")
+                    }
+                }
+            }.frame(height: 30)
+        }
+
+        ui.SectionCard(heading: l10n("WorkChatsHeading"), badge: l10nPlural("ChatCount", count(chatItems))) {
+            if folderChats == "__loading__" {
+                ui.StateCard(kind: "loading", title: l10n("LoadingChats"), detail: l10n("LoadingDetail")).id("chats-loading")
+            } else if folderChats == nil {
+                ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorChatsBody")) {
+                    Button(l10n("Retry")) { folderChats = "__loading__" }.id("retry-chats")
+                }.id("chats-error")
+            } else if count(chatItems) == 0 {
+                ui.StateCard(kind: "empty", title: l10n("EmptyFolderTitle"), detail: l10n("EmptyFolderBody")).id("chats-empty")
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        for chat in chatItems key chat.id {
+                            let active = selectedPeer == chat.peerId
+                            HStack(spacing: 6) {
+                                Image(chat.peerId).frame(width: 18, height: 18).cornerRadius(9)
+                                Text(chat.title ?? chat.peer.title ?? chat.peerId).font(size: 12, weight: active ? .semibold : .regular).color(active ? .accentText : .text).lineLimit(1)
+                                if (chat.unreadCount ?? 0) > 0 {
+                                    Text("\(chat.unreadCount)").font(size: 10, weight: .bold).padding(h: 6, v: 2).background(active ? "#ffffff" : .accent).color(active ? .accent : .accentText).cornerRadius(8)
+                                }
+                            }.padding(h: 8, v: 5).background(active ? .accent : .surface).cornerRadius(12).onTap {
+                                selectedPeer = chat.peerId
+                                mentions = "__loading__"
+                                replies = "__loading__"
+                            }.id("chat-\(chat.peerId)")
+                        }
+                    }
+                }.frame(height: 32)
+            }
+        }
+
+        HStack(spacing: 6) {
+            for mode in triage.InboxFilter.allCases key mode {
+                let active = filterMode == mode
+                Text(l10n("Filter_" + mode))
+                    .font(size: 12, weight: active ? .semibold : .regular)
+                    .padding(h: 10, v: 5)
+                    .background(active ? .accent : .surface)
+                    .color(active ? .accentText : .text)
+                    .cornerRadius(10)
+                    .onTap { filterMode = triage.InboxFilter.from(mode) ?? .all }
+                    .id("filter-" + mode)
+            }
+            Spacer()
+            if count(visibleItems) > 0 {
+                Button(l10n("MarkAllReadAction")) {
+                    emit("markBatch", map(visibleItems, "id"))
+                }.id("mark-all-read")
+            }
+        }.fillWidth()
+
+        ScrollView {
+            VStack(spacing: 8, alignment: .leading) {
+                if selectedPeer == nil {
+                    ui.StateCard(kind: "empty", title: l10n("SelectChatTitle"), detail: l10n("SelectChatBody")).id("no-chat")
+                } else if mentions == "__loading__" {
+                    ui.StateCard(kind: "loading", title: l10n("LoadingMentions"), detail: l10n("LoadingDetail")).id("mentions-loading")
+                } else if mentions == nil {
+                    ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorMentionsBody")) {
+                        Button(l10n("Retry")) { mentions = "__loading__" }.id("retry-mentions")
+                    }.id("mentions-error")
+                } else if count(visibleItems) == 0 {
+                    ui.StateCard(kind: "empty", title: l10n("InboxZeroTitle"), detail: l10n("InboxZeroBody")).id("inbox-empty")
+                } else {
+                    List(spacing: 8) {
+                        for item in visibleItems key item.id {
+                            VStack(spacing: 6, alignment: .leading) {
+                                HStack(spacing: 6) {
+                                    Text(item.kind == "mention" ? l10n("BadgeMention") : l10n("BadgeReply"))
+                                        .font(size: 10, weight: .semibold)
+                                        .padding(h: 6, v: 2)
+                                        .background(item.kind == "mention" ? color(.orange, opacity: 0.16) : color(.accent, opacity: 0.16))
+                                        .color(item.kind == "mention" ? .orange : .accent)
+                                        .cornerRadius(6)
+                                    Text(item.author).font(size: 12, weight: .semibold).lineLimit(1)
+                                    Spacer()
+                                    Text(relativeDate(item.timestamp, now)).font(size: 10).color(.secondary)
+                                }.fillWidth()
+                                Text(item.text).font(size: 13).lineLimit(3).fillWidth()
+                                HStack(spacing: 8) {
+                                    Button(l10n("JumpToChat")) {
+                                        emit("jumpTo", item.peerId, item.id)
+                                    }.id("open-" + item.id)
+                                    Spacer()
+                                    Button(l10n("MarkReadAction")) {
+                                        emit("markItem", item.id, item.peerId, item.author)
+                                    }.id("mark-" + item.id)
+                                }.fillWidth()
+                            }.padding(10).fillWidth().background(.card).cornerRadius(10).id("row-" + item.id)
+                        }
+                    }
+                }
+            }.fillWidth()
+        }.grow(1)
+    }
+
+    if statusError != "" {
+        Text(statusError).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8).id("status-error")
+    }
+    if toast != "" {
+        Text(toast).font(size: 11).color(.accent).padding(8).fillWidth().background(color(.accent, opacity: 0.12)).cornerRadius(8).id("toast")
+    }
+}.padding(14).fillWidth().fillHeight().background(.groupedBackground)

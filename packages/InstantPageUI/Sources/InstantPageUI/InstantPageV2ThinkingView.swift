@@ -54,7 +54,6 @@ public final class InstantPageV2ThinkingView: View {
     private static let gradientWidth: CGFloat = 200.0
     private static let animationKey = "thinkingShimmer"
 
-    public var topLevelItemIndex: Int = 0
     public var emojiContainerView: View {
         return self.contentView
     }

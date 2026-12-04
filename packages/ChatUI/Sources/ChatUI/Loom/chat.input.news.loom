@@ -1,0 +1,15 @@
+import "./chat.input.news.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state s = ["w": 0, "h": 0, "accent": "accent", "accentOn": false, "aw": 0, "ah": 0, "af": [], "afd": 0.2, "afs": 0, "glares": [], "cx": 0, "cw": 0, "tx": 0, "ty": 0, "tw": 0, "th": 0, "glyphs": [], "iconGhosts": [], "chevronGhosts": [], "icon": "", "chevron": "", "motion": ["duration": 0], "roll": ["duration": 0], "fd": 0.2]
+
+on update(value) {
+    s = value
+}
+
+ChatInputNewsPart(key: "", st: ["s": s])

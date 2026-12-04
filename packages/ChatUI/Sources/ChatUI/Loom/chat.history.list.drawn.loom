@@ -1,0 +1,93 @@
+import chatHistoryDrawn
+import "./chat.history.drawn.hosttext.loom"
+import "./chat.history.drawn.chrome.loom"
+import "./chat.history.drawn.interaction.loom"
+import "./chat.history.drawn.service.loom"
+import "./chat.history.drawn.visual.loom"
+import "./chat.history.drawn.audio.loom"
+import "./chat.history.drawn.sticker.loom"
+import "./chat.history.drawn.rich.loom"
+import "./chat.history.drawn.cards.loom"
+import "./chat.history.drawn.bubble.loom"
+import "./chat.history.drawn.reply.loom"
+import "./chat.history.drawn.reactions.loom"
+import "./chat.history.drawn.poll.loom"
+import "./chat.history.drawn.dots.loom"
+
+meta background = "clear"
+meta structuralAnimation = 0.2
+meta acceptsFocus = false
+
+state rows = []
+state chromeHover = -1
+state ix = [:]
+state live = [:]
+state ticks = [:]
+
+ScrollView(anchor: .bottom) {
+    List(spacing: 0) {
+        for row in rows key (row.k ?? row % 4294967296) {
+            let height = row.h ?? floor(row / 4294967296)
+            let b = chatHistoryDrawn.presentation(row.k ?? row % 4294967296, row.r ?? 0)
+            let x = ix["\(row.k ?? row % 4294967296)"]
+            if b && b.hosted != true {
+                if b.kind == "unsupported" {
+                    UnsupportedWarningRow(s: b, x: x, k: row.k ?? row % 4294967296, h: height)
+                } else {
+                    InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height) {
+                        if b.svc || b.vm {
+                            if b.svc {
+                                ServiceRow(s: b, x: x, ins: row.ins)
+                            } else {
+                                VisualBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: row.upd)
+                            }
+                        } else if b.audio || b.sticker == true || b.card {
+                            if b.audio {
+                                AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: chromeHover == row.k, ins: row.ins)
+                                    .frame(height: row.h).fillWidth()
+                            } else if b.sticker == true {
+                                DrawnSticker(b: b, x: x, ins: row.ins, hovered: chromeHover == row.k).frame(height: row.h).fillWidth()
+                            } else {
+                                CardRow(c: b, x: x, ins: row.ins, hovered: chromeHover == row.k) {
+                                    slot selection(x) {
+                                        if x && (x.qh || x.sp) {
+                                            DrawnSelection(x: x)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            TextBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: row.upd, tk: ticks["\(row.k)"])
+                        }
+                        if b.shimmer || b.typingDots || b.reactions || b.reply {
+                            if b.shimmer || b.typingDots {
+                                if b.shimmer {
+                                    PollShimmer(e: b.shimmer)
+                                }
+                                if b.typingDots {
+                                    DrawnTypingDots(d: b.typingDots)
+                                }
+                            }
+                            DrawnReactions(chips: b.reactions ?? [], row: row.k, selecting: x && x.ck, ins: row.ins, upd: row.upd)
+                            if b.reply {
+                                DrawnReply(reply: b.reply, key: row.k, selecting: x && x.ck)
+                            }
+                        }
+                    }.onHover { if !b.svc { chromeHover = hovering ? row.k : (chromeHover == row.k ? -1 : chromeHover) } }
+                }
+            } else if b {
+                ZStack(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        BubbleBackdrop(b: b)
+                    }.frame(height: height).fillWidth().opacity(0)
+                    Media("chathistory:\(row.k)").frame(height: height).fillWidth()
+                }.frame(height: height).fillWidth().id("m\(row.k)")
+            } else if row.spacer {
+                Spacer().frame(height: height).fillWidth().id("m\(row.k)")
+            } else {
+                Media("chathistory:\(row.k ?? row % 4294967296)").frame(height: height).fillWidth()
+                    .id("m\(row.k ?? row % 4294967296)")
+            }
+        }
+    }
+}.fillWidth().fillHeight()

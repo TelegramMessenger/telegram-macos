@@ -1,0 +1,27 @@
+import telegram
+import store
+import parser from "./parser.loom"
+
+state context = [:]
+
+async func captureMessage(msgId: string, chosen) {
+    if msgId == "" { return }
+    try {
+        let msg = await telegram.messages.get(msgId)
+        if msg != nil && contains(chosen, msg.peerId ?? "") && parser.hasUrl(msg) {
+            let record = parser.toLinkRecord(msg, msg.peerId ?? "")
+            emit("linkFound", record)
+        }
+    } catch err {}
+}
+
+on invoke(input) {
+    let chosen = store.get("chosenPeers") ?? ["peer:2:42"]
+    let ids = input.messageIds ?? (input.messageId != nil ? [input.messageId] : [])
+    if count(ids) > 0 { await captureMessage(ids[0], chosen) }
+    if count(ids) > 1 { await captureMessage(ids[1], chosen) }
+    if count(ids) > 2 { await captureMessage(ids[2], chosen) }
+    if count(ids) > 3 { await captureMessage(ids[3], chosen) }
+}
+
+Text("Link Capture")

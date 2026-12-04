@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+import argparse
+import fcntl
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import platform
+import re
+import subprocess
+import shutil
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SUPPORT = ROOT / "tools/loom-equiv-support"
+COMMON = ROOT / "packages/LoomTelegram/Tests/LoomTelegramTests/Equivalence"
+CACHE = ROOT / ".build/loom-equiv"
+PRESENTERS = {
+    "business.timezones": ("Business", "BusinessUI", ["BusinessTimezonesLoomLibrary.swift"]),
+    "premium.privacy_upsell": ("Premium", "PremiumUI", ["PremiumShowStatusLoomLibrary.swift"]),
+}
+
+
+def output(*command, cwd=ROOT):
+    return subprocess.check_output(command, cwd=cwd, text=True).strip()
+
+
+def git(*args, repo=ROOT):
+    return output("git", *args, cwd=repo)
+
+
+def pin(repo, revision, path):
+    entry = git("ls-tree", revision, "--", path, repo=repo).split()
+    if len(entry) != 4 or entry[0] != "160000":
+        raise ValueError(f"Missing submodule pin for {path} at {revision}")
+    return entry[2]
+
+
+def extract(repo, revision, paths, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryFile() as archive:
+        subprocess.run(["git", "archive", revision, "--", *paths], cwd=repo, stdout=archive, check=True)
+        archive.seek(0)
+        subprocess.run(["tar", "-xf", "-", "-C", destination], stdin=archive, check=True)
+
+
+def link(target, path):
+    if path.is_symlink() and path.resolve() == target.resolve():
+        return
+    if not target.is_dir():
+        raise ValueError(f"Missing {target}. Initialize the corresponding pinned submodule.")
+    if path.is_symlink():
+        path.unlink()
+    path.symlink_to(target.resolve(), target_is_directory=True)
+
+
+def build_inputs(revision, area, screens, adapters):
+    packages = ["LoomTelegram", "Strings", "NumberPluralization", "Localization"]
+    ios = ROOT / "submodules/telegram-ios"
+    if not (ios / "submodules/SSignalKit/Package.swift").is_file():
+        raise ValueError("Initialize submodules/telegram-ios to supply its pinned SwiftSignalKit package")
+    if revision is None:
+        repo = ROOT
+        (area / "packages").mkdir(exist_ok=True)
+        for name in [*packages, "Loom"]:
+            link(ROOT / "packages" / name, area / "packages" / name)
+        link(ios / "submodules/SSignalKit", area / "SSignalKit")
+        documents = {}
+        for screen in screens:
+            matches = list((ROOT / "packages").glob(f"*/Sources/**/Loom/{screen}.loom"))
+            if len(matches) != 1:
+                raise ValueError(f"Expected one document for {screen}, found {len(matches)}")
+            documents[screen] = matches[0]
+    else:
+        repo = area
+        if not (repo / "ready").is_file():
+            paths = ["tools/loom/theme", "Telegram-Mac/en.lproj/Localizable.strings", "Telegram-Mac/ru.lproj/Localizable.strings"]
+            paths += [f"packages/{name}" for name in packages]
+            extract(ROOT, revision, paths, repo)
+            engine = pin(ROOT, revision, "packages/Loom")
+            extract(ROOT / "packages/Loom", engine, ["."], repo / "packages/Loom")
+            ios_pin = pin(ROOT, revision, "submodules/telegram-ios")
+            extract(ios, ios_pin, ["submodules/SSignalKit"], repo)
+            link(repo / "submodules/SSignalKit", repo / "SSignalKit")
+            (repo / "ready").touch()
+        for _, name, files in adapters.values():
+            paths = [f"packages/{name}/Sources/{name}/{file}" for file in [*files, f"Strings+{name}.swift"]]
+            extract(ROOT, revision, paths, repo)
+        documents = {}
+        tracked = git("ls-tree", "-rz", "--name-only", revision, "--", "packages").split("\0")
+        for screen in screens:
+            paths = [p for p in tracked if p.endswith(f"/Loom/{screen}.loom")]
+            if len(paths) != 1:
+                raise ValueError(f"Expected one document for {screen} at {revision}, found {len(paths)}")
+            document = Path(paths[0])
+            extract(ROOT, revision, [document.parent], repo)
+            documents[screen] = repo / document
+    return repo, documents
+
+
+def write_changed(path, data):
+    if not path.exists() or path.read_bytes() != data:
+        path.write_bytes(data)
+
+
+def runner(area, repo, adapters):
+    project = area / "runner"
+    project.mkdir(exist_ok=True)
+    names = sorted({label + "Fixture" for label, _, _ in adapters.values()})
+    manifest = (SUPPORT / "Package.swift").read_text().replace("let fixtures: [String] = []", "let fixtures: [String] = " + json.dumps(names))
+    write_changed(project / "Package.swift", manifest.encode())
+    targets = {
+        "snapshot": [*(SUPPORT / "Runner").glob("*.swift"), *COMMON.glob("*.swift")],
+        "TelegramCore": list((SUPPORT / "TelegramCore").glob("*.swift")),
+        "Localization": list((repo / "packages/Localization/Sources/Localization").glob("*.swift")),
+    }
+    factories = []
+    for screen, (label, name, files) in sorted(adapters.items()):
+        source = repo / f"packages/{name}/Sources/{name}"
+        template = SUPPORT / label
+        targets[label + "Fixture"] = [source / file for file in [*files, f"Strings+{name}.swift"]]
+        targets[label + "Fixture"] += [p for p in template.glob("*.swift") if p.name != "Examples.swift"]
+        targets["snapshot"].append(template / "Examples.swift")
+        factories.append(f'    "{screen}": {label.lower()}Examples,')
+    for old in (project / "Sources").glob("*Fixture"):
+        if old.name not in targets:
+            shutil.rmtree(old)
+    for target, sources in targets.items():
+        folder = project / "Sources" / target
+        folder.mkdir(parents=True, exist_ok=True)
+        def filename(path):
+            if path.name == "Examples.swift":
+                return path.parent.name + path.name
+            return path.name
+        wanted = {filename(p) for p in sources}
+        for old in folder.glob("*.swift"):
+            if old.name not in wanted and old.name != "ModelExamples.swift":
+                old.unlink()
+        for path in sources:
+            data = path.read_bytes()
+            if target == "PremiumFixture":
+                data = re.sub(rb"(?m)^import (TGUIKit|TelegramContext|TelegramCore)\r?\n", b"", data)
+            write_changed(folder / filename(path), data)
+    table = "[\n" + "\n".join(factories) + "\n]" if factories else "[:]"
+    write_changed(project / "Sources/snapshot/ModelExamples.swift", f"let modelExamples: [String: () -> [ScreenExample]] = {table}\n".encode())
+    args = ["swift", "build", "--package-path", str(project), "-c", "debug"]
+    subprocess.run([*args, "-j", "4", "--product", "snapshot"], check=True, stdout=sys.stderr)
+    return Path(output(*args, "--show-bin-path")) / "snapshot"
+
+
+def fixture_path(directory, screen):
+    if directory is None:
+        return ""
+    path = directory / (screen + ".json")
+    if not path.is_file():
+        raise ValueError(f"Missing fixture {path}")
+    return str(path.resolve())
+
+
+def render(revision, screens, directory, russian, destinations):
+    area = CACHE / ("base-" + revision if revision else "working")
+    area.mkdir(exist_ok=True)
+    adapters = {s: PRESENTERS[s] for s in screens if s in PRESENTERS and directory is None}
+    repo, docs = build_inputs(revision, area, screens, adapters)
+    executable = runner(area, repo, adapters)
+    for screen in screens:
+        destination = destinations[screen]
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([executable, repo, screen, docs[screen], fixture_path(directory, screen), russian or "", destination], check=True)
+
+
+def fixture_hash(fixture, russian):
+    digest = hashlib.sha256()
+    for path in sorted([Path(__file__), *SUPPORT.rglob("*.swift"), *COMMON.glob("*.swift")]):
+        digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes() + b"\0")
+    for extra in [fixture, russian]:
+        if extra:
+            digest.update(Path(extra).read_bytes())
+    digest.update((output("swift", "--version") + platform.mac_ver()[0] + platform.machine()).encode())
+    return digest.hexdigest()[:20]
+
+
+def changes(before, after, path):
+    if type(before) is not type(after):
+        yield path, before, after
+    elif isinstance(before, dict):
+        for key in sorted(before.keys() | after.keys()):
+            if key not in before or key not in after:
+                yield [*path, key], before.get(key, "<absent>"), after.get(key, "<absent>")
+            else:
+                yield from changes(before[key], after[key], [*path, key])
+    elif isinstance(before, list):
+        if len(before) != len(after):
+            yield [*path, "length"], len(before), len(after)
+        for i, (old, new) in enumerate(zip(before, after)):
+            label = old.get("id") or old.get("kind") if isinstance(old, dict) else None
+            yield from changes(old, new, [*path, f"{i}({label})" if label else str(i)])
+    elif before != after:
+        yield path, before, after
+
+
+def read_snapshot(path):
+    if path.suffix == ".gz":
+        with gzip.open(path, "rb") as stream:
+            return json.load(stream)
+    return json.loads(path.read_bytes())
+
+
+def compare(old, new, label):
+    def short(value):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)[:240]
+    before = read_snapshot(old)
+    after = read_snapshot(new)
+    count = 0
+    for path, left, right in changes(before, after, []):
+        count += 1
+        if count <= 12:
+            print(f"  {' / '.join(path)}\n    - {short(left)}\n    + {short(right)}")
+    noun = "difference" if count == 1 else "differences"
+    print(f"{label}: {count} {noun}")
+    return count == 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Compare observable Loom screen behavior across revisions.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ["record", "check"]:
+        sub = commands.add_parser(command)
+        sub.add_argument("screens", nargs="+")
+        if command == "record":
+            sub.add_argument("--export", type=Path, help="write portable compressed goldens under this directory")
+        sub.add_argument("--base", required=True, help="commit used to render the golden")
+        sub.add_argument("--russian-strings", type=Path, help="optional full Russian .strings catalog")
+        sub.add_argument("--fixtures", type=Path, help="directory of <screen>.json examples")
+    diff = commands.add_parser("diff")
+    diff.add_argument("before", type=Path)
+    diff.add_argument("after", type=Path)
+    args = parser.parse_args()
+    if args.command == "diff":
+        return 0 if compare(args.before, args.after, args.after.name) else 1
+    if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", name) for name in args.screens):
+        raise ValueError("Invalid screen id")
+    revision = git("rev-parse", "--verify", "--end-of-options", args.base + "^{commit}")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with (CACHE / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        goldens = {s: CACHE / "goldens" / revision / fixture_hash(fixture_path(args.fixtures, s), args.russian_strings) / (s + ".json") for s in args.screens}
+        expected = goldens.copy()
+        for screen, golden in goldens.items():
+            relative = golden.relative_to(CACHE / "goldens").with_suffix(".json.gz")
+            bundled = SUPPORT / "goldens" / relative
+            if args.command == "check" and bundled.is_file():
+                expected[screen] = bundled
+        needed = [s for s in args.screens if args.command == "record" or not expected[s].is_file()]
+        if needed:
+            render(revision, needed, args.fixtures, args.russian_strings, goldens)
+            for screen in needed:
+                golden = goldens[screen]
+                print(f"Recorded {golden.relative_to(ROOT)}", flush=True)
+                if args.command == "record" and args.export:
+                    target = args.export / golden.relative_to(CACHE / "goldens").with_suffix(".json.gz")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with tempfile.TemporaryDirectory(dir=target.parent) as temporary:
+                        packed = Path(temporary) / target.name
+                        packed.write_bytes(gzip.compress(golden.read_bytes(), mtime=0))
+                        packed.replace(target)
+        if args.command == "check":
+            current = {s: CACHE / "current" / (s + ".json") for s in args.screens}
+            render(None, args.screens, args.fixtures, args.russian_strings, current)
+            return 0 if all([compare(expected[s], current[s], s) for s in args.screens]) else 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f"loom-equiv: {error}", file=sys.stderr)
+        sys.exit(2)

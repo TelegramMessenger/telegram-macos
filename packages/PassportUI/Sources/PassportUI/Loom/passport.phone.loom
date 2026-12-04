@@ -1,0 +1,92 @@
+title "SecureId.InstallPhone.Title"
+meta barButtons = "rightBar"
+meta barButtonsTextStyle = "navigation"
+meta returnKey = "done"
+meta analytics = "passport.phone"
+meta ready = "data"
+
+import passport
+import ui
+
+state data = ["ready": false, "defaultPhone": "", "defaultPhoneFormatted": "", "separatorHeight": 0.5, "countryName": nil, "countryMenu": [], "codeWidth": 16, "typed": false] from passport.phoneState()
+state rightBar = [["id": "done", "title": "Navigation.Done"]]
+
+on barButton(id) {
+    if id == "done" { emit("done") }
+}
+
+on done() {
+    passport.readPhone("phoneInput")
+}
+
+func countryTitle() = data.countryName == nil ? "-----" : data.countryName == "" ? l10n("Login.InvalidCountryCode") : data.countryName
+
+on showCountries() {
+    if count(data.countryMenu) > 0 {
+        ui.menu("countryPicked", data.countryMenu)
+    }
+}
+
+on countryPicked(id) {
+    passport.selectPhoneCountry(id)
+}
+
+on phoneInput(number) {
+    if number != "" {
+        passport.submitPhone("phoneSubmitted", number)
+    } else {
+        ui.shakeWhole("phoneCard")
+    }
+}
+
+on phoneSubmitted(result) {
+    if result == "saved" { ui.done() }
+}
+
+Screen {
+    if data.ready {
+        SectionGap()
+        if data.defaultPhone != "" {
+            Card {
+                Row(id: "useDefault") {
+                    RowTitle(text: l10n("SecureId.PhoneNumber.UseSame", data.defaultPhoneFormatted), color: "accent")
+                    Spacer()
+                    RowNext()
+                }.onTap { passport.submitPhone("phoneSubmitted", data.defaultPhone) }
+            }
+            Footer(text: l10n("SecureId.PhoneNumber.UseSame.Desc"))
+            SectionGap()
+        }
+        Header(text: l10n("SecureId.PhoneNumber.Header"))
+        SettingsColumn {
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    ZStack(alignment: .topLeading) {
+                        HStack(spacing: 0) {
+                            Text(countryTitle()).font(size: 15).color(.text).lineLimit(1)
+                            Spacer()
+                        }.padding(leading: 10, top: 12, trailing: 24).fillWidth()
+                        HStack(spacing: 0) {
+                            Spacer()
+                            Image("icon.authPhoneCountryNext").frame(width: 7, height: 12).accessibility(role: "none")
+                        }.padding(top: 14, trailing: 10).fillWidth()
+                    }.frame(height: 40).fillWidth().id("country")
+                        .accessibility(l10n("Login.countryLabel"), role: "button", value: countryTitle())
+                        .pressOpacity(1)
+                        .onTap { emit("showCountries") }
+                        .onMenu { emit("showCountries") }
+                        .onLongPress { emit("showCountries") }
+                    HStack(alignment: .top, spacing: 10) {
+                        TextField(l10n("Login.codePlaceholder")).font(size: 14).background(.clear).frame(width: data.codeWidth, height: 18)
+                            .id("phoneCode").accessibility(l10n("VoiceOver.Login.PhoneCountryCode"))
+                        TextField(l10n("Login.phoneFieldPlaceholder")).font(size: 14).background(.clear).fillWidth().frame(height: 18)
+                            .id("phoneNumber").accessibility(l10n("VoiceOver.Login.PhoneNumber"))
+                            .onTap { passport.readPhone("phoneInput") }
+                    }.padding(leading: 10, top: 9, trailing: 10).frame(height: 40).fillWidth()
+                }.fillWidth()
+                Divider().fillWidth().frame(height: data.separatorHeight ?? 0.5).margin(h: 10, top: 40)
+            }.frame(height: 80).fillWidth().background(.surface).cornerRadius(10).margin(h: 20, v: 10).id("phoneCard").accessibility(l10n("SecureId.PhoneNumber"), role: "groupWithChildren")
+        }
+        Footer(text: l10n("SecureId.PhoneNumber.Note"))
+    }
+}

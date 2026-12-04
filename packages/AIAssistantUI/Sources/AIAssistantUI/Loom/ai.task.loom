@@ -1,0 +1,172 @@
+title "AIAssistant.TaskController.Title"
+meta presentation = "modal"
+meta button = "AIAssistant.TaskController.Done"
+meta closeButton = true
+meta width = 420
+
+import ai
+import format
+import navigate
+import time
+import ui
+
+state initialTask = ["id": 0, "title": "", "status": "running", "seconds": 0, "chat": "", "result": nil]
+state revision = 0
+state stopRevision = 0
+state stopping = false
+state pollArmed = false
+state detail = nil
+state error = nil
+state reply = nil from ai.taskDetail(revision)
+state poll = 0 from time.tick(1500, 1, revision, pollArmed)
+state markdown = [] from ai.taskMarkdown([detail.prompt ?? "", resultText()] + map(detail.transcript ?? [], e => e.kind == "text" ? e.text : ""))
+
+func currentTask() = detail.task ?? initialTask
+func resultText() = detail != nil && currentTask().status != "running" ? currentTask().result ?? "" : ""
+func duration(seconds) = seconds < 60 ? "\(max(0, seconds))s"
+    : seconds < 3600 ? format.duration(seconds)
+    : "\(floor(seconds / 60)):\(padStart(str(seconds % 60), 2, "0"))"
+
+on change(name) {
+    if name == "reply" && reply.revision == revision {
+        error = reply.error
+        if reply.detail != nil { detail = reply.detail }
+        pollArmed = reply.detail.task.status == "running"
+    }
+    if name == "poll" && poll == 1 && pollArmed {
+        pollArmed = false
+        revision += 1
+    }
+}
+
+on open(id) {
+    if id == "task-action" && !stopping {
+        if currentTask().status == "running" {
+            stopping = true
+            ai.stopTask("stopResult")
+        } else {
+            ui.done(currentTask())
+        }
+    }
+}
+
+on stopResult(failure) {
+    stopping = false
+    if failure == nil {
+        pollArmed = false
+        stopRevision += 1
+        revision += 1
+    } else {
+        ui.info(failure)
+    }
+}
+
+on primary() { ui.done() }
+
+component TaskHeader(task) {
+    let status = task.status
+    let seconds = detail == nil ? task.seconds : (detail.ended ?? (task.status == "running" ? detail.now : detail.started + task.seconds)) - detail.started
+    let key = task.status == "running" ? "AIAssistant.TaskController.Running"
+        : task.status == "finished" ? "AIAssistant.TaskController.DoneIn"
+        : task.status == "failed" ? "AIAssistant.TaskController.DidNotFinish"
+        : "AIAssistant.TaskController.StoppedAfter"
+    let steps = detail.steps > 0 ? " · " + l10n("AIAssistant.TaskController.Steps_other", detail.steps) : ""
+    let attempts = detail.attempts > 1 ? " · " + l10n("AIAssistant.TaskController.Attempt_other", detail.attempts) : ""
+    let label = l10n(key, duration(seconds)) + steps + attempts
+    let symbol = status == "finished" ? "icon.taskFinished" : status == "failed" ? "icon.taskFailed" : "icon.taskStopped"
+    let fill = status == "running" ? "surface" : status == "finished" ? "accent" : status == "failed" ? "red" : "grayIcon"
+    HStack(spacing: 12) {
+        HStack(spacing: 0) {
+            if status == "running" {
+                Spinner().frame(width: 20, height: 20).color(.accent)
+            } else {
+                Image(symbol).color(.accentText)
+            }
+        }.frame(width: 36, height: 36).justify(.center).pixelCenter("round").background(fill).cornerRadius(18, curve: "continuous").accessibility(role: "none")
+        VStack(spacing: 2, alignment: .leading) {
+            Text(task.title).font(size: 14, weight: "medium").lineLimit(3)
+            Text(label).font(size: 11).color(.secondary).lineLimit(1)
+        }.grow()
+    }.pixelCenter().padding(h: 14, v: 12).fillWidth().id("task-header").accessibility("\(task.title), \(label)", role: "staticText")
+}
+
+component TaskMarkdown(content, color = "text") {
+    Text(spans: content.spans ?? [content.text ?? ""]).font(.body).color(color).selectable().padding(h: 14, v: 12).fillWidth()
+        .onLink { navigate.link(url) }
+}
+
+component TaskStep(entry, live, now) {
+    let status = entry.kind == "status"
+    let seconds = entry.seconds ?? (live ? now - entry.started : nil)
+    let showTime = seconds != nil && (seconds >= 1 || live)
+    HStack(spacing: 10) {
+        HStack(spacing: 0) {
+            Text(entry.emoji).font(size: 14).lineLimit(1)
+        }.frame(width: 28, height: 28).justify(.center).pixelCenter("round").background(.surface).cornerRadius(9, curve: "continuous")
+            .keyframes(opacity: live ? [1, 0.45] : [], duration: 0.8, repeat: true, autoreverse: true, curve: "default")
+            .accessibility(role: "none")
+        VStack(spacing: 2, alignment: .leading) {
+            Text(entry.title).font(size: 12, weight: status ? "regular" : "medium").color(status ? "secondary" : "text").lineLimit(2)
+            if entry.text != "" {
+                Text(entry.text).font(size: 11).color(.secondary).lineLimit(6).selectable()
+            }
+        }.grow()
+        if showTime {
+            Text(duration(seconds)).font(size: 11).color(.secondary).lineLimit(1).frame(maxWidth: 60)
+        }
+    }.pixelCenter().padding(h: 14, v: 10).fillWidth()
+        .accessibility(entry.text == "" ? entry.title : "\(entry.title), \(entry.text)", role: "staticText")
+}
+
+FillScreen(bottom: detail != nil ? 20 : 0) {
+    let task = currentTask()
+    let running = task.status == "running"
+    SectionGap().frame(height: 10)
+    Card {
+        TaskHeader(task: task)
+        RowSeparator().margin(top: -1)
+        ActionRow(title: l10n(running ? "AIAssistant.TaskController.StopTask" : "AIAssistant.TaskController.RetryTask"), id: "task-action", color: running ? "red" : "accent")
+    }
+    SectionGap()
+    if detail == nil {
+        if error != nil {
+            Header(text: error).markdown(false).color(.red).id("task-error")
+        } else {
+            LoadingRow(height: 100).id("task-loading")
+        }
+    } else {
+        if detail.prompt != "" {
+            Header(text: l10n("AIAssistant.TaskController.Task"))
+            Card(trailing: 0) { TaskMarkdown(content: markdown[0]).id("task-prompt") }
+            SectionGap()
+        }
+        Header(text: detail.steps > 0 ? l10n("AIAssistant.TaskController.TranscriptSteps_other", detail.steps) : l10n("AIAssistant.TaskController.Transcript"))
+        Card(trailing: 0) {
+            if count(detail.transcript) == 0 {
+                Text(l10n(running ? "AIAssistant.TaskController.AgentStarting" : "AIAssistant.TaskController.NoSteps"))
+                    .font(.body).color(.secondary).selectable().padding(h: 14, v: 12).fillWidth().id("task-empty")
+            }
+            List(spacing: 0) {
+                for entry, i in detail.transcript key i {
+                    if entry.kind == "text" {
+                        TaskMarkdown(content: markdown[i + 2]).id("task-entry-\(i)")
+                    } else {
+                        TaskStep(entry: entry, live: running && entry.ended == nil, now: detail.now).id("task-entry-\(i)")
+                    }
+                    if i < count(detail.transcript) - 1 {
+                        if entry.kind == "text" {
+                            RowSeparator().margin(top: -1)
+                        } else {
+                            Divider().padding(leading: 14).margin(top: -1)
+                        }
+                    }
+                }
+            }
+        }
+        if resultText() != "" {
+            SectionGap()
+            Header(text: l10n(task.status == "finished" ? "AIAssistant.TaskController.Result" : "AIAssistant.TaskController.WhatHappened"))
+            Card(trailing: 0) { TaskMarkdown(content: markdown[1], color: task.status == "finished" ? "text" : "red").id("task-result") }
+        }
+    }
+}

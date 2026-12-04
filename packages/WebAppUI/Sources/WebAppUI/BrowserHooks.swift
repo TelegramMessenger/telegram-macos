@@ -1,5 +1,6 @@
 import Cocoa
 import AppAnalytics
+import HostedRows
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -13,15 +14,6 @@ public enum BrowserLinkKind {
     case tonsite(String)
     case instantView
     case other
-
-    var keepsSourceBrowserOpen: Bool {
-        switch self {
-        case .external, .shareUrl, .tonConnect:
-            return true
-        default:
-            return false
-        }
-    }
 }
 
 public enum BrowserLoginWidgetResult {
@@ -39,38 +31,83 @@ public enum BrowserPreparedShareResult: Equatable {
     case notAccepted
 }
 
-public protocol BrowserStickerView: AnyObject {
-    func updateBrowserSticker(file: TelegramMediaFile, size: NSSize, context: any AccountContextProtocol, tint: NSColor?, animated: Bool)
+public extension AppAction where Input == String, Output == BrowserLinkKind {
+    static var browserClassifyLink: Self { .init("browser.classifyLink") }
 }
 
-public struct BrowserHooks {
-    public let classifyLink: (any AccountContextProtocol, String) -> BrowserLinkKind
-    public let openLink: (any AccountContextProtocol, String, Window?, Bool, @escaping () -> Void) -> Void
-    public let resolveInstantView: (any AccountContextProtocol, String) -> Signal<TelegramMediaWebpage?, NoError>
-    public let shareInlineQuery: (any AccountContextProtocol, String, [String]?, PeerId?, @escaping () -> Void) -> Void
-    public let shareLink: (any AccountContextProtocol, String, Window) -> Void
-    public let shareViaCallback: (any AccountContextProtocol, Window, @escaping ([PeerId]) -> Void) -> Void
-    public let openPeerInfo: (any AccountContextProtocol, PeerId) -> Void
-    public let openChat: (any AccountContextProtocol, PeerId) -> Void
-    public var openChatWithContext: ((any AccountContextProtocol, PeerId, AnalyticsContext) -> Void)?
+public extension AppAction where Input == (String, Window?, Bool, () -> Void), Output == Void {
+    static var browserOpenLink: Self { .init("browser.openLink") }
+}
 
-    public func openChatObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
+public extension AppAction where Input == String, Output == Signal<TelegramMediaWebpage?, NoError> {
+    static var browserResolveInstantView: Self { .init("browser.resolveInstantView") }
+}
+
+public extension AppAction where Input == (String, [String]?, PeerId?, () -> Void), Output == Void {
+    static var browserShareInlineQuery: Self { .init("browser.shareInlineQuery") }
+}
+
+public extension AppAction where Input == (String, Window), Output == Void {
+    static var browserShareLink: Self { .init("browser.shareLink") }
+}
+
+public extension AppAction where Input == (Window, ([PeerId]) -> Void), Output == Void {
+    static var browserShareViaCallback: Self { .init("browser.shareViaCallback") }
+}
+
+public extension AppAction where Input == PeerId, Output == Void {
+    static var browserOpenPeerInfo: Self { .init("browser.openPeerInfo") }
+}
+
+public extension AppAction where Input == (PeerId, AnalyticsContext), Output == Void {
+    static var browserOpenChat: Self { .init("browser.openChat") }
+}
+
+public extension AppAction where Input == Window, Output == Void {
+    static var browserOpenPremiumBoarding: Self { .init("browser.openPremiumBoarding") }
+}
+
+public extension AppAction where Input == (TelegramMediaInvoice, String, Window, AnalyticsContext, (String) -> Void), Output == Void {
+    static var browserOpenInvoice: Self { .init("browser.openInvoice") }
+}
+
+public extension AppAction where Input == (String, Peer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, [String]?, EnginePeer.Id?, String, String?, (BrowserLoginWidgetResult) -> Void), Output == Void {
+    static var browserShowLoginWidget: Self { .init("browser.showLoginWidget") }
+}
+
+public extension AppAction where Input == (TelegramUser, CGImage?, () -> Void), Output == ContextMenuItem? {
+    static var browserMakeRecommendedAppItem: Self { .init("browser.makeRecommendedAppItem") }
+}
+
+public extension AppAction where Input == (TelegramMediaWebpage, String, String?, BrowserLinkManager), Output == (ViewController & BrowserPage)? {
+    static var browserMakeInstantViewPage: Self { .init("browser.makeInstantViewPage") }
+}
+
+public extension AppAction where Input == (Window, NSAttributedString, () -> Void), Output == Void {
+    static var browserShowSavedToDownloads: Self { .init("browser.showSavedToDownloads") }
+}
+
+public extension AppAction where Input == (String, Peer, String?, Window), Output == Void {
+    static var browserUploadStory: Self { .init("browser.uploadStory") }
+}
+
+public extension AppAction where Input == (ReplyMarkupButtonRequestPeerType, PeerId, String, Int32, Int32, Window, (Bool) -> Void), Output == Void {
+    static var browserSelectPeerForWebView: Self { .init("browser.selectPeerForWebView") }
+}
+
+public extension AppAction where Input == (PreparedInlineMessage, AnalyticsContext, (BrowserPreparedShareResult) -> Void), Output == ModalViewController? {
+    static var browserMakeShareChatContextResultModal: Self { .init("browser.makeShareChatContextResultModal") }
+}
+
+public enum BrowserAppActions {
+    public static func openChatObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
         let origin = analyticsContext.restricting(peerId: peerId)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let openChatWithContext {
-            openChatWithContext(context, peerId, origin)
-        } else {
-            openChat(context, peerId)
-        }
+        AppActions.perform(.browserOpenChat, context, (peerId, origin))
     }
 
-    public let sharePreparedMessage: (any AccountContextProtocol, Peer, PreparedInlineMessage, Window, @escaping (Bool) -> Void) -> Void
-    public let openPremiumBoarding: (any AccountContextProtocol, Window) -> Void
-    public let openInvoice: (any AccountContextProtocol, TelegramMediaInvoice, String, Window, @escaping (String) -> Void) -> Void
-    public var openInvoiceWithContext: ((any AccountContextProtocol, TelegramMediaInvoice, String, Window, AnalyticsContext, @escaping (String) -> Void) -> Void)?
-
-    public func openInvoiceObserved(_ context: any AccountContextProtocol, _ invoice: TelegramMediaInvoice, _ slug: String, _ window: Window, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
+    public static func openInvoiceObserved(_ context: any AccountContextProtocol, _ invoice: TelegramMediaInvoice, _ slug: String, _ window: Window, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let lifetime = origin.beginPresentation()
         let completed = Atomic(value: false)
@@ -80,26 +117,10 @@ public struct BrowserHooks {
             defer { delivery.end(); lifetime.end() }
             completion(status)
         }
-        if let openInvoiceWithContext {
-            openInvoiceWithContext(context, invoice, slug, window, origin, observed)
-        } else {
-            openInvoice(context, invoice, slug, window, observed)
-        }
+        AppActions.perform(.browserOpenInvoice, context, (invoice, slug, window, origin, observed))
     }
 
-    public let showLoginWidget: (any AccountContextProtocol, String, Peer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, [String]?, EnginePeer.Id?, String, String?, @escaping (BrowserLoginWidgetResult) -> Void) -> Void
-    public let makeRecommendedAppItem: (any AccountContextProtocol, TelegramUser, CGImage?, @escaping () -> Void) -> ContextMenuItem?
-    public let makeInstantViewPage: (any AccountContextProtocol, TelegramMediaWebpage, String, String?, BrowserLinkManager) -> ViewController & BrowserPage
-    public let showSavedToDownloads: (any AccountContextProtocol, Window, TextViewLayout) -> Void
-    public let makeStickerView: (NSRect) -> NSView
-    public let uploadStory: (any AccountContextProtocol, String, Peer, String?, Window) -> Void
-    public let selectPeerForWebView: (any AccountContextProtocol, ReplyMarkupButtonRequestPeerType, PeerId, String, Int32, Int32, Window, @escaping (Bool) -> Void) -> Void
-    public let makeSharePreviewMessageItem: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> TableRowItem
-    public let makeShareChatContextResultModal: (any AccountContextProtocol, PreparedInlineMessage, @escaping (Bool) -> Void) -> ModalViewController
-    public var makeShareChatContextResultModalWithContext: ((any AccountContextProtocol, PreparedInlineMessage, AnalyticsContext, @escaping (Bool) -> Void) -> ModalViewController)?
-    public var makeShareChatContextResultModalWithResult: ((any AccountContextProtocol, PreparedInlineMessage, AnalyticsContext, @escaping (BrowserPreparedShareResult) -> Void) -> ModalViewController)?
-
-    public func makeShareChatContextResultModalObservedResult(_ context: any AccountContextProtocol, _ preparedMessage: PreparedInlineMessage, analyticsContext: AnalyticsContext, completion: @escaping (BrowserPreparedShareResult) -> Void) -> ModalViewController {
+    public static func makeShareChatContextResultModalObservedResult(_ context: any AccountContextProtocol, _ preparedMessage: PreparedInlineMessage, analyticsContext: AnalyticsContext, completion: @escaping (BrowserPreparedShareResult) -> Void) -> ModalViewController? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(peerId: preparedMessage.botId)
         let lifetime = origin.beginPresentation()
         let completed = Atomic(value: false)
@@ -111,78 +132,17 @@ public struct BrowserHooks {
                 completion(value)
             }
         }
-        let controller: ModalViewController
-        if let makeShareChatContextResultModalWithResult {
-            controller = makeShareChatContextResultModalWithResult(context, preparedMessage, origin, observed)
-        } else {
-            controller = makeShareChatContextResultModalObserved(context, preparedMessage, analyticsContext: origin, completion: { observed($0 ? .accepted : .notAccepted) })
-        }
-        controller.analyticsContext = origin
+        let controller = AppActions.perform(.browserMakeShareChatContextResultModal, context, (preparedMessage, origin, observed)) ?? nil
+        controller?.analyticsContext = origin
         return controller
     }
+}
 
-    public func makeShareChatContextResultModalObserved(_ context: any AccountContextProtocol, _ preparedMessage: PreparedInlineMessage, analyticsContext: AnalyticsContext, completion: @escaping (Bool) -> Void) -> ModalViewController {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(peerId: preparedMessage.botId)
-        let lifetime = origin.beginPresentation()
-        let completed = Atomic(value: false)
-        let observed: (Bool) -> Void = { value in
-            withExtendedLifetime(lifetime) {
-                guard !completed.swap(true) else { return }
-                let delivery = origin.beginPresentation()
-                defer { delivery.end() }
-                completion(value)
-            }
-        }
-        let controller: ModalViewController
-        if let makeShareChatContextResultModalWithContext {
-            controller = makeShareChatContextResultModalWithContext(context, preparedMessage, origin, observed)
-        } else {
-            controller = makeShareChatContextResultModal(context, preparedMessage, observed)
-        }
-        controller.analyticsContext = origin
-        return controller
-    }
+public struct BrowserHooks {
+    public let makeSharePreviewMessageItem: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> HostedRowItem
 
-    public init(classifyLink: @escaping (any AccountContextProtocol, String) -> BrowserLinkKind,
-                openLink: @escaping (any AccountContextProtocol, String, Window?, Bool, @escaping () -> Void) -> Void,
-                resolveInstantView: @escaping (any AccountContextProtocol, String) -> Signal<TelegramMediaWebpage?, NoError>,
-                shareInlineQuery: @escaping (any AccountContextProtocol, String, [String]?, PeerId?, @escaping () -> Void) -> Void,
-                shareLink: @escaping (any AccountContextProtocol, String, Window) -> Void,
-                shareViaCallback: @escaping (any AccountContextProtocol, Window, @escaping ([PeerId]) -> Void) -> Void,
-                openPeerInfo: @escaping (any AccountContextProtocol, PeerId) -> Void,
-                openChat: @escaping (any AccountContextProtocol, PeerId) -> Void,
-                sharePreparedMessage: @escaping (any AccountContextProtocol, Peer, PreparedInlineMessage, Window, @escaping (Bool) -> Void) -> Void,
-                openPremiumBoarding: @escaping (any AccountContextProtocol, Window) -> Void,
-                openInvoice: @escaping (any AccountContextProtocol, TelegramMediaInvoice, String, Window, @escaping (String) -> Void) -> Void,
-                showLoginWidget: @escaping (any AccountContextProtocol, String, Peer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, [String]?, EnginePeer.Id?, String, String?, @escaping (BrowserLoginWidgetResult) -> Void) -> Void,
-                makeRecommendedAppItem: @escaping (any AccountContextProtocol, TelegramUser, CGImage?, @escaping () -> Void) -> ContextMenuItem?,
-                makeInstantViewPage: @escaping (any AccountContextProtocol, TelegramMediaWebpage, String, String?, BrowserLinkManager) -> ViewController & BrowserPage,
-                showSavedToDownloads: @escaping (any AccountContextProtocol, Window, TextViewLayout) -> Void,
-                makeStickerView: @escaping (NSRect) -> NSView,
-                uploadStory: @escaping (any AccountContextProtocol, String, Peer, String?, Window) -> Void,
-                selectPeerForWebView: @escaping (any AccountContextProtocol, ReplyMarkupButtonRequestPeerType, PeerId, String, Int32, Int32, Window, @escaping (Bool) -> Void) -> Void,
-                makeSharePreviewMessageItem: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> TableRowItem,
-                makeShareChatContextResultModal: @escaping (any AccountContextProtocol, PreparedInlineMessage, @escaping (Bool) -> Void) -> ModalViewController) {
-        self.classifyLink = classifyLink
-        self.openLink = openLink
-        self.resolveInstantView = resolveInstantView
-        self.shareInlineQuery = shareInlineQuery
-        self.shareLink = shareLink
-        self.shareViaCallback = shareViaCallback
-        self.openPeerInfo = openPeerInfo
-        self.openChat = openChat
-        self.sharePreparedMessage = sharePreparedMessage
-        self.openPremiumBoarding = openPremiumBoarding
-        self.openInvoice = openInvoice
-        self.showLoginWidget = showLoginWidget
-        self.makeRecommendedAppItem = makeRecommendedAppItem
-        self.makeInstantViewPage = makeInstantViewPage
-        self.showSavedToDownloads = showSavedToDownloads
-        self.makeStickerView = makeStickerView
-        self.uploadStory = uploadStory
-        self.selectPeerForWebView = selectPeerForWebView
+    public init(makeSharePreviewMessageItem: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> HostedRowItem) {
         self.makeSharePreviewMessageItem = makeSharePreviewMessageItem
-        self.makeShareChatContextResultModal = makeShareChatContextResultModal
     }
 
     private static var value: BrowserHooks?

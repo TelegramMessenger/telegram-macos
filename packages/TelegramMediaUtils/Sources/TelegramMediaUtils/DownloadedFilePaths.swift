@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 import Cocoa
 import TelegramCore
 import Postbox

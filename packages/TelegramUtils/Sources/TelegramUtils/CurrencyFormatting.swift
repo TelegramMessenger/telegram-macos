@@ -87,7 +87,7 @@ public extension CurrencyAmount {
         case .ton:
             return self.amount.string(currency) + " " + "TON"
         case .stars:
-            return strings().starListItemCountOther(Int(self.amount.value)).replacingOccurrences(of: "\(self.amount.value)", with: self.amount.value.separatedNumber)
+            return L.star.listItemCount(Int(self.amount.value)).replacingOccurrences(of: "\(self.amount.value)", with: self.amount.value.separatedNumber)
         }
     }
 

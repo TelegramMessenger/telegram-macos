@@ -1,0 +1,65 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 340
+meta analytics = "gifts.auction.list"
+
+import auctionList
+import time
+import ui
+
+state now = 0 from time.now(100)
+state second = 0
+state closing = false
+state data = ["ready": false, "timeDifference": 0, "items": []] from auctionList.state()
+
+func timestamp() = floor(now + data.timeDifference)
+func visible(t) = t > 0 ? filter(data.items, item => item.date > t) : []
+
+on change(name) {
+    if name == "now" || name == "data" {
+        let t = timestamp()
+        if t != second { second = t }
+        if data.ready && now > 0 && !closing && count(visible(t)) == 0 {
+            closing = true
+            ui.done(nil)
+        }
+    }
+}
+
+on bid(id) {
+    auctionList.open(id)
+    ui.done(nil)
+}
+
+component AuctionRow(item) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 10, alignment: .top) {
+            Media(item.sticker).frame(width: 30, height: 30)
+            VStack(spacing: 2, alignment: .leading) {
+                Text(l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds)).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                Text(spans: auctionList.info(item.amount, item.place, item.outbid)).font(size: 13).color(.text)
+            }
+        }.frame(height: 41, alignment: .topLeading)
+        HStack(spacing: 0) {
+            Spacer()
+            Text(spans: [
+                ["image": "icon.bidInline", "text": "🤡"],
+                ["text": "  " + l10n("Star.Auction.ActiveList.RaiseBid"), "weight": "medium", "color": "accentText"],
+                ["text": " "],
+                ["text": auctionList.countdown(item.date - second), "mono": true, "color": color(.accentText, 0.8)]
+            ]).font(size: 13).lineLimit(1)
+            Spacer()
+        }.frame(height: 40).fillWidth().background(.accent).cornerRadius(20).pressScale(0.97).onTap { emit("bid", item.id) }
+            .accessibility(l10n("Star.Auction.ActiveList.RaiseBid"), value: auctionList.countdown(item.date - second))
+    }.padding(h: 14, top: 12, bottom: 12).frame(height: 105).fillWidth().accessibility(item.title, value: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds))
+}
+
+Screen {
+    Spacer().frame(height: 10)
+    List(spacing: 0) {
+        for item, i in visible(second) key item.id {
+            if i > 0 { Spacer().frame(height: 20) }
+            Card(trailing: 0) { AuctionRow(item: item) }
+        }
+    }
+}

@@ -1,0 +1,46 @@
+import ui
+import chatStaged
+
+component ChatInputStagedPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ScrollView(.horizontal, reveal: s.reveal) {
+        HStack(alignment: .top, spacing: 8) {
+            for f in s.files key f.id {
+                ZStack(alignment: .topLeading) {
+                    if f.image {
+                        Image(f.thumb).frame(width: 64, height: 64).contentMode("fill").cornerRadius(12, curve: "continuous").clip()
+                    } else {
+                        Image(f.thumb).frame(width: 40, height: 40).contentMode("fit").margin(leading: 12, top: 12)
+                        Text(f.name).font(size: 13, weight: .medium).color(.text).lineLimit(1).lineBreak(.middle).frame(maxWidth: 112).margin(leading: 62, top: f.nameY)
+                        Text(f.info).font(size: 11).color(f.infoColor).lineLimit(1).frame(maxWidth: 132).margin(leading: 62, top: f.infoY)
+                    }
+                    ZStack(alignment: .center) {
+                        Image(s.remove).frame(width: s.removeW, height: s.removeH)
+                    }
+                        .id(idp + "remove." + str(f.id))
+                        .frame(width: 20, height: 20)
+                        .background("#0000008c")
+                        .cornerRadius(10, curve: "continuous")
+                        .pressScale(1.03)
+                        .margin(leading: f.w - 24, top: 4)
+                        .accessibility(s.removeLabel, role: "button")
+                        .onTap { chatStaged.remove(f.id) }
+                }
+                    .id(idp + "tile." + str(f.id))
+                    .frame(width: f.w, height: 64)
+                    .background(s.bg)
+                    .cornerRadius(12, curve: "continuous")
+                    .clip()
+                    .pressScale(1.03)
+                    .accessibility(f.name, role: "button")
+                    .tooltip(f.name)
+                    .onTap { if f.image { chatStaged.edit(f.id) } }
+                    .onMenu { ui.menu("stagedPicked", chatStaged.menu(f.id)) }
+                    .onLongPress { ui.menu("stagedPicked", chatStaged.menu(f.id)) }
+                    .transition("springGrow@0.5|shrink@0")
+                    .animation(duration: 0.2, curve: "easeOut")
+            }
+        }.padding(leading: 10, trailing: 10, top: 10)
+    }.frame(height: 80).fillWidth()
+}

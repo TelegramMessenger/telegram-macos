@@ -4,7 +4,6 @@ import Postbox
 import SwiftSignalKit
 import InAppSettings
 import TGUIKit
-import FilePanels
 import TelegramTheme
 import TelegramUtils
 import FoundationUtils
@@ -30,7 +29,7 @@ public func saveAs(_ file: TelegramMediaFile, account: Account) {
         if confirmed {
             _ = name.start(next: { path, ext in
                 guard lockdownFileRule(file, scope: .extended) != .never else { return }
-                savePanel(file: path, ext: ext, for: mainWindow, defaultName: file.fileName)
+                MediaRenderHooks.shared.savePanel(path, ext, mainWindow, file.fileName)
             })
         }
     }
@@ -215,7 +214,7 @@ private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, 
         do {
             destination = try SaveMediaDestination(url: url)
         } catch {
-            showModalText(for: window, text: strings().unknownError)
+            showModalText(for: window, text: L.unscoped.unknownError)
             return
         }
         let mediaBox = context.account.postbox.mediaBox
@@ -224,7 +223,7 @@ private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, 
             if data.complete {
                 return .single(data)
             }
-            showModalText(for: window, text: strings().appUpdateDownloading, button: strings().modalCancel, callback: { _ in
+            showModalText(for: window, text: L.appUpdate.downloading, button: L.modal.cancel, callback: { _ in
                 disposable.dispose()
             })
             return fetchedSaveMediaData(data: mediaBox.resourceData(resource), status: mediaBox.resourceStatus(resource), fetch: fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: contentType, reference: reference.resourceReference(resource), statsCategory: statsCategory))
@@ -243,15 +242,15 @@ private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, 
                 Queue.mainQueue().async {
                     if success {
                         delay(0.3, closure: {
-                            FilePanelsHooks.shared?.showSavedPathSuccess(url.path)
+                            MediaRenderHooks.shared.showSavedPathSuccess(url.path)
                         })
                     } else {
-                        showModalText(for: window, text: strings().unknownError)
+                        showModalText(for: window, text: L.unscoped.unknownError)
                     }
                 }
             }
         }, error: { _ in
-            showModalText(for: window, text: strings().unknownError)
+            showModalText(for: window, text: L.unscoped.unknownError)
         }))
     }
 }

@@ -1,0 +1,3 @@
+import LoomCMSVerifierServer
+
+LoomCMSVerifier.run()

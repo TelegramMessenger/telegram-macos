@@ -7,7 +7,7 @@ import TelegramCore
 import Postbox
 import CallVideoLayer
 import PrivateCallScreen
-import AvatarUI
+import InputDataUI
 import PerfLab
 import TelegramContext
 import TelegramTheme
@@ -131,17 +131,7 @@ private final class PeerCallLabSession {
 
     private func openScreen() -> PeerCallScreen {
         let account = self.context.account
-        let arguments = PeerCallArguments(engine: self.context.engine, peerId: self.context.peerId, makeAvatar: { view, peer in
-            let control = view as? AvatarControl ?? AvatarControl(font: .avatar(17))
-            control.setFrameSize(NSMakeSize(120, 120))
-            control.userInteractionEnabled = false
-            control.setPeer(account: account, peer: peer)
-            return control
-        }, makeParticipants: { previous, participants in
-            let view = (previous as? CallParticipantsView) ?? CallParticipantsView(frame: .zero)
-            view.update(participants: participants, account: account, animated: false)
-            return view
-        }, toggleMute: { [weak self] in
+        let arguments = PeerCallArguments(engine: self.context.engine, peerId: self.context.peerId, toggleMute: { [weak self] in
             self?.update { $0.isMuted = !$0.isMuted }
         }, toggleCamera: { [weak self] _ in
             self?.update { state in
@@ -208,9 +198,13 @@ private final class PeerCallLabSession {
             guard let self else {
                 return
             }
-            showModal(with: CallSettingsModalController(self.context.sharedContext, presentation: TelegramThemeHooks.shared.darkAppearance()), for: window)
+            if let modal = CallSettingsModalController(self.context.sharedContext, presentation: TelegramThemeHooks.shared.darkAppearance()) {
+                showModal(with: modal, for: window)
+            }
         }, upgradeToConference: { _ in
         })
+        arguments.loomEnvironment = (self.context as? LoomUIContextProviding)?.loomUI ?? CallSettingsHooks.shared.loomEnvironment(theme)
+        arguments.loomParticipantAvatars = CallParticipantAvatars(account: account)
         let screen = PeerCallScreen(external: arguments, isConference: false)
         screen.show()
         screen.setState(self.statePromise.get())

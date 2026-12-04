@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentChatToolsEnvironment: AnyObject {
     func reschedule(_ ids: [Int32], in chat: LocalAgentChat, at date: Int32) -> String?
@@ -106,8 +107,8 @@ extension LocalAgentActionDispatcher {
                             return .failure(.invalid("remove is 1 to \(options.count)"))
                         }
                     }
-                    let text = add.map { L10n.chatToolsActionsAddPoll($0, chat.title) } ?? L10n.chatToolsActionsRemovePoll(options[remove! - 1], chat.title)
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: add == nil ? L10n.chatToolsActionsRemoveOptionTitle : L10n.chatToolsActionsAddOptionTitle, text: text, actionTitle: add == nil ? L10n.chatToolsActionsRemoveAction : L10n.chatToolsActionsAddAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    let text = add.map { L.chatToolsActions.addPoll($0, chat.title) } ?? L.chatToolsActions.removePoll(options[remove! - 1], chat.title)
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: add == nil ? L.chatToolsActions.removeOptionTitle : L.chatToolsActions.addOptionTitle, text: text, actionTitle: add == nil ? L.chatToolsActions.removeAction : L.chatToolsActions.addAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         let error = add.map { self.environment.addPollOption(id, in: chat, text: $0) } ?? self.environment.deletePollOption(id, in: chat, index: remove! - 1)
                         if let error {
                             return .failure(.failed(error))
@@ -125,7 +126,7 @@ extension LocalAgentActionDispatcher {
                     }
                     let remove = params["remove"] as? Bool ?? false
                     let place = kind == "gif" ? "saved GIFs" : "favorite stickers"
-                    return self.confirmIfNeeded(rule, self.request(remove ? L10n.chatToolsActionsRemove(kind, place) : L10n.chatToolsActionsAdd(kind, chat.title, place))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    return self.confirmIfNeeded(rule, self.request(remove ? L.chatToolsActions.remove(kind, place) : L.chatToolsActions.add(kind, chat.title, place))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.saveMedia(id, in: chat, as: kind, remove: remove) {
                             return .failure(.failed(error))
                         }
@@ -139,7 +140,7 @@ extension LocalAgentActionDispatcher {
                     guard chat.kind == .group else {
                         return .failure(.invalid("this works in groups"))
                     }
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatToolsActionsDeleteAllTheirMessagesTitle, text: L10n.chatToolsActionsDeleteMemberMessages(member.title, chat.title), actionTitle: L10n.chatToolsActionsDeleteAll)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatToolsActions.deleteAllTheirMessagesTitle, text: L.chatToolsActions.deleteMemberMessages(member.title, chat.title), actionTitle: L.chatToolsActions.deleteAll)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.deleteMemberMessages(member, in: chat) {
                             return .failure(.failed(error))
                         }
@@ -159,11 +160,11 @@ extension LocalAgentActionDispatcher {
                 let confirmation: LocalAgentConfirmation
                 switch operation {
                 case "delete":
-                    confirmation = LocalAgentConfirmation(title: L10n.chatToolsActionsDeleteTopicTitle, text: L10n.chatToolsActionsDeleteTopicAllMessagesEveryone(String(topic), chat.title), actionTitle: L10n.chatToolsActionsDeleteAction)
+                    confirmation = LocalAgentConfirmation(title: L.chatToolsActions.deleteTopicTitle, text: L.chatToolsActions.deleteTopicAllMessagesEveryone(String(topic), chat.title), actionTitle: L.chatToolsActions.deleteAction)
                 case "mark_read":
-                    confirmation = self.request(L10n.chatToolsActionsMarkTopicRead(String(topic), chat.title))
+                    confirmation = self.request(L.chatToolsActions.markTopicRead(String(topic), chat.title))
                 default:
-                    confirmation = self.request(L10n.chatToolsActionsTopic(operation, String(topic), chat.title))
+                    confirmation = self.request(L.chatToolsActions.topic(operation, String(topic), chat.title))
                 }
                 return self.confirmIfNeeded(rule, confirmation).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.topicAction(topic, in: chat, action: operation) {
@@ -175,7 +176,7 @@ extension LocalAgentActionDispatcher {
         case "send_as":
             return chat(params, permissions: permissions).flatMap { chat -> Result<Any, LocalAgentActionError> in
                 guard let found = self.environment.sendAsOptions(chat), !found.options.isEmpty else {
-                    return .failure(.failed(L10n.chatToolsActionsSendAsSelfOnly(chat.title)))
+                    return .failure(.failed(L.chatTools.actionsSendAsSelfOnly(chat.title)))
                 }
                 let options = found.options.map { item -> [String: Any] in
                     var object = item.chat.json
@@ -194,7 +195,7 @@ extension LocalAgentActionDispatcher {
                 guard let match = found.options.first(where: { $0.chat.id == wanted || $0.chat.title.lowercased() == wanted || $0.chat.username.map { "@" + $0.lowercased() } == wanted || $0.chat.username?.lowercased() == wanted }) else {
                     return .failure(.invalid("as is one of: " + found.options.map(\.chat.title).joined(separator: ", ")))
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatToolsActionsSendTitle(match.chat.title), text: L10n.chatToolsActionsChangeSendAs(chat.title, match.chat.title), actionTitle: L10n.chatToolsActionsSwitchAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatToolsActions.sendTitle(match.chat.title), text: L.chatToolsActions.changeSendAs(chat.title, match.chat.title), actionTitle: L.chatToolsActions.switchAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.setSendAs(chat, as: match.chat) {
                         return .failure(.failed(error))
                     }
@@ -214,8 +215,8 @@ extension LocalAgentActionDispatcher {
                 if operation == "status" || (operation == "pause") == current.paused && operation != "remove" {
                     return .success(state)
                 }
-                let text = operation == "remove" ? L10n.chatToolsActionsRemoveBusinessBot(current.bot.title, chat.title) : L10n.chatToolsActionsChangeBusinessBot(operation, current.bot.title, chat.title)
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: operation == "remove" ? L10n.chatToolsActionsRemoveBotThisChatTitle : L10n.chatToolsActionsBotTitle(operation.capitalized), text: text, actionTitle: operation.capitalized)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let text = operation == "remove" ? L.chatToolsActions.removeBusinessBot(current.bot.title, chat.title) : L.chatToolsActions.changeBusinessBot(operation, current.bot.title, chat.title)
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: operation == "remove" ? L.chatToolsActions.removeBotThisChatTitle : L.chatToolsActions.botTitle(operation.capitalized), text: text, actionTitle: operation.capitalized)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.setChatBusinessBot(chat, action: operation) {
                         return .failure(.failed(error))
                     }
@@ -224,7 +225,7 @@ extension LocalAgentActionDispatcher {
             }
         case "dismiss_chat_bar":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.chatToolsActionsCloseAddContactReportBar(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.chatToolsActions.closeAddContactReportBar(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.dismissChatBar(chat) {
                         return .failure(.failed(error))
                     }
@@ -249,17 +250,17 @@ extension TelegramAgentEnvironment {
         case .some(.some):
             return failed
         case .none:
-            return L10n.chatToolsActionsAnswerTimedOut
+            return L.chatTools.actionsAnswerTimedOut
         }
     }
 
     func reschedule(_ ids: [Int32], in chat: LocalAgentChat, at date: Int32) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.chatToolsActionsChatUnavailable
+            return L.chatTools.actionsChatUnavailable
         }
         for id in ids {
             guard let message = message(MessageId(peerId: peerId, namespace: Namespaces.Message.ScheduledCloud, id: id)) else {
-                return L10n.chatToolsActionsScheduledMessageMissing(Int(id))
+                return L.chatTools.actionsScheduledMessageMissing(Int(id))
             }
             let repeatPeriod = message.attributes.compactMap { $0 as? OutgoingScheduleInfoMessageAttribute }.first?.repeatPeriod
             let entities = message.attributes.compactMap { $0 as? TextEntitiesMessageAttribute }.first
@@ -268,9 +269,9 @@ extension TelegramAgentEnvironment {
             case .some(.none):
                 continue
             case .some(.some):
-                return L10n.chatToolsActionsMoveMessageFailed(Int(id))
+                return L.chatTools.actionsMoveMessageFailed(Int(id))
             case .none:
-                return L10n.chatToolsActionsRescheduleTimedOut
+                return L.chatTools.actionsRescheduleTimedOut
             }
         }
         return nil
@@ -331,69 +332,69 @@ extension TelegramAgentEnvironment {
             result["total_voters"] = Int(total)
         }
         if counts.isEmpty {
-            result["note"] = L10n.chatToolsActionsPollResultsHidden
+            result["note"] = L.chatTools.actionsPollResultsHidden
         }
         return result
     }
 
     func addPollOption(_ id: Int32, in chat: LocalAgentChat, text: String) -> String? {
         guard let (messageId, _) = poll(id, in: chat) else {
-            return L10n.chatToolsActionsPollGone
+            return L.chatTools.actionsPollGone
         }
-        return outcome(context.engine.messages.addPollOption(messageId: messageId, text: text), failed: L10n.chatToolsActionsAddPollOptionFailed)
+        return outcome(context.engine.messages.addPollOption(messageId: messageId, text: text), failed: L.chatTools.actionsAddPollOptionFailed)
     }
 
     func deletePollOption(_ id: Int32, in chat: LocalAgentChat, index: Int) -> String? {
         guard let (messageId, poll) = poll(id, in: chat), poll.options.indices.contains(index) else {
-            return L10n.chatToolsActionsPollOptionGone
+            return L.chatTools.actionsPollOptionGone
         }
-        return outcome(context.engine.messages.deletePollOption(messageId: messageId, opaqueIdentifier: poll.options[index].opaqueIdentifier), failed: L10n.chatToolsActionsRemovePollOptionFailed)
+        return outcome(context.engine.messages.deletePollOption(messageId: messageId, opaqueIdentifier: poll.options[index].opaqueIdentifier), failed: L.chatTools.actionsRemovePollOptionFailed)
     }
 
     func saveMedia(_ id: Int32, in chat: LocalAgentChat, as kind: String, remove: Bool) -> String? {
         guard let peerId = peerId(chat), let message = message(messageId(id, in: peerId)), let file = message.media.compactMap({ $0 as? TelegramMediaFile }).first else {
-            return L10n.chatToolsActionsNoGifOrSticker
+            return L.chatTools.actionsNoGifOrSticker
         }
         if kind == "gif" {
             guard file.isAnimated || file.isVideo else {
-                return L10n.chatToolsActionsNotGif
+                return L.chatTools.actionsNotGif
             }
             let signal = remove ? removeSavedGif(postbox: context.account.postbox, mediaId: file.fileId) : addSavedGif(postbox: context.account.postbox, fileReference: .message(message: MessageReference(message), media: file))
-            return wait(signal |> take(1), timeout: 15) == nil ? L10n.chatToolsActionsSaveTimedOut : nil
+            return wait(signal |> take(1), timeout: 15) == nil ? L.chatTools.actionsSaveTimedOut : nil
         }
         guard file.isSticker || file.isAnimatedSticker || file.isVideoSticker else {
-            return L10n.chatToolsActionsNotSticker
+            return L.chatTools.actionsNotSticker
         }
         if remove {
-            return wait(removeSavedSticker(postbox: context.account.postbox, mediaId: file.fileId) |> take(1), timeout: 15) == nil ? L10n.chatToolsActionsRemoveTimedOut : nil
+            return wait(removeSavedSticker(postbox: context.account.postbox, mediaId: file.fileId) |> take(1), timeout: 15) == nil ? L.chatTools.actionsRemoveTimedOut : nil
         }
         let signal = addSavedSticker(postbox: context.account.postbox, network: context.account.network, file: file) |> map { _ in true } |> `catch` { _ -> Signal<Bool, NoError> in .single(false) } |> then(.single(true))
-        return wait(signal |> take(1), timeout: 15) == false ? L10n.chatToolsActionsAddStickerFailed : nil
+        return wait(signal |> take(1), timeout: 15) == false ? L.chatTools.actionsAddStickerFailed : nil
     }
 
     func deleteMemberMessages(_ member: LocalAgentChat, in chat: LocalAgentChat) -> String? {
         guard let peerId = self.peerId(chat), let memberId = self.peerId(member) else {
-            return L10n.chatToolsActionsChatUnavailable
+            return L.chatTools.actionsChatUnavailable
         }
-        return wait(context.engine.messages.clearAuthorHistory(peerId: peerId, memberId: memberId) |> take(1), timeout: 30) == nil ? L10n.chatToolsActionsDeleteTimedOut : nil
+        return wait(context.engine.messages.clearAuthorHistory(peerId: peerId, memberId: memberId) |> take(1), timeout: 30) == nil ? L.chatTools.actionsDeleteTimedOut : nil
     }
 
     func topicAction(_ topic: Int64, in chat: LocalAgentChat, action: String) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.chatToolsActionsChatUnavailable
+            return L.chatTools.actionsChatUnavailable
         }
         switch action {
         case "mark_read":
-            return outcome(context.engine.messages.markForumThreadAsRead(peerId: peerId, threadId: topic), failed: L10n.chatToolsActionsMarkReadFailed)
+            return outcome(context.engine.messages.markForumThreadAsRead(peerId: peerId, threadId: topic), failed: L.chatTools.actionsMarkReadFailed)
         case "delete":
-            return outcome(context.engine.peers.removeForumChannelThread(id: peerId, threadId: topic), failed: L10n.chatToolsActionsDeleteTopicFailed)
+            return outcome(context.engine.peers.removeForumChannelThread(id: peerId, threadId: topic), failed: L.chatTools.actionsDeleteTopicFailed)
         default:
-            guard let hooks = LocalAgentHooks.shared else {
-                return L10n.chatToolsActionsTopicsUnavailable
+            guard let signal = AppActions.perform(.localAgentForumTopics, context, peerId) else {
+                return L.chatTools.actionsTopicsUnavailable
             }
-            let items = wait(hooks.forumTopics(context, peerId) |> filter { !$0.isEmpty }, timeout: 15) ?? []
+            let items = wait(signal |> filter { !$0.isEmpty }, timeout: 15) ?? []
             guard let item = items.first(where: { if case let .forum(id) = $0.id { return id == topic } else { return false } }) else {
-                return L10n.chatToolsActionsTopicMissing(Int(topic))
+                return L.chatTools.actionsTopicMissing(Int(topic))
             }
             var pinned = false
             if case let .forum(pinnedIndex, _, _, _, _) = item.index, case .index = pinnedIndex {
@@ -407,11 +408,11 @@ extension TelegramAgentEnvironment {
                 return nil
             case let .some(.some(error)):
                 if case let .limitReached(count) = error {
-                    return L10n.chatToolsActionsPinnedTopicLimitOther(Int(count))
+                    return L.chatTools.actionsPinnedTopicLimit(Int(count))
                 }
-                return L10n.chatToolsActionsPinChangeFailed
+                return L.chatTools.actionsPinChangeFailed
             case .none:
-                return L10n.chatToolsActionsAnswerTimedOut
+                return L.chatTools.actionsAnswerTimedOut
             }
         }
     }
@@ -427,16 +428,16 @@ extension TelegramAgentEnvironment {
 
     func setSendAs(_ chat: LocalAgentChat, as identity: LocalAgentChat) -> String? {
         guard let peerId = self.peerId(chat), let sendAs = self.peerId(identity) else {
-            return L10n.chatToolsActionsChatUnavailable
+            return L.chatTools.actionsChatUnavailable
         }
-        return outcome(context.engine.peers.updatePeerSendAsPeer(peerId: peerId, sendAs: sendAs), failed: L10n.chatToolsActionsSendAsChangeFailed)
+        return outcome(context.engine.peers.updatePeerSendAsPeer(peerId: peerId, sendAs: sendAs), failed: L.chatTools.actionsSendAsChangeFailed)
     }
 
     func dismissChatBar(_ chat: LocalAgentChat) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.chatToolsActionsChatUnavailable
+            return L.chatTools.actionsChatUnavailable
         }
-        return wait(context.engine.peers.dismissPeerStatusOptions(peerId: peerId) |> take(1), timeout: 15) == nil ? L10n.chatToolsActionsAnswerTimedOut : nil
+        return wait(context.engine.peers.dismissPeerStatusOptions(peerId: peerId) |> take(1), timeout: 15) == nil ? L.chatTools.actionsAnswerTimedOut : nil
     }
 
     func chatBusinessBot(_ chat: LocalAgentChat) -> (bot: LocalAgentChat, paused: Bool)? {
@@ -453,7 +454,7 @@ extension TelegramAgentEnvironment {
 
     func setChatBusinessBot(_ chat: LocalAgentChat, action: String) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.chatToolsActionsChatUnavailable
+            return L.chatTools.actionsChatUnavailable
         }
         if action == "remove" {
             context.engine.peers.removeChatManagingBot(chatId: peerId)

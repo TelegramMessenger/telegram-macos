@@ -24,7 +24,7 @@ extension ChatListFilter {
     var title: String {
         switch self {
         case .allChats:
-            return strings().chatListFilterAllChats
+            return L.chatList.filterAllChats
         case let .filter(_, title, _, _):
             return title.text
         }
@@ -83,14 +83,6 @@ extension ChatListFilter {
         }
     }
 
-    func withUpdatedEmoticon(_ string: String) -> ChatListFilter {
-        switch self {
-        case .allChats:
-            return self
-        case let .filter(id, title, _, data):
-            return .filter(id: id, title: title, emoticon: string, data: data)
-        }
-    }
     func withUpdatedData(_ data: ChatListFilterData) -> ChatListFilter {
         switch self {
         case .allChats:
@@ -98,20 +90,5 @@ extension ChatListFilter {
         case let .filter(id, title, emoticon, _):
             return .filter(id: id, title: title, emoticon: emoticon, data: data)
         }
-    }
-}
-
-
-
-
-struct SidebarPeerEquatable: Equatable {
-    let peer: Peer
-
-    init(_ peer: Peer) {
-        self.peer = peer
-    }
-
-    static func == (lhs: SidebarPeerEquatable, rhs: SidebarPeerEquatable) -> Bool {
-        return lhs.peer.isEqual(rhs.peer)
     }
 }

@@ -153,6 +153,7 @@ class Checker:
         self.reached = set()
         self.missing = {}
         self.unloadable = {}
+        self.loaders = {}
         for folder, _, names in os.walk(self.root):
             for name in names:
                 path = Path(folder) / name
@@ -182,7 +183,9 @@ class Checker:
             return
         minimum = max(image.minimums)
         if minimum > MINIMUM_MACOS:
-            self.problems.append(f"{self.name(image.path)} needs macOS {version_text(minimum)} on x86_64, the app supports {version_text(MINIMUM_MACOS)}")
+            loaders = self.loaders.get(image.path)
+            users = f"; loaded by {self.listed(loaders)}" if loaders else ""
+            self.problems.append(f"{self.name(image.path)} needs macOS {version_text(minimum)} on x86_64, the app supports {version_text(MINIMUM_MACOS)}{users}")
         if minimum < SYSTEM_SWIFT_MACOS:
             for dependency, weak in image.dependencies:
                 if dependency.startswith(SYSTEM_SWIFT_FOLDER) and not weak:
@@ -244,6 +247,7 @@ class Checker:
                         entry[0][path] = None
                         entry[1].update(dict.fromkeys(searched))
                     continue
+                self.loaders.setdefault(target, {})[path] = None
                 image = self.images.get(target)
                 if image is None or not image.has_x86_64:
                     self.unloadable.setdefault(target, {})[path] = None
@@ -270,14 +274,14 @@ class Checker:
             raise ValueError(f"no Mach-O binaries found in {self.app}")
         main = self.main_executable()
         self.check_main_network_imports(main)
-        for image in self.images.values():
-            self.check_image(image)
         executables = [path for path, image in self.images.items() if image.file_type == MH_EXECUTE and image.has_x86_64]
         for executable in sorted(executables):
             self.walk(executable, (), executable)
         for path, image in sorted(self.images.items()):
             if path not in self.reached and image.has_x86_64:
                 self.walk(path, self.own_stack(self.images[main], ()), main)
+        for image in self.images.values():
+            self.check_image(image)
         for dependency, (loaders, searched) in self.missing.items():
             places = ", ".join(searched) if searched else "no runpath outside /usr/lib/swift"
             self.problems.append(f"{dependency} can't be found on x86_64 macOS {version_text(MINIMUM_MACOS)} (searched {places}); needed by {self.listed(loaders)}")

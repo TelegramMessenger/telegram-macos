@@ -1,17 +1,12 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
-    ("GeneralRows", "../GeneralRows"),
     ("TelegramContext", "../TelegramContext"),
-    ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("WebAppUI", "../WebAppUI"),
 ]
 
 let package = Package(
@@ -21,12 +16,16 @@ let package = Package(
         .library(name: "VerifyAgeUI", targets: ["VerifyAgeUI"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "VerifyAgeUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/VerifyAgeUI"),
+            path: "Sources/VerifyAgeUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     ]
 )

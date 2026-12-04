@@ -30,11 +30,6 @@ public struct ChatUIEmojiSelectedItem : Equatable {
     }
 }
 
-public protocol ChatUIBadgeNode: AnyObject {
-    var view: View? { get }
-    var xInset: CGFloat { get set }
-}
-
 protocol ChatControllerKind: ViewController {
     var chatInteraction: ChatInteraction { get }
     var genericView: ChatControllerView { get }
@@ -45,9 +40,6 @@ protocol ChatControllerKind: ViewController {
     #endif
 }
 
-protocol ChatAdditionControllerKind: ViewController {
-}
-
 protocol ChatScheduleControllerKind: ViewController {
 }
 
@@ -56,18 +48,19 @@ public struct ChatUIHooks {
     public let closeEntertainmentPopover: (any AccountContextProtocol) -> Void
     public let updateEntertainment: (any AccountContextProtocol, ChatInteraction) -> Void
     public let showMessageEffectsWindow: (any AccountContextProtocol, PeerId, [ChatUIEmojiSelectedItem], @escaping (StickerPackItem, NSRect?) -> Void, NSView & StickerFramesCollector) -> Void
-    public let makeForwardMessagesShareModal: (any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>) -> ModalViewController
-    public var makeShareModal: ((ShareObject) -> ModalViewController)?
-    public var makeForwardMessagesShareModalWithContext: ((any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, AnalyticsContext) -> ModalViewController)?
-    public var makeForwardMessagesShareModalWithSource: ((any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, AnalyticsContext, AnalyticsFlows.ChatForwardPicker.EntryPoint) -> ModalViewController)?
+    public let makeForwardMessagesShareModal: (any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>) -> ModalViewController?
+    public var makeShareModal: ((ShareObject) -> ModalViewController?)?
+    public var makeForwardMessagesShareModalWithContext: ((any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, AnalyticsContext) -> ModalViewController?)?
+    public var makeForwardMessagesShareModalWithSource: ((any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, AnalyticsContext, AnalyticsFlows.ChatForwardPicker.EntryPoint) -> ModalViewController?)?
+    public var makeForwardMessagesShareModalWithJourney: ((any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, AnalyticsContext, AnalyticsForwardPickerJourney) -> ModalViewController?)?
     public var attachForwardJourney: (ModalViewController, AnalyticsForwardPickerJourney) -> Void = { _, journey in journey.discard() }
-    public func makeForwardMessagesShareModalObserved(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext) -> ModalViewController {
+    public func makeForwardMessagesShareModalObserved(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext) -> ModalViewController? {
         return makeForwardMessagesShareModalObserved(context, messages, getMessages, analyticsContext: analyticsContext, entry: nil)
     }
-    public func makeForwardMessagesShareModalObserved(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?) -> ModalViewController {
+    public func makeForwardMessagesShareModalObserved(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?) -> ModalViewController? {
         return makeForwardMessagesShareModalObserved(context, messages, getMessages, analyticsContext: analyticsContext, entry: entry, journey: nil)
     }
-    public func makeForwardMessagesShareModalObserved(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?, journey: AnalyticsForwardPickerJourney?) -> ModalViewController {
+    public func makeForwardMessagesShareModalObserved(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?, journey: AnalyticsForwardPickerJourney?) -> ModalViewController? {
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         for message in messages {
             if message.containsSecretMedia { origin = Analytics.shared.unresolvedContext() }
@@ -89,13 +82,22 @@ public struct ChatUIHooks {
                 return resultOrigin.preservingPresentation(.single(messages))
             })
         }
-        let controller: ModalViewController
-        if journey == nil, let entry, let makeForwardMessagesShareModalWithSource {
+        var journeyAttached = false
+        let controller: ModalViewController?
+        if let journey, let makeForwardMessagesShareModalWithJourney {
+            journey.restrict(to: origin)
+            controller = makeForwardMessagesShareModalWithJourney(context, messages, lookup, origin, journey)
+            journeyAttached = true
+        } else if journey == nil, let entry, let makeForwardMessagesShareModalWithSource {
             controller = makeForwardMessagesShareModalWithSource(context, messages, lookup, origin, entry)
         } else if let makeForwardMessagesShareModalWithContext {
             controller = makeForwardMessagesShareModalWithContext(context, messages, lookup, origin)
         } else {
             controller = makeForwardMessagesShareModal(context, messages, lookup)
+        }
+        guard let controller else {
+            if !journeyAttached { journey?.discard() }
+            return nil
         }
         var controllerOrigin = origin
         if !origin.isExcluded, let childContext = controller.analyticsContext {
@@ -103,7 +105,7 @@ public struct ChatUIHooks {
             if childOrigin.isExcluded || childOrigin.scope == nil { controllerOrigin = childOrigin }
         }
         controller.analyticsContext = controllerOrigin
-        if let journey {
+        if let journey, !journeyAttached {
             let lifetime = controllerOrigin.beginPresentation()
             defer { lifetime.end() }
             journey.restrict(to: controllerOrigin)
@@ -111,12 +113,12 @@ public struct ChatUIHooks {
         }
         return controller
     }
-    public let makeReplyForwardShareModal: (any AccountContextProtocol, Message, EngineMessageReplySubject) -> ModalViewController
+    public let makeReplyForwardShareModal: (any AccountContextProtocol, Message, EngineMessageReplySubject) -> ModalViewController?
     public let navigateToChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void
     public let navigateToChatWithFocus: (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?) -> Void
     public let navigateToChatWithFocusAdditional: (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?, Bool) -> Void
-    public let makeThreadPeerMediaController: (any AccountContextProtocol, PeerId, ThreadInfo?, Bool) -> ViewController
-    public let makePeerMediaController: (any AccountContextProtocol, PeerId, Bool) -> ViewController
+    public let makeThreadPeerMediaController: (any AccountContextProtocol, PeerId, ThreadInfo?, Bool) -> ViewController?
+    public let makePeerMediaController: (any AccountContextProtocol, PeerId, Bool) -> ViewController?
     public let pushPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId, ThreadInfo?, PeerExpiringStoryListContext?, PeerMediaCollectionMode?, Int32?) -> Void
     public var navigateToChatWithContext: ((NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?, Bool, AnalyticsContext) -> Void)?
     public func navigateToChatObserved(_ navigation: NavigationViewController?, _ context: any AccountContextProtocol, _ location: ChatLocation, _ focus: ChatFocusTarget?, _ action: ChatInitialAction?, _ additional: Bool, analyticsContext: AnalyticsContext) {
@@ -142,12 +144,12 @@ public struct ChatUIHooks {
             pushPeerInfo(navigation, context, peerId, thread, stories, mode, album)
         }
     }
-    public var makePeerMediaControllerWithContext: ((any AccountContextProtocol, PeerId, ThreadInfo?, Bool, AnalyticsContext) -> ViewController)?
-    public func makePeerMediaControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, threadInfo: ThreadInfo? = nil, isBot: Bool, analyticsContext: AnalyticsContext) -> ViewController {
+    public var makePeerMediaControllerWithContext: ((any AccountContextProtocol, PeerId, ThreadInfo?, Bool, AnalyticsContext) -> ViewController?)?
+    public func makePeerMediaControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, threadInfo: ThreadInfo? = nil, isBot: Bool, analyticsContext: AnalyticsContext) -> ViewController? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        let controller: ViewController
+        let controller: ViewController?
         if let makePeerMediaControllerWithContext {
             controller = makePeerMediaControllerWithContext(context, peerId, threadInfo, isBot, origin)
         } else if let threadInfo {
@@ -155,6 +157,7 @@ public struct ChatUIHooks {
         } else {
             controller = makePeerMediaController(context, peerId, isBot)
         }
+        guard let controller else { return nil }
         if let current = controller.analyticsContext, current.isExcluded || (!origin.isExcluded && current.scope?.isValid != true) {
             controller.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: current)
         } else {
@@ -186,11 +189,11 @@ public struct ChatUIHooks {
         }
     }
     public let showStories: (any AccountContextProtocol, Bool, StoryInitialIndex?, Bool) -> Void
-    public let showInlineAudioPlayer: (APController, any AccountContextProtocol, TableView?) -> Void
+    public let showInlineAudioPlayer: (APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void
     public let getAudioPlayer: (any AccountContextProtocol) -> APController?
-    public let makeInlineAudioPlayerContextObject: (APController, any AccountContextProtocol, TableView?) -> Any
-    public let makeSendAudioModal: (any AccountContextProtocol, ChatInteraction) -> ModalViewController
-    public let makePreviewSender: ([URL], ChatInteraction, Bool, NSAttributedString?, AnalyticsContext) -> ModalViewController
+    public let makeInlineAudioPlayerContextObject: (APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Any
+    public let makeSendAudioModal: (any AccountContextProtocol, ChatInteraction) -> ModalViewController?
+    public let makePreviewSender: ([URL], ChatInteraction, Bool, NSAttributedString?, AnalyticsContext) -> ModalViewController?
     public var attachPreviewJourney: (ModalViewController, AnalyticsMediaJourney) -> Void = { _, journey in journey.discard() }
     public var bindPreviewSendValidation: (ModalViewController, @escaping () -> Bool) -> Bool = { _, _ in false }
     public let removeChatInteractively: (any AccountContextProtocol, PeerId, PeerId?) -> Signal<Bool, NoError>
@@ -201,9 +204,7 @@ public struct ChatUIHooks {
     public let createVoiceChatCanBeScheduled: (any AccountContextProtocol, PeerId, Bool) -> Void
     public let makeCodeSyntaxKey: (MessageId, NSRange, String, String, ChatInterfaceSyntaxTheme) -> CodeSyntaxKey
     public let highlightCodeSyntax: (String, String, ChatInterfaceSyntaxTheme, @escaping (NSAttributedString?) -> Void) -> Void
-    public let makeDiceRollController: (any AccountContextProtocol, ChatInteraction) -> ModalViewController
     public let editForumTopic: (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void
-    public let openForum: (PeerId, Bool, any AccountContextProtocol) -> Void
     public let createForumTopic: (PeerId, any AccountContextProtocol) -> Void
     public let getGroupCallPanelData: (any AccountContextProtocol, PeerId) -> Signal<GroupCallPanelData?, NoError>
     public let savedMessagesChatListItems: (PeerId, Account) -> Signal<[EngineChatList.Item]?, NoError>
@@ -215,34 +216,31 @@ public struct ChatUIHooks {
     public let botForumChatListItems: (PeerId, Account) -> Signal<[EngineChatList.Item]?, NoError>
     public let createGroupDirectly: (any AccountContextProtocol, [PeerId]) -> Void
     public let openSpamBot: (any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Void
-    public let makeChatTitleBadgeNode: (any AccountContextProtocol, PeerId, @escaping () -> Void) -> ChatUIBadgeNode
-    public let makeGroupBadgeNode: (any AccountContextProtocol, PeerGroupId, @escaping () -> Void) -> ChatUIBadgeNode
     public let generateLiveStreamBadge: (CGFloat, NSColor?) -> CGImage
     public let showAboutCocoonModal: (any AccountContextProtocol) -> Void
     public let executeInAppLink: (NSString, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Void
     public let appIsLocked: () -> Signal<Bool, NoError>?
     public let appIsLockedValue: () -> Bool?
-    public let makeChannelAdminModal: (any AccountContextProtocol, PeerId, PeerId, ChannelParticipant?) -> ModalViewController
 
     public init(clearNotifies: @escaping (PeerId, MessageId) -> Void,
                 closeEntertainmentPopover: @escaping (any AccountContextProtocol) -> Void,
                 updateEntertainment: @escaping (any AccountContextProtocol, ChatInteraction) -> Void,
                 showMessageEffectsWindow: @escaping (any AccountContextProtocol, PeerId, [ChatUIEmojiSelectedItem], @escaping (StickerPackItem, NSRect?) -> Void, NSView & StickerFramesCollector) -> Void,
-                makeForwardMessagesShareModal: @escaping (any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>) -> ModalViewController,
-                makeReplyForwardShareModal: @escaping (any AccountContextProtocol, Message, EngineMessageReplySubject) -> ModalViewController,
+                makeForwardMessagesShareModal: @escaping (any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>) -> ModalViewController?,
+                makeReplyForwardShareModal: @escaping (any AccountContextProtocol, Message, EngineMessageReplySubject) -> ModalViewController?,
                 navigateToChat: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void,
                 navigateToChatWithFocus: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?) -> Void,
                 navigateToChatWithFocusAdditional: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatFocusTarget?, ChatInitialAction?, Bool) -> Void,
-                makeThreadPeerMediaController: @escaping (any AccountContextProtocol, PeerId, ThreadInfo?, Bool) -> ViewController,
-                makePeerMediaController: @escaping (any AccountContextProtocol, PeerId, Bool) -> ViewController,
+                makeThreadPeerMediaController: @escaping (any AccountContextProtocol, PeerId, ThreadInfo?, Bool) -> ViewController?,
+                makePeerMediaController: @escaping (any AccountContextProtocol, PeerId, Bool) -> ViewController?,
                 pushPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId, ThreadInfo?, PeerExpiringStoryListContext?, PeerMediaCollectionMode?, Int32?) -> Void,
                 showSingleStory: @escaping (any AccountContextProtocol, StoryId, StoryInitialIndex?, (() -> Void)?) -> Void,
                 showStories: @escaping (any AccountContextProtocol, Bool, StoryInitialIndex?, Bool) -> Void,
-                showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol, TableView?) -> Void,
+                showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void,
                 getAudioPlayer: @escaping (any AccountContextProtocol) -> APController?,
-                makeInlineAudioPlayerContextObject: @escaping (APController, any AccountContextProtocol, TableView?) -> Any,
-                makeSendAudioModal: @escaping (any AccountContextProtocol, ChatInteraction) -> ModalViewController,
-                makePreviewSender: @escaping ([URL], ChatInteraction, Bool, NSAttributedString?, AnalyticsContext) -> ModalViewController,
+                makeInlineAudioPlayerContextObject: @escaping (APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Any,
+                makeSendAudioModal: @escaping (any AccountContextProtocol, ChatInteraction) -> ModalViewController?,
+                makePreviewSender: @escaping ([URL], ChatInteraction, Bool, NSAttributedString?, AnalyticsContext) -> ModalViewController?,
                 removeChatInteractively: @escaping (any AccountContextProtocol, PeerId, PeerId?) -> Signal<Bool, NoError>,
                 removeThreadInteractively: @escaping (any AccountContextProtocol, PeerId, Int64?, PeerId?) -> Signal<Bool, NoError>,
                 joinChannel: @escaping (any AccountContextProtocol, PeerId) -> Void,
@@ -251,9 +249,7 @@ public struct ChatUIHooks {
                 createVoiceChatCanBeScheduled: @escaping (any AccountContextProtocol, PeerId, Bool) -> Void,
                 makeCodeSyntaxKey: @escaping (MessageId, NSRange, String, String, ChatInterfaceSyntaxTheme) -> CodeSyntaxKey,
                 highlightCodeSyntax: @escaping (String, String, ChatInterfaceSyntaxTheme, @escaping (NSAttributedString?) -> Void) -> Void,
-                makeDiceRollController: @escaping (any AccountContextProtocol, ChatInteraction) -> ModalViewController,
                 editForumTopic: @escaping (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void,
-                openForum: @escaping (PeerId, Bool, any AccountContextProtocol) -> Void,
                 createForumTopic: @escaping (PeerId, any AccountContextProtocol) -> Void,
                 getGroupCallPanelData: @escaping (any AccountContextProtocol, PeerId) -> Signal<GroupCallPanelData?, NoError>,
                 savedMessagesChatListItems: @escaping (PeerId, Account) -> Signal<[EngineChatList.Item]?, NoError>,
@@ -261,14 +257,11 @@ public struct ChatUIHooks {
                 botForumChatListItems: @escaping (PeerId, Account) -> Signal<[EngineChatList.Item]?, NoError>,
                 createGroupDirectly: @escaping (any AccountContextProtocol, [PeerId]) -> Void,
                 openSpamBot: @escaping (any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Void,
-                makeChatTitleBadgeNode: @escaping (any AccountContextProtocol, PeerId, @escaping () -> Void) -> ChatUIBadgeNode,
-                makeGroupBadgeNode: @escaping (any AccountContextProtocol, PeerGroupId, @escaping () -> Void) -> ChatUIBadgeNode,
                 generateLiveStreamBadge: @escaping (CGFloat, NSColor?) -> CGImage,
                 showAboutCocoonModal: @escaping (any AccountContextProtocol) -> Void,
                 executeInAppLink: @escaping (NSString, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Void,
                 appIsLocked: @escaping () -> Signal<Bool, NoError>?,
-                appIsLockedValue: @escaping () -> Bool?,
-                makeChannelAdminModal: @escaping (any AccountContextProtocol, PeerId, PeerId, ChannelParticipant?) -> ModalViewController) {
+                appIsLockedValue: @escaping () -> Bool?) {
         self.clearNotifies = clearNotifies
         self.closeEntertainmentPopover = closeEntertainmentPopover
         self.updateEntertainment = updateEntertainment
@@ -296,9 +289,7 @@ public struct ChatUIHooks {
         self.createVoiceChatCanBeScheduled = createVoiceChatCanBeScheduled
         self.makeCodeSyntaxKey = makeCodeSyntaxKey
         self.highlightCodeSyntax = highlightCodeSyntax
-        self.makeDiceRollController = makeDiceRollController
         self.editForumTopic = editForumTopic
-        self.openForum = openForum
         self.createForumTopic = createForumTopic
         self.getGroupCallPanelData = getGroupCallPanelData
         self.savedMessagesChatListItems = savedMessagesChatListItems
@@ -306,14 +297,11 @@ public struct ChatUIHooks {
         self.botForumChatListItems = botForumChatListItems
         self.createGroupDirectly = createGroupDirectly
         self.openSpamBot = openSpamBot
-        self.makeChatTitleBadgeNode = makeChatTitleBadgeNode
-        self.makeGroupBadgeNode = makeGroupBadgeNode
         self.generateLiveStreamBadge = generateLiveStreamBadge
         self.showAboutCocoonModal = showAboutCocoonModal
         self.executeInAppLink = executeInAppLink
         self.appIsLocked = appIsLocked
         self.appIsLockedValue = appIsLockedValue
-        self.makeChannelAdminModal = makeChannelAdminModal
     }
 
     private static var _shared: ChatUIHooks?
@@ -340,16 +328,16 @@ public struct ChatUIHooks {
     }, updateEntertainment: { _, _ in
     }, showMessageEffectsWindow: { _, _, _, _, _ in
     }, makeForwardMessagesShareModal: { _, _, _ in
-        ModalViewController()
+        nil
     }, makeReplyForwardShareModal: { _, _, _ in
-        ModalViewController()
+        nil
     }, navigateToChat: { _, _, _ in
     }, navigateToChatWithFocus: { _, _, _, _, _ in
     }, navigateToChatWithFocusAdditional: { _, _, _, _, _, _ in
     }, makeThreadPeerMediaController: { _, _, _, _ in
-        ViewController()
+        nil
     }, makePeerMediaController: { _, _, _ in
-        ViewController()
+        nil
     }, pushPeerInfo: { _, _, _, _, _, _, _ in
     }, showSingleStory: { _, _, _, _ in
     }, showStories: { _, _, _, _ in
@@ -359,9 +347,9 @@ public struct ChatUIHooks {
     }, makeInlineAudioPlayerContextObject: { controller, _, _ in
         controller
     }, makeSendAudioModal: { _, _ in
-        ModalViewController()
+        nil
     }, makePreviewSender: { _, _, _, _, _ in
-        ModalViewController()
+        nil
     }, removeChatInteractively: { _, _, _ in
         .single(false)
     }, removeThreadInteractively: { _, _, _, _ in
@@ -375,10 +363,7 @@ public struct ChatUIHooks {
         preconditionFailure("ChatUIHooks not installed")
     }, highlightCodeSyntax: { code, _, _, completion in
         completion(nil)
-    }, makeDiceRollController: { _, _ in
-        ModalViewController()
     }, editForumTopic: { _, _, _, _ in
-    }, openForum: { _, _, _ in
     }, createForumTopic: { _, _ in
     }, getGroupCallPanelData: { _, _ in
         .single(nil)
@@ -390,10 +375,6 @@ public struct ChatUIHooks {
         .single(nil)
     }, createGroupDirectly: { _, _ in
     }, openSpamBot: { _, _ in
-    }, makeChatTitleBadgeNode: { _, _, _ in
-        ChatUIPlaceholderBadgeNode()
-    }, makeGroupBadgeNode: { _, _, _ in
-        ChatUIPlaceholderBadgeNode()
     }, generateLiveStreamBadge: { _, _ in
         preconditionFailure("ChatUIHooks not installed")
     }, showAboutCocoonModal: { _ in
@@ -402,12 +383,5 @@ public struct ChatUIHooks {
         return nil
     }, appIsLockedValue: {
         return nil
-    }, makeChannelAdminModal: { _, _, _, _ in
-        ModalViewController()
     })
-}
-
-private final class ChatUIPlaceholderBadgeNode: ChatUIBadgeNode {
-    let view: View? = View()
-    var xInset: CGFloat = 0
 }

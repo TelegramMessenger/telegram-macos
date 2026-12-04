@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.link-collector",
+  "name": "Link Collector",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom",
+    "bg": "documents/bg.loom"
+  },
+  "permissions": [
+    {
+      "id": "links:*",
+      "required": false,
+      "reason": "Open saved links to public websites after you confirm the destination."
+    },
+    {
+      "id": "links:telegram",
+      "required": false,
+      "reason": "Open saved Telegram username links after you confirm the destination."
+    },
+    {
+      "id": "chats.read",
+      "required": true,
+      "reason": "Let you choose which chats Link Collector gathers shared links from."
+    },
+    {
+      "id": "messages.read",
+      "required": true,
+      "reason": "Read shared-link messages and incoming messages from your chosen chats."
+    },
+    {
+      "id": "store",
+      "required": true,
+      "reason": "Persist chosen chats, collected links, and pinned bookmarks across sessions."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "floatingPanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Link Collector"
+    },
+    {
+      "point": "sidePanel",
+      "id": "side",
+      "document": "main",
+      "title": "Link Collector"
+    },
+    {
+      "point": "chatMenu",
+      "id": "menu",
+      "document": "main",
+      "title": "Collect Links"
+    },
+    {
+      "point": "newMessage",
+      "id": "capture",
+      "document": "bg",
+      "title": "Auto-Collect Links"
+    }
+  ]
+}

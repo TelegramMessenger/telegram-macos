@@ -4,8 +4,6 @@ import TelegramMedia
 import Postbox
 import TelegramMediaResources
 
-private let version = 1
-
 public enum LocalAnimatedSticker : String {
     case brilliant_static
     case brilliant_loading
@@ -86,7 +84,6 @@ public enum LocalAnimatedSticker : String {
 
     case group_call_minmax
     case group_call_maxmin
-    case group_call_stream_empty
     
     case cameraon
     case cameraoff
@@ -330,7 +327,6 @@ public enum LocalAnimatedSticker : String {
     case menu_article
     case menu_message
     
-    case emoji_category_arrow_to_search
     case emoji_category_search_to_arrow
     
     case menu_tag_filter
@@ -354,11 +350,6 @@ public enum LocalAnimatedSticker : String {
     
     case fragment_username
     case fragment
-    
-    case chatlist_game
-    case chatlist_music
-    case chatlist_poll
-    case chatlist_voice
     
     case star_currency_new
     case star_currency_part_new

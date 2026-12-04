@@ -1,0 +1,241 @@
+title "Group.NewGroup"
+meta done = "Compose.Create"
+meta analytics = "create.group"
+meta ready = "options"
+
+import createChannel
+import groupCreate
+import navigate
+import peers
+import ui
+
+state requiresUsername = false
+state requiresForum = false
+state peerIds = []
+state name = ""
+state options = ["ready": false, "requiresUsername": false, "prefix": "", "channels": []] from createChannel.options()
+state suggested = "" from groupCreate.suggestedTitle()
+state privacy = nil from groupCreate.autoremove()
+state members = [] from peers.get(peerIds)
+state username = ""
+state photo = ""
+state autoremove = nil
+state validation = nil from createChannel.validateUsername(username)
+state revokeTarget = ""
+state revoking = ""
+state revoked = false
+state creating = false
+
+func needsSlot() = requiresUsername && !revoked && count(options.channels) > 0
+func hasValidation() = utf16(username) >= 5 && validation != nil && validation.username == username
+func canEditUsername() = requiresUsername && !needsSlot()
+func timeout() = autoremove != nil ? autoremove : privacy.timeout
+func timerValues() = [86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 1814400, 2592000, 7776000, 15552000, 31536000]
+func shownMembers() = filter(members, m => contains(peerIds, m.id))
+
+on appear() { ui.focus("name") }
+
+on change(slot) {
+    if slot == "suggested" && suggested != "" { name = suggested }
+}
+
+on done() {
+    if options.ready && !creating {
+        if trim(name) == "" {
+            ui.shake("name")
+        } else if needsSlot() {
+            ui.alert(l10n("CreateChannel.Username.Error"))
+        } else if requiresUsername && (!hasValidation() || !validation.available) {
+            ui.shake("username")
+        } else {
+            creating = true
+            groupCreate.create("created", name, photo, peerIds, autoremove, requiresUsername ? username : "")
+        }
+    }
+}
+
+on created(ok) {
+    if !ok { creating = false }
+}
+
+on open(id) {
+    if id == "add" {
+        groupCreate.addMembers("added", peerIds)
+    } else if contains(peerIds, id) {
+        emit("menu", id)
+    }
+}
+
+on menu(id) {
+    if contains(peerIds, id) {
+        ui.menu("memberMenu", [["id": id, "title": l10n("Context.Remove"), "icon": "menu_delete", "destructive": true]])
+    } else if id == "timer" {
+        emit("select", id)
+    }
+}
+
+on memberMenu(id) {
+    if contains(peerIds, id) {
+        groupCreate.step("remove_member")
+        peerIds = filter(peerIds, p => p != id)
+    }
+}
+
+on added(ids) {
+    if count(ids) > 0 {
+        groupCreate.step("add_member")
+        peerIds = peerIds + filter(ids, p => !contains(peerIds, p))
+    }
+}
+
+on select(id) {
+    if id == "timer" && privacy != nil {
+        ui.menu("timerPicked", (timeout() > 0 ? [["id": 0, "title": l10n("PrivacySettings.GlobalTimer.Disable")]] : []) + map(timerValues(), v => ["id": v, "title": groupCreate.timerTitle(v)]))
+    }
+}
+
+on timerPicked(value) {
+    groupCreate.step("set_auto_delete")
+    autoremove = value
+}
+
+on disabled(id) {
+    if id == "forum" { ui.alert(l10n("CreateChannel.Forum.Error")) }
+}
+
+on remove(id) {
+    if needsSlot() && revoking == "" && !creating {
+        revokeTarget = id
+        ui.confirm("revokeConfirmed", nil, l10n("ChannelVisibility.Confirm.Revoke"))
+    }
+}
+
+on revokeConfirmed() {
+    if needsSlot() && revokeTarget != "" && revoking == "" && !creating {
+        revoking = revokeTarget
+        createChannel.revoke("revokeFinished", revoking)
+    }
+    revokeTarget = ""
+}
+
+on revokeFinished(success) {
+    revoking = ""
+    if success { revoked = true }
+}
+
+on openPhoto() {
+    if !creating {
+        if photo == "" {
+            createChannel.pickPhoto("pickedPhoto")
+        } else {
+            ui.menu("photoMenu", [
+                ["id": "update", "title": l10n("Peer.CreatePeer.Context.UpdatePhoto"), "icon": "menu_shared_media"],
+                ["separator": true],
+                ["id": "remove", "title": l10n("Peer.CreatePeer.Context.RemovePhoto"), "icon": "menu_delete", "destructive": true]
+            ])
+        }
+    }
+}
+
+on photoMenu(id) {
+    if !creating {
+        if id == "update" {
+            createChannel.pickPhoto("pickedPhoto")
+        } else if id == "remove" {
+            createChannel.removePhoto()
+            photo = ""
+        }
+    }
+}
+
+on pickedPhoto(image) {
+    groupCreate.step("change_photo")
+    photo = image
+}
+
+on link(url) {
+    if url == "fragment" && canEditUsername() && hasValidation() {
+        navigate.link("https://fragment.com/username/" + username)
+    }
+}
+
+Screen {
+    if options.ready {
+        SectionGap().frame(height: 34)
+        Card(trailing: 0) {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    Spacer().frame(width: 62)
+                    TextField(l10n("CreateGroup.NameHolder"), text: $name).limit(140).id("name").fillWidth().onChange { groupCreate.step("change_title") }
+                }.pixelCenter().padding(top: 11, bottom: 13, trailing: 20).frame(minHeight: 74).fillWidth()
+                ZStack(alignment: .topLeading) {
+                    if photo == "" {
+                        Rect().frame(width: 52, height: 52).cornerRadius(25).border(.grayIcon, 1)
+                        ZStack { Image("icon.newChatCamera") }.frame(width: 50, height: 50).pixelCenter()
+                    } else {
+                        Image(photo).frame(width: 52, height: 52).cornerRadius(26).clip().transition("fade")
+                    }
+                }.frame(width: 52, height: 52).id("photo").onTap { emit("openPhoto") }
+                    .accessibility(l10n("Peer.CreatePeer.Context.UpdatePhoto"), role: "button")
+                    .accessibilityAction(l10n("Peer.CreatePeer.Context.UpdatePhoto")) { emit("photoMenu", "update") }
+                    .accessibilityAction(photo != "" ? l10n("Peer.CreatePeer.Context.RemovePhoto") : "") { emit("photoMenu", "remove") }
+                    .offset(y: 12)
+            }.padding(h: 14).fillWidth()
+        }
+        SectionGap()
+        if needsSlot() {
+            Text(l10n("CreateChannel.TooManyError.Title")).font(.caption).color(.red)
+                .padding(leading: 34, top: 4, bottom: 7, trailing: 20)
+            Card {
+                for peer, i in options.channels key peer.id {
+                    if i > 0 { RowSeparator(inset: 80) }
+                    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: peer.status,
+                        height: 42, photo: 32, enabled: peer.id != revoking, deleting: true).pixelCenter().padding(top: 1)
+                }
+            }
+            SectionGap()
+        } else if canEditUsername() {
+            Header(text: l10n("CreateGroup.Requires.Username.Header"))
+            Card {
+                HStack(spacing: 0) {
+                    Text(options.prefix).font(.body).color(.text).lineLimit(1)
+                    TextField(l10n("CreateGroup.Requires.Username.Placeholder"), text: $username).limit(30)
+                        .id("username").fillWidth()
+                }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+            }
+            if hasValidation() {
+                Text(validation.text).font(.caption).color(validation.color).markdown().onLink { emit("link", url) }
+                    .padding(leading: 36, top: 9, bottom: 2, trailing: 20)
+            } else {
+                Footer(text: l10n("CreateGroup.Requires.Username.Info"))
+            }
+            SectionGap()
+        }
+        if requiresForum {
+            Card {
+                Row(id: "forum", enabled: false) { RowIcon(name: "compose.topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false) }
+            }
+            Footer(text: l10n("PeerInfo.Forum.Info"))
+            SectionGap()
+        }
+        if privacy != nil && privacy.available {
+            Card {
+                SelectorRow(title: l10n("PrivacySettings.GlobalTimer"), value: groupCreate.timerTitle(timeout()), id: "timer")
+            }
+            Footer(text: l10n("PrivacySettings.GlobalTimer.Group"))
+            SectionGap()
+        }
+        Card {
+            if count(peerIds) < 200 {
+                Row(id: "add") { RowIcon(name: "icon.peerInfoAddMember"); RowTitle(text: l10n("PeerInfo.AddMember"), color: "accent"); Spacer() }
+            }
+            List(spacing: 0) {
+                for m, i in shownMembers() key m.id {
+                    if i > 0 || count(peerIds) < 200 { RowSeparator(inset: 46) }
+                    PeerRow(id: m.id, avatar: m.avatar, title: m.title, status: m.bot ? l10n("Presence.bot") : m.status, statusColor: m.statusColor, value: "")
+                }
+            }
+        }
+        SectionGap()
+    }
+}

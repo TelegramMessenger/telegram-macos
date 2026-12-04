@@ -1,0 +1,49 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "widget.appearance"
+meta ready = "data"
+
+import widgetAppearance
+
+state data = nil from widgetAppearance.state()
+
+on link(url) { widgetAppearance.openAppearance() }
+
+func choiceImage(mode, selected) = "widgetAppearance.\(mode)\(selected ? ".active" : ""):\(data.g)"
+
+func choiceBorder(selected) = selected ? (data.monochrome ? data.monochromeBorder : "accent") : "separator"
+
+func choiceBorderWidth(selected) = selected ? (data.monochrome ? 1.5 : 1.66) : (data.bubbled ? 0 : 1)
+
+component Choice(id, title, image, selected, x) {
+    ZStack {
+        HStack(spacing: 4) {
+            Image(image)
+            Text(title).font(size: 12, weight: .medium).color(selected ? "accent" : "text").lineLimit(1)
+        }
+    }.frame(width: 90, height: 30).background(data.monochrome && selected ? "track" : "surface").cornerRadius(15).border(choiceBorder(selected), choiceBorderWidth(selected)).pressScale(0.95).accessibility(title, role: "radio", value: selected).id(id).margin(leading: x, top: 53)
+}
+
+component Preview(id, title, image, selected, x) {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            Image(image).frame(width: 132, height: 86)
+        }.frame(width: 140, height: 94).cornerRadius(20).border(selected ? "accent" : "separator", selected ? 1.66 : 1)
+        Text(title).font(size: 13, weight: .medium).color(selected ? "accent" : "text").textAlign(.center).lineLimit(1).frame(width: 140).margin(top: 97)
+    }.frame(width: 140, height: 114).pressScale(0.95).accessibility(title, role: "radio", value: selected).id(id).margin(leading: x, top: 133)
+}
+
+ZStack(alignment: .topLeading) {
+    Text(l10n("EmptyChat.Appearance")).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 18)
+    if data != nil {
+        Choice(id: "system", title: l10n("EmptyChat.Appearance.System"), image: choiceImage("system", data.mode == "system"), selected: data.mode == "system", x: 15).onTap { widgetAppearance.setMode("system") }
+        Choice(id: "dark", title: l10n("EmptyChat.Appearance.Dark"), image: choiceImage("dark", data.mode == "dark"), selected: data.mode == "dark", x: 115).onTap { widgetAppearance.setMode("dark") }
+        Choice(id: "light", title: l10n("EmptyChat.Appearance.Light"), image: choiceImage("light", data.mode == "light"), selected: data.mode == "light", x: 215).onTap { widgetAppearance.setMode("light") }
+        Text(l10n("EmptyChat.Appearance.ChatMode")).font(size: 13, weight: .medium).color(.text).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 103)
+        Preview(id: "minimalist", title: l10n("EmptyChat.Appearance.Min"), image: data.minimalist, selected: !data.bubbled, x: 15).onTap { widgetAppearance.setBubbled(false) }
+        Preview(id: "colorful", title: l10n("EmptyChat.Appearance.Colorful"), image: data.colorful, selected: data.bubbled, x: 165).onTap { widgetAppearance.setBubbled(true) }
+    }
+    ZStack(alignment: .bottom) {
+        Text(l10n("EmptyChat.Appearance.Desc")).font(size: 13).color(.secondary).markdown().textAlign(.center).frame(width: 290).id("desc")
+    }.frame(width: 320, height: 300)
+}.frame(width: 320, height: 320).glass(radius: 20, shadow: true, border: true, tintAlpha: 1, forceBlur: true)

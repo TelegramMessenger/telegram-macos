@@ -1,0 +1,25 @@
+title "Checkout.ShippingMethod"
+meta presentation = "modal"
+meta button = "Modal.Cancel"
+meta analytics = "payments.shipping_method"
+
+import format
+import ui
+
+state currency = "USD"
+state options = []
+
+on primary() { ui.done() }
+
+Screen {
+    SectionGap().frame(height: 10)
+    if count(options) > 0 {
+        Card {
+            for option, i in options key option.id {
+                if i > 0 { RowSeparator() }
+                Row(id: option.id) { RowTitle(text: option.title); Spacer(); Text(format.currency(sum(option.prices), currency)).font(.row).color(.secondary).padding(top: 1) }
+                    .onTap { ui.done(option.id) }
+            }
+        }
+    }
+}

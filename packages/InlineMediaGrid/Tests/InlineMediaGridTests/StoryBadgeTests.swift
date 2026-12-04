@@ -28,35 +28,6 @@ final class StoryBadgeTests: XCTestCase {
         return view.subviews.first(where: { $0 is ImageView })!
     }
 
-    func testViewsBadgeKeepsOnlyItsText() {
-        let view = StoryViewsView(frame: size.bounds)
-        view.update(42, animated: false)
-        view.layout()
-        XCTAssertEqual(viewClassNames(view.subviews), ["TextView"])
-        XCTAssertTrue(view.iconLayer.superlayer === view.layer)
-        XCTAssertTrue((view.iconLayer.action(forKey: "position") as AnyObject) === nullAction)
-    }
-
-    func testViewsBadgeRendersLikeTheOldBadge() {
-        for count in [7, 1234, 1_500_000] {
-            let current = StoryViewsView(frame: size.bounds)
-            let legacy = LegacyStoryViewsView(frame: size.bounds)
-            current.update(count, animated: false)
-            legacy.update(count, animated: false)
-            current.layout()
-            legacy.layout()
-            XCTAssertEqual(current.iconLayer.frame, imageView(legacy).frame, "\(count)")
-            XCTAssertEqual(current.subviews[0].frame, legacy.subviews[1].frame, "\(count)")
-            emulateImageViewDoubleDraw(current.iconLayer)
-            let new = ViewSnapshot.render(current)
-            XCTAssertEqual(new.differingPixels(from: ViewSnapshot.render(legacy), tolerance: 0), 0, "\(count)")
-            let bare = StoryViewsView(frame: size.bounds)
-            bare.update(count, animated: false)
-            bare.iconLayer.contents = nil
-            XCTAssertGreaterThan(new.differingPixels(from: ViewSnapshot.render(bare), tolerance: 0), 50, "\(count)")
-        }
-    }
-
     func testPrivacyBadgeHasNoSubviews() {
         let view = StoryPrivacyView(frame: size.bounds)
         view.update(EngineStoryPrivacy(base: .contacts, additionallyIncludePeers: []), isPinned: false, animated: false)

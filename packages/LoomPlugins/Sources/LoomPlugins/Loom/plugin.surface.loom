@@ -1,0 +1,22 @@
+state badge = ""
+state icon = ""
+state initial = ""
+state title = ""
+state closeTitle = "Close"
+state inset = 0
+
+HStack(spacing: 10, alignment: .center) {
+    if inset > 0 { Spacer().frame(width: inset) }
+    HStack(spacing: 6, alignment: .center) {
+        if icon != "" {
+            Image(icon).frame(width: 18, height: 18).cornerRadius(5).id("badge-icon")
+        } else {
+            ZStack {
+                Text(initial).font(size: 11, weight: .bold).color("#FF9500")
+            }.frame(width: 18, height: 18).background("#ffffff").cornerRadius(5).id("badge-icon")
+        }
+        Text(badge).font(size: 12, weight: .semibold).color("#ffffff").lineLimit(1).id("badge-text")
+    }.padding(h: 8, v: 4).background("#FF9500").cornerRadius(8).id("badge")
+    Text(title).font(size: 13, weight: .semibold).lineLimit(1).grow(1).id("title")
+    if closeTitle != "" { Button(closeTitle) { emit("close") }.id("close") }
+}.padding(h: 14).frame(height: 44).fillWidth().background(.highlight)

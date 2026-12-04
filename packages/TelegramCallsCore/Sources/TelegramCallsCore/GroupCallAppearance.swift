@@ -1,10 +1,9 @@
 import Cocoa
 import Foundation
 import Postbox
-import TGUIKit
+import LoomNative
 import ColorPalette
 import TelegramTheme
-import GeneralRows
 
 public enum VideoSourceMacMode {
     case video
@@ -65,17 +64,11 @@ public struct GroupCallTheme {
     public static var memberSeparatorColor: NSColor {
         TelegramThemeHooks.shared.darkAppearance().colors.border
     }
-    public static var speakActiveColor: NSColor {
-        TelegramThemeHooks.shared.darkAppearance().colors.greenUI
-    }
     public static var speakInactiveColor: NSColor {
         TelegramThemeHooks.shared.darkAppearance().colors.accent
     }
     public static var speakLockedColor: NSColor {
         TelegramThemeHooks.shared.darkAppearance().colors.redUI
-    }
-    public static var speakDisabledColor: NSColor {
-        TelegramThemeHooks.shared.darkAppearance().colors.grayBackground
     }
     public static var titleColor: NSColor {
         return NSColor.white
@@ -169,26 +162,9 @@ public struct GroupCallTheme {
     public static var small_muted_locked: CGImage {
         generatePeerControl(TelegramThemeHooks.shared.image(.iconGroupCallSmallMuted).precomposed(GroupCallTheme.speakLockedColor), background: .clear)
     }
-    
-    public static var small_speaking_active: CGImage {
-        generatePeerControl(TelegramThemeHooks.shared.image(.iconGroupCallSmallUnmuted).precomposed(GroupCallTheme.greenStatusColor), background: GroupCallTheme.windowBackground.withAlphaComponent(0.3))
-    }
-    public static var small_unmuted_active: CGImage {
-        generatePeerControl(TelegramThemeHooks.shared.image(.iconGroupCallSmallUnmuted).precomposed(GroupCallTheme.grayStatusColor), background: GroupCallTheme.windowBackground.withAlphaComponent(0.3))
-    }
-    public static var small_muted_active: CGImage {
-        generatePeerControl(TelegramThemeHooks.shared.image(.iconGroupCallSmallMuted).precomposed(GroupCallTheme.grayStatusColor), background: GroupCallTheme.windowBackground.withAlphaComponent(0.3))
-    }
-    public static var small_muted_locked_active: CGImage {
-        generatePeerControl(TelegramThemeHooks.shared.image(.iconGroupCallSmallMuted).precomposed(GroupCallTheme.speakLockedColor), background: GroupCallTheme.windowBackground.withAlphaComponent(0.3))
-    }
 
-    
     public static var small_raised_hand: CGImage {
-        generatePeerControl(TelegramThemeHooks.shared.image(.iconGroupCallRaiseHandSmall).precomposed(GroupCallTheme.customTheme.accentColor), background: .clear)
-    }
-    public static var small_raised_hand_active: CGImage {
-        generatePeerControl(TelegramThemeHooks.shared.image(.iconGroupCallRaiseHandSmall).precomposed(GroupCallTheme.customTheme.accentColor), background: GroupCallTheme.windowBackground.withAlphaComponent(0.3))
+        generatePeerControl(TelegramThemeHooks.shared.image(.iconGroupCallRaiseHandSmall).precomposed(GroupCallTheme.blueStatusColor), background: .clear)
     }
     public static var status_video_gray: CGImage {
         TelegramThemeHooks.shared.image(.iconGroupCallStatusVideo).precomposed(GroupCallTheme.grayStatusColor)
@@ -227,22 +203,21 @@ public struct GroupCallTheme {
         TelegramThemeHooks.shared.image(.iconGroupCallStatusUnmuted).precomposed(GroupCallTheme.grayStatusColor)
     }
     public static var invite_listener: CGImage {
-        TelegramThemeHooks.shared.image(.iconVoiceChatInviteListener).precomposed(GroupCallTheme.customTheme.accentColor, flipVertical: true)
+        TelegramThemeHooks.shared.image(.iconVoiceChatInviteListener).precomposed(GroupCallTheme.blueStatusColor, flipVertical: true)
     }
     public static var invite_speaker: CGImage {
-        TelegramThemeHooks.shared.image(.iconVoiceChatInviteSpeaker).precomposed(customTheme.accentColor, flipVertical: true)
+        TelegramThemeHooks.shared.image(.iconVoiceChatInviteSpeaker).precomposed(GroupCallTheme.blueStatusColor, flipVertical: true)
     }
     public static var invite_link: CGImage {
-        TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed(GroupCallTheme.customTheme.accentColor, flipVertical: true)
+        TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed(GroupCallTheme.blueStatusColor, flipVertical: true)
     }
     public static var unpin_window: CGImage {
         TelegramThemeHooks.shared.image(.iconGroupCallUnpin).precomposed(.white)
     }
     public static var hide_peers: CGImage {
-        TelegramThemeHooks.shared.image(.iconVoiceChatHidePeers).precomposed(GroupCallTheme.customTheme.accentColor, flipHorizontal: true)
+        TelegramThemeHooks.shared.image(.iconVoiceChatHidePeers).precomposed(GroupCallTheme.blueStatusColor, flipHorizontal: true)
     }
 
-    public static let smallTableWidth: CGFloat = 160
     public static let fullScreenThreshold: CGFloat = 500
 
     public static let tileTableWidth: CGFloat = 200
@@ -253,30 +228,4 @@ public struct GroupCallTheme {
     public static var minFullScreenSize:NSSize {
         return NSMakeSize(380, 380)
     }
-    
-
-    private static var switchAppearance: SwitchViewAppearance {
-        return SwitchViewAppearance(backgroundColor: GroupCallTheme.membersColor, stateOnColor: GroupCallTheme.blueStatusColor, stateOffColor: GroupCallTheme.grayStatusColor, disabledColor: GroupCallTheme.grayStatusColor.withAlphaComponent(0.5), borderColor: GroupCallTheme.memberSeparatorColor)
-    }
-    
-    public static var customTheme: GeneralRowItem.Theme {
-        GeneralRowItem.Theme(backgroundColor: GroupCallTheme.membersColor,
-                                        grayBackground: GroupCallTheme.windowBackground,
-                                        grayForeground: GroupCallTheme.grayStatusColor,
-                                        highlightColor: GroupCallTheme.windowBackground.withAlphaComponent(0.25),
-                                        borderColor: GroupCallTheme.memberSeparatorColor,
-                                        accentColor: GroupCallTheme.blueStatusColor,
-                                        secondaryColor: GroupCallTheme.grayStatusColor,
-                                        textColor: NSColor(rgb: 0xffffff),
-                                        grayTextColor: GroupCallTheme.grayStatusColor,
-                                        underSelectedColor: NSColor(rgb: 0xffffff),
-                                        accentSelectColor: GroupCallTheme.blueStatusColor.darker(),
-                                        redColor: GroupCallTheme.speakLockedColor,
-                                        indicatorColor: NSColor(rgb: 0xffffff),
-                                        appearance: darkPalette.appearance,
-                                        switchAppearance: switchAppearance,
-                                        unselectedImage: generateChatGroupToggleUnselected(foregroundColor: GroupCallTheme.grayStatusColor.withAlphaComponent(0.6), backgroundColor: NSColor.black.withAlphaComponent(0.01)),
-                                        selectedImage: generateChatGroupToggleSelected(foregroundColor: GroupCallTheme.blueStatusColor, backgroundColor: NSColor(rgb: 0xffffff)))
-    }
-        
 }

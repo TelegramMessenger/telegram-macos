@@ -48,7 +48,7 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         guard let bots = environment.ownedBots() else {
-            return .failure(.failed(L10n.myBotsActionsLoadFailed))
+            return .failure(.failed(L.myBotsActions.loadFailed))
         }
         let name = LocalAgentActionDispatcher.string(params["name"])?.trimmingCharacters(in: .whitespacesAndNewlines)
         let about = LocalAgentActionDispatcher.string(params["about"]).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -73,7 +73,7 @@ extension LocalAgentActionDispatcher {
             changes.append(about.isEmpty ? "clear its about text" : "set its about text to “\(about)”")
         }
         let handle = bot.chat.username.map { "@" + $0 } ?? bot.chat.title
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.myBotsActionsChangeYourBotQuestion, text: L10n.myBotsActionsChangeBotConfirmation(changes.joined(separator: " and "), handle), actionTitle: L10n.myBotsActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.myBotsActions.changeYourBotQuestion, text: L.myBotsActions.changeBotConfirmation(changes.joined(separator: " and "), handle), actionTitle: L.myBotsActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
             if let name, let error = self.environment.editBot(bot.chat, .name(name)) {
                 return .failure(.failed(error))
             }
@@ -112,7 +112,7 @@ extension TelegramAgentEnvironment {
 
     func editBot(_ bot: LocalAgentChat, _ edit: LocalAgentBotEdit) -> String? {
         guard let peerId = peerId(bot) else {
-            return L10n.myBotsActionsBotUnavailable
+            return L.myBotsActions.botUnavailable
         }
         let signal: Signal<Void, UpdateBotInfoError>
         switch edit {
@@ -125,9 +125,9 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.myBotsActionsChangeFailed
+            return L.myBotsActions.changeFailed
         case .none:
-            return L10n.myBotsActionsRequestTimedOut
+            return L.myBotsActions.requestTimedOut
         }
     }
 }

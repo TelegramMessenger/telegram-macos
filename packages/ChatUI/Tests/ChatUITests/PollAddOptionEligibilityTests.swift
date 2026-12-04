@@ -54,19 +54,19 @@ final class PollAddOptionEligibilityTests: XCTestCase {
 
     func testDefaultLimitAllowsOneMoreAnswer() {
         let poll = poll(selected: [0], optionCount: 9)
-        XCTAssertTrue(ChatPollItem.canAddOption(poll: poll, isClosed: false, appConfiguration: .defaultValue))
+        XCTAssertTrue(ChatPollActions.canAddOption(poll: poll, isClosed: false, appConfiguration: .defaultValue))
     }
 
     func testDefaultLimitHidesAddOptionAtCapacity() {
         for selected in [[], [0]] {
             let poll = poll(selected: selected, optionCount: 10)
-            XCTAssertFalse(ChatPollItem.canAddOption(poll: poll, isClosed: false, appConfiguration: .defaultValue))
+            XCTAssertFalse(ChatPollActions.canAddOption(poll: poll, isClosed: false, appConfiguration: .defaultValue))
         }
     }
 
     func testDefaultLimitHidesAddOptionAboveCapacity() {
         let poll = poll(selected: [0], optionCount: 11)
-        XCTAssertFalse(ChatPollItem.canAddOption(poll: poll, isClosed: false, appConfiguration: .defaultValue))
+        XCTAssertFalse(ChatPollActions.canAddOption(poll: poll, isClosed: false, appConfiguration: .defaultValue))
     }
 
     func testConfiguredLimitsApplyAcrossKindsAndVotingStates() {
@@ -76,7 +76,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
                     for selected in [[], [0]] {
                         for count in [limit - 1, limit, limit + 1] {
                             let poll = poll(revotingDisabled: revotingDisabled, kind: kind, selected: selected, optionCount: count)
-                            XCTAssertEqual(ChatPollItem.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(limit)), count < limit)
+                            XCTAssertEqual(ChatPollActions.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(limit)), count < limit)
                         }
                     }
                 }
@@ -87,30 +87,30 @@ final class PollAddOptionEligibilityTests: XCTestCase {
     func testNonPositiveConfiguredLimitDoesNotOfferAdding() {
         for limit in [0, -1] {
             let poll = poll(selected: [0])
-            XCTAssertFalse(ChatPollItem.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(limit)))
+            XCTAssertFalse(ChatPollActions.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(limit)))
         }
     }
 
     func testMissingConfigurationKeyUsesEditorDefaultLimit() {
         var configuration = AppConfiguration.defaultValue
         configuration.data = .dictionary([:])
-        XCTAssertTrue(ChatPollItem.canAddOption(poll: poll(optionCount: 9), isClosed: false, appConfiguration: configuration))
-        XCTAssertFalse(ChatPollItem.canAddOption(poll: poll(optionCount: 10), isClosed: false, appConfiguration: configuration))
+        XCTAssertTrue(ChatPollActions.canAddOption(poll: poll(optionCount: 9), isClosed: false, appConfiguration: configuration))
+        XCTAssertFalse(ChatPollActions.canAddOption(poll: poll(optionCount: 10), isClosed: false, appConfiguration: configuration))
     }
 
     func testNonNumericConfigurationUsesEditorDefaultLimit() {
         var configuration = AppConfiguration.defaultValue
         configuration.data = .dictionary(["poll_answers_max": .string("15")])
-        XCTAssertTrue(ChatPollItem.canAddOption(poll: poll(optionCount: 9), isClosed: false, appConfiguration: configuration))
-        XCTAssertFalse(ChatPollItem.canAddOption(poll: poll(optionCount: 10), isClosed: false, appConfiguration: configuration))
+        XCTAssertTrue(ChatPollActions.canAddOption(poll: poll(optionCount: 9), isClosed: false, appConfiguration: configuration))
+        XCTAssertFalse(ChatPollActions.canAddOption(poll: poll(optionCount: 10), isClosed: false, appConfiguration: configuration))
     }
 
     func testUpdatedConfigurationChangesEligibilityWithoutChangingVote() {
         let poll = poll(revotingDisabled: true, selected: [0], optionCount: 10)
         let results = poll.results
-        XCTAssertTrue(ChatPollItem.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(15)))
-        XCTAssertFalse(ChatPollItem.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(10)))
-        XCTAssertTrue(ChatPollItem.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(15)))
+        XCTAssertTrue(ChatPollActions.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(15)))
+        XCTAssertFalse(ChatPollActions.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(10)))
+        XCTAssertTrue(ChatPollActions.canAddOption(poll: poll, isClosed: false, appConfiguration: configuration(15)))
         XCTAssertEqual(poll.results, results)
     }
 
@@ -118,8 +118,8 @@ final class PollAddOptionEligibilityTests: XCTestCase {
         for revotingDisabled in [false, true] {
             let pollBefore = poll(revotingDisabled: revotingDisabled, selected: [0], optionCount: 9)
             let pollAfter = poll(revotingDisabled: revotingDisabled, selected: [0], optionCount: 10)
-            XCTAssertTrue(ChatPollItem.canAddOption(poll: pollBefore, isClosed: false, appConfiguration: .defaultValue))
-            XCTAssertFalse(ChatPollItem.canAddOption(poll: pollAfter, isClosed: false, appConfiguration: .defaultValue))
+            XCTAssertTrue(ChatPollActions.canAddOption(poll: pollBefore, isClosed: false, appConfiguration: .defaultValue))
+            XCTAssertFalse(ChatPollActions.canAddOption(poll: pollAfter, isClosed: false, appConfiguration: .defaultValue))
         }
     }
 
@@ -127,8 +127,8 @@ final class PollAddOptionEligibilityTests: XCTestCase {
         for selected in [[], [0]] {
             let closed = poll(isClosed: true, selected: selected)
             let fixedAnswers = poll(openAnswers: false, selected: selected)
-            XCTAssertFalse(ChatPollItem.canAddOption(poll: closed, isClosed: true, appConfiguration: configuration(15)))
-            XCTAssertFalse(ChatPollItem.canAddOption(poll: fixedAnswers, isClosed: false, appConfiguration: configuration(15)))
+            XCTAssertFalse(ChatPollActions.canAddOption(poll: closed, isClosed: true, appConfiguration: configuration(15)))
+            XCTAssertFalse(ChatPollActions.canAddOption(poll: fixedAnswers, isClosed: false, appConfiguration: configuration(15)))
         }
     }
 
@@ -137,7 +137,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
             let selections = kind == .poll(multipleAnswers: true) ? [[0], [1], [0, 1]] : [[0], [1]]
             for selected in selections {
                 let poll = poll(kind: kind, selected: selected)
-                XCTAssertTrue(ChatPollItem.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
+                XCTAssertTrue(ChatPollActions.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
             }
         }
     }
@@ -147,7 +147,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
             let selections = kind == .poll(multipleAnswers: true) ? [[0], [1], [0, 1]] : [[0], [1]]
             for selected in selections {
                 let poll = poll(revotingDisabled: true, kind: kind, selected: selected)
-                XCTAssertTrue(ChatPollItem.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
+                XCTAssertTrue(ChatPollActions.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
             }
         }
     }
@@ -156,7 +156,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
         for kind in kinds {
             for revotingDisabled in [false, true] {
                 let poll = poll(revotingDisabled: revotingDisabled, kind: kind)
-                XCTAssertTrue(ChatPollItem.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
+                XCTAssertTrue(ChatPollActions.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
             }
         }
     }
@@ -165,7 +165,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
         for revotingDisabled in [false, true] {
             for selected in [[], [0], [1]] {
                 let poll = poll(revotingDisabled: revotingDisabled, isClosed: true, selected: selected)
-                XCTAssertFalse(ChatPollItem.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
+                XCTAssertFalse(ChatPollActions.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
             }
         }
     }
@@ -174,7 +174,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
         for revotingDisabled in [false, true] {
             for selected in [[], [0], [1]] {
                 let poll = poll(openAnswers: false, revotingDisabled: revotingDisabled, selected: selected)
-                XCTAssertFalse(ChatPollItem.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
+                XCTAssertFalse(ChatPollActions.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
             }
         }
     }
@@ -184,7 +184,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
             for selected in [[], [0], [1]] {
                 let poll = poll(revotingDisabled: revotingDisabled, selected: selected)
                 XCTAssertFalse(poll.isClosed)
-                XCTAssertFalse(ChatPollItem.canAddOption(poll: poll, isClosed: true, appConfiguration: .defaultValue))
+                XCTAssertFalse(ChatPollActions.canAddOption(poll: poll, isClosed: true, appConfiguration: .defaultValue))
             }
         }
     }
@@ -197,7 +197,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
                 let results = results(selected: selected)
                 poll = poll.withUpdatedResults(results, min: false)
                 let options = poll.options
-                XCTAssertTrue(ChatPollItem.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
+                XCTAssertTrue(ChatPollActions.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
                 XCTAssertEqual(poll.results, results)
                 XCTAssertEqual(poll.options, options)
                 XCTAssertEqual(poll.revotingDisabled, revotingDisabled)
@@ -209,7 +209,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
     func testHiddenResultsDoNotDisableAddingOptionsAfterVoting() {
         for revotingDisabled in [false, true] {
             let poll = poll(revotingDisabled: revotingDisabled, hideResults: true, selected: [0])
-            XCTAssertTrue(ChatPollItem.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
+            XCTAssertTrue(ChatPollActions.canAddOption(poll: poll, isClosed: poll.isClosed, appConfiguration: .defaultValue))
         }
     }
 }

@@ -1,3 +1,4 @@
+import LoomPayloadTransport
 import XCTest
 @testable import ModelPreviewCore
 
@@ -29,10 +30,15 @@ final class ModelPreviewQueueTests: XCTestCase {
 
         func ping(reply: @escaping () -> Void) { reply() }
 
-        func importModel(_ file: FileHandle, fileExtension: String, reply: @escaping (Data?, String?) -> Void) {
+        func readPayloadPage(_ request: String, index: Int32, reply: @escaping (Int32, Data?) -> Void) { reply(index, nil) }
+        func discardPayload(_ request: String) {}
+
+        @available(macOS 10.15, *)
+        func importModel(_ file: FileHandle, fileExtension: String, request: String, policy: Int32,
+                         reply: @escaping (Data?, String?) -> Void) {
             let data = file.readDataToEndOfFile()
             file.closeFile()
-            let result = { [payload] in reply(payload, nil) }
+            let result = { [payload] in reply(LoomPayloadPages.inline(payload, request: request, kind: policy), nil) }
             lock.lock()
             imported.append(String(decoding: data, as: UTF8.self))
             let paused = self.paused

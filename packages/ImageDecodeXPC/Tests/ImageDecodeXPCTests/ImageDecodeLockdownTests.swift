@@ -83,7 +83,7 @@ final class ImageDecodeLockdownTests: XCTestCase {
 
     func testAppImagePolicyIsForwardedAtStartupAndWhenEnablingLockdown() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        for path in ["Telegram-Mac/app/main.swift", "packages/SettingsUI/Sources/SettingsUI/LockdownSettingsController.swift"] {
+        for path in ["Telegram-Mac/app/main.swift", "packages/SettingsUI/Sources/SettingsUI/LockdownLoomLibrary.swift"] {
             let source = try String(contentsOf: root.appendingPathComponent(path))
             XCTAssertTrue(source.contains("if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }"), path)
         }

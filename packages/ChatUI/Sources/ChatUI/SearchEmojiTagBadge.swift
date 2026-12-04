@@ -30,12 +30,6 @@ public final class SearchEmojiTagBadge: View {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public static func countLayout(_ count: Int, selected: Bool, theme: TelegramPresentationTheme) -> TextViewLayout {
-        let layout = TextViewLayout(.initialize(string: "\(count)", color: selected ? theme.colors.underSelectedColor : theme.colors.grayText, font: .normal(.text)))
-        layout.measure(width: .greatestFiniteMagnitude)
-        return layout
-    }
-
     public static func width(title: TextViewLayout? = nil, count: TextViewLayout?) -> CGFloat {
         return 30 + (title.map { $0.layoutSize.width + 5 } ?? 0) + (count.map { $0.layoutSize.width + 10 } ?? 0)
     }

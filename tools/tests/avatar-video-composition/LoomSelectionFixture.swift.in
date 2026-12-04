@@ -1,0 +1,29 @@
+private final class VideoAvatarLoomSession {
+    let asset: AVComposition
+    let track: AVAssetTrack
+    let holder: AVAsset
+    let quality: String
+    let result = Promise<VideoAvatarGeneratorState>()
+
+    init(asset: AVComposition, track: AVAssetTrack, holder: AVAsset, composition: AVVideoComposition, quality: String, confirm: VideoAvatarLoomLibrary.Confirmation?) {
+        self.asset = asset
+        self.track = track
+        self.holder = holder
+        self.quality = quality
+        result.set(.single(.progress(0)))
+    }
+}
+
+private enum VideoAvatarLoomLibrary {
+    typealias Confirmation = (Signal<URL, NoError>, @escaping () -> Void) -> Void
+
+    private static func make(context: any AccountContextProtocol, session: VideoAvatarLoomSession, caption: String, videoSize: CGSize, initial: VideoScrubberValues) -> VideoAvatarLoomSession? {
+        session
+    }
+
+__PRESENT__
+}
+
+private func videoAvatarLoomController(context: any AccountContextProtocol, configuration: VideoAvatarLoomSession) -> VideoAvatarModalController? {
+    VideoAvatarModalController(context: context, asset: configuration.asset, track: configuration.track, localize: "", quality: configuration.quality, holder: configuration.holder, confirm: nil)
+}

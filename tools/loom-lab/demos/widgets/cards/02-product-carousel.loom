@@ -1,0 +1,50 @@
+title "Product carousel"
+state pos = 0
+state products = [
+    ["name": "Trailhead Rain Jacket", "sub": "Waterproof · 3 colours", "rating": 0.98, "votes": "4.9 (218)", "price": "€129", "old": "", "badge": "NEW", "badgeBg": "#34c759", "g": ["#1b4332", "#2d6a4f", "#52b788"], "s": [0, 0.45, 1], "a": 70, "btn": "View", "primary": true, "send": "Tell me about the jacket"],
+    ["name": "Dune Daypack 22L", "sub": "Recycled nylon", "rating": 0.88, "votes": "4.4 (97)", "price": "€62", "old": "€89", "badge": "−30%", "badgeBg": "#ff3b30", "g": ["#f6d5a2", "#e0a96d", "#b86f3a"], "s": [0, 0.55, 1], "a": 80, "btn": "Details", "primary": false, "send": "Tell me about the daypack"],
+    ["name": "Tide Water Bottle", "sub": "Insulated · 750 ml", "rating": 0.96, "votes": "4.8 (1.2k)", "price": "€34", "old": "", "badge": "2 LEFT", "badgeBg": "#0000008c", "g": ["#a8dadc", "#457b9d", "#1d3557"], "s": [0, 0.5, 1], "a": 85, "btn": "Add", "primary": false, "send": "Add the water bottle"],
+    ["name": "Ember Wool Beanie", "sub": "Merino · one size", "rating": 0.92, "votes": "4.6 (402)", "price": "€28", "old": "", "badge": "STAFF PICK", "badgeBg": "#af52de", "g": ["#ffd166", "#ff8c42", "#ff3b6b"], "s": [0, 0.45, 1], "a": 80, "btn": "Add", "primary": false, "send": "Add the beanie"]
+]
+
+component Btn(label, primary) {
+    Text(label).font(size: 14, weight: .semibold).color(primary ? .white : .text).textAlign(.center).padding(h: 12, v: 5).background(primary ? .blue : .surface).cornerRadius(9)
+}
+
+component Product(p) {
+    VStack(spacing: 0, alignment: .leading) {
+        ZStack(alignment: .topLeading) {
+            Rect().frame(height: 110).fillWidth().gradient(colors: p.g, stops: p.s, angle: p.a)
+            ZStack { Text(p.badge).font(size: 11, weight: .bold).color(.white).padding(h: 8, v: 2).background(p.badgeBg).cornerRadius(9) }.padding(8)
+        }
+        VStack(spacing: 0, alignment: .leading) {
+            Text(p.name).bold()
+            Text(p.sub).font(size: 11).color(.secondary)
+            HStack(spacing: 6) {
+                ZStack(alignment: .leading) { Rect().frame(width: 60, height: 5).fill(.track); Rect().frame(width: 60 * p.rating, height: 5).fill(.orange) }.cornerRadius(3).clip()
+                Text(p.votes).font(size: 11).color(.secondary)
+            }.padding(top: 3)
+            HStack(spacing: 4, alignment: .bottom) {
+                Text(p.price).font(size: 16, weight: .heavy)
+                if p.old != "" { Text(p.old).font(size: 12).color(.secondary).strikethrough().padding(bottom: 2) }
+            }.padding(top: 4)
+            VStack(spacing: 0) {
+                Text(p.btn).font(size: 13, weight: .semibold).color(p.primary ? .white : .text).textAlign(.center).fillWidth().padding(v: 6).background(p.primary ? .blue : .surface).cornerRadius(9).onTap { emit("send", p.send) }
+            }.padding(top: 8)
+        }.padding(top: 9, leading: 11, trailing: 11, bottom: 11)
+    }.frame(width: 184).background(.card).border(.separator, 1).cornerRadius(14).clip()
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack { Text("Autumn picks").font(size: 16, weight: .bold); Spacer(); Text("4 items · free shipping").font(size: 12).color(.secondary) }.padding(bottom: 8)
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 10, alignment: .top) { for p in products key p.name { Product(p: p) } }.offset(x: -pos * 194).animation(.smooth)
+    }.fillWidth().clip()
+    HStack {
+        Btn(label: "Prev", primary: false).onTap { pos = max(0, pos - 1) }
+        Spacer()
+        HStack(spacing: 6) { for i in range(3) { Circle().frame(width: 7, height: 7).fill(i == pos ? .blue : .track) } }
+        Spacer()
+        Btn(label: "Next", primary: false).onTap { pos = min(2, pos + 1) }
+    }.padding(top: 10)
+}.font(size: 14).lineHeight(1.3)

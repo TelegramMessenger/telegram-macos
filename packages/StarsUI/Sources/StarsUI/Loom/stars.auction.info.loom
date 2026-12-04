@@ -1,0 +1,31 @@
+meta presentation = "modal"
+meta button = "Monetization.Intro.Understood"
+meta width = 340
+meta background = "card"
+meta modalBackground = "card"
+meta analytics = "gifts.auction.about"
+
+import stars
+import ui
+
+state gift = ["roundSize": nil, "sticker": ""] from stars.auctionInfo()
+
+on primary() { ui.done() }
+
+FillScreen(bottom: 30) {
+    SectionGap()
+    VStack(spacing: 20, alignment: .center) {
+        Media(gift.sticker).frame(width: 100, height: 100).id("gift")
+        Text {
+            Span(l10n("Star.Auction.Info.Title"))
+            Span("\n")
+            Span(l10n("Star.Auction.Info.Subtitle")).font(size: 13, weight: .regular).color(.secondary)
+        }.font(.title).color(.text).textAlign(.center).id("heading")
+        let roundSize = gift.roundSize ?? 50
+        OptionsList(options: [
+            ["image": "icon.auctionTopBidders", "title": l10n("Star.Auction.Info.TopBidders", roundSize), "text": l10n("Star.Auction.Info.TopBiddersDescription", roundSize, roundSize)],
+            ["image": "icon.auctionBidCarryover", "title": l10n("Star.Auction.Info.BidCarryover"), "text": l10n("Star.Auction.Info.BidCarryoverDescription", roundSize)],
+            ["image": "icon.auctionMissedBidders", "title": l10n("Star.Auction.Info.MissedBidders"), "text": l10n("Star.Auction.Info.MissedBiddersDescription")]
+        ]).id("options")
+    }.padding(h: 20).fillWidth().pixelCenter("round")
+}.background(.card)

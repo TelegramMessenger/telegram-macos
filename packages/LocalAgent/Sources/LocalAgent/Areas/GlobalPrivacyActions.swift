@@ -28,17 +28,17 @@ public struct LocalAgentGlobalPrivacy: Equatable {
     var messagesText: String {
         switch messages {
         case "premium":
-            return L10n.globalPrivacyActionsContactsAndPremium
+            return L.globalPrivacyActions.contactsAndPremium
         case "paid":
-            return L10n.globalPrivacyActionsPaidMessagesOther(Int(stars ?? 0))
+            return L.globalPrivacyActions.paidMessages(Int(stars ?? 0))
         default:
-            return L10n.globalPrivacyActionsEverybody
+            return L.globalPrivacyActions.everybody
         }
     }
 
     var giftsText: String {
-        let accepted = acceptedGifts.isEmpty ? L10n.globalPrivacyActionsNoGifts : acceptedGifts.joined(separator: ", ")
-        return L10n.globalPrivacyActionsGiftsSummary(accepted, giftButton ? L10n.globalPrivacyActionsGiftButtonShown : L10n.globalPrivacyActionsGiftButtonHidden)
+        let accepted = acceptedGifts.isEmpty ? L.globalPrivacy.actionsNoGifts : acceptedGifts.joined(separator: ", ")
+        return L.globalPrivacyActions.giftsSummary(accepted, giftButton ? L.globalPrivacyActions.giftButtonShown : L.globalPrivacyActions.giftButtonHidden)
     }
 }
 
@@ -54,11 +54,11 @@ public extension LocalAgentGlobalPrivacyEnvironment {
     }
 
     func setMessagesPrivacy(_ value: String, stars: Int?) -> String? {
-        return L10n.globalPrivacyActionsMessagePrivacyUnavailable
+        return L.globalPrivacy.actionsMessagePrivacyUnavailable
     }
 
     func setGiftsPrivacy(accept: [String], giftButton: Bool) -> String? {
-        return L10n.globalPrivacyActionsGiftPrivacyUnavailable
+        return L.globalPrivacy.actionsGiftPrivacyUnavailable
     }
 }
 
@@ -68,17 +68,17 @@ extension LocalAgentActionDispatcher {
 
     func performGlobalPrivacy(key: String, params: [String: Any], rule: LocalAgentRule) -> Result<Any, LocalAgentActionError> {
         guard let current = environment.globalPrivacy() else {
-            return .failure(.failed(L10n.globalPrivacyActionsPrivacySettingsLoadFailed))
+            return .failure(.failed(L.globalPrivacy.actionsPrivacySettingsLoadFailed))
         }
         if key == "messages" {
             guard let audience = LocalAgentActionDispatcher.string(params["audience"])?.lowercased(), ["everybody", "premium", "paid"].contains(audience) else {
                 return .failure(.invalid("for messages, audience is everybody, premium (contacts and Premium users only) or paid (with stars)"))
             }
             if audience != "everybody" && !current.messagesLimitAvailable {
-                return .failure(.failed(L10n.globalPrivacyActionsMessagePrivacyPremiumRequired))
+                return .failure(.failed(L.globalPrivacy.actionsMessagePrivacyPremiumRequired))
             }
             if audience == "paid" && !current.paidAvailable {
-                return .failure(.failed(L10n.globalPrivacyActionsPaidMessagesUnavailable))
+                return .failure(.failed(L.globalPrivacy.actionsPaidMessagesUnavailable))
             }
             var stars: Int?
             if audience == "paid" {
@@ -94,13 +94,13 @@ extension LocalAgentActionDispatcher {
             let text: String
             switch audience {
             case "premium":
-                text = L10n.globalPrivacyActionsLimitMessagesConfirmation
+                text = L.globalPrivacy.actionsLimitMessagesConfirmation
             case "paid":
-                text = L10n.globalPrivacyActionsPaidMessagesConfirmationOther(Int(stars ?? 0))
+                text = L.globalPrivacy.actionsPaidMessagesConfirmation(Int(stars ?? 0))
             default:
-                text = L10n.globalPrivacyActionsFreeMessagesConfirmation
+                text = L.globalPrivacy.actionsFreeMessagesConfirmation
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.globalPrivacyActionsChangeWhoCanMessageYouTitle, text: text, actionTitle: L10n.globalPrivacyActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.globalPrivacy.actionsChangeWhoCanMessageYouTitle, text: text, actionTitle: L.globalPrivacy.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setMessagesPrivacy(audience, stars: stars) {
                     return .failure(.failed(error))
                 }
@@ -108,7 +108,7 @@ extension LocalAgentActionDispatcher {
             }
         }
         guard current.premium else {
-            return .failure(.failed(L10n.globalPrivacyActionsGiftPrivacyPremiumRequired))
+            return .failure(.failed(L.globalPrivacy.actionsGiftPrivacyPremiumRequired))
         }
         var accept = current.acceptedGifts
         if let raw = params["accept"] {
@@ -126,8 +126,8 @@ extension LocalAgentActionDispatcher {
             return .success(["setting": key, "gifts": current.giftsText, "changed": false])
         }
         let refused = LocalAgentActionDispatcher.giftKinds.filter { !accept.contains($0) }
-        let text = L10n.globalPrivacyActionsGiftPrivacyConfirmation(accept.isEmpty ? L10n.globalPrivacyActionsNoGifts : accept.joined(separator: ", "), refused.isEmpty ? "" : L10n.globalPrivacyActionsAndRefuse + refused.joined(separator: ", "), giftButton ? L10n.globalPrivacyActionsShown : L10n.globalPrivacyActionsHidden)
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.globalPrivacyActionsChangeWhichGiftsYouAcceptTitle, text: text, actionTitle: L10n.globalPrivacyActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        let text = L.globalPrivacy.actionsGiftPrivacyConfirmation(accept.isEmpty ? L.globalPrivacy.actionsNoGifts : accept.joined(separator: ", "), refused.isEmpty ? "" : L.globalPrivacy.actionsAndRefuse + refused.joined(separator: ", "), giftButton ? L.globalPrivacy.actionsShown : L.globalPrivacy.actionsHidden)
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.globalPrivacy.actionsChangeWhichGiftsYouAcceptTitle, text: text, actionTitle: L.globalPrivacy.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
             if let error = self.environment.setGiftsPrivacy(accept: accept, giftButton: giftButton) {
                 return .failure(.failed(error))
             }
@@ -177,7 +177,7 @@ extension TelegramAgentEnvironment {
 
     func setMessagesPrivacy(_ value: String, stars: Int?) -> String? {
         guard let settings = wait(context.engine.privacy.requestAccountPrivacySettings(), timeout: 20) else {
-            return L10n.globalPrivacyActionsPrivacySettingsLoadFailed
+            return L.globalPrivacy.actionsPrivacySettingsLoadFailed
         }
         var global = settings.globalSettings
         switch value {
@@ -189,20 +189,20 @@ extension TelegramAgentEnvironment {
             global.nonContactChatsPrivacy = .everybody
         }
         guard wait(context.engine.privacy.updateGlobalPrivacySettings(settings: global) |> map { _ -> Bool in false } |> then(.single(true)) |> take(1), timeout: 20) == true else {
-            return L10n.globalPrivacyActionsRequestTimedOut
+            return L.globalPrivacy.actionsRequestTimedOut
         }
         return nil
     }
 
     func setGiftsPrivacy(accept: [String], giftButton: Bool) -> String? {
         guard let settings = wait(context.engine.privacy.requestAccountPrivacySettings(), timeout: 20) else {
-            return L10n.globalPrivacyActionsPrivacySettingsLoadFailed
+            return L.globalPrivacy.actionsPrivacySettingsLoadFailed
         }
         var global = settings.globalSettings
         global.disallowedGifts = TelegramAgentEnvironment.disallowedGifts(accepting: accept)
         global.displayGiftButton = giftButton
         guard wait(context.engine.privacy.updateGlobalPrivacySettings(settings: global) |> map { _ -> Bool in false } |> then(.single(true)) |> take(1), timeout: 20) == true else {
-            return L10n.globalPrivacyActionsRequestTimedOut
+            return L.globalPrivacy.actionsRequestTimedOut
         }
         return nil
     }

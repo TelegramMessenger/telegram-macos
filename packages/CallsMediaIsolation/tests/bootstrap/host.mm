@@ -27,7 +27,7 @@ static void check(bool condition, const std::string &message) {
 
 static uint64_t now() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 
-class PrintSink : public rtc::LogSink {
+class PrintSink : public webrtc::LogSink {
 public:
     void OnLogMessage(const std::string &message) override {
         printf("rtc %s", message.c_str());
@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
     static PrintSink sink;
-    rtc::LogMessage::AddLogToStream(&sink, rtc::LS_WARNING);
+    webrtc::LogMessage::AddLogToStream(&sink, webrtc::LS_WARNING);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 90 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         printf("RESULT FAIL harness timed out\n");
         fflush(stdout);

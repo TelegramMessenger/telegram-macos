@@ -2,7 +2,7 @@ import XCTest
 import SwiftSignalKit
 @testable import LocalAgent
 
-final class LocalAgentLiveHooksTests: XCTestCase {
+final class LocalAgentLiveHooksTests: LocalAgentTestCase {
     private let client = LocalAgentClient(requirement: "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"6N38VWS5BX\"")
     private let chat: Int64 = 1
     private var hookId: Int?

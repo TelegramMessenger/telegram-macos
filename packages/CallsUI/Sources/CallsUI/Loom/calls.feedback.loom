@@ -1,0 +1,78 @@
+title "CallFeedback.Title"
+meta presentation = "modal"
+meta button = "Modal.Send"
+meta closeButton = true
+meta headerContentInset = 56
+meta returnKey = "primary"
+meta width = 300
+meta height = 300
+meta analytics = "call.feedback"
+
+import calls
+import ui
+
+state call = ["id": 0, "accessHash": 0]
+state stars = 0
+state userInitiated = false
+state video = false
+state picked = []
+state comment = ""
+state logs = true
+state submitted = false
+
+component ReasonSwitch(title, on, id) {
+    HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
+        .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.id(id)
+}
+
+func allReasons() = [
+    ["tag": "distorted_video", "title": l10n("CallFeedback.VideoReasonDistorted"), "video": true],
+    ["tag": "pixelated_video", "title": l10n("CallFeedback.VideoReasonLowQuality"), "video": true],
+    ["tag": "echo", "title": l10n("CallFeedback.ReasonEcho"), "video": false],
+    ["tag": "noise", "title": l10n("CallFeedback.ReasonNoise"), "video": false],
+    ["tag": "interruptions", "title": l10n("CallFeedback.ReasonInterruption"), "video": false],
+    ["tag": "distorted_speech", "title": l10n("CallFeedback.ReasonDistortedSpeech"), "video": false],
+    ["tag": "silent_local", "title": l10n("CallFeedback.ReasonSilentLocal"), "video": false],
+    ["tag": "silent_remote", "title": l10n("CallFeedback.ReasonSilentRemote"), "video": false],
+    ["tag": "dropped", "title": l10n("CallFeedback.ReasonDropped"), "video": false]
+]
+func hashtags() = join(map(filter(allReasons(), r => contains(picked, r.tag)), r => "#" + r.tag), " ")
+func message() = comment + (comment != "" && count(picked) > 0 ? "\n" : "") + hashtags()
+
+on toggle(id) {
+    if id == "logs" {
+        logs = !logs
+    } else {
+        picked = contains(picked, id) ? filter(picked, t => t != id) : picked + [id]
+    }
+}
+on primary() {
+    if !submitted {
+        submitted = true
+        calls.rate(call, stars, message(), userInitiated, logs)
+        ui.done()
+    }
+}
+on submit(id) {
+    if id == "comment" { emit("primary") }
+}
+
+Screen {
+    let reasons = filter(allReasons(), r => video || !r.video)
+    Header(text: l10n("CallFeedback.WhatWentWrong"))
+    Card {
+        for r, i in reasons {
+            if i > 0 { RowSeparator() }
+            ReasonSwitch(title: r.title, on: contains(picked, r.tag), id: r.tag)
+        }
+    }
+    SectionGap()
+    Card {
+        InputRow(text: $comment, id: "comment", placeholder: l10n("CallFeedback.AddComment"), limit: 255, counter: true)
+    }
+    SectionGap()
+    Card {
+        ReasonSwitch(title: l10n("CallFeedback.IncludeLogs"), on: logs, id: "logs")
+    }
+    Footer(text: l10n("CallFeedback.IncludeLogsInfo"))
+}

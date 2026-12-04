@@ -1,0 +1,18 @@
+import telegram
+import time
+import text
+
+state context = [:]
+state now = 1795392000 from time.now(60000, false)
+state balance = nil from telegram.stars.balance()
+
+on invoke(input) {}
+
+on change(name) {
+    if name == "balance" && balance != nil {
+        let amount = text.number(balance.amount ?? "0") ?? 0
+        emit("balanceSnapshot", ["ts": round(now), "amount": amount])
+    }
+}
+
+Text("Stars Snapshot")

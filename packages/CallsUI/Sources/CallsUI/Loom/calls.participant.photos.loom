@@ -1,0 +1,83 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+
+state width = 190
+state height = 194
+state gallery = ["count": 1, "loaded": false]
+state title = ""
+state page = 0
+state transition = "fade"
+state dotDuration = 0.2
+
+func photos() = gallery.count
+func dotStart(index) = max(0, min(index - 3, photos() - 7))
+
+func select(index, effect) {
+    if index >= 0 && index < photos() && index != page {
+        dotDuration = min(0.35, 0.2 + max(0, abs(dotStart(index) - dotStart(page)) - 1) * 0.03)
+        transition = effect
+        page = index
+    }
+}
+
+func previous() {
+    select(page - 1, "pushFromLeft")
+}
+
+func next() {
+    select((page + 1) % photos(), "pushFromRight")
+}
+
+on page(id, index) {
+    select(index, index > page ? "pushFromRight" : "pushFromLeft")
+}
+
+component ParticipantPhotoDots() {
+    let start = dotStart(page)
+    let visible = min(photos(), 7)
+    let leading = (width - (visible - 1) * 12 - 15) / 2
+    ZStack(alignment: .topLeading) {
+        for index in range(0, 10) key index {
+            if index < photos() {
+                Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>")
+                    .color(index == page ? "white" : "#ffffff80").rasterize(true).hardEdges()
+                    .padding(4.5).frame(width: 15, height: 15).margin(leading: (index - start) * 12)
+                    .opacity(index >= start && index < start + visible ? 1 : 0)
+                    .animation(duration: dotDuration, curve: "easeInOut", appear: "pixelSteps").accessibility(role: "none")
+            }
+        }
+        for slot in range(0, 7) key slot {
+            if slot < visible {
+                let index = start + slot
+                Rect().background("clear").frame(width: 15, height: 15).margin(leading: slot * 12)
+                    .onTap { emit("page", "photos", index) }
+                    .accessibility(l10n("VoiceOver.Common.PageOf", index + 1, photos()), role: "button", selected: index == page)
+            }
+        }
+    }.frame(width: visible * 12 + 15, height: 15).clip()
+        .margin(leading: leading, top: height - 23)
+}
+
+ZStack(alignment: .topLeading) {
+    Media("participantPhoto:" + str(page) + ":" + transition + ":" + str(gallery.loaded))
+        .frame(width: width, height: height).accessibility(role: "none")
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            Rect().background("clear").frame(width: width / 2, height: height)
+                .accessibility(role: "none").onTap { previous() }.id("previous")
+            Rect().background("clear").frame(width: width - width / 2, height: height)
+                .accessibility(role: "none").onTap { next() }.id("next")
+        }
+        ParticipantPhotoDots()
+    }.aboveNatives()
+}.frame(width: width, height: height)
+    .cornerRadius(topLeading: 16, topTrailing: 16, bottomLeading: 4, bottomTrailing: 4).clip()
+    .id("photos").onSwipe { if direction > 0 { next() } else { previous() } }
+    .accessibility(photos() > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, photos()) : title, role: "groupWithChildren")
+    .accessibilityAction(photos() > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) {
+        let index = (page + (action == 0 ? photos() - 1 : 1)) % photos()
+        select(index, index > page ? "pushFromRight" : "pushFromLeft")
+    }

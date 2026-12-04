@@ -1,0 +1,530 @@
+meta typeFocus = "search"
+meta autoFocus = false
+meta presentation = "modal"
+meta header = false
+meta width = 360
+meta height = 400
+meta size = "fixed"
+meta fitHeight = 600
+meta structuralAnimation = 0
+meta background = "card"
+meta modalBackground = "card"
+meta buttonEnabled = "canConfirm"
+meta returnKey = "returnPressed"
+meta ready = "ready"
+
+import share
+import ui
+
+state hasLink = false
+state hasFolders = true
+state hasCaptionView = true
+state blockCaptionView = false
+state multipleSelection = true
+state mutableSelection = true
+state alwaysEnableDone = false
+state selectTopics = true
+state canSelectCommunity = false
+state isForward = false
+state limit = 0
+state placeholderKey = "ShareModal.Search.Placeholder"
+state comment = ""
+state commentEntities = []
+state query = ""
+state searchFocused = false
+state searchClearTick = 0
+state tokenText = ""
+state folderId = 0
+state destinations = []
+state tokens = []
+state failedTokenIds = []
+state threadIds = [:]
+state defaultsApplied = false
+state submitting = false
+state canConfirm = false
+state ready = false
+state highlighted = ""
+
+state foldersData = ["ready": false, "folders": [], "defaultId": 0] from share.folders()
+state defaultsData = ["ready": false, "selected": []] from share.defaults()
+state items = ["ready": false, "rows": [], "communityChildren": [:]] from share.items(query, searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
+
+func showCaption() = multipleSelection && !blockCaptionView
+func inDestination() = count(destinations) > 0
+func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == folderId))
+func showFolders() = hasFolders && !inDestination() && query == "" && !(searchFocused && !multipleSelection) && any(foldersData.folders, folder => folder.id != 0)
+func isPicked(row) = row.isCommunity && selectTopics && !canSelectCommunity ? any(items.communityChildren[row.peerId] ?? [], cid => any(tokens, t => t.id == cid)) : any(tokens, t => t.id == row.peerId)
+func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title])
+func headerHeight() = 50 + (showFolders() ? 30 : 0)
+func findRow(id) = first(items.rows, r => r.id == id)
+func firstActionableRow() = first(items.rows, r => r.kind != "separator")
+func actionableIds() = map(filter(items.rows, r => r.kind != "separator"), r => r.id)
+func highlightedRow() = highlighted == "" ? nil : first(items.rows, r => r.id == highlighted)
+func countsForLimit(list) = count(filter(list, t => t.countsTowardLimit))
+
+on change(name) {
+    if name == "defaultsData" && defaultsData.ready && !defaultsApplied {
+        defaultsApplied = true
+        if count(defaultsData.selected) > 0 {
+            tokens = defaultsData.selected
+        }
+        canConfirm = count(tokens) > 0 || alwaysEnableDone
+    }
+    if name == "foldersData" && foldersData.ready {
+        if count(foldersData.folders) > 0 && !any(foldersData.folders, f => f.id == folderId) {
+            folderId = foldersData.defaultId
+        }
+    }
+    if (name == "items" || name == "defaultsData") && items.ready && defaultsData.ready {
+        ready = true
+    }
+}
+
+on clearSearch() {
+    query = ""
+    tokenText = ""
+    searchClearTick += 1
+}
+
+on cancelPending() {
+    submitting = false
+    share.resetPending()
+}
+
+on popDest() {
+    if count(destinations) > 0 {
+        emit("cancelPending")
+        destinations = slice(destinations, 0, count(destinations) - 1)
+        share.navigated("back")
+        emit("clearSearch")
+    }
+}
+
+on dismissTapped() {
+    if inDestination() {
+        emit("popDest")
+    } else {
+        ui.done(false)
+    }
+}
+
+on close() {
+    if inDestination() {
+        emit("popDest")
+    } else {
+        ui.done(false)
+    }
+}
+
+on select(id, index) {
+    if id == "folders" && index >= 0 && index < count(foldersData.folders) {
+        folderId = foldersData.folders[index].id
+    }
+}
+
+on searchChanged(value) {
+    let next = trim(value.query ?? "")
+    if next != query { highlighted = "" }
+    query = next
+    searchFocused = value.focused == true
+}
+
+on tokenTextChanged(value) {
+    let next = trim(value ?? "")
+    if next != query { highlighted = "" }
+    query = next
+    emit("cancelPending")
+}
+
+on removeToken(removed) {
+    let id = str(removed)
+    tokens = filter(tokens, t => t.id != id)
+    failedTokenIds = filter(failedTokenIds, x => x != id)
+    canConfirm = count(tokens) > 0 || alwaysEnableDone
+    emit("cancelPending")
+    if showCaption() {
+        share.updateMentions("mentionPicked", comment, commentEntities, map(tokens, "id"), "commentBar")
+    }
+}
+
+on togglePeer(peerId, title, countsTowardLimit, threadId) {
+    if any(tokens, t => t.id == peerId) {
+        tokens = filter(tokens, t => t.id != peerId)
+        failedTokenIds = filter(failedTokenIds, x => x != peerId)
+    } else {
+        if limit > 0 && countsTowardLimit && countsForLimit(tokens) >= limit {
+            share.limitReached()
+        } else {
+            tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit])
+            if threadId != "" {
+                threadIds[peerId] = threadId
+            }
+            if query != "" {
+                emit("clearSearch")
+            }
+        }
+    }
+    canConfirm = count(tokens) > 0 || alwaysEnableDone
+    emit("cancelPending")
+    if showCaption() {
+        share.updateMentions("mentionPicked", comment, commentEntities, map(tokens, "id"), "commentBar")
+    }
+}
+
+on activateRow(rowId, activation) {
+    let row = findRow(rowId)
+    if row != nil {
+        if row.kind == "ai" {
+            if !submitting {
+                submitting = true
+                share.sendToAI("aiSent", row.aiId, comment)
+            }
+        } else if row.kind == "topic" {
+            if inDestination() {
+                let dest = last(destinations)
+                if multipleSelection {
+                    emit("togglePeer", dest.peerId, dest.title, true, row.threadId)
+                    emit("popDest")
+                } else if !submitting {
+                    submitting = true
+                    share.selectRecipient("recipientDone", dest.peerId, row.threadId, comment, commentEntities, activation)
+                }
+            }
+        } else if row.kind == "peer" || row.kind == "secret" {
+            if row.isCommunity && selectTopics {
+                emit("cancelPending")
+                destinations.append(["kind": "community", "peerId": row.peerId, "title": row.tokenTitle, "monoforum": false])
+                share.navigated("community")
+                emit("clearSearch")
+            } else if row.isForum && selectTopics && !(multipleSelection && isPicked(row)) {
+                emit("cancelPending")
+                destinations.append(["kind": "forum", "peerId": row.peerId, "title": row.tokenTitle, "monoforum": row.isMonoforum])
+                share.navigated("forum")
+                emit("clearSearch")
+            } else if row.premiumRequired {
+                share.premiumRequired(row.peerId)
+            } else if multipleSelection && row.selectable {
+                emit("togglePeer", row.peerId, row.tokenTitle, row.countsTowardLimit, "")
+            } else if !submitting {
+                submitting = true
+                share.selectRecipient("recipientDone", row.peerId, "", comment, commentEntities, activation)
+            }
+        }
+    }
+}
+
+on open(id) {
+    emit("activateRow", id, "rowAction")
+}
+
+on pick(id) {
+    emit("activateRow", id, "rowAction")
+}
+
+on menu(id) {
+    let row = findRow(id)
+    if row != nil && row.kind == "peer" && mutableSelection {
+        ui.menu("rowMenu", [["title": l10n("ShareModal.Select"), "id": id, "icon": "menu_select_messages"]])
+    }
+}
+
+on rowMenu(rowId) {
+    let row = findRow(rowId)
+    if row != nil && mutableSelection {
+        if row.isCommunity && selectTopics {
+            emit("cancelPending")
+            destinations.append(["kind": "community", "peerId": row.peerId, "title": row.tokenTitle, "monoforum": false])
+            share.navigated("community")
+            emit("clearSearch")
+        } else if row.premiumRequired {
+            share.premiumRequired(row.peerId)
+        } else {
+            multipleSelection = true
+            emit("togglePeer", row.peerId, row.tokenTitle, row.countsTowardLimit, "")
+        }
+    }
+}
+
+on shareMenu(choice) {
+    if choice == "copy" && hasLink {
+        share.copyLink()
+        ui.toast(l10n("Share.Link.Copied"))
+    }
+}
+
+on commentChanged(text, entities) {
+    comment = text
+    commentEntities = entities
+    emit("cancelPending")
+    if showCaption() {
+        share.updateMentions("mentionPicked", comment, commentEntities, map(tokens, "id"), "commentBar")
+    }
+}
+
+on emojiPicked(text, fileId) {
+    let offset = utf16(comment)
+    comment = comment + text
+    if fileId != nil && fileId != "" {
+        commentEntities.append(["type": "customEmoji", "offset": offset, "length": utf16(text), "text": text, "fileId": fileId])
+    }
+    emit("cancelPending")
+    ui.focus("comment")
+}
+
+on mentionPicked(newComment, newEntities) {
+    comment = newComment
+    commentEntities = newEntities
+    emit("cancelPending")
+}
+
+on sendMenu(choice) {
+    if canConfirm {
+        if choice == "silent" {
+            emit("doSubmit", "silent", 0, "sendMenu")
+        } else if choice == "schedule" {
+            share.pickScheduleDate("schedulePicked")
+        }
+    }
+}
+
+on schedulePicked(timestamp) {
+    if timestamp != nil && timestamp > 0 {
+        emit("doSubmit", "schedule", timestamp, "sendMenu")
+    }
+}
+
+on doSubmit(mode, scheduleDate, activation) {
+    if !submitting && (count(tokens) > 0 || alwaysEnableDone) {
+        submitting = true
+        failedTokenIds = []
+        share.submit("submitDone", map(tokens, "id"), threadIds, comment, commentEntities, mode, scheduleDate, activation)
+    }
+}
+
+on primary() {
+    emit("doSubmit", "normal", 0, "sendButton")
+}
+
+on key(name) {
+    if name == "down" {
+        emit("moveHighlight", 1)
+    } else if name == "up" {
+        emit("moveHighlight", -1)
+    } else {
+        ui.pass()
+    }
+}
+
+on moveHighlight(delta) {
+    let ids = actionableIds()
+    let n = count(ids)
+    if n > 0 {
+        let i = findIndex(ids, x => x == highlighted)
+        let next = i < 0 ? (delta > 0 ? 0 : n - 1) : clamp(i + delta, 0, n - 1)
+        highlighted = ids[next]
+        ui.revealMinimal(ids[next], delta > 0 ? "top" : "bottom")
+    }
+}
+
+on returnPressed() {
+    if highlightedRow() != nil {
+        emit("activateRow", highlighted, "returnKey")
+    } else if query != "" {
+        let first = firstActionableRow()
+        if first != nil {
+            emit("activateRow", first.id, "returnKey")
+        }
+    } else if count(tokens) > 0 || alwaysEnableDone {
+        emit("doSubmit", "normal", 0, "returnKey")
+    } else if isForward {
+        let first = firstActionableRow()
+        if first != nil {
+            emit("activateRow", first.id, "returnKey")
+        }
+    }
+}
+
+on aiSent() {
+    submitting = false
+    ui.done(true)
+}
+
+on recipientDone(status) {
+    submitting = false
+    if status == "done" {
+        ui.done(true)
+    } else if status == "incomplete" {
+        ui.done(false)
+    }
+}
+
+on submitDone(result) {
+    submitting = false
+    let status = result.status ?? ""
+    if status == "done" {
+        ui.done(true)
+    } else if status == "incomplete" {
+        ui.done(false)
+    } else if status == "blocked" {
+        failedTokenIds = result.failedIds ?? []
+        let target = result.target ?? ""
+        let reason = result.reason ?? ""
+        if target == "comment" {
+            ui.shake("comment")
+            if reason != "" {
+                share.tooltip("commentSeparator", reason)
+            }
+        } else if target == "token" && reason != "" {
+            share.tooltip("tokenField", reason, result.targetId ?? "")
+        }
+    }
+}
+
+component SecretPeerRow(row, picked) {
+    HStack(spacing: 0) {
+        Image(row.avatar).frame(width: 36, height: 36)
+        VStack(spacing: 1, alignment: .leading) {
+            Text(row.title).font(size: 14, weight: .medium).color(.accent).lineLimit(1)
+            if row.status != "" {
+                Text(row.status).font(.body).color(.secondary).lineLimit(1)
+            }
+        }.padding(leading: 10)
+        Spacer()
+        if multipleSelection && row.selectable {
+            Checkbox(selected: picked).transition("bounce").padding(leading: 10)
+        }
+    }.padding(leading: 10, top: 2, trailing: 10).frame(height: 47).fillWidth().pressColor("#00000000")
+        .onTap { emit("open", row.id) }.id(row.id)
+}
+
+component TopicRow(row) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            if row.topicMedia != "" {
+                Media(row.topicMedia).frame(width: 30, height: 30)
+            } else {
+                Image(row.avatar).frame(width: 30, height: 30)
+            }
+            Text(row.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).padding(leading: 10)
+            Spacer()
+        }.pixelCenter().padding(h: 10).frame(height: 49).fillWidth().pressColor("#00000000")
+            .onTap { emit("open", row.id) }.id(row.id)
+        Divider().padding(leading: 50)
+    }.fillWidth()
+}
+
+component ShareListRow(row) {
+    if row.kind == "separator" {
+        HStack(spacing: 0) {
+            Text(row.title).font(size: 12).color(.secondary).lineLimit(1)
+            Spacer()
+        }.pixelCenter().padding(h: 10).frame(height: 20).fillWidth().background(.surface).id(row.id)
+    } else if row.kind == "topic" {
+        TopicRow(row: row)
+    } else if row.kind == "secret" {
+        VStack(spacing: 0) {
+            SecretPeerRow(row: row, picked: isPicked(row))
+            if row.separator { Divider().padding(leading: 56) } else { Spacer().frame(height: 1) }
+        }.fillWidth()
+    } else if row.kind == "ai" {
+        VStack(spacing: 0) {
+            PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: "secondary", height: 48, photo: 36, inset: 10, photoBadge: row.photoBadge)
+            Divider().padding(leading: 56)
+        }.fillWidth()
+    } else {
+        VStack(spacing: 0) {
+            PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: row.statusColor, badge: row.badge, mark: row.mark, markWidth: row.markWidth, leftMark: row.leftMark, trust: row.trust, height: 48, photo: 36, inset: 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidBadge: row.paidBadge, paidWidth: row.paidWidth, monoforum: row.monoforum)
+            if row.separator { Divider().padding(leading: 56) } else { Spacer().frame(height: 1) }
+        }.fillWidth()
+    }
+}
+
+VStack(spacing: 0) {
+    VStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                ImageButton(image: inDestination() ? "icon.chatNavigationBack" : "icon.shareModalClose", width: 30, height: 30)
+                    .id("dismiss")
+                    .accessibility(l10n(inDestination() ? "VoiceOver.Common.Back" : "VoiceOver.Common.Close"))
+                    .onTap { emit("dismissTapped") }
+            }.padding(leading: 10, top: 10)
+
+            HStack(spacing: 0) {
+                if showCaption() {
+                    TokenField(l10n(placeholderKey), text: $tokenText, tokens: tokenItems(), failed: failedTokenIds)
+                        .id("tokenField")
+                        .fillWidth()
+                        .onChange { emit("tokenTextChanged", newValue) }
+                        .onRemove { emit("removeToken", id) }
+                } else {
+                    Media("share:search").value(searchClearTick).frame(height: 30).fillWidth().id("search")
+                        .onChange { emit("searchChanged", newValue) }
+                        .onTap { emit("returnPressed") }
+                }
+            }.padding(leading: 50, top: 10, bottom: 10, trailing: hasLink ? 50 : 10).fillWidth()
+
+            if hasLink {
+                HStack(spacing: 0) {
+                    ImageButton(image: "icon.modalShare", width: 30, height: 30)
+                        .id("shareButton")
+                        .accessibility(l10n("VoiceOver.Common.Share"))
+                        .onTap { ui.menu("shareMenu", [["title": l10n("Modal.CopyLink"), "id": "copy", "icon": "menu_copy_link"]]) }
+                }.padding(top: 10, trailing: 10).alignSelf(.topTrailing)
+            }
+        }.fillWidth()
+
+        if showFolders() {
+            TabStrip(tabs: map(foldersData.folders, "title"), selected: activeFolderIndex(), height: 30, left: 10, right: 10, top: 0, bottom: 5, size: 13, weight: "regular", active: "text", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
+        } else {
+            Divider().fillWidth().id("topSeparator")
+        }
+    }.background(.card).fillWidth().id("topBar")
+
+    ScrollView {
+        if items.ready && count(items.rows) == 0 {
+            VStack(spacing: 8) {
+                Spacer()
+                Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+                Text(l10n("RequestJoin.List.SearchEmpty.Header")).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(h: 24, top: 8)
+                if query != "" {
+                    Text(l10n("RequestJoin.List.SearchEmpty", substring(query, 0, 80))).font(size: 13).color(.secondary).textAlign(.center).padding(h: 24)
+                }
+                Spacer()
+            }.fillWidth().frame(height: max(240, 400 - headerHeight() - (showCaption() ? 50 : 0))).id("empty")
+        } else {
+            List(spacing: 0) {
+                for row in items.rows key row.id {
+                    ShareListRow(row: row).background(row.id == highlighted && row.kind != "separator" ? "highlight" : "clear")
+                }
+            }.fillWidth()
+        }
+    }.fillWidth().grow().id("listScroll")
+
+    if showCaption() {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0, alignment: .bottom) {
+                VStack(spacing: 0) {
+                    TextField(l10n("PreviewSender.CommentPlaceholder"), text: $comment)
+                        .rich(["entities": commentEntities, "transforms": true, "selectOnShake": false, "measurementWidth": "available"])
+                        .frame(minHeight: 50, maxHeight: 180).fillWidth().id("comment")
+                        .onChange { emit("commentChanged", comment, newValue.entities ?? commentEntities) }
+                        .onTap { emit("returnPressed") }
+                }.padding(leading: 10).fillWidth()
+                HStack(spacing: 20) {
+                    ImageButton(image: "icon.chatEntertainment")
+                        .id("emojiButton")
+                        .accessibility(l10n("VoiceOver.Common.Emoji"))
+                        .onHover { if hovering { share.showEmoji("emojiPicked", "emojiButton") } }
+                        .onTap { share.showEmoji("emojiPicked", "emojiButton") }
+                    ImageButton(image: "icon.chatSendMessage", enabled: canConfirm)
+                        .id("sendButton")
+                        .accessibility(l10n("VoiceOver.MessageContextSend"))
+                        .opacity(canConfirm ? 1 : 0.6)
+                        .onTap { if canConfirm { emit("doSubmit", "normal", 0, "sendButton") } }
+                        .onMenu { ui.menu("sendMenu", [["title": l10n("Chat.Send.WithoutSound"), "id": "silent", "icon": "menu_mute"], ["title": l10n("Chat.Send.ScheduledMessage"), "id": "schedule", "icon": "menu_schedule_message"]]) }
+                }.pixelCenter().padding(trailing: 20).frame(height: 50)
+            }.fillWidth()
+            Divider().fillWidth().id("commentSeparator")
+        }.background(.card).fillWidth().id("commentBar")
+    }
+}.fillWidth().fillHeight().background(.card)

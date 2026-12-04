@@ -124,7 +124,7 @@ extension LocalAgentActionDispatcher {
         case "channel_direct_messages":
             return channel(params, permissions: permissions).flatMap { channel in
                 guard let current = self.environment.directMessages(channel) else {
-                    return .failure(.failed(L10n.channelMessagesActionsDirectMessagesReadFailed(channel.title)))
+                    return .failure(.failed(L.channelMessagesActions.directMessagesReadFailed(channel.title)))
                 }
                 let enabled = params["enabled"] as? Bool
                 let stars = LocalAgentActionDispatcher.optionalInt(params["price_stars"]).map(Int64.init)
@@ -135,8 +135,8 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("price_stars is 0 to \(LocalAgentActionDispatcher.maxDirectMessageStars)"))
                 }
                 let next = LocalAgentDirectMessages(enabled: enabled ?? (stars != nil ? true : current.enabled), stars: stars ?? current.stars)
-                let text = next.enabled ? L10n.channelMessagesActionsEnableDirectMessages(channel.title, next.stars > 0 ? L10n.channelMessagesActionsForStarsAMessageOther(Int(next.stars)) : L10n.channelMessagesActionsForFree) : L10n.channelMessagesActionsDisableDirectMessages(channel.title)
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.channelMessagesActionsChangeDirectMessages, text: text, actionTitle: L10n.channelMessagesActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let text = next.enabled ? L.channelMessagesActions.enableDirectMessages(channel.title, next.stars > 0 ? L.channelMessagesActions.forStarsAMessage(Int(next.stars)) : L.channelMessagesActions.forFree) : L.channelMessagesActions.disableDirectMessages(channel.title)
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.channelMessagesActions.changeDirectMessages, text: text, actionTitle: L.channelMessagesActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.setDirectMessages(channel, enabled: next.enabled, stars: next.stars) {
                         return .failure(.failed(error))
                     }
@@ -145,7 +145,7 @@ extension LocalAgentActionDispatcher {
             }
         case "my_boosts":
             guard let boosts = environment.myBoosts() else {
-                return .failure(.failed(L10n.channelMessagesActionsBoostsLoadFailed))
+                return .failure(.failed(L.channelMessagesActions.boostsLoadFailed))
             }
             return .success(["boosts": boosts.map(\.json), "note": "give_boost assigns them to a channel or group"])
         case "give_boost":
@@ -154,18 +154,18 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("boosts go to channels and groups"))
                 }
                 guard let boosts = self.environment.myBoosts() else {
-                    return .failure(.failed(L10n.channelMessagesActionsBoostsLoadFailed))
+                    return .failure(.failed(L.channelMessagesActions.boostsLoadFailed))
                 }
                 let count = LocalAgentActionDispatcher.int(params["count"], default: 1, range: 1...10)
                 let now = Int32(Date().timeIntervalSince1970)
                 let candidates = boosts.filter { $0.chat?.id != chat.id && $0.isMovable(now: now) }.sorted { ($0.chat == nil ? 0 : 1) < ($1.chat == nil ? 0 : 1) }
                 let picked = Array(candidates.prefix(count))
                 guard !picked.isEmpty else {
-                    return .failure(.failed(boosts.isEmpty ? L10n.channelMessagesActionsNoBoosts : L10n.channelMessagesActionsBoostUnavailable(chat.title)))
+                    return .failure(.failed(boosts.isEmpty ? L.channelMessagesActions.noBoosts : L.channelMessagesActions.boostUnavailable(chat.title)))
                 }
                 let moved = picked.compactMap { $0.chat?.title }
-                let text = L10n.channelMessagesActionsGiveBoostsOther(picked.count, chat.title) + (moved.isEmpty ? "." : L10n.channelMessagesActionsMovingThemFrom(moved.map { "“\($0)”" }.joined(separator: ", ")))
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.channelMessagesActionsGiveBoosts, text: text, actionTitle: L10n.channelMessagesActionsBoost)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let text = L.channelMessagesActions.giveBoostsOther(picked.count, chat.title) + (moved.isEmpty ? "." : L.channelMessagesActions.movingThemFrom(moved.map { "“\($0)”" }.joined(separator: ", ")))
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.channelMessagesActions.giveBoosts, text: text, actionTitle: L.channelMessagesActions.boost)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.giveBoosts(picked.map(\.slot), to: chat) {
                         return .failure(.failed(error))
                     }
@@ -176,7 +176,7 @@ extension LocalAgentActionDispatcher {
             return channel(params, permissions: permissions).flatMap { channel in
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1...50)
                 guard let posts = self.environment.suggestedPosts(channel, limit: limit) else {
-                    return .failure(.failed(L10n.channelMessagesActionsSuggestedPostsUnavailable(channel.title)))
+                    return .failure(.failed(L.channelMessagesActions.suggestedPostsUnavailable(channel.title)))
                 }
                 return .success(["chat": channel.json, "pending": posts.map(\.json), "note": "review_suggested_post approves or declines one by id"])
             }
@@ -208,8 +208,8 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("no pending suggested post \(id) in “\(channel.title)”; suggested_posts lists them"))
                 }
                 let paid = post.price.map { " The author pays \($0) \(post.currency ?? "")." } ?? ""
-                let text = approve ? L10n.channelMessagesActionsPublishSuggestedPostConfirmation(post.from, channel.title, publishAt != nil ? L10n.channelMessagesActionsAtTheChosenTime : "", paid) : L10n.channelMessagesActionsDeclineSuggestedPostConfirmation(post.from, comment.map { ": “\($0)”" } ?? "")
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: approve ? L10n.channelMessagesActionsPublishSuggestedPost : L10n.channelMessagesActionsDeclineSuggestedPost, text: text, actionTitle: approve ? L10n.channelMessagesActionsPublish : L10n.channelMessagesActionsDecline)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let text = approve ? L.channelMessagesActions.publishSuggestedPostConfirmation(post.from, channel.title, publishAt != nil ? L.channelMessagesActions.atTheChosenTime : "", paid) : L.channelMessagesActions.declineSuggestedPostConfirmation(post.from, comment.map { ": “\($0)”" } ?? "")
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: approve ? L.channelMessagesActions.publishSuggestedPost : L.channelMessagesActions.declineSuggestedPost, text: text, actionTitle: approve ? L.channelMessagesActions.publish : L.channelMessagesActions.decline)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.reviewSuggestedPost(id, in: channel, approve: approve, comment: comment, publishAt: publishAt) {
                         return .failure(.failed(error))
                     }
@@ -254,11 +254,11 @@ extension TelegramAgentEnvironment {
 
     func setDirectMessages(_ chat: LocalAgentChat, enabled: Bool, stars: Int64) -> String? {
         guard let channel = broadcastChannel(chat) else {
-            return L10n.channelMessagesActionsChannelUnavailable
+            return L.channelMessagesActions.channelUnavailable
         }
         let amount = stars > 0 ? StarsAmount(value: stars, nanos: 0) : nil
         let done = context.engine.peers.updateChannelPaidMessagesStars(peerId: channel.id, stars: amount, broadcastMessagesAllowed: enabled) |> map { _ in true } |> then(.single(true))
-        return wait(done, timeout: 15) == nil ? L10n.channelMessagesActionsSettingSaveFailed : nil
+        return wait(done, timeout: 15) == nil ? L.channelMessagesActions.settingSaveFailed : nil
     }
 
     func suggestedPosts(_ chat: LocalAgentChat, limit: Int) -> [LocalAgentSuggestedPost]? {
@@ -292,18 +292,18 @@ extension TelegramAgentEnvironment {
 
     func giveBoosts(_ slots: [Int32], to chat: LocalAgentChat) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.channelMessagesActionsChatUnavailable
+            return L.channelMessagesActions.chatUnavailable
         }
-        return wait(context.engine.peers.applyChannelBoost(peerId: peerId, slots: slots), timeout: 15).flatMap({ $0 }) == nil ? L10n.channelMessagesActionsBoostApplyFailed : nil
+        return wait(context.engine.peers.applyChannelBoost(peerId: peerId, slots: slots), timeout: 15).flatMap({ $0 }) == nil ? L.channelMessagesActions.boostApplyFailed : nil
     }
 
     func reviewSuggestedPost(_ id: Int32, in chat: LocalAgentChat, approve: Bool, comment: String?, publishAt: Int32?) -> String? {
         guard let channel = broadcastChannel(chat), let monoforum = monoforum(channel) else {
-            return L10n.channelMessagesActionsNoDirectMessages
+            return L.channelMessagesActions.noDirectMessages
         }
         let messageId = MessageId(peerId: monoforum.id, namespace: Namespaces.Message.Cloud, id: id)
         let action: TelegramEngine.Messages.MonoforumSuggestedPostAction = approve ? .approve(timestamp: publishAt) : .reject(comment: comment)
         let done = context.engine.messages.monoforumPerformSuggestedPostAction(id: messageId, action: action) |> map { _ in true } |> then(.single(true))
-        return wait(done, timeout: 15) == nil ? L10n.channelMessagesActionsAnswerFailed : nil
+        return wait(done, timeout: 15) == nil ? L.channelMessagesActions.answerFailed : nil
     }
 }

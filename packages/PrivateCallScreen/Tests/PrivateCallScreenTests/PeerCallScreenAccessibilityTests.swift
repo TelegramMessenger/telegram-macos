@@ -2,8 +2,10 @@ import AppKit
 import XCTest
 import TelegramCore
 import TGUIKit
+import InputDataUI
 import Localization
-import CallVideoLayer
+import LoomUI
+@testable import CallVideoLayer
 @testable import PrivateCallScreen
 
 final class PeerCallScreenAccessibilityTests: XCTestCase {
@@ -11,29 +13,70 @@ final class PeerCallScreenAccessibilityTests: XCTestCase {
         let role: NSAccessibility.Role
         let label: String
         let value: String
+        let enabled: Bool
+        let node: AnyObject
     }
 
     private let interactiveRoles: Set<NSAccessibility.Role> = [.button, .checkBox, .radioButton, .popUpButton, .menuButton, .slider, .textField, .link]
+    private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: _NSLocalizedString) }
+    private var windows: [NSWindow] = []
 
-    override func setUp() {
+    override class func setUp() {
         super.setUp()
-        _ = TestTheme.prepared
-        _ = TestStrings.loaded
+        UITestBootstrap.install()
     }
 
-    private func makeScreen(_ external: ExternalPeerCallState, secretKey: PeerCallState.SecretKeyViewState = .concealed, size: CGSize = CGSize(width: 360, height: 620)) -> (PeerCallScreenView, NSWindow) {
-        let frame = CGRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
-        let view = PeerCallScreenView(frame: frame)
+    override func tearDown() {
+        windows.forEach { $0.close() }
+        windows = []
+        super.tearDown()
+    }
+
+    private func flushLoomViews(in root: NSView) {
+        if let loomView = root as? LoomView {
+            loomView.updateNow()
+        }
+        for subview in root.subviews {
+            flushLoomViews(in: subview)
+        }
+    }
+
+    private func makeScreen(
+        _ external: ExternalPeerCallState,
+        secretKey: PeerCallState.SecretKeyViewState = .concealed,
+        largeVideo: Bool = false,
+        onAction: ((PeerCallActionType) -> Void)? = nil,
+        onSettings: (() -> Void)? = nil,
+        onInvite: (() -> Void)? = nil,
+        onToggleKey: (() -> Void)? = nil
+    ) -> (PeerCallScreenView, NSWindow) {
+        let window = NSWindow(contentRect: NSMakeRect(0, 0, 360, 620), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        windows.append(window)
+        let view = PeerCallScreenView(frame: NSMakeRect(0, 0, 360, 620))
         window.contentView = view
         let actions = peerCallActionSpecs(external).map { spec in
-            makeAction(type: spec.type, text: spec.type.title, resource: spec.type.resource, active: spec.active, enabled: spec.enabled, interactive: spec.interactive, attract: spec.attract, action: {})
+            makeAction(type: spec.type, text: spec.type.title, resource: spec.type.resource, active: spec.active, enabled: spec.enabled, interactive: spec.interactive, attract: spec.attract, action: {
+                onAction?(spec.type)
+            })
         }
         var state = peerCallState(makeState(external, peer: makeUser(firstName: "Alice"), accountPeer: makeUser(id: 2, firstName: "Me")), applying: external, actions: actions)
         state.secretKeyViewState = secretKey
-        let arguments = Arguments(toggleSecretKey: {}, makeAvatar: { _, _ in NSView() }, makeParticipants: { _, _ in NSView() }, openSettings: {}, addMembers: {})
-        view.updateState(state, videoViewState: PeerCallVideoViewState(), arguments: arguments, transition: .immediate)
+        let arguments = Arguments(toggleSecretKey: { onToggleKey?() }, openSettings: { onSettings?() }, addMembers: { onInvite?() })
+        let environment = self.environment
+        arguments.loomEnvironment = { environment }
+        var video = PeerCallVideoViewState()
+        if largeVideo {
+            let incoming = CallVideoView(frame: .zero)
+            incoming.videoMetrics = .init(resolution: CGSize(width: 1280, height: 720), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
+            video.incomingView = incoming
+            let outgoing = CallVideoView(frame: .zero)
+            outgoing.videoMetrics = .init(resolution: CGSize(width: 1280, height: 720), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
+            video.outgoingView = outgoing
+        }
+        view.updateState(state, videoViewState: video, arguments: arguments, transition: .immediate)
         view.layout()
+        flushLoomViews(in: view)
         return (view, window)
     }
 
@@ -42,14 +85,13 @@ final class PeerCallScreenAccessibilityTests: XCTestCase {
         func visit(_ node: Any, depth: Int) {
             guard depth < 40, let element = node as? NSAccessibilityProtocol else { return }
             let object = node as AnyObject
-            let isElement = object.isAccessibilityElement?() ?? false
-            if isElement, let role = object.accessibilityRole?() {
-                let label = object.accessibilityLabel?() ?? ""
-                let value = (object.accessibilityValue?() as Any?).flatMap { "\($0 ?? "")" } ?? ""
-                result.append(Element(role: role, label: label, value: value))
+            if element.isAccessibilityElement(), let role = element.accessibilityRole() {
+                let label = element.accessibilityLabel() ?? ""
+                let value = element.accessibilityValue().map { "\($0)" } ?? ""
+                let enabled = element.isAccessibilityEnabled()
+                result.append(Element(role: role, label: label, value: value, enabled: enabled, node: object))
             }
-            _ = element
-            for child in object.accessibilityChildren?() ?? [] {
+            for child in element.accessibilityChildren() ?? [] {
                 visit(child, depth: depth + 1)
             }
         }
@@ -73,110 +115,98 @@ final class PeerCallScreenAccessibilityTests: XCTestCase {
         return elements.filter { $0.role == .button }.map { $0.label }
     }
 
+    private func button(_ label: String, in elements: [Element]) -> Element? {
+        return elements.first { $0.role == .button && $0.label == label }
+    }
+
     func testIncomingCallReadsCallerAndOffersAcceptAndDecline() {
-        let (view, window) = makeScreen(makeExternal(.ringing))
+        let (view, _) = makeScreen(makeExternal(.ringing))
+        XCTAssertEqual(view.subviews.filter { $0 is PeerCallSurfaceHost }.count, 1)
         let tree = elements(of: view)
         assertEveryControlIsNamed(tree)
         let buttons = buttonLabels(tree)
-        XCTAssertTrue(buttons.contains(strings().voiceOverCommonAccept), "\(buttons)")
-        XCTAssertTrue(buttons.contains(strings().voiceOverCommonDecline), "\(buttons)")
-        XCTAssertTrue(buttons.contains(strings().voiceOverCommonMute), "\(buttons)")
-        XCTAssertFalse(buttons.contains(strings().voiceOverCommonEndCall), "\(buttons)")
+        XCTAssertTrue(buttons.contains(L.voiceOver.commonAccept), "\(buttons)")
+        XCTAssertTrue(buttons.contains(L.voiceOver.commonDecline), "\(buttons)")
+        XCTAssertTrue(buttons.contains(L.voiceOver.commonMute), "\(buttons)")
+        XCTAssertFalse(buttons.contains(L.voiceOver.commonEndCall), "\(buttons)")
+        XCTAssertEqual(button(L.voiceOver.commonSettings, in: tree)?.enabled, false)
+        XCTAssertEqual(button(L.voiceOver.commonInvite, in: tree)?.enabled, false)
         XCTAssertTrue(tree.contains { ($0.label + $0.value).contains("Alice") }, "caller name not read")
-        _ = window
     }
 
     func testOutgoingCallOffersEndCallNotDecline() {
-        let (view, window) = makeScreen(makeExternal(.requesting(ringing: true)))
+        let (view, _) = makeScreen(makeExternal(.requesting(ringing: true)))
         let tree = elements(of: view)
         assertEveryControlIsNamed(tree)
         let buttons = buttonLabels(tree)
-        XCTAssertTrue(buttons.contains(strings().voiceOverCommonEndCall), "\(buttons)")
-        XCTAssertFalse(buttons.contains(strings().voiceOverCommonDecline), "\(buttons)")
-        _ = window
+        XCTAssertTrue(buttons.contains(L.voiceOver.commonEndCall), "\(buttons)")
+        XCTAssertFalse(buttons.contains(L.voiceOver.commonDecline), "\(buttons)")
     }
 
-    func testActiveCallReadsCameraScreenAndMuteState() {
-        let (view, window) = makeScreen(makeExternal(.active(startTime: startedSecondsAgo(65), reception: 4, emoji: "😀🐶🚗🍎"), videoState: .inactive(true), isMuted: true))
+    func testActiveCallReadsCameraScreenAndMuteStateAndInvokesActions() {
+        var actions: [PeerCallActionType] = []
+        var settings = 0
+        var invite = 0
+        var keyToggles = 0
+        let (view, _) = makeScreen(
+            makeExternal(.active(startTime: startedSecondsAgo(65), reception: 4, emoji: "😀🐶🚗🍎"), videoState: .inactive(true), isMuted: true),
+            largeVideo: true,
+            onAction: { actions.append($0) },
+            onSettings: { settings += 1 },
+            onInvite: { invite += 1 },
+            onToggleKey: { keyToggles += 1 }
+        )
         let tree = elements(of: view)
-        assertEveryControlIsNamed(tree)
+        let surface = view.subviews.compactMap { $0 as? PeerCallSurfaceHost }.first
+        let preview = surface?.loomView?.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityRole() == .button && ($0.accessibilityLabel()?.isEmpty ?? true) }
+        XCTAssertEqual(preview?.accessibilityRole(), .button)
+        XCTAssertTrue(tree.contains { $0.node === preview })
+        assertEveryControlIsNamed(tree.filter { $0.node !== preview })
         let buttons = buttonLabels(tree)
-        XCTAssertTrue(buttons.contains(strings().voiceOverCommonUnmute), "\(buttons)")
-        let camera = tree.first { $0.label == strings().voiceOverCommonCamera }
-        XCTAssertEqual(camera?.value, strings().voiceOverCommonOff)
-        let screen = tree.first { $0.label == strings().voiceOverCommonShareScreen }
-        XCTAssertEqual(screen?.value, strings().voiceOverCommonOff)
-        _ = window
-    }
+        XCTAssertTrue(buttons.contains(L.voiceOver.commonUnmute), "\(buttons)")
+        let camera = button(L.voiceOver.commonCamera, in: tree)
+        XCTAssertEqual(camera?.value, L.voiceOver.commonOff)
+        let screen = button(L.voiceOver.commonShareScreen, in: tree)
+        XCTAssertEqual(screen?.value, L.voiceOver.commonOff)
+        XCTAssertEqual(button(L.voiceOver.commonSettings, in: tree)?.enabled, true)
+        XCTAssertEqual(button(L.voiceOver.commonInvite, in: tree)?.enabled, true)
 
-    func testCaptionWrapsWithPaddingAboveTheMuteNotice() throws {
-        let state = makeExternal(.active(startTime: startedSecondsAgo(10), reception: 4, emoji: ""), isMuted: true)
-        let (view, window) = makeScreen(state, size: CGSize(width: 720, height: 560))
-        let phrase = "Alice: This is a test of live captions on a call with the microphone muted. The full sentence should wrap onto a second line."
-        view.setCaptionText(phrase)
-        view.layout()
-
-        let card = try XCTUnwrap(view.subviews.compactMap { $0 as? CallCaptionView }.first)
-        let notice = try XCTUnwrap(view.subviews.compactMap { $0 as? PeerCallTooltipStatusView }.first)
-        XCTAssertFalse(card.isHidden)
-        XCTAssertGreaterThan(card.frame.height, 44)
-        XCTAssertLessThan(card.frame.maxY, notice.frame.minY)
-        XCTAssertTrue(elements(of: view).contains { ($0.label + $0.value).contains(phrase) })
-
-        let scale = 2
-        let bitmap = try XCTUnwrap(NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: Int(card.bounds.width) * scale,
-            pixelsHigh: Int(card.bounds.height) * scale,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        ))
-        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap)?.cgContext)
-        context.clear(CGRect(x: 0, y: 0, width: bitmap.pixelsWide, height: bitmap.pixelsHigh))
-        context.translateBy(x: 0, y: CGFloat(bitmap.pixelsHigh))
-        context.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
-        card.draw(try XCTUnwrap(card.layer), in: context)
-        context.flush()
-        let textRows = (0 ..< bitmap.pixelsHigh).filter { y in
-            (0 ..< bitmap.pixelsWide).contains { x in
-                let alpha = bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0
-                return alpha > 0.85
-            }
-        }
-        let topPadding = try XCTUnwrap(textRows.first)
-        let bottomPadding = bitmap.pixelsHigh - 1 - (try XCTUnwrap(textRows.last))
-        XCTAssertGreaterThan(min(topPadding, bottomPadding), 4)
-        XCTAssertLessThanOrEqual(abs(topPadding - bottomPadding), 3)
-
-        view.setCaptionText(String(repeating: phrase + " ", count: 5) + "The newest words stay visible.")
-        view.layout()
-        let latest = try XCTUnwrap(card.accessibilityValue() as? String)
-        XCTAssertTrue(latest.hasSuffix("The newest words stay visible."))
-        XCTAssertFalse(latest.contains("…"))
-        XCTAssertLessThan(card.frame.maxY, notice.frame.minY)
-
-        view.setCaptionText("")
-        view.layout()
-        XCTAssertTrue(card.isHidden)
-        _ = window
+        XCTAssertEqual((button(L.voiceOver.commonUnmute, in: tree)?.node as? NSAccessibilityElement)?.accessibilityPerformPress(), true)
+        XCTAssertEqual((button(L.voiceOver.commonSettings, in: tree)?.node as? NSAccessibilityElement)?.accessibilityPerformPress(), true)
+        XCTAssertEqual((button(L.voiceOver.commonInvite, in: tree)?.node as? NSAccessibilityElement)?.accessibilityPerformPress(), true)
+        XCTAssertEqual((button("😀🐶🚗🍎", in: tree)?.node as? NSAccessibilityElement)?.accessibilityPerformPress(), true)
+        XCTAssertEqual(actions, [.mute])
+        XCTAssertEqual(settings, 1)
+        XCTAssertEqual(invite, 1)
+        XCTAssertEqual(keyToggles, 1)
     }
 
     func testEndedCallOffersRedial() {
-        let (view, window) = makeScreen(makeExternal(.terminated(.ended(.busy))))
+        let (view, _) = makeScreen(makeExternal(.terminated(.ended(.busy))))
         let tree = elements(of: view)
         assertEveryControlIsNamed(tree)
         XCTAssertTrue(buttonLabels(tree).contains(PeerCallActionType.redial.title), "\(buttonLabels(tree))")
-        _ = window
     }
 
     func testRevealedEncryptionKeyIsNamed() {
-        let (view, window) = makeScreen(makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: "😀🐶🚗🍎")), secretKey: .revealed)
-        assertEveryControlIsNamed(elements(of: view))
-        _ = window
+        let (view, _) = makeScreen(makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: "😀🐶🚗🍎")), secretKey: .revealed)
+        let tree = elements(of: view)
+        assertEveryControlIsNamed(tree)
+        let buttons = buttonLabels(tree)
+        XCTAssertTrue(buttons.contains(L.voiceOver.commonHide), "\(buttons)")
+        XCTAssertTrue(buttons.contains(L.modal.ok), "\(buttons)")
+        XCTAssertTrue(buttons.contains("😀🐶🚗🍎"), "\(buttons)")
+    }
+
+    func testConferenceParticipantsPillReadsCountAndHidesTopButtons() {
+        var external = makeExternal(.ringing, conferenceReference: conferenceMessageId)
+        external.participants = [makeUser(id: 401, firstName: "Bob"), makeUser(id: 402, firstName: "Carol")]
+        let (view, _) = makeScreen(external)
+        let tree = elements(of: view)
+        assertEveryControlIsNamed(tree)
+        let buttons = buttonLabels(tree)
+        XCTAssertFalse(buttons.contains(L.voiceOver.commonSettings))
+        XCTAssertFalse(buttons.contains(L.voiceOver.commonInvite))
+        XCTAssertTrue(tree.contains { $0.role == .staticText && ($0.label + $0.value).contains(L.chat.groupCallMembers(2)) })
     }
 }

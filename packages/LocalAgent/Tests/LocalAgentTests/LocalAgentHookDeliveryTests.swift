@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentHookDeliveryTests: XCTestCase {
+final class LocalAgentHookDeliveryTests: LocalAgentTestCase {
     private var directory: URL!
 
     override func setUp() {

@@ -23,6 +23,8 @@ import BoostUI
 import AudioPlayerCore
 import ShortPeerRow
 import AppAnalytics
+import InputDataUI
+import LoomCore
 
 private final class ComposerAnalyticsScopeReference {
     weak var scope: AnalyticsScope?
@@ -56,7 +58,12 @@ public final class ReplyMarkupInteractions {
 }
 
 
-public final class ChatInteraction : InterfaceObserver  {
+public struct ChatPresentationUpdate: Equatable {
+    public let value: ChatPresentationInterfaceState
+    public let animated: Bool
+}
+
+public final class ChatInteraction: NSObject {
 
     public var hidesCustomHeaderActions = false
     public var assistantLayout = false
@@ -105,6 +112,8 @@ public final class ChatInteraction : InterfaceObserver  {
     }
     
     let context: any AccountContextProtocol
+    let compactListHeaders = ChatCompactListHeaderCache()
+    let compactWarningLayouts = ChatUnsupportedWarningLayouts()
     public var interactionContext: any AccountContextProtocol {
         return context
     }
@@ -115,6 +124,7 @@ public final class ChatInteraction : InterfaceObserver  {
     public let isPeerSavedMessages: Bool
     public let bottomInset: Atomic<CGFloat> = Atomic(value: ChatHistoryBottomRowItem.bottomInset(showsInput: true, inputOverlayHeight: 0))
     public let readingSpace: Atomic<CGFloat> = Atomic(value: 0)
+    let sendFlightActive: Atomic<Bool> = Atomic(value: false)
     public var inheritedAnalyticsContext: AnalyticsContext?
     public var reportFeedEvent: ((MessageId, EngineFeedAction) -> Void)?
     var feedEventDestination: ((MessageId) -> ((EngineFeedAction) -> Void)?)?
@@ -355,22 +365,21 @@ public final class ChatInteraction : InterfaceObserver  {
     private let recordingSubmissionDisposable = MetaDisposable()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
     private var isStartingBot = false
-    private let addContactDisposable:MetaDisposable = MetaDisposable()
     private let requestSessionId:MetaDisposable = MetaDisposable()
     public let editDisposable = MetaDisposable()
-    private let disableProxyDisposable = MetaDisposable()
-    private let enableProxyDisposable = MetaDisposable()
     
     
     
     
     public init(chatLocation: ChatLocation, context: any AccountContextProtocol, mode: ChatMode = .history, isLogInteraction: Bool = false, disableSelectAbility: Bool = false, isGlobalSearchMessage: Bool = false, isPeerSavedMessages: Bool = false) {
         self.context = context
-        self.disableSelectAbility = disableSelectAbility
+        self.disableSelectAbility = disableSelectAbility || mode == .preview
         self.isLogInteraction = isLogInteraction
         self.isGlobalSearchMessage = isGlobalSearchMessage
         self.isPeerSavedMessages = isPeerSavedMessages
-        self._presentation = Atomic(value: ChatPresentationInterfaceState(chatLocation: chatLocation, chatMode: mode))
+        let initial = ChatPresentationInterfaceState(chatLocation: chatLocation, chatMode: mode)
+        self._presentation = Atomic(value: initial)
+        self.publisher = ChatPresentationPublisher(initial: initial)
         super.init()
         
         let signal = mediaPromise.get() |> deliverOnMainQueue |> mapToQueue { [weak self] (media) -> Signal<Void, NoError> in
@@ -394,6 +403,37 @@ public final class ChatInteraction : InterfaceObserver  {
     }
     
     private let _presentation: Atomic<ChatPresentationInterfaceState>
+    private let publisher: ChatPresentationPublisher
+
+    public var presentationUpdates: Signal<ChatPresentationUpdate, NoError> {
+        let publisher = self.publisher
+        return publisher.fullSignal |> filter { [weak self] update in
+            guard self?.presentation == update.value else { return false }
+            #if DEBUG || LOOM_BENCH
+            publisher.noteDelivery()
+            #endif
+            return true
+        }
+    }
+
+    public var selectionUpdates: Signal<ChatPresentationSliceUpdate<ChatInterfaceSelectionState?>, NoError> {
+        return publisher.selectionSignal |> filter { [weak self] update in
+            self?.presentation.selectionState == update.value
+        }
+    }
+
+    public var chatLocationUpdates: Signal<ChatPresentationSliceUpdate<ChatLocation>, NoError> {
+        return publisher.locationSignal |> filter { [weak self] update in
+            self?.presentation.chatLocation == update.value
+        }
+    }
+
+    public var effectiveInputUpdates: Signal<ChatPresentationSliceUpdate<ChatTextInputState>, NoError> {
+        return publisher.inputSignal |> filter { [weak self] update in
+            self?.presentation.effectiveInput == update.value
+        }
+    }
+
     public var presentation:ChatPresentationInterfaceState {
         return _presentation.with { $0 }
     }
@@ -431,8 +471,18 @@ public final class ChatInteraction : InterfaceObserver  {
         if oldValue.chatLocation != presentation.chatLocation || oldValue.chatMode != presentation.chatMode {
             dateHeaderActions.reset()
         }
-        if oldValue != presentation {
-            notifyObservers(value: presentation, oldValue:oldValue, animated:animated && canAnimateUpdates())
+        let value = presentation
+        let changed = oldValue != value
+        #if DEBUG || LOOM_BENCH
+        publisher.noteUpdate(changed: changed)
+        ChatHistoryUpdateProbe.add(.interactionUpdates)
+        if changed {
+            ChatHistoryUpdateProbe.add(.interactionPublishes)
+        }
+        #endif
+        if changed {
+            let animated = animated && canAnimateUpdates()
+            publisher.publish(.init(value: value, animated: animated))
         }
     }
     
@@ -452,7 +502,6 @@ public final class ChatInteraction : InterfaceObserver  {
     }
     
     public var setupReplyMessage: (Message?, EngineMessageReplySubject?) -> Void = { _, _ in}
-    public var beginMessageSelection: (MessageId?) -> Void = {_ in}
     public var deleteMessages: ([MessageId], (() -> NSView?)?) -> Void = {_, _ in }
     public var forwardMessages: ([Message]) -> Void = {_ in}
     public var forwardMessagesWithContext: (([Message], AnalyticsContext) -> Void)?
@@ -520,15 +569,6 @@ public final class ChatInteraction : InterfaceObserver  {
         }
     }
     public var sendPlainText: (String) -> Void = {_ in}
-    public var sendPlainTextWithAnalytics: ((String, AnalyticsContext, AnalyticsRecordingRequest?) -> Void)?
-    public func sendPlainTextObserved(_ text: String, analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
-        if let sendPlainTextWithAnalytics {
-            sendPlainTextWithAnalytics(text, analyticsContext, request)
-        } else {
-            request?.end()
-            sendPlainText(text)
-        }
-    }
     
     public var focusMessageId: (MessageId?, ChatFocusTarget, TableScrollState) -> Void = { _, _, _  in}
     public var focusPinnedMessageId: (MessageId) -> Void = { _ in}
@@ -620,10 +660,8 @@ public final class ChatInteraction : InterfaceObserver  {
     public var sendInlineResult:(ChatContextResultCollection,ChatContextResult) -> Void = {_,_  in}
     public var scrollToLatest:(Bool)->Void = {_ in}
     public var shareSelfContact:(MessageId?)->Void = {_ in}
-    public var shareLocation:()->Void = {}
     public var modalSearch:(String)->Void = {_ in }
     public var sendCommand:(ChatInputCommand)->Void = {_ in }
-    public var setNavigationAction:(NavigationModalAction)->Void = {_ in}
     public var switchInlinePeer:(PeerId, ChatInitialAction)->Void = {_,_  in}
     public var presentPreviewSender:([URL], Bool, NSAttributedString?, AnalyticsContext)->Void = {_,_,_,_ in}
     public var presentPreviewSenderWithJourney: (([URL], Bool, NSAttributedString?, AnalyticsContext, AnalyticsMediaJourney?) -> Void)?
@@ -656,12 +694,10 @@ public final class ChatInteraction : InterfaceObserver  {
     public var reportBotInvitationSpam: () -> Void = {}
     public var reportSpamAndClose:()->Void = {}
     public var dismissPeerStatusOptions:()->Void = {}
-    public var dismissRequestChat: ()->Void = {}
     public var toggleSidebar:()->Void = {}
     public var mentionPressed:()->Void = {}
     let dateHeaderActions = ChatDateHeaderActions()
     public var jumpToDate:(Date)->Void = {_ in}
-    public var showNextPost:()->Void = {}
     public var startRecording:(Bool, NSView?)->Void = {_,_ in}
     public var startDictation:()->Void = {}
     public var startRecordingWithAnalytics: ((Bool, NSView?, AnalyticsValues.Via?) -> Void)?
@@ -695,7 +731,6 @@ public final class ChatInteraction : InterfaceObserver  {
     public var closePoll:(MessageId) -> Void = { _ in }
     public var addPollOption:(MessageId, TelegramMediaPollOption) -> Void = { _, _ in }
     public var deletePollOption:(MessageId, Data) -> Void = { _, _ in }
-    public var openDiscussion:()->Void = { }
     public var addContact:()->Void = {}
     public var blockContact: ()->Void = {}
     public var openScheduledMessages: ()->Void = {}
@@ -707,6 +742,7 @@ public final class ChatInteraction : InterfaceObserver  {
 
     var voiceSendFlight: ChatVoiceSendFlight?
     var voiceTranscription: ChatVoiceTranscription?
+    var inputMenuHost: ChatInputMenuLoomHost?
     public var mediaSendFlight: ChatMediaSendFlight?
 
     private var walletTransferAnimationStorage: AnyObject?
@@ -848,7 +884,16 @@ public final class ChatInteraction : InterfaceObserver  {
             }
         })
         if let data = self.presentation.interfaceState.suggestPost {
-            showModal(with: EditPostSuggestionController(chatInteraction: self, data: data), for: self.context.window)
+            LoomScreens.open(
+                "chat.edit_post_suggestion",
+                context: self.context,
+                state: EditPostSuggestionLoomLibrary.state(context: self.context, data: data),
+                native: ["peerId": self.peerId],
+                presentation: .modal,
+                onResult: { [weak self] result in
+                    EditPostSuggestionLoomLibrary.apply(result, mode: data.mode, to: self)
+                }
+            )
         }
     }
     
@@ -1021,12 +1066,6 @@ public final class ChatInteraction : InterfaceObserver  {
     
     
     
-    public func disableProxy() {
-        disableProxyDisposable.set(updateProxySettingsInteractively(accountManager: context.sharedContext.accountManager, { current -> ProxySettings in
-            return current.withUpdatedEnabled(false)
-        }).start())
-        
-    }
     
     public func applyProxy(_ server:ProxyServerSettings) -> Void {
         ChatNavigationHooks.shared.applyExternalProxy(server, context.sharedContext.accountManager)
@@ -1037,7 +1076,7 @@ public final class ChatInteraction : InterfaceObserver  {
         
         
         guard !context.isFrozen else {
-            ChatInterfaceHooks.shared.freezeAlert(context)
+            AppActions.perform(.chatInterfaceFreezeAlert, context)
             return
         }
         
@@ -1061,8 +1100,15 @@ public final class ChatInteraction : InterfaceObserver  {
 
         let start = context.engine.messages.requestStartBot(botPeerId: self.peerId, payload: payload)
         if presentation.isBlocked == true {
-            let request = (context.blockedPeersContext.remove(peerId: self.peerId)
-            |> map { _ -> Void in () })
+            let remove = context.blockedPeersContext.remove(peerId: self.peerId)
+            let unblock = Signal<Void, BlockedPeersContextRemoveError> { subscriber in
+                return remove.start(error: {
+                    subscriber.putError($0)
+                }, completed: {
+                    subscriber.putCompletion()
+                })
+            }
+            let request = unblock
             |> then(start |> castError(BlockedPeersContextRemoveError.self))
             |> deliverOnMainQueue
             startBotDisposable.set(request.start(error: { [weak self] _ in
@@ -1213,7 +1259,7 @@ public final class ChatInteraction : InterfaceObserver  {
                     return
                 default:
                     if oldState.inputState.inputText != editState.inputState.inputText, !editState.inputState.inputText.isEmpty {
-                        verifyAlert_button(for: context.window, information: strings().chatEditCancelText, ok: strings().alertDiscard, cancel: strings().alertNO, successHandler: { [weak self] _ in
+                        verifyAlert_button(for: context.window, information: L.chat.editCancelText, ok: L.alert.discard, cancel: L.alert.no, successHandler: { [weak self] _ in
                             let presentation = analyticsContext.beginPresentation()
                             defer { presentation.end() }
                             guard let self, self.mediaEditSessionId == sessionId else { return }
@@ -1369,7 +1415,7 @@ public final class ChatInteraction : InterfaceObserver  {
                     }
                 } |> mapToSignal { data in
                     if let data = data {
-                        return ChatInterfaceHooks.shared.makeGroupCallPanelData(context, peerId, isChannel, data)
+                        return AppActions.perform(.chatInterfaceMakeGroupCallPanelData, context, (peerId, isChannel, data)) ?? .single(nil)
                     } else {
                         return .single(nil)
                     }
@@ -1378,7 +1424,7 @@ public final class ChatInteraction : InterfaceObserver  {
                     if let data = data {
                         joinCall(data)
                     } else {
-                        alert(for: context.window, info: strings().chatVoiceChatJoinLinkUnavailable)
+                        alert(for: context.window, info: L.chat.voiceChatJoinLinkUnavailable)
                     }
                 })
             case .pollOption(_):
@@ -1450,10 +1496,9 @@ public final class ChatInteraction : InterfaceObserver  {
                         ChatInterfaceHooks.shared.executeConfirmedUrl(strongSelf, url)
                        
                     case .text:
-                        confirmChatPaidMessages(strongSelf, count: 1, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { [weak strongSelf] in
-                            guard let strongSelf else {
-                                return
-                            }
+                        let count = chatPaidMessageTextCount(ChatTextInputState(inputText: button.title))
+                        confirmChatPaidMessages(strongSelf, count: count, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { [weak strongSelf] in
+                            guard let strongSelf else { return }
                             let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
                             let attributes: [MessageAttribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
                             _ = (enqueueMessages(account: strongSelf.context.account, peerId: strongSelf.peerId, messages: [EnqueueMessage.message(text: button.title, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
@@ -1479,7 +1524,7 @@ public final class ChatInteraction : InterfaceObserver  {
                             strongSelf.updateInput(with: text)
                         } else {
                             
-                            ChatInterfaceHooks.shared.shareSwitchInlineQuery(context, peerTypes, text)
+                            AppActions.perform(.chatInterfaceShareSwitchInlineQuery, context, (peerTypes, text))
                             
                         }
                     case .payment:
@@ -1498,8 +1543,7 @@ public final class ChatInteraction : InterfaceObserver  {
                             case .default:
                                 ChatInterfaceHooks.shared.executeConfirmedUrl(strongSelf, url)
                             case let .request(domain, bot, clientData, flags, matchCodes, userIdHint):
-                                ChatInterfaceHooks.shared.showLoginWidgetConfirmation(
-                                    context,
+                                AppActions.perform(.chatInterfaceShowLoginWidgetConfirmation, context, (
                                     domain,
                                     EnginePeer(bot),
                                     clientData,
@@ -1507,11 +1551,13 @@ public final class ChatInteraction : InterfaceObserver  {
                                     .message(id: callbackTargetMessageId, buttonId: buttonId),
                                     matchCodes,
                                     userIdHint
-                                )
+                                ))
                             }
                         })
                     case let .setupPoll(isQuiz):
-                        showModal(with: ChatInterfaceHooks.shared.makeNewPollController(strongSelf, isQuiz), for: strongSelf.context.window)
+                        if let modal = ChatInterfaceHooks.shared.makeNewPollController(strongSelf, isQuiz) {
+                            showModal(with: modal, for: strongSelf.context.window)
+                        }
                     case let .openUserProfile(peerId: peerId):
                         strongSelf.openInfo(peerId, false, nil, nil)
                     case let .openWebView(hashUrl, simple):
@@ -1523,7 +1569,7 @@ public final class ChatInteraction : InterfaceObserver  {
                         ChatNavigationHooks.shared.selectSpecificPeer(context, peerType, keyboardMessage.id, buttonId, maxQuantity)
                     case let .copyText(payload):
                         copyToClipboard(payload)
-                        showModalText(for: context.window, text: strings().shareLinkCopied)
+                        showModalText(for: context.window, text: L.share.linkCopied)
                     default:
                         break
                     }
@@ -1562,34 +1608,26 @@ public final class ChatInteraction : InterfaceObserver  {
                                 case .ton:
                                     formatted = "\(totalAmount) \(TON)"
                                 case .stars:
-                                    formatted = strings().starListItemCountOther(Int(amount.amount.totalValue))
+                                    formatted = L.star.listItemCount(Int(amount.amount.totalValue))
                                 }
                             } else {
-                                formatted = strings().chatServiceSuggestPostHeaderPriceFree
+                                formatted = L.chat.serviceSuggestPostHeaderPriceFree
                             }
                             
 
                             if attribute.timestamp == nil {
-                                let infoText = TextViewLayout(
-                                    .initialize(
-                                        string: amount != nil ? strings().chatSuggestPostPublishInfo(formatted, "\(comission.decemial.string)%") : strings().chatSuggestPostPublishInfoFree,
-                                        color: theme.colors.text,
-                                        font: .normal(.text)
-                                    ),
-                                    alignment: .center
-                                )
-                                infoText.measure(width: 260)
+                                let infoText = amount != nil ? L.chat.suggestPostPublishInfo(formatted, "\(comission.decemial.string)%") : L.chat.suggestPostPublishInfoFree
 
-                                showModal(
-                                    with: chatDateSelector(
+                                showDateSelector(
+                                    chatDateSelector(
                                         context: context,
                                         mode: .dateAction(
-                                            title: strings().chatSuggestPostPublishAcceptTitle,
+                                            title: L.chat.suggestPostPublishAcceptTitle,
                                             done: { date in
-                                                strings().chatSuggestPostPublishDateConfirm(stringForDate(timestamp: Int32(date.timeIntervalSince1970)))
+                                                L.chat.suggestPostPublishDateConfirm(stringForDate(timestamp: Int32(date.timeIntervalSince1970)))
                                             },
                                             action: .init(
-                                                string: strings().chatSuggestPostPublishActionNow,
+                                                string: L.chat.suggestPostPublishActionNow,
                                                 callback: {
                                                     _ = context.engine.messages.monoforumPerformSuggestedPostAction(
                                                         id: keyboardMessage.id,
@@ -1613,15 +1651,15 @@ public final class ChatInteraction : InterfaceObserver  {
                                 let author = keyboardMessage.author?.displayTitle ?? ""
                                 let info: String
                                 if amount != nil {
-                                    info = strings().chatSuggestPostPublishConfirmInfo(author, formatted, "\(comission.decemial.string)%")
+                                    info = L.chat.suggestPostPublishConfirmInfo(author, formatted, "\(comission.decemial.string)%")
                                 } else {
-                                    info = strings().chatSuggestPostPublishConfirmInfoFree(author)
+                                    info = L.chat.suggestPostPublishConfirmInfoFree(author)
                                 }
                                 verifyAlert(
                                     for: context.window,
-                                    header: strings().chatSuggestPostPublishConfirmHeader,
+                                    header: L.chat.suggestPostPublishConfirmHeader,
                                     information: info,
-                                    ok: strings().chatSuggestPostPublishConfirmButton,
+                                    ok: L.chat.suggestPostPublishConfirmButton,
                                     successHandler: { _ in
                                         _ = context.engine.messages.monoforumPerformSuggestedPostAction(
                                             id: keyboardMessage.id,
@@ -1633,9 +1671,10 @@ public final class ChatInteraction : InterfaceObserver  {
                         }
                         
                     case SuggestedPostMessageAttribute.commandDecline:
-                        showModal(with: DeclineSuggestPostModalController(context: context, callback: { comment in
+                        LoomScreens.open("chat.declinesuggestpost", context: context, presentation: .modal, onResult: { result in
+                            let comment = result.asString ?? ""
                             _ = context.engine.messages.monoforumPerformSuggestedPostAction(id: keyboardMessage.id, action: .reject(comment: comment.isEmpty ? nil : comment)).start()
-                        }), for: context.window)
+                        })
                         
                     case SuggestedPostMessageAttribute.commandChanges:
                         self?.beginEditingMessage(keyboardMessage)
@@ -1657,6 +1696,9 @@ public final class ChatInteraction : InterfaceObserver  {
     
     
     public func saveState(_ force:Bool = true, scrollState: ChatInterfaceHistoryScrollState? = nil, sync: Bool = false, detached: Bool = false) {
+        #if DEBUG || LOOM_BENCH
+        ChatHistoryUpdateProbe.add(.saveStates)
+        #endif
         if self.hiddenChatsFloor != nil {
             return
         }
@@ -1687,7 +1729,7 @@ public final class ChatInteraction : InterfaceObserver  {
         let semaphore = DispatchSemaphore(value: 0)
         
         let disposable = s.start(completed: {
-            ChatInterfaceHooks.shared.setChatInterfaceTempState(context, ChatInterfaceTempState(editState: interfaceState.editState), peerId)
+            AppActions.perform(.chatInterfaceSetTempState, context, (ChatInterfaceTempState(editState: interfaceState.editState), peerId))
             if sync {
                 semaphore.signal()
             }
@@ -1711,14 +1753,11 @@ public final class ChatInteraction : InterfaceObserver  {
         forwardSelection.reset()
         quickForwardAction.reset()
 
-        addContactDisposable.dispose()
         mediaDisposable.dispose()
         recordingMediaDisposable.dispose()
         recordingSubmissionDisposable.dispose()
         startBotDisposable.dispose()
         requestSessionId.dispose()
-        disableProxyDisposable.dispose()
-        enableProxyDisposable.dispose()
         editDisposable.dispose()
         mediaPromise.set(.complete())
         recordingMediaPromise.set(.complete())
@@ -1734,7 +1773,6 @@ public final class ChatInteraction : InterfaceObserver  {
         quickForwardAction.reset()
         self.withToggledSelectedMessage = { _ in }
         self.setupReplyMessage = { _, _ in }
-        self.beginMessageSelection = { _ in }
         self.deleteMessages = { _, _ in }
         self.forwardMessages = { _ in }
         self.forwardMessagesWithContext = nil
@@ -1745,7 +1783,6 @@ public final class ChatInteraction : InterfaceObserver  {
         self.sendAIEditorResult = nil
         self.sendMessageWithAnalytics = nil
         self.sendPlainText = { _ in }
-        self.sendPlainTextWithAnalytics = nil
         self.focusMessageId = { _, _, _ in }
         self.focusPinnedMessageId = { _ in }
         self.sendMedia = { _ in }
@@ -1766,10 +1803,8 @@ public final class ChatInteraction : InterfaceObserver  {
         self.sendInlineResult = { _, _ in }
         self.scrollToLatest = { _ in }
         self.shareSelfContact = { _ in }
-        self.shareLocation = { }
         self.modalSearch = { _ in }
         self.sendCommand = { _ in }
-        self.setNavigationAction = { _ in }
         self.switchInlinePeer = { _, _ in }
         self.presentPreviewSender = { _, _, _, _ in }
         self.presentPreviewSenderWithJourney = nil
@@ -1784,11 +1819,9 @@ public final class ChatInteraction : InterfaceObserver  {
         self.reportBotInvitationSpam = {}
         self.reportSpamAndClose = { }
         self.dismissPeerStatusOptions = { }
-        self.dismissRequestChat = { }
         self.toggleSidebar = { }
         self.mentionPressed = { }
         self.jumpToDate = { _ in }
-        self.showNextPost = { }
         self.startRecording = { _, _ in }
         self.startRecordingWithAnalytics = nil
         self.openProxySettings = { }
@@ -1814,7 +1847,6 @@ public final class ChatInteraction : InterfaceObserver  {
         self.closePoll = { _ in }
         self.addPollOption = { _, _ in }
         self.deletePollOption = { _, _ in }
-        self.openDiscussion = { }
         self.addContact = { }
         self.blockContact = { }
         self.openScheduledMessages = { }
@@ -1955,7 +1987,7 @@ public func sendMessageMenuItems(chatInteraction: ChatInteraction, analyticsCont
     var items:[ContextMenuItem] = []
 
     if peer.id != context.account.peerId {
-        items.append(ContextMenuItem(strings().chatSendWithoutSound, handler: {
+        items.append(ContextMenuItem(L.chat.sendWithoutSound, handler: {
             guard deferredSendAction.takeIfCurrent() else { return }
             let presentation = getAnalyticsContext().beginPresentation()
             defer { presentation.end() }
@@ -1967,7 +1999,7 @@ public func sendMessageMenuItems(chatInteraction: ChatInteraction, analyticsCont
     case .history, .thread:
         if !peer.isSecretChat {
             if peer.id != context.peerId, presentation.canScheduleWhenOnline, presentation.sendPaidMessageStars == nil {
-                items.append(ContextMenuItem(strings().chatSendSendWhenOnline, handler: {
+                items.append(ContextMenuItem(L.chat.sendSendWhenOnline, handler: {
                     guard deferredSendAction.takeIfCurrent() else { return }
                     let presentation = getAnalyticsContext().beginPresentation()
                     defer { presentation.end() }
@@ -1976,12 +2008,12 @@ public func sendMessageMenuItems(chatInteraction: ChatInteraction, analyticsCont
             }
 
             if presentation.sendPaidMessageStars == nil {
-                let text = peer.id == context.peerId ? strings().chatSendSetReminder : strings().chatSendScheduledMessage
+                let text = peer.id == context.peerId ? L.chat.sendSetReminder : L.chat.sendScheduledMessage
                 items.append(ContextMenuItem(text, handler: {
                     guard deferredSendAction.isAvailable else { return }
                     let presentation = getAnalyticsContext().beginPresentation()
                     defer { presentation.end() }
-                    showModal(with: chatDateSelector(context: context, mode: .schedule(peer.id), analyticsContext: schedulingAnalyticsContext, selectedAt: { date, repeatPeriod in
+                    showDateSelector(chatDateSelector(context: context, mode: .schedule(peer.id), analyticsContext: schedulingAnalyticsContext, selectedAt: { date, repeatPeriod in
                         guard deferredSendAction.takeIfCurrent() else { return }
                         let presentation = getAnalyticsContext().beginPresentation()
                         defer { presentation.end() }

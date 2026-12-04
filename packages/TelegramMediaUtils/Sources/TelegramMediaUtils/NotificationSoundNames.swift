@@ -7,38 +7,38 @@ import TGUIKit
 
 private var modernSoundsNamePaths: [String] {
     return [
-        strings().notificationsSoundNote,
-        strings().notificationsSoundAurora,
-        strings().notificationsSoundBamboo,
-        strings().notificationsSoundChord,
-        strings().notificationsSoundCircles,
-        strings().notificationsSoundComplete,
-        strings().notificationsSoundHello,
-        strings().notificationsSoundInput,
-        strings().notificationsSoundKeys,
-        strings().notificationsSoundPopcorn,
-        strings().notificationsSoundPulse,
-        strings().notificationsSoundSynth
+        L.notificationsSound.note,
+        L.notificationsSound.aurora,
+        L.notificationsSound.bamboo,
+        L.notificationsSound.chord,
+        L.notificationsSound.circles,
+        L.notificationsSound.complete,
+        L.notificationsSound.hello,
+        L.notificationsSound.input,
+        L.notificationsSound.keys,
+        L.notificationsSound.popcorn,
+        L.notificationsSound.pulse,
+        L.notificationsSound.synth
     ]
 }
 
 private var classicSoundNamePaths: [String] {
     return [
-        strings().notificationsSoundTritone,
-        strings().notificationsSoundTremolo,
-        strings().notificationsSoundAlert,
-        strings().notificationsSoundBell,
-        strings().notificationsSoundCalypso,
-        strings().notificationsSoundChime,
-        strings().notificationsSoundGlass,
-        strings().notificationsSoundTelegraph
+        L.notificationsSound.tritone,
+        L.notificationsSound.tremolo,
+        L.notificationsSound.alert,
+        L.notificationsSound.bell,
+        L.notificationsSound.calypso,
+        L.notificationsSound.chime,
+        L.notificationsSound.glass,
+        L.notificationsSound.telegraph
     ]
 }
 
 private func soundName(sound: PeerMessageSound) -> String {
     switch sound {
         case .none:
-            return strings().notificationsSoundNone
+            return L.notificationsSound.none
         case .default:
             return ""
         case let .bundledModern(id):
@@ -69,18 +69,18 @@ public func localizedPeerNotificationSoundString(sound: PeerMessageSound, defaul
             } else {
                 actualName = name
             }
-            return strings().peerInfoNotificationsDefaultSound(actualName)
+            return L.peerInfo.notificationsDefaultSound(actualName)
         } else {
-            return strings().peerInfoNotificationsDefault
+            return L.peerInfo.notificationsDefault
         }
     case let .cloud(fileId):
         if let list = list, let sound = list.first(where: { $0.file.fileId.id == fileId }) {
             if sound.file.fileName == nil || sound.file.fileName!.isEmpty, sound.file.isVoice {
-                return strings().notificationSoundToneVoice
+                return L.notificationSound.toneVoice
             }
             return (sound.file.fileName ?? "#").nsstring.deletingPathExtension
         } else {
-            return strings().peerInfoNotificationsDefault
+            return L.peerInfo.notificationsDefault
         }
     default:
         return soundName(sound: sound)

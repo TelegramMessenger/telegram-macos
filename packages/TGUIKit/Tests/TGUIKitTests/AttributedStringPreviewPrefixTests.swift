@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import CoreText
 @testable import TGUIKit
+@testable import LoomNative
 
 final class AttributedStringPreviewPrefixTests: XCTestCase {
     private let font = NSFont.systemFont(ofSize: 13)

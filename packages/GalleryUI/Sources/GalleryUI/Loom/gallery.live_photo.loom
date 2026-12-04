@@ -1,0 +1,25 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state playing = false
+
+on playback(value) { playing = value }
+
+HStack(spacing: 0, alignment: .center) {
+    Image(playing ? "galleryLivePhoto:playing" : "galleryLivePhoto:play")
+        .frame(width: 16, height: 16).margin(leading: 8, trailing: 4)
+        .id("livePhotoIcon")
+    Text(l10n("Gallery.PageController.Live")).font(size: 12).color("#ffffff")
+        .lineLimit(1).padding(trailing: 11)
+        .id("livePhotoTitle")
+}
+.frame(height: 30)
+.pixelCenter("round")
+.background("#000000", opacity: 0.6)
+.cornerRadius(15)
+.pressScale(1.03)
+.pressOpacity(1)
+.onTap { emit("toggle") }
+.accessibility(l10n("Gallery.PageController.Live"), role: "button")
+.id("livePhotoBadge")

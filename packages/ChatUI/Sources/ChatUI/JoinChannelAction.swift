@@ -32,14 +32,14 @@ public func joinChannel(context: any AccountContextProtocol, peerId: PeerId, ana
         let text: String
         switch error {
         case .generic:
-            text = strings().unknownError
+            text = L.unscoped.unknownError
         case .tooMuchJoined:
             ChatNavigationHooks.shared.showInactiveChannelsOnJoinObserved(context, analyticsContext: origin)
             return
         case .tooMuchUsers:
-            text = strings().groupUsersTooMuchError
+            text = L.group.usersTooMuchError
         case .inviteRequestSent:
-            showModalText(for: context.window, text: strings().chatSendJoinRequestInfo, title: strings().chatSendJoinRequestTitle)
+            showModalText(for: context.window, text: L.chat.sendJoinRequestInfo, title: L.chat.sendJoinRequestTitle)
             return
         }
         alert(for: context.window, info: text)

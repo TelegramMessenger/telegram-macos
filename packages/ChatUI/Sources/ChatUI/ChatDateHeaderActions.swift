@@ -56,16 +56,16 @@ final class ChatDateHeaderActions {
 
     func makeMenu(location: SearchMessagesLocation, interaction: ChatInteraction) -> ContextMenu {
         let menu = ContextMenu()
-        menu.items = [statusItem(strings().voiceOverCommonLoading)]
+        menu.items = [statusItem(L.voiceOver.commonLoading)]
         let disposable = MetaDisposable()
         let generation = self.generation
         let categories: [(MessageTags, (Int) -> String)] = [
             (.photoOrVideo, { translate(key: "Chat.Date.PhotosAndVideos_other", [$0]) }),
-            (.file, strings().sharedMediaFileCountOther),
-            (.music, strings().sharedMediaMusicCountOther),
-            (.voiceOrInstantVideo, strings().sharedMediaVoiceCountOther),
-            (.gif, strings().sharedMediaGifCountOther),
-            (.webPage, strings().sharedMediaLinkCountOther)
+            (.file, L.sharedMedia.fileCount),
+            (.music, L.sharedMedia.musicCount),
+            (.voiceOrInstantVideo, L.sharedMedia.voiceCount),
+            (.gif, L.sharedMedia.gifCount),
+            (.webPage, L.sharedMedia.linkCount)
         ]
         menu.onShow = { [weak self, weak interaction] menu in
             guard let self, let interaction, self.isCurrent(location, interaction: interaction, generation: generation) else {
@@ -95,7 +95,7 @@ final class ChatDateHeaderActions {
                     }
                     items.append(item)
                 }
-                menu.items = items.isEmpty ? [self.statusItem(strings().requestJoinListSearchEmptyHeader)] : items
+                menu.items = items.isEmpty ? [self.statusItem(L.requestJoin.listSearchEmptyHeader)] : items
             }))
         }
         menu.onClose = {
@@ -106,7 +106,7 @@ final class ChatDateHeaderActions {
 
     private func makeMessageMenu(location: SearchMessagesLocation, fallbackTitle: String, interaction: ChatInteraction) -> ContextMenu {
         let menu = ContextMenu()
-        menu.items = [statusItem(strings().voiceOverCommonLoading)]
+        menu.items = [statusItem(L.voiceOver.commonLoading)]
         let disposable = MetaDisposable()
         let generation = self.generation
         var state: SearchMessagesState?
@@ -135,7 +135,7 @@ final class ChatDateHeaderActions {
                     })
                 }
                 if menu.items.isEmpty {
-                    menu.items = [self.statusItem(strings().requestJoinListSearchEmptyHeader)]
+                    menu.items = [self.statusItem(L.requestJoin.listSearchEmptyHeader)]
                 }
             }))
         }
@@ -154,7 +154,7 @@ final class ChatDateHeaderActions {
         actionDisposable.set(showModalProgress(signal: signal, for: interaction.interactionContext.window).start(next: { [weak self, weak interaction] messages in
             guard let self, let interaction, self.isCurrent(location, interaction: interaction, generation: generation) else { return }
             guard let messages = messages?.filter({ !$0.containsSecretMedia }), let first = messages.first else {
-                interaction.showToaster(NSAttributedString(string: strings().requestJoinListSearchEmptyHeader))
+                interaction.showToaster(NSAttributedString(string: L.requestJoin.listSearchEmptyHeader))
                 return
             }
             ChatNavigationHooks.shared.showChatGallery(interaction.interactionContext, first, nil, nil, .messages(messages), false, interaction.mode, interaction.chatLocation, interaction.contextHolder(), interaction.presentation.cachedData)

@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentPolicySourceTests: XCTestCase {
+final class LocalAgentPolicySourceTests: LocalAgentTestCase {
     private func tampered() -> LocalAgentPermissions {
         var permissions = LocalAgentPermissions()
         permissions.fullAccess = true

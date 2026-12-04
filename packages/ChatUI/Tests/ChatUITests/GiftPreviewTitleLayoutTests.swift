@@ -25,7 +25,7 @@ final class GiftPreviewTitleLayoutTests: XCTestCase {
     }
 
     private func background(_ text: TextView, width: CGFloat = 200) -> NSRect {
-        return WPMediaContentView.giftBackgroundFrame(contentRect: contentRect(textHeight: text.frame.height, width: width), textFrame: text.frame)
+        return WPMediaLayout.giftBackgroundFrame(contentRect: contentRect(textHeight: text.frame.height, width: width), textFrame: text.frame)
     }
 
     func testWrappedGiftNameAndNumberAreAboveBackground() throws {
@@ -73,7 +73,7 @@ final class GiftPreviewTitleLayoutTests: XCTestCase {
         let view = title("Homemade Cake\n#1400370", fontSize: 24)
         let rect = contentRect(textHeight: view.frame.height)
         let previous = rect.insetBy(dx: 0, dy: 35).offsetBy(dx: -8, dy: -2)
-        let updated = WPMediaContentView.giftBackgroundFrame(contentRect: rect, textFrame: view.frame)
+        let updated = WPMediaLayout.giftBackgroundFrame(contentRect: rect, textFrame: view.frame)
         XCTAssertEqual(updated.maxY, previous.maxY)
         XCTAssertEqual(updated.minX, previous.minX)
         XCTAssertEqual(updated.width, previous.width)
@@ -83,18 +83,18 @@ final class GiftPreviewTitleLayoutTests: XCTestCase {
     func testShortTextKeepsExistingMinimumTopInset() {
         let rect = NSMakeRect(8, 3, 200, 280)
         let text = NSMakeRect(0, 0, 100, 20)
-        XCTAssertEqual(WPMediaContentView.giftBackgroundFrame(contentRect: rect, textFrame: text), rect.insetBy(dx: 0, dy: 35).offsetBy(dx: -8, dy: -2))
+        XCTAssertEqual(WPMediaLayout.giftBackgroundFrame(contentRect: rect, textFrame: text), rect.insetBy(dx: 0, dy: 35).offsetBy(dx: -8, dy: -2))
     }
 
     func testNoTextKeepsExistingBackgroundGeometry() {
         let rect = NSMakeRect(8, 3, 200, 280)
-        XCTAssertEqual(WPMediaContentView.giftBackgroundFrame(contentRect: rect, textFrame: .zero), rect.insetBy(dx: 0, dy: 35).offsetBy(dx: -8, dy: -2))
+        XCTAssertEqual(WPMediaLayout.giftBackgroundFrame(contentRect: rect, textFrame: .zero), rect.insetBy(dx: 0, dy: 35).offsetBy(dx: -8, dy: -2))
     }
 
     func testTextOriginIsRespectedInContainerCoordinates() {
         let rect = NSMakeRect(8, 3, 200, 350)
         let text = NSMakeRect(0, 12, 200, 60)
-        XCTAssertEqual(WPMediaContentView.giftBackgroundFrame(contentRect: rect, textFrame: text).minY, 78)
+        XCTAssertEqual(WPMediaLayout.giftBackgroundFrame(contentRect: rect, textFrame: text).minY, 78)
     }
 
     func testTextGapDoesNotDependOnBackingScale() {
@@ -108,14 +108,14 @@ final class GiftPreviewTitleLayoutTests: XCTestCase {
     func testGrowingTitleDoesNotChangeAvailableGiftHeight() {
         let short = NSMakeRect(0, 0, 200, 40)
         let long = NSMakeRect(0, 0, 200, 90)
-        let first = WPMediaContentView.giftBackgroundFrame(contentRect: contentRect(textHeight: short.height), textFrame: short)
-        let second = WPMediaContentView.giftBackgroundFrame(contentRect: contentRect(textHeight: long.height), textFrame: long)
+        let first = WPMediaLayout.giftBackgroundFrame(contentRect: contentRect(textHeight: short.height), textFrame: short)
+        let second = WPMediaLayout.giftBackgroundFrame(contentRect: contentRect(textHeight: long.height), textFrame: long)
         XCTAssertEqual(second.minY - first.minY, 50)
         XCTAssertEqual(second.height, first.height)
     }
 
     func testDegenerateContentNeverProducesNegativeHeight() {
-        let frame = WPMediaContentView.giftBackgroundFrame(contentRect: NSMakeRect(8, 3, 200, 80), textFrame: NSMakeRect(0, 0, 200, 120))
+        let frame = WPMediaLayout.giftBackgroundFrame(contentRect: NSMakeRect(8, 3, 200, 80), textFrame: NSMakeRect(0, 0, 200, 120))
         XCTAssertEqual(frame.height, 0)
         XCTAssertGreaterThanOrEqual(frame.minY, 126)
     }

@@ -20,9 +20,10 @@ private func normalized(_ text: String) -> String {
     return text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
 }
 
-final class WalletHomeBannerSubmoduleCompatibilityTests: XCTestCase {
+final class WalletHomeBannerSubmoduleCompatibilityTests: WalletUITestCase {
     private let submoduleScreenPath = "submodules/telegram-ios/submodules/TelegramUI/Components/Wallet/WalletScreen/Sources/WalletScreen.swift"
-    private let homePath = "packages/WalletUI/Sources/WalletUI/WalletController.swift"
+    private let homePath = "packages/WalletUI/Sources/WalletUI/WalletHomeLoomLibrary.swift"
+    private let documentPath = "packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom"
 
     func testSubmoduleBannersFadeAndMoveTheCardWhileVisible() throws {
         let screen = try source(submoduleScreenPath)
@@ -47,21 +48,19 @@ final class WalletHomeBannerSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(screen.contains("self.updateScrolling(transition: contentLayoutTransition)"))
     }
 
-    func testBannersAnimateEveryChangeLikeSubmodule() throws {
+    func testEveryBannerBalanceChangePublishesState() throws {
         let home = try source(homePath)
-        XCTAssertTrue(home.contains("return InputDataSignalValue(entries: entries(state, arguments: arguments), animated: true)"))
-        for refresh in ["current.existingWaltBalance = balance", "current.availableEarnings = availableBalance.amount.value", "current.previousWalletsBalance = balance"] {
+        for refresh in ["update { $0.existingWaltBalance = balance }", "update { $0.availableEarnings = availableBalance.amount.value }", "update { $0.previousWalletsBalance = balance }"] {
             XCTAssertTrue(home.contains(refresh), refresh)
         }
+        XCTAssertTrue(normalized(home).contains("guard next != state else { return } state = next publish()"))
+        XCTAssertTrue(home.contains("for listener in listeners.values { listener(record.value) }"))
     }
 
     func testBannersNeverRenumberTheCardAndTheRowsBelow() throws {
-        let home = try source(homePath)
-        let banners = normalized(try block(from: "for banner in banners {", to: "identifier: _id_card,", in: home))
-        let parts = banners.components(separatedBy: "if !banners.isEmpty { entries.append(.sectionId(sectionId, type: .customModern(10))) } sectionId += 1 index = 0 ")
-        XCTAssertEqual(parts.count, 2, banners)
-        XCTAssertFalse(parts.last?.contains("sectionId +=") ?? true)
-        XCTAssertFalse(parts.last?.contains("index +=") ?? true)
-        XCTAssertTrue(parts.last?.hasSuffix("entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_card,") ?? false)
+        let document = try source(documentPath)
+        let banners = normalized(try block(from: "if count(home.banners) > 0", to: "Media(\"wallet.card\").value(offset).fillWidth().id(\"card\")", in: document))
+        XCTAssertTrue(banners.contains("for banner, i in home.banners key banner.id"))
+        XCTAssertTrue(banners.contains("SectionGap().frame(height: 10) } VStack(spacing: 0) { Media(\"wallet.card\")"))
     }
 }

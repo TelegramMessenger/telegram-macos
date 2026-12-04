@@ -15,9 +15,9 @@ private final class AlertFixture {
     var labels: [String] = []
     var optionSelected: Bool?
 }
-func verifyAlert(for window: Window, header: String, information: String, ok: String, option: String, optionIsSelected: Bool, successHandler: @escaping (ConfirmResult) -> Void, cancelHandler: @escaping () -> Void, onDeinit: @escaping () -> Void) {
+func verifyAlert(for window: Window, header: String, information: String, ok: String, option: String?, optionIsSelected: Bool, successHandler: @escaping (ConfirmResult) -> Void, cancelHandler: @escaping () -> Void, onDeinit: @escaping () -> Void) {
     let fixture = AlertFixture.shared
-    fixture.labels = [header, information, ok, option]
+    fixture.labels = [header, information, ok] + (option.map { [$0] } ?? [])
     fixture.optionSelected = optionIsSelected
     fixture.success = successHandler
     fixture.cancel = cancelHandler
@@ -62,6 +62,15 @@ final class PaymentConfirmationTests: XCTestCase {
         AlertFixture.shared.deinitCallback?()
         drainMainQueue()
         XCTAssertEqual(origin.depth, 0)
+    }
+
+    func testConfirmationAllowsNoCheckbox() {
+        let origin = AnalyticsContext(excluded: true)
+        var results: [ConfirmResult] = []
+        verifyChatSendPayment(for: Window(), header: "Pay", information: "Message", ok: "Send", option: nil, analyticsContext: origin, successHandler: { results.append($0) })
+        XCTAssertEqual(AlertFixture.shared.labels, ["Pay", "Message", "Send"])
+        AlertFixture.shared.success?(.basic)
+        XCTAssertEqual(results, [.basic])
     }
 
     func testExplicitCancelCannotBecomeSuccessOrUnknownDismissal() {

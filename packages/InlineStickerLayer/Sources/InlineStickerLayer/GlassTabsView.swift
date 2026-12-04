@@ -1,7 +1,14 @@
 import Cocoa
-import TGUIKit
+import LoomNative
+import LoomUI
 import TelegramCore
 import TelegramTheme
+
+public protocol GlassTabCaption: AnyObject {
+    var view: NSView { get }
+    func updateTitle(_ title: NSAttributedString) -> CGSize
+    func placeTitle(in frame: CGRect)
+}
 
 public final class GlassTabsView: View, HorizontalScrollConsuming {
     public struct Icon {
@@ -29,6 +36,8 @@ public final class GlassTabsView: View, HorizontalScrollConsuming {
     }
 
     public static let height: CGFloat = 40
+    public var shouldAnimateSelection: (() -> Bool)?
+    public var makeCaption: (() -> (any GlassTabCaption)?)?
     private static let lensInset: CGFloat = 3
     private static let itemInset: CGFloat = 16
     private static let iconSize: CGFloat = 18
@@ -36,7 +45,9 @@ public final class GlassTabsView: View, HorizontalScrollConsuming {
     private static let titleIconSpacing: CGFloat = 2
 
     private final class ItemView: View {
-        private let textView = TextView()
+        private var textView: LoomAttributedText?
+        private var caption: (any GlassTabCaption)?
+        private var titleSize: CGSize = .zero
         private var iconViews: [AnyHashable: InlineStickerView] = [:]
         private var iconOrder: [AnyHashable] = []
         private(set) var contentWidth: CGFloat = 0
@@ -47,9 +58,17 @@ public final class GlassTabsView: View, HorizontalScrollConsuming {
 
         required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
-            textView.userInteractionEnabled = false
-            textView.isSelectable = false
-            addSubview(textView)
+        }
+
+        func installCaption(_ caption: (any GlassTabCaption)?) {
+            if let caption {
+                self.caption = caption
+                addSubview(caption.view)
+            } else {
+                let view = LoomAttributedText(frame: .zero)
+                textView = view
+                addSubview(view)
+            }
         }
 
         required convenience init?(coder: NSCoder) {
@@ -91,9 +110,13 @@ public final class GlassTabsView: View, HorizontalScrollConsuming {
 
         func update(tab: Tab, account: Account, color: NSColor, animated: Bool) {
             accessibilityTitle = tab.accessibilityTitle ?? tab.title
-            let layout = TextViewLayout(.initialize(string: tab.title, color: color, font: .medium(.title)), maximumNumberOfLines: 1)
-            layout.measure(width: .greatestFiniteMagnitude)
-            textView.update(layout)
+            let title = NSAttributedString.initialize(string: tab.title, color: color, font: .medium(.title))
+            if let caption {
+                titleSize = caption.updateTitle(title)
+            } else if let textView {
+                textView.update(title, width: .greatestFiniteMagnitude, lineLimit: 1)
+                titleSize = textView.frame.size
+            }
 
             var validIds: [AnyHashable] = []
             for icon in tab.icons {
@@ -119,7 +142,7 @@ public final class GlassTabsView: View, HorizontalScrollConsuming {
             }
             iconOrder = validIds
 
-            var width = textView.frame.width
+            var width = titleSize.width
             if !validIds.isEmpty {
                 width += GlassTabsView.iconSpacing + CGFloat(validIds.count) * (GlassTabsView.iconSize + GlassTabsView.iconSpacing)
             }
@@ -130,8 +153,10 @@ public final class GlassTabsView: View, HorizontalScrollConsuming {
         override func layout() {
             super.layout()
             let originX = floorToScreenPixels(backingScaleFactor, (frame.width - contentWidth) / 2)
-            textView.setFrameOrigin(NSMakePoint(originX, floorToScreenPixels(backingScaleFactor, (frame.height - textView.frame.height) / 2)))
-            var iconX = textView.frame.maxX + GlassTabsView.titleIconSpacing
+            let titleFrame = CGRect(origin: CGPoint(x: originX, y: floorToScreenPixels(backingScaleFactor, (frame.height - titleSize.height) / 2)), size: titleSize)
+            caption?.placeTitle(in: titleFrame)
+            textView?.setFrameOrigin(titleFrame.origin)
+            var iconX = titleFrame.maxX + GlassTabsView.titleIconSpacing
             for id in iconOrder {
                 if let view = iconViews[id] {
                     view.setFrameOrigin(NSMakePoint(iconX, floorToScreenPixels(backingScaleFactor, (frame.height - view.frame.height) / 2)))
@@ -296,6 +321,7 @@ public final class GlassTabsView: View, HorizontalScrollConsuming {
                 view = current
             } else {
                 view = ItemView(frame: .zero)
+                view.installCaption(makeCaption?())
                 contentView.addSubview(view)
                 itemViews[tab.id] = view
             }
@@ -355,6 +381,7 @@ public final class GlassTabsView: View, HorizontalScrollConsuming {
     }
 
     public func setSelection(position: CGFloat, animated: Bool) {
+        let animated = animated && shouldAnimateSelection?() != false
         if gesture != nil {
             finishGesture()
         }

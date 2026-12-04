@@ -1,6 +1,7 @@
 import Foundation
 import Localization
 import SwiftSignalKit
+import TelegramContext
 
 public protocol LocalAgentAppearanceExtrasEnvironment: AnyObject {
     func setAppAccent(_ index: Int) -> String?
@@ -9,29 +10,29 @@ public protocol LocalAgentAppearanceExtrasEnvironment: AnyObject {
 
 public extension LocalAgentAppearanceExtrasEnvironment {
     func setAppAccent(_ index: Int) -> String? {
-        return L10n.appearanceExtrasActionsAccentUnavailable
+        return L.appearanceExtrasActions.accentUnavailable
     }
 
     func setNightSchedule(from: Int, to: Int) -> String? {
-        return L10n.appearanceExtrasActionsNightScheduleUnavailable
+        return L.appearanceExtrasActions.nightScheduleUnavailable
     }
 }
 
 extension TelegramAgentEnvironment {
     func setAppAccent(_ index: Int) -> String? {
-        guard let hook = LocalAgentHooks.shared?.setAppAccent else {
-            return L10n.appearanceExtrasActionsAccentUnavailable
+        guard let signal = AppActions.perform(.localAgentSetAppAccent, context, index) else {
+            return L.appearanceExtrasActions.accentUnavailable
         }
-        guard let applied = wait(hook(context, index) |> take(1), timeout: 10) else {
-            return L10n.appearanceExtrasActionsChangeFailed
+        guard let applied = wait(signal |> take(1), timeout: 10) else {
+            return L.appearanceExtrasActions.changeFailed
         }
-        return applied ? nil : L10n.appearanceExtrasActionsAccentMissing(index)
+        return applied ? nil : L.appearanceExtrasActions.accentMissing(index)
     }
 
     func setNightSchedule(from: Int, to: Int) -> String? {
-        guard let hook = LocalAgentHooks.shared?.setNightSchedule else {
-            return L10n.appearanceExtrasActionsNightScheduleUnavailable
+        guard let signal = AppActions.perform(.localAgentSetNightSchedule, context, (Int32(from), Int32(to))) else {
+            return L.appearanceExtrasActions.nightScheduleUnavailable
         }
-        return wait(hook(context, Int32(from), Int32(to)) |> then(.single(())) |> take(1), timeout: 10) == nil ? L10n.appearanceExtrasActionsChangeFailed : nil
+        return wait(signal |> then(.single(())) |> take(1), timeout: 10) == nil ? L.appearanceExtrasActions.changeFailed : nil
     }
 }

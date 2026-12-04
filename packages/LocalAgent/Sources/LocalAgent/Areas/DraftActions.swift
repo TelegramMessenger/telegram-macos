@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public struct LocalAgentDraft: Equatable {
     public var text: String
@@ -34,9 +35,9 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         return chat(params, permissions: permissions).flatMap { chat in
-            self.confirmIfNeeded(rule, self.request(L10n.draftActionsReadDraft(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+            self.confirmIfNeeded(rule, self.request(L.draft.actionsReadDraft(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let draft = self.environment.readDraft(chat) else {
-                    return .failure(.failed(L10n.draftActionsReadUnavailable(chat.title)))
+                    return .failure(.failed(L.draftActions.readUnavailable(chat.title)))
                 }
                 var result: [String: Any] = ["chat": chat.json, "open": draft.isOpen]
                 let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -51,9 +52,9 @@ extension LocalAgentActionDispatcher {
                 }
                 if let id = draft.editingMessageId {
                     result["editing_message_id"] = Int(id)
-                    result["note"] = L10n.draftActionsEditingNote(Int(id))
+                    result["note"] = L.draftActions.editingNote(Int(id))
                 } else {
-                    result["note"] = L10n.draftActionsUnsentDraftNote
+                    result["note"] = L.draftActions.unsentDraftNote
                 }
                 return .success(result)
             }
@@ -63,9 +64,9 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func readDraft(_ chat: LocalAgentChat) -> LocalAgentDraft? {
-        guard let hook = LocalAgentHooks.shared?.readDraft, let peerId = peerId(chat) else {
+        guard let peerId = peerId(chat), let signal = AppActions.perform(.localAgentReadDraft, context, peerId) else {
             return nil
         }
-        return wait(hook(context, peerId) |> take(1), timeout: 10) ?? nil
+        return wait(signal |> take(1), timeout: 10) ?? nil
     }
 }

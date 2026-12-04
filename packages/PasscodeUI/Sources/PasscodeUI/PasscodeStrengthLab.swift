@@ -1,22 +1,24 @@
 #if DEBUG
 import Cocoa
 import TGUIKit
-import SwiftSignalKit
 import InputDataUI
+import LoomCore
 
 public final class PasscodeStrengthLab {
-    private let passcode = ValuePromise<String>("", ignoreRepeated: true)
-    public let controller: InputDataController
+    public let controller: ViewController
+    private let screen: LoomScreenController
 
-    public init() {
-        let signal = passcode.get() |> map { passcode -> InputDataSignalValue in
-            return InputDataSignalValue(entries: passcodeInstallEntries(passcode: passcode))
+    public init?(environment: LoomUIEnvironment) {
+        PasscodeLoomScreens.ensureRegistered()
+        guard let screen = LoomScreens.controller("settings.passcode", environment: environment) as? LoomScreenController else {
+            return nil
         }
-        self.controller = InputDataController(dataSignal: signal, title: "Passcode")
+        self.screen = screen
+        self.controller = screen
     }
 
     public func set(passcode: String) {
-        self.passcode.set(passcode)
+        _ = screen.handle("input", [.string("new"), .string(passcode)])
     }
 }
 #endif

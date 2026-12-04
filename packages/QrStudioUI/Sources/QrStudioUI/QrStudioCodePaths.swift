@@ -114,6 +114,7 @@ enum QrStudioCardMetrics {
     static let width: CGFloat = 300.0
     static let cornerRadius: CGFloat = 40.0
     static let codeSide: CGFloat = 200.0
+    static let codeOrigin = CGPoint(x: (QrStudioCardMetrics.width - QrStudioCardMetrics.codeSide) * 0.5, y: 50.0)
     static let pillReserve: CGFloat = 40.0
     static let groupShift: CGFloat = -9.5
 

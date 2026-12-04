@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public enum LocalAgentAppWallpaper: Equatable {
     case themeDefault
@@ -52,7 +53,7 @@ public protocol LocalAgentAppearanceEnvironment: AnyObject {
 
 public extension LocalAgentAppearanceEnvironment {
     func appearanceCommand(_ command: LocalAgentAppearanceCommand) -> LocalAgentAppearanceOutcome {
-        return .failed(L10n.appearanceActionsAppearanceChangeUnavailable)
+        return .failed(L.appearanceActions.appearanceChangeUnavailable)
     }
 
     func setEmojiStatus(set: String?, emoji: String?, id: Int64?, hours: Int?) -> Result<[String: Any], LocalAgentActionError> {
@@ -120,15 +121,15 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("hours is between 1 and 8760"))
             }
             let emoji = (params["emoji"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            return confirmIfNeeded(rule, request(clear ? L10n.appearanceActionsClearEmojiStatus : L10n.appearanceActionsChangeEmojiStatus)).flatMap {
+            return confirmIfNeeded(rule, request(clear ? L.appearance.actionsClearEmojiStatus : L.appearance.actionsChangeEmojiStatus)).flatMap {
                 self.environment.setEmojiStatus(set: clear ? nil : set, emoji: emoji, id: clear ? nil : id, hours: clear ? nil : hours).map { $0 as Any }
             }
         case "chat_themes":
             let target: Result<LocalAgentChat?, LocalAgentActionError> = params["chat"] == nil ? .success(nil) : chat(params, permissions: permissions).map { $0 }
             return target.flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.appearanceActionsSeeChatThemes)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.appearance.actionsSeeChatThemes)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let themes = self.environment.chatThemes(for: chat) else {
-                        return .failure(.failed(L10n.appearanceActionsThemesLoadFailed))
+                        return .failure(.failed(L.appearanceActions.themesLoadFailed))
                     }
                     return .success(themes)
                 }
@@ -140,15 +141,15 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("pass emoji (a theme from chat_themes) or clear: true"))
             }
             return chat(params, permissions: permissions).flatMap { chat in
-                let what = clear ? L10n.appearanceActionsRemoveTheme : L10n.appearanceActionsSetTheme(emoji ?? "")
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.appearanceActionsChangeChatTheme, text: L10n.appearanceActionsChatThemeConfirmation(what, chat.title), actionTitle: L10n.appearanceActionsChange)).flatMap {
+                let what = clear ? L.appearance.actionsRemoveTheme : L.appearance.actionsSetTheme(emoji ?? "")
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.appearance.actionsChangeChatTheme, text: L.appearance.actionsChatThemeConfirmation(what, chat.title), actionTitle: L.appearance.actionsChange)).flatMap {
                     self.environment.setChatTheme(chat, emoji: clear ? nil : emoji).map { .failure(.failed($0)) } ?? .success(["chat": chat.json, "theme": clear ? NSNull() : emoji as Any])
                 }
             }
         case "wallpapers":
-            return confirmIfNeeded(rule, request(L10n.appearanceActionsSeeWallpapers)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.appearance.actionsSeeWallpapers)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let loaded = self.environment.wallpapers() else {
-                    return .failure(.failed(L10n.appearanceActionsWallpapersLoadFailed))
+                    return .failure(.failed(L.appearanceActions.wallpapersLoadFailed))
                 }
                 let wallpapers = LocalAgentActionDispatcher.uniqueWallpapers(loaded)
                 return .success(["wallpapers": wallpapers, "count": wallpapers.count])
@@ -167,15 +168,15 @@ extension LocalAgentActionDispatcher {
             }
             let forBoth = params["for_both"] as? Bool ?? false
             return chat(params, permissions: permissions).flatMap { chat in
-                let what = clear ? L10n.appearanceActionsRemoveWallpaper : L10n.appearanceActionsChangeWallpaperFor(forBoth ? L10n.appearanceActionsForBoth : "")
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.appearanceActionsChangeWallpaper, text: L10n.appearanceActionsWallpaperConfirmation(what, chat.title), actionTitle: L10n.appearanceActionsChange)).flatMap {
+                let what = clear ? L.appearance.actionsRemoveWallpaper : L.appearance.actionsChangeWallpaperFor(forBoth ? L.appearance.actionsForBoth : "")
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.appearance.actionsChangeWallpaper, text: L.appearance.actionsWallpaperConfirmation(what, chat.title), actionTitle: L.appearance.actionsChange)).flatMap {
                     self.environment.setChatWallpaper(chat, slug: clear ? nil : slug, colors: clear ? [] : colors, forBoth: forBoth).map { .failure(.failed($0)) } ?? .success(["chat": chat.json, "wallpaper": clear ? "none" : slug ?? colors.map { String(format: "#%06X", $0) }.joined(separator: ",")])
                 }
             }
         case "app_appearance":
-            return confirmIfNeeded(rule, request(L10n.appearanceActionsSeeAppearance)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.appearance.actionsSeeAppearance)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let appearance = self.environment.appAppearance() else {
-                    return .failure(.failed(L10n.appearanceActionsAppearanceUnavailable))
+                    return .failure(.failed(L.appearanceActions.appearanceUnavailable))
                 }
                 return .success(appearance)
             }
@@ -222,7 +223,7 @@ extension LocalAgentActionDispatcher {
             guard mode != nil || fontSize != nil || bubbles != nil || accent != nil || nightFrom != nil || !extras.isEmpty else {
                 return .failure(.invalid("pass theme, mode, font_size, bubbles, accent, accent_color, wallpaper, wallpaper_colors, night_theme or night_from and night_to"))
             }
-            return confirmIfNeeded(rule, request(L10n.appearanceActionsChangeAppearance)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.appearance.actionsChangeAppearance)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 var notes: [String: Any] = [:]
                 let run: (LocalAgentAppearanceCommand) -> LocalAgentActionError? = { command in
                     switch self.environment.appearanceCommand(command) {
@@ -292,7 +293,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("dark is true or false"))
             }
             let theme = LocalAgentNewTheme(name: name, base: base, dark: params["dark"] as? Bool, accent: accentColors.first, bubbles: bubbleColors, tint: tint, wallpaper: wallpaper, colors: colors)
-            return confirmIfNeeded(rule, request(L10n.appearanceActionsChangeAppearance)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.appearance.actionsChangeAppearance)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 switch self.environment.appearanceCommand(.createTheme(theme)) {
                 case let .failed(problem):
                     return .failure(.failed(problem))
@@ -307,7 +308,7 @@ extension LocalAgentActionDispatcher {
             if LocalAgentActionDispatcher.appLocalThemes.contains(LocalAgentActionDispatcher.appThemeId(raw)) {
                 return .failure(.invalid("built-in themes can't be removed"))
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.appearanceConfirmRemoveTitle, text: L10n.appearanceConfirmRemoveText + "\n\n" + raw, actionTitle: L10n.appearanceConfirmRemoveOK)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.appearance.confirmRemoveTitle, text: L.appearance.confirmRemoveText + "\n\n" + raw, actionTitle: L.appearance.confirmRemoveOK)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 switch self.environment.appearanceCommand(.removeTheme(raw)) {
                 case let .failed(problem):
                     return .failure(.failed(problem))
@@ -316,9 +317,9 @@ extension LocalAgentActionDispatcher {
                 }
             }
         case "app_language":
-            return confirmIfNeeded(rule, request(L10n.appearanceActionsSeeLanguage)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.appearance.actionsSeeLanguage)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let language = self.environment.appLanguage() else {
-                    return .failure(.failed(L10n.appearanceActionsLanguagesLoadFailed))
+                    return .failure(.failed(L.appearanceActions.languagesLoadFailed))
                 }
                 return .success(language)
             }
@@ -326,7 +327,7 @@ extension LocalAgentActionDispatcher {
             guard let code = LocalAgentActionDispatcher.string(params["language"])?.lowercased() else {
                 return .failure(.invalid("language is a language code from app_language, e.g. en, ru, es"))
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.appearanceActionsChangeLanguage, text: L10n.appearanceActionsLanguageConfirmation(code), actionTitle: L10n.appearanceActionsSwitch)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.appearance.actionsChangeLanguage, text: L.appearance.actionsLanguageConfirmation(code), actionTitle: L.appearance.actionsSwitch)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let problem = self.environment.setAppLanguage(code) {
                     return .failure(.failed(problem))
                 }
@@ -499,7 +500,7 @@ extension TelegramAgentEnvironment {
         var file: TelegramMediaFile?
         if let id {
             guard let found = wait(context.engine.stickers.resolveInlineStickers(fileIds: [id]), timeout: 20)?[id] else {
-                return .failure(.failed(L10n.appearanceActionsCustomEmojiMissing(Int(id))))
+                return .failure(.failed(L.appearanceActions.customEmojiMissing(Int(id))))
             }
             file = found
         } else if let set {
@@ -510,10 +511,10 @@ extension TelegramAgentEnvironment {
                 return true
             }
             guard let pack = wait(loaded, timeout: 20) else {
-                return .failure(.failed(L10n.appearanceActionsEmojiSetLoadFailed))
+                return .failure(.failed(L.appearanceActions.emojiSetLoadFailed))
             }
             guard case let .result(_, items, _) = pack, !items.isEmpty else {
-                return .failure(.failed(L10n.appearanceActionsEmojiSetMissing(set)))
+                return .failure(.failed(L.appearanceActions.emojiSetMissing(set)))
             }
             let files = items.map { $0.file._parse() }
             let alt: (TelegramMediaFile) -> String? = { file in
@@ -525,11 +526,11 @@ extension TelegramAgentEnvironment {
                 return nil
             }
             guard files.contains(where: { alt($0) != nil }) else {
-                return .failure(.failed(L10n.appearanceActionsStickerSetNotEmoji(set)))
+                return .failure(.failed(L.appearanceActions.stickerSetNotEmoji(set)))
             }
             if let emoji {
                 guard let match = files.first(where: { alt($0) == emoji }) else {
-                    return .failure(.failed(L10n.appearanceActionsEmojiNotInSet(set, emoji, files.compactMap(alt).prefix(40).joined())))
+                    return .failure(.failed(L.appearanceActions.emojiNotInSet(set, emoji, files.compactMap(alt).prefix(40).joined())))
                 }
                 file = match
             } else {
@@ -541,7 +542,7 @@ extension TelegramAgentEnvironment {
         case .none:
             return .failure(.failed("changing the emoji status timed out"))
         case .some(.some):
-            return .failure(.failed(L10n.appearanceActionsEmojiStatusPremiumRequired))
+            return .failure(.failed(L.appearanceActions.emojiStatusPremiumRequired))
         case .some(.none):
             guard let file else {
                 return .success(["cleared": true])
@@ -597,7 +598,7 @@ extension TelegramAgentEnvironment {
         if let emoji {
             let themes = wait(context.engine.themes.getChatThemes(accountManager: context.sharedContext.accountManager), timeout: 20) ?? []
             guard themes.contains(where: { $0.emoticon == emoji }) else {
-                return L10n.appearanceActionsChatThemeMissing(emoji, themes.compactMap(\.emoticon).joined(separator: " "))
+                return L.appearanceActions.chatThemeMissing(emoji, themes.compactMap(\.emoticon).joined(separator: " "))
             }
         }
         return finish(context.engine.themes.setChatTheme(peerId: peerId, chatTheme: emoji.map { .emoticon($0) }), timeout: 20) == nil ? "changing the theme timed out" : nil
@@ -625,7 +626,7 @@ extension TelegramAgentEnvironment {
                 return false
             }
             guard let found else {
-                return L10n.appearanceActionsWallpaperMissing(slug)
+                return L.appearanceActions.wallpaperMissing(slug)
             }
             wallpaper = found
         } else if colors.count == 1 {
@@ -637,9 +638,9 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some(.flood)):
-            return L10n.appearanceActionsWallpaperChangeWait
+            return L.appearanceActions.wallpaperChangeWait
         case .some(.some):
-            return L10n.appearanceActionsWallpaperBoostsRequired
+            return L.appearanceActions.wallpaperBoostsRequired
         case .none:
             return "changing the wallpaper timed out"
         }
@@ -661,8 +662,8 @@ extension TelegramAgentEnvironment {
     }
 
     func appearanceCommand(_ command: LocalAgentAppearanceCommand) -> LocalAgentAppearanceOutcome {
-        guard let hook = LocalAgentHooks.shared?.appearanceCommand else {
-            return .failed(L10n.appearanceActionsAppearanceChangeUnavailable)
+        guard let signal = AppActions.perform(.localAgentAppearanceCommand, context, command) else {
+            return .failed(L.appearanceActions.appearanceChangeUnavailable)
         }
         let timeout: Double
         if case .createTheme = command {
@@ -670,21 +671,21 @@ extension TelegramAgentEnvironment {
         } else {
             timeout = 90
         }
-        return wait(hook(context, command) |> take(1), timeout: timeout) ?? .failed(L10n.appearanceActionsChangeFailed)
+        return wait(signal |> take(1), timeout: timeout) ?? .failed(L.appearanceActions.changeFailed)
     }
 
     func appAppearance() -> [String: Any]? {
-        guard let hook = LocalAgentHooks.shared?.appAppearance else {
+        guard let signal = AppActions.perform(.localAgentAppAppearance, context) else {
             return nil
         }
-        return wait(hook(context), timeout: 10)
+        return wait(signal, timeout: 10)
     }
 
     func setAppAppearance(mode: String?, fontSize: Int?, bubbles: Bool?) -> String? {
-        guard let hook = LocalAgentHooks.shared?.setAppAppearance else {
-            return L10n.appearanceActionsAppearanceChangeUnavailable
+        guard let signal = AppActions.perform(.localAgentSetAppAppearance, context, (mode, fontSize, bubbles)) else {
+            return L.appearanceActions.appearanceChangeUnavailable
         }
-        return wait(hook(context, mode, fontSize, bubbles), timeout: 10) == nil ? L10n.appearanceActionsChangeFailed : nil
+        return wait(signal, timeout: 10) == nil ? L.appearanceActions.changeFailed : nil
     }
 
     func appLanguage() -> [String: Any]? {
@@ -702,9 +703,9 @@ extension TelegramAgentEnvironment {
 
     func setAppLanguage(_ code: String) -> String? {
         if let list = appLanguage()?["available"] as? [[String: String]], !list.isEmpty, !list.contains(where: { $0["code"] == code }) {
-            return L10n.appearanceActionsOfficialLanguageMissing(code)
+            return L.appearanceActions.officialLanguageMissing(code)
         }
         let signal = context.engine.localization.downloadAndApplyLocalization(accountManager: context.sharedContext.accountManager, languageCode: code) |> map { _ in true } |> `catch` { _ in Signal<Bool, NoError>.single(false) } |> then(.single(true)) |> take(1)
-        return wait(signal, timeout: 30) == true ? nil : L10n.appearanceActionsLanguageDownloadFailed
+        return wait(signal, timeout: 30) == true ? nil : L.appearanceActions.languageDownloadFailed
     }
 }

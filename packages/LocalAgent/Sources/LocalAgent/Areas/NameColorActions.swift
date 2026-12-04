@@ -79,13 +79,13 @@ extension LocalAgentActionDispatcher {
             let who: Any = chat.map { $0.json as Any } ?? "me"
             let whose = chat.map { "“\($0.title)”" } ?? "your name"
             guard let current = self.environment.nameColor(of: chat) else {
-                return .failure(.failed(L10n.nameColorActionsColorsLoadFailed))
+                return .failure(.failed(L.nameColorActions.colorsLoadFailed))
             }
             var state: [String: Any] = ["chat": who, "color": current.collectible ? "collectible" : current.color.map { Int($0) } as Any, "profile_color": current.profileColor.map { Int($0) } ?? "none"]
             guard params["color"] != nil || params["profile_color"] != nil else {
                 state["name_colors"] = current.nameOptions.map(\.json)
                 state["profile_colors"] = current.profileOptions.map(\.json)
-                state["note"] = chat == nil ? L10n.nameColorActionsPremiumColorsNote : L10n.nameColorActionsChannelBoostColorsNote
+                state["note"] = chat == nil ? L.nameColorActions.premiumColorsNote : L.nameColorActions.channelBoostColorsNote
                 return .success(state)
             }
             var color = current.color ?? 0
@@ -111,7 +111,7 @@ extension LocalAgentActionDispatcher {
             }
             let colorName = LocalAgentNameColor.names[color] ?? "color \(color)"
             let profileName = profile.map { "profile color \($0)" } ?? "no profile color"
-            return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.nameColorActionsChangeColorsQuestion, text: L10n.nameColorActionsChangeColorsConfirmation(whose, colorName, profileName), actionTitle: L10n.nameColorActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.nameColorActions.changeColorsQuestion, text: L.nameColorActions.changeColorsConfirmation(whose, colorName, profileName), actionTitle: L.nameColorActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setNameColor(of: chat, color: color, profileColor: profile) {
                     return .failure(.failed(error))
                 }
@@ -157,7 +157,7 @@ extension TelegramAgentEnvironment {
     func setNameColor(of chat: LocalAgentChat?, color: Int32, profileColor: Int32?) -> String? {
         let peerId = chat.flatMap { self.peerId($0) } ?? context.peerId
         guard let peer = wait(context.account.postbox.transaction { $0.getPeer(peerId) }).flatMap({ $0 }) else {
-            return L10n.nameColorActionsChatUnavailable
+            return L.nameColorActions.chatUnavailable
         }
         let profile = profileColor.map { PeerNameColor(rawValue: $0) }
         if let user = peer as? TelegramUser {
@@ -166,24 +166,24 @@ extension TelegramAgentEnvironment {
             case .some(.none):
                 return nil
             case .some(.some):
-                return L10n.nameColorActionsPremiumColorsChangeFailed
+                return L.nameColorActions.premiumColorsChangeFailed
             case .none:
-                return L10n.nameColorActionsRequestTimedOut
+                return L.nameColorActions.requestTimedOut
             }
         }
         guard let channel = peer as? TelegramChannel else {
-            return L10n.nameColorActionsNoNameColor
+            return L.nameColorActions.noNameColor
         }
         let signal = context.engine.peers.updatePeerNameColorAndEmoji(peerId: peerId, nameColor: PeerNameColor(rawValue: color), backgroundEmojiId: channel.backgroundEmojiId, profileColor: profile, profileBackgroundEmojiId: profileColor == nil ? nil : channel.profileBackgroundEmojiId)
         switch finish(signal) {
         case .some(.none):
             return nil
         case .some(.some(.channelBoostRequired)):
-            return L10n.nameColorActionsMoreBoostsRequired(channel.title)
+            return L.nameColorActions.moreBoostsRequired(channel.title)
         case .some(.some):
-            return L10n.nameColorActionsColorsChangeFailed
+            return L.nameColorActions.colorsChangeFailed
         case .none:
-            return L10n.nameColorActionsRequestTimedOut
+            return L.nameColorActions.requestTimedOut
         }
     }
 }

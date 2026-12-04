@@ -25,7 +25,7 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         guard let state = environment.quickReaction() else {
-            return .failure(.failed(L10n.quickReactionActionsReactionsLoadFailed))
+            return .failure(.failed(L.quickReactionActions.reactionsLoadFailed))
         }
         guard let wanted = LocalAgentActionDispatcher.string(params["emoji"])?.trimmingCharacters(in: .whitespacesAndNewlines), !wanted.isEmpty else {
             return .success(["current": state.current ?? "a custom emoji", "available": state.available, "note": "Pass emoji to change the reaction a double-click sends."])
@@ -33,7 +33,7 @@ extension LocalAgentActionDispatcher {
         guard let emoji = state.available.first(where: { LocalAgentActionDispatcher.sameEmoji($0, wanted) }) else {
             return .failure(.invalid("emoji is one of: \(state.available.joined(separator: " "))"))
         }
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.quickReactionActionsChangeTheQuickReaction, text: L10n.quickReactionActionsChangeQuickReactionInfo(emoji), actionTitle: L10n.quickReactionActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.quickReaction.actionsChangeTheQuickReaction, text: L.quickReaction.actionsChangeQuickReactionInfo(emoji), actionTitle: L.quickReaction.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
             self.environment.setQuickReaction(emoji).map { .failure(.failed($0)) } ?? .success(["quick_reaction": emoji])
         }
     }
@@ -60,6 +60,6 @@ extension TelegramAgentEnvironment {
     }
 
     func setQuickReaction(_ emoji: String) -> String? {
-        return wait(context.engine.stickers.updateQuickReaction(reaction: .builtin(emoji)) |> map { _ -> Void in } |> then(.single(Void())) |> take(1), timeout: 15) == nil ? L10n.quickReactionActionsChangeTimedOut : nil
+        return wait(context.engine.stickers.updateQuickReaction(reaction: .builtin(emoji)) |> map { _ -> Void in } |> then(.single(Void())) |> take(1), timeout: 15) == nil ? L.quickReactionActions.changeTimedOut : nil
     }
 }

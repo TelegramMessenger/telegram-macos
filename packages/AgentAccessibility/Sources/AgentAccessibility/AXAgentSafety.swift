@@ -224,13 +224,13 @@ public enum AXAgentSafety {
     public static func classify(_ info: AXAgentElementInfo, action: AXAgentAction, actionName: String? = nil, extraWords: [String] = []) -> AXAgentVerdict {
         let context = info.classes + info.screen
         if isAgentSurface(context) {
-            return .deny(strings().axAgentSafetyAssistantProtected)
+            return .deny(L.axAgent.safetyAssistantProtected)
         }
         if info.role == "secure_field" {
-            return .deny(strings().axAgentSafetyPasswordFieldProtected)
+            return .deny(L.axAgent.safetyPasswordFieldProtected)
         }
         if let screen = deniedContext(context) {
-            return .deny(strings().axAgentSafetyScreenProtected(AXAgentSafety.tokens(ofClass: screen).joined(separator: " ")))
+            return .deny(L.axAgent.safetyScreenProtected(AXAgentSafety.tokens(ofClass: screen).joined(separator: " ")))
         }
         if action == .scroll || action == .focus {
             return .allow
@@ -240,20 +240,20 @@ public enum AXAgentSafety {
         let opensItem = info.listItem && action == .press
         let checksLabel = !opensItem && (!["row", "cell", "text", "heading", "group", "list", "table"].contains(info.role) || wordCount(label) <= 5)
         if checksLabel, let word = matches(label, any: words) {
-            return .deny(strings().axAgentSafetySensitiveControl(label, word))
+            return .deny(L.axAgent.safetySensitiveControl(label, word))
         }
         if let name = actionName, let word = matches(name, any: words) {
-            return .deny(strings().axAgentSafetySensitiveAction(name, word))
+            return .deny(L.axAgent.safetySensitiveAction(name, word))
         }
         let destructive = (checksLabel && matches(label, any: askWords) != nil) || (actionName.map { matches($0, any: askWords) != nil } ?? false)
         if context.contains(where: { tokens(ofClass: $0).contains("privacy") }), let word = matches(label + " " + (info.value ?? ""), any: everybodyWords) {
-            return .deny(strings().axAgentSafetyPrivacyChangeProtected(word))
+            return .deny(L.axAgent.safetyPrivacyChangeProtected(word))
         }
         if isAlert(context) {
             if action == .press, isExact(label, any: cancelLabels) {
                 return .allow
             }
-            return .deny(strings().axAgentSafetyConfirmationProtected)
+            return .deny(L.axAgent.safetyConfirmationProtected)
         }
         if destructive {
             return .confirm

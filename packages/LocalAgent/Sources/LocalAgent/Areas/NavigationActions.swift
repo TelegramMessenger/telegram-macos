@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentNavigationEnvironment: AnyObject {
     func showGlobalSearch(_ query: String) -> Bool
@@ -49,15 +50,15 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "show_search":
             return searchQuery(params).flatMap { query in
-                self.confirmIfNeeded(rule, self.request(L10n.navigationActionsOpenSearch(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
-                    self.environment.showGlobalSearch(query) ? .success(["shown": true, "query": query]) : .failure(.failed(L10n.navigationActionsSearchUnavailable))
+                self.confirmIfNeeded(rule, self.request(L.navigationActions.openSearch(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.environment.showGlobalSearch(query) ? .success(["shown": true, "query": query]) : .failure(.failed(L.navigationActions.searchUnavailable))
                 }
             }
         case "show_folder":
             let reference = (LocalAgentActionDispatcher.string(params["folder"]) ?? (params["folder"] as? NSNumber)?.stringValue)?.lowercased()
             if reference == "archive" || reference == "archived" || reference == "archived chats" {
-                return confirmIfNeeded(rule, request(L10n.navigationActionsShowYourArchivedChats)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                    self.environment.showArchive() ? .success(["shown": L10n.navigationActionsArchivedChats]) : .failure(.failed(L10n.navigationActionsChatListUnavailable))
+                return confirmIfNeeded(rule, request(L.navigationActions.showYourArchivedChats)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.environment.showArchive() ? .success(["shown": L.navigationActions.archivedChats]) : .failure(.failed(L.navigationActions.chatListUnavailable))
                 }
             }
             let target: Result<(id: Int32?, title: String), LocalAgentActionError>
@@ -67,9 +68,9 @@ extension LocalAgentActionDispatcher {
                 target = folder(params).map { ($0.id, $0.title) }
             }
             return target.flatMap { target in
-                self.confirmIfNeeded(rule, self.request(L10n.navigationActionsShowTheFolder(target.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.navigationActions.showTheFolder(target.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard self.environment.showFolder(target.id) else {
-                        return .failure(.failed(L10n.navigationActionsChatListUnavailable))
+                        return .failure(.failed(L.navigationActions.chatListUnavailable))
                     }
                     var result: [String: Any] = ["shown": target.title]
                     if let id = target.id {
@@ -81,15 +82,15 @@ extension LocalAgentActionDispatcher {
         case "show_chat_search":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.searchQuery(params).flatMap { query in
-                    self.confirmIfNeeded(rule, self.request(L10n.navigationActionsSearchForOnYourScreen(chat.title, query))).flatMap { () -> Result<Any, LocalAgentActionError> in
-                        self.environment.showChatSearch(chat, query: query) ? .success(["shown": true, "chat": chat.json, "query": query]) : .failure(.failed(L10n.navigationActionsChatSearchUnavailable))
+                    self.confirmIfNeeded(rule, self.request(L.navigationActions.searchForOnYourScreen(chat.title, query))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                        self.environment.showChatSearch(chat, query: query) ? .success(["shown": true, "chat": chat.json, "query": query]) : .failure(.failed(L.navigationActions.chatSearchUnavailable))
                     }
                 }
             }
         case "app_version":
-            return confirmIfNeeded(rule, request(L10n.navigationActionsSeeWhichTelegramVersionIsRunning)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.navigationActions.seeWhichTelegramVersionIsRunning)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let version = self.environment.appVersion() else {
-                    return .failure(.failed(L10n.navigationActionsVersionUnavailable))
+                    return .failure(.failed(L.navigationActions.versionUnavailable))
                 }
                 return .success(version)
             }
@@ -101,45 +102,45 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func showGlobalSearch(_ query: String) -> Bool {
-        guard let hook = LocalAgentHooks.shared?.globalSearch else {
+        guard AppActions.isRegistered(.localAgentGlobalSearch) else {
             return false
         }
         let context = self.context
         self.onMainAsync {
-            hook(context, query)
+            AppActions.perform(.localAgentGlobalSearch, context, query)
         }
         return true
     }
 
     func showFolder(_ id: Int32?) -> Bool {
-        guard let hook = LocalAgentHooks.shared?.showFolder else {
+        guard AppActions.isRegistered(.localAgentShowFolder) else {
             return false
         }
         let context = self.context
         self.onMainAsync {
-            hook(context, id)
+            AppActions.perform(.localAgentShowFolder, context, id)
         }
         return true
     }
 
     func showArchive() -> Bool {
-        guard let hook = LocalAgentHooks.shared?.showArchive else {
+        guard AppActions.isRegistered(.localAgentShowArchive) else {
             return false
         }
         let context = self.context
         self.onMainAsync {
-            hook(context)
+            AppActions.perform(.localAgentShowArchive, context)
         }
         return true
     }
 
     func showChatSearch(_ chat: LocalAgentChat, query: String) -> Bool {
-        guard let hook = LocalAgentHooks.shared?.chatSearch, let peerId = peerId(chat) else {
+        guard AppActions.isRegistered(.localAgentChatSearch), let peerId = peerId(chat) else {
             return false
         }
         let context = self.context
         self.onMainAsync {
-            hook(context, peerId, query)
+            AppActions.perform(.localAgentChatSearch, context, (peerId, query))
         }
         return true
     }

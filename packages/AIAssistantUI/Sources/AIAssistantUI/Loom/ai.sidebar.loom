@@ -1,0 +1,429 @@
+title "AIAssistant.SidebarController.Chats"
+meta background = "clear"
+meta widthState = "width"
+meta acceptsFocus = false
+meta priority = "medium"
+
+import ui
+import assistantSidebar
+import assistantTab
+
+state inTab = true
+state tabChrome = false
+state tabPresentation = nil from assistantTab.presentation(tabChrome)
+state tabOnStage = false from assistantTab.onStage(tabChrome)
+state width = 300
+state query = ""
+state collapsed = []
+state expanded = []
+state order = ["pinned", "projects", "groups", "recents", "agents", "automations", "tasks", "hooks"]
+state limit = 10
+state data = nil from assistantSidebar.state()
+state hovered = ""
+state animating = [:] from assistantSidebar.animating()
+state drag = nil
+state naming = nil
+state confirmation = nil
+
+func text(key) = l10n("AIAssistant.SidebarController." + key)
+func sectionTitle(key) = text(key == "tasks" ? "BackgroundTasks" : key == "results" ? "Results" : key == "pinned" ? "Pinned" : key == "projects" ? "Projects" : key == "groups" ? "Groups" : key == "recents" ? "Recents" : key == "agents" ? "Agents" : key == "automations" ? "Automations" : "Hooks")
+func shown(key) = key == "agents" || key == "projects" || (key == "groups" && data.groupsSupported) || count(data.sections[key]) > 0
+func visibleSections() = filter(order, key => shown(key))
+func closed(key) = contains(collapsed, key)
+func visibleRows(items, key) = contains(expanded, key) ? items : slice(items, 0, limit)
+func recentDeletes() = filter(data.sections.recents, item => !item.main && !item.listed)
+func menuItem(title, operation, item, value, icon) = actionItem(title, operation, item, value, icon, false)
+func actionItem(title, operation, item, value, icon, destructive) = ["title": title, "id": ["operation": operation, "item": item, "value": value], "icon": icon, "destructive": destructive]
+func separator() = ["separator": true]
+func chatListItem(row) = menuItem(l10n(row.listed ? "AIAssistant.ChatList.HideFromChatList" : "AIAssistant.ChatList.ShowInChatList"), row.kind == "agent" ? "agentChatList" : "chatList", row.id, !row.listed, row.listed ? "menu_hide" : "menu_show")
+func deleteItem(title, operation, item, value) = actionItem(text(title), operation, item, value, "menu_delete", true)
+func moveItems(row) = map(filter(data.sections.projects, project => project.id != row.project), project => menuItem(project.title, "move", row.id, project.id, "")) + (row.project != nil ? [menuItem(text("NoProject"), "move", row.id, nil, "")] : []) + [menuItem(text("NewProjectMenu"), "moveToNewProject", row.id, nil, "")]
+func chatMenu(row) = [menuItem(text("Profile"), "profile", row.id, true, "menu_show_info"), menuItem(text("Rename"), "nameChat", row.id, row.title, "menu_edit"), menuItem(text(row.pinned ? "Unpin" : "Pin"), "pin", row.id, !row.pinned, row.pinned ? "menu_unpin" : "menu_pin"), chatListItem(row)] + (row.main ? [] : [["title": text("MoveToProject"), "icon": "menu_folder", "items": moveItems(row)], separator(), deleteItem("Delete", "deleteChat", row.id, row.title)])
+func groupMenu(row) = [menuItem(text("Profile"), "profile", row.id, false, "menu_show_info"), menuItem(text("Rename"), "nameGroup", row.id, row.title, "menu_edit"), chatListItem(row), separator(), deleteItem("DeleteGroupTitle", "deleteGroup", row.id, row.title)]
+func agentMenu(row) = [menuItem(text("Profile"), "agentProfile", row.id, nil, "menu_show_info"), menuItem(text("Edit"), "editAgent", row.id, nil, "menu_edit"), chatListItem(row), separator(), deleteItem("Delete", "agentRemovalInfo", row.id, nil)]
+func projectMenu(row) = [menuItem(text("NewChatInProject"), "projectChat", row.id, nil, "menu_plus"), separator(), deleteItem("DeleteProject", "removeProject", row.id, nil)]
+func taskMenu(row) = row.status == "running" ? [actionItem(text("Stop"), "stopTask", row.id, nil, "menu_stop_poll", true)] : [menuItem(text("Retry"), "retryTask", row.id, nil, "menu_reload"), separator(), deleteItem("Remove", "removeTask", row.id, nil)]
+func automationMenu(row) = [menuItem(text(row.paused ? "Resume" : "Pause"), "pauseAutomation", row.id, !row.paused, row.paused ? "menu_play" : "menu_pause"), separator(), deleteItem("Delete", "removeAutomation", row.id, nil)]
+func hookMenu(row) = [menuItem(text("Edit"), "showHook", row.id, nil, "menu_edit"), menuItem(text(row.paused ? "TurnOn" : "TurnOff"), "pauseHook", row.id, !row.paused, row.paused ? "menu_play" : "menu_pause"), separator(), deleteItem("Delete", "removeHook", row.id, row.title)]
+func rowMenu(row) = row.kind == "chat" ? chatMenu(row) : row.kind == "group" ? groupMenu(row) : row.kind == "agent" ? agentMenu(row) : row.kind == "project" ? projectMenu(row) : row.kind == "task" ? taskMenu(row) : row.kind == "automation" ? automationMenu(row) : hookMenu(row)
+func duration(seconds) = seconds < 60 ? l10n("AIAssistant.SidebarController.DurationSeconds_other", seconds) : l10n("AIAssistant.SidebarController.DurationMinutes_other", floor(seconds / 60))
+func taskDetail(row) = row.status == "finished" ? l10n("AIAssistant.SidebarController.DoneDuration", duration(row.seconds)) : row.status == "running" ? l10n("AIAssistant.SidebarController.RunningDuration", duration(row.seconds)) : text(row.status == "failed" ? "Failed" : "Stopped")
+func rowSymbol(row, section) = row.kind == "project" ? (closed(row.id) ? "folder" : "folder.fill") : row.kind == "agent" ? "person.crop.circle" : row.kind == "task" ? (row.status == "running" ? "gearshape.2" : row.status == "finished" ? "checkmark.circle" : "xmark.circle") : row.kind == "automation" ? (row.watch ? "bell" : "clock") : row.kind == "hook" ? row.symbol : section == "groups" ? "person.3" : row.main ? "sparkles" : "bubble.left"
+func rowTitle(row) = row.watch ? l10n("AIAssistant.SidebarController.Watch", row.title) : row.title
+func rowSelected(row) = row.kind == "agent" ? row.id == data.currentAgent : (row.kind == "chat" || row.kind == "group") && row.id == data.current
+func primaryOperation(row) = row.kind == "agent" ? "openAgent" : row.kind == "task" ? "showTask" : row.kind == "automation" ? "showAutomation" : row.kind == "hook" ? "showHook" : "openChat"
+
+func tabComposeItem(key, operation, icon) = ["title": l10n(key), "id": operation, "icon": icon]
+func tabComposeItems() = [
+    tabComposeItem("AIAssistant.Tab.NewChat", "newChat", "menu_edit"),
+    tabComposeItem("AIAssistant.Chats.NewTemporaryChat", "temporary", "menu_secret_chat"),
+    tabComposeItem("AIAssistant.Tab.NewProject", "newProject", "menu_folder_add")
+] + (data.groupsSupported ? [tabComposeItem("AIAssistant.Tab.NewGroup", "newGroup", "menu_create_group")] : []) + [
+    tabComposeItem("AIAssistant.Tab.Shortcuts", "shortcuts", "menu_folder_flash")
+]
+
+on tabComposePicked(operation) {
+    if operation == "newChat" {
+        emit("newChat", nil)
+    } else if operation == "shortcuts" {
+        assistantSidebar.request("shortcuts", "tab-compose")
+    } else if operation == "temporary" {
+        emit("temporary")
+    } else if operation == "newProject" {
+        emit("newProject")
+    } else if operation == "newGroup" {
+        emit("newGroup")
+    }
+}
+
+on change(slot) {
+    if slot == "tabOnStage" { assistantTab.setTabShown(tabOnStage) }
+}
+
+on floatingChanged(shown) {
+    if tabPresentation.floatingAvailable && !tabPresentation.floatingShown && shown {
+        assistantTab.setFloatingShown(shown)
+    }
+}
+
+on search(value) {
+    query = value
+    assistantSidebar.search(value)
+}
+
+on toggle(key) {
+    collapsed = closed(key) ? filter(collapsed, value => value != key) : collapsed + [key]
+    assistantSidebar.saveLayout(collapsed, order)
+}
+
+on sectionDrag(value) { drag = value }
+
+on sectionDrop(key, target) {
+    drag = nil
+    if key != target {
+        let rest = filter(order, value => value != key)
+        let index = target == nil ? count(rest) : findIndex(rest, value => value == target)
+        if index >= 0 {
+            order = slice(rest, 0, index) + [key] + slice(rest, index, count(rest))
+            assistantSidebar.saveLayout(collapsed, order)
+        }
+    }
+}
+
+on newChat(project) {
+    if !inTab { ui.done() }
+    assistantSidebar.request("newChat", project)
+}
+
+on temporary() { assistantSidebar.request("temporary") }
+on newGroup() { assistantSidebar.request("newGroup") }
+on shortcuts() { assistantSidebar.request("shortcuts") }
+on agentCreated(id) {
+    ui.done()
+    assistantSidebar.request("openAgent", id)
+}
+on sidebarError(message) { ui.info(message) }
+
+on newProject() {
+    naming = ["operation": "addProject"]
+    assistantSidebar.request("askName", text("NewProject"), "")
+}
+
+on nameEntered(name) {
+    let intent = naming
+    naming = nil
+    if intent.operation == "addProject" {
+        assistantSidebar.request("addProject", name, true)
+    } else {
+        if intent.operation == "move" {
+            assistantSidebar.request("addProject", name)
+        }
+        assistantSidebar.request(intent.operation, intent.item, name)
+    }
+}
+
+on projectAdded(project, start) {
+    if project != nil && start { emit("newChat", project) }
+}
+
+on confirm(operation, item, title, message, button) {
+    confirmation = ["operation": operation, "item": item]
+    ui.confirm("confirmed", title, message, button)
+}
+
+on confirmed() {
+    let intent = confirmation
+    confirmation = nil
+    if intent != nil { assistantSidebar.request(intent.operation, intent.item) }
+}
+
+on removalInfo(item, message) {
+    emit("confirm", "deleteAgent", item, text("DeleteAgent"), message, text("Delete"))
+}
+
+on menuPicked(choice) {
+    let op = choice.operation
+    let item = choice.item
+    let value = choice.value
+    if op == "deleteChat" {
+        emit("confirm", op, item, text("DeleteChat"), l10n("AIAssistant.SidebarController.DeleteChatInfo", value), text("Delete"))
+    } else if op == "deleteGroup" {
+        emit("confirm", op, item, text("DeleteGroupTitle"), l10n("AIAssistant.SidebarController.DeleteGroupInfo", value), text("Delete"))
+    } else if op == "removeHook" {
+        emit("confirm", op, item, text("DeleteHook"), l10n("AIAssistant.SidebarController.DeleteHookInfo", value), text("Delete"))
+    } else if op == "deleteRecents" {
+        emit("confirm", op, item, text("DeleteAllRecents"), l10n("AIAssistant.SidebarController.DeleteRecentsInfo_other", count(item)), text("DeleteAll"))
+    } else if op == "nameChat" || op == "nameGroup" || op == "moveToNewProject" {
+        naming = ["operation": op == "nameChat" ? "rename" : op == "nameGroup" ? "renameGroup" : "move", "item": item]
+        assistantSidebar.request("askName", text(op == "nameChat" ? "RenameChat" : op == "nameGroup" ? "RenameGroup" : "NewProject"), value ?? "")
+    } else if op == "projectChat" {
+        if !inTab { ui.done() }
+        assistantSidebar.request("newChat", item, true)
+    } else if op != nil {
+        assistantSidebar.request(op, item, value)
+    }
+}
+
+component Symbol(name, size, color = "grayIcon", maximum = 0, angle = 0) {
+    let glyph = assistantSidebar.symbol(name, size, maximum, color)
+    Image(glyph.image).frame(width: glyph.w, height: glyph.h).rotation(angle).animation(duration: 0.2, curve: "easeOut")
+}
+
+component Chevron(open) {
+    let glyph = assistantSidebar.symbol("chevron.right", 10, 0, "grayIcon")
+    HStack(spacing: 0) {
+        Symbol("chevron.right", 10, angle: open ? 90 : 0)
+    }.frame(width: max(glyph.w, glyph.h), height: max(glyph.w, glyph.h)).justify(.center).pixelCenter()
+}
+
+component SidebarRow(id, title, symbol, color = "text", selected = false, unread = 0, detail = "", busy = false, image = nil, avatar = nil, indent = 0, project = nil, removable = false, task = nil) {
+    let isHovered = hovered == id
+    let showRemove = removable && isHovered
+    let glyph = assistantSidebar.symbol(symbol, 14, 20, color == "accent" ? "accent" : selected ? "text" : "grayIcon")
+    let chev = assistantSidebar.symbol("chevron.right", 10, 0, "grayIcon")
+    let chevSide = max(chev.w, chev.h)
+    let titleGap = detail != "" ? (unread > 0 ? 0 : 2) : busy && unread > 0 ? 12 : busy || unread > 0 ? 14 : 8
+    ZStack(alignment: .trailing) {
+        HStack(spacing: 0) {
+            if image != nil {
+                ZStack(alignment: .leading) {
+                    Image(image).frame(width: 18, height: 18).cornerRadius(9)
+                    if avatar != nil && animating[avatar] {
+                        Media("sidebar:avatar:" + avatar).frame(width: 18, height: 18)
+                    }
+                }.frame(width: 20, height: 18)
+            } else {
+                HStack(spacing: 0) {
+                    Image(glyph.image).frame(width: glyph.w, height: glyph.h)
+                }.frame(width: 20).justify(.center)
+            }
+            Spacer().frame(width: 6)
+            Text(title).font(size: 13, weight: selected || unread > 0 ? "medium" : "regular").color(color).lineLimit(1)
+            Spacer().frame(width: titleGap)
+            Spacer()
+            if project != nil { Spacer().frame(width: 48) }
+            if detail != "" {
+                Text(detail).font(size: 11).color(.secondary).lineLimit(1).frame(maxWidth: 90).priority(1).opacity(showRemove ? 0 : 1).margin(leading: 14, trailing: busy ? 8 : unread > 0 ? 10 : 2)
+            }
+            if busy {
+                Media("sidebar:busy").color(.secondary).frame(width: 18, height: 18).margin(trailing: unread > 0 ? 8 : 0)
+            }
+            if unread > 0 {
+                HStack(spacing: 0) {
+                    Text(unread > 99 ? "99+" : str(unread)).font(size: 11, weight: .medium).color(.accentText).lineLimit(1)
+                }.padding(h: 6).frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10, curve: "continuous").justify(.center).pixelCenter("round")
+            }
+        }.padding(leading: 12 + indent, top: 1, bottom: 1, trailing: 10).fillWidth().fillHeight()
+        if project != nil {
+            HStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Symbol("square.and.pencil", 13)
+                }.frame(width: 24, height: 24).justify(.center).pixelCenter().pressScale(1.03).pressOpacity(1).onTap { emit("newChat", project) }.id("compose:" + project).accessibility(l10n("AIAssistant.SidebarRows.NewChatIn", project))
+                Spacer().frame(width: 6)
+                Chevron(!closed(project)).frame(width: chevSide)
+            }.margin(trailing: 14)
+        }
+        if showRemove {
+            HStack(spacing: 0) {
+                Symbol("xmark.circle.fill", 14)
+            }.frame(width: 24, height: 24).justify(.center).pixelCenter().margin(trailing: 8).pressScale(1.03).pressOpacity(1).onTap { assistantSidebar.request("removeTask", task, true) }.id("remove:" + str(task)).accessibility(l10n("AIAssistant.SidebarRows.Clear"))
+        }
+    }.frame(height: 32).fillWidth().background(selected ? (isHovered ? "secondary@0.16" : "secondary@0.12") : isHovered ? "secondary@0.1" : "clear").cornerRadius(8, curve: "continuous").pressScale(1.03).pressOpacity(1)
+        .onHover {
+            if hovering {
+                hovered = id
+                if avatar != nil { assistantSidebar.playAvatar(avatar) }
+            } else if hovered == id {
+                hovered = ""
+            }
+        }.id(id).accessibility(title).margin(h: 8, v: 1)
+}
+
+component SidebarItem(row, section, indent = 0) {
+    let id = section + ":" + str(row.id)
+    VStack(spacing: 0) {
+        SidebarRow(id, rowTitle(row), rowSymbol(row, section), row.paused ? "secondary" : "text", rowSelected(row), row.unread ?? 0, row.kind == "task" ? taskDetail(row) : row.detail ?? "", row.busy ?? false, row.image, row.avatar, indent, row.kind == "project" ? row.id : nil, row.kind == "task" && row.status != "running", row.id)
+            .onTap {
+                if row.kind == "project" {
+                    emit("toggle", row.id)
+                } else {
+                    if !inTab && (row.kind == "chat" || row.kind == "group" || row.kind == "agent") { ui.done() }
+                    assistantSidebar.request(primaryOperation(row), row.id)
+                }
+            }.onMenu { ui.menu("menuPicked", rowMenu(row)) }
+    }.fillWidth().id("row:" + id)
+}
+
+component ShowMore(items, key) {
+    if count(items) > limit && !contains(expanded, key) {
+        SidebarRow("more:" + key, l10n("AIAssistant.SidebarController.ShowMore_other", count(items) - limit), "chevron.down", color: "secondary")
+            .onTap { expanded = expanded + [key] }
+    }
+}
+
+component SectionHeader(key, total, first, clear) {
+    let isClosed = closed("section:" + key)
+    VStack(spacing: 0) {
+        if !first {
+            ZStack(alignment: .top) {
+                Divider().color("secondary@0.16").fillWidth().margin(h: 20).offset(y: 6)
+            }.frame(height: 10).fillWidth()
+        }
+        ZStack(alignment: .leading) {
+            HStack(spacing: 6) {
+                Text(sectionTitle(key)).font(size: 13, weight: .semibold).color(.text).lineLimit(1).frame(maxWidth: max(0, width - 140))
+                if total > 0 { Text(str(total)).font(size: 13).color(.secondary).lineLimit(1).frame(maxWidth: 40) }
+                Chevron(!isClosed)
+                Spacer()
+            }.padding(leading: 14).frame(width: max(0, width - 100), height: 34).margin(leading: 8)
+                .onTap { emit("toggle", "section:" + key) }
+                .onDrag { if key != "results" { assistantSidebar.dragSection(key, dy, ended, visibleSections()) } }
+                .accessibility(sectionTitle(key), value: total > 0 ? str(total) : "")
+            if clear && !isClosed {
+                HStack(spacing: 0) {
+                    Text(text("Clear")).font(size: 13).color(.accent).lineLimit(1).frame(maxWidth: 80)
+                }.padding(h: 5).frame(height: 34).pixelCenter().margin(trailing: 20).alignSelf(.trailing).pressScale(1.03).pressOpacity(1)
+                    .onTap { assistantSidebar.request("clearTasks") }.id("clear-tasks").accessibility(text("Clear"))
+            }
+        }.frame(height: 34).fillWidth()
+    }.frame(height: first ? 34 : 44).fillWidth()
+}
+
+component TabHeader() {
+    VStack(spacing: 0) {
+        ZStack {
+            HStack(spacing: 0) {
+                Text(l10n("AIAssistant.Tab.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                    .frame(maxWidth: max(0, max(width, 300) - 120)).offset(y: -2)
+            }.fillWidth().fillHeight().justify(.center).pixelCenter()
+            ImageButton(image: "icon.composeNewChat", width: 30, height: 30, radius: 5, scale: 1.03, animated: false).alignSelf(.trailing).margin(trailing: 14)
+                .id("tab-compose").accessibility(l10n("AIAssistant.Tab.NewChat"))
+                .onTap { ui.menu("tabComposePicked", tabComposeItems()) }
+                .onMenu { ui.menu("tabComposePicked", tabComposeItems()) }
+                .onLongPress { ui.menu("tabComposePicked", tabComposeItems()) }
+        }.frame(height: 50).fillWidth()
+        ZStack {
+            SearchField(l10n("SearchField.Search"), text: $query).id("tab-search").fillWidth().background(.clear)
+                .onChange { emit("search", newValue) }
+        }.frame(height: 30).fillWidth().background(.card).cornerRadius(15, curve: "continuous")
+            .border(.separator, 1, opacity: 0.75).margin(h: 10)
+        Spacer()
+        Divider().color(.separator).fillWidth()
+    }.frame(height: 90).fillWidth()
+}
+
+component FloatingAssistantFooter() {
+    ZStack(alignment: .top) {
+        Divider().color(.separator).fillWidth()
+        HStack(spacing: 0) {
+            Text(l10n("AIAssistant.Tab.FloatingAssistant")).font(size: 13).color(.text).lineLimit(1)
+                .frame(maxWidth: max(0, max(width, 300) - 96))
+            Spacer()
+            Switch(on: tabPresentation.floatingShown).id("floating-assistant")
+                .accessibility(l10n("AIAssistant.Tab.FloatingAssistant"))
+                .onChange { emit("floatingChanged", newValue) }
+                .onTap { emit("floatingChanged", !tabPresentation.floatingShown) }
+        }.padding(h: 20).fillWidth().fillHeight().pixelCenter()
+    }.frame(height: 48).fillWidth().transition("fade")
+}
+
+component SidebarContent() {
+    ZStack(alignment: .topLeading) {
+        ScrollView {
+            if !inTab {
+                SectionGap().frame(height: 8)
+                SidebarRow("shortcuts", text("Shortcuts"), "bolt", color: "accent").onTap { emit("shortcuts") }
+                SectionGap().frame(height: 8)
+                ZStack {
+                    Rect().fillWidth().fillHeight().background("secondary@0.14").cornerRadius(15)
+                    SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth().background("secondary@0")
+                        .onChange { emit("search", newValue) }
+                }.fillWidth().margin(leading: 12, top: 7, trailing: 12, bottom: 7)
+            }
+            if data != nil {
+                if query != "" {
+                    SectionHeader("results", count(data.results), true, false).id("section:results")
+                    if !closed("section:results") {
+                        if count(data.results) == 0 {
+                            Text(text("NoChatsFound")).font(size: 11).color(.secondary).padding(leading: 22, top: 4, trailing: 22, bottom: 6).id("tab-empty-search")
+                        } else {
+                            for row in visibleRows(data.results, "results") key row.id { SidebarItem(row, "results") }
+                            ShowMore(data.results, "results")
+                        }
+                    }
+                } else {
+                    let fresh = data.fresh != nil && data.fresh == data.current
+                    SectionGap().frame(height: 8)
+                    SidebarRow("new-chat", text("NewChat"), "square.and.pencil", color: fresh ? "text" : "accent", selected: fresh).onTap { emit("newChat", nil) }
+                    for section, i in visibleSections() key section {
+                        let rows = data.sections[section]
+                        let clear = section == "tasks" && any(rows, row => row.status != "running")
+                        SectionHeader(section, count(rows), i == 0, clear).id("section:" + section).opacity(drag.section == section ? 0.35 : 1)
+                            .onMenu {
+                                if section == "recents" && count(recentDeletes()) > 0 {
+                                    ui.menu("menuPicked", [deleteItem("DeleteAll", "deleteRecents", map(recentDeletes(), "id"), nil)])
+                                }
+                            }
+                        if !closed("section:" + section) {
+                            for row in visibleRows(rows, section) key row.id {
+                                SidebarItem(row, section)
+                                if section == "projects" && !closed(row.id) {
+                                    let key = "project:" + row.id
+                                    for chat in visibleRows(row.chats, key) key chat.id { SidebarItem(chat, key, indent: 20) }
+                                    ShowMore(row.chats, key)
+                                }
+                            }
+                            ShowMore(rows, section)
+                            if section == "projects" {
+                                SidebarRow("new-project", text("NewProject"), "folder.badge.plus", color: "accent").onTap { emit("newProject") }
+                            }
+                            if section == "agents" {
+                                SidebarRow("new-agent", text("NewAgent"), "person.badge.plus", color: "accent").onTap { assistantSidebar.request("editAgent") }
+                            }
+                            if section == "groups" && data.groupsSupported {
+                                SidebarRow("new-group", text("NewGroup"), "person.2.badge.plus", color: "accent").onTap { emit("newGroup") }
+                            }
+                        }
+                    }
+                    SectionGap().frame(height: 8).id("sidebar-end")
+                }
+            }
+        }.fillWidth().fillHeight().id("sidebar-scroll")
+        if drag != nil {
+            if drag.line != nil {
+                Rect().frame(width: drag.width - 40, height: 2).background(.accent).cornerRadius(1).offset(x: 20, y: drag.line)
+            }
+            SectionHeader(drag.section, count(data.sections[drag.section]), drag.height == 34, drag.section == "tasks" && any(data.sections.tasks, row => row.status != "running"))
+                .frame(width: drag.width).background("card@0.92").cornerRadius(10, curve: "continuous").shadow(color: .black, radius: 8, x: 0, y: 2, opacity: 0.25).offset(y: drag.y).disabled(true)
+        }
+    }.fillWidth().fillHeight()
+}
+
+VStack(spacing: 0) {
+    if tabChrome { TabHeader() }
+    SidebarContent().grow()
+    if tabChrome {
+        if tabPresentation.floatingAvailable && !tabPresentation.floatingShown { FloatingAssistantFooter() }
+        Spacer().frame(height: tabPresentation.bottomInset ?? 0).id("tab-bottom-inset")
+    }
+}.fillWidth().fillHeight()

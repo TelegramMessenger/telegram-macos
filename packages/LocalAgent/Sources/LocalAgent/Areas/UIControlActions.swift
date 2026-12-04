@@ -1,6 +1,7 @@
 import Localization
 import AppKit
 import AgentAccessibility
+import TelegramContext
 
 public struct LocalAgentUIRoots {
     public var windows: [NSObject]
@@ -90,11 +91,11 @@ public enum LocalAgentUIControl {
 extension TelegramAgentEnvironment {
     func withUIRoots<T>(_ body: (LocalAgentUIRoots) -> T) -> T? {
         let context = self.context
-        guard let provider = LocalAgentHooks.shared?.uiRoots else {
+        guard AppActions.isRegistered(.localAgentUIRoots) else {
             return nil
         }
         return onMain {
-            guard let roots = provider(context) else {
+            guard let roots = AppActions.perform(.localAgentUIRoots, context) ?? nil else {
                 return nil
             }
             return body(roots)
@@ -129,11 +130,11 @@ extension LocalAgentActionDispatcher {
         }
         if snapshot.truncated {
             object["truncated"] = true
-            object["more"] = short ? L10n.uiControlActionsWholeScreenHint : L10n.uiControlActionsTheOutlineWasCutToFitScrollAListOr
+            object["more"] = short ? L.uiControlActions.wholeScreenHint : L.uiControlActions.theOutlineWasCutToFitScrollAListOr
         }
         if !short {
             object["took_ms"] = Int(snapshot.milliseconds.rounded())
-            object["how"] = L10n.uiControlActionsIdsLookLikeS3e12AndOnlyWorkUntilTheNext
+            object["how"] = L.uiControlActions.idsLookLikeS3e12AndOnlyWorkUntilTheNext
         }
         object["note"] = LocalAgentActionDispatcher.uiNote
         return object
@@ -143,7 +144,7 @@ extension LocalAgentActionDispatcher {
         if let title = roots.title, !title.isEmpty {
             return title
         }
-        return L10n.uiControlActionsTelegram
+        return L.uiControlActions.telegram
     }
 
     func performUIControl(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
@@ -151,22 +152,22 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         if action == "ui_snapshot" {
-            return confirmIfNeeded(rule, request(L10n.uiControlActionsSeeControls)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.uiControl.actionsSeeControls)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 let result: Result<Any, LocalAgentActionError>? = self.environment.withUIRoots { roots in
                     if roots.locked {
-                        return .failure(.failed(L10n.uiControlActionsTelegramIsLockedWithAPasscodeTheAgentCanT))
+                        return .failure(.failed(L.uiControlActions.telegramIsLockedWithAPasscodeTheAgentCanT))
                     }
                     let snapshot = AXAgentEngine.shared.snapshot(self.uiRootList(roots, params: params), options: self.uiOptions(roots, params: params))
                     return .success(self.uiSnapshotJSON(snapshot, roots: roots, short: false))
                 }
-                return result ?? .failure(.failed(L10n.uiControlActionsTelegramSMainWindowIsnTOpen))
+                return result ?? .failure(.failed(L.uiControlActions.telegramSMainWindowIsnTOpen))
             }
         }
         guard let id = LocalAgentActionDispatcher.string(params["id"]) else {
             return .failure(.invalid("id is required: an element id like s3e12 from ui_snapshot"))
         }
         if LocalAgentUIControl.isWaitingForUser {
-            return .failure(.failed(L10n.uiControlActionsAnotherRequestIsWaitingForTheUserSAnswerOn))
+            return .failure(.failed(L.uiControlActions.anotherRequestIsWaitingForTheUserSAnswerOn))
         }
         if let refusal = LocalAgentUIControl.limiter.admit() {
             return .failure(.failed(refusal))
@@ -204,7 +205,7 @@ extension LocalAgentActionDispatcher {
         typealias Checked = (target: AXAgentTarget, verdict: AXAgentVerdict, screen: String)
         let checked: Result<Checked, LocalAgentActionError>? = environment.withUIRoots { roots in
             if roots.locked {
-                return .failure(.failed(L10n.uiControlActionsTelegramIsLockedWithAPasscode))
+                return .failure(.failed(L.uiControlActions.telegramIsLockedWithAPasscode))
             }
             switch AXAgentEngine.shared.target(id) {
             case let .failure(error):
@@ -216,13 +217,13 @@ extension LocalAgentActionDispatcher {
                     }
                     return view.isDescendant(of: root)
                 }) {
-                    return .success((target, .deny(L10n.uiControlActionsItSPartOfTheAIAssistantItselfWhichThe), self.uiScreenName(roots)))
+                    return .success((target, .deny(L.uiControlActions.itSPartOfTheAIAssistantItselfWhichThe), self.uiScreenName(roots)))
                 }
                 return .success((target, AXAgentSafety.classify(target.info, action: kind, actionName: name, extraWords: roots.words), self.uiScreenName(roots)))
             }
         }
         guard let checked else {
-            return .failure(.failed(L10n.uiControlActionsTelegramSMainWindowIsnTOpen))
+            return .failure(.failed(L.uiControlActions.telegramSMainWindowIsnTOpen))
         }
         switch checked {
         case let .failure(error):
@@ -234,7 +235,7 @@ extension LocalAgentActionDispatcher {
             if verdict.level == .deny {
                 LocalAgentUIControl.limiter.record(success: false)
                 audit["refused"] = verdict.reason ?? ""
-                return .failure(.failed(L10n.uiControlActionsRefusedNothingWasPressed(verdict.reason ?? L10n.uiControlActionsThisControlIsOffLimits)))
+                return .failure(.failed(L.uiControlActions.refusedNothingWasPressed(verdict.reason ?? L.uiControlActions.thisControlIsOffLimits)))
             }
             let effective: LocalAgentRule = verdict.level == .confirm ? .confirm : rule
             let verb: String
@@ -250,12 +251,12 @@ extension LocalAgentActionDispatcher {
             case .focus:
                 verb = "focus \(what)"
             }
-            return confirmIfNeeded(effective, request(L10n.uiControlActionsActionInScreen(verb, screen))).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(effective, request(L.uiControl.actionsActionInScreen(verb, screen))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 let outcome: Result<String, AXAgentError>? = self.environment.withUIRoots { _ in
                     switch AXAgentEngine.shared.target(id) {
                     case let .success(fresh):
                         guard fresh.info.label == target.info.label, fresh.info.role == target.info.role else {
-                            return .failure(.stale(L10n.uiControlActionsChangedOnScreenBeforeItCouldBeUsedTakeA(AXAgentEngine.describe(target))))
+                            return .failure(.stale(L.uiControlActions.changedOnScreenBeforeItCouldBeUsedTakeA(AXAgentEngine.describe(target))))
                         }
                         return AXAgentEngine.shared.perform(kind, on: fresh, name: name, value: value, direction: direction)
                     case let .failure(error):
@@ -263,7 +264,7 @@ extension LocalAgentActionDispatcher {
                     }
                 }
                 guard let outcome else {
-                    return .failure(.failed(L10n.uiControlActionsTelegramSMainWindowIsnTOpen))
+                    return .failure(.failed(L.uiControlActions.telegramSMainWindowIsnTOpen))
                 }
                 switch outcome {
                 case let .failure(error):

@@ -29,10 +29,28 @@ final class ThemeSettingsCodingTests: XCTestCase {
 
     func testOtherUpdatesKeepFilterAndFont() {
         let settings = ThemePaletteSettings.defaultTheme.withUpdatedContentFilter(.monochrome).withUpdatedFontFamily(.serif)
-        let updated = settings.withUpdatedBubbled(true).withUpdatedFontSize(15).withUpdatedPalette(darkPalette).withUpdatedLegacyMenu(true)
+        let updated = settings.withUpdatedBubbled(true).withUpdatedFontSize(15).withUpdatedPalette(darkPalette)
         XCTAssertEqual(updated.contentFilter, .monochrome)
         XCTAssertEqual(updated.fontFamily, .serif)
         XCTAssertEqual(roundTrip(updated)?.contentFilter, .monochrome)
+    }
+
+    func testPersistedLegacyMenuFieldIsIgnored() throws {
+        let settings = ThemePaletteSettings.defaultTheme
+            .withUpdatedBubbled(true)
+            .withUpdatedFontSize(15)
+            .withUpdatedContentFilter(.monochrome)
+            .withUpdatedFontFamily(.serif)
+        let encoded = try JSONEncoder().encode(settings)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertNil(json["legacyMenu"])
+        for value in [true, false] {
+            json["legacyMenu"] = value
+            let data = try JSONSerialization.data(withJSONObject: json)
+            let decoded = try JSONDecoder().decode(ThemePaletteSettings.self, from: data)
+            XCTAssertEqual(decoded, settings)
+            XCTAssertEqual(roundTrip(decoded), settings)
+        }
     }
 
     func testSettingsWithoutTheNewKeysDecodeToDefaultsAndTheLegacySwitchIsKept() throws {

@@ -102,8 +102,8 @@ for flipped in [true, false] {
         for newHeight: CGFloat in [120, 320] {
             let oldRect = CGRect(x: 0, y: 600, width: 300, height: 200)
             let newRect = CGRect(x: 0, y: flipped ? 600 : 800 - newHeight, width: 300, height: newHeight)
-            let anchor = edge == .top ? TableRowResizeAnchor.top : .bottom(oldHeight: 200, newHeight: newHeight)
-            let offset = TableRowResizeAnchor.offset(anchor: anchor, oldRect: oldRect, newRect: newRect, offset: 400, viewport: 600, flipped: flipped, range: 0 ... 2000)
+            let anchor = edge == .top ? HostedRowResizeAnchor.top : .bottom(oldHeight: 200, newHeight: newHeight)
+            let offset = HostedRowResizeAnchor.offset(anchor: anchor, oldRect: oldRect, newRect: newRect, offset: 400, viewport: 600, flipped: flipped, range: 0 ... 2000)
             let before = (flipped ? oldRect.minY + anchor.from : oldRect.maxY - anchor.from) - 400
             let after = (flipped ? newRect.minY + anchor.to : newRect.maxY - anchor.to) - offset
             precondition(before == after, "\(edge) \(flipped) \(newHeight)")

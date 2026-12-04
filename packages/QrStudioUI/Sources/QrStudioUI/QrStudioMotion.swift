@@ -398,13 +398,6 @@ struct QrStudioStageStack<Item> {
         return self.serial
     }
 
-    mutating func replaceTop(_ item: Item) {
-        guard !self.layers.isEmpty else {
-            return
-        }
-        self.layers[self.layers.count - 1].item = item
-    }
-
     mutating func revealCompleted(id: Int) -> [Int] {
         guard let index = self.layers.firstIndex(where: { $0.id == id }) else {
             return []
@@ -422,7 +415,6 @@ enum QrStudioSweep {
     static let lag: CGFloat = 8.0
     static let fade: CGFloat = 26.0
     static let hot: CGFloat = 22.0
-    static let canvasPad: CGFloat = 16.0
 
     private static func span(_ side: CGFloat) -> CGFloat {
         return side + self.depth * 2.0 + self.lag + self.fade + self.hot

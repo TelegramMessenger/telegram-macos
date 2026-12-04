@@ -1,5 +1,4 @@
 import Localization
-import AlertsUI
 import LockdownMode
 import Postbox
 import SwiftSignalKit
@@ -73,10 +72,10 @@ public func authorizeLockdownChat(context: any AccountContextProtocol, peerId: P
             completion(true)
             return
         }
-        let name = peer?._asPeer().displayTitle ?? strings().lockdownChatConfirmationThisPerson
-        let title = isBot ? "Open Bot Chat?" : strings().lockdownChatConfirmationOpenNonContactChatTitle //TODOLANG
-        let information = isBot ? "\(name) is a bot." : strings().lockdownChatConfirmationNonContactInfo(name) //TODOLANG
-        let blockedInformation = isBot ? "Bot chats are blocked by your Lockdown Mode settings." : "Chats with people outside your contacts are blocked by your Lockdown Mode settings." //TODOLANG
-        confirmLockdownCategory(for: context.window, category: category, scope: isBot ? .extended : scope, title: title, information: information, action: strings().lockdownChatConfirmationOpenChat, blockedInformation: blockedInformation, completion: completion)
+        let name = peer?._asPeer().displayTitle ?? L.lockdown.chatConfirmationThisPerson
+        let title = isBot ? L.lockdown.confirmOpenBotChatTitle : L.lockdown.chatConfirmationOpenNonContactChatTitle
+        let information = isBot ? L.lockdown.confirmIsBot(name) : L.lockdown.chatConfirmationNonContactInfo(name)
+        let blockedInformation = isBot ? L.lockdown.blockedBots : L.lockdown.blockedNonContactChats
+        confirmLockdownCategory(for: context.window, category: category, scope: isBot ? .extended : scope, title: title, information: information, action: L.lockdown.chatConfirmationOpenChat, blockedInformation: blockedInformation, completion: completion)
     })
 }

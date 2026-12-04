@@ -24,6 +24,7 @@ packages/WalletEngine/wallet_engineFFI.xcframework
 core-xprojects/mtproto-engine/build
 core-xprojects/nova-engine/build
 core-xprojects/tlottie/build
+core-xprojects/tinyasr/build
 core-xprojects/litehtml-parser/build
 
 # SwiftPM build output and Xcode-generated package metadata
@@ -33,3 +34,11 @@ core-xprojects/litehtml-parser/build
 *.profraw
 harness-artifacts/
 .ci-symbols/
+
+/mockups/*
+!/mockups/README.md
+!/mockups/example*
+
+packages/*/Sources/Loom/*.loomb
+packages/*/Sources/*/Loom/*.loomb
+.claude/settings.local.json

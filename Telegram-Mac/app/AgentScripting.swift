@@ -20,7 +20,7 @@ struct AgentIntentError: Error, CustomLocalizedStringResourceConvertible {
 @MainActor
 private func performAgentAction(_ action: String, params: [String: Any]) async throws -> Any {
     guard let context = activeAgentContext() else {
-        throw AgentIntentError(message: strings().agentScriptingLogInToTelegramFirst)
+        throw AgentIntentError(message: L.agent.scriptingLogInToTelegramFirst)
     }
     return try await withCheckedThrowingContinuation { continuation in
         LocalAgentScripting.perform(context: context, action: action, params: params) { result in
@@ -104,7 +104,7 @@ struct TelegramUnreadCountIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
         let object = try await performAgentAction("unread_count", params: [:])
         let count = (object as? [String: Any])?["messages"] as? Int ?? 0
-        return .result(value: count, dialog: IntentDialog(stringLiteral: Localization.strings().agentScriptingUnreadOther(count)))
+        return .result(value: count, dialog: IntentDialog(stringLiteral: L.agent.scriptingUnread(count)))
     }
 }
 

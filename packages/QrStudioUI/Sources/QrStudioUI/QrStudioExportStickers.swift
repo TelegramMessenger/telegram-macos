@@ -64,18 +64,6 @@ func qrStudioDecodeExportPlane(pixelSide: Int, firstFrameOnly: Bool = false) -> 
     return QrStudioExportSticker(frames: frames, period: Double(frameCount) / Double(frameRate))
 }
 
-func qrStudioExportCGImage(rgba data: Data, width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
-    guard width > 0, height > 0, bytesPerRow >= width * 4, data.count >= height * bytesPerRow else {
-        return nil
-    }
-    let settings = DeviceGraphicsContextSettings.shared
-    let copy = data.subdata(in: 0 ..< height * bytesPerRow)
-    guard let provider = CGDataProvider(data: copy as CFData) else {
-        return nil
-    }
-    return CGImage(width: width, height: height, bitsPerComponent: settings.bitsPerComponent, bitsPerPixel: settings.bitsPerPixel, bytesPerRow: bytesPerRow, space: settings.colorSpace, bitmapInfo: settings.opaqueBitmapInfo, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-}
-
 private func qrStudioExportSquared(_ image: CGImage, side: Int) -> CGImage? {
     guard image.width > 0, image.height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
         return nil

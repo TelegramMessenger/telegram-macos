@@ -1,0 +1,46 @@
+title "NotificationSettings.Reactions"
+
+import notifications
+import ui
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta priority = "medium"
+
+state settings = ["loaded": false, "messages": "nobody", "showSender": true, "sound": ""] from notifications.reactions()
+state focus = ""
+
+on appear() { if focus != "" { ui.reveal(focus) } }
+func fromItem(id, key) = settings.messages == id ? ["title": l10n(key), "id": id, "icon": "menu_check_selected"] : ["title": l10n(key), "id": id]
+func fromMenu() = [fromItem("everyone", "NotificationSettings.Reactions.Everyone"), fromItem("contacts", "NotificationSettings.Reactions.Contacts")]
+
+on select(id) { ui.menu("from", fromMenu()) }
+on menu(id) { if id == "from" { ui.menu("from", fromMenu()) } }
+on from(value) { notifications.setReactions(value) }
+
+SettingsScreen {
+    if settings.loaded {
+        SectionGap()
+        Header(text: l10n("NotificationSettings.NotifyMeAbout"))
+        Card {
+            SwitchRow(title: l10n("NotificationSettings.Reactions.Messages"), on: settings.messages != "nobody", id: "messages").onTap { notifications.setReactions(settings.messages == "nobody" ? "contacts" : "nobody") }
+            if settings.messages != "nobody" {
+                RowSeparator()
+                SelectorRow(title: l10n("NotificationSettings.Reactions.From"), value: settings.messages == "everyone" ? l10n("NotificationSettings.Reactions.Everyone") : l10n("NotificationSettings.Reactions.Contacts"), id: "from")
+            }
+        }
+        if settings.messages != "nobody" {
+            SectionGap()
+            Header(text: l10n("NotificationSettings.Options"))
+            Card {
+                SwitchRow(title: l10n("NotificationSettings.Category.ShowSender"), on: settings.showSender, id: "showSender").onTap { notifications.toggleReactionSender() }
+                RowSeparator()
+                Row(id: "sound") {
+                    RowTitle(text: l10n("NotificationSettings.Category.Sound"))
+                    Spacer()
+                    RowValue(text: settings.sound).lineLimit(1).padding(leading: 16)
+                    RowNext()
+                }.onTap { notifications.reactionSound() }
+            }
+        }
+    }
+}

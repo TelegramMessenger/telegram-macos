@@ -6,7 +6,7 @@ import InAppSettings
 import SwiftSignalKit
 import AVFoundation
 import TelegramVoip
-import TGUIKit
+import LoomNative
 import CallVideoLayer
 import TgVoipWebrtc
 import TdBinding
@@ -285,15 +285,7 @@ private final class PendingConferenceInvitationContext {
 
 
 
-public protocol AccountGroupCallContext {
-}
-
-public protocol AccountGroupCallContextCache {
-}
-
-
-
-public final class AccountGroupCallContextImpl: AccountGroupCallContext {
+public final class AccountGroupCallContextImpl {
     public final class Proxy {
         public let context: AccountGroupCallContextImpl
         public let removed: () -> Void
@@ -414,7 +406,7 @@ public final class AccountGroupCallContextImpl: AccountGroupCallContext {
 }
 
 
-public final class AccountGroupCallContextCacheImpl: AccountGroupCallContextCache {
+public final class AccountGroupCallContextCacheImpl {
     public class Impl {
         private class Record {
             public let context: AccountGroupCallContextImpl
@@ -725,7 +717,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         }
     }
     private var ignorePreviousJoinAsPeerId: (PeerId, UInt32)?
-    private var reconnectingAsPeer: Peer?
     
     public private(set) var callId: Int64?
     
@@ -750,22 +741,17 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private let internalStatePromise = Promise<InternalState>(.requesting)
     private var currentLocalSsrc: UInt32?
     
-    private var captionAudioSink: CallCaptions.AudioSink?
-    public private(set) lazy var captions = CallCaptions(account: self.account, peerId: self.peerId, supported: !self.isStream, setAudioSink: { [weak self] sink in
-        self?.captionAudioSink = sink
-        self?.genericCallContext?.setCaptionAudioSink(sink)
-    })
-
-    public func captionPeerId(ssrc: UInt32) -> PeerId? {
-        ssrc == 0 ? self.joinAsPeerId : self.ssrcMapping[ssrc]?.peerId
-    }
-
     private var genericCallContext: OngoingGroupCallContext?
+    private var incomingAudioHandler: CallIncomingAudioHandler?
     private var streamPlayer: GroupCallStreamPlayer?
     private let supportsMetalVideo = MTLCreateSystemDefaultDevice() != nil
     private let isLiveStream: Bool
     private var currentConnectionMode: OngoingGroupCallContext.ConnectionMode = .none
     private var screencastCallContext: OngoingGroupCallContext?
+    private var engineSelection: GroupCallEngineSelection?
+    private var dredJoinGate = GroupCallDredJoinGate()
+    private var dredWeights: Data?
+    private var dredWeightsDisposable: Disposable?
     
     private struct SsrcMapping {
             public var peerId: PeerId
@@ -785,7 +771,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     public var summaryState: Signal<PresentationGroupCallSummaryState?, NoError> {
         return self.summaryStatePromise.get() |> distinctUntilChanged
     }
-    private var summaryStateDisposable: Disposable?
     
     private var isMutedValue: PresentationGroupCallMuteAction = .muted(isPushToTalkActive: false)
     private var muteActionVersion = 0
@@ -820,7 +805,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     public var myAudioLevel: Signal<Float, NoError> {
         return self.myAudioLevelPipe.signal()
     }
-    private var myAudioLevelDisposable = MetaDisposable()
         
     private let typingDisposable = MetaDisposable()
     
@@ -893,11 +877,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         return self.memberEventsPipe.signal()
     }
     private let memberEventsPipeDisposable = MetaDisposable()
-
-    private let reconnectedAsEventsPipe = ValuePipe<Peer>()
-    public var reconnectedAsEvents: Signal<Peer, NoError> {
-        return self.reconnectedAsEventsPipe.signal()
-    }
     
     private let joinDisposable = MetaDisposable()
     private let screencastJoinDisposable = MetaDisposable()
@@ -906,8 +885,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private var groupCallParticipantUpdatesDisposable: Disposable?
     
     private let networkStateDisposable = MetaDisposable()
-    private let isMutedDisposable = MetaDisposable()
-    private let memberStatesDisposable = MetaDisposable()
     private let leaveDisposable = MetaDisposable()
 
     private var isReconnectingAsSpeaker = false {
@@ -923,11 +900,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private var isCurrentlyConnecting: Bool?
 
     private var myAudioLevelTimer: SwiftSignalKit.Timer?
-        
-    private var removedChannelMembersDisposable: Disposable?
-    
-    private var didStartConnectingOnce: Bool = false
-    private var didConnectOnce: Bool = false
     
     private var videoCapturer: OngoingCallVideoCapturer?
     
@@ -958,7 +930,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     }
     
     public var upgradedConferenceCall: PCallSession?
-    public var pendingDisconnedUpgradedConferenceCall: PCallSession?
     private var conferenceInvitationContexts: [PeerId: PendingConferenceInvitationContext] = [:]
 
     private let e2eContext: ConferenceCallE2EContext?
@@ -1202,8 +1173,8 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             )
         })
         
-        if let initialCall = initialCall, let peerId {
-            let temporaryParticipantsContext = CallsCoreHooks.shared.cachedGroupCallContexts(self.accountContext).impl.syncWith({ impl in
+        if let initialCall = initialCall, let peerId, let cachedContexts = AppActions.perform(.callsCoreCachedGroupCallContexts, self.accountContext) {
+            let temporaryParticipantsContext = cachedContexts.impl.syncWith({ impl in
                 impl.get(account: accountContext.account, engine: accountContext.engine, peerId: peerId, isChannel: isChannel, call: EngineGroupCallDescription(id: initialCall.description.id, accessHash: initialCall.description.accessHash, title: initialCall.description.title, scheduleTimestamp: initialCall.description.scheduleTimestamp, subscribedToScheduled: initialCall.description.subscribedToScheduled, isStream: initialCall.description.isStream), isMuted: initialOutput.isMuted, e2eContext: self.e2eContext)
             })
             self.switchToTemporaryParticipantsContext(sourceContext: temporaryParticipantsContext.context.participantsContext, oldMyPeerId: self.joinAsPeerId)
@@ -1248,25 +1219,20 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     }
     
     deinit {
-        self.summaryStateDisposable?.dispose()
         self.joinDisposable.dispose()
         self.requestDisposable.dispose()
         self.groupCallParticipantUpdatesDisposable?.dispose()
         self.leaveDisposable.dispose()
-        self.isMutedDisposable.dispose()
-        self.memberStatesDisposable.dispose()
         self.networkStateDisposable.dispose()
         self.checkCallDisposable?.dispose()
         self.audioLevelsDisposable.dispose()
         self.participantsContextStateDisposable.dispose()
-        self.myAudioLevelDisposable.dispose()
         self.memberEventsPipeDisposable.dispose()
         self.screencastJoinDisposable.dispose()
         self.screencastRequestDisposable.dispose()
         self.myAudioLevelTimer?.invalidate()
         self.typingDisposable.dispose()
         self.updateTitleDisposable.dispose()
-        self.removedChannelMembersDisposable?.dispose()
         self.sendAsDisposable.dispose()
         self.peerUpdatesSubscription?.dispose()
         self.devicesDisposable.dispose()
@@ -1275,8 +1241,55 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         self.subscribeDisposable.dispose()
         self.updateGroupCallJoinAsDisposable.dispose()
         self.settingsDisposable?.dispose()
+        self.dredWeightsDisposable?.dispose()
     }
     
+    private func resolvedDredSettings() -> GroupCallDredSettings {
+        let data = self.accountContext.appConfiguration.data
+        return GroupCallDredSettings.resolve(
+            lossValue: data?[GroupCallDredSettings.lossAppConfigurationKey],
+            receiveKillswitchValue: data?[GroupCallDredSettings.receiveKillswitchAppConfigurationKey]
+        ).available(bridgeSupportsDred: OngoingGroupCallContext.supportsOpusDred)
+    }
+
+    private func startSettlingDredWeights() {
+        let loader = OpusDredWeightsLoader.shared
+        let timeout = OpusDredWeightsLoader.groupCallStartTimeout
+        let fetch = OpusDredWeightsLoader.voipModelsFetch(engine: self.accountContext.engine)
+        let settled: (Data?) -> Void = { [weak self] weights in
+            guard let self else {
+                return
+            }
+            self.dredWeights = weights
+            if self.dredJoinGate.settle() {
+                self.updateSessionState(internalState: self.internalState)
+            }
+        }
+        let weights = GroupCallDredWeightsSettling.weights(loader: loader, deadline: OpusDredWeightsLoader.deadline(after: timeout), fetch: fetch, event: { event in
+            switch event {
+            case .readFromDisk:
+                Logger.shared.log("GroupCall", "Opus DRED weights: read from disk, the call starts with them")
+            case .downloading:
+                Logger.shared.log("GroupCall", "Opus DRED weights: not cached, downloading; the join waits at most \(timeout) s")
+            case .downloadedInTime:
+                Logger.shared.log("GroupCall", "Opus DRED weights: downloaded in time, the call starts with them")
+            case .startsWithout:
+                Logger.shared.log("GroupCall", "Opus DRED weights: not here (failed, refused or over \(timeout) s), the call starts without DRED")
+            }
+        })
+        self.dredWeightsDisposable = (weights
+        |> runOn(Queue.concurrentDefaultQueue())
+        |> deliverOnMainQueue).start(next: { weights in
+            settled(weights)
+        })
+    }
+
+    private func cancelDredJoin() {
+        self.dredJoinGate.cancel()
+        self.dredWeightsDisposable?.dispose()
+        self.dredWeightsDisposable = nil
+    }
+
     private func switchToTemporaryParticipantsContext(sourceContext: GroupCallParticipantsContext?, oldMyPeerId: PeerId) {
         let myPeerId = self.joinAsPeerId
         let accountContext = self.accountContext
@@ -1585,9 +1598,29 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                                    
         let prioritizeVP8 = self.accountContext.appConfiguration.getBoolValue("macos_calls_prioritize_vp8", orElse: false)
         
+        if let callInfo = activeCallInfo {
+            let request = GroupCallDredJoinGate.Request(
+                wantsJoin: shouldJoin,
+                usesStreamPlayer: GroupCallDredJoinGate.usesStreamPlayer(callIsStream: callInfo.isStream, isConference: self.isConference),
+                hasEngine: self.genericCallContext != nil,
+                waitsForWeights: self.resolvedDredSettings().needsWeights && OpusDredWeightsLoader.shared.inMemoryWeights() == nil
+            )
+            switch self.dredJoinGate.decide(request) {
+            case .none:
+                shouldJoin = false
+            case .join:
+                shouldJoin = true
+            case let .hold(startSettling):
+                shouldJoin = false
+                if startSettling {
+                    self.startSettlingDredWeights()
+                }
+            }
+        }
+        
         if shouldJoin, let callInfo = activeCallInfo {
             let media: CurrentImpl
-            if callInfo.isStream && !self.isConference {
+            if GroupCallDredJoinGate.usesStreamPlayer(callIsStream: callInfo.isStream, isConference: self.isConference) {
                 let player = self.streamPlayer ?? GroupCallStreamPlayer(account: self.account, rejoin: { [weak self] in
                     DispatchQueue.main.async { [weak self] in
                         guard let self, case .established = self.internalState else { return }
@@ -1602,6 +1635,16 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             } else if let context = self.genericCallContext {
                 media = .call(context)
             } else {
+                let appConfiguration = self.accountContext.appConfiguration
+                let dredSettings = self.resolvedDredSettings()
+                let dredWeights = dredSettings.needsWeights ? (self.dredWeights ?? OpusDredWeightsLoader.shared.cachedWeights()) : nil
+                Logger.shared.log("GroupCall", "Opus DRED: send \(dredSettings.fixedPacketLossPercent > 0 ? "\(dredSettings.fixedPacketLossPercent)%" : "off"), receive \(dredSettings.receiveEnabled ? "on" : "off") (server group_call_dred_loss: \(appConfiguration.data?[GroupCallDredSettings.lossAppConfigurationKey].flatMap { "\($0)" } ?? "absent"), weights: \(dredWeights.flatMap { "\($0.count) bytes" } ?? "none")\(OngoingGroupCallContext.supportsOpusDred ? "" : ", not in this build"))")
+                let engineSelection = GroupCallEngineSelection.resolve(
+                    appConfigCustomEngine: GroupCallEngineSelection.appConfigSwitchIsOn(appConfiguration.data?[GroupCallEngineSelection.customEngineAppConfigurationKey]),
+                    isStream: self.isStream
+                )
+                self.engineSelection = engineSelection
+                Logger.shared.log("GroupCall", engineSelection.buildsReferenceEngine(bridgeSupportsReferenceEngine: OngoingGroupCallContext.supportsReferenceEngine) ? "engine: reference" : "engine: custom\(self.isStream ? ", stream" : "")\(engineSelection.usesReferenceEngine ? ", reference selected but not in this build" : "")")
                 let genericCallContext = OngoingGroupCallContext(inputDeviceId: devicesContext.currentMicroId ?? "", outputDeviceId: devicesContext.currentOutputId ?? "", audioSessionActive: .single(true), video: self.videoCapturer, requestMediaChannelDescriptions: { [weak self] ssrcs, completion in
                     let disposable = MetaDisposable()
                     Queue.mainQueue().async {
@@ -1620,13 +1663,15 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                             strongSelf.requestCall(movingFromBroadcastToRtc: false)
                         }
                     }
-                }, outgoingAudioBitrateKbit: nil, videoContentType: .generic, enableNoiseSuppression: false, disableAudioInput: self.isStream || self.isLiveStream, enableSystemMute: false, useReferenceImpl: true, prioritizeVP8: prioritizeVP8, logPath: allocateCallLogPath(account: self.account), onMutedSpeechActivityDetected: { _ in }, isConference: isConference, audioIsActiveByDefault: !self.initialOutput.isMuted, isStream: false, sharedAudioDevice: nil, encryptionContext: encryptionContext, broadcastPlayer: true)
+                }, outgoingAudioBitrateKbit: nil, videoContentType: .generic, enableNoiseSuppression: false, disableAudioInput: self.isStream || self.isLiveStream, enableSystemMute: false, useReferenceImpl: engineSelection.usesReferenceEngine, prioritizeVP8: prioritizeVP8, logPath: allocateCallLogPath(account: self.account), onMutedSpeechActivityDetected: { _ in }, isConference: isConference, audioIsActiveByDefault: !self.initialOutput.isMuted, isStream: false, sharedAudioDevice: nil, encryptionContext: encryptionContext, broadcastPlayer: true, dredFixedPacketLossPercent: dredSettings.fixedPacketLossPercent, dredReceiveEnabled: dredSettings.receiveEnabled, opusDnnWeights: dredWeights)
                 
                 
                 
                 self.genericCallContext = genericCallContext
-                genericCallContext.setCaptionAudioSink(self.captionAudioSink)
                 media = .call(genericCallContext)
+                if let incomingAudioHandler = self.incomingAudioHandler {
+                    genericCallContext.setIncomingAudioHandler(makeNativeIncomingAudioHandler(incomingAudioHandler))
+                }
                 genericCallContext.setRequestedVideoChannels(self.suspendVideoChannelRequests ? [] : self.requestedVideoChannels)
                 self.settingsDisposable = (voiceCallSettings(self.sharedContext.accountManager) |> deliverOnMainQueue).start(next: { [weak self] settings in
                     self?.genericCallContext?.setIsNoiseSuppressionEnabled(settings.noiseSuppression)
@@ -1808,9 +1853,9 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                     }
                     
                     if case .anonymousNotAllowed = error {
-                        CallsCoreHooks.shared.alert(strongSelf.accountContext.window, strings().voiceChatAnonymousDisabledAlertText)
+                        CallsCoreHooks.shared.alert(strongSelf.accountContext.window, L.voiceChat.anonymousDisabledAlertText)
                     } else if case .tooManyParticipants = error {
-                        CallsCoreHooks.shared.alert(strongSelf.accountContext.window, strings().voiceChatJoinErrorTooMany)
+                        CallsCoreHooks.shared.alert(strongSelf.accountContext.window, L.voiceChat.joinErrorTooMany)
                     }
                     strongSelf.markAsCanBeRemoved()
                 }))
@@ -1844,21 +1889,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 }
 
                 strongSelf.isReconnectingAsSpeaker = state.isTransitioningFromBroadcastToRtc
-                
-                if isConnecting {
-                    strongSelf.didStartConnectingOnce = true
-                }
-                
-                if state.isConnected {
-                    if !strongSelf.didConnectOnce {
-                        strongSelf.didConnectOnce = true
-                    }
-
-                    if let peer = strongSelf.reconnectingAsPeer {
-                        strongSelf.reconnectingAsPeer = nil
-                        strongSelf.reconnectedAsEventsPipe.putNext(peer)
-                    }
-                }
             }))
             
             self.audioLevelsDisposable.set((media.audioLevels
@@ -2721,8 +2751,8 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             return
         }
         self.markedAsCanBeRemoved = true
-        self.captions.setEnabled(false)
         self.leaving = true
+        self.cancelDredJoin()
         self.joinDisposable.dispose()
         self.requestDisposable.dispose()
         self.screencastJoinDisposable.dispose()
@@ -2769,8 +2799,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 return
             }
 
-            strongSelf.reconnectingAsPeer = myPeer
-            
             let previousPeerId = strongSelf.joinAsPeerId
             if let localSsrc = strongSelf.currentLocalSsrc {
                 strongSelf.ignorePreviousJoinAsPeerId = (previousPeerId, localSsrc)
@@ -2800,6 +2828,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     
     public func leave(terminateIfPossible: Bool) -> Signal<Bool, NoError> {
         self.leaving = true
+        self.cancelDredJoin()
         if let callInfo = self.internalState.callInfo, let localSsrc = self.currentLocalSsrc {
             if terminateIfPossible {
                 self.leaveDisposable.set((accountContext.engine.calls.stopGroupCall(peerId: self.peerId, callId: callInfo.id, accessHash: callInfo.accessHash)
@@ -2812,13 +2841,14 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                     strongSelf.markAsCanBeRemoved()
                 }))
             } else {
-                let contexts = CallsCoreHooks.shared.cachedGroupCallContexts(self.accountContext)
-                let accountContext = self.accountContext
-                let id = callInfo.id
-                let accessHash = callInfo.accessHash
-                let source = localSsrc
-                contexts.impl.with { impl in
-                    impl.leaveInBackground(engine: accountContext.engine, id: id, accessHash: accessHash, source: source)
+                if let contexts = AppActions.perform(.callsCoreCachedGroupCallContexts, self.accountContext) {
+                    let accountContext = self.accountContext
+                    let id = callInfo.id
+                    let accessHash = callInfo.accessHash
+                    let source = localSsrc
+                    contexts.impl.with { impl in
+                        impl.leaveInBackground(engine: accountContext.engine, id: id, accessHash: accessHash, source: source)
+                    }
                 }
                 self.markAsCanBeRemoved()
             }
@@ -2864,6 +2894,11 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         } else if muteState != nil, self.isMutedValue == .unmuted {
             let _ = self.updateMuteState(peerId: self.joinAsPeerId, isMuted: false)
         }
+    }
+
+    public func setIncomingAudioHandler(_ handler: CallIncomingAudioHandler?) {
+        self.incomingAudioHandler = handler
+        self.genericCallContext?.setIncomingAudioHandler(makeNativeIncomingAudioHandler(handler))
     }
 
     public func setIsMuted(action: PresentationGroupCallMuteAction) {
@@ -2956,7 +2991,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     public var mustStopVideo:(()->Void)?
     
     public func requestScreencast(deviceId: OngoingCallVideoCapturer, source: VideoSourceMac) {
-        guard !self.leaving, !self.markedAsCanBeRemoved, self.screencastCallContext == nil, let callInfo = self.internalState.callInfo else {
+        guard !self.leaving, !self.markedAsCanBeRemoved, self.screencastCallContext == nil, self.genericCallContext != nil, let engineSelection = self.engineSelection, let callInfo = self.internalState.callInfo else {
             return
         }
         self.screencastRequestDisposable.set(nil)
@@ -2992,7 +3027,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             enableNoiseSuppression: false,
             disableAudioInput: true,
             enableSystemMute: false,
-            useReferenceImpl: true,
+            useReferenceImpl: engineSelection.shareUsesReferenceEngine,
             prioritizeVP8: false,
             logPath: "",
             onMutedSpeechActivityDetected: { _ in },
@@ -3051,7 +3086,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
 
     
     public func requestScreencast(deviceId: String, source: VideoSourceMac) {
-        if self.screencastCallContext != nil {
+        guard self.screencastCallContext == nil, self.genericCallContext != nil, self.engineSelection != nil else {
             return
         }
 

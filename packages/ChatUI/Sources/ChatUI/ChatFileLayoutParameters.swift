@@ -27,10 +27,7 @@ public class ChatFileLayoutParameters : ChatMediaGalleryParameters {
     public var hasModelPreview: Bool = false
     public let isCopyProtected: Bool
     public static let modelPreviewSpacing: CGFloat = 8
-    public static func modelPreviewHeight(_ width: CGFloat) -> CGFloat {
-        return floor(min(240, width * 0.75))
-    }
-    public init(fileName:String, hasThumb: Bool, presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool, isIncoming: Bool, autoplayMedia: AutoplayMediaPreferences, isChatRelated: Bool = false, isCopyProtected: Bool) {
+    public init(fileName:String, hasThumb: Bool, presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool, isIncoming: Bool, autoplayMedia: AutoplayMediaPreferences, isChatRelated: Bool = false, isCopyProtected: Bool, isRevealed: Bool? = nil) {
         self.fileName = fileName
         self.hasThumb = hasThumb
         self.isCopyProtected = isCopyProtected
@@ -38,9 +35,19 @@ public class ChatFileLayoutParameters : ChatMediaGalleryParameters {
         let file = media as! TelegramMediaFile
         
         
-        self.uploadingLayout = TextViewLayout(.initialize(string: strings().messagesFileStateFetchingOut2("100"), font: .normalMonospaced(.text)), alwaysStaticItems: true)
-        self.downloadingLayout = TextViewLayout(.initialize(string: strings().messagesFileStateFetchingIn2("100"), font: .normalMonospaced(.text)), alwaysStaticItems: true)
+        let labels = Self.labels(file: file, presentation: presentation, isIncoming: isIncoming, isChatRelated: isChatRelated, isCopyProtected: isCopyProtected)
+        self.uploadingLayout = TextViewLayout(labels.uploading, alwaysStaticItems: true)
+        self.downloadingLayout = TextViewLayout(labels.downloading, alwaysStaticItems: true)
+        self.finderLayout = TextViewLayout(labels.finder, maximumNumberOfLines: 1, alwaysStaticItems: true)
+        self.downloadLayout = TextViewLayout(labels.download, maximumNumberOfLines: 1, alwaysStaticItems: true)
+
+        super.init(isWebpage: false, presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: autoplayMedia, isRevealed: isRevealed)
         
+    }
+    static func labels(file: TelegramMediaFile, presentation: ChatMediaPresentation, isIncoming: Bool, isChatRelated: Bool, isCopyProtected: Bool) -> (uploading: NSAttributedString, downloading: NSAttributedString, finder: NSAttributedString, download: NSAttributedString) {
+        let uploading: NSAttributedString = .initialize(string: L.messages.fileStateFetchingOut2("100"), font: .normalMonospaced(.text))
+        let downloading: NSAttributedString = .initialize(string: L.messages.fileStateFetchingIn2("100"), font: .normalMonospaced(.text))
+
         
         var attr:NSMutableAttributedString = NSMutableAttributedString()
         let _ = attr.append(string: .prettySized(with: file.elapsedSize), color: presentation.grayText, font: .normalMonospaced(.text))
@@ -48,25 +55,22 @@ public class ChatFileLayoutParameters : ChatMediaGalleryParameters {
             if !isCopyProtected {
                 let _ = attr.append(string: " - ", color: presentation.grayText, font: .normal(.text))
                 
-                let range = attr.append(string: strings().messagesFileStateLocal, color: theme.bubbled && !isIncoming ? presentation.grayText : presentation.link, font: .medium(FontSize.text))
+                let range = attr.append(string: L.messages.fileStateLocal, color: theme.bubbled && !isIncoming ? presentation.grayText : presentation.link, font: .medium(FontSize.text))
                 attr.addAttribute(NSAttributedString.Key.link, value: "chat://file/finder", range: range)
             }
         }
-        finderLayout = TextViewLayout(attr, maximumNumberOfLines: 1, alwaysStaticItems: true)
+        let finder = attr
         
         attr = NSMutableAttributedString()
         let _ = attr.append(string: .prettySized(with: file.elapsedSize), color: presentation.grayText, font: .normalMonospaced(.text))
         if !(file.resource is LocalFileReferenceMediaResource) || isChatRelated {
             let _ = attr.append(string: " - ", color: presentation.grayText, font: .normal(.text))
-            let range = attr.append(string: strings().messagesFileStateRemote, color:  theme.bubbled && !isIncoming ? presentation.grayText : presentation.link, font: .medium(.text))
+            let range = attr.append(string: L.messages.fileStateRemote, color:  theme.bubbled && !isIncoming ? presentation.grayText : presentation.link, font: .medium(.text))
             attr.addAttribute(NSAttributedString.Key.link, value: "chat://file/download", range: range)
         }
-        downloadLayout = TextViewLayout(attr, maximumNumberOfLines: 1, alwaysStaticItems: true)
-        
-
-        super.init(isWebpage: false, presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: autoplayMedia, isRevealed: nil)
-        
+        return (uploading, downloading, finder, attr)
     }
+
     public override func makeLabelsForWidth(_ width: CGFloat) -> CGFloat {
         self.name = TextNode.layoutText(maybeNode: nameNode, .initialize(string: fileName , color: presentation.text, font: .medium(.text)), nil, 1, .middle, NSMakeSize(width - (hasThumb ? 80 : 50), 20), nil,false, .left)
         

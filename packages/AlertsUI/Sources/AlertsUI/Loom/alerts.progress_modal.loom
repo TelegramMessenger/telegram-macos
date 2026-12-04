@@ -1,0 +1,166 @@
+import ui
+import progressModal
+
+meta background = "clear"
+meta size = "fixed"
+meta acceptsFocus = false
+meta textInteractionOccluder = "toastBody"
+meta accessibilityLinkFrames = true
+
+state dismissed = false
+state acted = false
+state data = [
+    "mode": "progress",
+    "isDark": false,
+    "forceDark": false,
+    "tint": "#ffffffff",
+    "rim": "#0000001f",
+    "shadowColor": "#000000ff",
+    "hairline": 0.5,
+    "width": 80,
+    "height": 80,
+    "radius": 20,
+    "icon": "",
+    "iconWidth": 0,
+    "iconHeight": 0,
+    "titleSpans": [],
+    "textSpans": [],
+    "textMaxWidth": 400,
+    "textOriginY": 10,
+    "buttonSpans": [],
+    "buttonWidth": 0,
+    "buttonHeight": 0,
+    "hasCallback": false
+] from progressModal.state()
+
+on cancel() {
+    if !dismissed {
+        dismissed = true
+        if data.mode == "progress" {
+            progressModal.cancel()
+        }
+        ui.done("cancel")
+    }
+}
+
+on dismiss() {
+    if !dismissed {
+        dismissed = true
+        ui.done("dismiss")
+    }
+}
+
+on tapBody() {
+    if data.mode == "text" && !acted {
+        acted = true
+        if data.hasCallback {
+            progressModal.invoke("")
+        }
+        emit("dismiss")
+    }
+}
+
+on tapButton() {
+    if data.mode == "text" && data.buttonWidth > 0 && !acted {
+        acted = true
+        if data.hasCallback {
+            progressModal.invoke("action")
+        }
+        emit("dismiss")
+    }
+}
+
+on tapLink(target) {
+    if data.mode == "text" {
+        if data.hasCallback && !dismissed {
+            progressModal.invoke(target)
+        }
+    } else if data.mode == "success" {
+        progressModal.openLink(target)
+    }
+}
+
+if data.mode == "progress" {
+    ZStack {
+        Spinner().frame(width: 32, height: 32).color(.text).id("spinner")
+    }
+    .pixelCenter("round")
+    .frame(width: 80, height: 80)
+    .backdrop(material: data.isDark ? "dark" : "light")
+    .cornerRadius(20)
+    .id("progress")
+} else if data.mode == "success" {
+    let hasCaption = count(data.textSpans) > 0
+    let width = hasCaption ? data.width : 80
+    let height = hasCaption ? data.height : 80
+    ZStack {
+        if hasCaption {
+            HStack(spacing: 20, alignment: .center) {
+                Image(data.icon)
+                    .frame(width: data.iconWidth, height: data.iconHeight)
+                    .id("icon")
+                Text(spans: data.textSpans)
+                    .frame(maxWidth: data.textMaxWidth)
+                    .onLink { emit("tapLink", url) }
+                    .id("text")
+                Spacer()
+            }
+            .pixelCenter("round")
+            .padding(leading: 20)
+            .frame(width: width, height: height)
+        } else {
+            Image(data.icon)
+                .frame(width: data.iconWidth, height: data.iconHeight)
+                .id("icon")
+        }
+    }
+    .pixelCenter("round")
+    .frame(width: width, height: height)
+    .backdrop(material: data.isDark ? "dark" : "light", followsWindow: true)
+    .cornerRadius(10)
+    .id("success")
+} else {
+    ZStack(alignment: .center) {
+        ZStack(alignment: .topLeading) {
+            if count(data.titleSpans) > 0 {
+                Text(spans: data.titleSpans)
+                    .margin(leading: 10, top: 10)
+                    .id("title")
+            }
+            Text(spans: data.textSpans)
+                .margin(leading: 10, top: data.textOriginY)
+                .onLink { emit("tapLink", url) }
+                .id("text")
+            Button { }
+                .frame(width: data.width, height: data.height)
+                .pressOpacity(1)
+                .tapOnPress()
+                .onTap { emit("tapBody") }
+                .onAccessibilityPress { if data.hasCallback && !dismissed { progressModal.invoke("") } }
+                .id("toastBody")
+            if data.buttonWidth > 0 {
+                Button {
+                    Text(spans: data.buttonSpans)
+                }
+                    .justify(.center)
+                    .padding(h: 5)
+                    .frame(width: data.buttonWidth, height: data.buttonHeight)
+                    .margin(leading: data.width - data.buttonWidth - 10, top: round((data.height - data.buttonHeight) / 2))
+                    .pressScale(1.03)
+                    .pressOpacity(1)
+                    .tapOnPress()
+                    .onTap { emit("tapButton") }
+                    .onAccessibilityPress { if data.hasCallback && !dismissed { progressModal.invoke("action") } }
+                    .id("button")
+            }
+        }
+        .frame(width: data.width, height: data.height)
+        .cornerRadius(data.radius)
+        .glass(radius: data.radius, tint: data.tint, tintAlpha: 0.9, appearance: data.forceDark ? "dark" : nil, shadow: false, border: false)
+        .border(data.rim, data.isDark ? 0 : data.hairline)
+        .shadow(color: data.shadowColor, radius: 8, x: 0, y: -2, opacity: data.isDark ? 0 : 0.12)
+        .id("toast")
+    }
+    .frame(width: data.width, height: data.height)
+    .id("textModal")
+}

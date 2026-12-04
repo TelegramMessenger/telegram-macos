@@ -3,6 +3,7 @@ import XCTest
 import Darwin
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TransformImageRenderBenchmarkTests: XCTestCase {
     func testRenderCancellationAndActivePipelineCosts() throws {

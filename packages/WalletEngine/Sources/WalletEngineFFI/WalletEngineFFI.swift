@@ -17590,7 +17590,7 @@ public func tonConnectSessionRestore(persisted: String, config: TonConnectSessio
 /**
  * Decodes a `signData` cell by the last declaration of its TL-B schema.
  *
- * The cell is the decoded BoC from the request. `testnet` selects the
+ * The cell is the decoded `BoC` from the request. `testnet` selects the
  * test-only flag of friendly addresses. No fields are returned on failure.
  */
 @available(macOS 10.15, *)
@@ -17746,7 +17746,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_wallet_engine_checksum_func_ton_connect_session_restore() != 63276) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_wallet_engine_checksum_func_decode_ton_connect_sign_data_cell() != 11477) {
+    if (uniffi_wallet_engine_checksum_func_decode_ton_connect_sign_data_cell() != 37375) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_wallet_engine_checksum_func_convert_ton_address() != 28540) {

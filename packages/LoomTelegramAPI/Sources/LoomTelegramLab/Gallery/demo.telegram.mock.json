@@ -1,0 +1,101 @@
+{
+  "libraries": {
+    "store.watch": {"value": null},
+    "store.set": {},
+    "store.remove": {},
+    "telegram.chats.unreadSummary": {
+      "value": {"unreadMessages": 14, "unreadChats": 3, "totalUnreadMessages": 28, "totalUnreadChats": 6}
+    },
+    "telegram.chats.list": {
+      "sequence": [
+        {
+          "value": {
+            "items": [
+              {"id": "peer:2:42", "peerId": "peer:2:42", "peer": {"title": "Design"}, "title": "Design", "unreadCount": 2, "isUnread": true, "isPinned": true, "isForum": true, "unreadMentionCount": 1}
+            ],
+            "hasEarlier": false,
+            "hasLater": false,
+            "isLoading": false,
+            "nextCursor": null
+          }
+        },
+        {
+          "value": {
+            "items": [
+              {"id": "peer:1:57", "peerId": "peer:1:57", "peer": {"title": "Archived project"}, "title": "Archived project", "unreadCount": 0, "isUnread": false, "isPinned": false, "isForum": false, "unreadMentionCount": 0}
+            ],
+            "hasEarlier": false,
+            "hasLater": false,
+            "isLoading": false,
+            "nextCursor": null
+          }
+        }
+      ]
+    },
+    "telegram.chats.peerUnread": {
+      "sequence": [
+        {"value": null},
+        {"value": {"peerId": "peer:2:42", "unreadCount": 2, "unreadMentions": 1, "unreadReactions": 3, "unreadPollVotes": 0}}
+      ]
+    },
+    "telegram.chats.lastMessages": {
+      "sequence": [
+        {"value": null},
+        {
+          "value": [
+            {"id": "message:2:42:0:7", "peerId": "peer:2:42", "author": {"title": "Avery"}, "text": "Ready for review", "timestamp": 1795310000, "isIncoming": true, "isEdited": false, "isRead": false, "isPinned": false, "reactions": []}
+          ],
+          "publish": [
+            {
+              "delayMs": 25,
+              "value": [
+                {"id": "message:2:42:0:8", "peerId": "peer:2:42", "author": {"title": "Sam"}, "text": "New live message", "timestamp": 1795310100, "isIncoming": true, "isEdited": false, "isRead": false, "isPinned": false, "reactions": []},
+                {"id": "message:2:42:0:7", "peerId": "peer:2:42", "author": {"title": "Avery"}, "text": "Ready for review", "timestamp": 1795310000, "isIncoming": true, "isEdited": true, "isRead": true, "isPinned": false, "reactions": [{"reaction": {"kind": "emoji", "value": "🔥"}, "count": 2, "isSelected": true}]}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "telegram.messages.top": {
+      "sequence": [
+        {"value": null},
+        {"value": {"id": "message:2:42:0:7", "text": "Ready for review"}}
+      ]
+    },
+    "telegram.messages.watch": {
+      "sequence": [
+        {"value": null},
+        {"value": {"id": "message:2:42:0:7", "text": "Ready for review"}}
+      ]
+    },
+    "telegram.messages.get": {
+      "sequence": [
+        {"value": null},
+        {"value": {"id": "message:2:42:0:7", "text": "Ready for review"}}
+      ]
+    },
+    "telegram.messages.load": {
+      "sequence": [
+        {"value": null},
+        {"value": {"status": "ready", "messages": [{"id": "message:2:42:0:7", "text": "Ready for review"}]}}
+      ]
+    },
+    "telegram.messages.around": {
+      "sequence": [
+        {"value": null},
+        {
+          "value": {
+            "anchorId": "message:2:42:0:7",
+            "items": [
+              {"id": "message:2:42:0:7", "text": "Ready for review"},
+              {"id": "message:2:42:0:6", "text": "Earlier thread context"}
+            ],
+            "hasEarlier": true,
+            "hasLater": false
+          }
+        }
+      ]
+    }
+  }
+}

@@ -3,6 +3,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public struct LocalAgentSettingItem: Equatable {
     public let id: Int64
@@ -38,9 +39,9 @@ extension LocalAgentActionDispatcher {
             guard let query = LocalAgentActionDispatcher.string(params["query"])?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else {
                 return .failure(.invalid("query is required, e.g. \"notifications sound\""))
             }
-            return confirmIfNeeded(rule, request(L10n.settingsSearchActionsSearchSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.settingsSearchActions.searchSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let items = self.environment.searchSettings(query) else {
-                    return .failure(.failed(L10n.settingsSearchActionsSearchUnavailable))
+                    return .failure(.failed(L.settingsSearchActions.searchUnavailable))
                 }
                 return .success(["settings": items.map { ["id": String($0.id), "title": $0.title, "path": $0.path.joined(separator: " › ")] }])
             }
@@ -48,9 +49,9 @@ extension LocalAgentActionDispatcher {
             guard let raw = LocalAgentActionDispatcher.string(params["id"]) ?? (params["id"] as? NSNumber)?.stringValue, let id = Int64(raw) else {
                 return .failure(.invalid("id is required: a setting id from search_settings"))
             }
-            return confirmIfNeeded(rule, request(L10n.settingsSearchActionsOpenSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.settingsSearchActions.openSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard self.environment.openSetting(id) else {
-                    return .failure(.failed(L10n.settingsSearchActionsSettingNotFound(raw)))
+                    return .failure(.failed(L.settingsSearchActions.settingNotFound(raw)))
                 }
                 return .success(["opened": true])
             }
@@ -62,16 +63,16 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func searchSettings(_ query: String) -> [LocalAgentSettingItem]? {
-        guard let hook = LocalAgentHooks.shared?.searchSettings else {
+        guard let signal = AppActions.perform(.localAgentSearchSettings, context, query) else {
             return nil
         }
-        return wait(hook(context, query), timeout: 10)
+        return wait(signal, timeout: 10)
     }
 
     func openSetting(_ id: Int64) -> Bool {
-        guard let hook = LocalAgentHooks.shared?.openSetting else {
+        guard let signal = AppActions.perform(.localAgentOpenSetting, context, id) else {
             return false
         }
-        return wait(hook(context, id), timeout: 10) ?? false
+        return wait(signal, timeout: 10) ?? false
     }
 }

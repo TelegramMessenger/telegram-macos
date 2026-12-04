@@ -59,7 +59,7 @@ final class Recheck5Probes: XCTestCase {
         let datas = (0..<2).map { i -> Data in
             var s = WidgetRenderState()
             s.selectedText = i == 0 ? "a" : "b"
-            return WidgetRenderXPCInterface.encode(s)
+            return WidgetRenderReplyEncoder.encode(s)
         }
         Thread.detachNewThread {
             var i = 0
@@ -185,8 +185,8 @@ final class Recheck5Probes: XCTestCase {
         c.resume()
         defer { c.invalidate() }
         let proxy = c.remoteObjectProxy as! WidgetRenderClientXPC
-        let data = WidgetRenderXPCInterface.encode(WidgetRenderState())
-        let surfaces = WidgetRenderXPCInterface.encode([WidgetRemoteSurface]())
+        let data = WidgetRenderReplyEncoder.encode(WidgetRenderState())
+        let surfaces = WidgetRenderReplyEncoder.encode([WidgetRemoteSurface]())
         let stop = Atomic()
         var sent = 0
         Thread.detachNewThread {

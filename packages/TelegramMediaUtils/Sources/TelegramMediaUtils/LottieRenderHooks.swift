@@ -19,11 +19,9 @@ public extension LottieFrameRenderer {
 }
 
 public struct LottieRenderHooks {
-    public let makeRenderer: (String) -> LottieFrameRenderer?
     public let makeRendererFromData: (Data, Int32?, Int) -> LottieFrameRenderer?
 
-    public init(makeRenderer: @escaping (String) -> LottieFrameRenderer?, makeRendererFromData: @escaping (Data, Int32?, Int) -> LottieFrameRenderer?) {
-        self.makeRenderer = makeRenderer
+    public init(makeRendererFromData: @escaping (Data, Int32?, Int) -> LottieFrameRenderer?) {
         self.makeRendererFromData = makeRendererFromData
     }
 

@@ -1,8 +1,8 @@
 // Configuration settings file format documentation can be found at:
 // https://help.apple.com/xcode/#/dev745c5c974
 
-MARKETING_VERSION = 13.3.0
-CURRENT_PROJECT_VERSION = 283603
+MARKETING_VERSION = 13.4.0
+CURRENT_PROJECT_VERSION = 283641
 
 SIMPLE_SLASH=/
 

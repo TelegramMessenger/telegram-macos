@@ -32,15 +32,15 @@ public enum DictatorInstallError: Error, Equatable {
     public var text: String {
         switch self {
         case .unpacked:
-            return strings().dictatorInstallDownloadCouldNotBeUnpacked
+            return L.dictator.installDownloadCouldNotBeUnpacked
         case .noApp:
-            return strings().dictatorInstallDownloadHasNoAppInside
+            return L.dictator.installDownloadHasNoAppInside
         case .wrongApp:
-            return strings().dictatorInstallDownloadIsNotTheDictatorBuildThatWas
+            return L.dictator.installDownloadIsNotTheDictatorBuildThatWas
         case let .unsigned(reason):
-            return strings().dictatorInstallDownloadIsNotSignedByTelegram(reason)
+            return L.dictator.installDownloadIsNotSignedByTelegram(reason)
         case let .moved(reason):
-            return strings().dictatorInstallDictatorCouldNotBePutInApplications(reason)
+            return L.dictator.installDictatorCouldNotBePutInApplications(reason)
         }
     }
 }
@@ -185,7 +185,7 @@ public enum DictatorInstall {
                 let existing = NSDictionary(contentsOf: target.appendingPathComponent("Contents/Info.plist")) as? [String: Any]
                 let link = (try? target.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
                 guard !link, existing?["CFBundleIdentifier"] as? String == bundleIdentifier else {
-                    return .failure(.moved(strings().dictatorInstallAnotherAppNamedIsAlreadyThere(target.lastPathComponent)))
+                    return .failure(.moved(L.dictator.installAnotherAppNamedIsAlreadyThere(target.lastPathComponent)))
                 }
                 _ = try manager.replaceItemAt(target, withItemAt: app)
             } else {

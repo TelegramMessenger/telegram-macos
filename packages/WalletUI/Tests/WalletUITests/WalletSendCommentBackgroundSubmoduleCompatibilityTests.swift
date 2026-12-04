@@ -220,7 +220,7 @@ private func submoduleRGBAPixels(_ image: CGImage) -> [UInt8] {
     return data
 }
 
-final class WalletSendCommentBackgroundSubmoduleCompatibilityTests: XCTestCase {
+final class WalletSendCommentBackgroundSubmoduleCompatibilityTests: WalletUITestCase {
     private let sizes: [NSSize] = [NSMakeSize(60, 34), NSMakeSize(140, 34), NSMakeSize(260, 34), NSMakeSize(180, 48)]
     private let scales: [CGFloat] = [1, 2]
 

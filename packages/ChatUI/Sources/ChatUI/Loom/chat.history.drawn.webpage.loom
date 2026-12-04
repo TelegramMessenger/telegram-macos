@@ -1,0 +1,84 @@
+import "./chat.history.drawn.audio.loom"
+import "./chat.history.drawn.visual.loom"
+
+component WpWall(e) {
+    Rect().frame(width: e.w, height: e.h).gradient(colors: e.gc, type: "wallpaper", phase: 0)
+        .cornerRadius(e.r, curve: "continuous").clip().opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component WpGift(e) {
+    ZStack(alignment: .topLeading) {
+        if e.gn != "" {
+            Image(e.gn).contentMode("stretch").frame(width: e.gw, height: e.gh).offset(x: e.gx, y: e.gy)
+        }
+        if e.still {
+            Image(e.n).contentMode("stretch").frame(width: e.mw, height: e.mh).offset(x: e.mx, y: e.my)
+        } else {
+            Media(e.n).frame(width: e.mw, height: e.mh).offset(x: e.mx, y: e.my)
+        }
+    }.frame(width: e.w, height: e.h).pressScale(e.ps).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component WpAuctionBackground(e) {
+    Rect().frame(width: e.w, height: e.h)
+        .gradient(colors: e.colors, start: [0.5, 0], end: [0.5, 1])
+        .particles(birthRate: 20, lifetime: 1.5, velocity: 10, velocityRange: 3, emissionRange: 360,
+                   image: e.star, scale: 0.1, scaleRange: 0.08, width: 0.7, height: 0.7, shape: "circle", mode: "surface")
+        .cornerRadius(e.r).clip().offset(x: e.x, y: e.y).id(e.i)
+}
+
+component WpAuctionTime(e, s) {
+    ZStack(alignment: .center) {
+        Text(s).font(size: e.fs).color("white").contentTransition("textMorph")
+    }.padding(h: 4).frame(height: e.h).background(e.c).cornerRadius(e.r).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component WpShimmer(e) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(e.c).frame(width: e.w, height: e.h)
+        Rect().frame(width: e.w, height: e.h)
+            .gradient(type: "shimmer", colors: [e.sb, e.ss], band: 320, duration: 1.5, within: [e.w, e.h], at: [0, 0])
+    }.frame(width: e.w, height: e.h).cornerRadius(e.r).clip().opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component WpSpoiler(e) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if e.pw > 0 {
+                ZStack(alignment: .topLeading) {
+                    Rect().frame(width: e.pw, height: e.ph).backdrop(material: "ultraDark").cornerRadius(e.ph / 2).clip()
+                    Image(e.pn).frame(width: e.piw, height: e.pih).offset(x: e.pix, y: e.piy)
+                }.frame(width: e.pw, height: e.ph).cornerRadius(e.ph / 2).offset(x: e.px, y: e.py)
+            }
+        }.frame(width: e.w, height: e.h).particles(style: "spoiler", revealed: false)
+    }.frame(width: e.w, height: e.h)
+        .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br).clip()
+        .opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component RsRadial(e, o = nil) {
+    RadialProgress(o ? o.st : e.st, progress: o ? o.p : e.p, image: e.ic, cutout: e.cut, iconOffset: [e.io, 0])
+        .background(e.bg).color(e.fg).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).transition(.fade).id(e.i)
+}
+
+component RsText(e) {
+    if e.mono {
+        Text(e.s).contentTransition("textMorph").font(size: 13).monospaced("digits").color(e.tc).offset(x: e.x, y: e.y).id(e.i)
+    } else {
+        Text(e.s).contentTransition("textMorph").font(size: 13).color(e.tc).offset(x: e.x, y: e.y).id(e.i)
+    }
+}
+
+component RsElement(e, o = nil) {
+    if e.k == "rsRadial" {
+        RsRadial(e: e, o: o)
+    } else if e.k == "rsWave" {
+        AudioWave(a: e.wa, v: e.wv).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.k == "rsBars" {
+        AudioBars(a: e.ba, v: e.bv).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.k == "rsText" {
+        RsText(e: e)
+    } else if e.k == "rsTimer" {
+        VisualTimer(t: e.tm).id(e.i)
+    }
+}

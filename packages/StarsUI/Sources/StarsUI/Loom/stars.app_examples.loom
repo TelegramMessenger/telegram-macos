@@ -1,0 +1,42 @@
+title "ExampleApps.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 340
+meta height = 300
+
+import peers
+import stars
+import ui
+
+state appIds = [] from stars.recommendedApps()
+state apps = [] from peers.get(appIds)
+
+on close() { ui.done() }
+
+FillScreen(bottom: 0) {
+    List(spacing: 0) {
+        HStack(spacing: 0) {
+            Text(l10n("ExampleApps.Header")).font(.callout).color(.secondary).lineLimit(1)
+            Spacer()
+        }.padding(h: 10).frame(height: 20).fillWidth().background(.surface).id("header")
+        for app, i in apps key app.id {
+            ZStack(alignment: .bottom) {
+                PeerRow(
+                    id: app.id,
+                    avatar: app.avatar,
+                    title: app.title,
+                    status: app.bot && app.status != "" ? app.status : l10n("Presence.bot"),
+                    badge: app.badge,
+                    mark: app.mark,
+                    markWidth: app.markWidth,
+                    leftMark: app.leftMark,
+                    trust: app.trust
+                ).padding(leading: 10, top: 0, trailing: 35).frame(height: 50)
+                    .pixelCenter().onTap { stars.openRecommendedApp(app.id) }
+                if i + 1 < count(apps) {
+                    Divider().padding(leading: app.leftMark == "" ? 56 : 74)
+                }
+            }.background(.card)
+        }
+    }
+}

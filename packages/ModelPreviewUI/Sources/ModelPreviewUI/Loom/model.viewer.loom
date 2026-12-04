@@ -1,0 +1,121 @@
+meta presentation = "modal"
+meta titleState = "title"
+meta closeButton = true
+meta width = 860
+meta height = 640
+meta fixedHeight = 584
+
+import modelViewer
+
+state title = ""
+state canOpen = false
+state canFinder = false
+state canSave = false
+state status = "loading"
+state stats = nil
+state wireframe = false
+state rotate = false
+state lighting = "studio"
+state backdrop = "automatic"
+state showsInfo = true
+state resets = 0
+
+func modelCount(value) = formatNumber(value ?? 0) ?? str(value ?? 0)
+func ready() = status == "loaded"
+func nextLighting(value) = value == "studio" ? "soft" : value == "soft" ? "dramatic" : "studio"
+func nextBackdrop(value) = value == "automatic" ? "light" : value == "light" ? "dark" : "automatic"
+func lightingTitle(value) = l10n(value == "soft" ? "Model.ViewerModalController.LightingSoft" : value == "dramatic" ? "Model.ViewerModalController.LightingDramatic" : "Model.ViewerModalController.LightingStudio")
+
+on sceneChanged(value) {
+    status = value.status
+    stats = value.stats
+}
+
+on tool(id) {
+    if id == "open" {
+        modelViewer.open()
+    } else if id == "finder" {
+        modelViewer.showInFinder()
+    } else if id == "save" {
+        modelViewer.saveAs()
+    } else if id == "info" {
+        showsInfo = !showsInfo
+    } else if ready() {
+        if id == "reset" {
+            resets = resets + 1
+        } else if id == "wireframe" {
+            wireframe = !wireframe
+        } else if id == "rotate" {
+            rotate = !rotate
+        } else if id == "lighting" {
+            lighting = nextLighting(lighting)
+        } else if id == "background" {
+            backdrop = nextBackdrop(backdrop)
+        }
+    }
+}
+
+component ToolButton(id, symbol, label, active = false, enabled = true) {
+    ZStack {
+        Image(symbol).frame(width: 20, height: 20).contentMode("center").color(active ? .accent : .text)
+    }.frame(width: 36, height: 36).background(active ? "accent@0.15" : "track@0.35").cornerRadius(10)
+        .pressScale(0.95).disabled(!enabled).id("tool." + id)
+        .accessibility(label, role: "button", help: label)
+        .onTap { emit("tool", id) }
+}
+
+component InfoLine(title, value) {
+    HStack(spacing: 0) {
+        Text(title + ": ").font(size: 12).color(.secondary).lineLimit(1)
+        Text(value).font(size: 12).lineLimit(1)
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 0) {
+        Media("modelViewer:\(wireframe ? 1 : 0):\(rotate ? 1 : 0):\(lighting):\(backdrop):\(resets)")
+            .fillWidth().fillHeight().id("scene").onChange { emit("sceneChanged", newValue) }
+        HStack(spacing: 8) {
+            ToolButton(id: "reset", symbol: "arrow.counterclockwise", label: l10n("Model.ViewerModalController.ResetCamera"), enabled: ready())
+            ToolButton(id: "wireframe", symbol: "squareshape.split.3x3", label: l10n("Model.ViewerModalController.Wireframe"), active: wireframe, enabled: ready())
+            ToolButton(id: "rotate", symbol: "rotate.3d", label: l10n("Model.ViewerModalController.AutoRotate"), active: rotate, enabled: ready())
+            ToolButton(id: "lighting", symbol: "lightbulb", label: lightingTitle(lighting), active: lighting != "studio", enabled: ready())
+            ToolButton(id: "background", symbol: "circle.lefthalf.fill", label: l10n("Model.ViewerModalController.Background"), active: backdrop != "automatic", enabled: ready())
+            ToolButton(id: "info", symbol: "info.circle", label: l10n("Model.ViewerModalController.ModelInfo"), active: showsInfo)
+            Spacer()
+            if canOpen {
+                ToolButton(id: "open", symbol: "arrow.up.forward.app", label: l10n("Model.ViewerModalController.OpenInDefaultApp"))
+            }
+            if canFinder {
+                ToolButton(id: "finder", symbol: "folder", label: l10n("Model.ViewerModalController.ShowInFinder"))
+            }
+            if canSave {
+                ToolButton(id: "save", symbol: "square.and.arrow.down", label: l10n("Model.ViewerModalController.SaveAs"))
+            }
+        }.padding(h: 16).frame(height: 60).fillWidth()
+    }.fillWidth().fillHeight()
+    if status != "loaded" {
+        VStack {
+            Spacer()
+            Text(l10n(status == "failed" ? "Model.ViewerModalController.DisplayFailed" : "Model.ViewerModalController.Loading"))
+                .font(size: 13).color(.secondary).textAlign(.center).id("status")
+            Spacer()
+        }.padding(h: 30, bottom: 60).fillWidth().fillHeight().zIndex(1)
+    }
+    if showsInfo {
+        VStack(spacing: 2, alignment: .leading) {
+            Text(title).font(size: 13, weight: .medium).lineLimit(1)
+            let info = modelViewer.info(stats)
+            InfoLine(title: l10n("Model.ViewerModalController.Size"), value: info.size)
+            if info.format != nil {
+                InfoLine(title: l10n("Model.ViewerModalController.Format"), value: upper(info.format))
+            }
+            if info.dimensions != nil {
+                InfoLine(title: l10n("Model.ViewerModalController.Vertices"), value: modelCount(stats.vertices))
+                InfoLine(title: l10n("Model.ViewerModalController.Triangles"), value: modelCount(stats.triangles))
+                InfoLine(title: l10n("Model.ViewerModalController.Meshes"), value: modelCount(stats.meshes))
+                InfoLine(title: l10n("Model.ViewerModalController.Dimensions"), value: join(info.dimensions, " × "))
+            }
+        }.padding(h: 12, v: 10).frame(maxWidth: 284).background("card@0.85").cornerRadius(10).margin(leading: 16, top: 12).zIndex(1).id("info")
+    }
+}.fillWidth().fillHeight()

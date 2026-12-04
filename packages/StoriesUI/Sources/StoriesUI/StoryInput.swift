@@ -14,6 +14,18 @@ import InputTextView
 import ShortPeerRow
 import TelegramTheme
 import TelegramUtils
+import TelegramContext
+
+extension MessageReaction.Reaction {
+    static var defaultStoryLike: MessageReaction.Reaction {
+        return .builtin("❤️".withoutColorizer)
+    }
+}
+
+enum StoryInputState : Equatable {
+    case focus
+    case none
+}
 
 protocol StoryInput {
     func setArguments(_ arguments: StoryArguments?, groupId: PeerId?) -> Void
@@ -32,6 +44,69 @@ protocol StoryInput {
     var isFirstResponder: Bool { get }
     var text: UITextView? { get }
     var input: NSTextView? { get }
+    var reservesStageInset: CGFloat { get }
+    var actionAnchor: NSView? { get }
+}
+
+extension StoryInput {
+    var reservesStageInset: CGFloat { 110 }
+    var actionAnchor: NSView? { nil }
+}
+
+enum StoryInputKind: Equatable {
+    case liveStream
+    case bot
+    case channel
+    case reply
+    case unavailable
+    case premiumRequired
+    case mine
+
+    static func resolve(isLiveStream: Bool, isBot: Bool, isChannel: Bool, isSupergroup: Bool, isService: Bool, premiumRequired: Bool, isPremium: Bool, isMine: Bool) -> StoryInputKind {
+        if isLiveStream {
+            return .liveStream
+        }
+        if isBot {
+            return .bot
+        }
+        if isChannel {
+            return isSupergroup ? .reply : .channel
+        }
+        if isService {
+            return .unavailable
+        }
+        if premiumRequired && !isPremium {
+            return .premiumRequired
+        }
+        if isMine {
+            return .mine
+        }
+        return .reply
+    }
+}
+
+enum StoryInputFactory {
+    static func make(entry: StoryContentContextState.FocusedSlice, context: any AccountContextProtocol, width: CGFloat) -> NSView & StoryInput {
+        let peer = entry.peer._asPeer()
+        let kind = StoryInputKind.resolve(isLiveStream: entry.item.storyItem.isLiveStream, isBot: peer.isBot, isChannel: peer is TelegramChannel, isSupergroup: peer.isSupergroup, isService: entry.peer.isService, premiumRequired: entry.additionalPeerData.premiumRequired, isPremium: context.isPremium, isMine: entry.peer.id == context.peerId)
+        let frame = NSMakeRect(0, 0, width, 50)
+        switch kind {
+        case .liveStream:
+            return StoryInputBar(kind: .liveStream, frame: frame)
+        case .bot:
+            return StoryInputBar(kind: .bot, frame: frame)
+        case .channel:
+            return StoryInputBar(kind: .channel, frame: frame)
+        case .unavailable:
+            return StoryInputBar(kind: .unavailable, frame: frame)
+        case .premiumRequired:
+            return StoryInputBar(kind: .premiumRequired, frame: frame)
+        case .mine:
+            return StoryInputBar(kind: .mine, frame: frame)
+        case .reply:
+            return StoryInputBar(kind: .reply, frame: frame)
+        }
+    }
 }
 
 extension StoryInput where Self: NSView {

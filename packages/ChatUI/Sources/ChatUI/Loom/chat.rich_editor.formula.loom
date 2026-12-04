@@ -1,0 +1,55 @@
+title "RichTextEditor.Formula"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 360
+meta height = 320
+meta widthState = "modalWidth"
+meta button = "RichTextEditor.Apply"
+meta returnKey = "primary"
+meta analytics = "chat.rich_editor.formula"
+
+import richTextEditor
+import ui
+
+state latex = ""
+state modalWidth = 360
+
+on submit(id) {
+    if id == "latex" { emit("primary") }
+}
+
+on primary() {
+    ui.done(trim(latex))
+}
+
+Screen {
+    let preview = richTextEditor.formulaPreview(latex, max(40, modalWidth - 68))
+    SectionGap().frame(height: 10)
+    Header(text: l10n("RichTextEditor.LatexSection"))
+    Card(trailing: 0) {
+        InputRow(text: $latex, id: "latex", placeholder: "E=mc^2", limit: 1024, counter: true)
+    }
+    SectionGap()
+    Header(text: l10n("RichTextEditor.ResultSection"))
+    Card(trailing: 0) {
+        ZStack {
+            if preview.image != "" {
+                Image(preview.image)
+                    .frame(width: preview.width, height: preview.height)
+                    .contentMode("stretch")
+                    .accessibility(role: "none")
+            } else {
+                Text(l10n(preview.status == "invalid" ? "RichTextEditor.InvalidFormula" : "RichTextEditor.FormulaPreviewPlaceholder"))
+                    .font(.body)
+                    .color(preview.status == "invalid" ? "red" : "secondary")
+                    .textAlign(.center)
+                    .fillWidth()
+            }
+        }
+        .padding(h: 14, v: 16)
+        .frame(minHeight: 60)
+        .fillWidth()
+        .id("preview")
+        .accessibility(l10n("VoiceOver.RichEditor.FormulaResult"), role: "staticText", value: preview.status == "invalid" ? l10n("RichTextEditor.InvalidFormula") : (trim(latex) == "" ? l10n("RichTextEditor.FormulaPreviewPlaceholder") : trim(latex)))
+    }
+}

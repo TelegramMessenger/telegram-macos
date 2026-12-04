@@ -1,0 +1,23 @@
+import peerRows
+import "./peer.info.card.loom"
+
+meta analytics = "peer_info"
+meta background = "clear"
+meta structuralAnimation = 0
+meta accessibilityLinkFrames = true
+
+state addressOnly = nil
+state addressMore = nil
+state data = ["rows": [], "separator": "separator", "icon": "", "fill": "background", "width": 0, "resizeDuration": 0] from peerRows.state()
+
+VStack(spacing: 0, justify: .start) {
+    if addressMore != nil {
+        Text(spans: addressMore.spans).selectable()
+            .padding(horizontal: 2, vertical: 3)
+            .frame(width: addressMore.width + 4, height: addressMore.height + 6).id("addressOnly/more").accessibility(role: "none")
+    } else if addressOnly != nil {
+        AddressOnlyContent(r: addressOnly)
+    } else {
+        InfoCardRows(data: data)
+    }
+}.fillWidth()

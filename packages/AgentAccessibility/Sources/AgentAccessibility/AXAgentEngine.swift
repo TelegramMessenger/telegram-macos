@@ -259,27 +259,27 @@ public final class AXAgentEngine {
         let total = table.numberOfRows
         let visible = table.rows(in: table.visibleRect).length
         guard total > 0 else {
-            return strings().axAgentEngineEmptyList
+            return L.axAgent.engineEmptyList
         }
-        return total > visible ? strings().axAgentEngineVisibleRowsOther(total, visible) : strings().axAgentEngineRowsOther(total)
+        return total > visible ? L.axAgent.engineVisibleRows(total, visible) : L.axAgent.engineRows(total)
     }
 
     private static func states(_ element: NSAccessibilityProtocol, role: String, value: Any?) -> [String] {
         var states: [String] = []
         if ["switch", "checkbox", "radio"].contains(role), let number = value as? NSNumber {
-            states.append(number.intValue == 0 ? strings().axAgentEngineOff : strings().axAgentEngineOn)
+            states.append(number.intValue == 0 ? L.axAgent.engineOff : L.axAgent.engineOn)
         }
         if element.isAccessibilitySelected() {
-            states.append(strings().axAgentEngineSelected)
+            states.append(L.axAgent.engineSelected)
         }
         if role == "disclosure" || element.isAccessibilityExpanded() {
-            states.append(element.isAccessibilityExpanded() ? strings().axAgentEngineExpanded : strings().axAgentEngineCollapsed)
+            states.append(element.isAccessibilityExpanded() ? L.axAgent.engineExpanded : L.axAgent.engineCollapsed)
         }
         if element.isAccessibilityFocused() {
-            states.append(strings().axAgentEngineFocused)
+            states.append(L.axAgent.engineFocused)
         }
         if !element.isAccessibilityEnabled() {
-            states.append(strings().axAgentEngineDisabled)
+            states.append(L.axAgent.engineDisabled)
         }
         return states
     }
@@ -376,10 +376,10 @@ public final class AXAgentEngine {
             let info = AXAgentElementInfo(role: role, label: label, value: value, identifier: element.accessibilityIdentifier(), classes: path.reversed(), screen: screen, listItem: listParent)
             if !AXAgentSafety.canRead(info) {
                 if role == "secure_field" {
-                    _ = emit(object, role: role, label: label, value: nil, states: [], actions: [], custom: [], depth: depth, hint: nil, blocked: strings().axAgentEnginePasswordField, screen: screen)
+                    _ = emit(object, role: role, label: label, value: nil, states: [], actions: [], custom: [], depth: depth, hint: nil, blocked: L.axAgent.enginePasswordField, screen: screen)
                 } else if !protectedShown {
                     protectedShown = true
-                    _ = emit(object, role: "protected", label: strings().axAgentEngineProtectedScreenNotice, value: nil, states: [], actions: [], custom: [], depth: depth, hint: nil, blocked: strings().axAgentEngineProtectedScreen, screen: screen)
+                    _ = emit(object, role: "protected", label: L.axAgent.engineProtectedScreenNotice, value: nil, states: [], actions: [], custom: [], depth: depth, hint: nil, blocked: L.axAgent.engineProtectedScreen, screen: screen)
                 }
                 return
             }
@@ -393,7 +393,7 @@ public final class AXAgentEngine {
                     let enabled = element.isAccessibilityEnabled()
                     let custom = (element.accessibilityCustomActions() ?? []).map(\.name).filter { !$0.isEmpty }
                     let verdict = AXAgentSafety.classify(info, action: .press, extraWords: options.extraWords)
-                    let blocked = verdict.level == .deny && (AXAgentRole.actionable.contains(role) || !custom.isEmpty) ? strings().axAgentEngineDedicatedActionRequired : nil
+                    let blocked = verdict.level == .deny && (AXAgentRole.actionable.contains(role) || !custom.isEmpty) ? L.axAgent.engineDedicatedActionRequired : nil
                     emitted = emit(object, role: hint != nil ? "list" : role, label: label, value: value, states: AXAgentEngine.states(element, role: role, value: rawValue), actions: AXAgentEngine.actions(role: role, enabled: enabled, scrollable: hint != nil || role == "scroll"), custom: enabled ? custom : [], depth: depth, hint: hint, blocked: blocked, screen: screen)
                     if !emitted && truncated {
                         return
@@ -433,24 +433,24 @@ public final class AXAgentEngine {
 
     public func target(_ id: String) -> Result<AXAgentTarget, AXAgentError> {
         guard let (generation, index) = AXAgentEngine.parse(id) else {
-            return .failure(.invalid(strings().axAgentEngineInvalidElementId(id)))
+            return .failure(.invalid(L.axAgent.engineInvalidElementId(id)))
         }
         guard generation == self.generation else {
-            return .failure(.stale(strings().axAgentEngineOutdatedSnapshot(id)))
+            return .failure(.stale(L.axAgent.engineOutdatedSnapshot(id)))
         }
         guard let entry = entries[index], let object = entry.object else {
-            return .failure(.stale(strings().axAgentEngineElementNoLongerVisible(id)))
+            return .failure(.stale(L.axAgent.engineElementNoLongerVisible(id)))
         }
         if let view = object as? NSView, view.window == nil || view.isHiddenOrHasHiddenAncestor {
-            return .failure(.stale(strings().axAgentEngineElementNoLongerVisible(id)))
+            return .failure(.stale(L.axAgent.engineElementNoLongerVisible(id)))
         }
         guard let element = object as? NSAccessibilityProtocol else {
-            return .failure(.stale(strings().axAgentEngineElementNoLongerVisible(id)))
+            return .failure(.stale(L.axAgent.engineElementNoLongerVisible(id)))
         }
         let role = AXAgentRole.name(role: element.accessibilityRole(), subrole: element.accessibilitySubrole())
         let label = AXAgentEngine.text(element.accessibilityLabel()) ?? AXAgentEngine.text(element.accessibilityTitle())
         guard role == entry.role || entry.role == "list" else {
-            return .failure(.stale(strings().axAgentEngineElementChanged(id)))
+            return .failure(.stale(L.axAgent.engineElementChanged(id)))
         }
         let value = role == "secure_field" ? nil : AXAgentEngine.text(element.accessibilityValue())
         let info = AXAgentElementInfo(role: role, label: label ?? entry.label, value: value, identifier: element.accessibilityIdentifier(), classes: AXAgentEngine.classes(of: object), screen: entry.screen, listItem: AXAgentEngine.isListItem(object))
@@ -488,21 +488,21 @@ public final class AXAgentEngine {
     }
 
     public static func describe(_ target: AXAgentTarget) -> String {
-        let label = target.info.label.map { strings().axAgentEngineQuotedLabel($0) } ?? strings().axAgentEngineUnlabeledControl
+        let label = target.info.label.map { L.axAgent.engineQuotedLabel($0) } ?? L.axAgent.engineUnlabeledControl
         return "\(label) (\(target.info.role.replacingOccurrences(of: "_", with: " ")))"
     }
 
     public func perform(_ action: AXAgentAction, on target: AXAgentTarget, name: String? = nil, value: String? = nil, direction: String? = nil) -> Result<String, AXAgentError> {
         guard let element = target.object as? NSAccessibilityProtocol else {
-            return .failure(.stale(strings().axAgentEngineElementNoLongerVisible(target.id)))
+            return .failure(.stale(L.axAgent.engineElementNoLongerVisible(target.id)))
         }
         guard target.enabled || action == .scroll || action == .focus else {
-            return .failure(.unsupported(strings().axAgentEngineControlDisabled(AXAgentEngine.describe(target))))
+            return .failure(.unsupported(L.axAgent.engineControlDisabled(AXAgentEngine.describe(target))))
         }
         switch action {
         case .press:
             guard AXAgentRole.pressable.contains(target.info.role) || target.info.role == "list" else {
-                return .failure(.unsupported(strings().axAgentEngineControlNotPressable(AXAgentEngine.describe(target))))
+                return .failure(.unsupported(L.axAgent.engineControlNotPressable(AXAgentEngine.describe(target))))
             }
             if element.accessibilityPerformPress() {
                 return .success("pressed")
@@ -511,23 +511,23 @@ public final class AXAgentEngine {
                 _ = target.object.perform(#selector(NSButton.performClick(_:)), with: nil)
                 return .success("pressed")
             }
-            return .failure(.failed(strings().axAgentEnginePressFailed(AXAgentEngine.describe(target))))
+            return .failure(.failed(L.axAgent.enginePressFailed(AXAgentEngine.describe(target))))
         case .action:
             guard let name, let found = (element.accessibilityCustomActions() ?? []).first(where: { $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) else {
                 let available = target.custom.isEmpty ? "none" : target.custom.joined(separator: ", ")
-                return .failure(.invalid(strings().axAgentEngineUnknownAction(AXAgentEngine.describe(target), name ?? "", available)))
+                return .failure(.invalid(L.axAgent.engineUnknownAction(AXAgentEngine.describe(target), name ?? "", available)))
             }
             if let handler = found.handler {
-                return handler() ? .success(strings().axAgentEnginePerformed(found.name)) : .failure(.failed(strings().axAgentEngineActionFailed(found.name)))
+                return handler() ? .success(L.axAgent.enginePerformed(found.name)) : .failure(.failed(L.axAgent.engineActionFailed(found.name)))
             }
             if let target = found.target, let selector = found.selector, target.responds(to: selector) {
                 _ = target.perform(selector, with: found)
                 return .success("performed \(found.name)")
             }
-            return .failure(.failed(strings().axAgentEngineActionFailed(found.name)))
+            return .failure(.failed(L.axAgent.engineActionFailed(found.name)))
         case .setValue:
             guard let value else {
-                return .failure(.invalid(strings().axAgentEngineValueRequired))
+                return .failure(.invalid(L.axAgent.engineValueRequired))
             }
             return setValue(value, target: target, element: element)
         case .scroll:
@@ -551,16 +551,16 @@ public final class AXAgentEngine {
             case "off", "false", "0", "no":
                 desired = false
             default:
-                return .failure(.invalid(strings().axAgentEngineInvalidSwitchValue))
+                return .failure(.invalid(L.axAgent.engineInvalidSwitchValue))
             }
             let current = (element.accessibilityValue() as? NSNumber)?.intValue ?? 0
             guard (current != 0) != desired else {
                 return .success("already \(desired ? "on" : "off")")
             }
-            return element.accessibilityPerformPress() ? .success(desired ? strings().axAgentEngineTurnedOn : strings().axAgentEngineTurnedOff) : .failure(.failed(strings().axAgentEngineSwitchFailed))
+            return element.accessibilityPerformPress() ? .success(desired ? L.axAgent.engineTurnedOn : L.axAgent.engineTurnedOff) : .failure(.failed(L.axAgent.engineSwitchFailed))
         case "slider", "stepper":
             guard let number = Double(value) else {
-                return .failure(.invalid(strings().axAgentEngineInvalidSliderValue))
+                return .failure(.invalid(L.axAgent.engineInvalidSliderValue))
             }
             element.setAccessibilityValue(NSNumber(value: number))
             return .success("set to \(value)")
@@ -568,7 +568,7 @@ public final class AXAgentEngine {
             if let textView = target.object as? NSTextView {
                 let range = NSRange(location: 0, length: (textView.string as NSString).length)
                 guard textView.isEditable else {
-                    return .failure(.unsupported(strings().axAgentEngineTextNotEditable))
+                    return .failure(.unsupported(L.axAgent.engineTextNotEditable))
                 }
                 if textView.shouldChangeText(in: range, replacementString: value) {
                     textView.replaceCharacters(in: range, with: value)
@@ -578,7 +578,7 @@ public final class AXAgentEngine {
             }
             if let field = target.object as? NSTextField {
                 guard field.isEditable else {
-                    return .failure(.unsupported(strings().axAgentEngineTextNotEditable))
+                    return .failure(.unsupported(L.axAgent.engineTextNotEditable))
                 }
                 field.stringValue = value
                 NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
@@ -587,18 +587,21 @@ public final class AXAgentEngine {
             element.setAccessibilityValue(value)
             return .success("typed")
         default:
-            return .failure(.unsupported(strings().axAgentEngineValueUnsupported(AXAgentEngine.describe(target))))
+            return .failure(.unsupported(L.axAgent.engineValueUnsupported(AXAgentEngine.describe(target))))
         }
     }
 
     private func scroll(_ target: AXAgentTarget, direction: String) -> Result<String, AXAgentError> {
         let view = target.object as? NSView
         guard let scrollView = (target.object as? NSScrollView) ?? (view?.enclosingScrollView) ?? (view?.subviews.compactMap { $0 as? NSScrollView }.first) else {
-            return .failure(.unsupported(strings().axAgentEngineControlNotScrollable(AXAgentEngine.describe(target))))
+            if let area = AXAgentEngine.pagedScrollArea(target.object) {
+                return AXAgentEngine.page(area, direction: direction)
+            }
+            return .failure(.unsupported(L.axAgent.engineControlNotScrollable(AXAgentEngine.describe(target))))
         }
         let clip = scrollView.contentView
         guard let document = scrollView.documentView else {
-            return .failure(.unsupported(strings().axAgentEngineNothingToScroll))
+            return .failure(.unsupported(L.axAgent.engineNothingToScroll))
         }
         let page = max(40, clip.bounds.height * 0.85)
         let maxY = max(0, document.frame.height - clip.bounds.height)
@@ -614,13 +617,59 @@ public final class AXAgentEngine {
         case "bottom":
             origin.y = flipped ? maxY : 0
         default:
-            return .failure(.invalid(strings().axAgentEngineInvalidScrollDirection))
+            return .failure(.invalid(L.axAgent.engineInvalidScrollDirection))
         }
         guard origin != clip.bounds.origin else {
             return .success("already at the \(direction == "up" || direction == "top" ? "top" : "bottom")")
         }
         clip.scroll(to: origin)
         scrollView.reflectScrolledClipView(clip)
+        return .success("scrolled \(direction)")
+    }
+
+    private static let pageUp = NSAccessibility.Action(rawValue: "AXScrollUpByPage")
+    private static let pageDown = NSAccessibility.Action(rawValue: "AXScrollDownByPage")
+
+    private static func pagedScrollArea(_ object: NSObject) -> NSObject? {
+        func pages(_ o: NSObject) -> Bool {
+            guard (o as? NSAccessibilityProtocol)?.accessibilityRole() == .scrollArea else { return false }
+            let names = o.accessibilityActionNames()
+            return names.contains(pageUp) && names.contains(pageDown)
+        }
+        var current: NSObject? = object
+        while let o = current {
+            if pages(o) { return o }
+            current = (o as? NSAccessibilityProtocol)?.accessibilityParent() as? NSObject
+        }
+        if let view = object as? NSView {
+            return (view.accessibilityChildren() ?? []).lazy.compactMap { $0 as? NSObject }.first(where: pages)
+        }
+        return nil
+    }
+
+    private static func page(_ area: NSObject, direction: String) -> Result<String, AXAgentError> {
+        let position = { ((area as? NSAccessibilityProtocol)?.accessibilityValue() as? NSNumber)?.doubleValue }
+        let normalized = AXAgentSafety.normalized(direction)
+        let action: NSAccessibility.Action
+        let repeats: Int
+        switch normalized {
+        case "down": action = pageDown; repeats = 1
+        case "up": action = pageUp; repeats = 1
+        case "bottom": action = pageDown; repeats = 500
+        case "top": action = pageUp; repeats = 500
+        default: return .failure(.invalid(L.axAgent.engineInvalidScrollDirection))
+        }
+        let start = position()
+        var last = start
+        for _ in 0..<repeats {
+            area.accessibilityPerformAction(action)
+            let now = position()
+            if repeats > 1, now == last { break }
+            last = now
+        }
+        if let start, start == last {
+            return .success("already at the \(normalized == "up" || normalized == "top" ? "top" : "bottom")")
+        }
         return .success("scrolled \(direction)")
     }
 }

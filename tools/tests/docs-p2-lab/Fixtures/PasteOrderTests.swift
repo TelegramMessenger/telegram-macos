@@ -2,13 +2,13 @@ import Foundation
 import XCTest
 import SwiftSignalKit
 
-struct ChatTextInputState {
+struct ChatTextInputState: Equatable {
     var inputText: String
     var selectionRange: Range<Int>
     var attributes: [Int] = []
     func attributedString() -> NSAttributedString { NSAttributedString(string: inputText) }
 }
-struct Presentation {
+struct Presentation: Equatable {
     var effectiveInput = ChatTextInputState(inputText: "", selectionRange: 0..<0)
     func withUpdatedEffectiveInputState(_ state: ChatTextInputState) -> Presentation {
         var result = self
@@ -27,23 +27,29 @@ final class ChatDeferredSendAction {
         return true
     }
 }
-public protocol Notifable: AnyObject {
-    func notify(with value: Any, oldValue: Any, animated: Bool)
-    func isEqual(to other: Notifable) -> Bool
-}
-final class WeakObserver {
-    weak var value: Notifable?
-    init(_ value: Notifable) { self.value = value }
-}
 typealias ChatPresentationInterfaceState = Presentation
 public final class ChatInteraction {
-    var observers: [WeakObserver] = []
-    func add(observer: Notifable) { observers.append(WeakObserver(observer)) }
-    func remove(observer: Notifable) { observers.removeAll { $0.value == nil || $0.value === observer } }
-    func notify(_ old: Presentation) {
-        for observer in observers { observer.value?.notify(with: presentation, oldValue: old, animated: false) }
+    struct Update: Equatable {
+        let value: Presentation
     }
-    var presentation = Presentation()
+
+    private let state = ValuePromise(Update(value: Presentation()), ignoreRepeated: true)
+    private(set) var subscriptionCount = 0
+
+    var presentationUpdates: Signal<Update, NoError> {
+        Signal { subscriber in
+            self.subscriptionCount += 1
+            let disposable = self.state.get().start(next: subscriber.putNext)
+            return ActionDisposable { [weak self] in
+                disposable.dispose()
+                self?.subscriptionCount -= 1
+            }
+        }
+    }
+
+    var presentation = Presentation() {
+        didSet { state.set(.init(value: presentation)) }
+    }
     var sendRevision = 0
     var pasteRevision = 0
     func captureDeferredSendAction() -> ChatDeferredSendAction {
@@ -54,7 +60,7 @@ public final class ChatInteraction {
         let revision = pasteRevision
         return ChatDeferredSendAction { [weak self] in self?.pasteRevision == revision }
     }
-    func update(_ f: (Presentation) -> Presentation) { let old = presentation; presentation = f(presentation); notify(old) }
+    func update(_ f: (Presentation) -> Presentation) { presentation = f(presentation) }
     @discardableResult func appendText(_ text: NSAttributedString, selectedRange: Range<Int>? = nil) -> Range<Int> {
         let state = presentation.effectiveInput
         let range = selectedRange ?? state.selectionRange
@@ -65,10 +71,8 @@ public final class ChatInteraction {
         return range.lowerBound..<end
     }
     func edit(_ text: String, selection: Range<Int>) {
-        let old = presentation
         sendRevision += 1
         presentation.effectiveInput = ChatTextInputState(inputText: text, selectionRange: selection)
-        notify(old)
     }
     func send() { pasteRevision += 1; edit("", selection: 0..<0) }
 }
@@ -82,15 +86,15 @@ final class PasteOrderTests: XCTestCase {
         let interaction = owner!.interaction
         let source = ValuePipe<NSAttributedString>()
         owner!.paste(source.signal())
-        XCTAssertEqual(interaction.observers.count, 1)
+        XCTAssertEqual(interaction.subscriptionCount, 1)
         source.putNext(NSAttributedString(string: "A"))
-        XCTAssertEqual(interaction.observers.count, 0)
+        XCTAssertEqual(interaction.subscriptionCount, 0)
         let pending = ValuePipe<NSAttributedString>()
         owner!.paste(pending.signal())
-        XCTAssertEqual(interaction.observers.count, 1)
+        XCTAssertEqual(interaction.subscriptionCount, 1)
         owner = nil
         XCTAssertNil(weakOwner)
-        XCTAssertEqual(interaction.observers.count, 0)
+        XCTAssertEqual(interaction.subscriptionCount, 0)
         pending.putNext(NSAttributedString(string: "late"))
         XCTAssertEqual(interaction.presentation.effectiveInput.inputText, "A")
     }

@@ -5,27 +5,88 @@ import Postbox
 import SwiftSignalKit
 import AvatarUI
 import TelegramUtils
+import TelegramTheme
 
 final class ChatFloatingAvatarScene: ChatLayerSceneView {
     private let containerFlipped: Bool
+    private let rootHost: CALayer?
     private var registered: [ObjectIdentifier: ChatFloatingAvatarNode] = [:]
+    private var releaseDue: CFTimeInterval = 0
+    private var releaseScheduled = false
     var recycle: ((ChatFloatingAvatarNode) -> Void)?
 
-    init(frame frameRect: NSRect, flipped: Bool) {
+    init(frame frameRect: NSRect, flipped: Bool, rootHost: CALayer? = nil) {
         self.containerFlipped = flipped
+        self.rootHost = rootHost
         super.init(frame: frameRect, deferred: true)
         tracksPointer = false
     }
 
     required init(frame frameRect: NSRect) {
         self.containerFlipped = true
+        self.rootHost = nil
         super.init(frame: frameRect, deferred: true)
         tracksPointer = false
+    }
+
+    override func hostRootLayer(_ rootLayer: CALayer) {
+        if let rootHost {
+            rootHost.addSublayer(rootLayer)
+        } else {
+            super.hostRootLayer(rootLayer)
+        }
+    }
+
+    override var rootLayerFrame: NSRect {
+        rootHost == nil ? bounds : NSRect(origin: .zero, size: bounds.size)
+    }
+
+    override var sceneBounds: NSRect {
+        guard rootHost != nil, hasLayerContent, let layer else { return bounds }
+        return root.layer.convert(bounds, from: layer)
+    }
+
+    override func scenePoint(fromWindow point: NSPoint) -> NSPoint {
+        sceneLocal(convert(point, from: nil))
+    }
+
+    override func windowRect(fromScene rect: NSRect) -> NSRect {
+        guard rootHost != nil, hasLayerContent, let layer else { return super.windowRect(fromScene: rect) }
+        return convert(layer.convert(rect, from: root.layer), to: nil)
+    }
+
+    override func toolTipRect(fromScene rect: NSRect) -> NSRect? {
+        rootHost == nil ? rect : nil
+    }
+
+    private func sceneLocal(_ point: NSPoint) -> NSPoint {
+        guard rootHost != nil, hasLayerContent, let layer else { return point }
+        return root.layer.convert(point, from: layer)
+    }
+
+    func refreshHostedToolTips() {
+        guard rootHost != nil else { return }
+        removeAllToolTips()
+        guard hasLayerContent, let layer else { return }
+        let visible = bounds
+        for node in avatars {
+            guard let name = node.control.toolTip, !name.isEmpty else { continue }
+            let rect = layer.convert(node.control.frame, from: root.layer).intersection(visible)
+            if !rect.isEmpty {
+                addToolTip(rect, owner: name as NSString, userData: nil)
+            }
+        }
     }
 
     required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override var isFlipped: Bool { containerFlipped }
+
+    override func nodeGeometryDidChange() {
+        if layoutFollowsNodes {
+            super.nodeGeometryDidChange()
+        }
+    }
 
     var avatars: [ChatFloatingAvatarNode] {
         guard hasLayerContent else { return [] }
@@ -42,7 +103,7 @@ final class ChatFloatingAvatarScene: ChatLayerSceneView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard hasLayerContent, !isHidden, let superview else { return nil }
-        return hitNode(at: convert(point, from: superview)) != nil ? self : nil
+        return hitNode(at: sceneLocal(convert(point, from: superview))) != nil ? self : nil
     }
 
     override func isAccessibilityElement() -> Bool {
@@ -52,7 +113,7 @@ final class ChatFloatingAvatarScene: ChatLayerSceneView {
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         guard let window, let superview, hasLayerContent else { return super.accessibilityHitTest(point) }
         let location = window.convertPoint(fromScreen: point)
-        if hitNode(at: convert(location, from: nil)) != nil {
+        if hitNode(at: scenePoint(fromWindow: location)) != nil {
             return super.accessibilityHitTest(point)
         }
         let local = superview.convert(location, from: nil)
@@ -122,11 +183,33 @@ final class ChatFloatingAvatarScene: ChatLayerSceneView {
         }
     }
 
+    func releaseWhenIdle() {
+        guard hasLayerContent, registered.isEmpty else { return }
+        releaseDue = CACurrentMediaTime() + 1
+        guard !releaseScheduled else { return }
+        releaseScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.releaseIfIdle()
+        }
+    }
+
+    private func releaseIfIdle() {
+        let wait = releaseDue - CACurrentMediaTime()
+        if wait > 0.01 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                self?.releaseIfIdle()
+            }
+            return
+        }
+        releaseScheduled = false
+        releaseEmptyLayerContent()
+    }
+
     func remove(_ node: ChatFloatingAvatarNode, animated: Bool) {
         guard contains(node) else { return }
         guard animated else {
             detach(node)
-            releaseEmptyLayerContent()
+            releaseWhenIdle()
             recycle?(node)
             return
         }
@@ -135,26 +218,10 @@ final class ChatFloatingAvatarScene: ChatLayerSceneView {
         layer.animateAlpha(from: CGFloat(from), to: 0, duration: 0.2, timingFunction: .easeOut, removeOnCompletion: false, completion: { [weak self, weak node] finish in
             guard finish, let self, let node, self.contains(node) else { return }
             self.detach(node)
-            self.releaseEmptyLayerContent()
+            self.releaseWhenIdle()
             self.recycle?(node)
         })
     }
-
-    #if DEBUG
-    func debugAvatarHitChecks() -> (ok: Int, total: Int) {
-        var ok = 0, total = 0
-        guard let window else { return (0, 0) }
-        for node in avatars where node.control.layer.animation(forKey: "opacity") == nil {
-            total += 1
-            let frame = node.control.frame
-            let center = NSPoint(x: frame.midX, y: frame.midY)
-            if window.contentView?.hitTest(convert(center, to: nil)) === self, hitNode(at: center) === node.control {
-                ok += 1
-            }
-        }
-        return (ok, total)
-    }
-    #endif
 }
 
 final class ChatFloatingAvatarNode {
@@ -162,6 +229,8 @@ final class ChatFloatingAvatarNode {
 
     let control: ChatLayerControlNode
     let avatar = AvatarImageLayer(font: .avatar(.title))
+    private(set) var shownPeer: Peer?
+    private var shownFilter = theme.contentFilter
 
     init() {
         let container = SimpleLayer()
@@ -180,16 +249,20 @@ final class ChatFloatingAvatarNode {
     var frame: NSRect { control.frame }
     var scene: ChatLayerSceneView? { control.scene }
 
-    func setPeer(item: ChatRowItem, peer: Peer, message: Message?) {
+    func setPeer(item: any ChatFloatingAvatarRow, peer: Peer, message: Message?) {
         let context = item.chatInteraction.interactionContext
-        if let table = item.table, table.window == nil {
-            avatar.attemptLoadNextSynchronous = true
+        if shownPeer.map({ !$0.isEqual(peer) }) ?? true || shownFilter != theme.contentFilter {
+            if let table = item.chatHistory, table.view.window == nil {
+                avatar.attemptLoadNextSynchronous = true
+            }
+            avatar.setPeer(account: context.account, peer: peer, message: message, size: nil, disableForum: false)
+            avatar.attemptLoadNextSynchronous = false
+            shownPeer = peer
+            shownFilter = theme.contentFilter
         }
-        avatar.setPeer(account: context.account, peer: peer, message: message, size: nil, disableForum: false)
-        avatar.attemptLoadNextSynchronous = false
         control.removeAllHandlers()
         control.set(handler: { [weak item] _ in
-            if item?.chatInteraction.presentation.state == .selecting {
+            if item?.chatInteraction.presentation.isSelecting == true {
                 item?.chatInteraction.toggleUnderMouseMessage()
             } else {
                 item?.openInfo()
@@ -202,31 +275,28 @@ final class ChatFloatingAvatarNode {
 
 final class ChatFloatingAvatar {
     static var usesNodes: Bool = true
-    #if DEBUG
-    static var parityMutation: CGFloat = 0
-    #endif
 
     let view: ChatAvatarView?
     let node: ChatFloatingAvatarNode?
 
-    init(_ item: ChatRowItem, reusing reusable: ChatFloatingAvatarNode? = nil) {
+    init(_ item: any ChatFloatingAvatarRow, reusing reusable: ChatFloatingAvatarNode? = nil) {
         if ChatFloatingAvatar.prefersNode(item), let peer = item.peer {
             let node = reusable ?? ChatFloatingAvatarNode()
             node.setPeer(item: item, peer: peer, message: item.message)
             if peer.id.id._internalGetInt64Value() != 0 {
-                node.control.contextMenu = ChatRowView.photoContextMenu(item, peer: peer, setOpenProgress: { _ in })
+                node.control.contextMenu = ChatAvatarContextMenu.photoContextMenu(item, peer: peer, setOpenProgress: { _ in })
             } else {
                 node.control.contextMenu = nil
             }
             self.node = node
             self.view = nil
         } else {
-            self.view = ChatRowView.makePhotoView(item)
+            self.view = ChatHistoryAvatar.makePhotoView(item)
             self.node = nil
         }
     }
 
-    static func prefersNode(_ item: ChatRowItem) -> Bool {
+    static func prefersNode(_ item: any ChatFloatingAvatarRow) -> Bool {
         guard usesNodes, let peer = item.peer else { return false }
         if item.entry.additionalData.authorStoryStats != nil {
             return false
@@ -237,11 +307,11 @@ final class ChatFloatingAvatar {
         return true
     }
 
-    func canPresent(_ item: ChatRowItem) -> Bool {
+    func canPresent(_ item: any ChatFloatingAvatarRow) -> Bool {
         return (node != nil) == ChatFloatingAvatar.prefersNode(item)
     }
 
-    func setPeer(item: ChatRowItem, peer: Peer) {
+    func setPeer(item: any ChatFloatingAvatarRow, peer: Peer) {
         if let node {
             node.setPeer(item: item, peer: peer, message: item.message)
         } else {

@@ -1,0 +1,181 @@
+title "Telegram.DataAndStorageViewController"
+meta ready = "loaded"
+meta readyWithoutTimeout = true
+meta analytics = "settings.data_storage"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import dataStorage
+import ui
+
+state data = ["ready": false] from dataStorage.state()
+state focus = ""
+state speech = ["ready": false] from dataStorage.speech()
+state loaded = false
+
+on change(name) {
+    if !loaded && (name == "data" || name == "speech") && data.ready && speech.ready {
+        loaded = true
+    }
+}
+on appear() {
+    if focus != "" {
+        ui.reveal(focus)
+        focus = ""
+    }
+}
+on willAppear() {
+    dataStorage.refreshUsage()
+    dataStorage.refreshSpeech()
+}
+on resetConfirmed() { dataStorage.reset() }
+on confirmDeleteSpeechModels() { dataStorage.deleteSpeechModels() }
+
+component IconLink(id, icon, title, value) {
+    Row(id: id) {
+        RowIcon(name: icon)
+        RowTitle(text: title)
+        Spacer()
+        if value != "" {
+            RowValue(text: value).lineLimit(1).padding(leading: 16)
+        }
+        RowNext()
+    }
+}
+
+component CategoryRow(id, title, desc, enabled) {
+    Row(id: id, height: 48, enabled: enabled) {
+        RowTitleDesc(title: title, desc: desc, enabled: enabled, descColor: "secondary").padding(trailing: 18)
+        Spacer()
+        RowNext()
+    }
+}
+
+component TableHeader(text) {
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+}
+
+component TableFooter(text) {
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 5, bottom: 0, trailing: 20)
+}
+
+component SpeechSwitch(title, on, id) {
+    Row(id: id) {
+        Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8)
+        Spacer()
+        RowSwitch(on: on)
+    }
+}
+
+SettingsScreen {
+    if loaded {
+        SectionGap()
+        Card {
+            IconLink(id: "storage", icon: "icon.dataStorageUsage", title: l10n("DataAndStorage.StorageUsage"), value: data.storage).onTap { dataStorage.open("storage") }
+            RowSeparator(inset: 34)
+            IconLink(id: "network", icon: "icon.dataNetworkUsage", title: l10n("DataAndStorage.NetworkUsage"), value: data.network).onTap { dataStorage.open("network") }
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("DataAndStorage.AutomaticDownload.Header"))
+        Card {
+            SwitchRow(title: l10n("DataAndStorage.AutomaticDownload"), on: data.autoDownload, id: "autoDownload").onTap { dataStorage.setAutoDownload(!data.autoDownload) }
+            RowSeparator()
+            CategoryRow(id: "photo", title: l10n("DataAndStorage.AutomaticDownload.Photo"), desc: data.photo, enabled: data.autoDownload).onTap { if data.autoDownload { dataStorage.openCategory("photo") } }
+            RowSeparator()
+            CategoryRow(id: "video", title: l10n("DataAndStorage.AutomaticDownload.Video"), desc: data.video, enabled: data.autoDownload).onTap { if data.autoDownload { dataStorage.openCategory("video") } }
+            RowSeparator()
+            CategoryRow(id: "file", title: l10n("DataAndStorage.AutomaticDownload.Files"), desc: data.file, enabled: data.autoDownload).onTap { if data.autoDownload { dataStorage.openCategory("file") } }
+            RowSeparator()
+            Row(id: "reset", enabled: data.resetEnabled) {
+                RowTitle(text: l10n("DataAndStorage.AutomaticDownload.Reset"), color: "accent", enabled: data.resetEnabled)
+                Spacer()
+            }.onTap { if data.resetEnabled { ui.confirm("resetConfirmed", nil, l10n("DataAndStorage.Confirm.ResetSettings"), l10n("Modal.OK")) } }
+        }
+        SectionGap()
+        Card {
+            Row(id: "folder") {
+                RowTitle(text: l10n("DataAndStorage.DownloadFolder"))
+                Spacer()
+                RowValue(text: data.folder).lineLimit(1).padding(leading: 16)
+                RowNext()
+            }.onTap { dataStorage.selectFolder() }
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("DataAndStorage.Autoplay.Header"))
+        Card {
+            SwitchRow(title: l10n("DataAndStorage.Autoplay.GIFs"), on: data.autoplayGifs, id: "autoplayGifs").onTap { dataStorage.setAutoplayGifs(!data.autoplayGifs) }
+            RowSeparator()
+            SwitchRow(title: l10n("DataAndStorage.Autoplay.Videos"), on: data.autoplayVideos, id: "autoplayVideos").onTap { dataStorage.setAutoplayVideos(!data.autoplayVideos) }
+        }
+        SectionGap().frame(height: 16)
+        TableHeader(text: l10n("PrivacySettings.ProxyHeader"))
+        Card {
+            Row(id: "proxy") {
+                RowTitle(text: l10n("PrivacySettings.UseProxy"))
+                Spacer()
+                RowValue(text: data.proxy).lineLimit(1).padding(leading: 16)
+                RowNext()
+            }.onTap { dataStorage.open("proxy") }
+        }
+        if data.canSensitive {
+            SectionGap()
+            Card { SwitchRow(title: l10n("DataAndStorage.SensitiveContent"), on: data.sensitive, id: "sensitive").onTap { dataStorage.setSensitive(!data.sensitive) } }
+            TableFooter(text: l10n("DataAndStorage.SensitiveContent.Info"))
+        }
+        if data.exportTitle != "" {
+            SectionGap()
+            Card { LinkRow(title: data.exportTitle, id: "export").onTap { dataStorage.open("export") } }
+            if data.exportInfo != "" {
+                TableFooter(text: data.exportInfo)
+            }
+        }
+        if speech.available {
+            SectionGap()
+            Text(l10n("DataAndStorage.Speech.Header")).font(.caption).color(.listGray).padding(leading: 34, bottom: 5, trailing: 20)
+            Card {
+                SpeechSwitch(title: l10n("DataAndStorage.Speech.AutoDetect"), on: speech.autoDetect, id: "speechAutoDetect")
+                    .onTap { dataStorage.setSpeechAutoDetect(!speech.autoDetect) }
+                RowSeparator()
+                SpeechSwitch(title: l10n("DataAndStorage.Speech.TranscribeLocally"), on: speech.voice, id: "speechVoice")
+                    .onTap { dataStorage.setSpeechVoice(!speech.voice) }
+            }
+            SectionGap()
+            if count(speech.rows) > 0 {
+                Card {
+                    for row, index in speech.rows key row.id {
+                        if row.download {
+                            ActionRow(title: l10n("DataAndStorage.Speech.Download", row.name), id: row.id, color: "text")
+                                .onTap { dataStorage.downloadSpeechModel(row.language) }
+                        } else if speech.autoDetect {
+                            Row(id: row.id) {
+                                RowTitle(text: row.name)
+                                Spacer()
+                                RowValue(text: row.status).lineLimit(1).padding(leading: 16)
+                            }.onTap {
+                                if row.downloadable { dataStorage.downloadSpeechModel(row.language) }
+                            }
+                        } else {
+                            SpeechSwitch(title: row.name + " · " + row.status, on: row.selected, id: row.id)
+                                .onTap {
+                                    if !row.selected || speech.canDeselect {
+                                        dataStorage.setSpeechLanguage(row.language, !row.selected)
+                                    }
+                                }
+                        }
+                        if index + 1 < count(speech.rows) { RowSeparator() }
+                    }
+                }
+            }
+            TableFooter(text: l10n("DataAndStorage.Speech.Footer"))
+            if speech.hasModels {
+                SectionGap()
+                Card {
+                    Row(id: "deleteSpeechModels") {
+                        Text(l10n("DataAndStorage.Speech.DeleteAll")).font(.body).color(.red).lineLimit(1).padding(bottom: 1)
+                        Spacer()
+                    }.onTap { ui.confirm("confirmDeleteSpeechModels", l10n("DataAndStorage.Speech.DeleteAll"), "", l10n("Alert.OK"), true) }
+                }
+            }
+        }
+    }
+}

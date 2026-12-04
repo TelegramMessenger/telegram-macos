@@ -4,6 +4,7 @@ import ImageIO
 import ImageDecodeXPC
 import ImageDecodeServer
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ImageDownsamplingTests: XCTestCase {
     private var listener: NSXPCListener!

@@ -1,0 +1,189 @@
+meta presentation = "modal"
+meta width = 340
+meta height = 300
+meta analytics = "stars.payment"
+meta background = "card"
+meta modalBackground = "card"
+
+import format
+import navigate
+import starPurchase
+import ui
+
+state checkout = nil from starPurchase.checkout()
+state attempt = ""
+state paymentDetails = nil
+state failed = false
+state detached = false
+state finished = false
+
+func mediaTitle(photos, videos) =
+    photos > 0 && videos > 0 ? l10n("Stars.Transfer.MediaAnd", "**" + l10n("Stars.Transfer.Photos_other", photos) + "**", "**" + l10n("Stars.Transfer.Videos_other", videos) + "**") :
+    photos > 0 ? "**" + (photos == 1 ? l10n("Stars.Transfer.SinglePhoto") : l10n("Stars.Transfer.Photos_other", photos)) + "**" :
+    videos > 0 ? "**" + (videos == 1 ? l10n("Stars.Transfer.SingleVideo") : l10n("Stars.Transfer.Videos_other", videos)) + "**" : ""
+func price(p) = l10n("Star.Purchase.Text.In_other", p.count)
+func titleFor(p) = p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe") : p.kind == "botSubscription" ? p.item : l10n("Star.Purchase.Confirm")
+func descriptionFor(p) =
+    p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Info_other", p.merchant, p.count) :
+    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Info_other", p.item, p.merchant, p.count) :
+    p.kind == "paidMedia" ? l10n("Star.Purchase.PaidMedia.Text", mediaTitle(p.photos, p.videos), p.merchant, price(p)) :
+    l10n("Star.Purchase.Text", p.item, p.merchant, price(p))
+func mediaSuccess(countText) = l10n("Star.Purchase.PaidMedia.Success", countText, countText, countText)
+func successFor(p) =
+    p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Success", p.merchant) :
+    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Success", p.item, p.merchant) :
+    p.kind == "paidMedia" ? mediaSuccess(l10n("Star.List.Item.Count_other", p.count)) :
+    l10n("Star.Purchase.Success", p.item, p.merchant, price(p))
+func payTitle(p, icon) =
+    p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Action") :
+    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Accept.Month", icon + "  " + format.number(p.count)) :
+    l10n("Star.Purchase.Pay", icon + "  " + str(p.count))
+
+on change(name) {
+    if name == "checkout" && checkout.unavailable {
+        failed = true
+        ui.alert(l10n("Checkout.ErrorPaymentFailed"))
+    }
+}
+
+on primary() {
+    if checkout != nil && !checkout.unavailable && attempt == "" && !finished && !detached {
+        failed = false
+        if checkout.count > checkout.balance {
+            attempt = "topUp"
+            starPurchase.topUp("topUpClosed")
+        } else {
+            attempt = "pay"
+            paymentDetails = checkout
+            starPurchase.pay("payment")
+        }
+    }
+}
+
+on topUpClosed() {
+    if attempt == "topUp" { attempt = "" }
+}
+
+on payment(result) {
+    if attempt == "pay" && !finished {
+        let details = paymentDetails
+        attempt = ""
+        paymentDetails = nil
+        if result.status == "paid" {
+            ui.toast(successFor(details))
+            if details.kind == "paidMedia" || details.kind == "subscription" { starPurchase.celebrate() }
+            emit("finish", result)
+        } else if result.status == "failed" {
+            failed = true
+            if detached {
+                finished = true
+            } else {
+                ui.toast(result.key == "" ? result.message : l10n(result.key))
+            }
+        }
+    }
+}
+
+on finish(result) {
+    finished = true
+    if !detached { starPurchase.dismiss() }
+    ui.done(result)
+}
+
+on close() {
+    if !finished && !detached {
+        if attempt == "pay" {
+            detached = true
+            starPurchase.dismiss()
+            ui.done()
+        } else {
+            emit("finish", ["status": failed ? "failed" : "cancelled"])
+        }
+    }
+}
+
+on closed() { emit("close") }
+
+component PurchaseClose() {
+    ImageButton(image: "icon.glassClose", width: 36, height: 36, radius: 18, scale: 1.03)
+        .glass(radius: 18)
+        .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+        .id("close")
+        .onTap { emit("close") }
+}
+
+component PurchaseArtwork(p) {
+    ZStack {
+        if p.kind == "paidMedia" {
+            ZStack {
+                Image(p.artwork).frame(width: 80, height: 80).cornerRadius(10)
+                Rect().frame(width: 80, height: 80).particles(style: "spoiler", stationary: true, revealed: false).id("paidArtworkParticles")
+                if p.photos + p.videos > 1 {
+                    Text(str(p.photos + p.videos)).font(size: 30, weight: .bold, design: .rounded).color(.white)
+                }
+            }.frame(width: 80, height: 80).cornerRadius(10).clip().pixelCenter("round")
+        } else {
+            Image(p.artwork).frame(width: 80, height: 80).cornerRadius(p.hasPhoto ? 40 : 0, curve: "continuous")
+            if p.kind == "subscription" {
+                Image("icon.starsPurchaseSubscription").offset(x: 30, y: 23)
+            }
+            if p.badge != nil {
+                Image(p.badge.image).frame(width: p.badge.width, height: p.badge.height)
+                    .offset(x: p.badge.width % 2 == 1 ? 1 : 0, y: p.hasPhoto ? 40 - p.badge.height / 2 : 40)
+            }
+        }
+    }.frame(width: 80, height: 80)
+}
+
+FillScreen(bottom: 10) {
+    VStack(spacing: 0) {
+        SectionGap().frame(height: 10)
+        if checkout == nil {
+            ZStack { Spinner().frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading")) }
+                .frame(height: 219).fillWidth().pixelCenter("round").id("loading")
+        } else if checkout.unavailable {
+            ZStack(alignment: .topLeading) {
+                PurchaseClose().offset(x: 10, y: -3)
+            }.frame(height: 219).fillWidth()
+        } else {
+            let p = checkout
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) { PurchaseArtwork(p: p) }.padding(top: 10).fillWidth().pixelCenter("round")
+                PurchaseClose().offset(x: 10, y: -3)
+                HStack(spacing: 0) {
+                    Spacer()
+                    Text(spans: starPurchase.inline(l10n("Star.Purchase.Balance", "🤡  " + p.balanceText), "balance"))
+                        .font(.body).textAlign(.trailing).id("balance")
+                }.frame(height: 50).padding(trailing: 12).fillWidth().pixelCenter().offsetY(-10)
+            }.frame(height: 100).fillWidth()
+            Text(titleFor(p)).font(size: 14, weight: .medium).textAlign(.center).padding(h: 20).fillWidth().id("title")
+            SectionGap().frame(height: 10)
+            Text(descriptionFor(p)).font(.body).markdown("medium").textAlign(.center).padding(h: 20).fillWidth().id("description")
+            if p.kind == "botSubscription" {
+                SectionGap().frame(height: 10)
+                HStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Image(p.avatar).frame(width: 26, height: 26)
+                        Text(p.merchant).font(size: 14).lineLimit(1)
+                    }.frame(height: 26).padding(trailing: 10).background(.track).cornerRadius(12.5, curve: "continuous").pixelCenter("round")
+                }.justify(.center).fillWidth().pixelCenter("round")
+                SectionGap().frame(height: 24)
+            } else {
+                SectionGap().frame(height: 30)
+            }
+            Button {
+                Text(spans: starPurchase.inline(payTitle(p, "⭐️"), "pay"))
+                    .font(size: 13, weight: .medium).color(.accentText).lineLimit(1)
+            }.frame(height: 40).fillWidth().justify(.center).pixelCenter("round")
+                .background(.accent).cornerRadius(20, curve: "continuous").pressScale(1.03).pressOpacity(1)
+                .accessibility(payTitle(p, l10n("VoiceOver.Common.Stars") + " "), role: "button")
+                .onTap { emit("primary") }.id("pay").margin(h: 20)
+            SectionGap().frame(height: 10)
+            if p.kind == "botSubscription" {
+                Text(l10n("Star.Transaction.BotTos")).font(.caption).color(.listGray).markdown()
+                    .textAlign(.center).padding(h: 20, v: 3).fillWidth()
+                    .onLink { navigate.link(url) }.id("terms")
+            }
+        }
+    }
+}.background(.card)

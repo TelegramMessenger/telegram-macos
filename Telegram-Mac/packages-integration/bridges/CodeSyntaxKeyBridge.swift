@@ -2,6 +2,7 @@ import Cocoa
 import Postbox
 import CodeHighlightXPC
 import InstantPageUI
+import ChatHistoryModel
 
 final class SyntaxterTheme {
     let dark: Bool

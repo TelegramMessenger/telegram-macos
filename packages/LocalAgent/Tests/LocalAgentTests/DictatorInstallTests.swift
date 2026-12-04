@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import LocalAgent
 
-final class DictatorInstallTests: XCTestCase {
+final class DictatorInstallTests: LocalAgentTestCase {
     func testADictatorInTheTrashOrGoneDoesNotCountAsInstalled() {
         let here: (String) -> Bool = { _ in true }
         XCTAssertTrue(DictatorInstall.counts(URL(fileURLWithPath: "/Applications/Dictator.app"), exists: here))

@@ -1,0 +1,86 @@
+title ""
+meta presentation = "modal"
+meta width = 340
+meta modalBackground = "card"
+meta closeButton = true
+meta button = "Monetization.Intro.Understood"
+meta analytics = "peer_info.monetization.about"
+
+import navigate
+import ui
+
+state isBot = false
+
+on primary() { ui.done() }
+on link(url) { navigate.link(url) }
+
+func firstPrefixWithMarker(text, marker, low, high) =
+    low == high ? low : narrowPrefix(text, marker, low, high, floor((low + high) / 2))
+
+func narrowPrefix(text, marker, low, high, middle) =
+    contains(substring(text, 0, middle), marker)
+        ? firstPrefixWithMarker(text, marker, low, middle)
+        : firstPrefixWithMarker(text, marker, middle + 1, high)
+
+func markerIndex(text, marker) =
+    contains(text, marker) ? firstPrefixWithMarker(text, marker, count(marker), count(text)) - count(marker) : -1
+
+func linkBounds(text, start) = linkBoundsAfterLabel(text, start, markerIndex(substring(text, start + 1), "]("))
+
+func linkBoundsAfterLabel(text, start, labelEnd) =
+    labelEnd < 0 ? ["start": -1, "end": -1]
+        : linkBoundsAfterTarget(start, start + 3 + labelEnd, markerIndex(substring(text, start + 3 + labelEnd), ")"))
+
+func linkBoundsAfterTarget(start, target, targetEnd) =
+    targetEnd < 0 ? ["start": -1, "end": -1] : ["start": start, "end": target + targetEnd + 1]
+
+func markdownLinkBounds(text, start) =
+    start < 0 ? ["start": -1, "end": -1] : linkBounds(text, start)
+
+component TonInfo(title, text) {
+    let logo = markerIndex(title, "#")
+    let link = markdownLinkBounds(text, markerIndex(text, "["))
+    VStack(spacing: 10, alignment: .center) {
+        if logo >= 0 {
+            Text {
+                Span(substring(title, 0, logo))
+                Span("🤡").font(size: 13, weight: .regular).emoji("lottie:ton_logo")
+                Span(substring(title, logo + 1))
+            }.font(size: 14, weight: .medium).color(.text).textAlign(.center).fillWidth().id("ton-title")
+                .accessibility(substring(title, 0, logo) + substring(title, logo + 1))
+        } else {
+            Text(title).font(size: 14, weight: .medium).color(.text).textAlign(.center).fillWidth().id("ton-title")
+        }
+        if link.start >= 0 {
+            Text {
+                Span(substring(text, 0, link.start))
+                Span(substring(text, link.start, link.end)).font(size: 14, weight: .medium)
+                Span(substring(text, link.end))
+            }.font(size: 13).color(.text).markdown("regular").textAlign(.center).onLink { emit("link", url) }.fillWidth().id("ton-text")
+        } else {
+            Text(text).font(size: 13).color(.text).markdown("regular").textAlign(.center).onLink { emit("link", url) }.fillWidth().id("ton-text")
+        }
+    }.padding(h: 20, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous")
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .center) {
+        SectionGap().frame(height: 10)
+        ZStack(alignment: .center) {
+            Image("icon.fragmentMonetization").frame(width: 90, height: 90).offset(x: -5, y: -5)
+        }.frame(width: 80, height: 80).background(.accent).cornerRadius(40).clip().id("promo-icon")
+        Text(isBot ? l10n("Monetization.IntroBot.Title") : l10n("Monetization.Intro.Title"))
+            .font(size: 14, weight: .medium).color(.text).textAlign(.center).fillWidth().padding(top: 25).id("promo-title")
+        VStack(spacing: 20, alignment: .leading) {
+            let adsText = isBot ? l10n("Monetization.IntroBot.Ads.Text") : l10n("Monetization.Intro.Ads.Text")
+            OptionItem(image: "icon.fragmentAds", title: l10n("Monetization.Intro.Ads.Title"),
+                text: adsText).id("ads")
+            OptionItem(image: "icon.fragmentSplitRevenue", title: l10n("Monetization.Intro.Split.Title"),
+                text: l10n("Monetization.Intro.Split.Text", "%")).id("split")
+            OptionItem(image: "icon.fragmentTonPayment", title: l10n("Monetization.Intro.Withdrawal.Title"),
+                text: l10n("Monetization.Intro.Withdrawal.Text")).id("withdrawals")
+        }.padding(top: 20, bottom: 20).fillWidth()
+        TonInfo(title: l10n("Monetization.Intro.Info.Title", "#"), text: l10n("Monetization.Intro.Info.Text"))
+        SectionGap().frame(height: 5)
+    }.padding(h: 20).fillWidth().pixelCenter("round")
+}.background(.card).fillHeight()

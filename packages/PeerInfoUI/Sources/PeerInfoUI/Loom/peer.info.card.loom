@@ -1,0 +1,511 @@
+import peerRows
+
+func plainTitle(r) = join(map(r.title, s => s.text), "")
+func icon(data, kind) = "peerRows:" + kind + "." + (data.icon == "" ? "accent" : data.icon)
+func cardRow(r) = r.kind != "footer" && r.kind != "header" && r.kind != "personalChannel"
+func cardEnd(tail) = findIndex(tail, x => !cardRow(x))
+func cardRows(data, i) = slice(data.rows, i, cardEnd(slice(data.rows, i, count(data.rows))) < 0 ? count(data.rows) : i + cardEnd(slice(data.rows, i, count(data.rows))))
+
+component AboutLaunch(r, width) {
+    TextButton(title: r.launchTitle, weight: "medium", color: "accentText",
+        background: r.launchOnly ? "" : "accent", radius: 20, width: max(0, width - 20), height: 40, scale: 1.03, textOffsetX: 1)
+        .id("launch:" + r.id).accessibility(r.launchTitle)
+        .onTap { peerRows.button(r.index, "launch", r.card) }
+}
+
+component BusinessText(field, lines, alignment, weight = "regular") {
+    Text(field.text).font(size: field.size, weight: weight).color(field.color).lineLimit(lines).textAlign(alignment)
+        .frame(width: field.width, height: field.height).margin(leading: field.x, top: field.y)
+}
+
+component UnofficialWarning(r) {
+    ZStack(alignment: .topLeading) {
+        Text(spans: r.spans).frame(width: r.textWidth, height: r.textHeight)
+            .margin(leading: r.textX, top: r.textY).accessibility(role: "none").id("text:" + r.id)
+        if r.icon != null {
+            Media(r.icon.image).frame(width: r.icon.width, height: r.icon.height)
+                .margin(leading: r.icon.x, top: r.icon.y)
+                .accessibility(role: "none").id("icon:" + r.id)
+        }
+    }.frame(height: r.height).fillWidth().id(r.id)
+        .accessibility(role: "none")
+}
+
+component PersonalChannel(r, data) {
+    ZStack(alignment: .topLeading) {
+        if data.icon != "" {
+            Rect().gradient(space: "profileCard").frame(height: r.cardHeight).fillWidth().cornerRadius(r.radius).margin(top: r.cardY)
+        }
+        HostedRowLabel(field: r.header, weight: "regular", id: "header:" + r.id, passive: true)
+        if r.subscribers != null {
+            HostedRowLabel(field: r.subscribers, weight: "regular", id: "subscribers:" + r.id, passive: true)
+        }
+        ZStack(alignment: .topLeading) {
+            Image(r.avatar.image).frame(width: r.avatar.width, height: r.avatar.height)
+                .margin(leading: r.avatar.x, top: r.avatar.y).id("avatar:" + r.id)
+            Text(spans: r.title.spans).frame(width: r.title.width, height: r.title.height)
+                .margin(leading: r.title.x, top: r.title.y).accessibility(role: "none").id("title:" + r.id)
+            if r.status != null {
+                Media(r.status.image).frame(width: r.status.width, height: r.status.height)
+                    .margin(leading: r.status.x, top: r.status.y).id("status:" + r.id).accessibility(role: "none")
+            }
+            if r.preview != null {
+                Text(spans: r.preview.spans).font(size: 13).lineLimit(2).color(r.preview.tint ?? "text")
+                    .frame(width: r.preview.width, height: r.preview.height)
+                    .margin(leading: r.preview.x, top: r.preview.y).accessibility(role: "none").id("preview:" + r.id)
+            }
+            if r.loading != null {
+                ZStack(alignment: .topLeading) {
+                    ShimmerBlock(radius: 4, background: "#00000099").frame(width: r.loading.textWidth, height: r.loading.height)
+                }.frame(width: r.loading.textWidth, height: r.loading.height).cornerRadius(r.loading.height / 2, curve: "continuous").clip()
+                    .margin(leading: r.loading.textX, top: r.loading.textY).id("loadingText:" + r.id)
+                ZStack(alignment: .topLeading) {
+                    ShimmerBlock(radius: 4, background: "#00000099").frame(width: r.loading.dateWidth, height: r.loading.height)
+                }.frame(width: r.loading.dateWidth, height: r.loading.height).cornerRadius(r.loading.height / 2, curve: "continuous").clip()
+                    .margin(leading: r.loading.dateX, top: r.loading.dateY).id("loadingDate:" + r.id)
+            }
+            if r.date != null {
+                Text(spans: r.date.spans).frame(width: r.date.width, height: r.date.height)
+                    .margin(leading: r.date.x, top: r.date.y).accessibility(role: "none").id("date:" + r.id)
+                    .keyframes(opacity: [0, 1], duration: 0.2, curve: "easeOut")
+                    .transition("|fade").animation(duration: 0.2, curve: "easeOut")
+            }
+        }.frame(height: r.cardHeight).fillWidth().cornerRadius(r.radius).clip().background(r.background)
+            .pressColor(r.pressColor).pressScale(1.03).pressOpacity(1)
+            .margin(top: r.cardY).id("card:" + r.id)
+            .accessibility(role: "none")
+            .onTap { peerRows.button(r.index, "row", r.card) }
+    }.frame(height: r.height).fillWidth().id(r.id)
+}
+
+component HostedRowLabel(field, weight, id, passive = false) {
+    if field.spans != nil {
+        Text(spans: field.spans).frame(width: field.width, height: field.height)
+            .margin(leading: field.x, top: field.y)
+            .accessibility(role: field.axText == nil ? "none" : "staticTextValue", value: field.axText,
+                unclippedFrame: field.axText != nil).id(id)
+    } else {
+        BusinessText(field: field, lines: 1, alignment: .leading, weight: weight)
+            .accessibility(role: passive ? "none" : "").id(id)
+    }
+}
+
+component Community(r, data) {
+    ZStack(alignment: .topLeading) {
+        if r.avatar != null {
+            if r.avatar.stackWidth > 0 {
+                let width = ceil(r.avatar.stackWidth)
+                let height = ceil(r.avatar.stackHeight)
+                Image("icon.communityAvatarStack").frame(width: width, height: height)
+                    .scale(x: r.avatar.stackWidth / width, y: r.avatar.stackHeight / height)
+                    .offset(x: (r.avatar.size - width) / 2, y: (r.avatar.size - height) / 2)
+                    .margin(leading: r.avatar.x, top: r.avatar.y).id("stack:" + r.id)
+            }
+            Image(r.avatar.image).frame(width: r.avatar.size, height: r.avatar.size)
+                .margin(leading: r.avatar.x, top: r.avatar.y).id("avatar:" + r.id)
+        }
+        HostedRowLabel(field: r.title, weight: "medium", id: "title:" + r.id)
+        HostedRowLabel(field: r.subtitle, weight: "regular", id: "subtitle:" + r.id)
+        Image(r.next.image).frame(width: r.next.width, height: r.next.height)
+            .margin(leading: r.next.x, top: r.next.y).id("next:" + r.id)
+        if r.border {
+            Rect().background(data.separator).frame(width: r.borderWidth, height: 1)
+                .margin(leading: r.borderX, top: r.height - 1)
+        }
+    }.frame(height: r.height).fillWidth().id(r.id)
+        .cornerRadius(topLeading: r.topRadius, topTrailing: r.topRadius, bottomLeading: r.bottomRadius, bottomTrailing: r.bottomRadius)
+        .clip().pressOpacity(1)
+        .accessibility(r.title.text, role: "button", value: r.subtitle.text)
+        .onTap { peerRows.button(r.index, "row", r.card) }
+}
+
+component HostedHoursText(field, id) {
+    Text(spans: field.spans).frame(width: field.width, height: field.height)
+        .margin(leading: field.x, top: field.y)
+        .accessibility(role: field.axText == nil ? "none" : "staticTextValue", value: field.axText,
+            unclippedFrame: field.axText != nil).id(id)
+}
+
+component HoursText(field, lines, alignment, id, interval = false) {
+    if field.spans != nil {
+        if interval && field.axText != nil {
+            HostedHoursText(field: field, id: id).onAccessibilityPress { }
+        } else {
+            HostedHoursText(field: field, id: id)
+        }
+    } else {
+        BusinessText(field: field, lines: lines, alignment: alignment).id(id)
+    }
+}
+
+component HoursRow(r, data) {
+    ZStack(alignment: .topLeading) {
+        HoursText(field: r.title, lines: 1, alignment: .leading, id: "title:" + r.id)
+        HoursText(field: r.status, lines: 1, alignment: .leading, id: "status:" + r.id)
+        HoursText(field: r.today, lines: 0, alignment: .trailing, id: "today:" + r.id)
+        Image(r.arrow).frame(width: r.arrowW, height: r.arrowH).margin(leading: r.arrowX, top: floor(r.arrowY))
+            .offset(y: r.arrowY - floor(r.arrowY)).id("arrow:" + r.id)
+        for zone in r.zones ?? (r.zone == null ? [] : [r.zone]) key zone.id {
+            ZStack(alignment: .topLeading) {
+                HoursText(field: zone.label, lines: 1, alignment: .center, id: "zone-caption:" + r.id + ":" + zone.id)
+            }.frame(width: zone.width, height: zone.height)
+                .background(zone.background).cornerRadius(zone.height / 2).corners(["curve": "continuous"])
+                .pressScale(1.03).pressOpacity(1).margin(leading: zone.x, top: zone.y)
+                .zIndex(zone.id ?? 1).id(zone.exiting ? "zone-exit:" + r.id + ":" + zone.id : "zone:" + r.id)
+                .accessibility(role: zone.axText == nil ? "none" : "staticTextValue", value: zone.axText,
+                    unclippedFrame: zone.exiting ? true : false)
+                .opacity(zone.exiting ? 0 : 1)
+                .onTap { peerRows.button(r.index, zone.exiting ? "exitingZone" : "zone", r.card) }
+        }
+        ZStack(alignment: .topLeading) {
+            for day in r.days key day.id {
+                ZStack(alignment: .topLeading) {
+                    HoursText(field: day.name, lines: 1, alignment: .leading, id: "weekday:" + r.id + ":" + day.id)
+                    for line in day.lines key line.id {
+                        HoursText(field: line, lines: 1, alignment: .leading, id: "interval:" + r.id + ":" + day.id + ":" + line.id, interval: true)
+                    }
+                }.frame(width: r.daysWidth ?? data.width, height: day.height ?? r.daysHeight)
+                    .clip(day.height != nil).margin(top: day.y ?? 0)
+            }
+        }.frame(width: r.daysWidth ?? data.width, height: r.daysHeight).clip().anchor(.topLeading)
+            .animation(duration: data.resizeDuration, curve: "easeOut")
+            .margin(leading: r.daysX ?? 0, top: r.daysY).id("days:" + r.id)
+        if r.border {
+            Rect().background(data.separator).frame(width: max(0, data.width - 28), height: 1)
+                .animation(duration: data.resizeDuration, curve: "easeOut")
+                .margin(leading: 14, top: r.height - 1).id("separator:" + r.id)
+        }
+    }.frame(height: r.height).fillWidth().clip().anchor(.topLeading)
+        .animation(duration: data.resizeDuration, curve: "easeOut")
+        .pressColor(r.pressColor ?? "")
+        .accessibility(r.accessibilityLabel, role: r.title.spans == nil ? "button" : "buttonWithChildren", value: r.accessibilityValue)
+        .onTap { peerRows.button(r.index, "row", r.card) }.id(r.id)
+}
+
+component LocationRow(r, data) {
+    ZStack(alignment: .topLeading) {
+        if r.title.spans != nil {
+            Text(spans: r.title.spans).frame(width: r.title.width, height: r.title.height)
+                .margin(leading: r.title.x, top: r.title.y).id("title:" + r.id).accessibility(role: "none")
+        } else {
+            BusinessText(field: r.title, lines: 0, alignment: .leading).id("title:" + r.id)
+        }
+        if r.address.spans != nil {
+            for address in [r.address] key address.text {
+                Text(spans: address.spans).selectable().onLink { peerRows.link(url) }
+                    .frame(width: address.width, height: address.height).margin(leading: address.x, top: address.y)
+                    .id("address:" + r.id).accessibility(role: "none")
+            }
+        } else {
+            Text(r.address.text).font(size: r.address.size).color(r.address.color).lineLimit(0).textAlign(.leading).selectable()
+                .onLink { peerRows.link(url) }
+                .frame(width: r.address.width, height: r.address.height).margin(leading: r.address.x, top: r.address.y)
+                .id("address:" + r.id).accessibility(role: "none")
+        }
+        ZStack(alignment: .topLeading) {
+            Image(r.map).frame(width: r.mapW, height: r.mapH).cornerRadius(4).id("snapshot:" + r.id)
+            Image(r.pin).frame(width: r.pinSize, height: r.pinSize)
+                .margin(leading: r.pinX, top: r.pinY).id("pin:" + r.id)
+        }.frame(width: r.mapW, height: r.mapH).margin(leading: r.mapX, top: r.mapY).id("map:" + r.id)
+        if r.border {
+            Rect().background(data.separator).frame(width: max(0, data.width - 28), height: 1)
+                .margin(leading: 14, top: r.height - 1).id("separator:" + r.id)
+        }
+    }.frame(height: r.height).fillWidth().clip().anchor(.topLeading)
+        .animation(duration: data.resizeDuration, curve: "easeOut")
+        .pressColor(r.pressColor ?? "")
+        .accessibility(r.accessibilityLabel, role: "button", value: r.accessibilityValue)
+        .onTap { peerRows.button(r.index, "row", r.card) }.id(r.id)
+}
+
+component BirthdayText(r) {
+    ZStack(alignment: .topLeading) {
+        if r.labelSpans != nil {
+            Text(spans: r.labelSpans).frame(width: r.labelWidth, height: r.labelHeight)
+                .margin(leading: 14, top: r.labelY).accessibility(role: "none")
+        } else {
+            Text(r.label).font(.body).color(r.labelColor).lineLimit(1)
+                .margin(leading: 14, top: r.labelY).accessibility(role: "none")
+        }
+        ZStack(alignment: .topLeading) {
+            Text(spans: r.spans).font(.row).selectable(r.selectable ? "all" : "")
+                .frame(width: r.textWidth, height: r.textHeight).accessibility(role: "none").id("birthday:value")
+        }.frame(width: r.textWidth, height: r.textHeight).margin(leading: 14, top: r.textY)
+            .accessibility(r.accessibilityLabel, role: "button", value: r.plain)
+            .onAccessibilityPress { peerRows.button(r.index, "row", r.card) }
+            .onTap { peerRows.button(r.index, "row", r.card) }
+    }.frame(height: r.height).fillWidth()
+}
+
+component InfoTextValue(r) {
+    if r.labelSpans != nil {
+        Text(spans: r.labelSpans).frame(width: r.labelWidth, height: r.labelHeight).margin(leading: 14, top: r.labelY)
+    } else {
+        Text(r.label).font(.body).color(r.labelColor).lineLimit(1).margin(leading: 14, top: r.labelY)
+    }
+    if r.kind == "notes" {
+        Text(spans: r.spans).font(size: r.fontSize).color(r.textColor).strikeStyle("legacy").selectable(r.selectable ? "all" : "")
+            .frame(width: r.textWidth, height: r.textHeight).margin(leading: 14, top: r.textY)
+            .accessibility(r.label, value: r.plain).id("value:" + r.id)
+            .onLink { peerRows.link(url) }
+            .onMenu { if r.hasMenu { peerRows.button(r.index, "menu", r.card) } }
+    } else if r.kind == "peerId" {
+        Text(spans: r.spans).font(.row).selectable(r.selectable ? "all" : "")
+            .frame(width: r.textWidth, height: r.textHeight).margin(leading: 14, top: r.textY)
+            .accessibility(r.label, value: r.plain).id("value:" + r.id)
+            .onMenu { if r.hasMenu { peerRows.button(r.index, "menu", r.card) } }
+    } else {
+        Text(spans: r.spans).font(.row).color(r.valueTint ?? "text").strikeStyle("legacy").selectable(r.selectable ? (r.selectAll ? "all" : true) : false).onLink { peerRows.link(url) }
+            .frame(width: r.textWidth, height: r.textHeight).margin(leading: 14, top: r.textY)
+            .accessibility(r.label, value: r.plain).id("value:" + r.id)
+    }
+}
+
+component CaptionCodeHeaders(r, x) {
+    for header in r.codeHeaders ?? [] key header.id {
+        Rect().frame(width: header.width, height: header.height)
+            .margin(leading: x + header.x, top: r.textY + header.y).accessibility(role: "none")
+            .id("code:" + r.id + ":" + header.id)
+            .onTap { peerRows.button(r.index, "code:" + header.id, r.card) }
+    }
+}
+
+component InfoTextRow(r, data) {
+    ZStack(alignment: .topLeading) {
+        if !r.launchOnly {
+            if r.kind == "birthday" {
+                BirthdayText(r: r)
+            } else {
+                InfoTextValue(r: r)
+            }
+        }
+        CaptionCodeHeaders(r: r, x: 14)
+        if r.more {
+            if data.icon == "" {
+                Rect().gradient(colors: [color(data.fill, opacity: 0), data.fill, data.fill], start: [0, 0], end: [1, 0], stops: [0, 0.7, 1])
+                    .frame(width: 120, height: 20).margin(leading: r.shadowX, top: r.shadowY)
+                    .accessibility(role: "none").id("more:shadow:" + r.id)
+                Rect().background(data.fill).frame(width: r.moreW, height: r.moreH)
+                    .margin(leading: r.moreX, top: r.moreY).accessibility(role: "none").id("more:background:" + r.id)
+            } else {
+                Rect().gradient(space: "profileMore", samples: 2).frame(width: 120, height: 20)
+                    .mask {
+                        Rect().gradient(colors: ["#00000000", "#000000", "#000000"], start: [0, 0], end: [1, 0], stops: [0, 0.7, 1])
+                            .frame(width: 120, height: 20)
+                    }
+                    .margin(leading: r.shadowX, top: r.shadowY).accessibility(role: "none").id("more:shadow:" + r.id)
+                Rect().gradient(space: "profileMore", samples: 2).frame(width: r.moreW, height: r.moreH)
+                    .margin(leading: r.moreX, top: r.moreY).accessibility(role: "none").id("more:background:" + r.id)
+            }
+            Text(spans: r.moreSpans).font(.row).onLink { peerRows.link(url) }
+                .frame(width: r.moreW - 10, height: r.moreH).margin(leading: r.moreX + (r.moreLeadingInset ?? 10), top: r.moreY).id("more:" + r.id)
+        }
+        if r.desc != "" {
+            if r.descSpans != nil {
+                Text(spans: r.descSpans).frame(width: r.descW, height: r.descH).margin(leading: r.descX, top: r.descY)
+            } else {
+                Text(r.desc).font(size: r.descSize).color(r.descColor).lineLimit(1).frame(width: r.descW, height: r.descH).margin(leading: r.descX, top: r.descY)
+            }
+        }
+        if r.qr {
+            Button { Image(icon(data, "qr")).frame(width: r.qrW, height: r.qrH) }.spacing(0).frame(width: r.qrW, height: r.qrH).pressScale(0.95).pressOpacity(1)
+                .margin(leading: r.qrX, top: r.qrY).id("qr:" + r.id)
+                .accessibility(l10n("VoiceOver.Common.QRCode"))
+                .onTap { peerRows.button(r.index, "qr", r.card) }
+        }
+        if r.kind == "birthday" && r.button == "gift" {
+            Button { Image(icon(data, "gift")).frame(width: r.buttonW, height: r.buttonH) }.spacing(0).frame(width: r.buttonW, height: r.buttonH)
+                .pressScale(1.03).pressOpacity(1).margin(leading: r.buttonX, top: r.buttonY).id("birthday:gift")
+                .accessibility(r.buttonLabel)
+                .onLongPress {}
+                .onTap { peerRows.button(r.index, "gift", r.card) }
+        } else if r.button != "" {
+            Button { Image(icon(data, r.button)).frame(width: r.buttonW, height: r.buttonH) }.spacing(0).frame(width: r.buttonW, height: r.buttonH)
+                .pressScale(r.kind == "topicAddress" ? 1.03 : (r.kind == "peerId" ? 1 : 0.95)).pressOpacity(1)
+                .margin(leading: r.buttonX, top: r.buttonY).id(r.button + ":" + r.id)
+                .accessibility(r.buttonLabel)
+                .onTap { peerRows.button(r.index, r.button, r.card) }
+        }
+        if r.kind == "about" && r.launchTitle != "" {
+            if r.launchOnly {
+                AboutLaunch(r: r, width: data.width).glass(radius: 20, tint: .accent, tintAlpha: 1, interactive: false)
+                    .margin(leading: 10, top: r.height - 50)
+            } else {
+                AboutLaunch(r: r, width: data.width).margin(leading: 10, top: r.height - 50)
+            }
+        }
+        if r.border {
+            Rect().background(data.separator).frame(width: max(0, data.width - 28), height: 1).margin(leading: 14, top: r.height - 1)
+        }
+    }.frame(height: r.height).fillWidth().clip()
+        .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
+}
+
+component AddressOnlyContent(r) {
+    ZStack(alignment: .topLeading) {
+        if r.colored {
+            Rect().gradient(space: "addressProfileCard").frame(width: r.width, height: r.height)
+                .cornerRadius(0.01, curve: "path").accessibility(role: "none")
+        }
+        HostedRowLabel(field: r.title, weight: "regular", id: "addressOnly/title", passive: true)
+        Text(spans: r.value.spans).selectable("all").frame(width: r.value.width, height: r.value.height)
+            .margin(leading: r.value.x, top: r.value.y).id("addressOnly/value").accessibility(role: "none")
+        if r.more != nil {
+            Media("addressOnly/fade").frame(width: r.fadeWidth, height: r.fadeHeight)
+                .margin(leading: r.fadeX, top: r.fadeY).accessibility(role: "none")
+            Media("addressOnly/moreFill").frame(width: r.more.width, height: r.more.height)
+                .margin(leading: r.more.x, top: r.more.y).accessibility(role: "none")
+        }
+        if r.separator != nil {
+            Rect().background(r.separator).frame(width: max(0, r.width - 28), height: 1)
+                .margin(leading: 14, top: r.height - 1).accessibility(role: "none")
+        }
+    }.frame(width: r.width, height: r.height).clip().anchor(.topLeading)
+}
+
+component RowBody(r, data) {
+    if r.kind == "footer" || r.kind == "header" {
+        ZStack(alignment: .topLeading) {
+            Text(spans: r.spans).font(size: r.fontSize).color(r.tint ?? "text").onLink { peerRows.link(url) }
+                .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: r.textY)
+                .accessibility(r.spoken ?? "", role: r.hosted && r.spoken == "" ? "none" : "")
+                .id(r.hosted ? "section-text:" + (r.card ?? "") + r.index : "")
+            CaptionCodeHeaders(r: r, x: r.textX)
+        }.frame(height: r.height).fillWidth().anchor(.topLeading)
+            .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
+    } else if r.kind == "unofficialWarning" {
+        UnofficialWarning(r: r)
+    } else if r.kind == "personalChannel" {
+        PersonalChannel(r: r, data: data)
+    } else if r.kind == "community" {
+        Community(r: r, data: data)
+    } else if r.kind == "action" {
+        ZStack(alignment: .topLeading) {
+            if r.leadingIcon != null {
+                Image(r.leadingIcon.image).frame(width: r.leadingIcon.width, height: r.leadingIcon.height)
+                    .margin(leading: r.leadingIcon.x, top: r.leadingIcon.y).mask("thumb").id("icon:" + r.id)
+            }
+            Text(spans: r.title).font(.row).lineLimit(1).frame(width: r.titleW, height: r.titleH)
+                .margin(leading: r.titleX == null ? 14 : r.titleX, top: r.titleY)
+                .selectable(false).accessibility(role: "none")
+            if r.subtitle != null {
+                if r.subtitle.spans != null {
+                    Text(spans: r.subtitle.spans).frame(width: r.subtitle.width, height: r.subtitle.height)
+                        .margin(leading: r.subtitle.x, top: r.subtitle.y).selectable(false)
+                        .accessibility(role: "none").id("subtitle:" + r.id)
+                } else {
+                    BusinessText(field: r.subtitle, lines: 1, alignment: .leading).id("subtitle:" + r.id)
+                }
+            }
+            if r.value != null {
+                if r.value.background != null {
+                    Image(r.value.background).contentMode("stretch").pressTint("#00000000")
+                        .frame(width: r.value.width, height: r.value.height)
+                        .margin(leading: floor(r.value.x), top: r.value.y)
+                        .offset(x: r.value.x - floor(r.value.x), y: 0).accessibility(role: "none")
+                }
+                if r.value.spans != null {
+                    Text(spans: r.value.spans).frame(width: r.value.width, height: r.value.height)
+                        .margin(leading: floor(r.value.x), top: r.value.y).offset(x: r.value.x - floor(r.value.x), y: 0)
+                        .selectable(false).accessibility(role: "none").id("value:" + r.id)
+                } else {
+                    BusinessText(field: r.value, lines: 1, alignment: .leading).id("value:" + r.id)
+                }
+            }
+            if r.check != null {
+                Image("check").frame(width: r.check.width, height: r.check.height).hidden(!r.check.on)
+                    .margin(leading: r.check.x, top: r.check.y).id("check:" + r.id)
+            }
+            if r.loading != null {
+                Spinner().color(r.loading.color).frame(width: 20, height: 20)
+                    .margin(leading: r.loading.x, top: r.loading.y).id("loading:" + r.id)
+            }
+            if r.valueImage != null {
+                Image(r.valueImage.image).frame(width: r.valueImage.width, height: r.valueImage.height)
+                    .margin(leading: r.valueImage.x, top: r.valueImage.y).id("value:" + r.id)
+            }
+            if r.next != null {
+                Image(r.next.image).frame(width: r.next.width, height: r.next.height).margin(leading: r.next.x, top: r.next.y)
+                    .id("next:" + r.id)
+            }
+            if r.permissionSwitch != null {
+                RowSwitch(on: r.permissionSwitch.on)
+                    .margin(leading: r.permissionSwitch.x, top: r.permissionSwitch.y)
+                    .id("permissionSwitch:" + r.id)
+                    .accessibility(role: "none")
+                    .onChange { peerRows.button(r.index, "row", r.card) }
+            }
+            if r.border {
+                Rect().background(data.separator).frame(width: r.borderWidth == null ? max(0, data.width - 28) : r.borderWidth, height: 1)
+                    .margin(leading: r.titleX == null ? 14 : r.titleX, top: r.height - 1)
+            }
+        }.frame(height: r.height).fillWidth().mask("row")
+            .cornerRadius(topLeading: r.topRadius, topTrailing: r.topRadius, bottomLeading: r.bottomRadius, bottomTrailing: r.bottomRadius)
+            .clip(r.topRadius != null)
+            .pressColor(r.pressColor)
+            .animation(duration: data.resizeDuration, curve: "easeOut")
+            .accessibility(plainTitle(r), role: r.accessibilityRole != null ? r.accessibilityRole : (r.permissionSwitch == null ? "button" : "checkBox"),
+                value: r.accessibilityRole != null ? r.accessibilityValue : (r.permissionSwitch == null ? (r.value == null ? null : r.value.text) : r.permissionSwitch.on),
+                help: r.accessibilityHelp ?? "")
+            .onTap { peerRows.button(r.index, "row", r.card) }.id(r.id)
+    } else if r.kind == "hours" {
+        HoursRow(r: r, data: data)
+    } else if r.kind == "location" {
+        LocationRow(r: r, data: data)
+    } else if r.kind == "addressOnly" {
+        Media("peerRows:addressOnly:" + r.index).frame(height: r.height).fillWidth()
+            .id("address-only-host:" + r.id)
+    } else {
+        if r.kind == "about" || r.kind == "notes" {
+            if r.hasMenu {
+                InfoTextRow(r: r, data: data)
+                    .onMenu { peerRows.button(r.index, "menu", r.card) }
+                    .onLongPress { peerRows.button(r.index, "menu", r.card) }
+            } else {
+                InfoTextRow(r: r, data: data)
+            }
+        } else if r.kind == "birthday" {
+            InfoTextRow(r: r, data: data)
+        } else if r.kind == "peerId" && r.hasMenu {
+            InfoTextRow(r: r, data: data).onMenu { peerRows.button(r.index, "menu", r.card) }
+        } else if r.kind == "topicAddress" {
+            InfoTextRow(r: r, data: data).pressOpacity(1)
+                .onTap { peerRows.button(r.index, "row", r.card) }
+                .onMenu { peerRows.button(r.index, "menu", r.card) }
+        } else {
+            InfoTextRow(r: r, data: data).onTap { peerRows.button(r.index, "row", r.card) }
+        }
+    }
+}
+
+component RowGroup(rows, card, data) {
+    ZStack(alignment: .topLeading) {
+        if card && data.icon != "" {
+            VStack(spacing: 0, justify: .start) {
+                for c in rows key c.id {
+                    Rect().gradient(space: "profileCard").frame(height: c.height).fillWidth()
+                        .cornerRadius(0.01, curve: "path").opacity(c.kind == "addressOnly" ? 0 : 1)
+                        .animation(duration: data.resizeDuration, curve: "easeOut")
+                }
+            }.fillWidth()
+        }
+        VStack(spacing: 0, justify: .start) {
+            for c in rows key c.id {
+                RowBody(r: c, data: data)
+            }
+        }.fillWidth().background(card && data.icon == "" ? data.fill : "clear")
+    }.fillWidth()
+        .cornerRadius(topLeading: card ? first(rows).cardRadius ?? 26 : 0, topTrailing: card ? first(rows).cardRadius ?? 26 : 0,
+            bottomLeading: card ? last(rows).cardRadius ?? 26 : 0, bottomTrailing: card ? last(rows).cardRadius ?? 26 : 0,
+            curve: card && count(rows) > 1 ? "path" : "")
+        .clip(card).anchor(.topLeading)
+        .animation(duration: data.resizeDuration, curve: "easeOut")
+}
+
+component InfoCardRows(data) {
+    for r, i in data.rows key r.id {
+        if !cardRow(r) || i == 0 || !cardRow(data.rows[i - 1]) {
+            RowGroup(rows: cardRow(r) ? cardRows(data, i) : [r], card: cardRow(r), data: data)
+        }
+    }
+}

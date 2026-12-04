@@ -211,8 +211,8 @@ final class ThemeDissolveRun {
     private let size: CGSize
     private let grid: (block: CGFloat, columns: Int, rows: Int)
     private let seed: Float
-    private let mirrored: Bool
-    private weak var window: NSWindow?
+    let mirrored: Bool
+    private let windowID: ObjectIdentifier
     private let lock = NSLock()
     private var renderer: ThemeDissolveRenderer?
     private var texture: MTLTexture?
@@ -224,9 +224,9 @@ final class ThemeDissolveRun {
     private var finished = false
     private var observers: [NSObjectProtocol] = []
 
-    init(window: NSWindow, contentView: NSView, image: CGImage, style: ThemeDissolveStyle, mirrored: Bool) {
-        self.window = window
-        self.mirrored = mirrored
+    init(window: NSWindow, contentView: NSView, image: CGImage, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) {
+        self.windowID = ObjectIdentifier(window)
+        self.mirrored = bubbled ?? !intoDark
         self.image = image
         self.style = style
         self.size = contentView.bounds.size
@@ -235,27 +235,39 @@ final class ThemeDissolveRun {
         self.view = ThemeDissolveView(frame: contentView.bounds, image: image, scale: window.backingScaleFactor)
     }
 
-    static func begin(in window: NSWindow, contentView: NSView, image: CGImage, style: ThemeDissolveStyle, mirrored: Bool) -> Bool {
-        active[ObjectIdentifier(window)]?.finish()
-        let run = ThemeDissolveRun(window: window, contentView: contentView, image: image, style: style, mirrored: mirrored)
+    static func cancel(in window: NSWindow) -> Bool {
+        guard let run = active[ObjectIdentifier(window)] else {
+            return false
+        }
+        run.finish()
+        return true
+    }
+
+    static func begin(in window: NSWindow, contentView: NSView, image: CGImage, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) -> Bool {
+        _ = cancel(in: window)
+        let run = ThemeDissolveRun(window: window, contentView: contentView, image: image, style: style, intoDark: intoDark, bubbled: bubbled)
         guard run.startLink(display: window.screen?.displayID) else {
             return false
         }
-        contentView.addSubview(run.view)
-        active[ObjectIdentifier(window)] = run
+        run.attach(to: contentView, in: window)
+        return true
+    }
+
+    func attach(to contentView: NSView, in window: NSWindow) {
+        contentView.addSubview(view)
+        Self.active[windowID] = self
         let center = NotificationCenter.default
         for name in [NSWindow.didResizeNotification, NSWindow.willCloseNotification, NSWindow.didChangeBackingPropertiesNotification] {
-            run.observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak run] _ in
-                run?.finish()
+            observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                self?.finish()
             })
         }
-        DispatchQueue.main.async { [weak run] in
-            run?.noteMainIsFree()
+        DispatchQueue.main.async { [weak self] in
+            self?.noteMainIsFree()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + style.duration + 3.0) { [weak run] in
-            run?.finish()
+        DispatchQueue.main.asyncAfter(deadline: .now() + style.duration) { [weak self] in
+            self?.finish()
         }
-        return true
     }
 
     private func startLink(display: CGDirectDisplayID?) -> Bool {
@@ -326,6 +338,9 @@ final class ThemeDissolveRun {
     }
 
     private func hideSnapshot() {
+        guard !finished else {
+            return
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         view.snapshotLayer.isHidden = true
@@ -334,7 +349,7 @@ final class ThemeDissolveRun {
 
     private func tick(output: CVTimeStamp) {
         lock.lock()
-        if finished || inFlight >= 2 {
+        if finished || link == nil || inFlight >= 2 {
             lock.unlock()
             return
         }
@@ -348,6 +363,10 @@ final class ThemeDissolveRun {
                 return
             }
             lock.lock()
+            guard !finished else {
+                lock.unlock()
+                return
+            }
             self.renderer = renderer
             self.texture = texture
         }
@@ -355,7 +374,7 @@ final class ThemeDissolveRun {
         let time = start.map { Float(max(0, now - $0)) } ?? 0
         if Double(time) > style.duration {
             lock.unlock()
-            finish()
+            stopLink()
             return
         }
         inFlight += 1
@@ -400,9 +419,11 @@ final class ThemeDissolveRun {
         self.link = nil
         lock.unlock()
         if let link {
-            CVDisplayLinkStop(link)
-            DispatchQueue.main.async {
-                Unmanaged.passUnretained(self).release()
+            DispatchQueue.global(qos: .userInitiated).async { [self] in
+                CVDisplayLinkStop(link)
+                DispatchQueue.main.async {
+                    Unmanaged.passUnretained(self).release()
+                }
             }
         }
     }
@@ -420,30 +441,23 @@ final class ThemeDissolveRun {
         })
     }
 
-    func finish() {
+    private func finish() {
         lock.lock()
-        let wasFinished = finished
-        finished = true
-        lock.unlock()
-        stopLink()
-        if wasFinished {
+        guard !finished else {
+            lock.unlock()
             return
         }
-        let cleanup = { [self] in
-            for observer in observers {
-                NotificationCenter.default.removeObserver(observer)
-            }
-            observers.removeAll()
-            view.removeFromSuperview()
-            if let window, ThemeDissolveRun.active[ObjectIdentifier(window)] === self {
-                ThemeDissolveRun.active[ObjectIdentifier(window)] = nil
-            }
+        finished = true
+        lock.unlock()
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
         }
-        if Thread.isMainThread {
-            cleanup()
-        } else {
-            DispatchQueue.main.async(execute: cleanup)
+        observers.removeAll()
+        view.removeFromSuperview()
+        if ThemeDissolveRun.active[windowID] === self {
+            ThemeDissolveRun.active[windowID] = nil
         }
+        stopLink()
     }
 }
 
@@ -465,7 +479,13 @@ public enum ThemeDissolve {
     }
 
     @discardableResult
-    public static func start(in window: NSWindow, snapshot: CGImage, intoDark: Bool) -> Bool {
+    public static func cancel(in window: NSWindow) -> Bool {
+        assert(Thread.isMainThread)
+        return ThemeDissolveRun.cancel(in: window)
+    }
+
+    @discardableResult
+    public static func start(in window: NSWindow, snapshot: CGImage, intoDark: Bool, bubbled: Bool? = nil) -> Bool {
         assert(Thread.isMainThread)
         guard isAvailable, let contentView = window.contentView, !contentView.bounds.isEmpty else {
             return false
@@ -474,6 +494,6 @@ public enum ThemeDissolve {
         guard abs(CGFloat(snapshot.width) - contentView.bounds.width * scale) <= 2, abs(CGFloat(snapshot.height) - contentView.bounds.height * scale) <= 2 else {
             return false
         }
-        return ThemeDissolveRun.begin(in: window, contentView: contentView, image: snapshot, style: style, mirrored: !intoDark)
+        return ThemeDissolveRun.begin(in: window, contentView: contentView, image: snapshot, style: style, intoDark: intoDark, bubbled: bubbled)
     }
 }

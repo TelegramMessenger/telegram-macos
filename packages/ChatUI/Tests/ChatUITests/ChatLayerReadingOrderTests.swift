@@ -52,7 +52,7 @@ final class ChatLayerTextSpeechTests: XCTestCase {
         string.addAttribute(TextInputAttributes.embedded, value: NSNull(), range: placeholder)
         let layout = TextViewLayout(string)
         layout.measure(width: 300)
-        let node = ChatLayerTextNode(id: "text", selectable: false)
+        let node = ChatLayerTextNode(id: "text")
         node.update(layout)
         XCTAssertEqual(node.accessibilityRole, .staticText)
         XCTAssertFalse(node.accessibilityValue?.contains("🤡") ?? true)

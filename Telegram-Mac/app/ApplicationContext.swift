@@ -2,6 +2,10 @@ import Foundation
 import WebKit
 import UserNotifications
 import TGUIKit
+import LoomCore
+import LoomUI
+import LoomPlugins
+import ChatListUI
 import AIAssistantUI
 import AppAnalytics
 import InputDataUI
@@ -14,7 +18,6 @@ import InAppSettings
 import LockdownMode
 import TelegramMediaUtils
 import IOKit
-import SettingsUI
 import StoriesUI
 import PrivateCallScreen
 import DetectSpeech
@@ -22,20 +25,44 @@ import WalletContext
 import LocalAnimations
 import EmojiData
 import AppKit
+import PasscodeUI
+import WidgetUI
+import TelegramContext
+import ChatModeTypes
+import TelegramUtils
+import ChatUI
+import AlertsUI
+import AudioPlayerUI
+import AuthUI
+import CallsUI
+import EntertainmentUI
+import GalleryUI
+import GroupCallScreenUI
+import QuickSwitcher
+import SidebarUI
+import TelegramCallsCore
+import TelegramTheme
+import WalletUI
+import WebAppUI
+
+func isEmptyChatPane(_ controller: ViewController) -> Bool {
+    return controller is EmptyChatViewController || (controller as? LoomScreenController)?.screenId == "widget.emptychat"
+}
 
 
 /// Opens a community — a container peer, not a conversation — as its chat list in the left controller.
 /// The universal counterpart to navigating into a chat; mirrors the chat-list row behaviour so every
 /// `navigateToChat` caller routes communities correctly.
 func openCommunity(_ communityId: PeerId, context: AccountContext) {
-    context.bindings.mainViewController.chatList.navigationController?.push(CommunityListController(context, communityId: communityId))
+    guard let controller = CommunityListLoomController(context, communityId: communityId) else { return }
+    context.bindings.mainViewController.chatList.navigationController?.push(controller)
 }
 
-func navigateToChat(navigation: NavigationViewController?, context: AccountContext, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false, animated: Bool = true, navigationStyle: ViewControllerStyle? = nil, newsRecommendationVisit: NewsRecommendationVisit? = nil, callback:@escaping(ChatController)->Void = { _ in }) {
-    navigateToChat(navigation: navigation, context: context, chatLocation: chatLocation, mode: mode, focusTarget: focusTarget, initialAction: initialAction, chatLocationContextHolder: chatLocationContextHolder, additional: additional, animated: animated, navigationStyle: navigationStyle, callback: callback, analyticsContext: nil, newsRecommendationVisit: newsRecommendationVisit)
+func navigateToChat(navigation: NavigationViewController?, context: AccountContext, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false, animated: Bool = true, navigationStyle: ViewControllerStyle? = nil, instantSelection: Bool = false, newsRecommendationVisit: NewsRecommendationVisit? = nil, callback:@escaping(ChatController)->Void = { _ in }) {
+    navigateToChat(navigation: navigation, context: context, chatLocation: chatLocation, mode: mode, focusTarget: focusTarget, initialAction: initialAction, chatLocationContextHolder: chatLocationContextHolder, additional: additional, animated: animated, navigationStyle: navigationStyle, callback: callback, analyticsContext: nil, newsRecommendationVisit: newsRecommendationVisit, instantSelection: instantSelection)
 }
 
-func navigateToChat(navigation: NavigationViewController?, context: AccountContext, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false, animated: Bool = true, navigationStyle: ViewControllerStyle? = nil, callback:@escaping(ChatController)->Void = { _ in }, analyticsContext inheritedAnalyticsContext: AnalyticsContext?, newsRecommendationVisit: NewsRecommendationVisit? = nil) {
+func navigateToChat(navigation: NavigationViewController?, context: AccountContext, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false, animated: Bool = true, navigationStyle: ViewControllerStyle? = nil, callback:@escaping(ChatController)->Void = { _ in }, analyticsContext inheritedAnalyticsContext: AnalyticsContext?, newsRecommendationVisit: NewsRecommendationVisit? = nil, instantSelection: Bool = false) {
         
     let context = appDelegate?.supportAccountContextValue?.getExternalContext(peerId: chatLocation.peerId, accountId: context.account.id) ?? context
     
@@ -92,10 +119,10 @@ func navigateToChat(navigation: NavigationViewController?, context: AccountConte
         
         if let peer = peer?._asPeer() {
             if peer.isCommunity {
-                let controller = chatNavigationChild(analyticsContext: analyticsContext) {
-                    CommunityListController(context, communityId: peer.id)
+                if let controller = CommunityListLoomController(context, communityId: peer.id) {
+                    let child = chatNavigationChild(analyticsContext: analyticsContext) { controller }
+                    context.bindings.mainViewController.chatList.navigationController?.push(child, !instantSelection)
                 }
-                context.bindings.mainViewController.chatList.navigationController?.push(controller)
                 return
             }
             if peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings) {
@@ -103,9 +130,8 @@ func navigateToChat(navigation: NavigationViewController?, context: AccountConte
                     let need_verification = context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false)
                     
                     if need_verification {
-                        let controller = chatNavigationChild(analyticsContext: analyticsContext) {
-                            VerifyAgeAlertController(context: context)
-                        }
+                        guard let modal = LoomScreens.modal("account.verifyage", context: context, state: ["country": .string(context.appConfiguration.getStringValue("verify_age_country", orElse: ""))]) else { return }
+                        let controller = chatNavigationChild(analyticsContext: analyticsContext) { modal }
                         showModal(with: controller, for: context.window)
                         return
                     }
@@ -114,7 +140,7 @@ func navigateToChat(navigation: NavigationViewController?, context: AccountConte
                     checkNext(peer)
                 } else {
                     let consent = ChatNavigationConsent(analyticsContext: analyticsContext)
-                    verifyAlert(for: context.window, header: strings().chatSensitiveContent, information: strings().chatSensitiveContentConfirm, ok: strings().chatSensitiveContentConfirmOk, option: context.contentConfig.canAdjustSensitiveContent ? strings().chatSensitiveContentConfirmThird : nil, optionIsSelected: false, successHandler: { result in
+                    verifyAlert(for: context.window, header: L.chat.sensitiveContent, information: L.chat.sensitiveContentConfirm, ok: L.chat.sensitiveContentConfirmOk, option: context.contentConfig.canAdjustSensitiveContent ? L.chat.sensitiveContentConfirmThird : nil, optionIsSelected: false, successHandler: { result in
                         consent.resolve {
                             if result == .thrid {
                                 let _ = updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: true).start()
@@ -143,7 +169,7 @@ private func chatNavigationChild<T: ViewController>(analyticsContext: AnalyticsC
         presentation?.end()
     } else {
         controller.analyticsContext = analyticsContext
-        (controller as? InputDataModalController)?.current.analyticsContext = analyticsContext
+        (controller as? LoomModalController)?.screen.analyticsContext = analyticsContext
         let onDeinit = controller.onDeinit
         controller.onDeinit = {
             onDeinit?()
@@ -183,6 +209,8 @@ private final class ChatNavigationConsent {
 }
 
 private final class AuthModalController : ModalController {
+    var onEscape: (() -> KeyHandlerResult)?
+
     override var background: NSColor {
         return theme.colors.background
     }
@@ -195,6 +223,10 @@ private final class AuthModalController : ModalController {
     
     override func measure(size: NSSize) {
         self.modal?.resize(with: NSMakeSize(size.width, size.height), animated: false)
+    }
+
+    override func escapeKeyAction() -> KeyHandlerResult {
+        return onEscape?() ?? super.escapeKeyAction()
     }
 }
 
@@ -210,14 +242,14 @@ final class UnauthorizedApplicationContext {
     let sharedContext: SharedAccountContext
     
     private let updatesDisposable: DisposableSet = DisposableSet()
-    private let authController: AuthController
+    private let authSession: AuthSession
     
     var rootView: NSView {
         return rootController.view
     }
     
     
-    init(window:Window, sharedContext: SharedAccountContext, account: UnauthorizedAccount, otherAccountPhoneNumbers: ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)])) {
+    init?(window:Window, sharedContext: SharedAccountContext, account: UnauthorizedAccount, otherAccountPhoneNumbers: ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)])) {
 
         
         window.maxSize = NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude)
@@ -232,14 +264,21 @@ final class UnauthorizedApplicationContext {
         }
 
 
-        self.authController = AuthController(account, sharedContext: sharedContext, otherAccountPhoneNumbers: otherAccountPhoneNumbers)
+        guard let auth = AuthController(account, sharedContext: sharedContext, otherAccountPhoneNumbers: otherAccountPhoneNumbers) else {
+            return nil
+        }
+        self.authSession = auth.session
         self.account = account
         self.window = window
         self.sharedContext = sharedContext
-        self.rootController = MajorNavigationController(AuthController.self, self.authController, window)
+        self.rootController = MajorNavigationController(type(of: auth.controller), auth.controller, window)
         rootController._frameRect = NSMakeRect(0, 0, window.frame.width, window.frame.height)
 
-        self.modal = AuthModalController(rootController)
+        let authModal = AuthModalController(rootController)
+        authModal.onEscape = { [weak controller = auth.controller] in
+            (controller as? LoomScreenController)?.handle("escape") == true ? .invoked : .rejected
+        }
+        self.modal = authModal
         rootController.alwaysAnimate = true
 
         account.shouldBeServiceTaskMaster.set(.single(.now))
@@ -249,7 +288,7 @@ final class UnauthorizedApplicationContext {
     }
     
     func applyExternalLoginCode(_ code: String) {
-        authController.applyExternalLoginCode(code)
+        authSession.applyExternalLoginCode(code)
     }
     
     deinit {
@@ -270,23 +309,48 @@ enum ApplicationContextLaunchAction {
 }
 
 
-let leftSidebarWidth: CGFloat = 90
+extension LoomSplitView {
+    fileprivate var layoutState: SplitViewState {
+        get { state.legacy }
+        set { state = newValue.loom }
+    }
 
-private final class ApplicationContainerView: View {
-    fileprivate let splitView: SplitView
+    fileprivate func installDelegate(_ delegate: AuthorizedApplicationContext) {
+        self.delegate = delegate
+    }
+
+    fileprivate func contains(controller: ViewController) -> Bool { contains(pane: controller) }
+
+    fileprivate func insertController(controller: ViewController, proportion: SplitProportion, at index: Int) {
+        insert(pane: controller, proportion: LoomSplitProportion(min: proportion.min, max: proportion.max), at: index)
+    }
+
+    fileprivate func removeController(controller: ViewController) { remove(pane: controller) }
+
+    fileprivate func updateStartSize(size: NSSize, controller: ViewController) { updateStartSize(size: size, pane: controller) }
+}
+
+final class ApplicationContainerView: View {
+    fileprivate let splitView: LoomSplitView
     fileprivate let backgroundView: BackgroundView
+    fileprivate var splitLayout: MainSplitLoomLayout?
 
     required init(frame frameRect: NSRect) {
-        splitView = SplitView(frame: NSMakeRect(0, 0, frameRect.width, frameRect.height))
-        backgroundView = BackgroundView(frame: NSMakeRect(0, 0, frameRect.width, frameRect.height))
+        let bounds = NSRect(origin: .zero, size: frameRect.size)
+        let layout = MainSplitLoomLayout.current
+        let split = LoomSplitView(frame: bounds)
+        split.sidebarSide = layout.sidebarSide
+        split.collapseToSingle = true
+        split.setProportion(LoomSplitProportion(min: 650, max: 1250), state: .dual)
+        splitLayout = layout
+        splitView = split
+        backgroundView = BackgroundView(frame: bounds)
         backgroundView.useSharedAnimationPhase = false
         super.init(frame: frameRect)
         addSubview(backgroundView)
         addSubview(splitView)
         autoresizingMask = [.width, .height]
-
         splitView.layer?.cornerRadius = 0
-        splitView.backgroundColor = .clear
     }
 
     var backgroundMode: TableBackgroundMode {
@@ -300,8 +364,15 @@ private final class ApplicationContainerView: View {
 
     override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
-        splitView.backgroundColor = .clear
         backgroundColor = .clear
+    }
+
+    func setSplitHidden(_ hidden: Bool) {
+        splitView.isHidden = hidden
+    }
+
+    fileprivate func setTrailing(pane: LoomSplitPane?, width: CGFloat, minimumLeadingWidth: CGFloat, animated: Bool, overlayWhenNarrow: Bool, replacementIsPop: Bool, owner: ViewController?) {
+        splitView.setTrailing(pane: pane, width: width, minimumLeadingWidth: minimumLeadingWidth, animated: animated, overlayWhenNarrow: overlayWhenNarrow, replacementIsPop: replacementIsPop, owner: owner)
     }
 
     private func matchSuperviewBounds() {
@@ -322,8 +393,9 @@ private final class ApplicationContainerView: View {
     override func layout() {
         super.layout()
         matchSuperviewBounds()
-        backgroundView.frame = bounds
-        splitView.frame = bounds
+        let frame = bounds
+        if backgroundView.frame != frame { backgroundView.frame = frame }
+        if splitView.frame != frame { splitView.frame = frame }
     }
 }
 
@@ -352,7 +424,7 @@ struct TrailingSidebarStack {
     }
 }
 
-final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
+final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
     
         
     var rootView: View {
@@ -364,16 +436,16 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     private let view:ApplicationContainerView
     private let leftController:MainViewController
     private let rightController:MajorNavigationController
-    private let emptyController:EmptyChatViewController
-    private var hiddenEmptyController: EmptyChatViewController?
-    private var currentEmptyController: EmptyChatViewController {
+    private let emptyController: ViewController
+    private var hiddenEmptyController: ViewController?
+    private var currentEmptyController: ViewController {
         return self.hiddenEmptyController ?? self.emptyController
     }
 
     func updateHiddenChatsMode(_ isPrivate: Bool, card: WidgetHiddenSpaceCard?) {
         let previous = self.currentEmptyController
         if isPrivate, let card = card {
-            self.hiddenEmptyController = EmptyChatViewController(context, hiddenSpace: card)
+            self.hiddenEmptyController = EmptyChatLoomController(context: context, hiddenSpace: card) ?? EmptyChatViewController(context, hiddenSpace: card)
         } else {
             self.hiddenEmptyController = nil
         }
@@ -388,22 +460,23 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     }
     
     private var entertainment: EntertainmentViewController?
-    private var entertainmentSidebar: EntertainmentSidebarController?
+    private var entertainmentSidebar: EntertainmentSidebarPane?
     private weak var forumSidebarOwner: ViewController?
     private var forumSidebarController: ViewController?
     private var forumSidebarOpen = false
     private var trailingSidebarStack = TrailingSidebarStack()
     private var sidebarResizeScheduled = false
+    private var loomPluginDock: TelegramLoomPluginDockPane?
+    private weak var loomPluginDockOwner: ChatController?
 
-    private var leftSidebarController: LeftSidebarController?
+    private var foldersSidebarController: LeftSidebarController?
+    private var liveSplitLayout: MainSplitLoomLayout.Observation?
     
     private let loggedOutDisposable = MetaDisposable()
     private let altTabPreloadDisposable = MetaDisposable()
     
-    private let settingsDisposable = MetaDisposable()
     private let suggestedLocalizationDisposable = MetaDisposable()
     private let alertsDisposable = MetaDisposable()
-    private let audioDisposable = MetaDisposable()
     private let termDisposable = MetaDisposable()
     private let someActionsDisposable = DisposableSet()
     private let clearReadNotifiesDisposable = MetaDisposable()
@@ -482,10 +555,11 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         self.context = context
         RemoteAnimations.shared.attach(account: context.account)
         EmojiPanelStore.shared.warm()
+        PeerCallChromePrewarm.schedule(dark: theme.colors.isDark, environment: context.loomUI)
         #if DEBUG
         RemoteAnimationsUploader.runIfRequested(account: context.account)
         #endif
-        emptyController = EmptyChatViewController(context)
+        emptyController = EmptyChatLoomController(context: context) ?? EmptyChatViewController(context)
         
         self.window = window
         
@@ -503,10 +577,6 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         self.view = ApplicationContainerView(frame: window.contentView!.bounds)
         
       
-        self.view.splitView.setProportion(proportion: SplitProportion(min:300+350, max:300+350+600), state: .dual)
-        
-        
-        
         rightController = MajorNavigationController(ChatController.self, emptyController, context.window);
         _ = HiddenChatsContext.context(for: context.account)
         HiddenChatsCoordinator.shared.reconcilePins(context: context)
@@ -517,25 +587,20 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         }))
         
         
-        rightController.set(callHeader: CallNavigationHeader(47, initializer: { header, contextObject, view -> (NavigationHeaderView, CGFloat) in
-            let newView: NavigationHeaderView
-            if contextObject is GroupCallContext {
-                if let view = view, view.className == GroupCallNavigationHeaderView.className() {
-                    newView = view
-                } else {
-                    newView = GroupCallNavigationHeaderView(header)
-                }
-            } else if contextObject is PCallSession {
-                if let view = view, view.className == CallNavigationHeaderView.className() {
-                    newView = view
-                } else {
-                    newView = CallNavigationHeaderView(header)
-                }
-            } else {
-                fatalError("not supported")
+        rightController.set(callHeader: CallNavigationHeader(47, initializer: { [weak context] header, contextObject, view -> (NavigationHeaderView, CGFloat) in
+            let environment = context?.loomUI ?? telegramLoomUI
+            guard let view = (view as? CallNavigationLoomView) ?? CallNavigationLoomView(header, environment: environment) else {
+                fatalError("calls.navigationbar missing")
             }
-            newView.update(with: contextObject)
-            return (newView, 47)
+            if let group = contextObject as? GroupCallContext {
+                view.update(with: group, binding: group.navigationLoomBinding)
+                return (view, 47)
+            }
+            if let session = contextObject as? PCallSession {
+                view.update(with: session, binding: CallNavigationLoomView.binding(for: session))
+                return (view, 47)
+            }
+            fatalError("not supported")
         }))
         
         window.rootViewController = rightController
@@ -579,7 +644,8 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             guard let `self` = self else {
                 fatalError("Cannot use bindings. Application context is not exists")
             }
-            self.view.splitView.state = state
+            self.view.splitView.layoutState = state
+            self.view.splitView.needsLayout = true
         }, needFullsize: { [weak self] in
             self?.view.splitView.needFullsize()
         }, displayUpgradeProgress: { progress in
@@ -609,10 +675,8 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         }))
 
         termDisposable.set((context.account.stateManager.termsOfServiceUpdate |> deliverOnMainQueue).start(next: { terms in
-            if let terms = terms {
-                showModal(with: TermsModalController(context, terms: terms), for: context.window)
-            } else {
-                closeModal(TermsModalController.self)
+            if let terms = terms, let modal = TermsModalController(context, terms: terms) {
+                showModal(with: modal, for: context.window)
             }
         }))
         
@@ -627,18 +691,15 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             }))
         }
       
-       // var forceNotice:Bool = false
-        if FastSettings.isMinimisize {
-            self.view.splitView.mustMinimisize = true
-           // forceNotice = true
-        } else {
-            self.view.splitView.mustMinimisize = false
+        self.view.splitView.mustMinimisize = FastSettings.isMinimisize
+        self.view.splitView.installDelegate(self)
+        liveSplitLayout = MainSplitLoomLayout.observe { [weak self] layout in
+            self?.applySplitLayout(layout)
         }
-
-        rightController.empty = currentEmptyController
-
-        self.view.splitView.delegate = self
-        self.view.splitView.update(true)
+        rightController.controllerDidChange = { [weak self] in
+            self?.updatePluginCurrentScreen()
+        }
+        self.view.splitView.needsLayout = true
 
         NotificationCenter.default.addObserver(self, selector: #selector(handleFullScreenWillChange(_:)), name: NSWindow.willEnterFullScreenNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleFullScreenWillChange(_:)), name: NSWindow.willExitFullScreenNotification, object: window)
@@ -667,26 +728,34 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         
         alertsDisposable.set((context.account.stateManager.displayAlerts |> deliverOnMainQueue).start(next: { alerts in
             for text in alerts {
-                
-                let alert:NSAlert = NSAlert()
-                alert.window.appearance = theme.appearance
-                alert.alertStyle = .informational
-                alert.messageText = appName
-                alert.informativeText = text.text
+                final class ServerNoticeAnalytics {
+                    private var isShown = true
 
-                if text.isDropAuth {
-                    alert.addButton(withTitle: strings().editAccountLogout)
-                    alert.addButton(withTitle: strings().modalCancel)
-
-                }
-
-                Analytics.shared.screens.showStandalone(.appServerNotice, owner: alert)
-                alert.beginSheetModal(for: window, completionHandler: { result in
-                    Analytics.shared.screens.hideStandalone(owner: alert)
-                    if result.rawValue == 1000 && text.isDropAuth {
-                        let _ = logoutFromAccount(id: context.account.id, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
+                    init() {
+                        Analytics.shared.screens.showStandalone(.appServerNotice, owner: self)
                     }
-                })
+
+                    func end() {
+                        guard isShown else { return }
+                        isShown = false
+                        Analytics.shared.screens.hideStandalone(owner: self)
+                    }
+
+                    deinit {
+                        end()
+                    }
+                }
+                let analytics = ServerNoticeAnalytics()
+                let hide: () -> Void = {
+                    analytics.end()
+                }
+                if text.isDropAuth {
+                    verifyAlert(for: window, header: appName, information: text.text, ok: L.editAccount.logout, cancel: L.modal.cancel, successHandler: { _ in
+                        let _ = logoutFromAccount(id: context.account.id, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
+                    }, onDeinit: hide)
+                } else {
+                    alert(for: window, header: appName, info: text.text, onDeinit: hide)
+                }
             }
         }))
         
@@ -765,7 +834,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             
             _ = hasPasscode.startStandalone(next: { value in
                 if !value {
-                    context.bindings.rootNavigation().push(PasscodeSettingsViewController(context))
+                    LoomScreens.open("settings.passcode_settings", context: context, presentation: .push)
                 }
             })
                         
@@ -874,13 +943,15 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
               
         self.context.window.set(handler: { _ -> KeyHandlerResult in
                         
-            showModal(with: QuickSwitcherModalController(context, source: .accounts), for: window)
+            if let controller = QuickSwitcherModalController(context, source: .accounts) {
+                showModal(with: controller, for: window)
+            }
             
             return .invoked
         }, with: self, for: .M, priority: .supreme, modifierFlags: [.shift, .command])
 
         // Alt-Tab style switcher (Ctrl+Tab / Ctrl+Shift+Tab)
-        weak var altTabController: AltTabSwitcherController? = nil
+        weak var altTabController: AltTabSwitcher? = nil
         var altTabData: AltTabSwitcherData? = nil
 
         altTabPreloadDisposable.set(
@@ -903,7 +974,10 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
                 return .rejected
             }
 
-            altTabController = showAltTabSwitcher(context: context, data: data, window: window)
+            if let shown = AltTabSwitcherController(context: context, data: data) {
+                showModal(with: shown.controller, for: window)
+                altTabController = shown.switcher
+            }
             return .invoked
         }, with: self, for: .Tab, priority: .supreme, modifierFlags: [.control])
 
@@ -935,7 +1009,9 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
 //        }, with: self, for: .F, priority: .supreme, modifierFlags: [.command, .shift])
         
         window.set(handler: { _ -> KeyHandlerResult in
-            context.bindings.rootNavigation().push(ShortcutListController(context: context))
+            if let controller = makeSettingsShortcutListController(context: context) {
+                context.bindings.rootNavigation().push(controller)
+            }
             return .invoked
         }, with: self, for: .Slash, priority: .low, modifierFlags: [.command])
         
@@ -959,8 +1035,8 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             }
             return .complete()
         } |> deliverOnMainQueue).start(next: { suggestionInfo in
-            if suggestionInfo.availableLocalizations.count >= 2 {
-                showModal(with: SuggestionLocalizationViewController(context, suggestionInfo: suggestionInfo), for: window)
+            if suggestionInfo.availableLocalizations.count >= 2, let controller = LoomScreens.modal("settings.language.suggestion", context: context, native: ["suggestionInfo": suggestionInfo]) {
+                showModal(with: controller, for: window)
             }
         }))
         
@@ -977,7 +1053,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         someActionsDisposable.add(applyUpdateTextIfNeeded(context.account.postbox).start())
         
         if let folders = folders {
-            self.updateLeftSidebar(with: folders, layout: context.layout, animated: false)
+            self.updateFoldersSidebar(with: folders, layout: context.layout)
         }
         
         
@@ -1065,80 +1141,135 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             rightController.header?.show(true, contextObject: inlinePlayerContext)
         }
         self.updateFoldersDisposable.set(combineLatest(queue: .mainQueue(), chatListFilterPreferences(engine: context.engine), context.layoutValue).start(next: { [weak self] value, layout in
-            self?.updateLeftSidebar(with: value, layout: layout, animated: true)
+            self?.updateFoldersSidebar(with: value, layout: layout)
         }))
         
        // _ready.set(.single(true))
     }
     
     private var folders: ChatListFolders?
-    private var previousLayout: SplitViewState?
     private let foldersReadyDisposable = MetaDisposable()
-    private func updateLeftSidebar(with folders: ChatListFolders, layout: SplitViewState, animated: Bool) -> Void {
-        
-        if self.window is AppWindow {
-            if (folders.sidebar && !folders.isEmpty) || layout == .minimisize {
-                self.context.bindings.rootNavigation().navigationBarLeftPosition = 0
-            } else {
-                self.context.bindings.rootNavigation().navigationBarLeftPosition = layout == .single ? Window.controlsInset : 0
-            }
+    private var hasFoldersSidebar: Bool { folders.map { !$0.isEmpty && $0.sidebar } ?? false }
+
+    private var foldersOnRight: Bool {
+        guard let layout = view.splitLayout else { return false }
+        return layout.foldersSide.isRight(in: view.splitView.userInterfaceLayoutDirection)
+    }
+
+    private func isChatListOnRight(in state: SplitViewState) -> Bool {
+        state != .single && view.splitLayout?.sidebarSide == .trailing
+    }
+
+    private func foldersSidebarWidth(for state: SplitViewState) -> CGFloat {
+        guard let layout = view.splitLayout else { return 90 }
+        return state == .minimisize ? layout.foldersCollapsedWidth : layout.foldersWidth
+    }
+
+    private func applySplitLayout(_ layout: MainSplitLoomLayout) {
+        guard layout != view.splitLayout else { return }
+        let split = view.splitView
+        let previousWidth = foldersSidebarWidth(for: split.layoutState)
+        split.updateSidebarLayout(animated: true) {
+            view.splitLayout = layout
+            split.sidebarSide = layout.sidebarSide
+            configureFoldersSidebarPane()
+            updateSplitChrome(for: split.layoutState, animated: true)
+        }
+        if hasFoldersSidebar, previousWidth != foldersSidebarWidth(for: split.layoutState) {
+            updateMinMaxWindowSize(layout: split.layoutState)
+        }
+    }
+
+    private func configureFoldersSidebarPane() {
+        let split = view.splitView
+        guard let sidebar = foldersSidebarController,
+              let layout = view.splitLayout, split.contains(pane: sidebar) else { return }
+        split.setSidebarAccessory(pane: sidebar, side: layout.foldersSide, width: layout.foldersWidth, collapsedWidth: layout.foldersCollapsedWidth)
+    }
+
+    private func updateSplitChrome(for state: SplitViewState, animated: Bool = false) {
+        let hasFolders = hasFoldersSidebar
+        let chatListOnRight = isChatListOnRight(in: state)
+        if state == .single {
+            leftController.insets = hasFolders ? NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8) : NSEdgeInsets()
+        } else {
+            leftController.insets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 0)
         }
 
-                
-        let currentSidebar = !folders.isEmpty && (folders.sidebar)
-        let previousSidebar = self.folders == nil ? nil : !self.folders!.isEmpty && (self.folders!.sidebar)
+        let folderAtWindowEdge = hasFolders && !chatListOnRight && !foldersOnRight
+        let folderUnderButtons = folderAtWindowEdge && !window.isFullScreen && (view.splitLayout?.foldersUnderWindowButtons ?? true)
+        let folderBelowButtons = folderAtWindowEdge && !window.isFullScreen && !folderUnderButtons
+        if let sidebar = foldersSidebarController {
+            let inset = LeftSidebarView.inset
+            let insetOnRight = state == .single ? foldersOnRight : chatListOnRight
+            sidebar.insets = NSEdgeInsets(top: inset.top + (folderBelowButtons ? LeftSidebarView.windowButtonsSpacing : 0),
+                                          left: insetOnRight ? inset.right : inset.left,
+                                          bottom: inset.bottom,
+                                          right: insetOnRight ? inset.left : inset.right)
+            sidebar.genericView.setTopContentInset(folderUnderButtons ? LeftSidebarView.windowButtonsSpacing : 0, animated: animated)
+        }
 
-        let readySignal: Signal<Bool, NoError>
-        
+        let leadingFolderWidth = folderAtWindowEdge ? foldersSidebarWidth(for: state) : 0
+        let windowButtonsOverContent = !window.isFullScreen && !(state == .single && !hasFolders)
+        let controlsInset = windowButtonsOverContent ? Window.controlsInset : 0
+        let listInset = chatListOnRight ? 0 : max(0, controlsInset - leadingFolderWidth - leftController.insets.left)
+        leftController.chatList.setFolderSidebarWindowControlsInset(hasFolders ? listInset : nil)
+        let pushedPageInset = state == .minimisize ? 0 : listInset
+        if leftController.navigation.navigationBarLeftPosition != pushedPageInset {
+            leftController.navigation.navigationBarLeftPosition = pushedPageInset
+        }
+        leftController.chatList.setWindowButtonsInset(pushedPageInset)
+        if window is AppWindow {
+            let rootUsesWindowEdge = state == .single || chatListOnRight
+            let inset = rootUsesWindowEdge ? max(0, controlsInset - leadingFolderWidth) : 0
+            if rightController.navigationBarLeftPosition != inset {
+                rightController.navigationBarLeftPosition = inset
+            }
+        }
+        view.splitView.needsLayout = true
+    }
+
+    private func updateFoldersSidebar(with folders: ChatListFolders, layout: SplitViewState) {
+        let previousSidebar = self.folders.map { !$0.isEmpty && $0.sidebar }
+        self.folders = folders
+        let currentSidebar = hasFoldersSidebar
         if currentSidebar != previousSidebar {
-            self.view.splitView.collapseToSingle = true
+            let readySignal: Signal<Bool, NoError>
             if !currentSidebar {
-                if let existing = leftSidebarController {
-                    self.view.splitView.removeController(controller: existing)
+                if let existing = foldersSidebarController {
+                    view.splitView.removeController(controller: existing)
                 }
-                leftSidebarController = nil
+                foldersSidebarController = nil
                 readySignal = .single(true)
             } else {
                 let controller = LeftSidebarController(context, filterData: leftController.chatList.filterSignal, updateFilter: leftController.chatList.updateFilter)
-                controller._frameRect = NSMakeRect(0, 0, leftSidebarWidth, window.frame.height)
+                controller._frameRect = NSMakeRect(0, 0, foldersSidebarWidth(for: layout), window.frame.height)
                 controller.loadViewIfNeeded()
-                self.leftSidebarController = controller
+                foldersSidebarController = controller
                 readySignal = controller.ready.get() |> take(1)
             }
-            let enlarge: CGFloat
-
-            if currentSidebar && previousSidebar != nil {
-                enlarge = leftSidebarWidth
-            } else {
-                if previousSidebar == true {
-                    enlarge = -leftSidebarWidth
-                } else {
-                    enlarge = 0
-                }
-            }
-
             foldersReadyDisposable.set(readySignal.start(next: { [weak self] _ in
-                guard let `self` = self else {
-                    return
+                guard let self else { return }
+                let state = self.view.splitView.layoutState
+                let width = self.foldersSidebarWidth(for: state)
+                self.updateSplitChrome(for: state)
+                let split = self.view.splitView
+                if let sidebar = self.foldersSidebarController, !split.contains(controller: sidebar) {
+                    split.insertController(controller: sidebar, proportion: SplitProportion(min: width, max: width), at: 0)
+                    self.configureFoldersSidebarPane()
                 }
-                if let sidebar = self.leftSidebarController, sidebar.view.superview !== self.view.splitView {
-                    self.view.splitView.insertController(controller: sidebar, proportion: SplitProportion(min: leftSidebarWidth, max: leftSidebarWidth), at: 0)
-                    self.view.splitView.setFixed(controller: sidebar, fixed: true)
+                if previousSidebar != nil, !self.window.isFullScreen, let screen = self.window.screen {
+                    let delta = currentSidebar ? width : -width
+                    var frame = self.window.frame
+                    frame.size.width = min(frame.width + delta, screen.frame.width)
+                    let resizeOnRight = state == .single ? self.foldersOnRight : self.isChatListOnRight(in: state)
+                    let origin = frame.minX - (resizeOnRight ? 0 : delta)
+                    frame.origin.x = min(max(screen.frame.minX, origin), screen.frame.maxX - frame.width)
+                    self.window.setFrame(frame, display: true, animate: false)
                 }
-                self.view.splitView.needsLayout = true
-                if !self.window.isFullScreen, let screen = self.window.screen {
-                    self.window.setFrame(NSMakeRect(max(0, self.window.frame.minX - enlarge), self.window.frame.minY, min(self.window.frame.width + enlarge, screen.frame.width), self.window.frame.height), display: true, animate: false)
-                }
-                self.updateMinMaxWindowSize(animated: animated)
+                self.updateMinMaxWindowSize(layout: state)
             }))
-
-
-        }
-        let sidebarChanged = currentSidebar != previousSidebar
-        self.folders = folders
-        self.previousLayout = layout
-        if sidebarChanged {
-            applyWindowChrome(forState: self.view.splitView.state)
+            applyWindowChrome(forState: self.view.splitView.layoutState)
         }
     }
     
@@ -1169,41 +1300,98 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         updateEntertainmentSidebar(animated: true, replacementIsPop: !animated || !visible)
     }
 
+    func setLoomPluginDock(_ content: NSView?, peer: LoomPluginPeer?) -> Bool {
+        if let content {
+            guard let chat = context.bindings.rootNavigation().controller as? ChatController, hasSelectedChatPeer,
+                  peer == nil || peer == TelegramLoomPlugins.pluginPeer(chat.chatInteraction.peerId) else { return false }
+            loomPluginDock = TelegramLoomPluginDockPane(content) { [weak self] in
+                if let self { TelegramLoomPlugins.closeDock(self.context) }
+            }
+            loomPluginDockOwner = chat
+        } else {
+            loomPluginDock = nil
+            loomPluginDockOwner = nil
+        }
+        updateEntertainmentSidebar(animated: true, replacementIsPop: content == nil)
+        return true
+    }
+
+    var loomPluginOverlayColumns: (left: NSView, right: NSView) {
+        (leftController.view, rightController.view)
+    }
+
+    func refreshLoomPluginSurfaces() {
+        (context.bindings.rootNavigation().controller as? ChatController)?.refreshPluginSurfaces()
+        leftController.chatList.refreshPluginBadges()
+        leftController.refreshPluginTabs()
+        TelegramLoomPlugins.setChatListOverlay(context, view: leftController.chatList.view)
+        updatePluginCurrentScreen()
+    }
+
+    private func updatePluginCurrentScreen() {
+        let controller = rightController.controller
+        if let chat = controller as? ChatController {
+            TelegramLoomPlugins.setCurrentScreen(context, peer: chat.chatInteraction.peerId, screen: "chat", view: chat.view)
+        } else if let info = controller as? PeerInfoController {
+            TelegramLoomPlugins.setCurrentScreen(context, peer: info.peerId, screen: "profile", view: info.view)
+        } else {
+            TelegramLoomPlugins.setCurrentScreen(context, peer: nil, screen: "")
+        }
+    }
+
     func updateEntertainmentSidebar(animated: Bool = false, replacementIsPop: Bool = false) {
+        if let loomPluginDock {
+            let root = context.bindings.rootNavigation().controller
+            if let owner = loomPluginDockOwner, root === owner, hasSelectedChatPeer {
+                view.setTrailing(pane: loomPluginDock, width: 320, minimumLeadingWidth: .greatestFiniteMagnitude, animated: animated, overlayWhenNarrow: true, replacementIsPop: replacementIsPop, owner: owner)
+                return
+            }
+            if hasSelectedChatPeer, let chat = root as? ChatController, TelegramLoomPlugins.retargetDock(context, peer: chat.chatInteraction.peerId) {
+                loomPluginDockOwner = chat
+                view.setTrailing(pane: loomPluginDock, width: 320, minimumLeadingWidth: .greatestFiniteMagnitude, animated: animated, overlayWhenNarrow: true, replacementIsPop: replacementIsPop, owner: chat)
+                return
+            }
+            TelegramLoomPlugins.closeDock(context)
+            if self.loomPluginDock == nil { return }
+        }
         let forum = forumSidebarOpen && forumSidebarOwner === context.bindings.rootNavigation().controller && hasSelectedChatPeer ? forumSidebarController : nil
-        let canFitSideBySide = view.splitView.canShowTrailing(width: EntertainmentSidebarController.paneWidth, minimumLeadingWidth: 380)
-        let compact = view.splitView.state == .single || view.splitView.state == .minimisize
-        var entertainment: EntertainmentSidebarController?
+        let canFitSideBySide = view.splitView.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
+        let compact = view.splitView.layoutState == .single || view.splitView.layoutState == .minimisize
+        var entertainment: EntertainmentSidebarPane?
         if FastSettings.sidebarShown && hasSelectedChatPeer {
-            if let current = entertainmentSidebar {
-                entertainment = current
-            } else {
-                let controller = EntertainmentSidebarController(context: context, entertainment: context.bindings.entertainmentViewController, isChat: { ($0 as? ChatController)?.canShowEntertainmentSidebar == true })
-                controller.availabilityUpdated = { [weak self] in
+            if entertainmentSidebar == nil, let screen = entertainmentSidebarController(
+                context: context,
+                entertainment: context.bindings.entertainmentViewController,
+                onAvailabilityUpdated: { [weak self] in self?.updateEntertainmentSidebar(animated: true, replacementIsPop: true) }
+            ) {
+                entertainmentSidebar = EntertainmentSidebarPane(screen: screen)
+                leftController.entertainmentSidebarNavigationChanged = { [weak self] in
                     self?.updateEntertainmentSidebar(animated: true, replacementIsPop: true)
                 }
-                entertainmentSidebar = controller
-                entertainment = controller
             }
-            if entertainment?.canShow != true {
-                entertainment = nil
+            if let current = entertainmentSidebar, current.canShow(inChat: canShowEntertainmentInCurrentChat) {
+                entertainment = current
             }
         }
-        let selected: ViewController?
+        let selected: LoomSplitPane?
         switch trailingSidebarStack.selected(topics: forum != nil, emoji: entertainment != nil && canFitSideBySide, compact: compact) {
         case .topics: selected = forum
         case .emoji: selected = entertainment
         case nil: selected = nil
         }
         let navigationOwner = context.bindings.rootNavigation().controller as? ChatController
-        view.splitView.setTrailing(controller: selected, width: selected == nil ? 0 : EntertainmentSidebarController.paneWidth, minimumLeadingWidth: selected == nil ? 0 : 380, animated: animated, overlayWhenNarrow: selected != nil && selected === forum, replacementIsPop: replacementIsPop, navigationOwner: navigationOwner)
+        view.setTrailing(pane: selected, width: selected == nil ? 0 : EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: selected == nil ? 0 : 380, animated: animated, overlayWhenNarrow: selected != nil && selected === forum, replacementIsPop: replacementIsPop, owner: navigationOwner)
+    }
+
+    private var canShowEntertainmentInCurrentChat: Bool {
+        (context.bindings.rootNavigation().controller as? ChatController)?.canShowEntertainmentSidebar == true
     }
 
     func isEntertainmentSidebarAvailable(in window: NSWindow?) -> Bool {
-        guard window === self.window, view.splitView.state != .single, view.splitView.state != .minimisize else {
+        guard window === self.window, view.splitView.layoutState != .single, view.splitView.layoutState != .minimisize else {
             return false
         }
-        return (context.bindings.rootNavigation().controller as? ChatController)?.canShowEntertainmentSidebar == true && self.view.splitView.canShowTrailing(width: EntertainmentSidebarController.paneWidth, minimumLeadingWidth: 380)
+        return canShowEntertainmentInCurrentChat && view.splitView.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
     }
 
     func isEntertainmentSidebarVisible(in window: NSWindow?) -> Bool {
@@ -1211,17 +1399,17 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             return false
         }
         let topicsAvailable = forumSidebarOpen && forumSidebarOwner === context.bindings.rootNavigation().controller && hasSelectedChatPeer
-        let emojiAvailable = FastSettings.sidebarShown && hasSelectedChatPeer && controller.canShow && view.splitView.canShowTrailing(width: EntertainmentSidebarController.paneWidth, minimumLeadingWidth: 380)
-        let compact = view.splitView.state == .single || view.splitView.state == .minimisize
+        let emojiAvailable = FastSettings.sidebarShown && hasSelectedChatPeer && controller.canShow(inChat: canShowEntertainmentInCurrentChat) && view.splitView.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
+        let compact = view.splitView.layoutState == .single || view.splitView.layoutState == .minimisize
         return trailingSidebarStack.selected(topics: topicsAvailable, emoji: emojiAvailable, compact: compact) == .emoji
     }
 
-    private func updateMinMaxWindowSize(animated: Bool) {
+    private func updateMinMaxWindowSize(layout: SplitViewState) {
         var width: CGFloat = 380
-        if leftSidebarController != nil {
-            width += leftSidebarWidth
+        if foldersSidebarController != nil {
+            width += foldersSidebarWidth(for: layout)
         }
-        if context.layout == .minimisize {
+        if layout == .minimisize {
             width += 70
         }
         window.minSize = NSMakeSize(width, 550)
@@ -1272,11 +1460,12 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     }
     
     func splitResizeCursor(at point: NSPoint) -> NSCursor? {
+        let trailing = view.splitView.sidebarSide == .trailing
         if FastSettings.isMinimisize {
-            return NSCursor.resizeRight
+            return trailing ? .resizeLeft : .resizeRight
         } else {
-            if window.frame.width - point.x <= 380 {
-                return NSCursor.resizeLeft
+            if view.splitView.bounds.width - point.x <= 380 {
+                return trailing ? .resizeRight : .resizeLeft
             }
             return NSCursor.resizeLeftRight
         }
@@ -1285,9 +1474,9 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     func splitViewShouldResize(at point: NSPoint) {
         if !FastSettings.isMinimisize {
             let fixedLeading = self.view.splitView.fixedLeadingWidth
-            let max_w = window.frame.width - 380 - fixedLeading
+            let maxWidth = self.view.splitView.bounds.width - 380 - fixedLeading
             let adjustedX = point.x - fixedLeading
-            let result = round(min(max(adjustedX, 300), max_w))
+            let result = round(min(max(adjustedX, 300), maxWidth))
             FastSettings.updateLeftColumnWidth(result)
             self.view.splitView.updateStartSize(size: NSMakeSize(result, result), controller: leftController)
         }
@@ -1296,7 +1485,19 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     
 
     
+    func splitViewDidNeedSwapToLayout(state loomState: LoomSplitState) {
+        splitViewDidNeedSwapToLayout(state: loomState.legacy)
+    }
+
     func splitViewDidNeedSwapToLayout(state: SplitViewState) {
+        if context.layout != .none, (context.layout == .single) != (state == .single),
+           let controller = rightController.controller as? LoomScreenController,
+           controller.screenId == "settings.editAccountInfo",
+           let editor = window.firstResponder as? NSView, editor is NSText || editor is NSTextField,
+           editor.isDescendant(of: controller.view) {
+            _ = window.makeFirstResponder(nil)
+        }
+
         switch state {
         case .single:
             Analytics.shared.setLayout(.compact)
@@ -1305,109 +1506,71 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         default:
             Analytics.shared.setLayout(.regular)
         }
-        let previousState = self.view.splitView.state
-        let w: CGFloat = FastSettings.leftColumnWidth
-        let rightProp = SplitProportion(min: 380, max: CGFloat.greatestFiniteMagnitude)
-
-        if self.view.splitView.contains(controller: leftController) {
-            self.view.splitView.removeController(controller: leftController)
+        let split = view.splitView
+        let compact = state == .minimisize && !split.isAutoMinimisize
+        if FastSettings.isMinimisize != compact {
+            FastSettings.isMinimisize = compact
         }
-        if self.view.splitView.contains(controller: rightController) {
-            self.view.splitView.removeController(controller: rightController)
-        }
-
-        FastSettings.isMinimisize = false
-        self.view.splitView.mustMinimisize = false
+        split.mustMinimisize = compact
+        updateSplitChrome(for: state)
 
         switch state {
         case .single:
-            let hasLeftSidebar = !(folders?.isEmpty ?? true) && (folders?.sidebar ?? false)
-            leftController.insets = hasLeftSidebar
-                ? NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
-                : NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
-
-            if rightController.stackCount == 1, previousState != .none {
-                leftController.viewWillAppear(false)
+            if split.contains(controller: leftController) {
+                split.removeController(controller: leftController)
             }
-            let fixedCount = self.view.splitView.fixedControllerCount
-            self.view.splitView.insertController(controller: rightController, proportion: rightProp, at: fixedCount)
-            rightController.empty = leftController
-            if rightController.stackCount == 1, previousState != .none {
-                leftController.viewDidAppear(false)
+        case .dual, .minimisize:
+            if rightController.empty !== currentEmptyController {
+                rightController.empty = currentEmptyController
             }
-        case .dual:
-            rightController.empty = currentEmptyController
-            leftController.insets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 0)
-            let fixedCount = self.view.splitView.fixedControllerCount
-            self.view.splitView.insertController(controller: leftController, proportion: SplitProportion(min: w, max: w), at: fixedCount)
-            self.view.splitView.insertController(controller: rightController, proportion: rightProp, at: fixedCount + 1)
-        case .minimisize:
-            if !self.view.splitView.isAutoMinimisize {
-                FastSettings.isMinimisize = true
-                self.view.splitView.mustMinimisize = true
+            let width = state == .dual ? FastSettings.leftColumnWidth : 90
+            if split.contains(controller: leftController) {
+                split.updateStartSize(size: NSSize(width: width, height: width), controller: leftController)
+            } else {
+                split.insertController(controller: leftController, proportion: SplitProportion(min: width, max: width), at: split.fixedPaneCount)
             }
-            rightController.empty = currentEmptyController
-            leftController.insets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 0)
-            let fixedCount = self.view.splitView.fixedControllerCount
-            self.view.splitView.insertController(controller: leftController, proportion: SplitProportion(min: 90, max: 90), at: fixedCount)
-            self.view.splitView.insertController(controller: rightController, proportion: rightProp, at: fixedCount + 1)
         default:
-            break
+            return
+        }
+        if !split.contains(controller: rightController) {
+            let index = split.fixedPaneCount + (state == .single ? 0 : 1)
+            split.insertController(controller: rightController, proportion: SplitProportion(min: 380, max: .greatestFiniteMagnitude), at: index)
+        }
+        if state == .single, rightController.empty !== leftController {
+            rightController.empty = leftController
         }
 
-        updateMinMaxWindowSize(animated: false)
+        updateMinMaxWindowSize(layout: state)
         context.layout = state
         applyWindowChrome(forState: state)
-    }
-    
-
-    
-    func splitViewDidNeedMinimisize(controller: ViewController) {
-        
     }
 
     @available(macOS 10.15, *)
     private func tonConnectDiagnosticText(_ failure: TonConnectFailure) -> String {
-        let suffix: String
-        let fallback: String
         switch failure {
         case .unavailable:
-            suffix = "Unavailable"
-            fallback = "This TON Connect request is no longer available." //TODOLANG
+            return L.wallet.tonConnectErrorUnavailable
         case .invalidLink:
-            suffix = "InvalidLink"
-            fallback = "This TON Connect link is invalid." //TODOLANG
+            return L.wallet.tonConnectErrorInvalidLink
         case .conflictingLink:
-            suffix = "ConflictingLink"
-            fallback = "This app is already using a different connection request. Reconnect from the app." //TODOLANG
+            return L.wallet.tonConnectErrorConflictingLink
         case .invalidManifest:
-            suffix = "InvalidManifest"
-            fallback = "Unable to load a valid manifest for this app." //TODOLANG
+            return L.wallet.tonConnectErrorInvalidManifest
         case .wrongNetwork:
-            suffix = "WrongNetwork"
-            fallback = "This app requested a different wallet network." //TODOLANG
+            return L.wallet.tonConnectErrorWrongNetwork
         case .bridgeUnavailable:
-            suffix = "BridgeUnavailable"
-            fallback = "The TON Connect response is waiting for network delivery." //TODOLANG
+            return L.wallet.tonConnectErrorBridgeUnavailable
         case .outcomeUnknown:
-            suffix = "OutcomeUnknown"
-            fallback = "This operation may already have been signed or sent. It will not be signed again. Check the wallet history." //TODOLANG
+            return L.wallet.tonConnectErrorOutcomeUnknown
         case .keyMismatch:
-            suffix = "KeyMismatch"
-            fallback = "This connection belongs to a different wallet key." //TODOLANG
+            return L.wallet.tonConnectErrorKeyMismatch
         case .expired:
-            suffix = "Expired"
-            fallback = "This TON Connect request has expired." //TODOLANG
+            return L.wallet.tonConnectErrorExpired
         case .handledElsewhere:
-            suffix = "HandledElsewhere"
-            fallback = "This request was handled on another device." //TODOLANG
+            return L.wallet.tonConnectErrorHandledElsewhere
         case .insufficientBalance:
-            suffix = "InsufficientBalance"
-            fallback = "Not enough funds in the wallet to send this transaction." //TODOLANG
+            return L.wallet.tonConnectErrorInsufficientBalance
         }
-        let key = "Wallet.TonConnect.Error.\(suffix)"
-        let localized = _NSLocalizedString(key)
-        return localized == key ? fallback : localized
     }
 
     @available(macOS 10.15, *)
@@ -1424,7 +1587,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             self.tonConnectDiagnosticId = diagnostic.id
             let message = self.tonConnectDiagnosticText(diagnostic.failure)
             if let requestId = diagnostic.requestId {
-                let data = ModalAlertData(title: nil, info: message, ok: strings().walletTonConnectRetry, mode: .confirm(text: strings().alertCancel, isThird: false))
+                let data = ModalAlertData(title: nil, info: message, ok: L.wallet.tonConnectRetry, mode: .confirm(text: L.alert.cancel, isThird: false))
                 var handled = false
                 let close = showDismissableModalAlert(for: self.window, data: data, completion: { [weak walletContext] _ in
                     handled = true
@@ -1491,7 +1654,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             }
             self.tonConnectRequestId = active.id
             self.tonConnectCancelled = false
-            let result = WalletTonConnectController(context: self.context, walletContext: walletContext, subject: subject, showConnectionSuccess: BrowserStateContext.focusedWindow(for: self.context) == nil, approve: { [weak self, weak walletContext] completion in
+            guard let result = WalletTonConnectController(context: self.context, walletContext: walletContext, subject: subject, showConnectionSuccess: BrowserStateContext.focusedWindow(for: self.context) == nil, approve: { [weak self, weak walletContext] completion in
                 guard let self, let walletContext, self.tonConnectRequestId == active.id else {
                     completion(.failure(.unavailable))
                     return
@@ -1516,7 +1679,11 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
                     return
                 }
                 self.tonConnectControllerClosed(id: active.id, walletContext: walletContext)
-            })
+            }) else {
+                self.tonConnectCancelled = true
+                self.tonConnectControllerClosed(id: active.id, walletContext: walletContext)
+                return
+            }
             self.tonConnectDismiss = result.1
             showModal(with: result.0, for: self.window)
         case .processing:
@@ -1591,25 +1758,15 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         }
     }
 
-    func splitViewDidNeedFullsize(controller: ViewController) {
-        
-    }
-    
     func splitViewIsCanMinimisize() -> Bool {
         return self.leftController.isCanMinimisize();
-    }
-    
-    func splitViewDrawBorder() -> Bool {
-        return false
     }
     
     deinit {
         self.loggedOutDisposable.dispose()
         window.removeAllHandlers(for: self)
         altTabPreloadDisposable.dispose()
-        settingsDisposable.dispose()
         suggestedLocalizationDisposable.dispose()
-        audioDisposable.dispose()
         alertsDisposable.dispose()
         termDisposable.dispose()
         viewer?.close()
@@ -1642,9 +1799,10 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
 
     @objc private func handleFullScreenDidChange(_ notification: Notification) {
         isInFullScreenTransition = false
+        updateSplitChrome(for: view.splitView.layoutState)
         if pendingApplyWindowChrome {
             pendingApplyWindowChrome = false
-            applyWindowChrome(forState: self.view.splitView.state)
+            applyWindowChrome(forState: self.view.splitView.layoutState)
         }
         if let mode = appliedChromeMode {
             window.applyCornerRadius(for: mode)
@@ -1656,8 +1814,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             pendingApplyWindowChrome = true
             return
         }
-        let hasLeftSidebar = !(folders?.isEmpty ?? true) && (folders?.sidebar ?? false)
-        let mode: Window.ChromeMode = (state == .single && !hasLeftSidebar) ? .compact : .standard
+        let mode: Window.ChromeMode = (state == .single && !hasFoldersSidebar) ? .compact : .standard
         if appliedChromeMode == mode {
             return
         }

@@ -1,4 +1,5 @@
 import Foundation
+import LoomAssetWire
 
 public enum LocalWebWidgetState {
     public static let maxBytes = 512 * 1024
@@ -12,6 +13,26 @@ public enum LocalWebWidgetState {
             return nil
         }
         return String(page.dropLast(".html".count)) + ".state.json"
+    }
+
+    public static func encode(_ state: [String: String]) -> Data? {
+        try? LoomAssetValuePayload.encode(.record(state.mapValues { .string($0) }), limits: .localWidgetStorage)
+    }
+
+    public static func decode(_ data: Data) -> (values: [String: Any], legacy: Bool)? {
+        if let value = try? LoomAssetValuePayload.decode(data, limits: .localWidgetStorage) {
+            guard case let .record(record) = value else { return nil }
+            var values: [String: Any] = [:]
+            for (key, item) in record {
+                guard case let .string(text) = item else { return nil }
+                values[key] = text
+            }
+            return (values, false)
+        }
+        guard data.first == UInt8(ascii: "{"), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        return (object, true)
     }
 
     public static func bytes(_ state: [String: String]) -> Int {
@@ -221,15 +242,26 @@ public final class LocalWebWidgetStateStore {
             return state
         }
         var loaded: [String: String] = [:]
+        var legacy = false
         if let url = url(page), FileManager.default.fileExists(atPath: url.path) {
-            guard let data = try? AIAssistantEncryptedStorage.read(from: url), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            guard let data = try? AIAssistantEncryptedStorage.read(from: url), let stored = LocalWebWidgetState.decode(data) else {
                 unavailable.insert(page)
                 return [:]
             }
-            loaded = LocalWebWidgetState.apply(object.map { ["op": "set", "key": $0.key, "value": $0.value] }, to: [:]).state
+            loaded = LocalWebWidgetState.apply(stored.values.map { ["op": "set", "key": $0.key, "value": $0.value] }, to: [:]).state
+            legacy = stored.legacy
         }
         unavailable.remove(page)
         states[page] = loaded
+        if legacy, directory != nil {
+            dirty.insert(page)
+            if !scheduled {
+                scheduled = true
+                queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    self?.write()
+                }
+            }
+        }
         return loaded
     }
 
@@ -300,7 +332,7 @@ public final class LocalWebWidgetStateStore {
                 continue
             }
             guard let state else { continue }
-            if let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) {
+            if let data = LocalWebWidgetState.encode(state) {
                 do {
                     try AIAssistantEncryptedStorage.write(data, to: url)
                 } catch {

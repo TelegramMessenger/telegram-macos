@@ -1,4 +1,3 @@
-import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import Postbox
@@ -9,133 +8,28 @@ import AlertsUI
 import AvatarEditorUI
 import ImageCanvasUI
 import EntertainmentUI
-import InputDataUI
-import GeneralRows
 import TelegramContext
+import DiceCache
 import TelegramTheme
 import LocationUI
 import CoreLocation
+import MapKit
 import Localization
 import TelegramMediaUtils
+import ChatUI
+import InputDataUI
 
 func installStoriesUIHooks() {
-    var hooks = StoriesHooks(navigateToChat: { navigation, context, chatLocation in
-        navigateToChat(navigation: navigation, context: context as! AccountContext, chatLocation: chatLocation)
-    }, pushPeerInfo: { navigation, context, peerId in
-        PeerInfoController.push(navigation: navigation, context: context as! AccountContext, peerId: peerId)
-    }, pushMyStories: { context in
-        PeerMediaController.pushMyStories(context: context as! AccountContext)
-    }, pushStoryMedia: { context, peerId, listContext, standalone, isArchived in
-        StoryMediaController.push(context: context as! AccountContext, peerId: peerId, listContext: listContext, standalone: standalone, isArchived: isArchived)
-    }, generateLiveStreamBadge: { fontSize, outerColor in
+    var hooks = StoriesHooks(generateLiveStreamBadge: { fontSize, outerColor in
         return generateLiveStreamBadge(fontSize: fontSize, outerColor: outerColor)
-    }, showListStory: { context, listContext, peerId, initialId in
-        StoryModalController.ShowListStory(context: context as! AccountContext, listContext: listContext, peerId: peerId, initialId: initialId)
-    }, makeStoryMonthRowItem: { initialSize, stableId, context, standalone, peerId, peerReference, items, selected, pinnedIds, rowCount, viewType, openStory, toggleSelected, menuItems, presentation in
-        return StoryMonthRowItem(initialSize, stableId: stableId, context: context as! AccountContext, standalone: standalone, peerId: peerId, peerReference: peerReference, items: items, selected: selected, pinnedIds: pinnedIds, rowCount: rowCount, viewType: viewType, openStory: openStory, toggleSelected: toggleSelected, menuItems: menuItems, presentation: presentation)
-    }, executeInApp: { link in
-        switch link {
-        case let .external(link, confirm):
-            execute(inapp: .external(link: link, confirm))
-        }
-    }, showShareLink: { context, link, window in
-        showModal(with: ShareModalController(ShareLinkObject(context, link: link)), for: window)
     }, generateTheme: { palette, cloudTheme, bubbled, fontSize, wallpaper in
         return generateTheme(palette: palette, cloudTheme: cloudTheme, bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper)
-    }, pushPeerInfoIfNeeded: { context, peerId in
-        let controller = context.bindings.rootNavigation().controller as? PeerInfoController
-
-        if controller?.peerId != peerId {
-            PeerInfoController.push(navigation: context.bindings.rootNavigation(), context: context as! AccountContext, peerId: peerId)
-        }
-    }, showShareStory: { context, media, hasLink, storyId, repostAction, presentation in
-        let additionTopItems: ShareAdditionItems = .init(items: [.init(peer: TelegramStoryRepostPeerObject(), status: strings().storyRepostToMy)], topSeparator: "", bottomSeparator: "", selectable: false)
-
-        showModal(with: ShareModalController(ShareStoryObject(context, media: media, hasLink: hasLink, storyId: storyId, additionTopItems: additionTopItems, repostAction: {
-            repostAction()
-        }), presentation: presentation), for: context.window)
     }, findShareModal: { controller in
-        return findModal(ShareModalController.self, isAboveTo: controller)
-    }, makeInAppLink: { url, context, openInfo in
-        return inApp(for: url, context: context as? AccountContext, openInfo: openInfo)
+        return findModal(LoomModalController.self, isAboveTo: controller)
     }, executeInAppLink: { link, afterComplete in
         execute(inapp: link as! inAppLink, afterComplete: afterComplete)
-    }, makeSliderContextMenuItem: { volume, minValue, maxValue, midValue, drawable, drawable_muted, didUpdateValue in
-        return SliderContextMenuItem(volume: volume, minValue: minValue, maxValue: maxValue, midValue: midValue, drawable: drawable, drawable_muted: drawable_muted, didUpdateValue)
-    }, storiesBlockedPeersContext: { context in
-        return (context as! AccountContext).storiesBlockedPeersContext
     })
-    hooks.showListStoryWithContext = { context, listContext, peerId, initialId, analyticsContext in
-        StoryModalController.ShowListStory(context: context as! AccountContext, listContext: listContext, peerId: peerId, initialId: initialId, analyticsContext: analyticsContext)
-    }
-    hooks.makeStoryCanvas = { context, image, setup, previous, apply, cancel in
-        let previous = previous as? RetainedStoryCanvasEdits
-        let referenceSize = CGSize(width: image.width, height: image.height)
-        var entities = previous?.entities.map { $0.cameraInsetFitted(to: referenceSize) } ?? []
-        if let legacyLink = setup.legacyLink {
-            entities.append(EditImageCanvasLink.migrate(url: legacyLink.url, title: legacyLink.title, coordinates: legacyLink.area.coordinates,
-                referenceSize: CGSize(width: image.width, height: image.height)))
-        }
-        var applied = false
-        let editor = EditImageCanvasController(image: image, actions: previous?.paintings ?? [], entities: entities,
-            context: context, updatedImage: { paintings, entities in
-                applied = true
-                apply(paintings.isEmpty && entities.isEmpty ? nil : RetainedStoryCanvasEdits(paintings: paintings, entities: entities))
-            }, closeHandler: {
-                if !applied {
-                    cancel()
-                }
-            }, alone: true)
-        editor.embeddedInStory = true
-        editor.storyPreviewFrame = setup.previewFrame
-        editor.pickStoryLocation = { window, previous, completion in
-            let coordinate = previous.map { CLLocationCoordinate2D(latitude: $0.venue.latitude, longitude: $0.venue.longitude) } ?? setup.sourceLocation
-            let picker = LocationModalController(storyContext: context, coordinate: coordinate) { venue, title, country in
-                completion(EditImageCanvasLocation(venue: venue, title: title, countryCode: country))
-            }
-            showModal(with: picker, for: window)
-        }
-        let defaultLimit = EngineConfiguration.UserLimits.defaultValue.maxStoriesLinksCount
-        let configuredLimit = context.appConfiguration.data?["stories_area_url_max"] as? Double
-        if let configuredLimit, configuredLimit.isFinite, configuredLimit >= 0, configuredLimit <= Double(Int32.max) {
-            editor.maximumStoryLinks = Int(configuredLimit)
-        } else {
-            editor.maximumStoryLinks = Int(defaultLimit)
-        }
-        editor.pickStoryLink = { window, existing, completion in
-            guard existing != nil || context.isPremium else {
-                FeatureNavigationHooks.shared.showPremiumBoarding(context, window, nil, false, theme)
-                return
-            }
-            showModal(with: storyLinkPicker(context: context, existing: existing, completion: completion), for: window)
-        }
-        let reactionLimitKey = "stories_suggested_reactions_limit_" + (context.isPremium ? "premium" : "default")
-        let reactionLimit = context.appConfiguration.data?[reactionLimitKey] as? Double
-        if let reactionLimit, reactionLimit.isFinite, reactionLimit >= 0, reactionLimit <= Double(Int32.max) {
-            editor.maximumStoryReactions = Int(reactionLimit)
-        } else {
-            editor.maximumStoryReactions = Int(EngineConfiguration.UserLimits.defaultValue.maxStoriesSuggestedReactions)
-        }
-        editor.loadStoryHeartArtwork = {
-            context.engine.stickers.availableReactions() |> take(1)
-                |> mapToSignal { available -> Signal<EditImageCanvasReaction?, NoError> in
-                    guard let heart = available?.reactions.first(where: { $0.value == .builtin("❤") }) else { return .single(nil) }
-                    return storyReactionArtwork(account: context.account, reaction: heart.value, file: heart.staticIcon._parse(), useFallback: false)
-                } |> deliverOnMainQueue
-        }
-        editor.makeStoryReactionPicker = { current, completion in
-            return storyReactionPicker(context: context as! AccountContext, current: current, completion: completion)
-        }
-        editor.loadStoryWeather = { storyWeather(context: context) }
-        switch setup.tool {
-        case .draw: break
-        case .text: editor.initialTool = .text
-        case .stickers: editor.initialTool = .stickers
-        case .link: editor.initialTool = .link
-        case let .preview(point): editor.initialTool = .storyPreview(point)
-        }
-        return editor
-    }
+    hooks.loomEnvironment = telegramLoomEnvironment
     hooks.makeStoryCameraInset = { photo, frame, referenceSize in
         EditImageCanvasEntity.cameraInset(photo, frame: frame, referenceSize: referenceSize).map {
             RetainedStoryCanvasEdits(paintings: [], entities: [$0])
@@ -145,28 +39,86 @@ func installStoriesUIHooks() {
         let restored = try EditImageCanvasArchive.decode(data)
         return RetainedStoryCanvasEdits(paintings: restored.paintings, entities: restored.entities)
     }
-    hooks.cropStoryPhoto = { context, window, url, completion in
-        EditImageModalController.load(url, context: context, settings: .disableSizes(dimensions: .x9_16, circle: false), canCutOut: true, allowsAnimation: true) { editor in
-            guard let editor else {
-                completion(nil)
-                alert(for: window, info: strings().unknownError)
-                return
-            }
-            var completed = false
-            let finish: (URL?) -> Void = { result in
-                guard !completed else { return }
-                completed = true
-                completion(result)
-            }
-            _ = (editor.result |> take(1) |> deliverOnMainQueue).startStandalone(next: { editedURL, _ in
-                finish(editedURL == url ? nil : editedURL)
-            }, completed: {
-                finish(nil)
-            })
-            showModal(with: editor, for: window)
-        }
+    hooks.reverseGeocodeCityStreet = { latitude, longitude in
+        return reverseGeocodeLocation(latitude: latitude, longitude: longitude) |> map { ($0?.city, $0?.street) }
+    }
+    hooks.configureLocationPinMap = { map, coordinate in
+        map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
+        map.focusVenue(at: coordinate)
+    }
+    hooks.dequeueLocationPinView = { mapView, annotation in
+        return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
     }
     StoriesHooks.install(hooks)
+}
+
+func makeStoryCanvasController(context: any AccountContextProtocol, image: CGImage, setup: StoryCanvasSetup, previous: (any StoryCanvasEdits)?, apply: @escaping ((any StoryCanvasEdits)?) -> Void, cancel: @escaping () -> Void) -> ViewController? {
+    let previous = previous as? RetainedStoryCanvasEdits
+    let referenceSize = CGSize(width: image.width, height: image.height)
+    var entities = previous?.entities.map { $0.cameraInsetFitted(to: referenceSize) } ?? []
+    if let legacyLink = setup.legacyLink {
+        entities.append(EditImageCanvasLink.migrate(url: legacyLink.url, title: legacyLink.title, coordinates: legacyLink.area.coordinates,
+            referenceSize: CGSize(width: image.width, height: image.height)))
+    }
+    var applied = false
+    var options = EditImageCanvasOptions(embeddedInStory: true, storyPreviewFrame: setup.previewFrame, alone: true)
+    options.pickStoryLocation = { window, previous, completion in
+        let coordinate = previous.map { CLLocationCoordinate2D(latitude: $0.venue.latitude, longitude: $0.venue.longitude) } ?? setup.sourceLocation
+        guard let picker = LocationModalController(storyContext: context, coordinate: coordinate, selection: { venue, title, country in
+            completion(EditImageCanvasLocation(venue: venue, title: title, countryCode: country))
+        }) else { return }
+        showModal(with: picker, for: window)
+    }
+    let defaultLimit = EngineConfiguration.UserLimits.defaultValue.maxStoriesLinksCount
+    let configuredLimit = context.appConfiguration.data?["stories_area_url_max"] as? Double
+    if let configuredLimit, configuredLimit.isFinite, configuredLimit >= 0, configuredLimit <= Double(Int32.max) {
+        options.maximumStoryLinks = Int(configuredLimit)
+    } else {
+        options.maximumStoryLinks = Int(defaultLimit)
+    }
+    options.pickStoryLink = { window, existing, completion in
+        guard existing != nil || context.isPremium else {
+            AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, theme, nil))
+            return
+        }
+        if let controller = StoryLinkPickerController(context: context, existing: existing, completion: completion) {
+            showModal(with: controller, for: window)
+        }
+    }
+    let reactionLimitKey = "stories_suggested_reactions_limit_" + (context.isPremium ? "premium" : "default")
+    let reactionLimit = context.appConfiguration.data?[reactionLimitKey] as? Double
+    if let reactionLimit, reactionLimit.isFinite, reactionLimit >= 0, reactionLimit <= Double(Int32.max) {
+        options.maximumStoryReactions = Int(reactionLimit)
+    } else {
+        options.maximumStoryReactions = Int(EngineConfiguration.UserLimits.defaultValue.maxStoriesSuggestedReactions)
+    }
+    options.loadStoryHeartArtwork = {
+        context.engine.stickers.availableReactions() |> take(1)
+            |> mapToSignal { available -> Signal<EditImageCanvasReaction?, NoError> in
+                guard let heart = available?.reactions.first(where: { $0.value == .builtin("❤") }) else { return .single(nil) }
+                return storyReactionArtwork(account: context.account, reaction: heart.value, file: heart.staticIcon._parse(), useFallback: false)
+            } |> deliverOnMainQueue
+    }
+    options.makeStoryReactionPicker = { current, completion in
+        return storyReactionPicker(context: context as! AccountContext, current: current, completion: completion)
+    }
+    options.loadStoryWeather = { storyWeather(context: context) }
+    switch setup.tool {
+    case .draw: break
+    case .text: options.initialTool = .text
+    case .stickers: options.initialTool = .stickers
+    case .link: options.initialTool = .link
+    case let .preview(point): options.initialTool = .storyPreview(point)
+    }
+    return EditImageCanvasStoryController(image: image, actions: previous?.paintings ?? [], entities: entities,
+        context: context, updatedImage: { paintings, entities in
+            applied = true
+            apply(paintings.isEmpty && entities.isEmpty ? nil : RetainedStoryCanvasEdits(paintings: paintings, entities: entities))
+        }, closeHandler: {
+            if !applied {
+                cancel()
+            }
+        }, options: options)
 }
 
 private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
@@ -239,229 +191,6 @@ private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
     }
 }
 
-private struct StoryLinkFormState: Equatable {
-    var address: String
-    var title: String
-    var preview: EditImageCanvasLinkPreview?
-    var loading: Bool
-
-    init(_ existing: EditImageCanvasLink?) {
-        address = existing?.url ?? ""
-        title = existing?.title ?? ""
-        preview = existing?.preview
-        loading = existing != nil && preview == nil
-    }
-
-    var link: EditImageCanvasLink? {
-        guard var link = EditImageCanvasLink(address: address, title: title) else { return nil }
-        link.preview = preview
-        return link
-    }
-
-    var url: String? { EditImageCanvasLink(address: address, title: "")?.url }
-
-    mutating func update(address: String, title: String) {
-        let previousURL = url
-        self.address = address
-        self.title = title
-        if url != previousURL {
-            preview = nil
-            loading = url != nil
-        }
-    }
-
-    mutating func accept(_ result: EditImageCanvasLinkPreview?, for url: String) {
-        guard self.url == url else { return }
-        loading = false
-        var result = result
-        if let preview {
-            result?.isVisible = preview.isVisible
-            result?.positionBelowText = preview.positionBelowText
-            result?.largeMedia = preview.largeMedia
-        }
-        preview = result
-    }
-}
-
-private func storyLinkWebpagePreview(account: Account, url: String) -> Signal<EditImageCanvasLinkPreview?, NoError> {
-    return webpagePreview(account: account, urls: [url])
-        |> filter { $0 != .progress }
-        |> take(1)
-        |> timeout(8, queue: .mainQueue(), alternate: .single(.result(nil)))
-        |> mapToSignal { result -> Signal<EditImageCanvasLinkPreview?, NoError> in
-            guard case let .result(resolved?) = result, case let .Loaded(content) = resolved.webpage.content else { return .single(nil) }
-            let site = content.websiteName ?? content.displayUrl
-            let headline = content.title ?? ""
-            let preview = EditImageCanvasLinkPreview(site: site, headline: headline == site ? "" : headline, summary: content.text ?? "")
-            let image: TelegramMediaImage?
-            if let photo = content.image {
-                image = photo
-            } else if let file = content.file, let id = file.id, !file.previewRepresentations.isEmpty {
-                image = TelegramMediaImage(imageId: id, representations: file.previewRepresentations,
-                    immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: file.partialReference, flags: [])
-            } else {
-                image = nil
-            }
-            guard let image, !image.representations.isEmpty else { return .single(preview) }
-            let reference = ImageMediaReference.webPage(webPage: WebpageReference(resolved.webpage), media: image)
-            let thumbnail = chatWebpageSnippetPhotoData(account: account, imageRefence: reference, small: false)
-                |> filter { $0 != nil }
-                |> take(1)
-                |> timeout(8, queue: .mainQueue(), alternate: .single(nil))
-                |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-                |> map { bytes -> EditImageCanvasLinkPreview? in
-                    guard let bytes else { return preview }
-                    var updated = preview
-                    updated.setThumbnail(bytes)
-                    return updated
-                }
-            return .single(preview) |> then(thumbnail)
-        }
-}
-
-private final class StoryLinkPreviewRowItem: GeneralRowItem {
-    let image: CGImage
-    private let label: String
-
-    init(_ initialSize: NSSize, stableId: AnyHashable, image: CGImage, label: String) {
-        self.image = image
-        self.label = label
-        super.init(initialSize, height: CGFloat(image.height) / 2 + 12, stableId: stableId)
-    }
-
-    override func viewClass() -> AnyClass { StoryLinkPreviewRowView.self }
-    override var accessibilityLabel: String? { label }
-    override var accessibilityIncludesChildren: Bool { false }
-}
-
-private final class StoryLinkPreviewRowView: TableRowView {
-    private let preview = ImageView()
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        preview.isAccessibilityDecorative = true
-        addSubview(preview)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func set(item: TableRowItem, animated: Bool) {
-        super.set(item: item, animated: animated)
-        guard let item = item as? StoryLinkPreviewRowItem else { return }
-        preview.image = item.image
-        preview.setFrameSize(CGSize(width: CGFloat(item.image.width) / 2, height: CGFloat(item.image.height) / 2))
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        preview.center()
-    }
-}
-
-private func storyLinkPicker(context: any AccountContextProtocol, existing: EditImageCanvasLink?,
-                             completion: @escaping (EditImageCanvasLink) -> Void) -> InputDataModalController {
-    let address = InputDataIdentifier("story_link_address")
-    let title = InputDataIdentifier("story_link_title")
-    let initial = StoryLinkFormState(existing)
-    var current = initial
-    let state = ValuePromise(initial, ignoreRepeated: true)
-    let update: ((inout StoryLinkFormState) -> Void) -> Void = { mutate in
-        mutate(&current)
-        state.set(current)
-    }
-    let titleText = strings().storiesHooksInstallStoryLink
-    let addressPlaceholder = strings().storiesHooksInstallAddressPlaceholder
-    let titlePlaceholder = strings().storiesHooksInstallLinkLabelPlaceholder
-    let showPreview = strings().storiesHooksInstallShowWebpagePreview
-    let belowLabel = strings().storiesHooksInstallPreviewBelowLink
-    let largeThumbnail = strings().storiesHooksInstallLargeThumbnail
-    let loadingText = strings().storiesHooksInstallLoadingPreview
-    let makeToggle: (String, String, Bool, Int32, GeneralViewType, @escaping () -> Void) -> InputDataEntry = { id, text, value, index, viewType, action in
-        .general(sectionId: 2, index: index, value: .none, error: nil, identifier: InputDataIdentifier(id),
-            data: InputDataGeneralData(name: text, color: theme.colors.text, type: .switchable(value), viewType: viewType,
-                switchAction: action, autoswitch: false))
-    }
-    let data = state.get() |> map { value -> InputDataSignalValue in
-        var entries: [InputDataEntry] = [
-            .sectionId(0, type: .customModern(10)),
-            .input(sectionId: 1, index: 0, value: .string(value.address), error: nil, identifier: address, mode: .plain,
-                data: InputDataRowData(viewType: .firstItem), placeholder: nil, inputPlaceholder: addressPlaceholder, filter: { $0 }, limit: 4096),
-            .input(sectionId: 1, index: 1, value: .string(value.title), error: nil, identifier: title, mode: .plain,
-                data: InputDataRowData(viewType: .lastItem), placeholder: nil, inputPlaceholder: titlePlaceholder, filter: { $0 }, limit: 80),
-            .sectionId(1, type: .customModern(10))
-        ]
-        if let link = value.link, let preview = value.preview {
-            if preview.isVisible, let image = link.previewImage(width: 284, dark: existing?.usesDarkPreview ?? false) {
-                let label = [preview.site, preview.headline, preview.summary].filter { !$0.isEmpty }.joined(separator: ". ")
-                entries.append(.custom(sectionId: 2, index: 0, value: .none, identifier: InputDataIdentifier("story_link_preview"),
-                    equatable: .init(link), comparable: nil, item: { initialSize, stableId in
-                        StoryLinkPreviewRowItem(initialSize, stableId: stableId, image: image, label: label)
-                    }))
-            }
-            entries.append(makeToggle("story_link_visibility", showPreview, preview.isVisible, 1, preview.isVisible ? .firstItem : .singleItem) {
-                update { $0.preview?.isVisible.toggle() }
-            })
-            if preview.isVisible {
-                entries.append(makeToggle("story_link_position", belowLabel, preview.positionBelowText, 2, preview.hasImage ? .innerItem : .lastItem) {
-                    update { $0.preview?.positionBelowText.toggle() }
-                })
-                if preview.hasImage {
-                    entries.append(makeToggle("story_link_media", largeThumbnail, preview.largeMedia, 3, .lastItem) {
-                        update { $0.preview?.largeMedia.toggle() }
-                    })
-                }
-            }
-        } else if value.loading {
-            entries.append(.desc(sectionId: 2, index: 0, text: .plain(loadingText),
-                data: InputDataGeneralTextData(color: theme.colors.grayText, viewType: .textTopItem)))
-        }
-        entries.append(.sectionId(2, type: .customModern(10)))
-        return InputDataSignalValue(entries: entries)
-    }
-    let lookup = MetaDisposable()
-    var close: (() -> Void)?
-    var updateDone: ((Bool) -> Void)?
-    let controller = InputDataController(dataSignal: data, title: titleText, validateData: { values in
-        var accepted = current
-        accepted.update(address: values[address]?.stringValue ?? "", title: values[title]?.stringValue ?? "")
-        guard let link = accepted.link else { return .fail(.fields([address: .shake])) }
-        lookup.dispose()
-        close?()
-        completion(link)
-        return .none
-    }, updateDatas: { values in
-        update { $0.update(address: values[address]?.stringValue ?? "", title: values[title]?.stringValue ?? "") }
-        updateDone?(current.url != nil)
-        return .none
-    })
-    let interactions = ModalInteractions(acceptTitle: strings().modalDone, accept: { [weak controller] in
-        controller?.validateInputValues()
-    }, singleButton: true)
-    let modal = InputDataModalController(controller, modalInteractions: interactions, size: NSMakeSize(340, 240))
-    modal.onDeinit = { lookup.dispose() }
-    close = { [weak modal] in modal?.close() }
-    updateDone = { [weak interactions] enabled in interactions?.updateEnables(enabled) }
-    controller.leftModalHeader = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak modal] in modal?.close() })
-    controller.didAppear = { controller in
-        controller.makeFirstResponderIfPossible(for: address, focusIdentifier: nil, scrollDown: false, scrollIfNeeded: true)
-        updateDone?(current.url != nil)
-    }
-
-    let request = state.get() |> map { $0.url } |> distinctUntilChanged
-        |> mapToSignal { url -> Signal<(String, EditImageCanvasLinkPreview?), NoError> in
-            guard let url else { return .complete() }
-            if url == initial.url, let preview = initial.preview { return .single((url, preview)) }
-            return .single(url) |> delay(0.45, queue: .mainQueue()) |> mapToSignal { url in
-                storyLinkWebpagePreview(account: context.account, url: url) |> map { (url, $0) }
-            }
-        } |> deliverOnMainQueue
-    lookup.set(request.start(next: { url, preview in
-        update { $0.accept(preview, for: url) }
-    }))
-    return modal
-}
-
 private func storyReactionArtwork(account: Account, reaction: MessageReaction.Reaction, file: TelegramMediaFile,
                                   useFallback: Bool = true) -> Signal<EditImageCanvasReaction?, NoError> {
     return imageCanvasStickerPreview(account: account, file: file, size: CGSize(width: 384, height: 384))
@@ -469,21 +198,22 @@ private func storyReactionArtwork(account: Account, reaction: MessageReaction.Re
         |> map { image in
             var resolved = image
             if resolved == nil, useFallback, case let .builtin(value) = reaction {
-                resolved = ImageCanvasUIHooks.emojiImage(value)
+                resolved = editImageCanvasEmojiImage(value)
             }
             return resolved.map { EditImageCanvasReaction(reaction: reaction, image: $0, isTemplate: file.isCustomTemplateEmoji) }
         }
 }
 
 private func storyReactionPicker(context: AccountContext, current: MessageReaction.Reaction,
-                                 completion: @escaping (EditImageCanvasReaction) -> Void) -> ViewController {
+                                 completion: @escaping (EditImageCanvasReaction) -> Void) -> ViewController? {
     let selection: EmojiesSectionRowItem.SelectedItem.Source?
     switch current {
     case let .builtin(value): selection = .builtin(value)
     case let .custom(fileId): selection = .custom(fileId)
     case .stars: selection = nil
     }
-    let picker = EmojiesController(context, mode: .reactions, selectedItems: selection.map { [.init(source: $0, type: .normal)] } ?? [])
+    let panel = EmojiesPanel(selectedItems: selection.map { [.init(source: $0, type: .normal)] } ?? [])
+    guard let picker = EmojiesController(context, mode: .reactions, panel: panel) else { return nil }
     let interactions = EntertainmentInteractions(.emoji, peerId: context.peerId)
     let request = MetaDisposable()
     let visibility = picker.viewOnStage |> deliverOnMainQueue
@@ -506,7 +236,7 @@ private func storyReactionPicker(context: AccountContext, current: MessageReacti
                 } else if file.isCustomEmoji {
                     guard context.isPremium else {
                         picker?.closePopover()
-                        FeatureNavigationHooks.shared.showPremiumBoarding(context, context.window, .premiumStickers, false, nil)
+                        AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .premiumStickers, false, nil, nil))
                         return .complete()
                     }
                     reaction = .custom(file.fileId.id)
@@ -521,11 +251,11 @@ private func storyReactionPicker(context: AccountContext, current: MessageReacti
                 picker.closePopover()
                 completion(selected)
             } else if let window = picker.window {
-                showModalText(for: window, text: strings().storiesHooksInstallReactionLoadFailed)
+                showModalText(for: window, text: L.storiesHooksInstall.reactionLoadFailed)
             }
         }))
     }
-    picker.update(with: interactions, chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
+    panel.update(with: interactions, chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
     return picker
 }
 

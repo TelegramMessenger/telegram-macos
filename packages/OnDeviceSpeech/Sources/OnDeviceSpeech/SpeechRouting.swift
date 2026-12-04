@@ -54,6 +54,7 @@ public struct SpeechRoute: Equatable, Sendable {
     internal let key: String
     internal let candidates: [String]
     public let languages: [String]
+    public var modelKey: String { key }
 
     public static func == (lhs: SpeechRoute, rhs: SpeechRoute) -> Bool {
         return lhs.key == rhs.key && lhs.languages == rhs.languages

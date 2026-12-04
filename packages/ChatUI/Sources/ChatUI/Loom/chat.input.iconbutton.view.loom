@@ -1,0 +1,54 @@
+import chatInputAttach
+import chatInputAI
+import chatInputExpand
+component ChatInputIconButtonPartBody(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack {
+        if s.tap {
+            ZStack {
+                Image(s.icon)
+                    .frame(width: s.iw, height: s.ih)
+                    .opacity(s.held == true ? 0 : 1)
+                    .crossfade()
+                    .id(idp + "icon")
+            }
+                .fillWidth()
+                .fillHeight()
+                .pressScale(s.press)
+                .pressOpacity(1)
+                .accessibility(key == "" ? "" : s.label, role: key == "" ? "none" : "button")
+                .onTap { if s.role == "ai" { chatInputAI.tap() } else if s.role == "expand" { chatInputExpand.tap() } else { chatInputAttach.tap() } }
+                .onLongPress { if s.role == "ai" { chatInputAI.long() } else if s.role == "expand" { chatInputExpand.long() } else { chatInputAttach.long() } }
+                .onMenu { if s.role == "ai" { chatInputAI.menu() } else if s.role == "expand" { chatInputExpand.menu() } else { chatInputAttach.menu() } }
+                .onDrag { if key != "" { if s.role == "ai" { chatInputAI.drag(dx, dy, ended) } else if s.role == "expand" { chatInputExpand.drag(dx, dy, ended) } else { chatInputAttach.drag(dx, dy, ended) } } }
+                .id(idp + "button")
+        } else {
+            Image(s.icon)
+                .frame(width: s.iw, height: s.ih)
+                .opacity(s.held == true ? 0 : 1)
+                .crossfade()
+                .id(idp + "icon")
+        }
+    }
+        .fillWidth()
+        .fillHeight()
+        .id(idp + "slot")
+        .accessibility(role: key == "" ? "none" : (s.role == "attach" ? "" : "group"))
+}
+
+component ChatInputIconButtonPart(key, st) {
+    if key == "" {
+        ChatInputIconButtonPartBody(key: key, st: st)
+    } else {
+        ZStack {
+            if st.s.off != true {
+                ChatInputIconButtonPartBody(key: key, st: st)
+                    .transition("grow@1|shrink@0.01")
+                    .animation(duration: st.s.anim == true ? 0.2 : 0, curve: "easeOut")
+            }
+        }
+            .fillWidth()
+            .fillHeight()
+    }
+}

@@ -66,7 +66,8 @@ final class WalletSendOpening {
     var isReady: () -> Bool = { false }
     var updateAmount: (WalletSendAmountIntro?) -> Void = { _ in }
     var updateRecipient: (Double?) -> Void = { _ in }
-    var risingViews: () -> [NSView] = { [] }
+    var recipientFinishing: (_ start: Double, _ from: Double) -> Void = { _, _ in }
+    var risingLayers: () -> [CALayer] = { [] }
 
     init(now: @escaping () -> Double = CACurrentMediaTime) {
         self.now = now
@@ -85,6 +86,7 @@ final class WalletSendOpening {
         if animated, let start = self.start, self.pendingFinish == nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let now = self.now()
             self.pendingFinish = (now, WalletSendAmountIntro(time: now - start), now - start)
+            self.recipientFinishing(now, now - start)
             self.removeRising()
             self.update()
             return
@@ -102,8 +104,8 @@ final class WalletSendOpening {
     }
 
     private func removeRising() {
-        for view in self.risingViews() {
-            view.layer?.removeAnimation(forKey: Self.animationKey)
+        for layer in self.risingLayers() {
+            layer.removeAnimation(forKey: Self.animationKey)
         }
     }
 
@@ -144,7 +146,7 @@ final class WalletSendOpening {
         NSAnimationContext.current.duration = 0.0
         NSAnimationContext.current.timingFunction = nil
         NSAnimationContext.current.allowsImplicitAnimation = false
-        for view in self.risingViews() where view.layer?.animation(forKey: Self.animationKey) == nil {
+        for layer in self.risingLayers() where layer.animation(forKey: Self.animationKey) == nil {
             let duration = self.pendingFinish.map { max(0.0, Self.finishDuration - (now - $0.start)) } ?? max(0.0, WalletSendAmountIntro.duration - elapsed)
             guard duration > 0.0 else { continue }
             let samples = max(2, Int(ceil(duration * 120.0)))
@@ -160,7 +162,7 @@ final class WalletSendOpening {
             animation.duration = duration
             animation.isAdditive = true
             animation.calculationMode = .linear
-            view.layer?.add(animation, forKey: Self.animationKey)
+            layer.add(animation, forKey: Self.animationKey)
         }
         NSAnimationContext.endGrouping()
         if self.animator == nil {

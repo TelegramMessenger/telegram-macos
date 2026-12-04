@@ -850,7 +850,7 @@ private struct SubmoduleSuppressedCollectibles {
     }
 }
 
-final class WalletSubmoduleCompatibilityTests: XCTestCase {
+final class WalletSubmoduleCompatibilityTests: WalletUITestCase {
     private let walletAddress = "0:" + String(repeating: "1", count: 64)
     private let otherAddress = "0:" + String(repeating: "2", count: 64)
 

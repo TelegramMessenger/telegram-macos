@@ -1,0 +1,71 @@
+title "ForumSettings.Title"
+meta analytics = "peer_info.topics"
+meta ready = "data"
+meta priority = "medium"
+
+import forumSettings
+
+state data = ["ready": false, "isForum": false, "mode": "tabs"] from forumSettings.state()
+state pending = nil
+
+component DisplayChoice(id, title, image, selected) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(color(.accent, 0.1)).opacity(selected ? 1 : 0).cornerRadius(12, curve: "continuous").fillWidth().fillHeight()
+        Grid(columns: 2) {
+            Spacer().frame(height: 0)
+            ZStack(alignment: .topLeading) {
+                let previewWidth = 100
+                Image(image).contentMode("stretch").frame(width: previewWidth, height: 110)
+                    .margin(leading: -previewWidth / 2).accessibility(role: "none")
+            }
+        }.spacing(0).margin(top: 7)
+        Text(title).font(size: 12, weight: .medium).smoothFonts().color(selected ? "accent" : "text").lineLimit(1)
+            .textAlign(.center).padding(top: 125).fillWidth().accessibility(role: "none")
+    }.frame(height: 150).pressOpacity(1).id(id)
+        .accessibility(title, role: "button", value: l10n(selected ? "VoiceOver.Common.Selected" : "VoiceOver.Common.NotSelected"))
+        .onTap { emit("chooseMode", id) }
+}
+
+on toggle(id) {
+    if id == "toggle" && data.ready && pending == nil { emit("save", !data.isForum, data.mode) }
+}
+
+on chooseMode(mode) {
+    if data.isForum && pending == nil { emit("save", true, mode) }
+}
+
+on save(isForum, mode) {
+    pending = ["isForum": isForum, "mode": mode]
+    forumSettings.save("saved", isForum, mode)
+}
+
+on saved() { pending = nil }
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .leading) {
+        if data.ready {
+            let settings = pending == nil ? data : pending
+            SectionGap()
+            StickerHeader(source: "lottie:topics", text: l10n("ForumSettings.TopicInfo"))
+            SectionGap()
+            VStack(spacing: 0, alignment: .leading) {
+                Card {
+                    SwitchRow(title: l10n("ForumSettings.Enable"), on: settings.isForum, id: "toggle")
+                }
+                if settings.isForum {
+                    SectionGap()
+                    Header(text: l10n("ForumSettings.DisplayAs"))
+                    Card(trailing: 0) {
+                        Grid(columns: 3) {
+                            DisplayChoice(id: "sidebar", title: l10n("VoiceOver.Forum.Sidebar"), image: "icon.forumSidebar", selected: settings.mode == "sidebar")
+                            DisplayChoice(id: "tabs", title: l10n("ChatList.Monoforum.TabBar.Tabs"), image: "icon.forumTabs", selected: settings.mode == "tabs")
+                            DisplayChoice(id: "list", title: l10n("ChatList.Monoforum.TabBar.List"), image: "icon.forumList", selected: settings.mode == "list")
+                        }.spacing(8).padding(leading: 8, top: 12, bottom: 16, trailing: 8)
+                    }
+                    Footer(text: l10n("ForumSettings.DisplayAs.Info"))
+                }
+            }.frame(maxWidth: 640).alignSelf(.center)
+            SectionGap()
+        }
+    }.pixelCenter().fillWidth()
+}

@@ -29,9 +29,9 @@ struct DecodeResult {
     int32_t status = -1;
     bool connectionFailed = true;
     bool attributed = false;
-    absl::optional<webrtc::VideoFrame> frame;
-    absl::optional<int32_t> decodeTimeMs;
-    absl::optional<uint8_t> qp;
+    std::optional<webrtc::VideoFrame> frame;
+    std::optional<int32_t> decodeTimeMs;
+    std::optional<uint8_t> qp;
 };
 
 class DecoderTransport {

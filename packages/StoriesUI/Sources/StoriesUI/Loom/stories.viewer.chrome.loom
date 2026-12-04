@@ -1,0 +1,449 @@
+title "Telegram.StoryViewerChrome"
+meta assistantTitle = "StorageUsage.KeepMedia.Stories"
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+
+state width = 360
+state height = 640
+
+state bar = [
+    "count": 0,
+    "selected": 0,
+    "seekable": false,
+    "value": 0
+]
+state clock = nil
+state shade = ["hasPrev": false, "hasNext": false, "prev": false, "next": false, "animated": false]
+state pause = ["shown": false, "label": "", "animated": false]
+state ui = ["hidden": false, "animated": false]
+state head = ["visible": false]
+state mute = ["image": "", "label": ""]
+state areas = ["animated": false, "items": []]
+state music = ["on": false]
+state cap = ["on": false]
+state capui = ["hidden": false, "animated": false]
+
+func segmentWidth(count, w) = max(2, (w - 12 - (count - 1) * 2) / max(1, count))
+func segmentX(i, count, w) = 6 + i * (segmentWidth(count, w) + 2)
+func fade() = ui.animated ? 0.2 : 0
+func move() = head.animated ? 0.2 : 0
+
+component SideShade(side, visible, black) {
+    ZStack {}
+        .frame(width: 40, height: height)
+        .gradient(colors: ["#00000000", black, black], stops: [0, 0.7, 1], start: side == "prev" ? [1, 0.5] : [0, 0.5], end: side == "prev" ? [0, 0.5] : [1, 0.5])
+        .margin(leading: side == "prev" ? 0 : width - 40)
+        .opacity(visible ? 1 : 0)
+        .animation(duration: shade.animated ? 0.2 : 0, curve: "easeOut")
+        .hitThrough()
+        .accessibilityRole("none")
+        .id(side + "Shade")
+}
+
+component HeaderText(spans, x, y) {
+    Text(spans: spans)
+        .padding(h: 2, v: 3)
+        .margin(leading: x - 2, top: y - 3)
+        .accessibility(role: "none")
+}
+
+component DateChildren() {
+    if head.live.on {
+        Image("storyChrome:live").frame(width: head.live.w, height: head.live.h)
+            .margin(leading: head.live.x, top: head.live.y)
+            .accessibilityRole("none")
+            .id("liveBadge")
+            .transition("none|fade").animation(duration: move(), curve: "easeOut")
+    }
+    if head.repost.on {
+        ZStack(alignment: .topLeading) {
+            Image("storyChrome:repost").frame(width: head.repost.iconW, height: head.repost.iconH)
+                .margin(leading: head.repost.iconX, top: head.repost.iconY)
+                .accessibilityRole("none")
+            if head.repost.avatar != "" {
+                Image(head.repost.avatar).frame(width: 12, height: 12)
+                    .margin(leading: head.repost.avatarX, top: head.repost.avatarY)
+                    .accessibilityRole("none")
+            }
+        }.frame(width: head.repost.w, height: head.repost.h)
+            .margin(leading: head.repost.x, top: head.repost.y)
+            .id("repost")
+            .transition("none|fade").animation(duration: move(), curve: "easeOut")
+    }
+    if head.byline.on {
+        ZStack(alignment: .topLeading) {
+            Image(head.byline.avatar).frame(width: 12, height: 12)
+                .margin(leading: head.byline.avatarX, top: head.byline.avatarY)
+                .accessibilityRole("none")
+            HeaderText(spans: head.byline.spans, x: head.byline.nameX, y: head.byline.nameY)
+        }.frame(width: head.byline.w, height: head.byline.h)
+            .margin(leading: head.byline.x, top: head.byline.y)
+            .id("byline")
+            .transition("none|fade").animation(duration: move(), curve: "easeOut")
+    }
+    HeaderText(spans: head.date.spans, x: head.date.tx, y: head.date.ty)
+}
+
+component DateRow() {
+    if head.date.on {
+        if head.date.press {
+            ZStack(alignment: .topLeading) {
+                DateChildren()
+            }.frame(width: head.date.w, height: head.date.h)
+                .margin(leading: head.date.x, top: head.date.y)
+                .pressScale(1.03)
+                .id("date")
+                .accessibility(head.author.dateLabel, role: "button")
+                .animation(duration: move(), curve: "easeOut")
+                .onTap { emit("date") }
+                .onLongPress { emit("noop") }
+                .onMenu { emit("rightDown") }
+        } else if head.date.swallow {
+            ZStack(alignment: .topLeading) {
+                DateChildren()
+            }.frame(width: head.date.w, height: head.date.h)
+                .margin(leading: head.date.x, top: head.date.y)
+                .pressScale(1.03)
+                .id("date")
+                .animation(duration: move(), curve: "easeOut")
+                .onTap { emit("noop") }
+                .onLongPress { emit("noop") }
+                .onMenu { emit("rightDown") }
+        } else {
+            ZStack(alignment: .topLeading) {
+                DateChildren()
+            }.frame(width: head.date.w, height: head.date.h)
+                .margin(leading: head.date.x, top: head.date.y)
+                .id("date")
+                .animation(duration: move(), curve: "easeOut")
+        }
+    }
+}
+
+component AuthorButton() {
+    ZStack(alignment: .topLeading) {
+        Image(head.avatar).frame(width: 32, height: 32).accessibilityRole("none").id("avatar")
+        if head.ring != "" {
+            Rect().frame(width: 36, height: 36)
+                .border(head.ring, 1)
+                .cornerRadius(18)
+                .margin(leading: -2, top: -2)
+                .hitThrough()
+                .accessibilityRole("none")
+                .id("ring")
+                .transition("none|fade").animation(duration: move(), curve: "easeOut")
+        }
+        HeaderText(spans: head.title.spans, x: head.title.x, y: head.title.y)
+        DateRow()
+    }.frame(width: head.author.w, height: head.author.h)
+        .margin(leading: head.author.x, top: head.author.y)
+        .pressScale(1.03)
+        .id("authorButton")
+        .accessibility(head.author.label, role: "button", value: head.author.value)
+        .animation(duration: move(), curve: "easeOut")
+        .accessibilityAction([head.date.on ? head.author.dateLabel : ""]) { emit("date") }
+        .onTap { emit("author") }
+        .onLongPress { emit("noop") }
+        .onMenu { emit("rightDown") }
+}
+
+component BarButton(bid, box, image, label, note) {
+    ZStack {
+        Image(image).frame(width: 24, height: 24).contentMode("center").accessibilityRole("none")
+    }.frame(width: 24, height: 24)
+        .margin(leading: box.x, top: box.y)
+        .pressScale(1.03)
+        .id(bid)
+        .accessibility(label, role: "button", value: note)
+        .animation(duration: move(), curve: "easeOut")
+}
+
+component Header() {
+    ZStack(alignment: .topLeading) {
+        ZStack {}
+            .frame(width: width, height: 74)
+            .gradient(colors: ["#00000080", "#00000080", "#00000000"], stops: [0, 0.3, 1], start: [0.5, 0], end: [0.5, 1])
+            .hitThrough()
+            .accessibilityRole("none")
+            .id("headerShadow")
+        AuthorButton()
+        if head.muted.on {
+            BarButton(bid: "mute", box: head.muted, image: mute.image, label: mute.label, note: "")
+                .onTap { emit("mute") }
+                .onLongPress { emit("volume") }
+                .onMenu { emit("volume") }
+        }
+        if head.privacy.on {
+            BarButton(bid: "privacy", box: head.privacy, image: head.privacy.image, label: head.privacy.label, note: head.privacy.value)
+                .onTap { emit("privacy") }
+                .onLongPress { emit("noop") }
+                .onMenu { emit("rightDown") }
+        }
+        if head.more.on {
+            BarButton(bid: "more", box: head.more, image: "storyChrome:more", label: head.more.label, note: "")
+                .onTap { emit("more") }
+                .onLongPress { emit("more") }
+                .onMenu { emit("more") }
+        }
+    }.frame(width: width, height: height)
+        .opacity(ui.hidden ? 0 : 1)
+        .animation(duration: fade(), curve: "easeOut")
+        .id("header")
+}
+
+component MusicBadge() {
+    if music.on {
+        ZStack(alignment: .topLeading) {
+            Image("storyChrome:music").frame(width: music.iconW, height: music.iconH)
+                .margin(leading: music.iconX, top: music.iconY)
+                .accessibilityRole("none")
+            HeaderText(spans: music.titleSpans, x: music.titleX, y: music.titleY)
+            if music.artist {
+                HeaderText(spans: music.dotSpans, x: music.dotX, y: music.dotY)
+                HeaderText(spans: music.artistSpans, x: music.artistX, y: music.artistY)
+            }
+        }.frame(width: music.w, height: music.h)
+            .background("#00000080")
+            .cornerRadius(12)
+            .margin(leading: music.x, top: music.y)
+            .pressScale(1.03)
+            .id("music")
+            .accessibility(music.label, role: "button")
+            .onTap { emit("music") }
+            .onLongPress { emit("noop") }
+    }
+}
+
+component ReactionArea(a) {
+    ZStack(alignment: .topLeading) {
+        Image("storyChrome:areaShadow").frame(width: a.bw, height: a.bh)
+            .contentMode("stretch")
+            .margin(leading: a.bx, top: a.by)
+            .scale(x: a.flip, y: 1)
+            .rotation(a.rotation)
+            .accessibilityRole("none")
+        Image(a.cover).frame(width: a.bw, height: a.bh)
+            .contentMode("stretch")
+            .margin(leading: a.bx, top: a.by)
+            .scale(x: a.flip, y: 1)
+            .rotation(a.rotation)
+            .accessibilityRole("none")
+        if a.sticker != "" {
+            Media(a.sticker).frame(width: a.ss, height: a.ss)
+                .margin(leading: a.sx, top: a.sy)
+                .scale(a.stickerScale)
+                .rotation(a.rotation)
+                .accessibility(role: "none")
+        }
+        if a.counter != "" {
+            Media(a.counter).frame(width: a.w, height: a.h)
+                .accessibility(role: "none", value: str(a.count))
+        }
+    }.frame(width: a.w, height: a.h)
+        .margin(leading: a.x, top: a.y)
+        .pressScale(1.03)
+        .id(a.id)
+        .accessibility(role: "none")
+        .onTap { emit("area", a.index) }
+}
+
+component WeatherArea(a) {
+    ZStack(alignment: .topLeading) {
+        Text(spans: a.spans)
+            .padding(h: 2, v: 3)
+            .margin(leading: a.tx - 2, top: a.ty - 3)
+            .accessibility(role: "none")
+        if a.sticker != "" {
+            Media(a.sticker).frame(width: a.es, height: a.es)
+                .margin(leading: a.ex, top: a.ey)
+                .accessibility(role: "none")
+        } else {
+            Text(a.emoji).font(size: a.efont).textAlign(.center)
+                .frame(width: a.es, height: a.es)
+                .margin(leading: a.ex, top: a.ey)
+                .accessibility(role: "none")
+        }
+    }.frame(width: a.w, height: a.h)
+        .background(a.color)
+        .cornerRadius(a.radius, curve: "continuous")
+        .margin(leading: a.x, top: a.y)
+        .rotation(a.rotation)
+        .hitThrough()
+        .id(a.id)
+        .accessibility(role: "none")
+}
+
+component Areas() {
+    for a in slice(areas.items, 0, 64) key a.id {
+        if a.kind == "reaction" {
+            ReactionArea(a: a)
+        } else {
+            WeatherArea(a: a)
+        }
+    }
+}
+
+component CaptionRepost() {
+    ZStack(alignment: .topLeading) {
+        if cap.repost.border {
+            Media(cap.repost.dash).frame(width: 3, height: cap.repost.h)
+                .accessibility(role: "none")
+        }
+        if cap.repost.icon != "" {
+            Media(cap.repost.icon).frame(width: cap.repost.iw, height: cap.repost.ih)
+                .margin(leading: cap.repost.ix, top: cap.repost.iy)
+                .accessibility(role: "none")
+        }
+        HeaderText(spans: cap.repost.nameSpans, x: 6, y: 2)
+        if cap.repost.textOn {
+            HeaderText(spans: cap.repost.textSpans, x: cap.repost.textX, y: cap.repost.textY)
+        }
+    }.frame(width: cap.repost.w, height: cap.repost.h)
+        .background("#00000099")
+        .cornerRadius(cap.repost.radius)
+        .margin(leading: 10, top: cap.repost.y)
+        .pressScale(1.03)
+        .id("captionRepost")
+        .accessibility(cap.repost.label, role: "button")
+        .animation(duration: cap.animated ? 0.2 : 0, curve: "easeOut")
+        .onTap { emit("repost") }
+        .onLongPress { emit("noop") }
+}
+
+component Caption() {
+    if cap.on {
+        ZStack(alignment: .topLeading) {
+            if cap.revealed {
+                Rect().background(.clear)
+                    .frame(width: width, height: height)
+                    .accessibilityRole("none")
+                    .id("captionDismiss")
+                    .onTap { emit("captionToggle") }
+            }
+            ZStack {}
+                .frame(width: width, height: cap.h)
+                .background(cap.shade)
+                .margin(top: cap.y)
+                .animation(duration: cap.animated ? 0.2 : 0, curve: "easeOut")
+                .hitThrough()
+                .accessibilityRole("none")
+                .id("captionBackground")
+            ZStack {}
+                .frame(width: width, height: cap.h)
+                .gradient(colors: ["#00000000", "#00000099", "#00000099"], stops: [0, 0.7, 1], start: [0.5, 0], end: [0.5, 1])
+                .margin(top: cap.y)
+                .animation(duration: cap.animated ? 0.2 : 0, curve: "easeOut")
+                .hitThrough()
+                .accessibilityRole("none")
+                .id("captionShadow")
+            Media(cap.media).frame(width: width, height: cap.h)
+                .margin(top: cap.y)
+                .animation(duration: cap.animated ? 0.2 : 0, curve: "easeOut")
+                .accessibility(role: "none")
+                .id("captionText")
+            if cap.repost.on {
+                CaptionRepost()
+            }
+        }.frame(width: width, height: height)
+            .cornerRadius(10)
+            .clip()
+            .opacity(capui.hidden ? 0 : 1)
+            .animation(duration: capui.animated ? 0.2 : 0, curve: "easeOut")
+            .id("caption")
+    }
+}
+
+component ProgressBar() {
+    ZStack(alignment: .topLeading) {
+        for i in slice(range(bar.count), 0, 256) key i {
+            Rect().fill("#FFFFFF")
+                .opacity(i < bar.selected ? 1 : 0.3)
+                .frame(width: segmentWidth(bar.count, width), height: 2)
+                .cornerRadius(1)
+                .margin(leading: segmentX(i, bar.count, width), top: 6)
+                .hitThrough()
+                .accessibilityRole("none")
+                .id("segment" + str(i))
+        }
+        Rect().background(.clear)
+            .frame(width: width, height: 10)
+            .margin(top: 2)
+            .accessibilityRole("none")
+            .id("progressStrip")
+            .onTap { emit("noop") }
+        if bar.count > 0 && bar.selected >= 0 && bar.selected < bar.count {
+            if bar.seekable {
+                Slider(bar.value, lineWidth: 2)
+                    .linear(["align": "center", "round": true, "live": false])
+                    .tint("#FFFFFF")
+                    .playback(clock)
+                    .cornerRadius(1)
+                    .frame(width: segmentWidth(bar.count, width), height: 10)
+                    .margin(leading: segmentX(bar.selected, bar.count, width), top: 2)
+                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"))
+                    .id("seek")
+                    .onScrub {
+                        if phase == "start" {
+                            emit("seekStart")
+                        } else if phase == "move" && value != nil {
+                            emit("seek", value)
+                        } else if phase == "end" {
+                            emit("seekFinish")
+                        }
+                    }
+                    .onChange { emit("seek", newValue) }
+            } else {
+                Slider(bar.value, lineWidth: 2)
+                    .linear(["align": "center", "round": true, "live": false])
+                    .tint("#FFFFFF")
+                    .playback(clock)
+                    .cornerRadius(1)
+                    .frame(width: segmentWidth(bar.count, width), height: 10)
+                    .margin(leading: segmentX(bar.selected, bar.count, width), top: 2)
+                    .hitThrough()
+                    .accessibility(role: "none")
+                    .id("seek")
+                Rect().background(.clear)
+                    .frame(width: segmentWidth(bar.count, width), height: 10)
+                    .margin(leading: segmentX(bar.selected, bar.count, width), top: 2)
+                    .accessibilityRole("none")
+                    .id("seekHold")
+                    .onPress { if pressed { emit("seekStart") } else { emit("seekFinish") } }
+                    .onTap { emit("noop") }
+            }
+        }
+    }.frame(width: width, height: 12)
+        .aboveNatives()
+        .opacity(ui.hidden ? 0 : 1)
+        .animation(duration: fade(), curve: "easeOut")
+        .id("progress")
+}
+
+ZStack(alignment: .topLeading) {
+    if shade.hasNext {
+        SideShade(side: "next", visible: shade.next, black: "#00000033")
+    }
+    if head.visible {
+        Header()
+    }
+    MusicBadge()
+    Areas()
+    Caption()
+    if shade.hasPrev {
+        SideShade(side: "prev", visible: shade.prev, black: "#00000026")
+    }
+    if pause.shown {
+        Rect().background("#00000040")
+            .frame(width: width, height: height)
+            .cornerRadius(10)
+            .aboveNatives()
+            .id("pauseOverlay")
+            .accessibility(pause.label, role: "button")
+            .transition("fade").animation(duration: pause.animated ? 0.2 : 0, curve: "easeOut")
+            .onTap { emit("pauseOverlay") }
+    }
+    ProgressBar()
+}.frame(width: width, height: height)

@@ -11,11 +11,6 @@ import TelegramMediaResources
 import TelegramThemeShare
 #else
 import TelegramTheme
-#if SHARE
-import InlineStickersShare
-#else
-import InlineStickers
-#endif
 #endif
 public let graphicsThreadPool = ThreadPool(threadCount: 5, threadPriority: 1)
 
@@ -25,6 +20,15 @@ public enum PeerPhoto {
 }
 
 private let capHolder:Atomic<[String : CGImage]> = Atomic(value: [:])
+
+private func isDefaultStatusesPack(_ reference: StickerPackReference?) -> Bool {
+    if case let .id(id, _) = reference {
+        if id == 773947703670341676 || id == 2964141614563343 {
+            return true
+        }
+    }
+    return reference == .iconStatusEmoji
+}
 
 private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, representation: TelegramMediaImageRepresentation?, message: Message? = nil, displayLetters: [String], font: NSFont, scale: CGFloat, genCap: Bool, synchronousLoad: Bool, disableForum: Bool = false, cornerRadius: CGFloat? = nil, forceForum: Bool = false) -> Signal<(CGImage?, Bool), NoError> {
 
@@ -240,7 +244,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             let signal:Signal<ImageDataTransformation, NoError>
 
             let emptyColor: TransformImageEmptyColor?
-            if isDefaultStatusesPackId(file.emojiReference) {
+            if isDefaultStatusesPack(file.emojiReference) {
                 emptyColor = .fill(theme.colors.accent)
             } else {
                 emptyColor = nil

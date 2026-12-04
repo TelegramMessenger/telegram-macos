@@ -20,6 +20,25 @@ public enum ImageDecodeFormat: Int {
     case svgNano
     case svgPrepared
     case svgSlots
+    case pluginPNG
+    case pluginJPEG
+
+    public var pluginImageType: String? {
+        switch self {
+        case .pluginPNG: return "public.png"
+        case .pluginJPEG: return "public.jpeg"
+        default: return nil
+        }
+    }
+
+    public func permitsPluginImageData(_ data: Data) -> Bool {
+        guard data.count <= ImageDecodeLimits.maximumPluginImageBytes else { return false }
+        switch self {
+        case .pluginPNG: return data.starts(with: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+        case .pluginJPEG: return data.starts(with: [0xff, 0xd8, 0xff])
+        default: return false
+        }
+    }
 }
 
 public struct ImageDecodeColorSpace {
@@ -118,6 +137,7 @@ public struct ImageDecodeOptions {
     public var displayColorSpace: ImageDecodeColorSpace?
     public var preserveSourceColorSpace = false
     public var preserveSourceBitDepth = false
+    public var sourceIdentity: String?
 
     public init(maxPixelSize: Int = 4096, frameIndex: Int = 0, thumbnail: Bool = true, transform: Bool = true, incremental: Bool = false, probeOnly: Bool = false, format: ImageDecodeFormat = .automatic) {
         self.maxPixelSize = maxPixelSize
@@ -229,6 +249,8 @@ public struct ImageDecodeResult {
 }
 
 public enum ImageDecodeLimits {
+    public static let maximumPluginImageBytes = 512 * 1024
+    public static let maximumPluginImageSide = 1024
     public static let bundleName = "ImageDecodeService.xpc"
     public static let maximumInputBytes = 64 * 1024 * 1024
     public static let maximumOutputBytes = 64 * 1024 * 1024

@@ -25,6 +25,15 @@ final class InstantPagePreviewTests: XCTestCase {
         XCTAssertEqual(instantPagePreviewText(page([.details(title: .empty, blocks: [thinking, .paragraph(.plain("Answer"))], expanded: false)])), "Answer")
     }
 
+    func testSpoilersAreConcealedOnRequest() {
+        let spoiler = page([.paragraph(.concat([.plain("Code "), .textSpoiler(text: .plain("1234"))]))])
+        XCTAssertEqual(instantPagePreviewText(spoiler), "Code 1234")
+        let concealed = instantPagePreview(spoiler, concealSpoilers: true).text
+        XCTAssertTrue(concealed.hasPrefix("Code "))
+        XCTAssertFalse(concealed.contains("1234"))
+        XCTAssertEqual((concealed as NSString).length, 9)
+    }
+
     func testTableCellsAndButtonsHaveSeparators() {
         XCTAssertEqual(instantPagePreviewText(page([table([.plain("Name"), .plain("Age"), .plain("Alice"), .plain("30")])])), "Name Age Alice 30")
         let buttons = ["Yes", "", "No"].map { InstantPageButton(text: .plain($0), action: .text, color: nil) }

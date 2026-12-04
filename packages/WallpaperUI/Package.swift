@@ -1,23 +1,18 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
     ("AlertsUI", "../AlertsUI"),
-    ("LocalAnimations", "../LocalAnimations"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("TGModernGrowingTextView", "../TGModernGrowingTextView"),
     ("FilePanels", "../FilePanels"),
-    ("PremiumUI", "../PremiumUI"),
     ("DiceCache", "../DiceCache"),
 ]
 
@@ -28,12 +23,25 @@ let package = Package(
         .library(name: "WallpaperUI", targets: ["WallpaperUI"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "WallpaperUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/WallpaperUI"),
+            path: "Sources/WallpaperUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "WallpaperUITests",
+            dependencies: [
+                "WallpaperUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+            ]),
     ]
 )

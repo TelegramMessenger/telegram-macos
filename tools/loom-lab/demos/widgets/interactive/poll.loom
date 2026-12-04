@@ -1,0 +1,29 @@
+title "Poll"
+state mine = -1
+state base = [11, 7, 6, 3]
+state options = ["Lisbon, late May", "Tbilisi, early June", "Cabin in the Harz, any week", "Stay remote, bigger party budget"]
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        Text("Where should the offsite be?").font(size: 16, weight: .bold)
+        Text(mine >= 0 ? "Anonymous · you voted" : "Anonymous · pick one").font(size: 11).color(.muted)
+        for o, i in options key i {
+            Spacer().frame(height: 8)
+            ZStack(alignment: .leading) {
+                Rect().frame(width: mine >= 0 ? round(360 * (base[i] + (i == mine ? 1 : 0)) / (sum(base) + 1)) : 0).fillHeight()
+                    .background(i == mine ? color(.blue, opacity: 0.3) : color(.blue, opacity: 0.14)).animation(duration: 0.6, curve: "easeOut")
+                HStack(spacing: 10) {
+                    Circle().frame(width: 14, height: 14).border(i == mine ? .blue : "#7f7f7f38", i == mine ? 4 : 2)
+                    Text(o)
+                    Spacer()
+                    if mine >= 0 { Text("\(round(100 * (base[i] + (i == mine ? 1 : 0)) / (sum(base) + 1)))%").font(weight: .heavy) }
+                }.padding(h: 12, v: 9).fillWidth()
+            }.fillWidth().border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(10).clip().onTap { if mine < 0 { mine = i } }
+        }
+        HStack(spacing: 0) {
+            Text("\(sum(base) + (mine >= 0 ? 1 : 0)) votes\(mine >= 0 ? "" : " so far")").font(size: 11).color(.muted).grow()
+            if mine >= 0 { Text("Change vote").font(size: 12, weight: .semibold).color(.blue).onTap { mine = -1 } }
+        }.padding(top: 10)
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

@@ -1,0 +1,81 @@
+component ClipLeaf(l) {
+    if l.t == "fill" {
+        Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
+    }
+    if l.t == "blur" {
+        Rect().backdrop(material: l.mat, tint: l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").clip().opacity(l.o).offset(x: l.x, y: l.y)
+    }
+    if l.t == "blurMask" {
+        ZStack(alignment: .topLeading) {
+            Rect().backdrop(material: l.mat, tint: l.c).frame(width: l.w, height: l.h)
+        }.frame(width: l.w, height: l.h).clip().mask {
+            ZStack(alignment: .topLeading) {
+                Image(l.m).contentMode("stretch").frame(width: l.mw, height: l.mh).scale(x: 1, y: -1)
+            }.frame(width: l.w, height: l.h)
+        }.offset(x: l.x, y: l.y)
+    }
+    if l.t == "img" {
+        Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+    }
+    if l.t == "flip" {
+        Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).scale(x: 1, y: -1).offset(x: l.x, y: l.y)
+    }
+    if l.t == "slice" {
+        Image(l.s).contentMode(l.mat).frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+    }
+    if l.t == "glassMask" {
+        ZStack(alignment: .topLeading) {
+            Spacer().frame(width: l.w, height: l.h)
+        }.frame(width: l.w, height: l.h).glass(radius: 0, tintAlpha: 0.2, appearance: "dark", shadow: false, border: true).mask {
+            ZStack(alignment: .topLeading) {
+                Image(l.m).contentMode("stretch").frame(width: l.w, height: l.h)
+            }.frame(width: l.w, height: l.h)
+        }.offset(x: l.x, y: l.y)
+    }
+    if l.t == "text" {
+        Text(spans: l.s).offset(x: l.x, y: l.y)
+    }
+    if l.t == "media" {
+        Media(l.s).frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+    }
+}
+
+component InnerBody(c) {
+    ZStack(alignment: .topLeading) {
+        for d in c.ls key d.k {
+            ClipLeaf(l: d)
+        }
+    }.frame(width: c.w, height: c.h).cornerRadius(c.r, curve: "continuous").clip()
+}
+
+component InnerClip(c) {
+    if c.ps > 0 {
+        InnerBody(c: c).pressScale(c.ps).offset(x: c.x, y: c.y)
+    } else {
+        InnerBody(c: c).offset(x: c.x, y: c.y)
+    }
+}
+
+component OuterBody(l) {
+    ZStack(alignment: .topLeading) {
+        for c in l.ls key c.k {
+            if c.t == "clip" {
+                InnerClip(c: c)
+            } else {
+                ClipLeaf(l: c)
+            }
+        }
+    }.frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").clip()
+}
+
+component GiftClip(l, ins = 0) {
+    if l.ap && ins && l.ps > 0 {
+        OuterBody(l: l).pressScale(l.ps).transition("grow@0.1|").animation(duration: 0.2, curve: "easeOut").offset(x: l.x, y: l.y)
+    } else if l.ap && ins {
+        OuterBody(l: l).transition("grow@0.1|").animation(duration: 0.2, curve: "easeOut").offset(x: l.x, y: l.y)
+    } else if l.ps > 0 {
+        OuterBody(l: l).pressScale(l.ps).offset(x: l.x, y: l.y)
+    } else {
+        OuterBody(l: l).offset(x: l.x, y: l.y)
+    }
+}

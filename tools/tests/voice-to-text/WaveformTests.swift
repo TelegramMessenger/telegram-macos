@@ -17,6 +17,9 @@ private final class DictationButtonHarness {
     let chatInteraction = DictationButtonInteraction()
     var isDictating = false
     __ACTIVATE_SEND__
+    func activateSend() {
+        Self.activateSend(chatInteraction, dictating: isDictating)
+    }
 }
 
 final class DictationWaveformTests: XCTestCase {
@@ -49,18 +52,5 @@ final class DictationWaveformTests: XCTestCase {
         button.isDictating = false
         button.activateSend()
         XCTAssertEqual(button.chatInteraction.sendCount, 1)
-    }
-
-    func testNativeWaveIconUsesMicrophoneHistoryAndKeepsItsSize() {
-        let view = ChatDictationWaveformView(frame: CGRect(x: 7, y: 5, width: 26, height: 22))
-        let original = view.frame
-        let bars = view.layer!.sublayers!.first as! CAShapeLayer
-        let quiet = bars.path!.boundingBoxOfPath.height
-        for _ in 0 ..< 20 { view.updateLevel(1) }
-        XCTAssertGreaterThan(bars.path!.boundingBoxOfPath.height, quiet + 10)
-        XCTAssertEqual(view.frame, original)
-        XCTAssertTrue(view.isEventLess)
-        view.reset()
-        XCTAssertEqual(bars.path!.boundingBoxOfPath.height, quiet)
     }
 }

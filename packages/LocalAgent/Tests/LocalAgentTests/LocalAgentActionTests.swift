@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentPermissionsTests: XCTestCase {
+final class LocalAgentPermissionsTests: LocalAgentTestCase {
     func testFullAccessIsOffByDefaultAndSendsWithoutAskingOnceGiven() throws {
         var permissions = LocalAgentPermissions()
         permissions.lockdown = false
@@ -75,7 +75,7 @@ final class LocalAgentPermissionsTests: XCTestCase {
     }
 }
 
-final class LocalAgentDispatcherTests: XCTestCase {
+final class LocalAgentDispatcherTests: LocalAgentTestCase {
     private var environment: FakeEnvironment!
     private var permissions = LocalAgentPermissions()
     private var dispatcher: LocalAgentActionDispatcher!
@@ -514,15 +514,8 @@ final class LocalAgentDispatcherTests: XCTestCase {
     }
 
     func testNewsWithoutTheServerFeed() throws {
-        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(dev: nil, enabled: nil))
-        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(dev: nil, enabled: true))
-        XCTAssertTrue(LocalAgentNewsAvailability.serverAvailable(dev: 1.0, enabled: nil))
-        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(dev: 1.0, enabled: false))
-        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(dev: 1.0, enabled: 0.0))
-        XCTAssertTrue(LocalAgentNewsAvailability.serverAvailable(dev: 1.0, enabled: 1.0))
-        environment.newsServerAvailable = false
-        let added = try XCTUnwrap(dispatcher.perform(action: "news_feed", params: [:]).get() as? [String: Any])
-        XCTAssertEqual(added["source"] as? String, "your_channels")
+        environment.newsAccess = .unavailable
+        XCTAssertEqual(error(dispatcher.perform(action: "news_feed", params: [:])), .failed(LocalAgentNewsAvailability.unavailable))
         XCTAssertEqual(error(dispatcher.perform(action: "news_feed", params: ["feed": "for_you"])), .failed(LocalAgentNewsAvailability.unavailable))
         let found = try XCTUnwrap(dispatcher.perform(action: "search_news", params: ["query": "rates"]).get() as? [String: Any])
         XCTAssertEqual(found["source"] as? String, "your_channels")
@@ -531,6 +524,19 @@ final class LocalAgentDispatcherTests: XCTestCase {
         XCTAssertEqual(Set(types ?? []), ["channel"])
         XCTAssertFalse(environment.calls.contains { $0.hasPrefix("search news") || $0.hasPrefix("news for_you") })
         XCTAssertEqual(error(dispatcher.perform(action: "news_interests", params: [:])), .failed(LocalAgentNewsAvailability.unavailable))
+    }
+
+    func testNewsWithoutPremiumSaysSo() throws {
+        XCTAssertNil(LocalAgentNewsAvailability.text(.available))
+        XCTAssertEqual(LocalAgentNewsAvailability.text(.needsPremium), LocalAgentNewsAvailability.premiumRequired)
+        XCTAssertEqual(LocalAgentNewsAvailability.text(.unavailable), LocalAgentNewsAvailability.unavailable)
+        XCTAssertNotEqual(LocalAgentNewsAvailability.premiumRequired, LocalAgentNewsAvailability.unavailable)
+        environment.newsAccess = .needsPremium
+        XCTAssertEqual(error(dispatcher.perform(action: "news_feed", params: ["feed": "for_you"])), .failed(LocalAgentNewsAvailability.premiumRequired))
+        XCTAssertEqual(error(dispatcher.perform(action: "news_feedback", params: ["like": true])), .failed(LocalAgentNewsAvailability.premiumRequired))
+        XCTAssertEqual(error(dispatcher.perform(action: "news_interests", params: [:])), .failed(LocalAgentNewsAvailability.premiumRequired))
+        let found = try XCTUnwrap(dispatcher.perform(action: "search_news", params: ["query": "rates"]).get() as? [String: Any])
+        XCTAssertEqual(found["source"] as? String, "your_channels")
     }
 
     func testSearchPostsUsesOnlyFreeSearches() throws {
@@ -642,7 +648,7 @@ final class LocalAgentDispatcherTests: XCTestCase {
     }
 }
 
-final class LocalAgentServiceTests: XCTestCase {
+final class LocalAgentServiceTests: LocalAgentTestCase {
     func testServicePollsExecutesAndReportsOverSocket() throws {
         let path = NSTemporaryDirectory() + "las-\(getpid()).sock"
         unlink(path)
@@ -668,9 +674,7 @@ final class LocalAgentServiceTests: XCTestCase {
                 if client < 0 { return }
                 var on: Int32 = 1
                 XCTAssertEqual(setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)), 0)
-                var buffer = [UInt8](repeating: 0, count: 65536)
-                let count = read(client, &buffer, buffer.count)
-                let request = String(decoding: buffer.prefix(max(count, 0)), as: UTF8.self)
+                let request = readMockHTTPRequest(from: client)
                 let response: String
                 if request.hasPrefix("GET /v1/actions/next") {
                     served += 1
@@ -703,7 +707,7 @@ final class LocalAgentServiceTests: XCTestCase {
     }
 }
 
-final class LocalAgentPolicyOverrideTests: XCTestCase {
+final class LocalAgentPolicyOverrideTests: LocalAgentTestCase {
     func testHarnessPolicyOverridesTheLocalFileButNotTheFixedRules() {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: {

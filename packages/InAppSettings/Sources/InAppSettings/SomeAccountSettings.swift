@@ -33,9 +33,3 @@ public func updateSomeSettingsInteractively(postbox: Postbox, _ f: @escaping (So
         })
     }
 }
-
-public func someAccountSetings(postbox: Postbox) -> Signal<SomeAccountSettings, NoError> {
-    return postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.someSettings]) |> map { preferences in
-        return preferences.values[ApplicationSpecificPreferencesKeys.someSettings]?.get(SomeAccountSettings.self) ?? SomeAccountSettings.defaultSettings
-    }
-}

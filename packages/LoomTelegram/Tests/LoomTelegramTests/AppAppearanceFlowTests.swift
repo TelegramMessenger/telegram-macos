@@ -1,0 +1,286 @@
+import XCTest
+@testable import LoomCore
+import LoomCompiler
+import LoomTelegram
+
+// Legacy behaviour (S-066):
+// - title Telegram.AppearanceViewController, analytics screen settingsAppearance, right bar "more" button
+// - focusOnItemTag scrolls to and focuses the row (fontSize, theme, autoNight, chatMode, accentColor) -> ui.reveal(focus) on appear
+// - theme strip tap (togglePalette): monochrome marks the intro tried; auto-night on -> night-mode confirmation, then auto-night off + apply; otherwise apply directly
+// - theme strip menu for a theme with a cloud reference: Edit (creator only), Share, Remove; Remove asks for confirmation, then deleteThemeInteractively (+ reset to default when current)
+// - accent list: custom swatch opens CustomAccentColorModalController, a plain accent sets withUpdatedAccentColor, a cloud accent applies its cloud theme
+// - accent menu: cloud accents get Share and Remove (no Edit); plain accents get no menu
+// - the current accent swatch is shown when it is not in the list
+// - dark mode switch: auto-night on -> confirmation, then auto-night off + toggle; otherwise toggle directly
+// - bubbles switch -> withUpdatedBubbled
+// - chat background row (bubbles only) -> ChatWallpaperModalController morphing from the row
+// - your name colour row -> push the select colour controller
+// - monochrome content switch and its footer (monochrome palettes only) -> withUpdatedContentFilter
+// - text size slider -> withUpdatedFontSize(sizes[index])
+// - font row -> font family menu -> withUpdatedFontFamily
+// - auto-night row -> push AutoNightSettingsController, value system/scheduled/disabled
+// - dock icons: tap on an unselected icon -> updateDockSettings (premium without Premium -> Premium boarding); selected icon does nothing
+// - more menu (not on the system theme): New Theme, Export Theme, Share (cloud theme only), Reset (cloud theme or non-basic accent)
+
+final class AppAppearanceFlowTests: XCTestCase {
+    private var calls: [String] = []
+    private var record: [String: Value] = [:]
+    private var autoNightAtClick = false
+    private var confirmPalette: (() -> Void)?
+
+    private func makeRuntime(focus: String = "") throws -> LoomRuntime {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { root.deleteLastPathComponent() }
+        let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.appearance.loom"), encoding: .utf8)
+        let libraries = LoomTelegramLibraries.registry()
+        let record = self.record
+        libraries.implementSource("appearance.state") { _, _, update in
+            update(.record(record))
+            return {}
+        }
+        for name in ["autoNight", "nameColor", "newTheme", "exportTheme", "shareCurrent", "reset"] {
+            libraries.implementAction("appearance." + name) { [unowned self] _, _ in self.calls.append(name) }
+        }
+        for name in ["bubbles", "fontSize", "fontFamily", "monochrome", "accent", "chatBackground", "editTheme", "shareTheme", "removeTheme", "dockIcon"] {
+            libraries.implementAction("appearance." + name) { [unowned self] args, _ in self.calls.append(name + ":" + args.map { $0.text }.joined(separator: ",")) }
+        }
+        libraries.implementAction("appearance.toggleDark") { [unowned self] args, call in
+            let confirmed = args.first?.isTruthy ?? false
+            self.calls.append("toggleDark:\(confirmed)")
+            if !confirmed, self.autoNightAtClick {
+                call.send("confirmDark", [])
+            }
+        }
+        libraries.implementAction("appearance.pickTheme") { [unowned self] args, _ in
+            let id = args[0].text
+            self.calls.append("pickTheme:" + id)
+            if self.autoNightAtClick {
+                self.confirmPalette = { [weak self] in self?.calls.append("applyTheme:" + id) }
+            }
+        }
+        libraries.implementAction("ui.menu") { [unowned self] args, _ in
+            let ids = (args[1].asList ?? []).compactMap { value -> String? in if case let .record(r) = value { return r.dictionary["id"]?.text } else { return nil } }
+            self.calls.append("menu:" + args[0].text + ":" + ids.joined(separator: ","))
+        }
+        libraries.implementAction("ui.confirm") { [unowned self] args, _ in self.calls.append("confirm:" + args[0].text) }
+        libraries.implementAction("ui.reveal") { [unowned self] args, _ in self.calls.append("reveal:" + args[0].text) }
+        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        XCTAssertEqual(doc.title, "Telegram.AppearanceViewController")
+        XCTAssertEqual(doc.meta["analytics"], .string("settings.appearance"))
+        XCTAssertEqual(doc.meta["rightButton"], .string("more"))
+        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        if !focus.isEmpty { runtime.set("focus", .string(focus)) }
+        runtime.activateSources()
+        _ = runtime.flush()
+        return runtime
+    }
+
+    private func find(_ runtime: LoomRuntime, _ id: String) -> Element? {
+        var found: Element?
+        func visit(_ e: Element) { if found == nil { if e.style.id == id { found = e } else { e.children.forEach(visit) } } }
+        visit(runtime.root)
+        return found
+    }
+
+    private func base() -> [String: Value] {
+        [
+            "ready": .bool(true), "preview": .string("1"), "bubbled": .bool(false), "backdrop": .string("#ffffffff"), "previewBorder": .bool(true),
+            "themes": .list([.record(["id": .string("dayClassic"), "title": .string("Day Classic"), "image": .string("theme:dayClassic")]), .record(["id": .string("c7"), "title": .string("Cloud"), "image": .string("theme:c7"), "loading": .bool(true)])]),
+            "selectedTheme": .string("dayClassic"), "themeInfo": .record(["c7": .record(["creator": .bool(true)])]),
+            "accents": .list([.record(["id": .string("a0"), "color": .string("#3e88f7ff"), "inner": .list([]), "selected": .bool(true), "cloud": .bool(false), "label": .string("Blue")]), .record(["id": .string("a1"), "color": .string("#f83b4cff"), "inner": .list([.string("#ff7999ff"), .string("#f83b4cff")]), "selected": .bool(false), "cloud": .bool(true), "label": .string("Cloud")])]),
+            "currentAccent": .bool(false), "currentAccentLabel": .string(""), "ring": .string("#ffffffff"), "dark": .bool(false),
+            "nameColor": .string("appearance.nameColor:1"), "nameColorWidth": .int(24), "monochrome": .bool(false), "monochromeContent": .bool(false),
+            "sizes": .list([11, 12, 13, 14, 15, 16, 17, 18].map { .int($0) }), "sizeIndex": .int(2),
+            "fonts": .list([.record(["title": .string("System"), "id": .string("system"), "icon": .string("menu_check_selected")]), .record(["title": .string("Serif"), "id": .string("serif")])]), "font": .string("System"),
+            "autoNight": .string("disabled"), "autoNightActive": .bool(false), "dock": .list([]), "dockHeight": .int(0), "isSystem": .bool(false), "hasCloud": .bool(false), "canReset": .bool(true),
+        ]
+    }
+
+    func testPaintsSkeletonWhenNotReady() throws {
+        record = base()
+        record["ready"] = .bool(false)
+        record["nameColor"] = .string("")
+        let runtime = try makeRuntime()
+        XCTAssertNil(runtime.document.meta["ready"])
+        for id in ["theme_preview", "theme_list", "theme_accent_list", "theme_night_mode", "theme_chat_mode", "name_color", "theme_text_size", "theme_font_family", "theme_auto_night"] {
+            XCTAssertNotNil(find(runtime, id), id)
+        }
+        XCTAssertFalse(collect(runtime.root) { if case let .record(r) = $0.style.gradient { return r["type"] == .string("shimmer") }; return false }.isEmpty)
+        XCTAssertTrue(runtime.handle("toggle", [.string("theme_night_mode")]))
+        XCTAssertTrue(runtime.handle("open", [.string("theme_auto_night")]))
+        XCTAssertTrue(runtime.handle("select", [.string("theme_text_size"), .int(4)]))
+        XCTAssertTrue(runtime.handle("rightButton", []))
+        XCTAssertEqual(calls, ["menu:moreMenu:new,export,reset"])
+    }
+
+    func testRowsAndSwitches() throws {
+        record = base()
+        let runtime = try makeRuntime()
+        for id in ["theme_preview", "theme_list", "theme_accent_list", "theme_night_mode", "theme_chat_mode", "name_color", "theme_text_size", "theme_font_family", "theme_auto_night", "theme.c7"] {
+            XCTAssertNotNil(find(runtime, id), id)
+        }
+        XCTAssertNil(find(runtime, "theme_wallpaper"))
+        XCTAssertNil(find(runtime, "theme_monochrome_content"))
+        XCTAssertNil(find(runtime, "dock_icon"))
+        XCTAssertTrue(runtime.handle("toggle", [.string("theme_night_mode")]))
+        XCTAssertTrue(runtime.handle("toggle", [.string("theme_chat_mode")]))
+        XCTAssertTrue(runtime.handle("open", [.string("name_color")]))
+        XCTAssertTrue(runtime.handle("open", [.string("theme_auto_night")]))
+        XCTAssertTrue(runtime.handle("select", [.string("theme_text_size"), .int(4)]))
+        XCTAssertTrue(runtime.handle("select", [.string("theme_font_family")]))
+        XCTAssertTrue(runtime.handle("pickFont", [.string("serif")]))
+        XCTAssertEqual(calls, ["toggleDark:false", "bubbles:true", "nameColor", "autoNight", "fontSize:15", "menu:pickFont:system,serif", "fontFamily:serif"])
+    }
+
+    func testBubbledMonochromeAndDock() throws {
+        record = base()
+        record["bubbled"] = .bool(true)
+        record["monochrome"] = .bool(true)
+        record["dock"] = .list([.record(["id": .string("Default.icns"), "image": .string("appearance.dock:Default.icns"), "selected": .bool(true), "locked": .bool(false), "loading": .bool(false), "label": .string("Default"), "x": .int(20), "y": .int(20)])])
+        record["dockHeight"] = .int(140)
+        let runtime = try makeRuntime()
+        XCTAssertNotNil(find(runtime, "theme_wallpaper"))
+        XCTAssertNotNil(find(runtime, "theme_monochrome_content"))
+        XCTAssertNotNil(find(runtime, "dock_icon"))
+        XCTAssertTrue(runtime.handle("open", [.string("theme_wallpaper")]))
+        XCTAssertTrue(runtime.handle("toggle", [.string("theme_monochrome_content")]))
+        XCTAssertEqual(calls, ["chatBackground:theme_wallpaper", "monochrome:true"])
+    }
+
+    func testThemesConfirmWhenAutoNightIsOn() throws {
+        record = base()
+        autoNightAtClick = true
+        let runtime = try makeRuntime()
+        XCTAssertTrue(runtime.handle("open", [.string("c7")]))
+        XCTAssertEqual(calls, ["pickTheme:c7"])
+        try XCTUnwrap(confirmPalette)()
+        XCTAssertEqual(calls, ["pickTheme:c7", "applyTheme:c7"])
+    }
+
+    func testPaletteConfirmationKeepsTheClickedThemeWhenAMenuChangesSelection() throws {
+        record = base()
+        autoNightAtClick = true
+        let runtime = try makeRuntime()
+        XCTAssertTrue(runtime.handle("open", [.string("dayClassic")]))
+        XCTAssertTrue(runtime.handle("menu", [.string("c7")]))
+        XCTAssertFalse(runtime.handle("themeConfirmed", []))
+        try XCTUnwrap(confirmPalette)()
+        XCTAssertTrue(runtime.handle("themeMenu", [.string("share")]))
+        XCTAssertEqual(calls, ["pickTheme:dayClassic", "menu:themeMenu:edit,share,remove", "applyTheme:dayClassic", "shareTheme:c7"])
+    }
+
+    func testDarkToggleConfirmsUsingLiveAutoNightInsteadOfTheLastRender() throws {
+        record = base()
+        autoNightAtClick = true
+        let renderedOff = try makeRuntime()
+        XCTAssertTrue(renderedOff.handle("toggle", [.string("theme_night_mode")]))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        _ = renderedOff.flush()
+        XCTAssertEqual(calls, ["toggleDark:false", "confirm:darkConfirmed"])
+        XCTAssertTrue(renderedOff.handle("darkConfirmed", []))
+        XCTAssertEqual(calls, ["toggleDark:false", "confirm:darkConfirmed", "toggleDark:true"])
+
+        calls.removeAll()
+        record["autoNight"] = .string("system")
+        record["autoNightActive"] = .bool(true)
+        autoNightAtClick = false
+        let renderedOn = try makeRuntime()
+        XCTAssertTrue(renderedOn.handle("toggle", [.string("theme_night_mode")]))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        _ = renderedOn.flush()
+        XCTAssertEqual(calls, ["toggleDark:false"])
+    }
+
+    func testThemeAndAccentMenus() throws {
+        record = base()
+        let runtime = try makeRuntime()
+        XCTAssertTrue(runtime.handle("menu", [.string("dayClassic")]))
+        XCTAssertTrue(runtime.handle("menu", [.string("c7")]))
+        XCTAssertTrue(runtime.handle("themeMenu", [.string("remove")]))
+        XCTAssertTrue(runtime.handle("removeConfirmed", []))
+        XCTAssertTrue(runtime.handle("themeMenu", [.string("edit")]))
+        XCTAssertTrue(runtime.handle("themeMenu", [.string("share")]))
+        let accent = try XCTUnwrap(find(runtime, "theme_accent_list"))
+        XCTAssertFalse(accent.children.isEmpty)
+        XCTAssertEqual(calls, ["menu:themeMenu:edit,share,remove", "confirm:removeConfirmed", "removeTheme:c7", "editTheme:c7", "shareTheme:c7"])
+    }
+
+    func testMoreMenuAndFocus() throws {
+        record = base()
+        let runtime = try makeRuntime(focus: "theme_text_size")
+        _ = runtime.handle("appear", [])
+        XCTAssertTrue(runtime.handle("rightButton", []))
+        XCTAssertTrue(runtime.handle("moreMenu", [.string("reset")]))
+        XCTAssertEqual(calls, ["reveal:theme_text_size", "menu:moreMenu:new,export,reset", "reset"])
+    }
+
+    private func collect(_ root: Element, _ match: (Element) -> Bool) -> [Element] {
+        var out: [Element] = []
+        func visit(_ e: Element) { if match(e) { out.append(e) }; e.children.forEach(visit) }
+        visit(root)
+        return out
+    }
+
+    func testThemePickWithoutAutoNightAppliesDirectly() throws {
+        record = base()
+        let runtime = try makeRuntime()
+        XCTAssertTrue(runtime.handle("open", [.string("dayClassic")]))
+        XCTAssertEqual(calls, ["pickTheme:dayClassic"])
+    }
+
+    func testAccentTapsAndMenus() throws {
+        record = base()
+        record["currentAccent"] = .bool(true)
+        let runtime = try makeRuntime()
+        let list = try XCTUnwrap(find(runtime, "theme_accent_list"))
+        let custom = try XCTUnwrap(collect(list) { $0.style.accessibilityLabel == "VoiceOver.Common.CustomColor" && $0.style.onTap != nil }.first)
+        let plain = try XCTUnwrap(collect(list) { $0.style.accessibilityLabel == "Blue" && $0.style.onTap != nil }.first)
+        let cloud = try XCTUnwrap(collect(list) { $0.style.accessibilityLabel == "Cloud" && $0.style.onTap != nil }.first)
+        XCTAssertEqual(collect(list) { $0.style.onTap != nil }.count, 3)
+        runtime.perform(action: try XCTUnwrap(custom.style.onTap), on: custom)
+        runtime.perform(action: try XCTUnwrap(plain.style.onTap), on: plain)
+        runtime.perform(action: try XCTUnwrap(cloud.style.onTap), on: cloud)
+        runtime.perform(action: try XCTUnwrap(plain.style.onMenu), on: plain)
+        runtime.perform(action: try XCTUnwrap(cloud.style.onMenu), on: cloud)
+        XCTAssertTrue(runtime.handle("themeMenu", [.string("share")]))
+        XCTAssertTrue(runtime.handle("themeMenu", [.string("remove")]))
+        XCTAssertTrue(runtime.handle("removeConfirmed", []))
+        XCTAssertEqual(calls, ["accent:custom", "accent:a0", "accent:a1", "menu:themeMenu:share,remove", "shareTheme:a1", "confirm:removeConfirmed", "removeTheme:a1"])
+    }
+
+    func testDockIconTapsOnlyUnselected() throws {
+        record = base()
+        record["dock"] = .list([
+            .record(["id": .string("Default.icns"), "image": .string("appearance.dock:Default.icns"), "selected": .bool(true), "locked": .bool(false), "loading": .bool(false), "label": .string("Default"), "x": .int(20), "y": .int(20)]),
+            .record(["id": .string("Premium.icns"), "image": .string("appearance.dock:Premium.icns"), "selected": .bool(false), "locked": .bool(true), "loading": .bool(false), "label": .string("Premium"), "x": .int(80), "y": .int(20)]),
+        ])
+        record["dockHeight"] = .int(140)
+        let runtime = try makeRuntime()
+        let dock = try XCTUnwrap(find(runtime, "dock_icon"))
+        let selected = try XCTUnwrap(collect(dock) { $0.style.accessibilityLabel == "Default" && $0.style.onTap != nil }.first)
+        let other = try XCTUnwrap(collect(dock) { $0.style.accessibilityLabel == "Premium" && $0.style.onTap != nil }.first)
+        runtime.perform(action: try XCTUnwrap(selected.style.onTap), on: selected)
+        runtime.perform(action: try XCTUnwrap(other.style.onTap), on: other)
+        XCTAssertEqual(calls, ["dockIcon:Premium.icns"])
+    }
+
+    func testMoreMenuCloudActionsAndSystemTheme() throws {
+        record = base()
+        record["hasCloud"] = .bool(true)
+        record["canReset"] = .bool(false)
+        let runtime = try makeRuntime()
+        XCTAssertTrue(runtime.handle("rightButton", []))
+        XCTAssertTrue(runtime.handle("moreMenu", [.string("new")]))
+        XCTAssertTrue(runtime.handle("moreMenu", [.string("export")]))
+        XCTAssertTrue(runtime.handle("moreMenu", [.string("share")]))
+        XCTAssertEqual(calls, ["menu:moreMenu:new,export,share", "newTheme", "exportTheme", "shareCurrent"])
+
+        calls = []
+        record = base()
+        record["isSystem"] = .bool(true)
+        record["ready"] = .bool(false)
+        let system = try makeRuntime()
+        XCTAssertTrue(system.handle("rightButton", []))
+        XCTAssertEqual(calls, [])
+    }
+}

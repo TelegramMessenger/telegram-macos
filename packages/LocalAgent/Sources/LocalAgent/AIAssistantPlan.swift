@@ -15,7 +15,7 @@ public struct AIAssistantPlan: Equatable {
     public static let maxSteps = 30
     public static let maxStepLength = 300
     public static let maxNoteLength = 600
-    public static let defaultTitle = strings().aiAssistantPlanDefaultTitle
+    public static let defaultTitle = L.aiAssistant.planDefaultTitle
 
     public static func parse(_ reply: String) -> AIAssistantPlan? {
         guard let open = reply.range(of: "```plan", options: .caseInsensitive) else {
@@ -90,7 +90,7 @@ public struct AIAssistantPlan: Equatable {
     }
 
     public static func editText(_ plan: AIAssistantPlan) -> String {
-        return L10n.aiAssistantPlanChangePlanPrefix + plan.text + "\n\n"
+        return L.aiAssistant.planChangePlanPrefix + plan.text + "\n\n"
     }
 
     public static let commandName = "plan"
@@ -113,7 +113,7 @@ public enum AIAssistantPlanning {
     private static let lock = NSLock()
     private static var chats: [String: Int] = [:]
 
-    public static let refusal = L10n.aiAssistantPlanExecutionRefusal
+    public static let refusal = L.aiAssistant.planExecutionRefusal
 
     public static func begin(_ chat: String) {
         lock.lock()

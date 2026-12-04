@@ -1,0 +1,50 @@
+meta presentation = "modal"
+meta button = "Monetization.Intro.Understood"
+meta returnKey = "primary"
+meta analytics = "gifts.about"
+meta width = 340
+
+import ui
+
+state phone = ["pw": 0, "ph": 0]
+
+on primary() { ui.done() }
+
+component GiftFeature(id, image, title, description) {
+    HStack(spacing: 0, alignment: .top) {
+        HStack(spacing: 0, alignment: .top) { Image(image); Spacer() }.frame(width: 40)
+        VStack(spacing: 5, alignment: .leading) {
+            Text(l10n(title)).font(.headline)
+            Text(l10n(description)).font(.body).color(.secondary)
+        }.fillWidth()
+    }.id(id)
+}
+
+Screen {
+    ZStack(alignment: .topLeading) {
+        Rect().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0]).frame(height: 350).fillWidth()
+        Media("giftPromo:hero").id("promo").frame(height: 350).fillWidth()
+            .accessibility(l10n("StarGift.LearnAbout.Title"))
+        HStack(spacing: 0) {
+            Spacer()
+            Image("giftPromo:phone").frame(width: phone.pw, height: phone.ph).accessibility(role: "none")
+            Spacer()
+        }.fillWidth().padding(top: 20).aboveNatives()
+        ImageButton(image: "icon.pipCloseWhite", width: 36, height: 36, scale: 1.03, hardImage: true)
+            .glass(radius: 999).pressOpacity(1)
+            .margin(top: 10, leading: 10)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .aboveNatives().id("dismiss").onTap { ui.done() }
+    }.frame(height: 350).fillWidth().clip()
+    SectionGap()
+    Text("**\(l10n("StarGift.LearnAbout.Title"))**").font(size: 18).markdown().textAlign(.center)
+        .padding(h: 20, top: 3, bottom: 3).fillWidth()
+    Text(l10n("StarGift.LearnAbout.Description")).font(.body).color(.listGray).textAlign(.center)
+        .padding(h: 20, top: 3, bottom: 3).fillWidth()
+    SectionGap().frame(height: 10)
+    VStack(spacing: 20, alignment: .leading) {
+        GiftFeature(id: "unique", image: "icon.giftUnique", title: "Gift.Upgrade.Unique.Title", description: "Gift.Upgrade.Unique.Description")
+        GiftFeature(id: "transferable", image: "icon.giftTransferable", title: "Gift.Upgrade.Transferable.Title", description: "Gift.Upgrade.Transferable.Description")
+        GiftFeature(id: "tradable", image: "icon.giftTradable", title: "Gift.Upgrade.Tradable.Title", description: "Gift.Upgrade.Tradable.Description")
+    }.padding(h: 20).fillWidth()
+}

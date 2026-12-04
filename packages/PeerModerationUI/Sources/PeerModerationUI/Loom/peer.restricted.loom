@@ -1,0 +1,157 @@
+title "GroupPermission.Title"
+meta presentation = "modal"
+meta width = 350
+meta height = 360
+meta closeButton = true
+meta button = "Modal.Apply"
+meta returnKey = "primary"
+meta ready = "data"
+meta analytics = "peer_info.permissions.exception"
+
+import ui
+import restricted
+
+state data = nil from restricted.state()
+state editedFlags = nil
+state editedUntil = nil
+state mediaExpanded = false
+state finished = false
+
+let forever = 2147483647
+let intervals = [86400, 604800, 2592000, 2147483647]
+func flags() { return editedFlags ?? data.initialFlags }
+func until() { return editedUntil ?? data.initialUntil }
+
+func allowed(right) {
+    return right.enabled && !restricted.isBanned(flags(), right.mask)
+}
+
+func duration(expiry) {
+    return expiry == 0 || expiry == forever ? l10n("Timer.Forever") : restricted.interval(expiry - data.reference)
+}
+
+on toggleRight(mask, on) {
+    editedFlags = restricted.toggle(flags(), mask, on)
+}
+
+on disabled(id) {
+    ui.toast(data.disabledMessage)
+}
+
+on open(id) {
+    if id == "timeout" {
+        ui.menu("durationPicked", map(intervals, seconds => ["id": seconds, "title": seconds == forever ? l10n("Channel.BanForever") : restricted.interval(seconds)]))
+    }
+    if id == "delete" && !finished {
+        finished = true
+        ui.done(["flags": 0, "until": 0])
+    }
+}
+
+on durationPicked(seconds) {
+    if contains(intervals, seconds) {
+        editedUntil = seconds == forever ? forever : min(forever, data.reference + seconds)
+    }
+}
+
+on primary() {
+    if !finished {
+        finished = true
+        if data.available && (editedFlags != nil || editedUntil != nil || data.submitUnedited) {
+            let result = restricted.normalize(flags(), data.defaults)
+            let expiry = until()
+            if (data.hasException && (result.completed != data.initialFlags || expiry != data.initialUntil)) || (!data.hasException && result.effective != 0) {
+                ui.done(["flags": result.effective, "until": expiry])
+            } else {
+                ui.done()
+            }
+        } else {
+            ui.done()
+        }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if data.available {
+        Card(trailing: 0) {
+            HStack(spacing: 10) {
+                Image(data.member.avatar).frame(width: 40, height: 40)
+                VStack(spacing: 1, alignment: .leading) {
+                    Text(data.member.title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                    Text(data.member.status).font(.row).color(data.member.statusColor).lineLimit(1)
+                }
+                Spacer()
+            }.padding(h: 14).frame(height: 60).pixelCenter().fillWidth()
+        }.padding(h: 25)
+
+        SectionGap().frame(height: 16)
+        Header(text: l10n("GroupPermission.SectionTitle")).padding(leading: 34, bottom: 5, trailing: 20)
+        Card {
+            for right, index in data.rights key right.id {
+                Row(id: right.id, enabled: right.enabled) {
+                    if right.media {
+                        let mediaCount = count(data.mediaRights, item => !restricted.isBanned(flags(), item.mask))
+                        Text {
+                            Span(right.title)
+                            Span(" \(mediaCount)/\(count(data.mediaRights))").font(size: 11, weight: .semibold)
+                        }.font(.row).color(.text).lineLimit(1).padding(bottom: 1)
+                    } else {
+                        RowTitle(text: right.title).lineLimit(1)
+                    }
+                    Spacer()
+                    Switch(on: allowed(right), enabled: right.enabled).offTint("red").disabledTint("secondary@0.6").offset(y: -1).id("toggle_" + right.id)
+                        .onChange { emit("toggleRight", right.mask, newValue) }
+                }.onTap {
+                    if !right.enabled {
+                        emit("disabled", right.id)
+                    } else if right.media {
+                        mediaExpanded = !mediaExpanded
+                    } else {
+                        emit("toggleRight", right.mask, !allowed(right))
+                    }
+                }
+                if index < count(data.rights) - 1 { RowSeparator() }
+                if right.media && mediaExpanded {
+                    for media in data.mediaRights key media.id {
+                        Row(id: media.id, enabled: media.enabled) {
+                            ZStack(alignment: .leading) {
+                                Checkbox(selected: allowed(media)).opacity(media.enabled ? 1 : 0.7)
+                            }.frame(width: 38)
+                            RowTitle(text: media.title, enabled: media.enabled).lineLimit(1)
+                            Spacer()
+                        }.pixelCenter("round").onTap {
+                            if media.enabled {
+                                emit("toggleRight", media.mask, !allowed(media))
+                            } else {
+                                emit("disabled", media.id)
+                            }
+                        }
+                        RowSeparator(inset: 38)
+                    }
+                }
+            }
+        }
+        SectionGap()
+
+        Card {
+            Row(id: "timeout") {
+                RowTitle(text: l10n("GroupPermission.Duration"))
+                Spacer()
+                RowValue(text: duration(until())).lineLimit(1).padding(leading: 16)
+                RowNext()
+            }
+            if data.addedInfo != "" {
+                RowSeparator()
+                Row(id: "delete") {
+                    RowTitle(text: l10n("GroupPermission.Delete"), color: "red")
+                    Spacer()
+                    RowNext()
+                }
+            }
+        }
+        if data.addedInfo != "" {
+            Text(data.addedInfo).font(.caption).color(.listGray).padding(leading: 34, top: 5, trailing: 20)
+        }
+    }
+}

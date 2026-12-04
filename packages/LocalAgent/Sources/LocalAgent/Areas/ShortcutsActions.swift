@@ -33,17 +33,17 @@ extension LocalAgentActionDispatcher {
         if action == "shortcut_screen" {
             let screen = params["show"] as? String ?? "library"
             guard LocalAgentActionDispatcher.shortcutScreens.contains(screen) else {
-                return .failure(.invalid(L10n.shortcutsActionsInvalidScreen))
+                return .failure(.invalid(L.shortcutsActions.invalidScreen))
             }
             guard let closed = environment.showShortcutScreen(screen) else {
-                return .failure(.failed(L10n.shortcutsActionsUnavailable))
+                return .failure(.failed(L.shortcutsActions.unavailable))
             }
-            return .success(["shown": screen, "closed": closed, "note": L10n.shortcutsActionsCurrentScreenNote])
+            return .success(["shown": screen, "closed": closed, "note": L.shortcutsActions.currentScreenNote])
         }
         if action == "run_shortcut" {
             return runShortcut(params, permissions: permissions)
         }
-        let unavailable: Result<Any, LocalAgentActionError> = .failure(.failed(L10n.shortcutsActionsUnavailable))
+        let unavailable: Result<Any, LocalAgentActionError> = .failure(.failed(L.shortcutsActions.unavailable))
         switch action {
         case "list_shortcuts":
             return environment.withShortcuts { store in
@@ -54,16 +54,16 @@ extension LocalAgentActionDispatcher {
             let script = params["script"] as? String ?? ""
             let id = params["id"] as? String
             if id == nil && title.isEmpty {
-                return .failure(.invalid(L10n.shortcutsActionsTitleRequired))
+                return .failure(.invalid(L.shortcutsActions.titleRequired))
             }
             if !script.isEmpty, let problem = AIShortcutScript.check(script, tools: LocalAgentCatalog.tools) {
-                return .failure(.invalid(L10n.shortcutsActionsScriptProblem(problem.description, AIShortcutScript.reference)))
+                return .failure(.invalid(L.shortcutsActions.scriptProblem(problem.description, AIShortcutScript.reference)))
             }
             return environment.withShortcuts { store -> Result<Any, LocalAgentActionError> in
                 var shortcut: AIShortcut
                 if let id {
                     guard let existing = store.shortcut(id) else {
-                        return .failure(.invalid(L10n.shortcutsActionsShortcutNotFound(id)))
+                        return .failure(.invalid(L.shortcutsActions.shortcutNotFound(id)))
                     }
                     shortcut = existing
                     if !title.isEmpty {
@@ -71,7 +71,7 @@ extension LocalAgentActionDispatcher {
                     }
                 } else {
                     guard !script.isEmpty else {
-                        return .failure(.invalid(L10n.shortcutsActionsScriptRequired(AIShortcutScript.reference)))
+                        return .failure(.invalid(L.shortcutsActions.scriptRequired(AIShortcutScript.reference)))
                     }
                     shortcut = AIShortcut(title: title, script: script)
                 }
@@ -87,23 +87,23 @@ extension LocalAgentActionDispatcher {
                 if show {
                     store.pin(saved.id)
                 }
-                return .success(["saved": self.shortcutJSON(saved, store: store, script: false), "note": store.isPinned(saved.id) ? L10n.shortcutsActionsSavedPinned : L10n.shortcutsActionsSavedLibrary])
+                return .success(["saved": self.shortcutJSON(saved, store: store, script: false), "note": store.isPinned(saved.id) ? L.shortcutsActions.savedPinned : L.shortcutsActions.savedLibrary])
             } ?? unavailable
         case "pin_shortcut":
             guard let id = params["id"] as? String, !id.isEmpty else {
-                return .failure(.invalid(L10n.shortcutsActionsIdRequired))
+                return .failure(.invalid(L.shortcutsActions.idRequired))
             }
             let remove = params["remove"] as? Bool ?? false
             return environment.withShortcuts { store -> Result<Any, LocalAgentActionError> in
                 guard let shortcut = store.shortcut(id) else {
-                    return .failure(.invalid(L10n.shortcutsActionsShortcutNotFound(id)))
+                    return .failure(.invalid(L.shortcutsActions.shortcutNotFound(id)))
                 }
                 if remove {
                     store.unpin(shortcut.id)
                     return .success(["removed": true])
                 }
                 guard store.pinned.count < AIShortcutStore.maxPinned || store.isPinned(shortcut.id) else {
-                    return .failure(.failed(L10n.shortcutsActionsPinnedLimitOther(AIShortcutStore.maxPinned)))
+                    return .failure(.failed(L.shortcutsActions.pinnedLimit(AIShortcutStore.maxPinned)))
                 }
                 let saved = store.save(shortcut)
                 store.pin(saved.id)
@@ -111,15 +111,15 @@ extension LocalAgentActionDispatcher {
             } ?? unavailable
         default:
             guard let id = params["id"] as? String, !id.isEmpty else {
-                return .failure(.invalid(L10n.shortcutsActionsIdRequired))
+                return .failure(.invalid(L.shortcutsActions.idRequired))
             }
             guard let shortcut = environment.withShortcuts({ $0.shortcuts.first { $0.id == id } }) else {
                 return unavailable
             }
             guard let shortcut else {
-                return .failure(.invalid(L10n.shortcutsActionsSavedShortcutNotFound(id)))
+                return .failure(.invalid(L.shortcutsActions.savedShortcutNotFound(id)))
             }
-            return confirmIfNeeded(rule, request(L10n.shortcutsActionsDeleteShortcut(shortcut.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.shortcutsActions.deleteShortcut(shortcut.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 environment.withShortcuts { store -> Result<Any, LocalAgentActionError> in
                     store.delete(shortcut.id)
                     return .success(["deleted": shortcut.title])
@@ -132,7 +132,7 @@ extension LocalAgentActionDispatcher {
 
     private func runShortcut(_ params: [String: Any], permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError> {
         guard let id = params["id"] as? String, !id.isEmpty else {
-            return .failure(.invalid(L10n.shortcutsActionsIdRequiredList))
+            return .failure(.invalid(L.shortcutsActions.idRequiredList))
         }
         let resolved: LocalAgentChat
         switch chat(params, permissions: permissions) {
@@ -142,21 +142,21 @@ extension LocalAgentActionDispatcher {
             return .failure(error)
         }
         guard let peer = Int64(resolved.id) else {
-            return .failure(.invalid(L10n.shortcutsActionsChatRequired))
+            return .failure(.invalid(L.shortcutsActions.chatRequired))
         }
         let started = Date()
         guard let outcome = environment.runShortcut(id, peer: peer, timeout: LocalAgentActionDispatcher.runTimeout) else {
-            return .failure(.failed(L10n.shortcutsActionsUnavailable))
+            return .failure(.failed(L.shortcutsActions.unavailable))
         }
         let seconds = (Date().timeIntervalSince(started) * 10).rounded() / 10
         return outcome.flatMap { outcome -> Result<Any, LocalAgentActionError> in
             switch outcome {
             case .finished:
-                return .success(["finished": true, "seconds": seconds, "note": L10n.shortcutsActionsResultNote])
+                return .success(["finished": true, "seconds": seconds, "note": L.shortcutsActions.resultNote])
             case .cancelled:
                 return .success(["finished": false, "cancelled": true, "seconds": seconds])
             case let .failed(line, message):
-                return .failure(.failed(L10n.shortcutsActionsStepFailed(line, message)))
+                return .failure(.failed(L.shortcutsActions.stepFailed(line, message)))
             }
         }
     }
@@ -165,7 +165,7 @@ extension LocalAgentActionDispatcher {
         var result: [String: Any] = ["shortcuts": store.shortcuts.map { shortcutJSON($0, store: store, script: true) }]
         result["starters"] = store.starters.map { shortcutJSON($0, store: store, script: false) }
         result["shown"] = store.pinned.map(\.id)
-        result["note"] = L10n.shortcutsActionsScriptGuide + AIShortcutScript.reference
+        result["note"] = L.shortcutsActions.scriptGuide + AIShortcutScript.reference
         return .success(result)
     }
 
@@ -183,28 +183,28 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func showShortcutScreen(_ screen: String) -> Int? {
-        guard let hook = LocalAgentHooks.shared?.shortcutScreen else {
+        guard AppActions.isRegistered(.localAgentShortcutScreen) else {
             return nil
         }
         return onMain {
-            hook(context, screen)
+            AppActions.perform(.localAgentShortcutScreen, context, screen)
         }
     }
 
     func runShortcut(_ id: String, peer: Int64, timeout: TimeInterval) -> Result<AIShortcutOutcome, LocalAgentActionError>? {
-        guard let hook = LocalAgentHooks.shared?.runShortcut else {
+        guard AppActions.isRegistered(.localAgentRunShortcut) else {
             return nil
         }
         let semaphore = DispatchSemaphore(value: 0)
-        var result: Result<AIShortcutOutcome, LocalAgentActionError> = .failure(.failed(strings().shortcutsActionsTimeout))
+        var result: Result<AIShortcutOutcome, LocalAgentActionError> = .failure(.failed(L.shortcutsActions.timeout))
         let lock = NSLock()
         self.onMainAsync { [context] in
-            hook(context, id, peer) { outcome in
+            AppActions.perform(.localAgentRunShortcut, context, (id, peer, { outcome in
                 lock.lock()
                 result = outcome
                 lock.unlock()
                 semaphore.signal()
-            }
+            }))
         }
         _ = waitForAgentOperation(semaphore, timeout: timeout)
         lock.lock()
@@ -213,20 +213,16 @@ extension TelegramAgentEnvironment {
     }
 
     func withShortcuts<T>(_ body: (AIShortcutStore) -> T) -> T? {
-        guard let hook = LocalAgentHooks.shared?.shortcuts else {
+        guard AppActions.isRegistered(.localAgentShortcuts) else {
             return nil
         }
         return onMain {
-            applyShortcuts(hook, body)
+            guard let library = AppActions.perform(.localAgentShortcuts, context) ?? nil else {
+                return nil
+            }
+            let result = body(library.store)
+            library.changed()
+            return result
         }
-    }
-
-    private func applyShortcuts<T>(_ hook: (any AccountContextProtocol) -> (store: AIShortcutStore, changed: () -> Void)?, _ body: (AIShortcutStore) -> T) -> T? {
-        guard let library = hook(context) else {
-            return nil
-        }
-        let result = body(library.store)
-        library.changed()
-        return result
     }
 }

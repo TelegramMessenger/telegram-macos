@@ -54,9 +54,10 @@ final class DocumentAttachmentPreviewTests: XCTestCase {
             DocumentImagePreview.store(attachment: attachment, at: file)
             let preview = try XCTUnwrap(DocumentImagePreview.stored(at: file))
             let image = try XCTUnwrap(preview.makeImage())
-            XCTAssertEqual(image.width, 120)
-            XCTAssertEqual(image.height, 80)
             let expected = try XCTUnwrap(NSImage(data: bytes)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+            XCTAssertEqual(preview.size, CGSize(width: 120, height: 80))
+            XCTAssertEqual(image.width, expected.width)
+            XCTAssertEqual(image.height, expected.height)
             XCTAssertEqual(try pixels(image), try pixels(expected))
         }
     }

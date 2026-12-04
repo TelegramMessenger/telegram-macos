@@ -20,7 +20,7 @@ case "$#:${1:-}" in
 esac
 
 set --
-for name in focus managed-file; do
+for name in focus managed-file shutdown; do
     if [ "$name" = managed-file ] && ! git -C "$ios" grep --cached -q -F \
         '"../../submodules/telegram-ios/submodules/SSignalKit"' -- submodules/ManagedFile/Package.swift; then
         continue

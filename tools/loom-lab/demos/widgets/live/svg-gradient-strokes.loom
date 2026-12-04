@@ -1,0 +1,24 @@
+title "Gradient strokes"
+// Port of tools/perflab/TwidgetLab/widgets/svg-gradient-strokes.html with native Svg (E-068).
+// The HTML changes a gradient stop and the dash array from script; here each state is its own compiled drawing, chosen with if.
+state green = false
+state dashed = true
+
+component Btn(title) {
+    Text(title).color("#ffffff").padding(10).background("#376bad").cornerRadius(8)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    Text("Gradient strokes").font(size: 22, weight: .bold).color("#ffffff")
+    HStack(spacing: 8) {
+        Btn(title: "Change color").onTap { green.toggle() }
+        Btn(title: "Toggle dashes").onTap { dashed.toggle() }
+    }.padding(top: 16)
+    Text("Linear curve, translucent dashed box, radial ring").color("#ffffff").padding(top: 14)
+    VStack(spacing: 0, alignment: .leading) {
+        if green { Svg("""<svg width="360" height="120" viewBox="0 0 360 120"><defs><linearGradient id="linear" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="340" y2="0"><stop stop-color="#33ff88"/><stop offset="1" stop-color="#3388ff"/></linearGradient></defs><path d="M20 60 Q100 -10 180 60 T340 60" fill="none" stroke="url(#linear)" stroke-width="16" stroke-linecap="round"/></svg>""") } else { Svg("""<svg width="360" height="120" viewBox="0 0 360 120"><defs><linearGradient id="linear" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="340" y2="0"><stop stop-color="#ff426d"/><stop offset="1" stop-color="#3388ff"/></linearGradient></defs><path d="M20 60 Q100 -10 180 60 T340 60" fill="none" stroke="url(#linear)" stroke-width="16" stroke-linecap="round"/></svg>""") }
+        if green && dashed { Svg("""<svg width="360" height="90" viewBox="0 110 360 90"><defs><linearGradient id="linear" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="340" y2="0"><stop stop-color="#33ff88"/><stop offset="1" stop-color="#3388ff"/></linearGradient></defs><rect x="20" y="120" width="320" height="70" rx="14" fill="#202735" stroke="url(#linear)" stroke-width="14" stroke-dasharray="24 12" stroke-dashoffset="5" stroke-opacity=".6"/></svg>""") } else if green { Svg("""<svg width="360" height="90" viewBox="0 110 360 90"><defs><linearGradient id="linear" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="340" y2="0"><stop stop-color="#33ff88"/><stop offset="1" stop-color="#3388ff"/></linearGradient></defs><rect x="20" y="120" width="320" height="70" rx="14" fill="#202735" stroke="url(#linear)" stroke-width="14" stroke-opacity=".6"/></svg>""") } else if dashed { Svg("""<svg width="360" height="90" viewBox="0 110 360 90"><defs><linearGradient id="linear" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="340" y2="0"><stop stop-color="#ff426d"/><stop offset="1" stop-color="#3388ff"/></linearGradient></defs><rect x="20" y="120" width="320" height="70" rx="14" fill="#202735" stroke="url(#linear)" stroke-width="14" stroke-dasharray="24 12" stroke-dashoffset="5" stroke-opacity=".6"/></svg>""") } else { Svg("""<svg width="360" height="90" viewBox="0 110 360 90"><defs><linearGradient id="linear" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="340" y2="0"><stop stop-color="#ff426d"/><stop offset="1" stop-color="#3388ff"/></linearGradient></defs><rect x="20" y="120" width="320" height="70" rx="14" fill="#202735" stroke="url(#linear)" stroke-width="14" stroke-opacity=".6"/></svg>""") }
+        Svg("""<svg width="360" height="200" viewBox="0 200 360 200"><defs><radialGradient id="radial" gradientUnits="userSpaceOnUse" cx="140" cy="310" r="100"><stop stop-color="#ffdd33"/><stop offset="1" stop-color="#ff426d" stop-opacity="0"/></radialGradient></defs><circle cx="180" cy="300" r="66" fill="none" stroke="url(#radial)" stroke-width="24"/></svg>""")
+    }.padding(top: 16)
+    Spacer()
+}.padding(16).fillWidth().fillHeight().background("#17191f")

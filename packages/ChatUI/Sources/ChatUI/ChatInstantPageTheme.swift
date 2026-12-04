@@ -1,0 +1,101 @@
+import Cocoa
+import TGUIKit
+import InstantPageUI
+import TelegramTheme
+
+public enum ChatInstantPageTheme {
+    public static func buildInstantPageTheme(for theme: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool, quoteAccentColor: NSColor? = nil) -> InstantPageTheme {
+        let isDark = theme.colors.isDark
+        let palette = theme.colors
+
+        let bodyFont = NSFont.normal(theme.fontSize)
+        let bodyLineSpacingFactor = self.chatBodyLineSpacingFactor(font: bodyFont)
+
+        let primary = theme.chat.textColor(isIncoming, isBubbled)
+        let secondary = theme.chat.grayText(isIncoming, isBubbled)
+        let link = theme.chat.linkColor(isIncoming, isBubbled)
+        let quoteAccent = quoteAccentColor ?? link
+
+        let codeBg: NSColor
+        let borderColor: NSColor
+        if isBubbled {
+            let bubbleBg = isIncoming ? palette.bubbleBackground_incoming : palette.blendedOutgoingColors
+            codeBg = bubbleBg.darker(amount: isDark ? -0.06 : 0.04)
+            borderColor = primary.withAlphaComponent(0.15)
+        } else {
+            codeBg = palette.grayBackground
+            borderColor = palette.border
+        }
+
+        let buttonAccent = isIncoming ? palette.accent : theme.chat.activityColor(isIncoming, isBubbled)
+        let buttonPrimaryFill = isIncoming ? palette.accent : theme.chat.activityBackground(isIncoming, isBubbled)
+        let buttonPrimaryForeground: NSColor
+        if isIncoming {
+            // Hex, not `.white`: this reaches TLottie as the tint for a monochrome custom emoji in a
+            // button label, and its component readers raise on a Generic Gray colour.
+            buttonPrimaryForeground = palette.underSelectedColor
+        } else if isDark && isBubbled {
+            buttonPrimaryForeground = palette.blendedOutgoingColors
+        } else {
+            buttonPrimaryForeground = theme.chat.activityForeground(isIncoming, isBubbled)
+        }
+        let buttonPanelFill = buttonPrimaryFill.withAlphaComponent(0.1)
+        let buttonRegularFill = isIncoming && !isDark ? NSColor(rgb: 0x000000, alpha: 0.05) : buttonPanelFill
+        let checklistBorderColor = isDark || !isIncoming ? buttonPrimaryFill.withMultipliedAlpha(0.25) : NSColor(rgb: 0x000000, alpha: 0.1)
+        let usesMonochromeButtonPalette = isDark && !isIncoming && isBubbled
+        let buttonDangerColor = usesMonochromeButtonPalette ? buttonAccent : palette.redUI
+        let buttonSuccessColor = usesMonochromeButtonPalette ? buttonAccent : (isDark ? NSColor(rgb: 0x30cf30) : NSColor(rgb: 0x26972c))
+
+        let separatorBaseAlpha: CGFloat = isDark ? 0.5 : (isIncoming ? 0.6 : 0.65)
+
+        return InstantPageTheme(
+            type: isDark ? .dark : .light,
+            pageBackgroundColor: .clear,
+            textCategories: InstantPageTextCategories(
+                kicker: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 13.0, lineSpacingFactor: 0.85), color: secondary),
+                header: InstantPageTextAttributes(font: InstantPageFont(style: .serif, size: 24.0, lineSpacingFactor: 1.0, weight: .medium), color: primary),
+                subheader: InstantPageTextAttributes(font: InstantPageFont(style: .serif, size: 22.0, lineSpacingFactor: 1.0, weight: .medium), color: primary),
+                paragraph: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: bodyFont.pointSize, lineSpacingFactor: bodyLineSpacingFactor), color: primary),
+                caption: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 12.0, lineSpacingFactor: 1.0), color: secondary),
+                credit: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 11.0, lineSpacingFactor: 1.0), color: secondary),
+                table: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: bodyFont.pointSize, lineSpacingFactor: 1.0), color: primary),
+                article: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 14.0, lineSpacingFactor: 1.0), color: primary)
+            ),
+            serif: false,
+            codeBlockBackgroundColor: codeBg,
+            linkColor: link,
+            textHighlightColor: link.withAlphaComponent(0.1),
+            linkHighlightColor: link.withAlphaComponent(0.1),
+            markerColor: isDark ? NSColor(rgb: 0xffd54f).withAlphaComponent(0.35) : NSColor(rgb: 0xfef3bc),
+            panelBackgroundColor: buttonPanelFill,
+            panelHighlightedBackgroundColor: buttonPrimaryFill.withAlphaComponent(0.25),
+            panelPrimaryColor: isIncoming ? primary : buttonAccent,
+            panelSecondaryColor: secondary,
+            panelAccentColor: buttonAccent,
+            tableBorderColor: borderColor,
+            tableHeaderColor: buttonRegularFill,
+            controlColor: buttonPrimaryFill,
+            imageTintColor: nil,
+            overlayPanelColor: isDark ? NSColor(rgb: 0x000000, alpha: 0.2) : NSColor(rgb: 0xffffff, alpha: 0.7),
+            separatorColor: secondary.withMultipliedAlpha(separatorBaseAlpha).mixedWith(buttonAccent.withMultipliedAlpha(0.2), alpha: 0.3),
+            quoteAccentColor: quoteAccent,
+            buttonDangerColor: buttonDangerColor,
+            buttonSuccessColor: buttonSuccessColor,
+            checklistBorderColor: checklistBorderColor,
+            checkboxFill: buttonPrimaryFill,
+            checkboxForeground: buttonPrimaryForeground
+        )
+    }
+
+    private static func chatBodyLineSpacingFactor(font: NSFont) -> CGFloat {
+        let coreTextFont = font as CTFont
+        let chatLineHeight = floor(CTFontGetAscent(coreTextFont) + CTFontGetDescent(coreTextFont))
+        let chatLineSpacing = floor(chatLineHeight * 0.12)
+        let richLineHeight = floor(font.ascender + font.descender)
+        guard richLineHeight > 0.0 else {
+            return 1.12
+        }
+        let requiredRichSpacing = max(0.0, chatLineHeight + chatLineSpacing - richLineHeight)
+        return (requiredRichSpacing + 0.5) / richLineHeight
+    }
+}

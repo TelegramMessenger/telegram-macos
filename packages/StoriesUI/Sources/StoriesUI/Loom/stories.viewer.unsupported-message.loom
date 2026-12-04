@@ -1,0 +1,8 @@
+meta background = "clear"
+meta structuralAnimation = 0
+
+state content = []
+state interactive = true
+
+Text(spans: content).padding(h: 2, v: 3).selectable(interactive).disabled(!interactive).accessibility(role: "none")
+    .onLink { emit("link", url) }

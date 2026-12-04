@@ -1,0 +1,25 @@
+import ui
+import chatChips
+import "./chat.input.chips.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state c = ["attach": "", "attachW": 0, "attachH": 0, "attachX": 0, "attachY": 0, "attachLabel": "", "chips": []]
+
+on update(value) {
+    c = value
+}
+
+on picked(id) {
+    chatChips.pick(id)
+}
+
+on chipsPicked(id) {
+    chatChips.pick(id)
+}
+
+ChatInputChipsPart(key: "", st: ["c": c])

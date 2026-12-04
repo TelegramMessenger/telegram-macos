@@ -1,0 +1,93 @@
+title "Checkout.Receipt.Title"
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "payments.receipt"
+meta ready = "data"
+meta widthState = "width"
+
+import paymentsReceipt
+import ui
+import format
+
+state active = true
+state width = 340
+state data = nil from paymentsReceipt.state(active)
+
+on primary() {
+    active = false
+    ui.done()
+}
+on close() {
+    active = false
+    ui.done()
+}
+
+component ReceiptPrice(label, value, top, bottom = 7, total = false) {
+    HStack(alignment: .top, spacing: 0) {
+        Text(label).lineLimit(1)
+        Spacer().frame(minWidth: 10)
+        Text(value).textAlign(.trailing).frame(maxWidth: max(0, (width - 40) / 2 - 42))
+    }.font(size: 13, weight: total ? "medium" : "regular").color(total ? "text" : "secondary")
+      .padding(h: 16, top: top, bottom: bottom).fillWidth()
+}
+
+component ReceiptDetail(detail) {
+    let phone = detail.id == "checkout_phone_number"
+    Row(id: detail.id, enabled: false) {
+        RowTitle(text: l10n(detail.titleKey), enabled: false).lineLimit(1)
+        Spacer()
+        RowValue(text: detail.value).lineLimit(1).padding(leading: 16).offset(y: phone ? -1 : 0)
+        if phone { RowNext().opacity(0.7).offset(y: -1) }
+    }.pixelCenter("round")
+}
+
+Screen {
+    if data != nil {
+        SectionGap().frame(height: 10)
+        Card(trailing: 0) {
+            HStack(alignment: .top, spacing: 14) {
+                if data.photo != nil {
+                    let side = max(0, (width - 40) / 2 - 42)
+                    let scale = min(side / max(1, data.photo.width), side / max(1, data.photo.height))
+                    Image(data.photo.image).frame(width: floor(data.photo.width * scale), height: floor(data.photo.height * scale)).cornerRadius(5).clip().id("invoice_photo")
+                }
+                Text(spans: data.spans).font(.body).selectable().onLink { paymentsReceipt.openLink(url) }.id("preview")
+            }.padding(h: 14, v: 12).fillWidth()
+        }
+        SectionGap()
+        if data.receipt == nil {
+            Card { LoadingRow().id("loading") }
+        } else {
+            let receipt = data.receipt
+            let tip = receipt.tip == nil ? [] : [["label": l10n("Payments.Receipt.Tip"), "amount": receipt.tip]]
+            let prices = receipt.prices + tip
+            if count(prices) > 0 {
+                Card(trailing: 0) {
+                    for price, i in prices key i {
+                        ReceiptPrice(label: price.label, value: format.currency(price.amount, receipt.currency), top: i == 0 && count(prices) > 1 ? 14 : 7).id("checkout_price_\(i)")
+                    }
+                    ReceiptPrice(label: l10n("Checkout.TotalAmount"), value: format.currency(sum(prices, "amount"), receipt.currency), top: 7, bottom: 14, total: true).id("checkout_total")
+                }
+                SectionGap()
+            }
+            if count(receipt.details) == 2 && receipt.details[1].id == "checkout_flex_shipping" {
+                Card { ReceiptDetail(detail: receipt.details[0]) }
+                VStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        ReceiptDetail(detail: receipt.details[1])
+                        Spacer().frame(height: 1)
+                    }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth()
+                }.padding(h: 20)
+            } else {
+                Card {
+                    for detail, i in receipt.details key detail.id {
+                        if i > 0 { RowSeparator() }
+                        ReceiptDetail(detail: detail)
+                    }
+                }
+            }
+        }
+    }
+}

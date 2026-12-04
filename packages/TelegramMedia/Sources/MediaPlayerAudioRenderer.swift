@@ -68,7 +68,6 @@ private func withPlayerRendererBuffer(_ id: Int32, _ f: (Atomic<AudioPlayerRende
 }
 
 private let kOutputBus: UInt32 = 0
-private let kInputBus: UInt32 = 1
 
 #if DEBUG
 public enum MediaPlayerAudioDebug {
@@ -207,18 +206,8 @@ private final class AudioPlayerRendererContext {
     
     var requestingFramesContext: RequestingFramesContext?
     
-    let audioSessionDisposable = MetaDisposable()
-    var audioSessionControl: ManagedAudioSessionControl?
     let playAndRecord: Bool
-    var forceAudioToSpeaker: Bool {
-        didSet {
-            if self.forceAudioToSpeaker != oldValue {
-                if let audioSessionControl = self.audioSessionControl {
-                    audioSessionControl.setOutputMode(self.forceAudioToSpeaker ? .speakerIfNoHeadphones : .system)
-                }
-            }
-        }
-    }
+    var forceAudioToSpeaker: Bool
     
     init(controlTimebase: CMTimebase, playAndRecord: Bool, forceAudioToSpeaker: Bool, baseRate: Double, volume: Float, audioFeatureTap: MediaPlayerAudioFeatureTap?, updatedRate: @escaping () -> Void, audioPaused: @escaping () -> Void) {
         assert(audioPlayerRendererQueue.isCurrent())
@@ -257,10 +246,6 @@ private final class AudioPlayerRendererContext {
     }
     
     deinit {
-       // assert(audioPlayerRendererQueue.isCurrent())
-        
-        self.audioSessionDisposable.dispose()
-        
         unregisterPlayerRendererBufferContext(self.bufferContextId)
         
         self.closeAudioUnit()
@@ -741,21 +726,6 @@ private func audioRendererNativeStreamDescription() -> AudioStreamBasicDescripti
     canonicalBasicStreamDescription.mBitsPerChannel = 8 * 2
     canonicalBasicStreamDescription.mBytesPerPacket = 2 * 2
     return canonicalBasicStreamDescription
-}
-
-final class MediaPlayerAudioSessionCustomControl {
-    let activate: () -> Void
-    let deactivate: () -> Void
-    
-    init(activate: @escaping () -> Void, deactivate: @escaping () -> Void) {
-        self.activate = activate
-        self.deactivate = deactivate
-    }
-}
-
-enum MediaPlayerAudioSessionControl {
-    case manager(ManagedAudioSession)
-    case custom((MediaPlayerAudioSessionCustomControl) -> Disposable)
 }
 
 public struct AudioAddress {

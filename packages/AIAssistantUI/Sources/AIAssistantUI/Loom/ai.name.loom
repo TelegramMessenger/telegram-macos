@@ -1,0 +1,27 @@
+meta presentation = "modal"
+meta button = "AIAssistant.SidebarController.Save"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 340
+
+import ui
+
+state text = ""
+state finished = false
+
+on primary() {
+    if !finished {
+        if trim(text) == "" {
+            ui.shake("name")
+        } else {
+            finished = true
+            ui.done(trim(text))
+        }
+    }
+}
+
+Screen {
+    SectionGap()
+    Card { InputRow(text: $text, id: "name", placeholder: l10n("AIAssistant.SidebarController.Name"), limit: 80) }
+    SectionGap()
+}

@@ -365,47 +365,6 @@ private func fontSizeMultiplierForVariant(_ variant: InstantPagePresentationFont
     }
 }
 
-public func instantPageThemeTypeForSettingsAndTime(settings: InstantViewAppearance, time: Date?) -> InstantPageThemeType {
-
-    return .dark
-    
-//    switch theme.colors.name {
-//
-//    }
-    
-//    if settings.autoNightMode {
-//        switch settings.themeType {
-//        case .light, .sepia, .gray:
-//            var useDarkTheme = false
-//            /*switch presentationTheme.name {
-//             case let .builtin(name):
-//             switch name {
-//             case .nightAccent, .nightGrayscale:
-//             useDarkTheme = true
-//             default:
-//             break
-//             }
-//             default:
-//             break
-//             }*/
-//            if let time = time {
-//                let calendar = Calendar.current
-//                let hour = calendar.component(.hour, from: time)
-//                if hour <= 8 || hour >= 22 {
-//                    useDarkTheme = true
-//                }
-//            }
-//            if useDarkTheme {
-//                return .dark
-//            }
-//        case .dark:
-//            break
-//        }
-//    }
-//
-//    return settings.themeType
-}
-
 public func instantPageThemeForType(_ type: InstantPageThemeType, settings: InstantViewAppearance) -> InstantPageTheme {
     switch type {
     case .light:

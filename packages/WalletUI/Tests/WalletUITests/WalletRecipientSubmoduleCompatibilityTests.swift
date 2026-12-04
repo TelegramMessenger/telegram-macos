@@ -260,7 +260,18 @@ private struct SubmoduleRecipientAddressScramble {
     }
 }
 
-final class WalletRecipientSubmoduleCompatibilityTests: XCTestCase {
+final class WalletRecipientSubmoduleCompatibilityTests: WalletUITestCase {
+    func testMoveToGiftsRequiresAnUnrestrictedGiftWithASlug() {
+        let gift = WalletContext.Collectible(address: "gift", name: "Gift", kind: .gift, giftSlug: "Gift-1")
+        let mode = WalletRecipientMode.collectible(gift)
+        XCTAssertEqual(mode.giftForMove(restrictsTrading: false)?.collectible, gift)
+        XCTAssertEqual(mode.giftForMove(restrictsTrading: false)?.slug, "Gift-1")
+        XCTAssertNil(mode.giftForMove(restrictsTrading: true))
+        XCTAssertNil(WalletRecipientMode.transfer.giftForMove(restrictsTrading: false))
+        XCTAssertNil(WalletRecipientMode.collectible(.init(address: "gift", name: "Gift", kind: .gift)).giftForMove(restrictsTrading: false))
+        XCTAssertNil(WalletRecipientMode.collectible(.init(address: "username", name: "Username", kind: .username, giftSlug: "Username-1")).giftForMove(restrictsTrading: false))
+    }
+
     private let accountPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
     private func userId(_ value: Int64) -> EnginePeer.Id {

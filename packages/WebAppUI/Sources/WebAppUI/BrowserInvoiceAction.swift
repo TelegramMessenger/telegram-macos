@@ -42,7 +42,7 @@ final class BrowserInvoiceAction {
                 _ = self.finish(generation)
                 return
             }
-            BrowserHooks.shared.openInvoiceObserved(context, invoice, slug, window, analyticsContext: origin, completion: { [weak self] status in
+            BrowserAppActions.openInvoiceObserved(context, invoice, slug, window, analyticsContext: origin, completion: { [weak self] status in
                 guard let self, self.finish(generation) else { return }
                 let delivery = origin.beginPresentation()
                 defer { delivery.end() }
@@ -51,7 +51,7 @@ final class BrowserInvoiceAction {
         }, error: { [weak self] _ in
             guard let self, self.finish(generation) else { return }
             guard canPresent() else { return }
-            showModalText(for: window, text: strings().paymentsInvoiceNotExists)
+            showModalText(for: window, text: L.payments.invoiceNotExists)
             if self.generation == generation { completion("failed") }
         }, completed: { [weak self] in
             if !receivedInvoice { _ = self?.finish(generation) }

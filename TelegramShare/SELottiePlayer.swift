@@ -239,7 +239,6 @@ final class SE_RenderedLottieFrame : SE_RenderedFrame, Equatable {
     let backingScale: Int
     let key: SE_LottieAnimationEntryKey
     let fps: Int
-    let initedOnMain: Bool
     init(key: SE_LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, data: Data, backingScale: Int) {
         self.key = key
         self.frame = frame
@@ -247,7 +246,6 @@ final class SE_RenderedLottieFrame : SE_RenderedFrame, Equatable {
         self.data = data
         self.backingScale = backingScale
         self.fps = fps
-        self.initedOnMain = Thread.isMainThread
     }
     static func ==(lhs: SE_RenderedLottieFrame, rhs: SE_RenderedLottieFrame) -> Bool {
         return lhs.frame == rhs.frame

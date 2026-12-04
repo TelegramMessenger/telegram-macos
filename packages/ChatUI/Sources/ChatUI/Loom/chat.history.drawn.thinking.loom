@@ -1,0 +1,57 @@
+component ThinkKeys(k) {
+    ZStack(alignment: .topLeading) {
+        if k.rep {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    content
+                }.opacity(k.ob).keyframes(opacity: k.o, times: k.ot, duration: k.od, curve: k.oc, repeat: true, since: k.since)
+            }.keyframes(opacity: k.m, times: k.mt, duration: k.md, curve: "linear", since: k.ms)
+        } else {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        content
+                    }.opacity(k.ob).keyframes(opacity: k.o, times: k.ot, duration: k.od, curve: k.oc, since: k.since, delay: k.delay)
+                }.keyframes(blur: k.b, duration: k.bd, curve: "easeInOut", since: k.since, delay: k.delay)
+            }.anchor(x: k.ax, y: k.ay).keyframes(scale: k.s, x: k.x, y: k.y, times: k.t, duration: k.d, curve: k.c, since: k.since, delay: k.delay)
+        }
+    }
+}
+
+component ThinkGlyph(g, t) {
+    if g.kf {
+        ThinkKeys(k: g.kf) {
+            Text(spans: t[g.pi])
+        }.frame(width: g.w, height: g.h).offset(x: g.x, y: g.y).id(g.i)
+    } else {
+        Text(spans: t[g.pi]).offset(x: g.x, y: g.y).id(g.i)
+    }
+}
+
+component ThinkAvatarImage(e) {
+    if e.bw > 0 {
+        Image(e.n).frame(width: e.w, height: e.h).cornerRadius(e.w / 2).border(e.bc, e.bw)
+    } else {
+        Image(e.n).frame(width: e.w, height: e.h).cornerRadius(e.w / 2)
+    }
+}
+
+component ThinkElement(e, t) {
+    if e.k == "thkText" {
+        ZStack(alignment: .topLeading) {
+            for g in e.ch key g.i {
+                ThinkGlyph(g: g, t: t)
+            }
+        }.frame(width: e.w, height: e.h).mask("shimmer").opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.k == "thkAvatar" {
+        if e.kf {
+            ThinkKeys(k: e.kf) {
+                ThinkAvatarImage(e: e)
+            }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).id(e.i)
+        } else if e.bw > 0 {
+            Image(e.n).frame(width: e.w, height: e.h).cornerRadius(e.w / 2).border(e.bc, e.bw).offset(x: e.x, y: e.y).id(e.i)
+        } else {
+            Image(e.n).frame(width: e.w, height: e.h).cornerRadius(e.w / 2).offset(x: e.x, y: e.y).id(e.i)
+        }
+    }
+}

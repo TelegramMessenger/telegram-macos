@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.smart-search",
+  "name": "Smart Search",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom"
+  },
+  "permissions": [
+    {
+      "id": "messages.read",
+      "required": true,
+      "reason": "Run filtered message searches and retrieve live match counts in the side panel."
+    },
+    {
+      "id": "store",
+      "required": true,
+      "reason": "Save your reusable search filters, pinned queries, and cached match counts locally."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "sidePanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Smart Search"
+    },
+    {
+      "point": "chatMenu",
+      "id": "menu",
+      "document": "main",
+      "title": "Smart Search"
+    },
+    {
+      "point": "command",
+      "id": "cmd",
+      "document": "main",
+      "title": "Smart Search",
+      "trigger": "smartfind"
+    }
+  ]
+}

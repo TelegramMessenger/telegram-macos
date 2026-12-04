@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalWebWidgetTests: XCTestCase {
+final class LocalWebWidgetTests: LocalAgentTestCase {
     private let page = "<!doctype html><html><head><title>cube</title></head><body><script type=\"module\">import * as THREE from \"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js\";</script></body></html>"
 
     private func folder() -> URL {

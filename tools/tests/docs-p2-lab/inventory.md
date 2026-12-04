@@ -4,11 +4,11 @@ Branch: `isolate/docs-p2`. Line numbers below refer to the starting worktree, no
 
 | External source / sink | Starting call sites | Boundary at start |
 |---|---|---|
-| Chat, send preview, story reply, live story rich paste | `packages/ChatUI/Sources/ChatUI/ChatInputView.swift:2671`; `packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift:3438`; `packages/StoriesUI/Sources/StoriesUI/StoryInputView.swift:831`; `packages/StoriesUI/Sources/StoriesUI/StoryLiveStreamInputView.swift:224` | AppKit RTF/RTFD import in app |
+| Chat, send preview, story reply, live story rich paste | `packages/ChatUI/Sources/ChatUI/ChatInputView.swift:2671`; `packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift:3438`; `packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift` | AppKit RTF/RTFD import in app |
 | Text-view drag / default paste | `packages/InputView/Sources/InputView/ChatInputTextView.swift:1697`, `:1735` | Delegate then AppKit fallback; requires separate audit |
 | Received Markdown preview / assistant document | `packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift:994`, `:1027`; `Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift:2234` | AppKit native Markdown in app; embedded image decoding needs same boundary |
-| Received SVG wallpaper / gift pattern | `packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift:235`; `packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift:216`; `packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift:2352` | ImageDecodeService synchronous SVG wrapper, not DocumentService |
-| Prepared vector thumbnails | `packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift:388` | ImageDecodeService prepared-vector operation |
+| Received SVG wallpaper / gift pattern | `packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift:235`; `packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift:216`; `packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperImages.swift` (`drawSettingsBuiltinWallpaperImage`) | ImageDecodeService synchronous SVG wrapper, not DocumentService |
+| Prepared vector thumbnails | removed 2026-11-20 (`svgIconImageFile` was unused) | ImageDecodeService prepared-vector operation |
 | Web/bot favicon | `packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift:50`, `:53` | ImageDecodeService generic image + NanoSVG fallback |
 | General received/pasted/dropped SVG image bytes | `packages/ImageDecodeXPC/Sources/ImageDecodeXPC/RemoteImageSource.swift:291`, `:303`, `:313`; callers in candidate file | ImageDecodeService or general AppKit importer; image-kind routing requires audit |
 | Quick Look received files | `packages/GalleryUI/Sources/GalleryUI/QuickLookPreview.swift:73`, `:315` | Original file URL handed to system Quick Look |

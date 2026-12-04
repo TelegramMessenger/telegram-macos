@@ -45,13 +45,6 @@ public func addRecentSettingsSearchItem(postbox: Postbox, item: SettingsSearchab
     }).start()
 }
 
-public func removeRecentSettingsSearchItem(postbox: Postbox, item: SettingsSearchableItemId) {
-    let _ = (postbox.transaction { transaction -> Void in
-        let itemId = SettingsSearchRecentQueryItemId(item.index)
-        transaction.removeOrderedItemListItem(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, itemId: itemId.rawValue)
-    }).start()
-}
-
 public func clearRecentSettingsSearchItems(postbox: Postbox) {
     let _ = (postbox.transaction { transaction -> Void in
         transaction.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: [])

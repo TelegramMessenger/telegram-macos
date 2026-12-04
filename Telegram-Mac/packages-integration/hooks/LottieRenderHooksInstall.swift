@@ -1,4 +1,13 @@
 import Cocoa
+import AlertsUI
+import EmojiData
+import HostedRows
+import LocalAnimations
+import LoomUI
+import Postbox
+import RadialDust
+import ShortPeerRow
+import TGUIKit
 import TelegramCore
 import TelegramMedia
 import TelegramMediaUtils
@@ -97,21 +106,128 @@ private func installIsolatedServiceLogs() {
     CodeHighlightClient.log = isolatedServiceLogLimiter.sink("CodeHighlightService")
 }
 
+private final class AlertsLoomPeerAvatarAdapter: AlertsPeerAvatarSource {
+    private let avatars: LoomPeerAvatars
+
+    init(account: Account) {
+        self.avatars = LoomPeerAvatars(account: account, fallback: nil, placeholderFont: { _ in .avatar(15) })
+    }
+
+    func replacePeers(_ peers: [Peer]) {
+        avatars.replacePeers(peers)
+    }
+
+    func imageName(for peerId: PeerId) -> String {
+        LoomPeerAvatars.name(peerId)
+    }
+
+    func handles(_ name: String) -> Bool {
+        avatars.handles(name)
+    }
+
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        avatars.loadImage(name, size: size, scale: scale, update: update)
+    }
+}
+
+private func installAlertsUIHooks() {
+    AlertsUIHooks.install(AlertsUIHooks(
+        makePeerAvatarSource: { account in
+            AlertsLoomPeerAvatarAdapter(account: account)
+        },
+        startRadialDust: { panel, host, originView, origin, backdrop, prepareFallback, done in
+            let effect = RadialDustView(panel: panel, host: host, originView: originView, origin: origin, prepareFallback: prepareFallback)
+            effect.start(backdrop: backdrop, completion: done)
+            return {
+                effect.cancel()
+            }
+        },
+        makeLottieWarningView: { data, size, reducedMotion in
+            let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
+            player.userInteractionEnabled = false
+            player.setAccessibilityElement(false)
+            let key = LottieAnimationEntryKey(key: .bundle("LockdownWarning"), size: player.frame.size)
+            player.set(LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: reducedMotion ? .framesCount(1) : .onceEnd))
+            return player
+        },
+        renderLockFrames: { scale in
+            guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
+            let colors = [LottieColor(keyPath: "**", color: .white)]
+            let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
+            guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
+            return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
+        },
+        makeHostedRowSize: { item, width, oldWidth in
+            guard let item = item as? HostedRowItem else { return }
+            _ = item.makeSize(width, oldWidth: oldWidth)
+        },
+        hostedRowHeight: { item in
+            (item as? HostedRowItem)?.height ?? 0
+        },
+        hostedRowViewClass: { item in
+            (item as? HostedRowItem)?.viewClass()
+        },
+        makeHostedRowView: { item, rect in
+            guard let item = item as? HostedRowItem, let rowType = item.viewClass() as? HostedRowView.Type else { return nil }
+            return rowType.init(frame: rect)
+        },
+        updateHostedRowView: { view, item, size, animated in
+            guard let rowView = view as? HostedRowView, let item = item as? HostedRowItem else { return }
+            rowView.frame = NSRect(origin: .zero, size: size)
+            rowView.set(item: item, animated: animated)
+            rowView.updateLayout(size: size, transition: .immediate)
+            rowView.layout()
+        },
+        layoutHostedRowView: { view, bounds in
+            guard let rowView = view as? HostedRowView else { return }
+            rowView.frame = bounds
+            rowView.updateLayout(size: bounds.size, transition: .immediate)
+        },
+        hostedRowFirstResponder: { view in
+            (view as? HostedRowView)?.firstResponder
+        }
+    ))
+}
+
+private func installRemoteAnimationsEmojiHooks() {
+    RemoteAnimationsEmojiHooks.install(RemoteAnimationsEmojiHooks(
+        installedVersion: {
+            EmojiPanelStore.shared.installedVersion
+        },
+        maximumSize: {
+            EmojiOrdering.maximumSize
+        },
+        installRemoteOrdering: { data, signature in
+            try EmojiPanelStore.shared.installRemoteOrdering(data: data, signature: signature)
+        },
+        bundledOrdering: {
+            let ordering = EmojiOrdering.bundled
+            return RemoteAnimationsEmojiHooks.BundledOrdering(
+                version: ordering.version,
+                payload: ordering.payload,
+                validate: { try ordering.validate() }
+            )
+        },
+        sign: { data, privateKey in
+            EmojiOrdering.sign(data, privateKey: privateKey)
+        },
+        verify: { data, signature in
+            EmojiOrdering.verify(data: data, signature: signature, publicKey: EmojiOrdering.publicKey)
+        }
+    ))
+}
+
 func installLottieRenderHooks() {
+    installAlertsUIHooks()
+    installRemoteAnimationsEmojiHooks()
     installIsolatedServiceLogs()
     let log: (String) -> Void = { text in
         IsolatedServiceEarlyLog.shared.log("LottieRender", text)
     }
     LottieRenderPool.install(log: log)?.prewarm()
-    LottieRenderHooks.install(LottieRenderHooks(makeRenderer: { json in
-        return makeAppLottieRenderer(json)
-    }, makeRendererFromData: { data, fitzModifier, maximumOutputSize in
+    LottieRenderHooks.install(LottieRenderHooks(makeRendererFromData: { data, fitzModifier, maximumOutputSize in
         return makeAppLottieRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
     }))
-}
-
-func makeAppLottieRenderer(_ json: String) -> LottieRemoteRenderer? {
-    return LottieRenderPool.shared?.makeRenderer(json: json)
 }
 
 func makeAppLottieRenderer(_ data: Data, color: NSColor? = nil, fitzModifier: Int32? = nil, maximumOutputSize: Int = 8 * 1024 * 1024) -> LottieRemoteRenderer? {

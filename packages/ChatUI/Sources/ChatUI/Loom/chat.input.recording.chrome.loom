@@ -1,0 +1,41 @@
+component RecordingRoundButton(s, idp = "") {
+    ZStack(alignment: .topLeading) {
+        if s.glass {
+            ZStack {}
+                .frame(width: s.gw, height: s.gh)
+                .glass(radius: 999, shadow: true, border: true, interactive: true)
+                .margin(leading: s.gx, top: s.gy)
+                .id(idp + "round.glass")
+        }
+        Image(s.icon)
+            .frame(width: s.iconW, height: s.iconH)
+            .margin(leading: s.x, top: s.y)
+            .id(idp + "round.icon")
+    }
+        .frame(width: s.w, height: s.h)
+}
+
+component RecordingLock(s, idp = "") {
+    ZStack(alignment: .topLeading) {
+        ZStack {}
+            .frame(width: s.gw, height: s.h)
+            .glass(radius: 999, shadow: true, border: true)
+            .margin(leading: s.gx)
+            .animation(s.motion)
+            .id(idp + "lock.glass")
+        Media("recording:lock:idle")
+            .frame(width: s.aw, height: s.ah)
+            .margin(leading: s.ax, top: s.ay)
+            .hidden(!s.idle)
+            .animation(s.motion)
+            .id(idp + "lock.idle")
+        Media("recording:lock:locking")
+            .frame(width: s.aw, height: s.ah)
+            .margin(leading: s.ax, top: s.ay)
+            .hidden(s.idle)
+            .animation(s.motion)
+            .id(idp + "lock.locking")
+    }
+        .frame(width: s.w, height: s.h)
+        .animation(s.motion)
+}

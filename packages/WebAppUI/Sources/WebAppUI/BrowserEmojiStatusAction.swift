@@ -2,6 +2,7 @@ import Foundation
 import CoreFoundation
 import SwiftSignalKit
 import TelegramContext
+import InlineStickers
 import TelegramCore
 import Postbox
 import TGUIKit
@@ -121,9 +122,9 @@ final class BrowserEmojiStatusAction {
             dismiss?()
             guard !self.cancelled, self.canPresent(), let window = self.window else { return }
             if openPremium {
-                BrowserHooks.shared.openPremiumBoarding(self.context, window)
+                AppActions.perform(.browserOpenPremiumBoarding, self.context, window)
             } else if error == nil {
-                showModalText(for: window, text: strings().emojiContextSetStatusSuccess)
+                showModalText(for: window, text: L.emoji.contextSetStatusSuccess)
             }
             guard !self.cancelled, self.canPresent() else { return }
             self.completion(error)
@@ -160,7 +161,7 @@ final class BrowserEmojiStatusAction {
         private func askPermission(_ file: TelegramMediaFile) {
             guard self.isCurrent(.loading), let window = self.window else { return }
             self.phase = .prompt
-            let modal = WebbotEmojisetModal(context: self.context, bot: .init(self.bot), file: file, completed: { [weak self] result in
+            guard let modal = WebbotEmojisetModal(context: self.context, bot: .init(self.bot), file: file, completed: { [weak self] result in
                 guard let self, self.isCurrent(.prompt) else { return }
                 switch result {
                 case .success:
@@ -168,7 +169,10 @@ final class BrowserEmojiStatusAction {
                 case .fail:
                     self.finish(.userDeclined)
                 }
-            })
+            }) else {
+                self.finish(.userDeclined)
+                return
+            }
             guard self.isCurrent(.prompt) else {
                 modal.close()
                 return

@@ -1,0 +1,186 @@
+title "Telegram.ChannelPermissionsController"
+meta analytics = "peer_info.permissions"
+meta ready = "data"
+
+import permissions
+import ui
+
+state data = ["ready": false] from permissions.state()
+state mediaRevealed = false
+state price = nil
+state boosters = nil
+state seeded = false
+
+func slowSteps() = [l10n("Channel.Permissions.SlowMode.Timeout.Off"), l10n("Channel.Permissions.SlowMode.Timeout.10s"), l10n("Channel.Permissions.SlowMode.Timeout.30s"), l10n("Channel.Permissions.SlowMode.Timeout.1m"), l10n("Channel.Permissions.SlowMode.Timeout.5m"), l10n("Channel.Permissions.SlowMode.Timeout.15m"), l10n("Channel.Permissions.SlowMode.Timeout.1h")]
+func slowValues() = [0, 10, 30, 60, 300, 900, 3600]
+func exception(id) = find(data.exceptions ?? [], e => e.id == id)
+
+on change(name) {
+    if name == "data" && data.ready {
+        price = data.price
+        if !seeded {
+            seeded = true
+            boosters = data.boosters
+        }
+    }
+}
+
+on toggle(id) {
+    if id == "chargeStars" {
+        price = price != nil ? nil : 500
+        permissions.setPrice(price)
+    } else if id == "restrictBoosters" {
+        boosters = boosters != nil ? nil : 1
+        permissions.setBoosters(boosters)
+    } else {
+        permissions.toggle(id)
+    }
+}
+
+on requestPermission(id, enabled) {
+    if enabled { emit("toggle", id) } else { emit("disabled", id) }
+}
+
+on disabled(id) { ui.info(l10n("GroupPermission.NotAvailableInPublicGroups")) }
+
+on reveal(id) { mediaRevealed = !mediaRevealed }
+
+on select(id, index) {
+    if id == "slowMode" {
+        permissions.setSlowMode(slowValues()[index])
+    } else if id == "boostCount" {
+        boosters = index + 1
+        permissions.setBoosters(boosters)
+    }
+}
+
+on update(id, value) {
+    if id == "price" {
+        price = 1 + floor(value * (data.maxStars - 1))
+        permissions.setPrice(price)
+    }
+}
+
+on open(id) {
+    if id == "kicked" {
+        permissions.openKicked()
+    } else if id == "addException" {
+        permissions.addException()
+    } else if id == "convert" {
+        permissions.convert()
+    } else {
+        let e = exception(id)
+        if e != nil && !e.removing { permissions.openException(id) }
+    }
+}
+
+component PermissionRow(p) {
+    HStack(spacing: 0) {
+        if p.reveal {
+            Text {
+                Span(p.title)
+                Span(" " + p.count).weight("bold").size(11)
+            }.font(.row).color(.text).padding(bottom: 1)
+        } else {
+            RowTitle(text: p.title)
+        }
+        Spacer()
+        Toggle(value: p.selected).controlled().id(p.id + ".switch")
+            .tint(p.enabled ? "accent" : "accent@0.6").offTint(p.enabled ? "red" : "red@0.6")
+            .offset(y: -1).onChange { emit("requestPermission", p.id, p.enabled) }
+    }.padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).id(p.id)
+        .onTap {
+            if p.reveal { emit("reveal", p.id) } else { emit("requestPermission", p.id, p.enabled) }
+        }
+        .accessibility(p.reveal ? p.title + " " + p.count : p.title, role: "button",
+                       value: l10n(p.selected ? "VoiceOver.Common.Checked" : "VoiceOver.Common.Unchecked"))
+        .accessibilityAction(l10n("VoiceOver.Common.Toggle")) { emit("requestPermission", p.id, p.enabled) }
+}
+
+Screen {
+    if data.ready {
+        SectionGap()
+        Header(text: l10n("GroupInfo.Permissions.SectionTitle"))
+        Card {
+            for p, i in data.permissions key p.id {
+                if i > 0 { RowSeparator() }
+                PermissionRow(p: p)
+                if p.reveal && mediaRevealed {
+                    for s in data.mediaSub key s.id {
+                        RowSeparator()
+                        Row(id: s.id) {
+                            Checkbox(selected: s.selected).frame(width: 22, height: 22)
+                            Spacer().frame(width: 12)
+                            RowTitle(text: s.title)
+                            Spacer()
+                        }.onTap { emit("toggle", s.id) }
+                    }
+                }
+            }
+        }
+        SectionGap()
+        if data.kind == "channel" {
+            if data.canConvert {
+                Header(text: upper(l10n("GroupInfo.Permissions.BroadcastTitle")))
+                Card { LinkRow(title: l10n("GroupInfo.Permissions.BroadcastConvert"), id: "convert") }
+                Footer(text: l10n("GroupInfo.Permissions.BroadcastConvertInfo", data.maxMembers))
+                SectionGap()
+            }
+            if data.paidAvailable {
+                Card { SwitchRow(title: l10n("ChannelPermission.PaidMessages.ChargeStars"), on: price != nil, id: "chargeStars") }
+                Footer(text: l10n("ChannelPermission.PaidMessages.ChargeStars.Info"))
+                if price != nil {
+                    SectionGap()
+                    Header(text: l10n("ChannelPermission.PaidMessages.Setup.Header"))
+                    Card { PreciseSliderRow(value: (price - 1) / (data.maxStars - 1), id: "price", markers: ["1", str(data.maxStars)], showValue: l10n("Star.List.Item.Count_other", price)).id("price") }
+                    Footer(text: l10n("ChannelPermission.PaidMessages.Setup.Info", data.commission, permissions.usd(price)))
+                }
+                SectionGap()
+            }
+            if !data.gigagroup {
+                Header(text: l10n("Channel.Permissions.SlowMode.Header"))
+                Card { StepSliderRow(value: max(0, findIndex(slowValues(), v => v == data.slowMode)), steps: slowSteps(), id: "slowMode") }
+                Footer(text: data.slowModeText)
+                SectionGap()
+            }
+        }
+        if data.boostsVisible {
+            Card {
+                SwitchRow(title: l10n("ChannelPermission.RestrictBoosters"), on: boosters != nil, id: "restrictBoosters")
+                if boosters != nil {
+                    RowSeparator()
+                    StepSliderRow(value: boosters - 1, steps: ["1", "2", "3", "4", "5"], id: "boostCount").accessibility(l10n("VoiceOver.Permissions.BoostsRequired"))
+                }
+            }
+            Footer(text: l10n(boosters != nil ? "ChannelPermission.RestrictBoosters.Active" : "ChannelPermission.RestrictBoosters.NonActive"))
+            SectionGap()
+        }
+        if data.kind == "group" {
+            Header(text: l10n("Channel.Permissions.SlowMode.Header"))
+            Card { StepSliderRow(value: 0, steps: slowSteps(), id: "slowMode") }
+            Footer(text: l10n("Channel.Permissions.SlowMode.Text.Off"))
+            SectionGap()
+        }
+        if data.kind == "channel" {
+            Card { LinkRow(title: l10n("GroupInfo.Permissions.Removed"), id: "kicked", value: data.kicked) }
+        }
+        if !data.gigagroup {
+            SectionGap()
+            Header(text: l10n("GroupInfo.Permissions.Exceptions"))
+            Card {
+                Row(id: "addException") {
+                    RowIcon(name: "icon.peerInfoAddMember")
+                    RowTitle(text: l10n("GroupInfo.Permissions.AddException"), color: "accent")
+                    Spacer()
+                }
+                List(spacing: 0) {
+                    for e in data.exceptions ?? [] key e.id {
+                        RowSeparator(inset: 62)
+                        PeerRow(id: e.id, avatar: e.avatar, title: e.title, status: e.status, height: 50, photo: 36, enabled: !e.removing)
+                    }
+                }
+            }
+        }
+        SectionGap()
+    }
+}

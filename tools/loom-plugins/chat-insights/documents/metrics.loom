@@ -1,0 +1,49 @@
+import time
+
+export type SenderStat { id: string, name: string, count: int }
+export enum InsightTab { activity, senders, media }
+export enum DateWindow { week, threeDays, day }
+
+func dayAxis(startTs, days) = map(range(days), d => startTs + d * 86400)
+
+func dayIncoming(items, startTs, days) = map(
+    range(days),
+    d => count(filter(items, m => (m.isIncoming ?? false) && (m.timestamp ?? 0) >= startTs + d * 86400 && (m.timestamp ?? 0) < startTs + (d + 1) * 86400))
+)
+
+func dayOutgoing(items, startTs, days) = map(
+    range(days),
+    d => count(filter(items, m => !(m.isIncoming ?? false) && (m.timestamp ?? 0) >= startTs + d * 86400 && (m.timestamp ?? 0) < startTs + (d + 1) * 86400))
+)
+
+func dailySeries(items, startTs, days, inLabel, outLabel) = [
+    ["id": "in", "name": inLabel, "color": "#3497ED", "darkColor": "#3E88F7", "values": dayIncoming(items, startTs, days)],
+    ["id": "out", "name": outLabel, "color": "#34C759", "darkColor": "#30D158", "values": dayOutgoing(items, startTs, days)]
+]
+
+func hourAxis() = range(24)
+
+func hourCounts(items) {
+    let hours = map(items, m => time.dateParts(m.timestamp ?? 0).hour)
+    return map(range(24), h => count(filter(hours, x => x == h)))
+}
+
+func hourlySeries(items, label) = [
+    ["id": "hr", "name": label, "color": "#AF52DE", "darkColor": "#BF5AF2", "values": hourCounts(items)]
+]
+
+func senderRows(items, unknownLabel) {
+    let grouped = groupBy(items, m => m.author.title ?? unknownLabel)
+    let rows = map(grouped, entry => ["id": entry.key, "name": entry.key, "count": count(entry.value)])
+    return reverse(sortBy(rows, row => row.count))
+}
+
+func mediaSlices(counts, lPhotos, lVideos, lFiles, lLinks, lVoice) = filter([
+    ["id": lPhotos, "count": counts.photos ?? 0, "color": "#3497ED"],
+    ["id": lVideos, "count": counts.videos ?? 0, "color": "#FF9500"],
+    ["id": lFiles, "count": counts.files ?? 0, "color": "#34C759"],
+    ["id": lLinks, "count": counts.links ?? 0, "color": "#AF52DE"],
+    ["id": lVoice, "count": counts.voice ?? 0, "color": "#FF3B30"]
+], s => s.count > 0)
+
+func mediaTotal(counts) = (counts.photos ?? 0) + (counts.videos ?? 0) + (counts.files ?? 0) + (counts.links ?? 0) + (counts.voice ?? 0)

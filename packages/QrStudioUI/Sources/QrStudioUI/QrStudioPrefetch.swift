@@ -1,5 +1,7 @@
 import Foundation
+import AppAnalytics
 import SwiftSignalKit
+import TGUIKit
 import TelegramCore
 import Postbox
 import TelegramContext
@@ -54,7 +56,7 @@ final class QrStudioPrefetch {
         }
     }
 
-    func makeController(context: any AccountContextProtocol, peerId: PeerId) -> Signal<QrStudioController?, NoError> {
+    func makeController(context: any AccountContextProtocol, peerId: PeerId, analyticsContext: AnalyticsContext? = nil) -> Signal<ModalViewController?, NoError> {
         assert(Thread.isMainThread)
         self.prefetch(context: context, peerId: peerId, canEdit: peerId == context.peerId)
         let key = Key(accountPeerId: context.peerId, peerId: peerId)
@@ -65,13 +67,13 @@ final class QrStudioPrefetch {
             return privacy |> map { (peer, $0) }
         }
         |> deliverOnMainQueue
-        |> map { [weak self] peer, privacy -> QrStudioController? in
+        |> map { [weak self] peer, privacy -> ModalViewController? in
             guard let peer else {
                 return nil
             }
             let temporary = peer.id == context.peerId && privacy?.phoneDiscoveryEnabled == false && (peer.addressName ?? "").isEmpty
-            let controller = QrStudioController(context: context, peer: peer, temporary: temporary)
-            controller.loadViewIfNeeded()
+            let controller = QrStudioController(context: context, peer: peer, temporary: temporary, analyticsContext: analyticsContext)
+            controller?.loadViewIfNeeded()
             self?.entries[key] = nil
             self?.order.removeAll(where: { $0 == key })
             return controller

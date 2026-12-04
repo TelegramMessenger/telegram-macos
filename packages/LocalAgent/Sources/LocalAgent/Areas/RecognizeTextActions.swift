@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public struct LocalAgentRecognition: Equatable {
     public var lines: [String]
@@ -31,14 +32,14 @@ extension LocalAgentActionDispatcher {
         }
         return chat(params, permissions: permissions).flatMap { chat in
             self.messageId(params).flatMap { messageId in
-                self.confirmIfNeeded(rule, self.request(L10n.recognizeTextActionsReadTheTextInAPhotoFrom(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.recognizeText.actionsReadTheTextInAPhotoFrom(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     switch self.environment.recognizeText(messageId, in: chat) {
                     case nil:
-                        return .failure(.failed(L10n.recognizeTextActionsRecognitionUnavailable))
+                        return .failure(.failed(L.recognizeTextActions.recognitionUnavailable))
                     case .some(nil):
                         return .failure(.invalid("Message \(messageId) in \(chat.title) has no photo, or it didn't load."))
                     case let .some(.some(found)):
-                        var result: [String: Any] = ["text": found.lines.joined(separator: "\n"), "lines": found.lines.count, "note": L10n.recognizeTextActionsRecognizedTextNote]
+                        var result: [String: Any] = ["text": found.lines.joined(separator: "\n"), "lines": found.lines.count, "note": L.recognizeTextActions.recognizedTextNote]
                         if !found.codes.isEmpty {
                             result["codes"] = found.codes
                         }
@@ -52,10 +53,10 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func recognizeText(_ messageId: Int32, in chat: LocalAgentChat) -> LocalAgentRecognition?? {
-        guard let hook = LocalAgentHooks.shared?.recognizeText, let peerId = peerId(chat) else {
+        guard let peerId = peerId(chat), let signal = AppActions.perform(.localAgentRecognizeText, context, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: messageId)) else {
             return nil
         }
-        guard let found = wait(hook(context, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: messageId)) |> take(1), timeout: 45) else {
+        guard let found = wait(signal |> take(1), timeout: 45) else {
             return .some(nil)
         }
         return .some(found)

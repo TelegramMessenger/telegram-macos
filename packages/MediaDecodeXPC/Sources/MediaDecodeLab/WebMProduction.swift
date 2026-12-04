@@ -517,11 +517,6 @@ private enum WriteResult {
     case success
     case failed
 }
-private enum ReadResult {
-    case success(Data)
-    case cached(Data, ()->Void)
-    case failed
-}
 
 private var sharedData:Atomic<[LottieAnimationEntryKey:WeakReference<LottieData>]> = Atomic(value: [:])
 
@@ -840,9 +835,6 @@ final class LottieData {
     }
 
 }
-
-private let lzfseQueue = Queue(name: "LZFSE BUFFER Queue", qos: DispatchQoS.default)
-
 
 enum LottieCachedFrame {
     case decoded(Data)
@@ -1263,7 +1255,7 @@ private final class DeviceGraphicsContextSettings {
     let bitsPerPixel = 32
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let opaqueBitmapInfo = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
-    func bytesPerRow(forWidth width: Int) -> Int { (width * 4 + 31) & ~0x1F }
+    func bytesPerRow(forWidth width: Int) -> Int { (width * 4 + 63) & ~63 }
 }
 private func convertPixelsToDisplayColorSpace(source: UnsafeRawPointer, destination: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int) -> CGColorSpace? { nil }
 private func generateImagePixel(_ size: CGSize, scale: CGFloat, pixelGenerator: (CGSize, UnsafeMutableRawPointer, Int) -> Void) -> CGImage? { nil }

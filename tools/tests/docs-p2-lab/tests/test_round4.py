@@ -16,10 +16,6 @@ class RoundFourTests(unittest.TestCase):
                 self.assertNotIn(f'viewType: .singleItem, text: {value},', source)
             self.assertIn('AIAssistantMarkdownRowItem(', source)
 
-    def test_prepared_block_layout_bypasses_markdown(self):
-        source = read('packages/GeneralRows/Sources/GeneralRows/GeneralBlockTextRowItem.swift')
-        self.assertLess(source.index('if let textLayout'), source.index('parseMarkdownIntoAttributedString'))
-
     def test_assistant_results_apply_existing_link_policy(self):
         source = read('packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift')
         method = source[source.index('    private func requestInlineMarkdown('):source.index('    private func advanceInlineMarkdown(')]
@@ -36,6 +32,8 @@ class RoundFourTests(unittest.TestCase):
     def test_named_remote_values_are_inserted_after_template_parsing(self):
         for path in ['ChatUI/Sources/ChatUI/ChatRowItem.swift', 'ChatUI/Sources/ChatUI/ChatServiceItem.swift', 'StarsUI/Sources/StarsUI/Star_Transaction.swift', 'WalletUI/Sources/WalletUI/WalletConnectedAppsController.swift']:
             source = read('packages/' + path)
+            if path.endswith('ChatServiceItem.swift'):
+                source += '\n'.join(item.read_text() for item in sorted((ROOT / 'packages/ChatUI/Sources/ChatUI').glob('ChatServiceContent*.swift')))
             self.assertIn('MarkdownTemplateValues()', source, path)
         source = read('packages/StarsUI/Sources/StarsUI/Star_Transaction.swift')
         self.assertIn('giftValues.render(text', source)

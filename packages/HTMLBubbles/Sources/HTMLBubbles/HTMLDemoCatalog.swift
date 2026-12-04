@@ -36,7 +36,7 @@ public final class HTMLDemoChat {
         if preset != nil {
             return status
         }
-        return strings().htmlDemoCatalogTypeToPick
+        return L.htmlDemo.catalogTypeToPick
     }
 }
 
@@ -64,8 +64,6 @@ public final class HTMLDemoWidgetFile {
 }
 
 public enum HTMLDemoCatalog {
-    public static let botChatId = "html-bot"
-
     static var fixturesRoot: URL?
 
     private static func fixture(_ name: String) -> URL? {
@@ -152,7 +150,7 @@ public enum HTMLDemoCatalog {
     static let statsCommand = "stats"
 
     public static var botCommands: [BotCommand] {
-        return [BotCommand(text: statsCommand, description: strings().htmlDemoCatalogStatsCommandDescription)] + commands.map {
+        return [BotCommand(text: statsCommand, description: L.htmlDemo.catalogStatsCommandDescription)] + commands.map {
             BotCommand(text: $0.command, description: $0.description)
         }
     }
@@ -175,9 +173,9 @@ public enum HTMLDemoCatalog {
                 _ = file.summary
             }
         }
-        let title = strings().htmlDemoCatalogAllWidgets
-        let status = strings().htmlDemoCatalogWidgetsCountOther(widgetFiles(.allWidgets).count)
-        let webKitTitle = strings().htmlDemoCatalogAllWidgetsWebKit
+        let title = L.htmlDemo.catalogAllWidgets
+        let status = L.htmlDemo.catalogWidgetsCount(widgetFiles(.allWidgets).count)
+        let webKitTitle = L.htmlDemo.catalogAllWidgetsWebKit
         var chats: [HTMLDemoChat] = []
         // if #available(macOS 10.15, *) {
         //     chats.append(HTMLDemoChat(id: "html-voxel-clash", title: "Voxel Clash", status: "The floating kingdoms · live multiplayer", peer: makeUser(index: 9, name: "Voxel Clash", isBot: true), engine: .twidget, preset: .voxelClash))
@@ -291,7 +289,7 @@ public enum HTMLDemoCatalog {
 
     static func statsHTML(enabled: Bool) -> String {
         let link = "<a href=\"chat:send?text=/\(statsCommand)\">/\(statsCommand)</a>"
-        let text = enabled ? strings().htmlDemoCatalogStatsOn(link) : strings().htmlDemoCatalogStatsOff(link)
+        let text = enabled ? L.htmlDemo.catalogStatsOn(link) : L.htmlDemo.catalogStatsOff(link)
         return "<div class=\"widget\">\(text)</div>"
     }
 

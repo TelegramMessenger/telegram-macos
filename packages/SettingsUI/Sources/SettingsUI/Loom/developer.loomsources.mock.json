@@ -1,0 +1,10 @@
+{
+  "width": 380,
+  "height": 316,
+  "state": {"phase": "loading", "step": "download", "build": "beta 283600", "failure": ""},
+  "scenarios": {
+    "index": {"state": {"phase": "loading", "step": "index"}},
+    "verify": {"state": {"phase": "loading", "step": "verify"}},
+    "failed": {"state": {"phase": "failed", "failure": "No Loom sources are published for beta 283600 yet. They go out with the build's release."}}
+  }
+}

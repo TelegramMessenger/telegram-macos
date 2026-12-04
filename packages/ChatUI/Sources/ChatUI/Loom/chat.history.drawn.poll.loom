@@ -1,0 +1,94 @@
+component PollAvatar(e) {
+    Image(e.av).contentMode("stretch").frame(width: e.w, height: e.h).mask(image: e.n)
+        .opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component PollRect(e) {
+    if e.cv {
+        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r, curve: "continuous").opacity(e.a)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.v).offset(x: e.x, y: e.y).id(e.i)
+    } else {
+        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r).opacity(e.a)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.v).offset(x: e.x, y: e.y).id(e.i)
+    }
+}
+
+component PollBar(e) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(e.c).frame(width: e.fw, height: e.h).cornerRadius(e.r)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.fv).id("\(e.i).f")
+    }.frame(width: e.w, height: e.h).opacity(e.a)
+        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.v).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component PollPop(e) {
+    ZStack(alignment: .topLeading) {
+        Image(e.n).contentMode("stretch").frame(width: e.w, height: e.h).scale(e.sc)
+            .animation(mass: 5, stiffness: 900, damping: 88, springDuration: 0.856, duration: e.v).id("\(e.i).s")
+    }.frame(width: e.w, height: e.h).opacity(e.a)
+        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.v).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component PollTime(e, s) {
+    ZStack(alignment: .center) {
+        Text(s).font(size: e.fs).color(e.c).contentTransition("textMorph")
+    }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component PollShimmer(e) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(e.c).frame(width: e.w, height: e.h)
+        Rect().frame(width: e.w, height: e.h).gradient(type: "shimmer", colors: [e.c, e.sh], band: 320, duration: 1.5, within: [e.w, e.h], at: [0, 0])
+    }.frame(width: e.w, height: e.h).mask(image: e.n).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component PollSpoiler(e) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: 0, height: 0)
+        }.particles(style: "spoiler", revealed: false).fillWidth().fillHeight()
+    }.frame(width: e.w, height: e.h).cornerRadius(e.r).clip().offset(x: e.x, y: e.y).id(e.i)
+}
+
+component PollFrames(e) {
+    ZStack(alignment: .topLeading) {
+        for f in e.fr key f.k {
+            Image(f.n).contentMode("stretch").frame(width: e.w, height: e.h).opacity(f.o)
+                .keyframes(opacity: f.ko, times: f.kt, duration: e.d)
+        }
+    }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component PollOption(e) {
+    Rect().background(e.bc).frame(width: e.bw, height: e.bh).cornerRadius(0, curve: "continuous").opacity(1 - e.s)
+        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4).offset(x: e.bx, y: e.by).id(e.i + ".border")
+    Rect().background(e.tc).frame(width: e.tw, height: e.th).cornerRadius(2.5, curve: "continuous").opacity(e.s)
+        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4).offset(x: e.tx, y: e.ty).id(e.i + ".track")
+    ZStack(alignment: .topLeading) {
+        Rect().background(e.fc).frame(width: e.fw, height: e.th).cornerRadius(2.5)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.2).id(e.i + ".fill.f")
+    }.frame(width: e.tw, height: e.th).opacity(e.s)
+        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4).offset(x: e.tx, y: e.ty).id(e.i + ".fill")
+    ZStack(alignment: .topLeading) {
+        Image(e.pn).contentMode("stretch").frame(width: 12, height: 12).scale(e.sc)
+            .animation(mass: 5, stiffness: 900, damping: 88, springDuration: 0.856, duration: 0.4).id(e.i + ".selected.s")
+    }.frame(width: 12, height: 12).opacity(e.pa)
+        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4).offset(x: e.px, y: e.py).id(e.i + ".selected")
+    if e.qf {
+        ZStack(alignment: .topLeading) {
+            for f in e.qf key f.k {
+                Image(f.n).contentMode("stretch").frame(width: 36, height: 16).opacity(f.o)
+                    .keyframes(opacity: f.ko, times: f.kt, duration: 0.2)
+            }
+        }.frame(width: 36, height: 16).offset(x: e.qx, y: e.qy).id(e.i + ".percentCount")
+    } else {
+        Image(e.qn).contentMode("stretch").crossfade(0.2).frame(width: 36, height: 16).cornerRadius(0)
+            .opacity(e.s).animation(0.2).offset(x: e.qx, y: e.qy).id(e.i + ".percent")
+    }
+    if e.nc {
+        Spinner().color(e.nc).frame(width: 18, height: 18).offset(x: e.nx, y: e.ny)
+            .transition(.fade).animation(duration: 0.2, curve: "easeOut").id(e.i + ".spinner")
+    }
+    Image(e.sn).contentMode("stretch").crossfade(0.2).frame(width: e.sw, height: e.sh).cornerRadius(0)
+        .opacity(e.sa).animation(0.2).offset(x: e.sx, y: e.sy).id(e.i + ".selection")
+}

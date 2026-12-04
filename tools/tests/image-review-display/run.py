@@ -11,10 +11,18 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--scratch', type=Path)
 parser.add_argument('--dependency-root', type=Path)
 args = parser.parse_args()
-dependency_root = args.dependency_root or root
+dependency_root = args.dependency_root
+if dependency_root is None:
+    if (root / 'submodules/telegram-ios/submodules/SSignalKit').exists():
+        dependency_root = root
+    else:
+        common = Path(subprocess.check_output(['git', '-C', str(root), 'rev-parse', '--git-common-dir'], text=True).strip())
+        if not common.is_absolute():
+            common = (root / common).resolve()
+        dependency_root = common.parent
 directory = args.scratch or Path(tempfile.mkdtemp(prefix='image-review-display-'))
 directory.mkdir(parents=True, exist_ok=True)
-media = (root / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift').read_text()
+media = (root / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperImages.swift').read_text()
 start = media.index('private enum WallpaperPreparedImageState')
 end = media.index('            let context = DrawingContext', start)
 thumbnail_start = media.index('            var thumbnailImage', end)
@@ -26,11 +34,11 @@ gallery = (root / 'packages/GalleryUI/Sources/GalleryUI/MGalleryVideoItem.swift'
 start = gallery.index('        let result = signal |>')
 end = gallery.index('\n        path.set(', start)
 gallery = 'private func galleryPoster(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments) -> Signal<CGImage?, NoError> {\n' + gallery[start:end] + '\nreturn result\n}\n'
-preview = (root / 'packages/WallpaperUI/Sources/WallpaperUI/WallpaperPreviewController.swift').read_text()
-start = preview.index('    private func loadImage(')
-end = preview.index('    fileprivate var isApplyingState:', start)
+preview = (root / 'packages/WallpaperUI/Sources/WallpaperUI/WallpaperPreviewLoomLibrary.swift').read_text()
+start = preview.index('        private func loadImage(')
+end = preview.index('        private func observeStatus(', start)
 preview = preview[start:end].replace('private func loadImage(', 'func loadImage(')
-model = (root / 'packages/TGUIKit/Sources/DrawingContext.swift').read_text()
+model = (root / 'packages/LoomNative/Sources/LoomNative/Graphics/DrawingContext.swift').read_text()
 model = model[model.index('public final class ImageDataTransformation'):model.index('public func generateImage(')]
 rating = (root / 'packages/PeerInfoUI/Sources/PeerInfoUI/PeerRatingView.swift').read_text()
 scales = re.findall(r'drawSvgImage\(data, size, nil, nil, ([^,]+), false\)', rating)
@@ -42,9 +50,9 @@ products = ', '.join('.product(name: "' + product + '", package: "' + package + 
 (directory / 'Package.swift').write_text('// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "ImageReviewDisplay", platforms: [.macOS(.v11)], dependencies: [' + dependencies + '], targets: [.testTarget(name: "ImageReviewDisplayTests", dependencies: [' + products + '], path: "Tests")])\n')
 (directory / 'Tests').mkdir(exist_ok=True)
 (directory / 'Tests/DisplayTests.swift').write_text(fixture)
-environment = dict(os.environ, CLANG_MODULE_CACHE_PATH=str(directory / 'module-cache'), SWIFTPM_MODULECACHE_OVERRIDE=str(directory / 'module-cache'))
+environment = dict(os.environ, LOOM_BENCH='1', CLANG_MODULE_CACHE_PATH=str(directory / 'module-cache'), SWIFTPM_MODULECACHE_OVERRIDE=str(directory / 'module-cache'))
 command = ['swift', 'test', '--package-path', str(directory), '--disable-sandbox', '--build-system', 'native', '--jobs', '4', '--cache-path', str(directory / 'cache'), '-c', 'release']
-if args.dependency_root:
+if dependency_root != root:
     command += ['-Xcc', '-I' + str(dependency_root / 'submodules/libwebp/SharedHeaders/libwebp/include'), '-Xlinker', '-L' + str(dependency_root / 'core-xprojects/libwebp/build/libwebp/lib')]
 process = subprocess.run(command, env=environment, capture_output=True, text=True)
 output = process.stdout + process.stderr

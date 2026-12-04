@@ -1,0 +1,73 @@
+meta analytics = "report.reason"
+meta returnKey = "primary"
+meta priority = "medium"
+
+import navigate
+import report
+import ui
+
+state page = nil
+state heading = ""
+state info = nil
+state choice = nil
+state reply = nil from report.request(choice)
+state comment = ""
+state finished = false
+
+on change(name) {
+    if name == "reply" && choice != nil && reply != nil {
+        choice = nil
+        if reply.kind == "done" {
+            finished = true
+            ui.done()
+        } else if reply.kind == "list" || reply.kind == "comment" {
+            report.openPage(reply)
+        }
+    }
+}
+
+on link(url) { navigate.link(url) }
+
+on primary() {
+    if page.kind == "comment" && !finished {
+        if utf16(comment) > 128 || (!page.optional && isEmpty(comment)) {
+            ui.shake("comment")
+        } else {
+            finished = true
+            ui.done(["id": page.id, "text": comment])
+        }
+    }
+}
+
+on submit(id) { emit("primary") }
+
+component PlainHeader(text) {
+    Text(text).font(.caption).color(.listGray).padding(leading: 34, top: 4, bottom: 8, trailing: 20)
+}
+
+Screen {
+    if page.kind == "comment" {
+        StickerHeader(source: "lottie:police", text: l10n("Report.AdditionText"), color: "text")
+        SectionGap()
+        Card {
+            InputRow(text: $comment, id: "comment", placeholder: l10n("Report.AdditionText.Placeholder"), limit: 128, counter: true)
+        }
+        SectionGap()
+        TextButton(title: l10n("Report.Complicated.SendReport"), size: 13, weight: "medium", color: "accentText", height: 40, scale: 1.03)
+            .fillWidth().glass(radius: 20, tint: .accent).id("send").onTap { emit("primary") }
+            .margin(h: 20, v: 10)
+    } else {
+        SectionGap().frame(height: 10)
+        PlainHeader(text: upper(heading))
+        if count(page.options) > 0 {
+            Card {
+                for option, i in page.options key i {
+                    Row(id: "option.\(i)") { RowTitle(text: option.text).lineLimit(1); Spacer(); RowNext() }
+                        .onTap { if choice == nil && !finished { choice = option } }
+                    if i + 1 < count(page.options) { RowSeparator() }
+                }
+            }
+        }
+        if info != nil { Header(text: info) }
+    }
+}

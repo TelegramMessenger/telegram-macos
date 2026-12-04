@@ -1,7 +1,7 @@
 import Cocoa
 import Postbox
 import SwiftSignalKit
-import TGUIKit
+import LoomNative
 import Strings
 
 let emojiReplacements:[String:String] = {

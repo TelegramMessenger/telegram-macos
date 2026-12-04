@@ -1,0 +1,308 @@
+meta presentation = "modal"
+meta analytics = "gifts.marketplace"
+meta header = false
+meta headerActive = true
+meta titleState = "craftTitle"
+meta width = 420
+meta height = 0
+meta fixedHeight = 900
+meta widthState = "width"
+meta ready = "data"
+meta background = "card"
+meta modalBackground = "card"
+
+import ui
+import time
+import marketplace
+
+state craft = false
+state craftTitle = "StarGift.Marketplace.SelectGifts"
+state width = 420
+state backingScale = 2
+state chipArrowWidth = 16
+state chipArrowHeight = 16
+state data = ["ready": false] from marketplace.state()
+state now = 0 from time.now(1000, craft)
+state attributeKind = ""
+state picking = false
+
+func inGroup(id, kind) = substring(id, 0, count(kind) + 1) == kind + ":"
+func selectedFor(kind) = filter(data.selected, id => inGroup(id, kind))
+func attributeTitle(kind, total) = total == 0 ? l10n("Gift.Marketplace.Attr.\(kind)_ZeroValueHolder") : l10n("Gift.Marketplace.Attr.\(kind)_other", total)
+func marketplaceSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
+let marketplaceEdgeColors = [color("card", opacity: 0.75), color("card", opacity: 0.75)] + map(range(33), i => color("card", opacity: 0.75 * (1 - marketplaceSmootherstep(i / 32))))
+let marketplaceEdgeStops = [0, 77 / 107] + map(range(33), i => 77 / 107 + 30 / 107 * (i / 32))
+func remaining(g) = max(0, g.unlockAt - floor(now + data.timeOffset))
+func pixels(value) = floor(value * backingScale) / backingScale
+func chipWidth(chip) = marketplace.textWidth(chip.title, 13, "medium") + chipArrowWidth + 21 + (chip.icon != "" ? 14 : 0)
+func sortTitle(id) = id == "value" ? "Price" : (id == "number" ? "Number" : "Date")
+func sortIcon(id) = id == "value" ? "menu_cash_up" : (id == "number" ? "menu_hashtag_up" : "menu_calendar_up")
+
+on openBalance() {
+    if data.grams == nil {
+        marketplace.openBalance("stars")
+    } else {
+        marketplace.balanceMenu("balancePicked", data.stars, data.grams)
+    }
+}
+
+on balancePicked(id) {
+    if id == "stars" || id == "ton" {
+        marketplace.openBalance(id)
+    }
+}
+
+on scrollEnd() {
+    if data.canLoadMore { marketplace.loadMore() }
+}
+
+on openFilter(kind) {
+    if kind == "sort" {
+        let sorts = map(["value", "date", "number"], id => ["id": id, "title": l10n("Gift.Marketplace.Sort.\(sortTitle(id))"), "icon": sortIcon(id), "checked": data.showSortSelection && id == data.sorting])
+        let currencies = map(data.currencies, item => [
+            "id": item.id, "title": l10n(item.title),
+            "icon": contains(data.selectedCurrencies, item.id) ? "menu_check_selected" : ""
+        ])
+        ui.menu("sortPicked", count(currencies) > 0 ? sorts + [["separator": true]] + currencies : sorts)
+    } else {
+        attributeKind = kind
+        let selected = selectedFor(kind)
+        let all = count(selected) == 0
+        let items = map(filter(data.attributes, item => inGroup(item.id, kind)), item =>
+            ["id": item.id, "title": "\(item.name) (\(item.count))", "checked": all || contains(selected, item.id)])
+        let reset = all ? [] : [["id": "all", "title": l10n("Gift.Marketplace.SelectAll")], ["separator": true]]
+        marketplace.attributeMenu("attributePicked", reset + items)
+    }
+}
+
+on sortPicked(id) {
+    if contains(["date", "value", "number"], id) {
+        marketplace.setSorting(id)
+    } else if any(data.currencies, item => item.id == id) {
+        let selected = data.selectedCurrencies
+        let next = contains(selected, id) ? filter(selected, currency => currency != id) : selected + [id]
+        if count(next) > 0 { marketplace.setCurrencies(next) }
+    }
+}
+
+on attributePicked(id) {
+    let selected = data.selected
+    if id == "all" {
+        marketplace.setAttributes(filter(selected, item => !inGroup(item, attributeKind)))
+    } else if inGroup(id, attributeKind) && any(data.attributes, item => item.id == id) {
+        marketplace.setAttributes(contains(selected, id) ? filter(selected, item => item != id) : [id] + selected)
+    }
+}
+
+on clearFilters() {
+    marketplace.setAttributes([])
+    if count(data.initialCurrencies) > 0 { marketplace.setCurrencies(data.initialCurrencies) }
+}
+
+on gift(id) { marketplace.openListing("purchased", id) }
+on purchased(id) { emit("pickGift", id) }
+
+on pickGift(id) {
+    if !picking {
+        picking = true
+        marketplace.pickGift("giftPicked", id)
+    }
+}
+
+on ownedGift(id, seconds) {
+    if seconds > 0 {
+        ui.toast(l10n("StarGift.Craft.GiftTooEarly", marketplace.remainingTime(seconds)))
+    } else {
+        emit("pickGift", id)
+    }
+}
+
+on giftPicked(accepted, id) {
+    if accepted {
+        ui.done(id)
+    } else {
+        picking = false
+        if id == "purchased" { marketplace.reloadOwnedGifts() }
+    }
+}
+
+component FilterContent(chip) {
+    let ink = craft ? data.craftChipColor : data.textInk
+    HStack(spacing: 0) {
+        if chip.icon != "" {
+            Image("\(chip.icon):\(ink)").frame(width: 16, height: 16)
+            Spacer().frame(width: 5)
+        }
+        Text(chip.title).font(size: 13, weight: .medium).lineLimit(1)
+        Spacer().frame(width: 3)
+        Image("marketplaceIcon:arrow:\(ink)").frame(width: chipArrowWidth, height: chipArrowHeight)
+    }.justify(.start).pixelCenter("round").padding(leading: chip.icon != "" ? 5 : 10, trailing: chip.icon != "" ? 6 : 8)
+        .color(craft ? data.craftChipColor : .text).frame(width: chipWidth(chip), height: 30)
+}
+
+component FilterChip(chip) {
+    Button {
+        if data.glass {
+            FilterContent(chip).glass(radius: 15, tintAlpha: craft ? 0.3 : 0.4)
+        } else {
+            FilterContent(chip).background(.track).cornerRadius(15, curve: "continuous").clip()
+        }
+    }.id("filter.\(chip.id)").pressScale(1.03).pressOpacity(1).accessibility(chip.title)
+        .onTap { emit("openFilter", chip.id) }
+        .onLongPress { emit("openFilter", chip.id) }
+        .onMenu { emit("openFilter", chip.id) }
+}
+
+component Filters() {
+    let chips = [
+        ["id": "sort", "title": l10n("Gift.Marketplace.Attr.\(sortTitle(data.sorting))"), "icon": data.sorting == "" ? "" : "marketplaceIcon:\(data.sorting)"],
+        ["id": "model", "title": attributeTitle("Model", count(selectedFor("model"))), "icon": ""],
+        ["id": "backdrop", "title": attributeTitle("Backdrop", count(selectedFor("backdrop"))), "icon": ""],
+        ["id": "symbol", "title": attributeTitle("Symbol", count(selectedFor("symbol"))), "icon": ""]
+    ]
+    let total = sum(chips, chip => chipWidth(chip))
+    let spacing = min(24, max(5, pixels((width - 20 - total) / 3)))
+    let inset = max(10, pixels((width - total - spacing * 3) / 2))
+    ScrollView(.horizontal) {
+        HStack(spacing: spacing) {
+            for chip in chips key chip.id { FilterChip(chip: chip) }
+        }.pixelCenter("round").padding(leading: inset, trailing: 10).frame(height: 40)
+    }.frame(height: 40).fillWidth()
+}
+
+component BalanceAmount(amount, icon, maxWidth) {
+    HStack(spacing: 3) {
+        Image(icon).frame(width: 13, height: 13).accessibility(role: "none")
+        Text(amount).font(size: 12, weight: "medium").lineLimit(1).frame(maxWidth: maxWidth)
+    }.pixelCenter()
+}
+
+component MarketplaceBalance(balanceWidth) {
+    let starsLabel = "\(data.stars) \(l10n("VoiceOver.Common.Stars"))"
+    let balanceLabel = data.grams == nil ? starsLabel : "\(starsLabel), \(data.grams)\(l10n("Wallet.CardView.GramsUnit"))"
+    let amountWidth = max(0, balanceWidth - 40)
+    VStack(spacing: 1, alignment: .trailing) {
+        if data.grams == nil {
+            Text(data.balanceLabel).font(size: 12).lineLimit(1)
+        }
+        BalanceAmount(amount: data.stars, icon: "marketplaceIcon:balanceStar", maxWidth: amountWidth)
+        if data.grams != nil {
+            BalanceAmount(amount: data.grams, icon: "marketplaceIcon:balanceGram", maxWidth: amountWidth)
+        }
+    }.padding(leading: 12, top: 6, trailing: 12).justify(.start).pixelCenter().frame(width: balanceWidth, height: 44)
+        .glass(radius: 22, interactive: true)
+        .accessibility(data.balanceLabel, role: "button", value: balanceLabel).id("balance")
+        .onTap { emit("openBalance") }
+        .onMenu { if data.grams != nil { emit("openBalance") } }
+}
+
+component MarketplaceEdge() {
+    ZStack(alignment: .topLeading) {
+        if data.blurEnabled {
+            ZStack {}.frame(height: 93).fillWidth().backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 26)
+        }
+        ZStack {}.frame(height: 107).fillWidth().gradient(colors: marketplaceEdgeColors, stops: marketplaceEdgeStops, start: [0.5, 0], end: [0.5, 1])
+    }.frame(height: 107).fillWidth().hitThrough().accessibility(role: "none")
+}
+
+component MarketplaceHeader() {
+    let subtitle = l10n("Star.Marketplace.ResaleAvailable_other", data.count)
+    let textLimit = max(0, width / 3 - 24)
+    let amountLimit = max(0, textLimit - 16)
+    let amountWidth = 16 + max(marketplace.textWidth(data.stars, 12, "medium", amountLimit), marketplace.textWidth(data.grams ?? "", 12, "medium", amountLimit))
+    let labelWidth = data.grams == nil ? marketplace.textWidth(data.balanceLabel, 12, "regular", textLimit) : 0
+    let balanceWidth = ceil(24 + max(labelWidth, amountWidth))
+    let titleWidth = max(0, width - 2 * max(56, balanceWidth + 16))
+    ZStack(alignment: .topLeading) {
+        MarketplaceEdge()
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                Text(data.title).font(.row).textAlign(.center).lineLimit(1).frame(width: titleWidth)
+                Spacer()
+                Text(subtitle).font(.footnote).color(.secondary).textAlign(.center).lineLimit(1).frame(width: titleWidth)
+            }.padding(top: 9, bottom: 9).frame(height: 50).fillWidth()
+            HStack(spacing: 0) {
+                Spacer()
+                MarketplaceBalance(balanceWidth: balanceWidth)
+            }.padding(top: 6, trailing: 10).fillWidth()
+            ZStack { ModalChromeButton(image: "icon.glassClose", glass: data.glass) }.frame(width: 36, height: 36)
+                .onTap { ui.done() }.accessibility(l10n("VoiceOver.Common.Close")).id("close").offset(x: 10, y: 10)
+        }.frame(height: 50).fillWidth()
+        Filters().offset(y: 50)
+    }.frame(height: 99).fillWidth()
+}
+
+component CraftSection(title) {
+    HStack(spacing: 0) { Text(title).font(size: 13, weight: .medium).color(.secondary); Spacer() }
+        .padding(leading: 10).pixelCenter().frame(height: 30).fillWidth()
+}
+
+component CraftTile(g, tile) {
+    let seconds = remaining(g)
+    let chance = "+\(g.chance)%"
+    let chanceWidth = marketplace.textWidth(chance, 9, "medium") + 6
+    ZStack(alignment: .topLeading) {
+        if g.tint != "" {
+            Rect().frame(width: tile - 2, height: 108).glass(radius: 10, tint: g.tint).offset(x: 1, y: 1)
+        }
+        if g.backdrop != "" {
+            Image(g.backdrop).frame(width: tile - 2, height: 108).offset(x: 1, y: 1).accessibility(role: "none")
+        }
+        Media(g.sticker).frame(width: 60, height: 60).offset(x: round((tile - 60) / 2), y: 15)
+        if data.glass {
+            Rect().frame(width: 58, height: 58).glass(radius: 0, tintAlpha: 0.2, appearance: "dark")
+                .mask(image: "icon.giftRibbon").offset(x: tile - 56, y: -2)
+        }
+        Image(g.ribbonArt).frame(width: 58, height: 58).contentMode(.stretch).offset(x: tile - 56, y: -2)
+        Image(g.ribbonText).frame(width: 58, height: 58).contentMode(.stretch).offset(x: tile - 56, y: -2)
+        VStack(spacing: 0) { Text(chance).font(size: 9, weight: .medium).color(.white) }
+            .padding(top: 1).frame(width: chanceWidth, height: 16).background("white@0.2").cornerRadius(8).offset(x: 5, y: 5)
+    }.frame(width: tile, height: 110).cornerRadius(14).opacity(seconds > 0 ? 0.8 : 1).pressScale(1.03).pressOpacity(1)
+        .id(g.id).onTap { emit("ownedGift", g.id, seconds) }
+        .accessibility(g.label, role: "button", value: seconds > 0 ? "\(chance), \(l10n("VoiceOver.Common.Locked"))" : chance)
+}
+
+ScrollView {
+    List(spacing: 0) {
+        if data.ready {
+            if craft {
+                SectionGap().frame(height: 10)
+                CraftSection(title: l10n("StarGift.Marketplace.YourGifts"))
+                if count(data.owned) > 0 {
+                    for row, i in data.owned key i {
+                        HStack(spacing: 10) {
+                            for g in row key g.id { CraftTile(g: g, tile: floor((width - 40) / 3)) }
+                            Spacer()
+                        }.padding(leading: 10).frame(height: 120).fillWidth()
+                    }
+                } else {
+                    Text(l10n("StarGift.Marketplace.NoOtherGifts")).font(.body).color(.secondary).textAlign(.center)
+                        .padding(h: 34, v: 15).fillWidth()
+                }
+                CraftSection(title: l10n("StarGift.Marketplace.SuitableGiftsOnSale", data.count))
+                Filters().background(.card).sticky("fixed")
+                SectionGap().frame(height: 5)
+            } else {
+                MarketplaceHeader().sticky("fixed")
+                SectionGap().frame(height: 6)
+            }
+            if count(data.listings) > 0 {
+                for row, i in data.listings key i {
+                    GiftRow(gifts: row, width: width, inset: 10)
+                    SectionGap().frame(height: 10)
+                }
+            } else if data.hasListingState && data.loading {
+                LoadingRow(height: 271).id("loading").accessibility(l10n("VoiceOver.Common.Loading"))
+            } else if data.hasListingState {
+                VStack(spacing: 0) {
+                    Media("lottie:duck_empty").frame(width: 100, height: 100)
+                    Spacer().frame(height: 10)
+                    Text(l10n("Gift.Marketplace.EmptyFilters")).font(.row)
+                    Spacer().frame(height: 5)
+                    Text(l10n("Gift.Marketplace.EmptyFilters.Clear")).font(.body).color(.accent)
+                        .onTap { emit("clearFilters") }.id("clear")
+                }.justify(.start).pixelCenter("round").padding(top: 30).frame(height: 270).fillWidth()
+            }
+        }
+    }
+}.fillHeight()

@@ -1,0 +1,246 @@
+title "Business.Chatbots.Title"
+meta done = "Navigation.Done"
+meta doneEnabled = "changed"
+meta ready = "cfg"
+meta analytics = "settings.business.chatbots"
+meta priority = "medium"
+
+import ui
+import navigate
+import businessChatbot
+import peers
+
+state cfg = ["ready": false, "bot": nil, "access": "all", "include": [], "exclude": [], "rights": [], "saved": nil] from businessChatbot.settings()
+state username = ""
+state search = nil from businessChatbot.findBots(cfg.ready && cfg.bot == nil ? username : "")
+state includeChats = ["categories": [], "peers": [], "contacts": []] from businessChatbot.chats(cfg.access == "selected" ? cfg.include : [])
+state excludeChats = ["categories": [], "peers": [], "contacts": []] from businessChatbot.chats(cfg.exclude)
+state includePeers = [] from peers.get(includeChats.peers)
+state excludePeers = [] from peers.get(excludeChats.peers)
+state expanded = []
+state pendingRight = ""
+state changed = false
+
+func perms() = [
+    ["id": "message", "title": l10n("Business.ChatBot.ManageMessages"), "subs": [
+        ["id": "reply", "title": l10n("Business.ChatBot.ManageMessages.Reply")],
+        ["id": "mark", "title": l10n("Business.ChatBot.ManageMessages.Mark")],
+        ["id": "deleteSent", "title": l10n("Business.ChatBot.ManageMessages.DeleteSent")],
+        ["id": "deleteReceived", "title": l10n("Business.ChatBot.ManageMessages.DeleteReceived")]]],
+    ["id": "profile", "title": l10n("Business.ChatBot.ManageProfile"), "subs": [
+        ["id": "name", "title": l10n("Business.ChatBot.ManageProfile.Name")],
+        ["id": "bio", "title": l10n("Business.ChatBot.ManageProfile.Bio")],
+        ["id": "avatar", "title": l10n("Business.ChatBot.ManageProfile.Avatar")],
+        ["id": "username", "title": l10n("Business.ChatBot.ManageProfile.Username")]]],
+    ["id": "gifts", "title": l10n("Business.ChatBot.ManageGifts"), "subs": [
+        ["id": "view", "title": l10n("Business.ChatBot.ManageGifts.View")],
+        ["id": "sell", "title": l10n("Business.ChatBot.ManageGifts.Sell")],
+        ["id": "settings", "title": l10n("Business.ChatBot.ManageGifts.Settings")],
+        ["id": "transfer", "title": l10n("Business.ChatBot.ManageGifts.Transfer")],
+        ["id": "transferStars", "title": l10n("Business.ChatBot.ManageGifts.TransferStars")]]],
+]
+func group(id) = find(perms(), g => g.id == id)
+func subIds(g) = map(g.subs, "id")
+func allOn(g) = all(g.subs, s => contains(cfg.rights, s.id))
+func turningOn(id) = group(id) != nil ? (allOn(group(id)) ? [] : filter(subIds(group(id)), s => !contains(cfg.rights, s))) : (contains(cfg.rights, id) ? [] : [id])
+func botName() = "@" + cfg.bot.username
+func giftRights(ids) = filter(ids, s => s == "transfer" || s == "transferStars" || s == "username")
+func warning(ids) = contains(ids, "username") ? l10n("ChatbotSetup.Gift.Warning.UsernameText", botName()) : ids == ["transfer"] ? l10n("ChatbotSetup.Gift.Warning.GiftsText", botName()) : ids == ["transferStars"] ? l10n("ChatbotSetup.Gift.Warning.StarsText", botName()) : l10n("ChatbotSetup.Gift.Warning.CombinedText", botName())
+func current() = businessChatbot.configuration(cfg.bot == nil ? "" : cfg.bot.id, cfg.access, cfg.include, cfg.exclude, cfg.rights)
+
+on edited() { changed = current() != cfg.saved }
+on link(url) { navigate.link(url) }
+on addBot(bot) {
+    if !bot.business {
+        ui.info(l10n("Business.ChatBots.BotNotSupported"))
+    } else {
+        cfg["bot"] = bot
+        username = ""
+        emit("edited")
+    }
+}
+on removeBot() {
+    cfg["bot"] = nil
+    username = ""
+    emit("edited")
+}
+on access(value) {
+    cfg["access"] = value
+    emit("edited")
+}
+on pick(kind) { businessChatbot.pickChats(kind == "include" ? "includePicked" : "excludePicked", kind, cfg.access, kind == "include" ? cfg.include : cfg.exclude) }
+on includePicked(ids) {
+    cfg["include"] = ids
+    emit("edited")
+}
+on excludePicked(ids) {
+    cfg["exclude"] = ids
+    emit("edited")
+}
+on removeInclude(id) {
+    cfg["include"] = filter(cfg.include, x => x != id)
+    emit("edited")
+}
+on removeExclude(id) {
+    cfg["exclude"] = filter(cfg.exclude, x => x != id)
+    emit("edited")
+}
+on expand(id) { expanded = contains(expanded, id) ? filter(expanded, x => x != id) : expanded + [id] }
+on right(id) {
+    let on = giftRights(turningOn(id))
+    if count(on) > 0 {
+        pendingRight = id
+        ui.confirm("rightConfirmed", l10n("ChatbotSetup.Gift.Warning.Title"), warning(on), l10n("ChatbotSetup.Gift.Warning.Proceed"))
+    } else {
+        emit("applyRight", id)
+    }
+}
+on rightConfirmed() {
+    if cfg.bot != nil && pendingRight != "" { emit("applyRight", pendingRight) }
+    pendingRight = ""
+}
+on applyRight(id) {
+    let g = group(id)
+    if g != nil {
+        let ids = subIds(g)
+        cfg["rights"] = allOn(g) ? filter(cfg.rights, r => !contains(ids, r)) : cfg.rights + filter(ids, s => !contains(cfg.rights, s))
+    } else {
+        cfg["rights"] = contains(cfg.rights, id) ? filter(cfg.rights, r => r != id) : cfg.rights + [id]
+    }
+    emit("edited")
+}
+on done() {
+    if changed {
+        businessChatbot.save(current())
+        ui.toast(l10n("Business.Updated"))
+        ui.done()
+    }
+}
+
+component BotRow(bot, selected) {
+    HStack(spacing: 0) {
+        Image(bot.avatar).frame(width: 30, height: 30)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(bot.title).font(.headline).color(.text).lineLimit(1)
+            Spacer()
+            Text("@" + bot.username).font(.body).color(.secondary).lineLimit(1)
+        }.padding(leading: 10, top: 6, bottom: 5).fillHeight()
+        Spacer()
+        if selected {
+            ImageButton(image: "icon.stickersRemove", width: 24, height: 24, scale: 1.03).onTap { emit("removeBot") }.accessibility(l10n("VoiceOver.Common.Remove"))
+        } else {
+            TextButton(title: l10n("Business.Chatbots.Add"), weight: "medium", color: "accentText", background: "accent", radius: 11, padH: 10, padV: 7, scale: 1.03).onTap { emit("addBot", bot) }
+        }
+    }.pixelCenter("round").padding(leading: 14, top: 1, trailing: 14).frame(height: 43).fillWidth().accessibility(bot.title, value: "@" + bot.username)
+}
+
+component ChatRow(chat, status, list) {
+    let id = chat.id
+    PeerRow(id: list + ":" + id, avatar: chat.avatar, title: chat.title, status: status, badge: chat.badge ?? "", mark: chat.mark ?? "", markWidth: chat.markWidth ?? 16, leftMark: chat.leftMark ?? "", trust: chat.trust ?? "", height: 44, photo: 30)
+        .tapOnPress()
+        .onTap { ui.menu(list == "include" ? "removeInclude" : "removeExclude", [["title": l10n("Context.Remove"), "id": id, "destructive": true, "icon": "menu_delete"]]) }
+        .onMenu { ui.menu(list == "include" ? "removeInclude" : "removeExclude", [["title": l10n("Context.Remove"), "id": id, "destructive": true, "icon": "menu_delete"]]) }
+}
+
+component ChatsCard(list, title, chats, peers) {
+    Card {
+        Row(id: list) { RowIcon(name: "icon.chatFilterAdd"); RowTitle(text: title, color: "accent").lineLimit(1); Spacer() }.onTap { emit("pick", list) }
+        for c, i in chats.categories key c.id {
+            RowSeparator(inset: i == 0 ? 34 : 40)
+            ChatRow(chat: c, status: "", list: list)
+        }
+        for p, i in peers key p.id {
+            RowSeparator(inset: i == 0 && count(chats.categories) == 0 ? 34 : 40)
+            ChatRow(chat: p, status: contains(chats.contacts, p.id) ? l10n("Business.Message.Contact") : l10n("Business.Message.NonContact"), list: list)
+        }
+    }
+}
+
+component PermissionRow(title, on, counter, open, id) {
+    let badge = businessChatbot.permissionCounter(counter, open)
+    Row(id: id) {
+        RowTitle(text: title).lineLimit(1)
+        Image(badge.name).frame(width: badge.width, height: badge.height).margin(leading: 8).offset(y: -1).accessibility(counter)
+        Spacer()
+        Toggle(value: on).controlled().onChange { emit("right", id) }
+    }.onTap { emit("expand", id) }
+}
+
+component RightRow(title, on, id) {
+    Row(id: id) { Checkbox(selected: on).offset(y: 1).padding(trailing: 16); RowTitle(text: title).lineLimit(1); Spacer() }.onTap { emit("right", id) }
+}
+
+SettingsScreen {
+    if cfg.ready {
+        SectionGap()
+        StickerHeaderContent(source: "lottie:business_chatbot") {
+            Text(l10n("Business.Chatbots.Header")).font(.body).color(.listGray).markdown().onLink { emit("link", url) }.textAlign(.center).padding(top: 10, bottom: 3).fillWidth()
+        }
+        SectionGap()
+        if cfg.bot != nil {
+            Card {
+                Text(cfg.bot.link).font(.body).color(.text).padding(leading: 14, top: 12, bottom: 12, trailing: 14).fillWidth()
+                RowSeparator()
+                BotRow(bot: cfg.bot, selected: true)
+            }
+        } else {
+            Card { InputRow(text: $username, id: "username", placeholder: l10n("Business.Chatbots.Placeholder"), limit: 60) }
+            Footer(text: l10n("Business.ChatBots.Footer"))
+            if search != nil {
+                SectionGap()
+                if search.loading {
+                    Card { LoadingRow() }
+                } else if count(search.bots) == 0 {
+                    Card { Text(l10n("Business.Chatbots.NotFound")).font(.body).color(.secondary).textAlign(.center).padding(leading: 14, top: 12, bottom: 12, trailing: 14).fillWidth() }
+                } else {
+                    Card {
+                        for b, i in search.bots key b.id {
+                            if i > 0 { RowSeparator() }
+                            BotRow(bot: b, selected: false)
+                        }
+                    }
+                }
+            }
+        }
+        if cfg.bot != nil {
+            SectionGap()
+            Header(text: l10n("Business.Chatbots.ChatTypes"))
+            Card {
+                Row(id: "all") { RowTitle(text: l10n("Business.Message.Recepients.All")).lineLimit(1); Spacer(); RowCheck(on: cfg.access == "all") }.onTap { emit("access", "all") }
+                RowSeparator()
+                Row(id: "selected") { RowTitle(text: l10n("Business.Message.Recepients.Selected")).lineLimit(1); Spacer(); RowCheck(on: cfg.access == "selected") }.onTap { emit("access", "selected") }
+            }
+            SectionGap()
+            if cfg.access == "selected" {
+                Header(text: l10n("Business.Message.Recepients.Include.Title"))
+                ChatsCard(list: "include", title: l10n("Business.Message.Recepients.Include"), chats: includeChats, peers: includePeers)
+                Footer(text: l10n("Business.Message.Recepients.Include.Info"))
+                SectionGap()
+            }
+            Header(text: l10n("Business.Message.Recepients.Exclude.Title"))
+            ChatsCard(list: "exclude", title: l10n("Business.Message.Recepients.Exclude"), chats: excludeChats, peers: excludePeers)
+            Footer(text: l10n("Business.Message.Recepients.Exclude.Info"))
+            SectionGap()
+            Header(text: l10n("Business.Chatbots.Permission.Header"))
+            let groups = perms()
+            Card {
+                for g, i in groups key g.id {
+                    if i > 0 { RowSeparator(inset: contains(expanded, groups[i - 1].id) ? 38 : 0) }
+                    let n = count(filter(g.subs, s => contains(cfg.rights, s.id)))
+                    PermissionRow(title: g.title, on: n == count(g.subs), counter: "\(n)/\(count(g.subs))", open: contains(expanded, g.id), id: g.id)
+                    if contains(expanded, g.id) {
+                        for s in g.subs key s.id {
+                            RowSeparator(inset: g.subs[0].id == s.id ? 0 : 38)
+                            RightRow(title: s.title, on: contains(cfg.rights, s.id), id: s.id)
+                        }
+                    }
+                }
+                RowSeparator(inset: contains(expanded, "gifts") ? 38 : 0)
+                Row(id: "stories") {
+                    RowTitle(text: l10n("Business.ChatBot.ManageStories")); Spacer()
+                    Toggle(value: contains(cfg.rights, "stories")).controlled().onChange { emit("right", "stories") }
+                }
+            }
+        }
+    }
+}

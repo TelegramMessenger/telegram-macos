@@ -25,12 +25,12 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         let emoji = params["emoji"] as? Bool ?? false
-        let kind = emoji ? L10n.stickerOrderActionsEmojiSets : L10n.stickerOrderActionsStickerSets
+        let kind = emoji ? L.stickerOrderActions.emojiSets : L.stickerOrderActions.stickerSets
         guard let references = params["order"] as? [Any], !references.isEmpty else {
             return .failure(.invalid("order is required: short names or titles of installed \(kind), first one goes on top"))
         }
         guard let sets = environment.stickerSetOrder(emoji: emoji) else {
-            return .failure(.failed(L10n.stickerOrderActionsLoadFailed(kind)))
+            return .failure(.failed(L.stickerOrderActions.loadFailed(kind)))
         }
         var picked: [String] = []
         for reference in references {
@@ -39,7 +39,7 @@ extension LocalAgentActionDispatcher {
             }
             let needle = text.replacingOccurrences(of: "https://t.me/addstickers/", with: "").replacingOccurrences(of: "https://t.me/addemoji/", with: "")
             guard let match = sets.first(where: { $0.name.caseInsensitiveCompare(needle) == .orderedSame }) ?? sets.first(where: { $0.title.caseInsensitiveCompare(needle) == .orderedSame }) ?? sets.first(where: { $0.title.localizedCaseInsensitiveContains(needle) }) else {
-                return .failure(.invalid(L10n.stickerOrderActionsNoMatchingSets(kind, text, sets.prefix(30).map { $0.name }.joined(separator: ", "))))
+                return .failure(.invalid(L.stickerOrderActions.noMatchingSets(kind, text, sets.prefix(30).map { $0.name }.joined(separator: ", "))))
             }
             if !picked.contains(match.name) {
                 picked.append(match.name)
@@ -51,8 +51,8 @@ extension LocalAgentActionDispatcher {
             return .success(["sets": listed, "note": "They are already in this order."])
         }
         let titles = picked.compactMap { name in sets.first { $0.name == name }?.title }.map { "“\($0)”" }.joined(separator: ", ")
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.stickerOrderActionsReorderTitle(kind), text: L10n.stickerOrderActionsReorderConfirmation(titles, kind), actionTitle: L10n.stickerOrderActionsReorder)).flatMap { () -> Result<Any, LocalAgentActionError> in
-            self.environment.reorderStickerSets(order, emoji: emoji) ? .success(["sets": listed]) : .failure(.failed(L10n.stickerOrderActionsReorderFailed(kind)))
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.stickerOrderActions.reorderTitle(kind), text: L.stickerOrderActions.reorderConfirmation(titles, kind), actionTitle: L.stickerOrderActions.reorder)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            self.environment.reorderStickerSets(order, emoji: emoji) ? .success(["sets": listed]) : .failure(.failed(L.stickerOrderActions.reorderFailed(kind)))
         }
     }
 }

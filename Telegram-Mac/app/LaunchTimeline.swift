@@ -1,3 +1,4 @@
+#if DEBUG || LOOM_BENCH
 import Cocoa
 import TelegramCore
 import ApiCredentials
@@ -29,6 +30,7 @@ enum LaunchTimeline {
 
 #if DEBUG
 final class LaunchTimelineRecorder {
+    static var loggerReady = false
     static let shared = LaunchTimelineRecorder()
 
     private struct Entry {
@@ -150,8 +152,10 @@ final class LaunchTimelineRecorder {
         for entry in entries {
             lines.append(String(format: "%@ %.1f %@", entry.name, entry.ms, entry.main ? "main" : "bg"))
         }
-        for line in lines {
-            Logger.shared.log("LaunchTimeline", line)
+        if LaunchTimelineRecorder.loggerReady {
+            for line in lines {
+                Logger.shared.log("LaunchTimeline", line)
+            }
         }
         guard let container = ApiEnvironment.containerURL else {
             return
@@ -173,4 +177,5 @@ final class LaunchTimelineRecorder {
         }
     }
 }
+#endif
 #endif

@@ -1,0 +1,266 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta modalBackground = "clear"
+meta background = "clear"
+meta backdrop = "blur"
+meta analytics = "media_editor.video.crop"
+meta returnKey = "done"
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+
+import ui
+
+state width = 720
+state height = 600
+state stillWidth = 16
+state stillHeight = 9
+state degrees = 0
+state mirrored = false
+state aspect = "none"
+state selection = nil
+state box = nil
+state drag = nil
+state closing = false
+
+func aspects() = [
+    ["id": "original", "title": l10n("SelectAreaControl.Dimension.Original")],
+    ["id": "square", "title": l10n("SelectAreaControl.Dimension.Square")],
+    ["id": "2x3", "title": "2x3"],
+    ["id": "3x5", "title": "3x5"],
+    ["id": "3x4", "title": "3x4"],
+    ["id": "4x5", "title": "4x5"],
+    ["id": "5x7", "title": "5x7"],
+    ["id": "9x16", "title": "9x16"],
+    ["id": "16x9", "title": "16x9"]
+]
+
+func rowWidth() = min(width - 32, 440)
+func wrapped(d) = d > 180 ? d - 360 : (d <= -180 ? d + 360 : d)
+func rotatedCrop(c) = c == nil ? nil : ["x": c.y, "y": 1 - c.x - c.w, "w": c.h, "h": c.w]
+func mirroredCrop(c) = c == nil ? nil : ["x": 1 - c.x - c.w, "y": c.y, "w": c.w, "h": c.h]
+
+func swapsSides() = degrees == 90 || degrees == -90
+func orientedWidth() = swapsSides() ? stillHeight : stillWidth
+func orientedHeight() = swapsSides() ? stillWidth : stillHeight
+func fitScale() = min(max(1, width - 48) / max(1, orientedWidth()), max(1, height - 129) / max(1, orientedHeight()))
+func fitWidth() = floor(orientedWidth() * fitScale())
+func fitHeight() = floor(orientedHeight() * fitScale())
+func stillImage() = "videoCrop:still:\(degrees):\(mirrored ? 1 : 0)"
+
+func rect(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+func ratio(a, W, H) = a == "original" ? H / W : (["square": 1, "2x3": 3 / 2, "3x5": 5 / 3, "3x4": 4 / 3, "4x5": 5 / 4, "5x7": 7 / 5, "9x16": 16 / 9, "16x9": 9 / 16][a] ?? 0)
+func points(c, W, H) = c == nil ? rect(0, 0, W, H) : rect(c.x * W, c.y * H, c.w * W, c.h * H)
+func normalized(r, W, H) = W <= 0 || H <= 0 || (r.x == 0 && r.y == 0 && r.w == W && r.h == H) ? nil : rect(r.x / W, r.y / H, r.w / W, r.h / H)
+func minimumWidth(k) = k > 0 ? max(40, 40 / k) : 40
+func clamped(r, k, W, H) = rect(min(max(0, min(r.x, r.x + r.w)), W - abs(r.w)), min(max(0, min(r.y, r.y + r.h)), H - abs(r.h)), max(min(abs(r.w), W), minimumWidth(k)), max(min(abs(r.h), H), 40))
+func lockedTo(r, c, w, h) = c == "tl" || c == "tr" ? rect(r.x, r.y + (r.h - h), w, h) : (c == "" ? rect((r.x + r.w / 2) - w / 2, (r.y + r.h / 2) - h / 2, w, h) : rect(r.x, r.y, w, h))
+func locked(r, c, k, H) = k > 0 ? lockedTo(r, c, r.w * k > H ? H / k : r.w, r.w * k > H ? H : r.w * k) : r
+func step(r, c, k, W, H) = locked(clamped(r, k, W, H), c, k, H)
+func settleFrom(r, next, c, k, W, H, n) = next == r || n <= 0 ? next : settleFrom(next, step(next, c, k, W, H), c, k, W, H, n - 1)
+func settle(r, c, k, W, H) = settleFrom(r, step(r, c, k, W, H), c, k, W, H, 12)
+func current(W, H) = box != nil && box.W == W && box.H == H ? box.r : settle(points(selection, W, H), "", ratio(aspect, W, H), W, H)
+func boxed(r, W, H) = ["r": r, "W": W, "H": H]
+func highlighted(r, W, H) = rect(max(1, r.x), max(1, r.y), min(r.w, W - 2), min(r.h, H - 2))
+
+func inside(px, py, x, y, w, h) = px >= x && px < x + w && py >= y && py < y + h
+func corner(px, py, h) = inside(px, py, h.x - 2, h.y - 2, 20, 20) ? "tl" : (inside(px, py, h.x + h.w - 20 + 2, h.y - 2, 20, 20) ? "tr" : (inside(px, py, h.x - 2, h.y + h.h - 20 + 2, 20, 20) ? "bl" : (inside(px, py, h.x + h.w - 20 + 2, h.y + h.h - 20 + 2, 20, 20) ? "br" : "")))
+func grabbed(px, py, r, W, H) = corner(px, py, highlighted(r, W, H)) != "" ? corner(px, py, highlighted(r, W, H)) : (inside(px, py, r.x, r.y, r.w, r.h) ? "move" : "none")
+func resized(c, r, cx, cy, W, H) = c == "tl" ? rect(cx, cy, (W - cx) - (W - (r.x + r.w)), (H - cy) - (H - (r.y + r.h))) : (c == "tr" ? rect(r.x, cy, W - r.x - (W - cx), (H - cy) - (H - (r.y + r.h))) : (c == "bl" ? rect(cx, r.y, (W - cx) - (W - (r.x + r.w)), H - r.y - (H - cy)) : rect(r.x, r.y, W - r.x - (W - cx), H - r.y - (H - cy))))
+func dragged(d, r, px, py, W, H) = d.mode == "move" ? rect(d.ox - (d.px - ceil(px)), d.oy - (d.py - ceil(py)), r.w, r.h) : resized(d.mode, r, min(max(0, ceil(px)), W), min(max(0, ceil(py)), H), W, H)
+
+on place(c) {
+    let W = fitWidth()
+    let H = fitHeight()
+    let r = settle(points(c, W, H), "", ratio(aspect, W, H), W, H)
+    box = boxed(r, W, H)
+    selection = normalized(r, W, H)
+}
+
+on cropDrag(dx, dy, ended, x, y) {
+    if ended {
+        drag = nil
+    } else {
+        let W = fitWidth()
+        let H = fitHeight()
+        let r = current(W, H)
+        if drag == nil {
+            drag = ["mode": grabbed(ceil(x), ceil(y), r, W, H), "px": ceil(x), "py": ceil(y), "ox": r.x, "oy": r.y]
+        }
+        if drag.mode != "none" {
+            let k = ratio(aspect, W, H)
+            let next = settle(clamped(dragged(drag, r, x + dx, y + dy, W, H), k, W, H), drag.mode == "move" ? "" : drag.mode, k, W, H)
+            box = boxed(next, W, H)
+            selection = normalized(next, W, H)
+        }
+    }
+}
+
+on cropDoubleTap(x, y) {
+    let W = fitWidth()
+    let H = fitHeight()
+    let r = current(W, H)
+    if inside(x, y, r.x, r.y, r.w, r.h) {
+        let k = ratio(aspect, W, H)
+        let next = settle(clamped(rect(0, 0, W, H), k, W, H), corner(ceil(x), ceil(y), highlighted(r, W, H)), k, W, H)
+        box = boxed(next, W, H)
+        selection = normalized(next, W, H)
+    }
+}
+
+on rotate() {
+    degrees = wrapped(degrees + (mirrored ? -90 : 90))
+    aspect = "none"
+    emit("place", rotatedCrop(selection))
+}
+
+on mirror() {
+    mirrored = !mirrored
+    emit("place", mirroredCrop(selection))
+}
+
+on aspectTap() {
+    if aspect != "none" {
+        aspect = "none"
+        emit("place", selection)
+    } else {
+        ui.menu("aspectPicked", aspects())
+    }
+}
+
+on aspectPicked(id) {
+    aspect = id
+    emit("place", selection)
+}
+
+on reset() {
+    degrees = 0
+    mirrored = false
+    aspect = "none"
+    emit("place", nil)
+}
+
+on done() {
+    if !closing {
+        closing = true
+        ui.done(["degrees": degrees, "mirrored": mirrored, "crop": selection])
+    }
+}
+
+on cancel() {
+    if !closing {
+        closing = true
+        ui.done(nil)
+    }
+}
+
+component CropGlassIcon(id, image, label) {
+    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
+        .glass(radius: 999, appearance: "dark", interactive: true)
+        .id(id)
+        .accessibility(label, role: "button")
+}
+
+component CropRoundIcon(id, image, label, fill, opacity = 1) {
+    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
+        .background(fill, opacity: opacity)
+        .cornerRadius(20)
+        .id(id)
+        .accessibility(label, role: "button")
+}
+
+component CropDim(x, y, w, h) {
+    Rect().fill("#000000", opacity: 0.8).frame(width: w, height: h).margin(leading: x, top: y)
+}
+
+component CropLine(x, y, w, h) {
+    Rect().fill("#ffffff").frame(width: w, height: h).offset(x: x, y: y)
+}
+
+component CropBar(x, y, w, h) {
+    Rect().fill("#ffffff").frame(width: w, height: h).margin(leading: x, top: y)
+}
+
+component CropBox() {
+    let W = fitWidth()
+    let H = fitHeight()
+    let r = current(W, H)
+    let hr = highlighted(r, W, H)
+    let right = hr.x + hr.w - 20 + 2 + 2
+    let bottom = hr.y + hr.h - 20 + 2 + 2
+    ZStack(alignment: .topLeading) {
+        Image(stillImage()).contentMode("stretch").frame(width: W, height: H)
+        CropDim(x: 0, y: 0, w: W, h: hr.y)
+        CropDim(x: 0, y: hr.y + hr.h, w: W, h: H - (hr.y + hr.h))
+        CropDim(x: 0, y: hr.y, w: hr.x, h: hr.h)
+        CropDim(x: hr.x + hr.w, y: hr.y, w: W - (hr.x + hr.w), h: hr.h)
+        ZStack(alignment: .topLeading) {
+            CropLine(x: 0, y: 0, w: hr.w + 1, h: 1)
+            CropLine(x: 0, y: hr.h, w: hr.w + 1, h: 1)
+            CropLine(x: 0, y: 1, w: 1, h: hr.h - 1)
+            CropLine(x: hr.w, y: 1, w: 1, h: hr.h - 1)
+        }
+            .frame(width: hr.w + 1, height: hr.h + 1)
+            .offset(x: hr.x - 0.5, y: hr.y - 0.5)
+            .id("crop-border")
+        ZStack(alignment: .topLeading) {
+            CropBar(x: hr.x, y: hr.y, w: 2, h: 20)
+            CropBar(x: hr.x, y: hr.y, w: 20, h: 2)
+            CropBar(x: right + 18, y: hr.y, w: 2, h: 20)
+            CropBar(x: right, y: hr.y, w: 20, h: 2)
+            CropBar(x: hr.x, y: bottom, w: 2, h: 20)
+            CropBar(x: hr.x, y: bottom + 18, w: 20, h: 2)
+            CropBar(x: right + 18, y: bottom, w: 2, h: 20)
+            CropBar(x: right, y: bottom + 18, w: 20, h: 2)
+        }
+            .frame(width: W + 4, height: H + 4)
+            .offset(x: -2, y: -2)
+    }
+        .frame(width: W, height: H)
+        .clip()
+        .id("crop-box")
+        .onDrag { emit("cropDrag", dx, dy, ended, x, y) }
+        .onDoubleTap { emit("cropDoubleTap", x, y) }
+}
+
+VStack(spacing: 0, alignment: .center) {
+    ZStack {
+        CropBox()
+    }
+        .fillWidth()
+        .grow()
+        .margin(leading: 24, top: 24, trailing: 24)
+        .id("crop-area")
+
+    TextButton(title: l10n("EditImageControl.Reset"), size: 14, weight: "medium", color: "#ffffff", scale: 1.03)
+        .margin(top: 16)
+        .id("reset")
+        .accessibility(l10n("EditImageControl.Reset"), role: "button")
+        .onTap { emit("reset") }
+
+    ZStack {
+        HStack(spacing: 0) {
+            CropRoundIcon(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"), fill: "#ffffff", opacity: 0.15)
+                .onTap { emit("cancel") }
+            Spacer()
+            CropRoundIcon(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), fill: "accent")
+                .onTap { emit("done") }
+        }
+            .frame(width: rowWidth(), height: 40)
+
+        HStack(spacing: 10) {
+            CropGlassIcon(id: "rotate", image: "canvas:videoRotate", label: l10n("VoiceOver.Common.Rotate"))
+                .onTap { emit("rotate") }
+            CropGlassIcon(id: "mirror", image: mirrored ? "canvas:videoFlip:on" : "canvas:videoFlip", label: l10n("VoiceOver.Common.Flip"))
+                .onTap { emit("mirror") }
+            CropGlassIcon(id: "aspect", image: aspect != "none" ? "canvas:videoAspect:on" : "canvas:videoAspect", label: l10n("VoiceOver.Common.AspectRatio"))
+                .onTap { emit("aspectTap") }
+        }
+            .frame(height: 40)
+    }
+        .frame(width: rowWidth(), height: 40)
+        .margin(top: 16, bottom: 16)
+}
+    .fillWidth()
+    .fillHeight()

@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantNamedAttachmentTests: XCTestCase {
+final class AIAssistantNamedAttachmentTests: LocalAgentTestCase {
     func testAnAttachmentIsSentUnderTheNameTheAgentGaveIt() throws {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("named-attachment-\(UUID().uuidString)", isDirectory: true)
         AIAssistantTestStorage.configure(directory)

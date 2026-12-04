@@ -3,6 +3,7 @@ import CoreText
 import ImageIO
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class AttributedTextNormalizationTests: XCTestCase {
     private func assertEquivalent(_ actual: NSAttributedString, _ expected: NSAttributedString, file: StaticString = #filePath, line: UInt = #line) {

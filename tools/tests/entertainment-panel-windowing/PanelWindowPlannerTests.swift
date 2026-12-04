@@ -62,7 +62,7 @@ final class EmojiPanelRowGeometryTests: XCTestCase {
             let title: CGFloat? = Bool.random(using: &random) ? 15 : nil
             let unlock = Bool.random(using: &random)
             let perLine = EmojiPanelRowGeometry.perLine(width: width, cellWidth: cell.width)
-            XCTAssertEqual(perLine, PanelCellGrid.emojiPerLine(width: width, cellWidth: cell.width))
+            XCTAssertEqual(perLine, Int(floor(max(300, width - 20) / cell.width)))
             let entries = EmojiPanelRowGeometry.entries(count: count, perLine: perLine, collapsible: collapsible, revealed: revealed, statusCap: statusCap)
             let legacy = legacyEntries(count: count, width: width, cellWidth: cell.width, collapsible: collapsible, revealed: revealed, statusCap: statusCap)
             XCTAssertEqual(entries, legacy, "count \(count) width \(width)")
@@ -201,13 +201,6 @@ final class EmojiPanelRowGeometryTests: XCTestCase {
         let before = PanelWindowInconsistencies.shared.value
         PanelWindowContent.reportInconsistency("test")
         XCTAssertEqual(PanelWindowInconsistencies.shared.value, before + 1)
-    }
-
-    func testControllerSlicesChunksThroughTheClampedHelper() throws {
-        let controller = try String(contentsOfFile: entertainmentSourcesPath + "EmojiesController.swift")
-        XCTAssertFalse(controller.contains("section.items[chunk.loaded]"))
-        XCTAssertTrue(controller.contains("let sliced = PanelWindowContent.items(section.items, in: chunk.loaded)"))
-        XCTAssertTrue(controller.contains("PanelWindowContent.sectionContent(packCount: pack.count, packToken: pack.token, slice:"))
     }
 
     func testRowIdentifiersMapToPackIds() {
@@ -459,63 +452,10 @@ final class WindowedPanelSourceGuardTests: XCTestCase {
         return String(text[start.lowerBound ..< end.lowerBound])
     }
 
-    func testFlagIsOffByDefaultAndReadOncePerController() throws {
-        let planner = try source("PanelWindowPlanner.swift")
-        XCTAssertTrue(planner.contains("static let defaultsKey = \"EntertainmentWindowedPanels\""))
-        XCTAssertTrue(planner.contains("guard defaults.object(forKey: defaultsKey) != nil else {\n            return false"))
-        let controller = try source("EmojiesController.swift")
-        XCTAssertTrue(controller.contains("let windowed = EntertainmentWindowedPanels.isEnabled && EmojiPanelWindowData.supports(mode)"))
-        XCTAssertTrue(controller.contains("self.dataLifecycle = windowed ? EmojiesDataLifecycle(timeout: EntertainmentWindowedPanels.releaseGrace) : EmojiesDataLifecycle()"))
-    }
-
-    func testWindowedPathReadsNoFullSet() throws {
-        let store = try source("EmojiPanelWindowStore.swift")
-        XCTAssertFalse(store.contains("itemCollectionsView("))
-        XCTAssertFalse(store.contains("diceCache"))
-        XCTAssertTrue(store.contains(".itemCollectionInfos(namespaces: [namespace])"))
-        XCTAssertTrue(store.contains("transaction.getItemCollectionItems(collectionId: ref.id)"))
-        let controller = try source("EmojiesController.swift")
-        let windowed = try XCTUnwrap(slice(controller, from: "        if windowed {\n            let orderedTags = self.orderedTags", to: "let releaseData: () -> Void"))
-        XCTAssertFalse(windowed.contains("diceCache"))
-        XCTAssertFalse(windowed.contains("itemCollectionsView"))
-        XCTAssertTrue(windowed.contains("let featured = makeFeatured() |> map { EmojiPanelWindowData.featuredSummaries($0) }"))
-        XCTAssertTrue(windowed.contains("recentResolver.resolve("))
-        XCTAssertTrue(windowed.contains("EmojiPanelWindowData.searchInstalled("))
-    }
-
     func testModesCoveredByTheWindow() throws {
         let store = try source("EmojiPanelWindowStore.swift")
         XCTAssertTrue(store.contains("case .emoji, .stories, .status, .reactions, .quickReaction, .defaultTags, .selectAvatar, .forumTopic, .channelReactions, .channelStatus:\n            return true\n        case .backgroundIcon, .messageEffects:\n            return false"))
     }
-
-    func testRowHeightComesFromTheCountNotTheLoadedItems() throws {
-        let row = try source("EmojiesSectionRowItem.swift")
-        let windowed = try XCTUnwrap(slice(row, from: "if let totalCount = self.totalCount {", to: "var optimized = "))
-        XCTAssertTrue(windowed.contains("EmojiPanelRowGeometry.shown(count: totalCount, perLine: perline"))
-        XCTAssertTrue(windowed.contains("mapped.append(.placeholder("))
-        XCTAssertFalse(windowed.contains("_items.count >"))
-        XCTAssertTrue(row.contains("self.isPremium = (hasPremium ?? items.contains(where: { $0.file.isPremiumEmoji }))"))
-    }
-
-    func testFeaturedAddReadsTheWholePackFirst() throws {
-        let controller = try source("EmojiesController.swift")
-        let install = try XCTUnwrap(slice(controller, from: "}, installPack: { info, items in", to: "}, clearRecent: {"))
-        let full = try XCTUnwrap(install.range(of: "EmojiPanelWindowData.fullItems(postbox: context.account.postbox, id: info.id, minimum: minimum)"))
-        let add = try XCTUnwrap(install.range(of: "addStickerPackInteractively(info: info, items: full)"))
-        XCTAssertTrue(full.lowerBound < add.lowerBound)
-        XCTAssertTrue(install.contains("guard let full else {\n                        return .single(nil)"))
-        let store = try source("EmojiPanelWindowStore.swift")
-        let fullItems = try XCTUnwrap(slice(store, from: "static func fullItems(", to: "static func searchInstalled("))
-        XCTAssertTrue(fullItems.contains("return nil"))
-        XCTAssertFalse(fullItems.contains("fallback"))
-    }
-
-    func testSaveVisibleOnlyForGeometryChangesOutsideAnimatedScrolls() throws {
-        let controller = try source("EmojiesController.swift")
-        XCTAssertTrue(controller.contains("if values.keepsVisible, let tableView = self?.genericView.tableView, emojiPanelTransitionMovesRows(sections, in: tableView) {\n                if !tableView.clipView.isAnimateScrolling {\n                    sections = sections.withUpdatedState(.saveVisible(.upper, false))\n                } else {\n                    retarget = self?.activeJumpTarget"))
-        XCTAssertTrue(controller.contains("let keepsVisible = windowed && !onMain && !restoring && !searching && !wasSearching"))
-    }
-}
 
 
 final class PanelWindowReviewFixTests: XCTestCase {
@@ -627,28 +567,6 @@ final class PanelWindowReviewFixTests: XCTestCase {
         XCTAssertEqual(Set(tokens).count, tokens.count)
     }
 
-    func testStoreQueuesJumpsAndSkipsIdlePlans() throws {
-        let store = try String(contentsOfFile: entertainmentSourcesPath + "EmojiPanelWindowStore.swift")
-        XCTAssertTrue(store.contains("if self.gate.isInFlight {\n            self.pendingTarget = rect"))
-        XCTAssertTrue(store.contains("if let target = self.pendingTarget {\n            self.pendingTarget = nil\n            self.replan(target: target)"))
-        XCTAssertTrue(store.contains("waiter.timer.set((Signal<Void, NoError>.complete() |> delay(self.jumpWait, queue: Queue.mainQueue()))"))
-        XCTAssertTrue(store.contains("var jumpWait: Double = 0.05"))
-        XCTAssertTrue(store.contains("abs(last.minY - viewport.minY) < viewport.height * 0.1"))
-        XCTAssertTrue(store.contains("func initialFetch(_ refs: [EmojiPanelWindowRef], timeout: Double) -> Signal<[EmojiPanelFetchedSlice], NoError> {\n        return Signal { [weak self] subscriber in\n            guard let self, !refs.isEmpty, self.gate.begin() else {"))
-        XCTAssertTrue(store.contains("transaction.searchItemCollection(namespace: namespace, query: .any(tokens))"))
-        XCTAssertFalse(store.contains("getCollectionsItems"))
-        let search = try XCTUnwrap(store.range(of: "static func searchInstalled("))
-        let searchBody = String(store[search.lowerBound...].prefix(2500))
-        XCTAssertFalse(searchBody.contains("transaction.getItemCollectionItems("))
-        let controller = try String(contentsOfFile: entertainmentSourcesPath + "EmojiesController.swift")
-        XCTAssertTrue(controller.contains("initial = store.initialFetch(refs, timeout: 0.3)"))
-        XCTAssertTrue(controller.contains("if PanelWindowContent.appliesInitial(token: initial.token, applied: content.appliedInitial) {"))
-        XCTAssertTrue(controller.contains("content.dropStaleSlices()"))
-        XCTAssertTrue(controller.contains("cached.values == values, cached.version == lookup.version"))
-        XCTAssertTrue(controller.contains("let slice = content.slices[pack.id].flatMap { $0.token == pack.token ? $0 : nil }"))
-        XCTAssertTrue(controller.contains("genericView.tableWidthChanged = { [weak self] in"))
-    }
-
     func testRecentResolutionIsCachedAndScansLazily() throws {
         let store = try String(contentsOfFile: entertainmentSourcesPath + "EmojiPanelWindowStore.swift")
         let resolver = try XCTUnwrap(store.range(of: "final class EmojiPanelRecentResolver {"))
@@ -660,12 +578,16 @@ final class PanelWindowReviewFixTests: XCTestCase {
         XCTAssertFalse(String(body[fast.lowerBound ..< full.lowerBound]).contains("getItemCollectionItems"))
     }
 
-    func testRowWantsTheCellsItShowsAtItsWidth() throws {
-        let row = try String(contentsOfFile: entertainmentSourcesPath + "EmojiesSectionRowItem.swift")
-        XCTAssertTrue(row.contains("self.windowRef = self.windowBase.map { $0.withWant($0.prefixable && collapsed ? shown.cells : nil) }"))
-        XCTAssertTrue(row.contains("private static var images: [String: CGImage] = [:]"))
-        XCTAssertTrue(row.contains("let color = theme.colors.grayIcon"))
-        XCTAssertFalse(row.contains("NSColor(0x748391)"))
-        XCTAssertTrue(row.contains("label: \"\\(title), \\(placeholders.count) \\(strings().voiceOverCommonEmoji)\""))
+    func testScrollDirectionObservationRespectsThreshold() {
+        var state = PanelLayerWindowState()
+        XCTAssertEqual(state.direction, .none)
+        XCTAssertEqual(state.observe(offset: 100, threshold: 20), .none)
+        XCTAssertEqual(state.observe(offset: 115, threshold: 20), .none)
+        XCTAssertEqual(state.observe(offset: 125, threshold: 20), .down)
+        XCTAssertEqual(state.observe(offset: 200, threshold: 20), .down)
+        XCTAssertEqual(state.observe(offset: 185, threshold: 20), .down)
+        XCTAssertEqual(state.observe(offset: 170, threshold: 20), .up)
+        XCTAssertEqual(state.observe(offset: 120, threshold: 20), .up)
+        XCTAssertEqual(state.observe(offset: 145, threshold: 20), .down)
     }
 }

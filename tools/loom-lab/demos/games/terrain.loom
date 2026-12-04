@@ -1,0 +1,80 @@
+title "Juniper Ridge"
+import g3d
+
+state blocks = false
+state trees = []
+state rocks = []
+state plant = true
+state lower = false
+
+func placePlants() {
+    var grove = []
+    var scree = []
+    for i in range(28) {
+        let x = random(i * 23 + 7) * 27 - 13.5
+        let z = random(i * 41 + 91) * 24 - 12
+        let y = g3d.height(x, z, "ridge")
+        if y != nil {
+            let prop = ["x": x, "y": y, "z": z, "s": 0.6 + random(i * 11 + 4) * 0.65]
+            if i % 3 == 0 { scree = scree + [prop] } else { grove = grove + [prop] }
+        }
+    }
+    trees = grove
+    rocks = scree
+}
+
+on tick(dt) {
+    if plant {
+        placePlants()
+        plant = false
+    }
+}
+
+on tap3d(id, x, y, z) {
+    if id == "ridge" {
+        g3d.sculpt("ridge", x, z, 3.5, lower ? -1.4 : 1.4)
+        plant = true
+    }
+}
+
+on key(code, down) {
+    if down {
+        if code == "left" { g3d.push("ball", -1.5, 0, 0) }
+        if code == "right" { g3d.push("ball", 1.5, 0, 0) }
+        if code == "up" { g3d.push("ball", 0, 0, -1.5) }
+        if code == "down" { g3d.push("ball", 0, 0, 1.5) }
+        if code == "r" { g3d.place("ball", 0, 7, 0) }
+        if code == "b" { blocks.toggle(); plant = true }
+        if code == "l" { lower.toggle() }
+    }
+}
+
+component Juniper(p) {
+    Group {
+        Mesh(.cylinder).size([0.28, 1.5, 0.28]).position([0, 0.75, 0]).color("#895a40")
+        Mesh(.sphere).size([1.2, 1.6, 1.1]).position([0, 1.55, 0]).color("#365e49")
+        Mesh(.sphere).size([0.78, 1.1, 0.76]).position([0.24, 2.2, -0.08]).color("#548665")
+    }.position([p.x, p.y, p.z]).scale(p.s)
+}
+
+VStack(spacing: 0) {
+    Scene3D(camera: .perspective(fov: 43, position: [13, 16, 20], target: [0, 2, 0]), background: "#dce9dc", fog: [25, 57], fogColor: "#dce9dc", shadows: true) {
+        Light(.ambient, intensity: 0.68)
+        Light(.directional, direction: [-0.6, -1, -0.4], intensity: 0.86)
+        Terrain(size: [64, 64], cell: 0.5, height: .noise(seed: 7, amplitude: 5, scale: 8, octaves: 4),
+                style: blocks ? .blocks : .smooth, step: 0.4,
+                colors: [[0, "#477657"], [1.7, "#76a064"], [3, "#b4bf81"], [4.4, "#c1aa89"]], steep: "#9b8170")
+            .body3d(.static, friction: 0.65).id("ridge")
+        for p, i in slice(trees, 0, 28) key i { Juniper(p: p) }
+        for p, i in slice(rocks, 0, 28) key i {
+            Mesh(.sphere).size([1.2, 0.8, 0.95]).scale(p.s).position([p.x, p.y + 0.2, p.z]).color("#827e7b")
+        }
+        Mesh(.sphere).size(0.95).position([0, 6, 0]).material(.pbr("#da6b35", roughness: 0.3))
+            .body3d(.dynamic, friction: 0.6, restitution: 0.12).id("ball")
+    }.fillWidth().fillHeight()
+    VStack(alignment: .leading, spacing: 4) {
+        Text("Juniper Ridge").font(.headline)
+        Text(lower ? "Click to lower the ground" : "Click to raise the ground").font(.body)
+        Text("Arrows roll · R resets · B switches terrain · L reverses the brush").font(.caption)
+    }.padding(12).fillWidth().background(.card)
+}

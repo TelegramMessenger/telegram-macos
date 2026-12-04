@@ -121,7 +121,7 @@ private func reflectedIsNil(_ subject: Any, _ label: String) -> Bool {
     return false
 }
 
-final class WalletChatTransferSubmoduleCompatibilityTests: XCTestCase {
+final class WalletChatTransferSubmoduleCompatibilityTests: WalletUITestCase {
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
@@ -163,17 +163,17 @@ final class WalletChatTransferSubmoduleCompatibilityTests: XCTestCase {
             "guard let self, self.isVisible, self.sendRevision == revision, self.component?.walletContext === component.walletContext, controller?.peerTransferSubmission != nil else { self?.isClosingAfterRegistration = false return }",
             "guard let self, self.isVisible, self.sendRevision == revision else { self?.isClosingAfterRegistration = false return } guard self.commentSessionAvailable, UIApplication.shared.applicationState != .background, !UIAccessibility.isReduceMotionEnabled else { launch() return } spinStartedAt = CACurrentMediaTime() (self.amountField as? WalletSendAnimatedAmountField)?.spinForTransfer()"
         ])
-        let send = try actualSource("packages/WalletUI/Sources/WalletUI/WalletSendController.swift")
-        XCTAssertTrue(send.contains("guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { launch() return } #if arch(arm64) transferAnimationWillStart?(\"pending:\\(transferId)\") #endif let switchedFromFiat"), "the chat must hear about the flight before the spin, only when it will fly, and only where a diamond can fly")
-        XCTAssertTrue(send.contains("guard let transferAnimation else { finish() return } let isFormVisible"), "a flight that will not play must not be announced")
-        XCTAssertEqual(send.components(separatedBy: "transferAnimationWillStart?(").count, 2, "the flight is announced from one place only")
-        XCTAssertTrue(send.contains("let launch: () -> Void = { guard isFormVisible() else { return }"), "a closed form must not launch the flight")
-        XCTAssertTrue(send.contains("closure: { guard isFormVisible() else { return } guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { launch() return } #if arch(arm64) amountRowView()?.spinForTransfer()"), "a closed form must not spin, and reduced motion turned on during the switch launches without the spin")
         let chat = try actualSource("packages/ChatUI/Sources/ChatUI/ChatInputAttachView.swift")
         XCTAssertTrue(chat.contains("chatInteraction?.walletTransferAnimation?.prepare(id: id)"))
         XCTAssertTrue(chat.contains("acceptedTransferAnimation = chatInteraction?.walletTransferAnimation?.receive(id: id, source: source) ?? false return acceptedTransferAnimation"))
         XCTAssertTrue(chat.contains("if !acceptedTransferAnimation { chatInteraction?.scrollToLatest(true) }"))
-        XCTAssertTrue(chat.contains("showWalletSendMoney(chatInteraction: chatInteraction, user: user, flyIntoChat: true, morphSource: { [weak self] in self?.button })"), "the attachment menu flies like the submodule's")
+        XCTAssertTrue(chat.contains("showWalletSendMoney(chatInteraction: chatInteraction, user: user, flyIntoChat: true, morphSource: anchor)"), "the attachment menu flies like the submodule's")
+        XCTAssertTrue(chat.contains("ChatInputAttachMenu.make(chatInteraction: self.chatInteraction, anchor: { [weak self] in self?.morphSource })"), "the attachment menu anchors on the button morph source")
+        let send = try actualSource("packages/WalletUI/Sources/WalletUI/WalletSendLoomLibrary.swift")
+        let prepare = try XCTUnwrap(send.range(of: "transferAnimationWillStart?(presentationId)"))
+        let spin = try XCTUnwrap(send.range(of: "visuals.spinForTransfer()"))
+        XCTAssertLessThan(prepare.lowerBound, spin.lowerBound)
+        XCTAssertTrue(send.contains("self.visuals.takeTransferDiamond()"))
     }
 
     func testSendingFromAMessageMenuDoesNotFlyLikeSubmodule() throws {

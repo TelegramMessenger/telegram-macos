@@ -1,0 +1,48 @@
+title "GlobalTimer.Title"
+meta analytics = "settings.privacy.auto_delete"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta removeAfterDisappear = true
+meta committedSwipeBackBypassesBackHandler = true
+
+import globalAutoremove
+import navigate
+import ui
+
+state timers = [] from globalAutoremove.timers()
+state current = -1 from globalAutoremove.current()
+
+on open(id) { globalAutoremove.select(id) }
+on select(id) { ui.menu("customPicked", globalAutoremove.customTimers()) }
+on menu(id) { if id == "custom" { ui.menu("customPicked", globalAutoremove.customTimers()) } }
+on customPicked(id) { globalAutoremove.select(id) }
+on link(url) { globalAutoremove.applyToExisting() }
+on back() {
+    globalAutoremove.commit(false)
+    navigate.back()
+}
+
+component TimerRow(value, title, selected) {
+    Row(id: str(value)) { RowTitle(text: value == 0 ? l10n("GlobalTimer.Off") : title); Spacer(); if selected { Image("icon.generalSelect") } }
+}
+
+component CustomTimeRow(title, id) {
+    HStack(spacing: 0) { RowTitle(text: title, color: "accent"); Spacer() }
+        .padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("select", id) }.onMenu { emit("menu", id) }
+}
+
+SettingsScreen {
+    SectionGap()
+    VStack(spacing: 0, alignment: .center) { Media("lottie:global_autoremove").frame(width: 120, height: 120) }.padding(top: 10, bottom: 20).fillWidth()
+    SectionGap()
+    Header(text: l10n("GlobalTimer.Block.Header"))
+    Card {
+        for timer in timers key timer.value {
+            TimerRow(value: timer.value, title: timer.title, selected: timer.value == current)
+            RowSeparator()
+        }
+        CustomTimeRow(title: l10n("GlobalTimer.SetCustomTime"), id: "custom")
+    }
+    if current > 0 { Footer(text: l10n("GlobalTimer.Block.Enabled.Info", globalAutoremove.title(current))) } else { Footer(text: l10n("GlobalTimer.Block.Info")) }
+}

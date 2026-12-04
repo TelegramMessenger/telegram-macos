@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(HERE, "tgdocs"))
+
+USAGE = """tgprecommit: the checks a change must pass before it is committed, on the files it touches.
+
+  tools/tgprecommit                   the staged files (or, with nothing staged, the uncommitted changes)
+  tools/tgprecommit --base <rev>      everything since <rev> plus uncommitted changes (before landing: --base origin/beta)
+  tools/tgprecommit <path>...         these files
+
+  --typecheck   also typecheck the touched Swift targets and, for Telegram-Mac/ files, the app in debug and release flavours (tools/tgcheck)
+  --1013        also build the touched packages for x86_64 macOS 10.13 with the Command Line Tools (slow)
+  --run-tests   also run the affected swift test and testcache commands it lists (never xcodebuild suites)
+  --quick       skip the localization check (about 20 s)
+
+Checks: forbidden files (.loomb, symlinks, moved submodule pointers), no comments in added Swift and .loom lines,
+Localizable.strings stays UTF-16, localization accessors are fresh, tools/lint-deps (when present), Loom host logic
+(lint-hosts.py), package manifests (lint-packages.py), markdown links and doc paths. It prints the tests that cover the
+change. Exit 1 when a check fails."""
+
+STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
+ALLOWED_GITLINKS = ("packages/Loom", "tools/agent-harness")
+COMMENT_MARKERS = ("//TODOLANG", "//TODOLOOM(", "// swift-tools-version", "//swift-tools-version")
+STRING_LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"')
+
+
+def git(*arguments, check=False):
+    result = subprocess.run(["git", "-C", ROOT] + list(arguments), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if check and result.returncode != 0:
+        raise RuntimeError(result.stderr.decode())
+    return result.stdout.decode("utf-8", "replace")
+
+
+class Change:
+    def __init__(self, mode, base, paths):
+        self.mode = mode
+        self.base = base
+        self.explicit = paths
+        self.entries = self.collect()
+
+    def diff_arguments(self):
+        if self.mode == "staged":
+            return ["--cached"]
+        if self.mode == "base":
+            return [self.fork_point()]
+        return ["HEAD"]
+
+    def fork_point(self):
+        if not hasattr(self, "_fork_point"):
+            self._fork_point = git("merge-base", self.base, "HEAD").strip() or self.base
+        return self._fork_point
+
+    def collect(self):
+        if self.mode == "paths":
+            return [{"status": "M", "path": p, "new_mode": "", "old_mode": ""} for p in self.explicit]
+        command = ["git", "-C", ROOT, "-c", "diff.ignoreSubmodules=none", "diff", "--raw", "-M", "--ignore-submodules=dirty"]
+        raw = subprocess.run(command + self.diff_arguments(), stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")
+        entries = []
+        for line in raw.split("\n"):
+            if not line.startswith(":"):
+                continue
+            meta, names = line.split("\t", 1)
+            parts = meta[1:].split()
+            names = names.split("\t")
+            entry = {"old_mode": parts[0], "new_mode": parts[1], "status": parts[4][0], "path": names[-1]}
+            if len(names) > 1:
+                entry["old_path"] = names[0]
+            entries.append(entry)
+        if self.mode != "staged":
+            for path in git("ls-files", "--others", "--exclude-standard").split("\n"):
+                if path:
+                    mode = "120000" if os.path.islink(os.path.join(ROOT, path)) else "100644"
+                    entries.append({"old_mode": "000000", "new_mode": mode, "status": "A", "path": path})
+        return entries
+
+    def paths(self, suffixes=None, include_deleted=False):
+        out = []
+        for entry in self.entries:
+            if entry["status"] == "D" and not include_deleted:
+                continue
+            if suffixes is None or entry["path"].endswith(suffixes):
+                out.append(entry["path"])
+        return out
+
+    def added_lines(self, path):
+        if self.mode == "paths":
+            try:
+                with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
+                    return list(enumerate(handle.read().split("\n"), 1))
+            except OSError:
+                return []
+        untracked = not git("ls-files", "--", path).strip()
+        if untracked:
+            try:
+                with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
+                    return list(enumerate(handle.read().split("\n"), 1))
+            except OSError:
+                return []
+        old = [e["old_path"] for e in self.entries if e["path"] == path and e.get("old_path")]
+        diff = git("diff", "-U0", "--no-color", "-M", *self.diff_arguments(), "--", *(old + [path]))
+        lines = []
+        number = 0
+        for line in diff.split("\n"):
+            hunk = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
+            if hunk:
+                number = int(hunk.group(1))
+                continue
+            if line.startswith("+") and not line.startswith("+++"):
+                lines.append((number, line[1:]))
+                number += 1
+        return lines
+
+
+class Report:
+    def __init__(self):
+        self.failed = False
+        self.rows = []
+
+    def add(self, name, status, details=()):
+        details = list(details)
+        if status == "FAIL":
+            self.failed = True
+        print("%-5s %s" % (status, name))
+        for detail in details[:25]:
+            print("      " + detail)
+        if len(details) > 25:
+            print("      … %d more" % (len(details) - 25))
+        sys.stdout.flush()
+
+
+def check_forbidden(change, report):
+    problems = []
+    warnings = []
+    unstaged = change.mode == "worktree"
+    for entry in change.entries:
+        path = entry["path"]
+        if entry["status"] != "D" and path.endswith(".loomb"):
+            problems.append("%s: never commit compiled .loomb files" % path)
+        if entry["new_mode"] == "120000":
+            message = "%s: a symlink (a linked submodule or pin must not be committed)" % path
+            (warnings if unstaged and entry["old_mode"] == "160000" else problems).append(message)
+        elif entry["new_mode"] == "160000" or entry["old_mode"] == "160000":
+            if path not in ALLOWED_GITLINKS:
+                message = "%s: moves a submodule pointer; only packages/Loom and tools/agent-harness move on purpose" % path
+                (warnings if unstaged else problems).append(message)
+    gitlinks = [e["path"] for e in change.entries if (e["new_mode"] == "160000" or e["old_mode"] == "160000") and e["path"] in ALLOWED_GITLINKS]
+    notes = ["intended gitlink move: " + g for g in gitlinks] + ["uncommitted, never stage it: " + w for w in warnings]
+    if problems:
+        report.add("forbidden files", "FAIL", problems + notes)
+    else:
+        report.add("forbidden files (.loomb, symlinks, submodule pointers)", "ok", notes)
+
+
+def comment_problem(text, suffix):
+    stripped = text.strip()
+    if not stripped:
+        return None
+    if stripped.startswith(COMMENT_MARKERS):
+        return None
+    code = STRING_LITERAL.sub('""', text)
+    if "//" in code:
+        position = code.index("//")
+        tail = code[position:].strip()
+        if tail.startswith(COMMENT_MARKERS):
+            return None
+        return "comment"
+    if suffix == ".swift" and ("/*" in code):
+        return "block comment"
+    return None
+
+
+def check_comments(change, report):
+    problems = []
+    for path in change.paths((".swift", ".loom")):
+        if "/Tests/" in path or path.endswith(".test.loom"):
+            continue
+        if path.startswith(("submodules/", "third-party/", "core-xprojects/")) or "/Strings+" in path:
+            continue
+        suffix = ".swift" if path.endswith(".swift") else ".loom"
+        for number, text in change.added_lines(path):
+            kind = comment_problem(text, suffix)
+            if kind:
+                problems.append("%s:%d: %s: %s" % (path, number, kind, text.strip()[:120]))
+    if problems:
+        report.add("no comments in added code (AGENTS.md; //TODOLANG and //TODOLOOM(<id>) are allowed)", "FAIL", problems)
+    else:
+        report.add("no comments in added code", "ok")
+
+
+def check_strings_encoding(change, report):
+    if STRINGS_PATH not in change.paths():
+        return
+    try:
+        with open(os.path.join(ROOT, STRINGS_PATH), "rb") as handle:
+            data = handle.read()
+    except OSError:
+        report.add("Localizable.strings is UTF-16", "FAIL", ["cannot read " + STRINGS_PATH])
+        return
+    problems = []
+    if data[:2] not in (b"\xff\xfe", b"\xfe\xff"):
+        problems.append("no UTF-16 byte order mark: the file was rewritten as UTF-8")
+    else:
+        try:
+            data.decode("utf-16")
+        except UnicodeDecodeError as error:
+            problems.append("does not decode as UTF-16 (UTF-8 appended?): %s" % error)
+    report.add("Localizable.strings is UTF-16", "FAIL" if problems else "ok", problems)
+
+
+def run_tool(name, command, report, environment=None, cwd=None, timeout=600):
+    started = time.time()
+    try:
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd or ROOT, env=environment, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        report.add(name, "FAIL", ["timed out after %d s" % timeout])
+        return False
+    except OSError as error:
+        report.add(name, "skip", [str(error)])
+        return True
+    lines = [l for l in result.stdout.decode("utf-8", "replace").split("\n") if l.strip()]
+    status = "ok" if result.returncode == 0 else "FAIL"
+    report.add("%s (%.1f s)" % (name, time.time() - started), status, lines[-25:] if status == "FAIL" else [])
+    return result.returncode == 0
+
+
+def check_l10n(change, report, quick):
+    touched = change.paths((".swift", ".loom", "Localizable.strings", "project.pbxproj")) + [p for p in change.paths() if p.startswith("tools/l10n")]
+    if not touched:
+        report.add("localization accessors", "skip", ["no Swift, .loom or strings changes"])
+        return
+    if quick:
+        report.add("localization accessors", "skip", ["--quick; run python3 -B tools/l10n gen --check --check-translations"])
+        return
+    run_tool("localization accessors (tools/l10n gen --check --check-translations)", [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"], report)
+
+
+def check_lint_deps(change, report):
+    for candidate in ("tools/lint-deps", "tools/lint-deps.py", "tools/lint-deps/lint-deps"):
+        full = os.path.join(ROOT, candidate)
+        if os.path.isfile(full):
+            command = [full] if os.access(full, os.X_OK) else [sys.executable, "-B", full]
+            run_tool("dependency rules (%s)" % candidate, command, report)
+            return
+    report.add("dependency rules", "skip", ["tools/lint-deps is not in this tree yet"])
+
+
+def coordination_tool(name):
+    parent = os.path.dirname(ROOT)
+    for base in (os.path.join(os.path.dirname(main_checkout()), "loom-ui-refactoring"), os.path.join(parent, "loom-ui-refactoring")):
+        path = os.path.join(base, "tools", name)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def main_checkout():
+    try:
+        with open(os.path.join(ROOT, ".git")) as handle:
+            text = handle.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ROOT
+    if text.startswith("gitdir:"):
+        gitdir = os.path.normpath(os.path.join(ROOT, text[7:].strip()))
+        marker = os.sep + "worktrees" + os.sep
+        if marker in gitdir:
+            return os.path.dirname(gitdir.rpartition(marker)[0])
+    return ROOT
+
+
+def check_hosts_and_manifests(change, report):
+    swift = [p for p in change.paths((".swift",)) if p.startswith(("packages/", "Telegram-Mac/"))]
+    environment = dict(os.environ, TELEGRAMMACOS=ROOT)
+    hosts = coordination_tool("lint-hosts.py")
+    if swift and hosts:
+        run_tool("Loom host logic (lint-hosts.py)", [sys.executable, "-B", hosts] + swift, report, environment=environment)
+    elif swift:
+        report.add("Loom host logic", "skip", ["../loom-ui-refactoring/tools/lint-hosts.py not found"])
+    manifests = [p for p in change.paths(("Package.swift",))]
+    packages = coordination_tool("lint-packages.py")
+    if manifests and packages:
+        run_tool("package manifests (lint-packages.py)", [sys.executable, "-B", packages], report, environment=environment)
+
+
+def check_docs(change, report):
+    docs = [p for p in change.paths((".md",)) if not p.startswith(("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/"))]
+    if not docs:
+        return
+    run_tool("markdown links", [sys.executable, "-B", "tools/check-markdown-links.py"] + docs, report)
+    import tgdocs_lint
+    problems = [p for p in tgdocs_lint.lint(ROOT, docs)]
+    report.add("doc paths and repo names (tgdocs lint)", "FAIL" if problems else "ok", ["%s:%d: %s" % (p["path"], p["line"], p["message"]) for p in problems])
+
+
+def owning_modules(paths):
+    import tgdocs_core
+    import tgdocs_where
+    data = tgdocs_core.modules_data()
+    owners = {}
+    screens = {}
+    for path in paths:
+        module = tgdocs_where.owner(data, path)
+        if module:
+            owners.setdefault(module, []).append(path)
+        if path.endswith(".loom"):
+            base = os.path.basename(path)[:-5]
+            for suffix in (".test", ".mock"):
+                if base.endswith(suffix):
+                    base = base[: -len(suffix)]
+            screens[base] = path
+    return data, owners, screens
+
+
+def affected_tests(change):
+    import tgdocs_modules as tm
+    paths = [p for p in change.paths((".swift", ".loom"), include_deleted=True) if p.startswith(("packages/", "Telegram-Mac/"))]
+    if not paths:
+        return [], []
+    data, owners, screens = owning_modules(paths)
+    lines = []
+    runnable = []
+    for name in sorted(owners):
+        module = data["modules"].get(name)
+        if module is None or module["kind"] not in ("package", "lab", "harness"):
+            continue
+        card = tm.module_card(ROOT, data, (name, None), live=False)
+        for test in card.get("tests", []):
+            run = test["run"]
+            if "<Class>" in run:
+                continue
+            target_run = re.sub(r"--filter \S+", "--filter %s" % test["target"], run)
+            target_run = re.sub(r"-only-testing:[^/\s]+/\S+", "-only-testing:%s" % test["target"], target_run)
+            lines.append("%s: %s" % (name, target_run))
+            if target_run.startswith(("swift test", "../loom-ui-refactoring/tools/testcache.sh")):
+                runnable.append(target_run.split("   (")[0])
+    flow = sorted({test for screen in screens for test in data.get("flow_tests", {}).get(screen, [])})
+    if flow:
+        classes = sorted({os.path.basename(t)[:-6] for t in flow})
+        command = '../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter "%s"' % "|".join(classes)
+        lines.append("flow tests of the changed screens: %s" % command)
+        runnable.append(command)
+        for screen, path in sorted(screens.items()):
+            if os.path.isfile(os.path.join(ROOT, path[:-5] + ".test.loom")) or os.path.isfile(os.path.join(ROOT, os.path.dirname(path), screen + ".test.loom")):
+                lines.append("screen fixture: loom test %s" % screen)
+    if any(p.startswith("packages/Loom/") for p in paths):
+        lines.append('engine change: ../loom-ui-refactoring/tools/testcache.sh "$PWD" --affected')
+    return lines, runnable
+
+
+def typecheck_targets(change, report):
+    files = [p for p in change.paths((".swift",), include_deleted=True) if p.startswith("packages/") or p.startswith("Telegram-Mac/")]
+    if not files:
+        report.add("typecheck", "skip", ["no package or app Swift files"])
+        return
+    run_tool("typecheck touched targets (tools/tgcheck)", [sys.executable, "-B", os.path.join(HERE, "tgcheck")] + files, report, timeout=1800)
+
+
+def check_1013(change, report):
+    files = [p for p in change.paths((".swift",), include_deleted=True) if p.startswith("packages/") and p.count("/") > 2]
+    if not files:
+        report.add("macOS 10.13 build", "skip", ["no package Swift files"])
+        return
+    run_tool("macOS 10.13 build of the touched targets", [sys.executable, "-B", os.path.join(HERE, "tgcheck"), "--1013"] + files, report, timeout=3600)
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0
+    flags = {a for a in argv if a.startswith("--") and a != "--base"}
+    base = None
+    paths = []
+    iterator = iter(argv)
+    for argument in iterator:
+        if argument == "--base":
+            base = next(iterator, None)
+            if not base:
+                print("--base needs a revision")
+                return 2
+        elif argument.startswith("--base="):
+            base = argument.split("=", 1)[1]
+        elif not argument.startswith("--"):
+            full = os.path.abspath(argument)
+            if not os.path.isfile(full):
+                print("%s is not a file" % argument)
+                return 2
+            paths.append(os.path.relpath(full, ROOT))
+    if paths:
+        change = Change("paths", None, paths)
+    elif base:
+        change = Change("base", base, [])
+    else:
+        staged = Change("staged", None, [])
+        change = staged if staged.entries else Change("worktree", None, [])
+    if not change.entries:
+        print("Nothing to check: no staged or uncommitted changes.")
+        return 0
+    print("Checking %d file(s) (%s)\n" % (len(change.entries), change.mode if change.mode != "base" else "since %s (fork point %s)" % (base, change.fork_point()[:10])))
+    report = Report()
+    check_forbidden(change, report)
+    check_comments(change, report)
+    check_strings_encoding(change, report)
+    check_l10n(change, report, "--quick" in flags)
+    check_lint_deps(change, report)
+    check_hosts_and_manifests(change, report)
+    check_docs(change, report)
+    if "--typecheck" in flags:
+        typecheck_targets(change, report)
+    if "--1013" in flags:
+        check_1013(change, report)
+    elif change.paths((".swift",)):
+        print("note  macOS 10.13: local builds don't prove availability; run tools/tgprecommit --1013 or tools/tgcheck --1013 <package> for new API uses")
+    tests, runnable = affected_tests(change)
+    if tests:
+        print("\nTests that cover this change:")
+        for line in tests:
+            print("  " + line)
+    if "--run-tests" in flags:
+        testcache = coordination_tool("testcache.sh")
+        for command in runnable:
+            if "../loom-ui-refactoring/tools/testcache.sh" in command:
+                if testcache is None:
+                    report.add("tests: " + command[:90], "skip", ["../loom-ui-refactoring/tools/testcache.sh not found"])
+                    continue
+                command = command.replace("../loom-ui-refactoring/tools/testcache.sh", testcache).replace('"$PWD"', '"%s"' % ROOT)
+            run_tool("tests: " + command[:90], ["/bin/bash", "-c", command], report, timeout=3600)
+    print("\n%s" % ("FAILED" if report.failed else "All checks passed."))
+    return 1 if report.failed else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -36,7 +36,7 @@ let package = Package(
             path: "Sources/MessageTextUtils"),
         .testTarget(
             name: "MessageTextUtilsTests",
-            dependencies: ["MessageTextUtils", .product(name: "TelegramUtils", package: "TelegramUtils")],
+            dependencies: ["MessageTextUtils"],
             path: "Tests/MessageTextUtilsTests"),
     ]
 )

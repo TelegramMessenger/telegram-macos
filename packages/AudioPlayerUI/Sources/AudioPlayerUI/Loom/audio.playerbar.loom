@@ -1,0 +1,138 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state bar = ["title": "", "artist": "", "artistColor": "#808080", "canOpen": false, "controls": [], "previous": 0, "next": 0, "dismiss": 0, "rate": 0, "volume": 0, "mode": 0, "playLabel": "", "fetchTint": "#808080", "rangeColor": "#808080", "previewColor": "#808080"]
+state geometry = ["width": 0, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]
+state artistFade = ["text": "", "color": "", "revision": 0]
+state progress = 0
+state clock = nil
+state fetching = false
+state ranges = []
+state preview = nil
+state tooltip = nil
+state smooth = false
+state scrubbing = false
+state animates = true
+
+on chrome(value) {
+    if value.animated && bar.artist != "" && value.artist == "" {
+        artistFade = ["text": bar.artist, "color": bar.artistColor, "revision": artistFade.revision + 1]
+        debounce("artistFade", 0.2) {
+            artistFade = ["text": "", "color": "", "revision": artistFade.revision]
+        }
+    }
+    bar = value
+}
+on size(value) { geometry = value }
+
+component PlayerIcon(control, x) {
+    Image(control.image)
+        .frame(width: control.w, height: control.h)
+        .pressScale(1.03).pressOpacity(1)
+        .accessibility(control.label, value: control.value, role: "button")
+        .disabled(!control.enabled)
+        .onTap { if control.enabled { emit("control", control.id) } }
+        .onHover { if hovering && control.hover == true { emit("hover", control.id) } }
+        .margin(leading: x, top: floor((40 - control.h) / 2))
+        .id(control.id)
+}
+
+component PlayerMenuIcon(control, x) {
+    Image(control.image)
+        .frame(width: control.w, height: control.h)
+        .pressScale(1.03).pressOpacity(1)
+        .accessibility(control.label, value: control.value, role: "button")
+        .disabled(!control.enabled)
+        .onTap { if control.enabled { emit("control", control.id) } }
+        .onHover { if hovering && control.hover == true { emit("hover", control.id) } }
+        .margin(leading: x, top: floor((40 - control.h) / 2))
+        .onMenu { if control.enabled { emit("control", control.id) } }
+        .id(control.id)
+}
+
+component PlayerBar(bar, geometry, artistFade) {
+    let w = geometry.width
+    let textX = 74 + bar.previous + bar.next
+    let textWidth = max(0, w - (124 + bar.previous + bar.next + bar.dismiss + bar.rate + 10 + bar.volume + bar.mode))
+    let volumeX = w - 22 - bar.dismiss - bar.volume
+    let rateX = volumeX - 10 - bar.rate
+    let trackWidth = max(0, w - 40)
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: w, height: geometry.height)
+            .glass(radius: 20, tintAlpha: 0.4, shadow: true, border: true)
+            .id("glass")
+        for control in bar.controls key control.id {
+            let x = control.id == "close" ? w - 12 - control.w : (control.id == "mode" ? rateX - 10 - control.w : (control.id == "volume" ? volumeX : (control.id == "rate" ? rateX : control.x)))
+            if control.menu == true {
+                PlayerMenuIcon(control: control, x: x)
+            } else {
+                PlayerIcon(control: control, x: x)
+            }
+        }
+        Button {
+            Media("playerbar:play").frame(width: 34, height: 34).accessibility(role: "none")
+        }.frame(width: 34, height: 34).pressScale(1.03).pressOpacity(1)
+            .accessibility(bar.playLabel, role: "button")
+            .onTap { emit("control", "play") }
+            .margin(leading: 15 + bar.previous, top: 3).id("play")
+        if textWidth > 0 {
+            if artistFade.text != "" {
+                Text(artistFade.text).fontSize(13).color(artistFade.color).lineLimit(1).frame(maxWidth: textWidth)
+                    .margin(leading: textX, top: 20).opacity(0)
+                    .keyframes(opacity: [1, 0], duration: 0.2, curve: "easeOut", restart: artistFade.revision)
+                    .accessibility(role: "none").id("outgoingArtist")
+            }
+            ZStack(alignment: .topLeading) {
+                if bar.artist != "" {
+                    Text(bar.title).fontSize(13).color(.text).lineLimit(1).frame(maxWidth: textWidth).margin(top: 4)
+                    Text(bar.artist).fontSize(13).color(bar.artistColor).lineLimit(1).frame(maxWidth: textWidth).margin(top: 20)
+                } else {
+                    HStack { Text(bar.title).fontSize(13).color(.text).lineLimit(1).frame(maxWidth: textWidth) }
+                        .frame(height: 40).pixelCenter("round")
+                }
+            }
+                .frame(height: 40)
+                .accessibility(bar.artist == "" ? bar.title : bar.title + ", " + bar.artist, role: bar.canOpen ? "button" : "text")
+                .onTap { if bar.canOpen { emit("message") } }
+                .margin(leading: textX).id("track")
+        }
+        Slider(progress, lineWidth: geometry.thickness)
+            .linear(["align": "center", "round": true, "radius": 0, "fetchingColor": bar.rangeColor, "previewColor": bar.previewColor, "ranges": ranges, "preview": preview])
+            .background(color("grayIcon", opacity: 0.2 * geometry.expansion))
+            .tint(fetching ? bar.fetchTint : .text)
+            .playback(scrubbing ? nil : clock)
+            .animation(duration: scrubbing || !animates ? 0 : 0.2, curve: "linear")
+            .frame(width: trackWidth, height: geometry.lineHeight)
+            .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(round(progress * 100))%")
+            .onScrub {
+                if phase == "start" {
+                    scrubbing = true
+                } else if phase == "end" {
+                    scrubbing = false
+                } else if phase == "hover" {
+                    emit("scrub", value)
+                }
+            }
+            .onChange {
+                progress = newValue
+                emit("seek", newValue)
+            }
+            .margin(leading: 20, top: geometry.lineY).id("progress")
+        if tooltip != nil {
+            let tooltipWidth = tooltip.width + 16
+            let tooltipX = min(max(20 + trackWidth * tooltip.fraction + 12, 20), max(20, 20 + trackWidth - tooltipWidth))
+            let tooltipY = geometry.lineY + geometry.lineHeight / 2 + geometry.thickness / 2 + 4
+            ZStack {
+                Text(spans: tooltip.spans).lineLimit(1).smoothFonts(smooth).frame(width: tooltip.width)
+            }.frame(width: tooltipWidth, height: 24)
+                .background(.background).cornerRadius(12, curve: "continuous").shadow()
+                .hitThrough().accessibility(role: "staticText", value: tooltip.label)
+                .margin(leading: tooltipX, top: tooltipY).id("tooltip")
+        }
+    }.frame(width: w, height: geometry.height).margin(leading: 12, top: 12)
+}
+
+ZStack(alignment: .topLeading) {
+    PlayerBar(bar: bar, geometry: geometry, artistFade: artistFade)
+}.fillWidth().fillHeight()

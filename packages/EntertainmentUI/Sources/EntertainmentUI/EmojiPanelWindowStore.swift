@@ -15,15 +15,11 @@ struct EmojiPanelWindowRef: Equatable {
     let token: Int
     let want: Int?
     let count: Int
-    var prefixable: Bool = false
 
     var weight: Int {
         return min(self.count, self.want ?? self.count)
     }
 
-    func withWant(_ want: Int?) -> EmojiPanelWindowRef {
-        return EmojiPanelWindowRef(id: self.id, source: self.source, token: self.token, want: want, count: self.count, prefixable: self.prefixable)
-    }
 }
 
 struct EmojiPanelSkeletonPack: Equatable {
@@ -158,7 +154,6 @@ struct EmojiPanelWindowedContent: Equatable {
 struct EmojiPanelFetchedSlice {
     let id: ItemCollectionId
     let slice: EmojiPanelPackSlice
-    let decoded: Int
 }
 
 struct EmojiPanelOrderedLists {
@@ -203,17 +198,6 @@ struct EmojiPanelOrderedLists {
 struct EmojiPanelSkeleton {
     let installed: [EmojiPanelSkeletonPack]
     let lists: [OrderedItemListView]
-}
-
-struct EmojiPanelWindowStats {
-    var searches: Int = 0
-    var lastSearchMs: Double = 0
-    var maxSearchMs: Double = 0
-    var searchDecodedItems: Int = 0
-    var recentFastMs: Double = 0
-    var recentFullScans: Int = 0
-    var recentFullMs: Double = 0
-    var recentMediaLookups: Int = 0
 }
 
 final class EmojiPanelRecentResolver {
@@ -270,7 +254,6 @@ final class EmojiPanelRecentResolver {
             return .single(cached)
         }
         let fast = postbox.transaction { [weak self] transaction -> ([MediaId: StickerPackItem], [MediaId]) in
-            let start = CFAbsoluteTimeGetCurrent()
             var found: [MediaId: StickerPackItem] = [:]
             var unresolved: [MediaId] = []
             for id in pending {
@@ -287,10 +270,6 @@ final class EmojiPanelRecentResolver {
                     unresolved.append(id)
                 }
             }
-            EmojiPanelWindowData.record { stats in
-                stats.recentFastMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
-                stats.recentMediaLookups += pending.count
-            }
             return (found, unresolved)
         }
         return fast |> mapToSignal { [weak self] found, unresolved -> Signal<[MediaId: StickerPackItem], NoError> in
@@ -299,7 +278,6 @@ final class EmojiPanelRecentResolver {
                 return .single(merged)
             }
             let full = postbox.transaction { [weak self] transaction -> [MediaId: StickerPackItem] in
-                let start = CFAbsoluteTimeGetCurrent()
                 var wanted = Set(unresolved)
                 var result = merged
                 for collectionId in installed where !wanted.isEmpty {
@@ -313,10 +291,6 @@ final class EmojiPanelRecentResolver {
                 for id in wanted {
                     self?.store(id, .unknown(version))
                 }
-                EmojiPanelWindowData.record { stats in
-                    stats.recentFullScans += 1
-                    stats.recentFullMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
-                }
                 return result
             }
             _ = self
@@ -328,19 +302,6 @@ final class EmojiPanelRecentResolver {
 enum EmojiPanelWindowData {
     private static let versions = Atomic<Int>(value: 0)
     private static let summaries = Atomic<[ItemCollectionId: (token: Int, count: Int, hasPremium: Bool)]>(value: [:])
-    private static let statsValue = Atomic<EmojiPanelWindowStats>(value: EmojiPanelWindowStats())
-
-    static var stats: EmojiPanelWindowStats {
-        return self.statsValue.with { $0 }
-    }
-
-    static func record(_ f: (inout EmojiPanelWindowStats) -> Void) {
-        _ = self.statsValue.modify { current in
-            var current = current
-            f(&current)
-            return current
-        }
-    }
 
     static func nextVersion() -> Int {
         return self.versions.modify { $0 + 1 }
@@ -451,7 +412,7 @@ enum EmojiPanelWindowData {
                     limit = nil
                 }
                 let slice = EmojiPanelPackSlice(items: kept, token: ref.token, limit: limit, count: items.count, hasPremium: hasPremium, version: nextVersion())
-                result.append(EmojiPanelFetchedSlice(id: ref.id, slice: slice, decoded: items.count))
+                result.append(EmojiPanelFetchedSlice(id: ref.id, slice: slice))
                 if ref.source == .installed {
                     let token = ref.token
                     let count = items.count
@@ -481,15 +442,12 @@ enum EmojiPanelWindowData {
 
     static func searchInstalled(postbox: Postbox, namespace: ItemCollectionId.Namespace, values: [String], featured: [ItemCollectionId], featuredKeys: EmojiPanelFeaturedSearchKeys?) -> Signal<[StickerPackItem], NoError> {
         return postbox.transaction { transaction -> [StickerPackItem] in
-            let start = CFAbsoluteTimeGetCurrent()
             let index = PanelEmojiSearchIndex(values)
             let normalized = index.normalizedValues
             let tokens = PanelEmojiSearchIndex.searchTokens(values).map { ValueBoxKey($0) }
             var seen = Set<MediaId>()
             var result: [StickerPackItem] = []
-            var decoded = 0
             for item in transaction.searchItemCollection(namespace: namespace, query: .any(tokens)) {
-                decoded += 1
                 guard let item = item as? StickerPackItem, item.getStringRepresentationsOfIndexKeys().contains(where: index.contains) else {
                     continue
                 }
@@ -505,19 +463,11 @@ enum EmojiPanelWindowData {
                 guard let entry = transaction.getOrderedItemListItem(collectionId: Namespaces.OrderedItemList.CloudFeaturedEmojiPacks, itemId: FeaturedStickerPackItemId(id.id).rawValue)?.contents.get(FeaturedStickerPackItem.self) else {
                     continue
                 }
-                decoded += entry.topItems.count
                 for item in entry.topItems where item.getStringRepresentationsOfIndexKeys().contains(where: index.contains) {
                     if seen.insert(item.file.fileId).inserted {
                         result.append(item)
                     }
                 }
-            }
-            let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000
-            record { stats in
-                stats.searches += 1
-                stats.lastSearchMs = elapsed
-                stats.maxSearchMs = max(stats.maxSearchMs, elapsed)
-                stats.searchDecodedItems += decoded
             }
             return result
         }
@@ -568,11 +518,13 @@ final class EmojiPanelWindowStore {
     private var waiters: [Waiter] = []
     var isActive: () -> Bool = { true }
 
+    #if DEBUG || LOOM_BENCH
     private(set) var decodedItems: Int = 0
     private(set) var fetchCount: Int = 0
     private(set) var lastFetchMs: Double = 0
     private(set) var plans: Int = 0
     private(set) var skippedPlans: Int = 0
+    #endif
 
     init(postbox: Postbox, snapshot: @escaping () -> Snapshot, apply: @escaping ([EmojiPanelFetchedSlice], Set<ItemCollectionId>) -> Void) {
         self.postbox = postbox
@@ -671,7 +623,7 @@ final class EmojiPanelWindowStore {
             for ref in refs {
                 self.inFlight.insert(ref.id)
             }
-            let start = CFAbsoluteTimeGetCurrent()
+            let start = Self.fetchTimingStart()
             let timer = (Signal<Void, NoError>.complete() |> delay(timeout, queue: Queue.mainQueue())).start(completed: {
                 if !delivered.swap(true) {
                     subscriber.putNext([])
@@ -718,10 +670,6 @@ final class EmojiPanelWindowStore {
             waiter.timer.dispose()
             waiter.completion()
         }
-    }
-
-    var loadedItems: Int {
-        return self.snapshot().slices.values.reduce(0) { $0 + $1.items.count }
     }
 
     var loadedPacks: Int {
@@ -780,10 +728,20 @@ final class EmojiPanelWindowStore {
         }
     }
 
+    private static func fetchTimingStart() -> Double {
+        #if DEBUG || LOOM_BENCH
+        return CFAbsoluteTimeGetCurrent()
+        #else
+        return 0
+        #endif
+    }
+
     private func complete(batch: [EmojiPanelWindowRef], result: [EmojiPanelFetchedSlice], start: Double, applies: Bool) {
+        #if DEBUG || LOOM_BENCH
         self.lastFetchMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
         self.fetchCount += 1
-        self.decodedItems += result.reduce(0) { $0 + $1.decoded }
+        self.decodedItems += result.reduce(0) { $0 + $1.slice.count }
+        #endif
         for ref in batch {
             self.inFlight.remove(ref.id)
         }
@@ -809,13 +767,17 @@ final class EmojiPanelWindowStore {
         let direction: PanelScrollDirection = target != nil ? .none : self.directionState.direction
         let snapshotVersion = self.snapshot().version
         if target == nil, !force, let last = self.lastPlanned, last.slicesVersion == snapshotVersion, last.refsVersion == self.refsVersion, last.direction == direction, last.inFlight == self.inFlight.count, abs(last.minY - viewport.minY) < viewport.height * 0.1 {
+            #if DEBUG || LOOM_BENCH
             self.skippedPlans += 1
+            #endif
             return
         }
         if allowEvict {
             self.speed = 0
         }
+        #if DEBUG || LOOM_BENCH
         self.plans += 1
+        #endif
         let sets = self.sets()
         var inFlight = Set<Int>()
         for id in self.inFlight {
@@ -854,7 +816,7 @@ final class EmojiPanelWindowStore {
             self.inFlight.insert(ref.id)
         }
         self.lastPlanned = nil
-        let start = CFAbsoluteTimeGetCurrent()
+        let start = Self.fetchTimingStart()
         self.fetchDisposable.set((EmojiPanelWindowData.fetch(postbox: self.postbox, refs: batch) |> deliverOnMainQueue).start(next: { [weak self] result in
             self?.complete(batch: batch, result: result, start: start, applies: true)
         }))

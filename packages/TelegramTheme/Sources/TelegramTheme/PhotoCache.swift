@@ -72,7 +72,6 @@ public enum PhotoCacheKeyEntry : Hashable {
     case background(Wallpaper, ColorPalette, NSSize)
     case messageId(stableId: Int64, TransformImageArguments, CGFloat, LayoutPositionFlags)
     case theme(ThemeSource, Bool, AppearanceThumbSource)
-    case emoji(String, CGFloat)
     public func hash(into hasher: inout Hasher) {
         
         switch self {
@@ -171,10 +170,6 @@ public enum PhotoCacheKeyEntry : Hashable {
                 hasher.combine(layout.rawValue)
             }
             #endif
-        case let .emoji(emoji, scale):
-            hasher.combine("emoji")
-            hasher.combine(emoji)
-            hasher.combine(scale)
         case let .background(wallpaper, palette, size):
             hasher.combine("wallpaper")
             switch wallpaper {
@@ -315,12 +310,6 @@ public enum PhotoCacheKeyEntry : Hashable {
             } else {
                 return false
             }
-        case let .emoji(emoji, scale):
-            if case .emoji(emoji, scale) = rhs {
-                return true
-            } else {
-                return false
-            }
         case let .background(wallpaper, colors, size):
             if case let .background(otherWallpaper, otherColors, otherSize) = rhs {
                 guard wallpaper == otherWallpaper, colors.isDark == otherColors.isDark, Int(max(size.width, size.height).rounded()) == Int(max(otherSize.width, otherSize.height).rounded()) else {
@@ -435,17 +424,17 @@ private let closedScreenGrace: TimeInterval = 15
 
 private let unusedVolatileAfter: TimeInterval = 30
 
-private let peerPhotoCache = ScopedImageCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter)
+private let peerPhotoCache = ScopedImageCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
 private let offscreenVolatileAfter: TimeInterval = 3
 
 private let photosCache = ScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
 private let photoThumbsCache = ScopedImageCache(countLimit: 200, byteLimit: 6 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
 private let gridPhotosCache = ScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
-private let themeThums = ScopedImageCache(countLimit: 200, byteLimit: 3 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter)
+private let themeThums = ScopedImageCache(countLimit: 200, byteLimit: 3 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
 private let wallpaperCache = WallpaperCache(20)
 
-private let stickersCache = ScopedImageCache(countLimit: 400, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter)
-private let emojiCache = ScopedImageCache(countLimit: 10000, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter)
+private let smallStickerPromotionLock = NSLock()
+private let stickersCache = ScopedImageCache(countLimit: 400, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
 
 
 private extension TelegramMediaFile {
@@ -461,7 +450,6 @@ public func purgeImageCachesForMemoryPressure() {
     gridPhotosCache.clearAll()
     themeThums.clearAll()
     stickersCache.clearAll()
-    emojiCache.clearAll()
     wallpaperCache.clearAll()
     clearMessageBubbleImageCache()
     #if !SHARE
@@ -586,8 +574,15 @@ public func cachedMedia(messageId: Int64, arguments: TransformImageArguments, sc
 public func cacheMedia(_ result: TransformImageResult, media: Media, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Void {
     if let image = result.image {
         let entry:PhotoCacheKeyEntry = .media(media, arguments, scale, positionFlags)
-        if arguments.imageSize.width <= 60, result.highQuality, let media = media as? TelegramMediaFile, media.isSmallStickerCacheable {
-            stickersCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+        if arguments.imageSize.width <= 60, let file = media as? TelegramMediaFile, file.isSmallStickerCacheable {
+            smallStickerPromotionLock.lock()
+            defer { smallStickerPromotionLock.unlock() }
+            if result.highQuality {
+                stickersCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+                photoThumbsCache.removeImage(forKey: entry.hashValue)
+            } else if stickersCache.cachedImage(for: entry) == nil {
+                photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+            }
         } else if !result.highQuality {
             photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
         } else {
@@ -601,13 +596,6 @@ public func cacheSlot(_ result: TransformImageResult, value: SlotMachineValue, a
     if let image = result.image {
         stickersCache.cacheImage(image, sampleBuffer: nil, for: .slot(value, arguments, scale))
     }
-}
-
-public func cacheEmoji(_ image: CGImage, emoji: String, scale: CGFloat) -> Void {
-    emojiCache.cacheImage(image, sampleBuffer: nil, for: .emoji(emoji, scale))
-}
-public func cachedEmoji(emoji: String, scale: CGFloat) -> CGImage? {
-    return emojiCache.cachedImage(for: .emoji(emoji, scale))?.0
 }
 
 public func cacheMedia(_ result: TransformImageResult, media: TelegramThemeSettings, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Void {

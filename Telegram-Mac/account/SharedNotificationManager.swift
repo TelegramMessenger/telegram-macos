@@ -7,6 +7,7 @@ import TelegramCore
 import HiddenChats
 import BuildConfig
 import TGUIKit
+import LoomUI
 import ObjcUtils
 import InAppSettings
 import PasscodeCore
@@ -14,6 +15,13 @@ import WalletContext
 import FocusFilterCore
 import LocalAgent
 import FoundationUtils
+import GalleryUI
+import InstantPageUI
+import MessageTextUtils
+import PasscodeUI
+import TelegramMediaUtils
+import TelegramTheme
+import TelegramUtils
 
 func getNotificationMessageId(userInfo:[AnyHashable: Any], for prefix: String) -> MessageId? {
     if let msgId = userInfo["\(prefix).message.id"] as? Int32, let msgNamespace = userInfo["\(prefix).message.namespace"] as? Int32, let namespace = userInfo["\(prefix).peer.namespace"] as? Int32, let id = userInfo["\(prefix).peer.id"] as? Int64 {
@@ -154,13 +162,11 @@ final class SharedNotificationBindings {
     let navigateToChat:(Account, PeerId) -> Void
     let navigateToThread:(Account, MessageId, MessageId?, MessageHistoryThreadData?) -> Void // threadId, fromId
     let navigateToStory:(Account, PeerId) -> Void
-    let updateCurrectController:()->Void
     let applyMaxReadIndexInteractively:(MessageIndex)->Void
-    init(navigateToChat: @escaping(Account, PeerId) -> Void, navigateToThread: @escaping(Account, MessageId, MessageId?, MessageHistoryThreadData?) -> Void, navigateToStory: @escaping(Account, PeerId) -> Void, updateCurrectController: @escaping()->Void, applyMaxReadIndexInteractively:@escaping(MessageIndex)->Void) {
+    init(navigateToChat: @escaping(Account, PeerId) -> Void, navigateToThread: @escaping(Account, MessageId, MessageId?, MessageHistoryThreadData?) -> Void, navigateToStory: @escaping(Account, PeerId) -> Void, applyMaxReadIndexInteractively:@escaping(MessageIndex)->Void) {
         self.navigateToChat = navigateToChat
         self.navigateToThread = navigateToThread
         self.navigateToStory = navigateToStory
-        self.updateCurrectController = updateCurrectController
         self.applyMaxReadIndexInteractively = applyMaxReadIndexInteractively
     }
 }
@@ -292,7 +298,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     var activeAccounts: (primary: Account?, accounts: [(AccountRecordId, Account)]) = (primary: nil, accounts: [])
     let bindings: SharedNotificationBindings
     
-    private var lockers:[PasscodeLockController] = []
+    private var lockers:[ModalViewController] = []
     private var localWipeOutcome: Signal<Bool, NoError>? {
         didSet {
             updateAgentAccess()
@@ -365,14 +371,22 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
             var lockedWindows = Set<ObjectIdentifier>()
             let lockWindow: (Window) -> Void = { window in
                 guard lockedWindows.insert(ObjectIdentifier(window)).inserted else { return }
+                setRootSplitHidden(true, in: window)
                 closeAllModals(window: window)
-                let controller = PasscodeLockController(accountManager, useTouchId: settings.useTouchId, logoutImpl: {
+                let unlocked = ValuePromise<Bool>(false)
+                guard let controller = PasscodeLockController(accountManager, useTouchId: settings.useTouchId, logoutImpl: {
                     self.logout()
-                }, updateCurrectController: bindings.updateCurrectController)
+                }, onUnlock: {
+                    unlocked.set(true)
+                }) else {
+                    Logger.shared.log("PasscodeLock", "the lock screen could not be loaded")
+                    signals.append(.single(false))
+                    return
+                }
 
                 self.lockers.append(controller)
                 showModal(with: controller, for: window, isOverlay: true)
-                signals.append(controller.doneValue)
+                signals.append(unlocked.get())
             }
             let lock: (AccountContext) -> Void = { context in
                 context.sharedContext.closeCallWindowModals()
@@ -395,14 +409,14 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                 guard self.isCurrentPasscodeLockRequest(request) else { return }
                 let lock = request.shouldLock
                 
-                appDelegate?.enumerateAccountContexts({ context in
-                    for subview in context.window.contentView!.subviews {
-                        if let subview = subview as? SplitView {
-                            subview.isHidden = lock
-                            break
-                        }
-                    }
-                })
+                let updateVisibility: (AccountContext) -> Void = { context in
+                    setRootSplitHidden(lock, in: context.window)
+                }
+                appDelegate?.enumerateAccountContexts(updateVisibility)
+                appDelegate?.enumerateExternalChatContexts(updateVisibility)
+                if let window = appDelegate?.window {
+                    setRootSplitHidden(lock, in: window)
+                }
                 if !lock {
                     while !self.lockers.isEmpty {
                         self.lockers.removeLast().close()
@@ -661,10 +675,6 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     
     var isLocked: Bool {
         return _lockedValue.isLocked
-    }
-
-    var isPasscodeLockedValue: Bool {
-        return _lockedValue.passcodeLock
     }
     
     private(set) var showNotificationsOutOfFocus: Bool = true
@@ -970,9 +980,9 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                                 let msg = pullText(from: message).string as String
                                 title = message.peers[message.id.peerId]?.displayTitle ?? ""
                                 if message.id.peerId.namespace == Namespaces.Peer.CloudUser {
-                                    text = strings().notificationContactReacted(reactionText.fixed, msg)
+                                    text = L.notification.contactReacted(reactionText.fixed, msg)
                                 } else {
-                                    text = strings().notificationGroupReacted(peer.displayTitle, reactionText.fixed, msg)
+                                    text = L.notification.groupReacted(peer.displayTitle, reactionText.fixed, msg)
                                 }
                             case .messages:
                                 text = chatListText(account: account, for: message, applyUserName: true, notifications: true).string
@@ -986,7 +996,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                             
                             if message.wasScheduled {
                                 if message.id.peerId == account.peerId {
-                                    title = strings().notificationReminder
+                                    title = L.notification.reminder
                                 } else {
                                     title = "📆 \(title)"
                                 }
@@ -1006,12 +1016,12 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                                     title = appName
                                 }
                                 if presentation.hideSender || !inAppSettings.displayPreviews || screenIsLocked {
-                                    text = strings().notificationReactionHidden
+                                    text = L.notification.reactionHidden
                                     subText = nil
                                 }
                             case .messages:
                                 if !inAppSettings.displayPreviews || !presentation.showPreview || message.peers[message.id.peerId] is TelegramSecretChat || screenIsLocked {
-                                    text = strings().notificationLockedPreview
+                                    text = L.notification.lockedPreview
                                     subText = nil
                                 }
                             }
@@ -1058,7 +1068,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                             notification.hasReplyButton = hasReplyButton
                             
                             notification.hasActionButton = !message.wasScheduled
-                            notification.otherButtonTitle = strings().notificationMarkAsRead
+                            notification.otherButtonTitle = L.notification.markAsRead
                             
                             var dict: [String : Any] = [:]
                             
@@ -1274,7 +1284,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                 let notification = NSUserNotification()
                 notification.identifier = "story_\(story.peer.id.toInt64())"
                 notification.title = title
-                notification.informativeText = hidden ? strings().notificationStoryHidden : strings().notificationStoryPosted
+                notification.informativeText = hidden ? L.notification.storyHidden : L.notification.storyPosted
                 notification.contentImage = hidden ? nil : images[story.peer.id]
                 notification.hasReplyButton = false
                 notification.hasActionButton = false
@@ -1312,4 +1322,17 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     }
 
     
+}
+
+func setRootSplitHidden(_ hidden: Bool, in window: NSWindow) {
+    for subview in window.contentView?.subviews ?? [] {
+        if let container = subview as? ApplicationContainerView {
+            container.setSplitHidden(hidden)
+            break
+        }
+        if let subview = subview as? LoomSplitView {
+            subview.isHidden = hidden
+            break
+        }
+    }
 }

@@ -20,9 +20,9 @@ func shareObserveDelivery(_ deliveries: [ShareRecipientDelivery], context: any A
         _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: first.id.peerId)) |> deliverOnMainQueue).startStandalone(next: { peer in
             let text: String
             switch reason {
-            case .slowmodeActive: text = strings().chatSendMessageSlowmodeError
-            case .flood: text = strings().chatSendMessageErrorFlood
-            default: text = strings().shareIncompleteDelivery
+            case .slowmodeActive: text = L.chat.sendMessageSlowmodeError
+            case .flood: text = L.chat.sendMessageErrorFlood
+            default: text = L.share.incompleteDelivery
             }
             alert(for: context.window, header: peer?.debugDisplayTitle, info: text)
         })

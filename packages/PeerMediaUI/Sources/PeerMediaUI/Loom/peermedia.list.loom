@@ -1,0 +1,267 @@
+title ""
+meta background = "clear"
+meta acceptsFocus = false
+meta ready = "data"
+
+import ui
+import navigate
+import media
+import peerMediaList
+
+state data = ["ready": false, "rows": [], "mode": "history", "loading": true, "reset": 0, "selecting": false] from peerMediaList.state()
+state audio = ["id": "", "playing": false] from media.audio()
+state lastReset = 0
+state menuRow = ""
+state menuLink = ""
+
+on change(slot) {
+    if slot == "data" && data.reset != lastReset && data.reset {
+        lastReset = data.reset
+        peerMediaList.resetScroll()
+    }
+}
+
+on loadMore(id) { peerMediaList.page(data.mode) }
+
+on audioNotQueued(id) { peerMediaList.startAudio(id) }
+on rowMenu(action) { peerMediaList.messageAction(menuRow, action) }
+on linkMenu(action) { if action == "copy" { peerMediaList.copyLink(menuRow, menuLink) } }
+
+func menuItems(row) = filter([
+    row.canSave ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
+    row.canFinder ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
+    row.canSave ? ["separator": true] : nil,
+    ["title": l10n("Message.Context.Select"), "id": "select", "icon": "menu_select_messages"],
+    row.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
+    ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
+    row.canDelete ? ["separator": true] : nil,
+    row.canDelete ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
+], item => item != nil)
+
+component MusicBars(playing) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill("#00000080").cornerRadius(5).frame(width: 40, height: 40)
+        for i in [0, 1, 2, 3] key i {
+            if playing {
+                Rect().fill("#ffffff").frame(width: 3, height: 3).anchor(x: 0.5, y: 1).offset(x: 11 + i * 5, y: 19)
+                    .keyframes(scaleY: [1, 4], times: [0, 1], duration: [0.37, 0.29, 0.46, 0.33][i], repeat: true, autoreverse: true, curve: "easeIn")
+            } else {
+                Rect().fill("#ffffff").frame(width: 3, height: 3).anchor(x: 0.5, y: 1).offset(x: 11 + i * 5, y: 19)
+            }
+        }
+    }.frame(width: 40, height: 40)
+}
+
+component MediaThumb(row) {
+    ZStack {
+        if row.thumb != "" {
+            Image(row.thumb).frame(width: 40, height: 40).cornerRadius(row.radius ?? 0)
+        }
+        if row.kind == "voice" {
+            if row.instantReady { Media("peerMediaVideo:\(row.id)").frame(width: 40, height: 40) }
+            if row.status != "" && !(row.instantVideo && audio.id == row.id && audio.playing) {
+                RadialProgress(row.status == "fetching" ? "fetching" : (row.status == "local" ? (audio.id == row.id && audio.playing ? "icon" : "play") : "remote"),
+                    progress: row.progress, image: data.voicePause, iconOffset: row.status == "local" ? [1, 0] : [0, 0]).color(row.instantVideo ? "#ffffff" : data.voiceInk).background(row.instantVideo ? data.instantBackground : data.voiceBackground).frame(width: 40, height: 40)
+            }
+        }
+        if row.kind == "music" && audio.id == row.id {
+            MusicBars(playing: audio.playing).id("playing_\(row.id)")
+        }
+        if row.kind == "voice" && audio.id == row.id && audio.playing {
+            Rect().frame(width: 0, height: 0).id("playing_\(row.id)")
+        }
+    }.frame(width: 40, height: 40).id("thumb_\(row.id)").onTap {
+        if data.selecting { peerMediaList.messageAction(row.id, "select") }
+        else {
+            if row.kind == "file" {
+                if row.status == "local" { peerMediaList.preview(row.id) }
+                if row.status == "remote" { peerMediaList.fetch(row.id) }
+                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, row.unsent && row.status == "fetching") }
+            }
+            if row.kind == "music" { media.playOrPause(row.id) }
+            if row.kind == "voice" {
+                if row.status == "local" { media.playOrPause(row.id) }
+                if row.status == "remote" { peerMediaList.fetch(row.id) }
+                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, row.unsent) }
+            }
+        }
+    }
+}
+
+component FileText(row) {
+    ZStack(alignment: .topLeading) {
+        Text(row.title).font("fileRowTitle").font(size: 13, weight: .medium).color(data.text).lineLimit(1).padding(top: 2)
+        if row.subtitle != "" {
+            if row.status == "local" && row.canFinder {
+                Text(l10n("Context.ShowInFinder")).font("fileRowFinder").font(size: 13).color(data.fileFinderLink)
+                    .lineLimit(1).margin(top: data.fileCaptionTop ?? 23).id("finder_\(row.id)").onTap {
+                        if data.selecting { peerMediaList.messageAction(row.id, "select") }
+                        else { peerMediaList.messageAction(row.id, "finder") }
+                    }
+            } else {
+                HStack(spacing: 2, alignment: .top) {
+                    if row.status != "" {
+                        Image(row.status == "fetching" ? data.filePause : data.fileDownload).frame(width: 11, height: 11).margin(top: 25)
+                    }
+                    Text(row.subtitle).font("fileRowMetadata").font(size: 12.5).color(data.secondary)
+                        .lineLimit(1).margin(top: data.fileCaptionTop ?? 23)
+                }
+            }
+        }
+    }.frame(height: 40).fillWidth()
+}
+
+component MediaText(row) {
+    if row.kind == "file" { FileText(row: row) } else if row.kind == "link" {
+        VStack(spacing: 0, alignment: .leading) {
+            if count(row.spans) > 0 {
+                Text(spans: row.spans).font(size: 13).color(data.text).lineLimit(3).selectable(!data.selecting).onLink {
+                    if !data.selecting { peerMediaList.openLink(row.id, url) }
+                }
+            }
+            ZStack(alignment: .topLeading) {
+                if row.instant { Image(data.instantIcon).frame(width: 8, height: 10).margin(top: 6) }
+                VStack(spacing: 0, alignment: .leading) {
+                    for link in row.links key link.id {
+                        Text(link.url).font(size: 13).color(data.link).lineLimit(1).truncation(.middle).id("link_\(row.id)_\(link.id)")
+                            .onTap {
+                                if data.selecting { peerMediaList.messageAction(row.id, "select") }
+                                else {
+                                    if link.route == "instant" { peerMediaList.instant(row.id) }
+                                    if link.route == "chat" { peerMediaList.openLink(row.id, link.url) }
+                                    if link.route == "web" { navigate.link(link.target ?? link.url) }
+                                }
+                            }.onMenu {
+                                menuRow = row.id
+                                menuLink = link.url
+                                ui.menu("linkMenu", [["title": l10n("Text.Context.Copy.Link"), "id": "copy", "icon": "menu_copy"]])
+                            }
+                    }
+                }.padding(top: 2, leading: row.instant ? 10 : 0)
+            }.fillWidth(alignment: .leading)
+        }.minHeight(40).fillWidth()
+    } else {
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 5) {
+                Text(row.title).font(size: 13, weight: .medium).color(data.text).lineLimit(1)
+                if row.unread { Circle().fill(data.accent).frame(width: 6, height: 6) }
+            }.padding(top: row.kind == "voice" ? 3 : (row.subtitle != "" ? 2 : 0))
+            if row.subtitle != "" {
+                Spacer()
+                HStack(spacing: 2, alignment: .bottom) {
+                    Text(row.subtitle).font(size: 12).color(data.secondary).lineLimit(1)
+                }.padding(bottom: row.kind == "voice" ? 3 : 2)
+            }
+        }.frame(height: 40).fillWidth()
+    }
+}
+
+component MediaRowBody(row) {
+    ZStack(alignment: .bottomLeading) {
+        HStack(alignment: .top, spacing: 10) {
+            MediaThumb(row: row)
+            MediaText(row: row)
+        }.padding(leading: data.selecting ? 50 : 14, trailing: 14, top: 12, bottom: 12).fillWidth()
+        if data.selecting {
+            HStack {
+                Checkbox(selected: row.selected, selectedImage: data.selectedImage, unselectedImage: data.unselectedImage).frame(width: 22, height: 22)
+                Spacer()
+            }.padding(leading: 14).fillHeight()
+        }
+        if row.border {
+            if row.kind == "file" {
+                Rect().fill(data.border).frame(height: data.hairline).margin(leading: data.selecting ? 100 : 64).fillWidth()
+            } else {
+                Rect().fill(data.border).frame(height: data.hairline).padding(leading: data.selecting ? 100 : 64).fillWidth()
+            }
+        }
+        if row.kind == "file" && row.status == "fetching" {
+            HStack(spacing: 0) {
+                Rect().background(data.accent).frame(width: "\(row.progress * 100)%", height: 4).cornerRadius(2).animation(duration: 0.2, curve: "linear")
+                Spacer()
+            }.padding(leading: data.selecting ? 100 : 64, trailing: 14).fillWidth()
+        }
+    }.background(data.background)
+        .cornerRadius(topLeading: row.topRadius ?? 0, topTrailing: row.topRadius ?? 0,
+                      bottomLeading: row.bottomRadius ?? 0, bottomTrailing: row.bottomRadius ?? 0)
+        .clip().id(row.id).onTap {
+        if data.selecting { peerMediaList.messageAction(row.id, "select") }
+        else {
+            if row.kind == "file" {
+                if row.status == "remote" { peerMediaList.fetch(row.id) }
+                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, row.unsent && row.status == "fetching") }
+            }
+            if row.kind == "music" { media.playOrPause(row.id) }
+        }
+    }.onMenu {
+        menuRow = row.id
+        ui.menu("rowMenu", menuItems(row))
+    }
+}
+
+component MediaRow(row) {
+    if row.kind == "file" {
+        MediaRowBody(row: row)
+            .accessibility(row.title, role: "button", value: row.subtitle)
+            .accessibilityAction(row.status == "local" && row.canFinder && !data.selecting ? l10n("Context.ShowInFinder") : "") {
+                if row.status == "local" && row.canFinder && !data.selecting { peerMediaList.messageAction(row.id, "finder") }
+            }
+            .onAccessibilityPress {
+                if data.selecting { peerMediaList.messageAction(row.id, "select") }
+                else {
+                    if row.status == "local" { peerMediaList.preview(row.id) }
+                    if row.status == "remote" { peerMediaList.fetch(row.id) }
+                    if row.status == "fetching" || row.status == "paused" {
+                        peerMediaList.cancel(row.id, row.unsent && row.status == "fetching")
+                    }
+                }
+            }
+    } else {
+        MediaRowBody(row: row)
+    }
+}
+
+component SkeletonRows() {
+    VStack(spacing: 0) {
+        for r in [0, 1, 2, 3, 4] key r {
+            HStack(alignment: .center, spacing: 10) {
+                ShimmerBlock(radius: 8).frame(width: 40, height: 40)
+                VStack(spacing: 6, alignment: .leading) {
+                    ShimmerBlock(radius: 5).frame(width: r == 1 || r == 3 ? 160 : 210, height: 12)
+                    ShimmerBlock(radius: 4).frame(width: r == 2 ? 120 : 96, height: 10)
+                }
+                Spacer()
+            }.padding(h: 14, v: 12).frame(height: 64).fillWidth()
+        }
+    }.fillWidth().id("historySkeleton")
+}
+
+ScrollView {
+    if count(data.rows) > 0 {
+        List(spacing: 0) {
+            for row in data.rows key row.id {
+                if row.kind == "date" {
+                    Text(row.title).font(size: 12).color(data.section).lineLimit(1).padding(leading: 12, top: 7.5, bottom: 7.5)
+                        .fillWidth(alignment: .leading).background(data.dateBackground).id(row.id).sticky("fixed")
+                } else {
+                    if row.kind == "unsupported" { Rect().frame(height: 1).fillWidth().id(row.id) }
+                    else { MediaRow(row: row) }
+                }
+            }
+        }
+    } else {
+        if data.mode == "search" {
+            ZStack { Image(data.searchIcon).frame(width: data.searchWidth, height: data.searchHeight) }
+                .fillWidth().fillHeight().id("searchEmpty")
+        } else if data.loading {
+            SkeletonRows()
+        } else {
+            if data.ready {
+                ZStack {
+                    Image(data.emptyIcon).frame(width: data.emptyWidth, height: data.emptyHeight).offset(y: -data.emptyHeight / 2)
+                    Text(data.emptyText).font(size: 15).color(data.secondary).padding(h: 30).offset(y: 25)
+                }.fillWidth().fillHeight().background(data.emptyBackground).id("historyEmpty")
+            }
+        }
+    }
+}.fillHeight().loadMore(threshold: 1500, loading: data.loading, token: count(data.rows))

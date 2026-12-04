@@ -1,0 +1,223 @@
+title "EditAccount.Title"
+meta done = "Navigation.Done"
+meta doneEnabled = "canSave"
+meta analytics = "settings.account"
+meta ready = "data"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import editAccountInfo
+import account
+import ui
+
+state data = nil from editAccountInfo.state()
+state canAdd = false from account.canAdd()
+state focus = ""
+state firstName = ""
+state lastName = ""
+state about = ""
+state acceptedAbout = ""
+state initialized = false
+state aboutEdited = false
+state canSave = false
+state submitted = nil
+state savingBirthday = false
+
+on appear() {
+    if focus != "" { ui.reveal(focus) }
+}
+
+on change(name) {
+    if name == "data" {
+        canSave = data != nil && submitted == nil
+        if data != nil {
+            if !initialized {
+                firstName = data.firstName
+                lastName = data.lastName
+                initialized = true
+            }
+            if !aboutEdited && data.aboutKnown {
+                about = data.about
+                acceptedAbout = data.about
+            }
+        }
+    }
+}
+
+on input(id, text) {
+    if id == "about" && acceptedAbout != text {
+        aboutEdited = true
+        acceptedAbout = text
+    }
+}
+
+on submit(id) { emit("done") }
+
+on done() {
+    if canSave {
+        if utf16(about) > data.aboutLimit {
+            ui.shake("about")
+            if !data.premium { editAccountInfo.bioLimit("about", utf16(about)) }
+        } else if trim(firstName) == "" {
+            ui.shake("first_name")
+        } else {
+            let namesChanged = firstName != data.firstName || lastName != data.lastName
+            let aboutChanged = data.aboutKnown ? about != data.about : aboutEdited
+            if namesChanged || aboutChanged {
+                submitted = ["firstName": firstName, "lastName": lastName, "about": about]
+                canSave = false
+                editAccountInfo.save(namesChanged ? firstName : nil, namesChanged ? lastName : nil, aboutChanged ? about : nil)
+            } else {
+                ui.done()
+            }
+        }
+    }
+}
+
+on saveFinished(status) {
+    let unchanged = submitted != nil && firstName == submitted.firstName && lastName == submitted.lastName && about == submitted.about
+    submitted = nil
+    canSave = data != nil
+    if status == "saved" {
+        ui.success(1.5)
+        if unchanged { ui.done() }
+    } else if status == "failed" {
+        ui.alert(l10n("UnknownError"))
+    }
+}
+
+on open(id) {
+    if id == "photo" {
+        emit("photo")
+    } else if id == "phone" {
+        editAccountInfo.open("phone")
+    } else if id == "add_account" {
+        if canAdd { account.add() }
+    } else if id == "birthday" {
+        if !savingBirthday { editAccountInfo.birthdayPicker() }
+    } else if id == "birthday_remove" {
+        if !savingBirthday && data.birthday != "" {
+            savingBirthday = true
+            editAccountInfo.setBirthday(nil)
+        }
+    } else {
+        editAccountInfo.open(id)
+    }
+}
+
+on birthdayPicked(timestamp) {
+    if !savingBirthday {
+        savingBirthday = true
+        editAccountInfo.setBirthday(timestamp)
+    }
+}
+
+on birthdayFinished(status) {
+    savingBirthday = false
+    if status == "saved" { ui.alert(l10n("Birthday.Alert.Added")) }
+    else if status == "flood" { ui.alert(l10n("Login.FloodWait")) }
+    else if status == "failed" { ui.alert(l10n("UnknownError")) }
+}
+
+on link(url) { editAccountInfo.open("birthday_privacy") }
+
+on photo() {
+    if data.uploadProgress != nil {
+        editAccountInfo.cancelPhoto()
+    } else {
+        ui.menu("photoOption", [
+            ["id": "file", "title": l10n("EditAvatar.PhotoOrVideo"), "icon": "menu_shared_media"],
+            ["id": "customize", "title": l10n("EditAvatar.Customize"), "icon": "menu_view_sticker_set"]
+        ])
+    }
+}
+
+on photoOption(kind) { editAccountInfo.pickPhoto(kind) }
+
+on willAppear() { editAccountInfo.setActive(true) }
+
+on willDisappear() { editAccountInfo.setActive(false) }
+
+on removed() { editAccountInfo.cancelPending() }
+
+component ProfileValueRow(id, title, value, arrow) {
+    Row(id: id) {
+        RowTitle(text: title)
+        Spacer()
+        if value != "" {
+            Text(value).font(.row).color(.secondary).lineLimit(1)
+                .padding(leading: 16, top: arrow ? 0 : 1, bottom: arrow ? 1 : 0)
+        }
+        if arrow { RowNext() }
+    }
+}
+
+SettingsScreen {
+    if data != nil {
+        SectionGap()
+        ProfileIdentityCard(firstName: $firstName, lastName: $lastName, firstId: "first_name", lastId: "last_name", id: "info") {
+            EditablePhoto(image: data.avatar, size: 60, progress: data.uploadProgress, upload: data.uploadImage ?? "",
+                camera: "icon.editAccountCamera", label: l10n("VoiceOver.Common.ProfilePhoto"), overlay: "#00000066", press: 1).cornerRadius(30).clip()
+        }
+        Footer(text: l10n("EditAccount.NameDesc"))
+
+        SectionGap()
+        Header(text: l10n("Bio.Header"))
+        Card {
+            InputRow(text: $about, id: "about", placeholder: l10n("Bio.Placeholder"), limit: data.aboutLimit, counter: data.aboutLimit > 30)
+        }
+        Footer(text: l10n("Bio.Description"))
+
+        SectionGap()
+        Card {
+            ProfileValueRow(id: "birthday", title: l10n("EditAccount.Birthday.Date"), value: data.birthday == "" ? l10n("EditAccount.Birthday.Add") : data.birthday, arrow: false)
+            if data.birthday != "" {
+                RowSeparator()
+                ActionRow(title: l10n("EditAccount.Birthday.Remove"), id: "birthday_remove", color: "red")
+            }
+        }
+        if data.birthdayPrivacy != "" {
+            Footer(text: l10n(data.birthdayPrivacy))
+        }
+
+        SectionGap()
+        Card {
+            ProfileValueRow(id: "username", title: l10n("EditAccount.Username"), value: data.username, arrow: true)
+            RowSeparator()
+            ProfileValueRow(id: "phone", title: l10n("EditAccount.ChangeNumber"), value: data.phone, arrow: true)
+            RowSeparator()
+            Row(id: "name_color") {
+                RowTitle(text: l10n("Appearance.YourNameColor"))
+                Spacer()
+                Image(data.nameColor).frame(width: data.nameColorWidth, height: 24)
+            }
+            RowSeparator()
+            ProfileValueRow(id: "personal_channel", title: l10n("EditAccount.PersonalChannel"), value: data.channel == "" ? l10n("EditAccount.PersonalChannel.Add") : data.channel, arrow: true)
+            RowSeparator()
+            LinkRow(title: l10n("EditAccountInfo.ChatAutomation"), id: "chat_automation")
+        }
+
+        if data.hasBusinessHours || data.hasBusinessLocation {
+            SectionGap()
+            Card {
+                if data.hasBusinessHours {
+                    LinkRow(title: l10n("Business.Hours.Title"), id: "business_hours")
+                }
+                if data.hasBusinessHours && data.hasBusinessLocation { RowSeparator() }
+                if data.hasBusinessLocation {
+                    LinkRow(title: l10n("Business.Location.Title"), id: "business_location")
+                }
+            }
+        }
+
+        SectionGap()
+        Card {
+            if canAdd {
+                ActionRow(title: l10n("EditAccount.AddAccount"), id: "add_account", color: "accent")
+                RowSeparator()
+            }
+            ActionRow(title: l10n("EditAccount.Logout"), id: "logout", color: "red")
+        }
+    }
+}

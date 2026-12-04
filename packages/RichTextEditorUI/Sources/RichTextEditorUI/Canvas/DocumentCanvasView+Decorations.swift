@@ -85,19 +85,6 @@ extension DocumentCanvasView {
         drawCodeBlockDecorations(in: ctx)
     }
 
-    /// One centered, content-hugging pill rect per PullQuoteBox (canvas coords). Width = the box's
-    /// widest laid-out line + symmetric padding, floored at `minWidth`, clamped to the box width,
-    /// centered on the box's mid-x. Height spans the box.
-    func pullQuotePillRects() -> [CGRect] {
-        boxes.compactMap { box in
-            guard let pq = box as? PullQuoteBox else { return nil }
-            let hPad = PullQuoteBox.horizontalPadding
-            // Hug the WIDER of the quote text and the author line so a long author isn't clipped.
-            let w = min(max(pq.pillContentWidth + hPad * 2, PullQuoteBox.minWidth), box.frame.width)
-            return CGRect(x: box.frame.midX - w / 2, y: box.frame.minY, width: w, height: box.frame.height)
-        }
-    }
-
     /// Barless tinted pill + corner quote marks per pull quote (open mark top-left; close mark
     /// bottom-right, rotated 180°).
     func drawPullQuoteDecorations(in ctx: CGContext) {

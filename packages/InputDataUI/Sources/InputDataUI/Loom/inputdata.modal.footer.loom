@@ -1,0 +1,17 @@
+meta background = "clear"
+
+state title = ""
+
+ZStack(alignment: .topLeading) {
+    ModalEventCatcher(height: 60)
+    VStack(spacing: 0) {
+        Button {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text(title).font("modalPrimaryAction").color(.accentText).lineLimit(1).textAlign(.center)
+                }.justify(.center).pixelCenter("round").fillWidth()
+            }.justify(.center).frame(height: 40).fillWidth()
+        }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1)
+            .onTap { emit("done") }.glass(radius: 999, tint: .accent, interactive: true, clip: true)
+    }.padding(h: 20)
+}.frame(height: 60).fillWidth()

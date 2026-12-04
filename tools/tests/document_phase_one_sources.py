@@ -43,9 +43,6 @@ SERVICE_ROUTES = {
     'packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift': [
         (b'public func fetchFavicon(', b'public final class BrowserContentState', [b'DocumentImageImport(faviconSize:', b'importer.load(', b'importer.cancel()'], IN_APP_IMAGES)
     ],
-    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift': [
-        (b'public func svgIconImageFile(', b'private func chatMessageWebFilePhotoDatas(', [b'DocumentClient.fast.preparedSVG(', b'request.cancel()'], IN_APP_IMAGES)
-    ],
     'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift': [
         (b'if let gift, let image, let data = MediaBoxContent.read(', b'return ActionDisposable { request.cancel() }', [b'DocumentClient.fast.wallpaperSVG(data: data, size: image.size, render: false)'], IN_APP_IMAGES),
         (None, None, [], [rb'(?i)\w*svgslots\w*\s*\('])
@@ -89,8 +86,104 @@ def deferred_paths(root):
     return frozenset(path for path in paths if '/Tests/' not in path and not path.startswith(('packages/DocumentXPC/', 'packages/TextRecognizing/', 'Telegram-Mac/DocumentService/')) and path != 'packages/TelegramMediaUtils/Package.swift')
 
 
+LOOM_DEFERRED_REPLACEMENTS = {
+    'packages/ChannelAdminUI/Sources/ChannelAdminUI/ChannelEventLogController.swift': [
+        'packages/ChannelAdminUI/Sources/ChannelAdminUI/ChannelEventLogLoomController.swift',
+        'packages/ChannelAdminUI/Sources/ChannelAdminUI/ChannelEventLogLoomLibrary.swift',
+    ],
+    'packages/PassportUI/Sources/PassportUI/PassportAcceptRowItem.swift': [
+        'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
+    ],
+    'packages/PassportUI/Sources/PassportUI/PassportDocumentRowItem.swift': [
+        'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
+    ],
+    'packages/PassportUI/Sources/PassportUI/PassportHeaderItem.swift': [
+        'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
+    ],
+    'packages/PassportUI/Sources/PassportUI/PassportInsertPasswordItem.swift': [
+        'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
+    ],
+    'packages/PassportUI/Sources/PassportUI/PassportNewPhoneNumberRowItem.swift': [
+        'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
+    ],
+    'packages/PhoneInputUI/Sources/PhoneInputUI/Auth_PhoneInput.swift': [
+        'packages/PhoneInputUI/Sources/PhoneInputUI/AuthPhoneInputModel.swift',
+        'packages/PhoneInputUI/Sources/PhoneInputUI/AuthPhoneFieldLoomControl.swift',
+        'packages/PhoneInputUI/Sources/PhoneInputUI/PhoneNumberFormatting.swift',
+    ],
+    'packages/PassportUI/Sources/PassportUI/PassportSettingsHeaderItem.swift': [
+        'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
+    ],
+    'packages/PassportUI/Sources/PassportUI/PassportTwoStepVerificationIntroItem.swift': [
+        'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
+    ],
+    'packages/SettingsUI/Sources/SettingsUI/CancelResetAccountController.swift': [
+        'packages/SettingsUI/Sources/SettingsUI/CancelResetAccountLoomLibrary.swift',
+    ],
+    'packages/ChatListUI/Sources/ChatListUI/AddContactModalController.swift': [
+        'packages/ChatListUI/Sources/ChatListUI/ContactsLoomLibrary.swift',
+    ],
+    'packages/ChatUI/Sources/ChatUI/NewContactController.swift': [
+        'packages/ChatUI/Sources/ChatUI/ChatLoomScreens.swift',
+    ],
+    'packages/ChangePhoneNumberUI/Sources/ChangePhoneNumberUI/PhoneNumberIntroController.swift': [
+        'packages/ChangePhoneNumberUI/Sources/ChangePhoneNumberUI/ChangePhoneNumberLoomScreens.swift',
+    ],
+    'packages/SettingsUI/Sources/SettingsUI/EditAccountInfoController.swift': [
+        'packages/SettingsUI/Sources/SettingsUI/EditAccountInfoLoomLibrary.swift',
+    ],
+    'packages/MonetizationUI/Sources/MonetizationUI/MonetizationHooks.swift': [
+        'packages/MonetizationUI/Sources/MonetizationUI/MonetizationLoomScreens.swift',
+    ],
+    'packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoHeadItem.swift': [
+        'packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoProfileHeader.swift',
+    ],
+    'packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageModalController.swift': [
+        'packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageLoomLibrary.swift',
+    ],
+}
+LOOM_DEFERRED_REPLACEMENT_PATHS = frozenset(
+    path for paths in LOOM_DEFERRED_REPLACEMENTS.values() for path in paths
+)
+
+
 def verify_beta_route(root, relative, actual):
     root = str(Path(str(root)).resolve())
+    if relative in LOOM_DEFERRED_REPLACEMENTS and actual is None:
+        for replacement in LOOM_DEFERRED_REPLACEMENTS[relative]:
+            replacement_path = Path(root) / replacement
+            if not replacement_path.is_file():
+                raise ValueError('Deferred production route replacement missing: ' + replacement)
+            verify_beta_route(root, replacement, replacement_path.read_bytes())
+        return
+    if relative in LOOM_DEFERRED_REPLACEMENT_PATHS:
+        if actual is None:
+            raise ValueError('Deferred production route presence changed: ' + relative)
+        if re.search(rb'\b(?:DocumentXPC|DocumentClient|DocumentParser|DocumentNativeParser)\b', actual):
+            raise ValueError('Deferred production route entered DocumentService: ' + relative)
+        return
+    if relative == 'packages/ChatUI/Sources/ChatUI/VCardLoomLibrary.swift':
+        if actual is None:
+            raise ValueError('The contact card must keep its DocumentService library: ' + relative)
+        if b'CNContactVCardSerialization' in actual or re.search(rb'\b(?:DocumentParser|DocumentNativeParser)\b', actual):
+            raise ValueError('The contact card must only display what DocumentService parsed: ' + relative)
+        return
+    if relative == 'packages/ChatUI/Sources/ChatUI/ChatCardActions.swift':
+        if actual is None:
+            raise ValueError('Received contacts must keep their DocumentService actions: ' + relative)
+        if b'DocumentClient.fast.parseContact(vCard: vCard)' not in actual:
+            raise ValueError('Received contacts must be parsed by DocumentService: missing DocumentClient.fast.parseContact(vCard: vCard)')
+        if b'CNContactVCardSerialization' in actual:
+            raise ValueError('Received contacts must not be parsed in the app: ' + relative)
+        return
+    if relative == 'packages/ChatUI/Sources/ChatUI/ChatCompactCardItem.swift':
+        if actual is None:
+            raise ValueError('Received contacts must keep their DocumentService prefetcher: ' + relative)
+        if b'DocumentClient.fast.prefetchContact(' not in actual:
+            raise ValueError('Received contacts must be prefetched by DocumentService: missing DocumentClient.fast.prefetchContact(')
+        if b'CNContactVCardSerialization' in actual:
+            raise ValueError('Received contacts must not be parsed in the app: ' + relative)
+        return
     expected = revision_source(root, BETA_REVISION, relative)
     if relative == 'packages/ChatUI/Sources/ChatUI/ChatDocumentPasteCoordinator.swift':
         if actual is None:
@@ -108,10 +201,6 @@ def verify_beta_route(root, relative, actual):
                 raise ValueError('Received contacts must be parsed by DocumentService: missing ' + required.decode())
         if b'CNContactVCardSerialization' in actual:
             raise ValueError('Received contacts must not be parsed in the app: ' + relative)
-        return
-    if relative == 'packages/ChatUI/Sources/ChatUI/VCardModalController.swift':
-        if b'CNContactVCardSerialization' in actual or re.search(rb'\b(?:DocumentParser|DocumentNativeParser)\b', actual):
-            raise ValueError('The contact card must only display what DocumentService parsed: ' + relative)
         return
     if relative == 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift':
         first = actual.index(b'private func cachedScaledPhotoImage(')

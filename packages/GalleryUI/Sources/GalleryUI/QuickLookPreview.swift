@@ -88,9 +88,9 @@ private class QuickLookPreviewItem : NSObject, QLPreviewItem {
     
     var previewItemTitle: String! {
         if let media = media as? TelegramMediaFile {
-            return media.fileName ?? strings().quickLookPreview
+            return media.fileName ?? L.quickLook.preview
         }
-        return strings().quickLookPreview
+        return L.quickLook.preview
     }
 }
 
@@ -110,7 +110,6 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
     private var media:Media!
     private var ready:Promise<(String?,String?)> = Promise()
     private let disposable:MetaDisposable = MetaDisposable()
-    private let resourceDisposable:MetaDisposable = MetaDisposable()
     private var documentRequest: DocumentCancellation?
     private var documentGeneration = UUID()
     private var generatedPreview: URL?
@@ -127,8 +126,8 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
             explainLockdownFileBlock(for: context.window)
         } else if let file = media as? TelegramMediaFile, lockdownFileRule(file) == .ask {
             if canOpenRiskyFileInLockdown(file) {
-                let name = file.fileName ?? strings().quickLookPreview
-                confirmLockdownFileAction(file, for: context.window, title: strings().quickLookPreviewOpenRiskyFileTitle, information: strings().quickLookPreviewOpenRiskyFileInfo(name), action: strings().quickLookPreviewOpenFile) { [weak self] confirmed in
+                let name = file.fileName ?? L.quickLook.preview
+                confirmLockdownFileAction(file, for: context.window, title: L.quickLook.previewOpenRiskyFileTitle, information: L.quickLook.previewOpenRiskyFileInfo(name), action: L.quickLook.previewOpenFile) { [weak self] confirmed in
                     if confirmed, lockdownFileRule(file) != .never {
                         self?.present(context: context, with: media, stableId: stableId, delegate)
                     }
@@ -137,7 +136,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
                 QuickLookPreview.refuseInLockdown(context: context, file: file)
             }
         } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file), DocumentFilePreview.format(extension: ((file.fileName ?? "") as NSString).pathExtension, mimeType: file.mimeType) == nil {
-            verifyAlert_button(for: context.window, information: strings().chatFileQuickLookMalf, successHandler: { [weak self] _ in
+            verifyAlert_button(for: context.window, information: L.chat.fileQuickLookMalf, successHandler: { [weak self] _ in
                 self?.present(context: context, with: media, stableId: stableId, delegate)
             })
         } else {
@@ -226,7 +225,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
                             if LockdownMode.effectiveRule(for: .riskyFiles) != .allow {
                                 QuickLookPreview.refuseInLockdown(context: context, file: file)
                             } else {
-                                verifyAlert_button(for: context.window, information: QuickLookPreview.mismatchText(mismatch, fileName: file.fileName), ok: strings().alertOK, successHandler: { [weak strongSelf] _ in
+                                verifyAlert_button(for: context.window, information: QuickLookPreview.mismatchText(mismatch, fileName: file.fileName), ok: L.alert.ok, successHandler: { [weak strongSelf] _ in
                                     strongSelf?.open(path: path, ext: ext)
                                 })
                             }
@@ -247,7 +246,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
         if let format = DocumentFilePreview.format(extension: ext, mimeType: (self.media as? TelegramMediaFile)?.mimeType) {
             resetDocumentPreview()
             let generation = documentGeneration
-            let unavailable = strings().unknownError
+            let unavailable = L.unscoped.unknownError
             documentRequest = DocumentFilePreview.prepareDocument(at: URL(fileURLWithPath: path + "." + ext), formatHint: format) { [weak self] document in
                 let preview = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(document?.ext ?? "txt")
                 guard (try? (document?.data ?? Data(unavailable.utf8)).write(to: preview, options: .atomic)) != nil else { return }
@@ -278,8 +277,8 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
             explainLockdownFileBlock(for: context.window)
             return
         }
-        let name = file.fileName ?? strings().quickLookPreview
-        confirmLockdownCategory(for: context.window, category: .riskyFiles, title: strings().quickLookPreviewRiskyFileBlocked, information: strings().quickLookPreviewRiskyFileBlockedInfo(name), action: strings().quickLookPreviewShowInFinder, blockedInformation: "Risky files are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+        let name = file.fileName ?? L.quickLook.preview
+        confirmLockdownCategory(for: context.window, category: .riskyFiles, title: L.quickLook.previewRiskyFileBlocked, information: L.quickLook.previewRiskyFileBlockedInfo(name), action: L.quickLook.previewShowInFinder, blockedInformation: L.lockdown.blockedRiskyFiles, useLoomCaption: true) { confirmed in
             if confirmed {
                 _ = (copyToDownloads(file, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
                     if let path, LockdownMode.effectiveRule(for: .riskyFiles) != .never {
@@ -291,18 +290,18 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
     }
 
     static func mismatchText(_ kind: FileContentKind, fileName: String?) -> String {
-        let name = fileName ?? strings().quickLookPreview
+        let name = fileName ?? L.quickLook.preview
         switch kind {
         case .executable:
-            return strings().quickLookPreviewDisguisedProgramInfo(name)
+            return L.quickLook.previewDisguisedProgramInfo(name)
         case .script:
-            return strings().quickLookPreviewDisguisedScriptInfo(name)
+            return L.quickLook.previewDisguisedScriptInfo(name)
         case .archive:
-            return strings().quickLookPreviewDisguisedArchiveInfo(name)
+            return L.quickLook.previewDisguisedArchiveInfo(name)
         case .pdf:
-            return strings().quickLookPreviewDisguisedPDFInfo(name)
+            return L.quickLook.previewDisguisedPDFInfo(name)
         case .other:
-            return strings().chatFileQuickLookMalf
+            return L.chat.fileQuickLookMalf
         }
     }
 
@@ -335,7 +334,6 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
         documentRequest?.cancel()
         if let generatedPreview { try? FileManager.default.removeItem(at: generatedPreview) }
         disposable.dispose()
-        resourceDisposable.dispose()
         previewLease.swap(nil)?.release()
     }
 
@@ -393,7 +391,6 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
         self.media = nil
         self.stableId = nil
         self.disposable.set(nil)
-        self.resourceDisposable.set(nil)
     }
 
     private func resetDocumentPreview() {

@@ -1,12 +1,12 @@
 import XCTest
 import TelegramCore
-import TGUIKit
+import LoomAppKit
 @testable import AppAnalytics
 
-private final class SampleController: ViewController {
+private final class SampleController: LoomController {
 }
 
-private final class TaggedController: ViewController {
+private final class TaggedController: LoomController {
 }
 
 final class AnalyticsHubTests: XCTestCase {

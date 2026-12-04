@@ -1,0 +1,40 @@
+title "Paged list"
+state page = 0
+state byRole = false
+state people = [["name": "Maya Kowalski", "role": "Design", "tz": "UTC−5", "col": "#5856d6", "online": true, "ini": "MK"], ["name": "Leo Marin", "role": "Product", "tz": "UTC+9", "col": "#ff9500", "online": false, "ini": "LM"], ["name": "Priya Shah", "role": "Marketing", "tz": "UTC+1", "col": "#34c759", "online": false, "ini": "PS"], ["name": "Tom Berg", "role": "Engineering", "tz": "UTC+0", "col": "#ff2d55", "online": true, "ini": "TB"], ["name": "Ana Costa", "role": "Support", "tz": "UTC+5:30", "col": "#007aff", "online": false, "ini": "AC"], ["name": "Noah Lind", "role": "Design", "tz": "UTC−5", "col": "#af52de", "online": false, "ini": "NL"], ["name": "Sofia Rossi", "role": "Product", "tz": "UTC+9", "col": "#30b0c7", "online": true, "ini": "SR"], ["name": "Kai Tanaka", "role": "Marketing", "tz": "UTC+1", "col": "#5856d6", "online": false, "ini": "KT"], ["name": "Elena Novak", "role": "Engineering", "tz": "UTC+0", "col": "#ff9500", "online": false, "ini": "EN"], ["name": "Omar Haddad", "role": "Support", "tz": "UTC+5:30", "col": "#34c759", "online": true, "ini": "OH"], ["name": "Zoe Chen", "role": "Design", "tz": "UTC−5", "col": "#ff2d55", "online": false, "ini": "ZC"], ["name": "Ivan Petrov", "role": "Product", "tz": "UTC+9", "col": "#007aff", "online": false, "ini": "IP"], ["name": "Lena Fischer", "role": "Marketing", "tz": "UTC+1", "col": "#af52de", "online": true, "ini": "LF"], ["name": "Max Moreau", "role": "Engineering", "tz": "UTC+0", "col": "#30b0c7", "online": false, "ini": "MM"], ["name": "Nina Jensen", "role": "Support", "tz": "UTC+5:30", "col": "#5856d6", "online": false, "ini": "NJ"], ["name": "Oscar Silva", "role": "Design", "tz": "UTC−5", "col": "#ff9500", "online": true, "ini": "OS"], ["name": "Rosa Ortiz", "role": "Product", "tz": "UTC+9", "col": "#34c759", "online": false, "ini": "RO"], ["name": "Sam Walsh", "role": "Marketing", "tz": "UTC+1", "col": "#ff2d55", "online": false, "ini": "SW"], ["name": "Tara Nair", "role": "Engineering", "tz": "UTC+0", "col": "#007aff", "online": true, "ini": "TN"], ["name": "Uri Levi", "role": "Support", "tz": "UTC+5:30", "col": "#af52de", "online": false, "ini": "UL"], ["name": "Vera Popova", "role": "Design", "tz": "UTC−5", "col": "#30b0c7", "online": false, "ini": "VP"], ["name": "Will Hart", "role": "Product", "tz": "UTC+9", "col": "#5856d6", "online": true, "ini": "WH"], ["name": "Xenia Ioannou", "role": "Marketing", "tz": "UTC+1", "col": "#ff9500", "online": false, "ini": "XI"], ["name": "Yuri Volkov", "role": "Engineering", "tz": "UTC+0", "col": "#34c759", "online": false, "ini": "YV"], ["name": "Zara Khan", "role": "Support", "tz": "UTC+5:30", "col": "#ff2d55", "online": true, "ini": "ZK"], ["name": "Ben Adler", "role": "Design", "tz": "UTC−5", "col": "#007aff", "online": false, "ini": "BA"], ["name": "Cleo Dubois", "role": "Product", "tz": "UTC+9", "col": "#af52de", "online": false, "ini": "CD"], ["name": "Dan Meyer", "role": "Marketing", "tz": "UTC+1", "col": "#30b0c7", "online": true, "ini": "DM"], ["name": "Eva Lund", "role": "Engineering", "tz": "UTC+0", "col": "#5856d6", "online": false, "ini": "EL"], ["name": "Finn Byrne", "role": "Support", "tz": "UTC+5:30", "col": "#ff9500", "online": false, "ini": "FB"]]
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Team directory").font(size: 16, weight: .bold)
+            Spacer()
+            Text(byRole ? "Sort: team" : "Sort: name").font(size: 12, weight: .semibold).color(.blue).onTap { byRole = !byRole; page = 0 }
+        }
+        for p in slice(byRole ? sort(people, "role") : people, page * 6, page * 6 + 6) key p.name {
+            HStack(spacing: 0) {
+                Text(p.ini).font(size: 13, weight: .heavy).color(.white).textAlign(.center).frame(width: 36, height: 36).background(p.col).cornerRadius(18)
+                Spacer().frame(width: 10)
+                VStack(spacing: 0, alignment: .leading) {
+                    Text(p.name).font(weight: .bold)
+                    Text(p.role).font(size: 11).color(.muted)
+                }.grow()
+                Text(p.tz).font(size: 11).padding(h: 7, v: 2).background("#7f7f7f1f").cornerRadius(7)
+                Spacer().frame(width: 8)
+                Circle().frame(width: 8, height: 8).background(p.online ? .green : "#7f7f7f38")
+            }.padding(v: 8)
+            Rect().frame(height: 1).fillWidth().background(color(light: "#0000001a", dark: "#ffffff24"))
+        }
+        HStack(spacing: 0) {
+            Text("\(page * 6 + 1)–\(min(count(people), page * 6 + 6)) of \(count(people))").font(size: 11).color(.muted).grow()
+            Text("Prev").font(weight: .semibold).padding(h: 10, v: 4).background("#7f7f7f1f").cornerRadius(9).onTap { page = (page + 4) % 5 }
+            HStack(spacing: 4) {
+                for g in range(5) key g {
+                    Text(str(g + 1)).font(size: 12, weight: .bold).textAlign(.center).frame(width: 26, height: 26).cornerRadius(13)
+                        .background(g == page ? .blue : .clear).color(g == page ? .white : .text).onTap { page = g }
+                }
+            }.padding(h: 2)
+            Text("Next").font(weight: .semibold).padding(h: 10, v: 4).background("#7f7f7f1f").cornerRadius(9).onTap { page = (page + 1) % 5 }
+        }.padding(top: 10)
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

@@ -1,0 +1,80 @@
+// Loom3D physics demo: Pebble Mill. A turning mill wheel (a motorised hinge) stands in a sandstone yard
+// beside a tower of crates and a reed basket. Left/Right aim, Up/Down set the power, Space throws a pebble,
+// R puts everything back. Crates knocked to the ground score, pebbles caught in the basket score twice.
+title "Pebble Mill"
+import g3d
+func crateX(i) = (i % 3) * 0.82 - 0.82
+func crateY(i) = 0.4 + floor(i / 3) * 0.81
+func crateColor(i) = i % 2 == 0 ? "#b07a43" : "#9a6634"
+func isCrate(id) = any(range(9), i => "c\(i)" == id)
+func throwOf(n, aim, power) = ["id": "p\(n)", "n": n, "v": [sin(aim * 0.0174533) * power, power * 0.55, -cos(aim * 0.0174533) * power]]
+state aim = 0
+state power = 11
+state shots = []
+state next = 0
+state knocked = []
+state caught = 0
+state bumps = 0
+state calm = true
+on key(code) {
+    if code == "left" || code == "a" { aim = max(-35, aim - 5) }
+    if code == "right" || code == "d" { aim = min(35, aim + 5) }
+    if code == "up" || code == "w" { power = min(18, power + 1) }
+    if code == "down" || code == "s" { power = max(5, power - 1) }
+    if code == "space" {
+        shots = filter(shots, s => s.n > next - 11) + [throwOf(next, aim, power)]
+        next += 1
+        calm = false
+    }
+    if code == "r" {
+        shots = []
+        knocked = []
+        caught = 0
+        bumps = 0
+        g3d.reset()
+    }
+}
+on collide3d(a, b, speed) {
+    if speed > 1.5 { bumps += 1 }
+    if b == "ground" && isCrate(a) && !contains(knocked, a) { knocked = knocked + [a] }
+    if a == "ground" && isCrate(b) && !contains(knocked, b) { knocked = knocked + [b] }
+}
+on sensor3d(s, o) { if s == "basket" { caught += 1 } }
+on settle3d() { calm = true }
+
+VStack(spacing: 0) {
+    Scene3D(camera: .perspective(fov: 46, position: [0, 7.5, 12], target: [0, 1.6, -2]), background: "#f4e7d0", fog: [18, 40]) {
+        Light(.ambient, intensity: 0.5)
+        Light(.directional, intensity: 0.85, direction: [-0.45, -1, -0.3])
+        Mesh(.plane).size([30, 1, 30]).color("#d8bf8f").body3d(.static, friction: 0.9).id("ground")
+        Mesh(.box).size([6, 0.6, 3]).position([0, 0.3, -6]).color("#c6a46e").body3d(.static).id("ledge")
+        for i in range(9) key i {
+            Mesh(.box).size(0.8).position([crateX(i), crateY(i) + 0.6, -6]).color(crateColor(i)).body3d(.dynamic, density: 0.5, friction: 0.7).id("c\(i)")
+        }
+        Mesh(.cylinder).size([0.35, 3.4, 0.35]).position([4.5, 1.7, -3]).color("#7a5634").body3d(.static).id("post")
+        Group {
+            Mesh(.box).size([3.6, 0.28, 0.24]).color("#e2d2b0")
+            Mesh(.box).size([0.28, 3.6, 0.24]).color("#e2d2b0")
+            Mesh(.cylinder).size([0.6, 0.3, 0.6]).rotation([90, 0, 0]).color("#5b3d22")
+        }.position([4.5, 3.2, -2.6]).body3d(.dynamic, density: 1.5).joint3d(kind: .hinge, axis: [0, 0, 1], motor: 50, force: 800).id("mill")
+        Group {
+            Mesh(.box).size([1.8, 0.12, 1.8]).color("#8f9a5c")
+            Mesh(.box).size([1.8, 0.7, 0.12]).position([0, 0.35, 0.84]).color("#a7b06b")
+            Mesh(.box).size([1.8, 0.7, 0.12]).position([0, 0.35, -0.84]).color("#a7b06b")
+            Mesh(.box).size([0.12, 0.7, 1.8]).position([0.84, 0.35, 0]).color("#a7b06b")
+            Mesh(.box).size([0.12, 0.7, 1.8]).position([-0.84, 0.35, 0]).color("#a7b06b")
+        }.position([-4.2, 0.06, -3]).body3d(.static).id("rim")
+        Mesh(.box).size([1.5, 0.5, 1.5]).position([-4.2, 0.4, -3]).visible(false).body3d(.static, sensor: true).id("basket")
+        Mesh(.box).size([0.2, 0.2, 1.4]).position([0, 0.9, 5.6]).rotation([0, aim, 0]).color("#4a3a2a")
+        for s in shots key s.id {
+            Mesh(.sphere).size(0.42).position([0, 1, 5]).color("#5f6b7a").material(.pbr("#5f6b7a", roughness: 0.4)).body3d(.dynamic, density: 4, restitution: 0.25, bullet: true, velocity: s.v).id(s.id)
+        }
+    }.frame(height: 520)
+    HStack(spacing: 14) {
+        Text("Knocked \(knocked.count)").font(size: 15).bold()
+        Text("Caught \(caught)").font(size: 15).bold()
+        Text("Aim \(aim)°  Power \(power)").font(size: 13).color(.secondary)
+        Spacer()
+        Text(calm ? "calm" : "moving").font(size: 13).color(.secondary)
+    }.padding(12)
+}.frame(width: 640)

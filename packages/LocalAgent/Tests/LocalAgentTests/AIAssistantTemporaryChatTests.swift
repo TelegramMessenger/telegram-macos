@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantTemporaryChatTests: XCTestCase {
+final class AIAssistantTemporaryChatTests: LocalAgentTestCase {
     private func directory() -> URL {
         return AIAssistantTestStorage.configure(URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("la-temporary-\(UUID().uuidString)"))
     }
@@ -35,6 +35,27 @@ final class AIAssistantTemporaryChatTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("temporary").path), "attachments left by a crash are removed on launch")
         let data = try Data(assistantContentsOf: root.appendingPathComponent("conversations.json"))
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("temporary"))
+    }
+
+    func testAChatKeyFindsOnlyItsOwnConversation() {
+        let root = directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = AIAssistantConversations(directory: root)
+        let account: Int64 = 438078
+        let askedInGroup = store.chatConversation(peer: -100500, title: "Test")
+        let other = store.create(title: "Other")
+        XCTAssertEqual(store.conversation(chatKey: askedInGroup.chatKey(account: account), account: account)?.id, askedInGroup.id)
+        XCTAssertEqual(store.conversation(chatKey: "\(account)-\(other.id)", account: account)?.id, other.id)
+        XCTAssertEqual(store.conversation(chatKey: String(account), account: account)?.id, AIAssistantConversation.mainId)
+        XCTAssertNil(store.conversation(chatKey: askedInGroup.chatKey(account: account), account: 1), "another account's key never lands here")
+        XCTAssertNil(store.conversation(chatKey: "\(account)-9999", account: account))
+        XCTAssertNil(store.conversation(chatKey: "\(account)-x", account: account))
+        guard let temporary = store.createTemporary() else {
+            return XCTFail("no temporary chat")
+        }
+        XCTAssertEqual(store.conversation(chatKey: temporary.chatKey(account: account), account: account)?.id, temporary.id)
+        XCTAssertNil(store.conversation(chatKey: "\(account)-\(temporary.id)", account: account), "a temporary chat answers only to its own key")
+        XCTAssertNil(store.conversation(chatKey: "\(account)-\(other.id)-\(temporary.created + 1)", account: account))
     }
 
     func testTheShareListHasEveryAIChatNewestFirstWithoutTemporaryOnes() {
@@ -121,10 +142,9 @@ final class AIAssistantTemporaryChatTests: XCTestCase {
                 let fd = accept(server, nil, nil)
                 var on: Int32 = 1
                 setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-                var buffer = [UInt8](repeating: 0, count: 8192)
-                let count = read(fd, &buffer, buffer.count)
+                let request = readMockHTTPRequest(from: fd)
                 lock.lock()
-                received.append(String(decoding: buffer.prefix(max(0, count)), as: UTF8.self))
+                received.append(request)
                 lock.unlock()
                 let body = "{\"reply\":\"ok\"}\n"
                 let response = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"

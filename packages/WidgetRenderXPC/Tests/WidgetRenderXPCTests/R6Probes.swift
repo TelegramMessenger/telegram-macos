@@ -208,7 +208,7 @@ final class R6Probes: XCTestCase {
                     receiver.frame(i, slot: 0, width: 320, height: 300, top: 0, sizes: 0)
                     var st = WidgetRenderState()
                     st.selectedText = String(repeating: "x", count: (i & 1) * 1000)
-                    receiver.state(WidgetRenderXPCInterface.encode(st))
+                    receiver.state(WidgetRenderReplyEncoder.encode(st))
                     i += 1
                 }
             }

@@ -1,0 +1,77 @@
+title ""
+meta analytics = "chat_list.downloads"
+meta background = "clear"
+meta acceptsFocus = false
+meta ready = "data"
+
+import ui
+import downloads
+
+state data = ["ready": false, "active": [], "recent": []] from downloads.items()
+state menuFor = ""
+
+on rowMenu(action) {
+    if action == "save" { downloads.save(menuFor) }
+    if action == "finder" { downloads.finder(menuFor) }
+    if action == "forward" { downloads.forward(menuFor) }
+    if action == "goto" { downloads.goto(menuFor) }
+    if action == "delete" { downloads.delete(menuFor) }
+}
+
+func menuItems(f) = filter([
+    f.canSave ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
+    f.canSave && f.status == "local" ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
+    f.canSave ? ["separator": true] : nil,
+    f.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
+    ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
+    ["separator": true],
+    ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]
+], x => x != nil)
+
+func statusIcon(f) = f.status == "fetching" ? "icon.peerMediaDownloadFilePause" : "icon.peerMediaDownloadFileStart"
+
+component FileRow(f) {
+    ZStack(alignment: .bottomLeading) {
+        HStack(spacing: 0, alignment: .top) {
+            Image(f.thumb).frame(width: 40, height: 40).cornerRadius(f.preview ? 5 : 0).id("thumb_\(f.id)").onTap { downloads.control(f.id) }
+            ZStack(alignment: .topLeading) {
+                Text(f.name).font("fileRowTitle").font(size: 13, weight: .medium).color(.text).lineLimit(1).padding(top: 2)
+                if f.status == "local" {
+                    Text(l10n("Context.ShowInFinder")).font("fileRowFinder").font(size: 13).color(.link).lineLimit(1)
+                        .margin(top: data.fileCaptionTop ?? 23).onTap { downloads.finder(f.id) }
+                } else {
+                    HStack(spacing: 2, alignment: .top) {
+                        if f.status != "" { Image(statusIcon(f)).frame(width: 11, height: 11).margin(top: 25) }
+                        Text(f.meta).font("fileRowMetadata").font(size: 12.5).color(.secondary)
+                            .lineLimit(1).margin(top: data.fileCaptionTop ?? 23)
+                    }
+                }
+            }.padding(leading: 10).frame(height: 40).fillWidth()
+        }.padding(leading: 10, top: 4, trailing: 10, bottom: 4).frame(height: 48).fillWidth()
+        if f.status == "fetching" {
+            HStack(spacing: 0) {
+                Rect().background(.accent).frame(width: "\(f.progress * 100)%", height: 4).cornerRadius(2).animation(duration: 0.2, curve: "linear")
+                Spacer()
+            }.padding(leading: 60, trailing: 10).frame(height: 4).fillWidth().transition(.fade)
+        }
+    }.fillWidth().onTap { if f.status != "local" { downloads.control(f.id) } }.onMenu { menuFor = f.id; ui.menu("rowMenu", menuItems(f)) }
+        .accessibility(f.name, role: "button", value: f.meta).id(f.id)
+        .onAccessibilityPress { downloads.control(f.id) }
+        .accessibilityAction(f.status == "local" ? l10n("Context.ShowInFinder") : "") {
+            if f.status == "local" { downloads.finder(f.id) }
+        }
+}
+
+ScrollView {
+    List(spacing: 0) {
+        for f in data.active key f.id { FileRow(f: f) }
+        if count(data.recent) > 0 {
+            HStack(spacing: 0) {
+                Text(l10n("DownloadsManager.Recently")).font(size: 12).color(.secondary).lineLimit(1)
+                Spacer()
+                Text(l10n("DownloadsManager.Recently.Clear")).font(size: 12).color(.secondary).onTap { downloads.clearRecent() }
+            }.padding(h: 10).frame(height: 20).fillWidth().background(.surface).id("recentHeader")
+        }
+        for f in data.recent key f.id { FileRow(f: f) }
+    }
+}.fillHeight()

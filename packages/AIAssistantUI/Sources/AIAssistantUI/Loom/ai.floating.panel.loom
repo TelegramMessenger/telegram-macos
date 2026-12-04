@@ -1,0 +1,10 @@
+meta background = "clear"
+meta analytics = "ai.floating_panel"
+meta acceptsFocus = false
+
+ZStack(alignment: .center) {
+    Rect().fillWidth().fillHeight().cornerRadius(22)
+        .glass(radius: 22, tint: "card@0.82", tintAlpha: 0, customTint: true)
+        .accessibility(role: "none")
+        .id("glass")
+}.padding(24).fillWidth().fillHeight()

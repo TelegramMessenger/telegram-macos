@@ -90,8 +90,8 @@ extension LocalAgentActionDispatcher {
                     }
                 }
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 10, range: 1 ... 50)
-                let place = scope.map { "in “\($0.title)”" } ?? filter.from.map { "in the chat with \($0.title)" } ?? ""
-                return self.confirmIfNeeded(rule, self.request("count messages \(place)")).flatMap { () -> Result<Any, LocalAgentActionError> in //TODOLANG
+                let what = scope.map { L.account.actionsCountMessagesInChat($0.title) } ?? filter.from.map { L.account.actionsCountMessagesWithUser($0.title) } ?? L.account.actionsCountMessages
+                return self.confirmIfNeeded(rule, self.request(what)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     var result: [String: Any] = ["note": "Counts come from Telegram's search, the same numbers its search shows."]
                     if let scope {
                         result["chat"] = scope.json

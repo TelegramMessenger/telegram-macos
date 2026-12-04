@@ -98,10 +98,6 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         update(orbit: orbit, animated: true)
     }
 
-    public func turntableAngle() -> CGFloat {
-        return stage?.turntable.presentation.eulerAngles.y ?? 0
-    }
-
     private var aspect: Float {
         guard bounds.height > 0 else {
             return 1

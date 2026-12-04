@@ -8,7 +8,7 @@ import TelegramUtils
 func focusCatalogTitle(_ peer: Peer) -> String {
     if let user = peer as? TelegramUser {
         let name = [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-        return name.isEmpty ? strings().peerDeletedUser : name
+        return name.isEmpty ? L.peer.deletedUser : name
     }
     return peer.displayTitle
 }
@@ -16,7 +16,7 @@ func focusCatalogTitle(_ peer: Peer) -> String {
 private func focusChatTitle(_ peer: Peer, transaction: Transaction) -> String {
     guard peer.id.namespace == Namespaces.Peer.SecretChat else { return focusCatalogTitle(peer) }
     guard let userId = peer.associatedPeerId, let user = transaction.getPeer(userId) as? TelegramUser else {
-        return strings().composeSelectSecretChat
+        return L.compose.selectSecretChat
     }
     return focusCatalogTitle(user)
 }

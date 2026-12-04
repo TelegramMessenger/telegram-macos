@@ -1,0 +1,13 @@
+import peerActions
+import "./peer.info.pill.content.loom"
+
+meta analytics = "peer_info"
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state data = ["w": 0, "h": 0, "outset": 0, "texts": [], "images": [], "glass": nil, "fill": "", "label": "", "radius": 0, "media": []] from peerActions.state()
+
+on pillTap(key) { peerActions.tap(0) }
+
+ProfilePill(data: data, key: "pill")

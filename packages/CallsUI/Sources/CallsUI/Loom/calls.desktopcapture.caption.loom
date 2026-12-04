@@ -1,0 +1,10 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state caption = []
+
+VStack(spacing: 0, alignment: .center) {
+    Spacer()
+    Text(spans: caption).color("white").padding(bottom: 8)
+}.fillWidth().fillHeight().pixelCenter("round").accessibility(role: "none")

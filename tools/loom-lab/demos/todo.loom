@@ -1,0 +1,40 @@
+title "Todo"
+state draft = ""
+state filter = "all"
+state todos = [["id": 1, "text": "Ship Loom prototype", "done": true], ["id": 2, "text": "Benchmark against TGUIKit", "done": true], ["id": 3, "text": "Open .loom files from chat", "done": false], ["id": 4, "text": "Move a real screen to Loom", "done": false]]
+state nextId = 5
+
+VStack(spacing: 12, alignment: .leading) {
+    HStack {
+        Text("Todo").font(.largeTitle)
+        Spacer()
+        Text("\(count(where(todos, "done", false))) left").color(.secondary)
+    }
+    HStack(spacing: 8) {
+        TextField("What needs to be done?", text: $draft).onTap { if trim(draft) != "" { todos.append(["id": nextId, "text": draft, "done": false]); nextId += 1; draft = "" } }
+        Button("Add") { if trim(draft) != "" { withAnimation { todos.append(["id": nextId, "text": draft, "done": false]) }; nextId += 1; draft = "" } }
+            .padding(h: 14, v: 6).background(trim(draft) == "" ? .surface : .accent).color(trim(draft) == "" ? .secondary : .accentText).cornerRadius(8)
+    }
+    HStack(spacing: 6) {
+        for f in ["all", "active", "done"] key f {
+            Text(f).padding(h: 10, v: 4).background(filter == f ? .accent : .surface).color(filter == f ? .accentText : .text).cornerRadius(12).onTap { filter = f }
+        }
+    }
+    ScrollView {
+        VStack(spacing: 6) {
+            for t, i in todos key t.id {
+                if filter == "all" || (filter == "done") == t.done {
+                    HStack(spacing: 10) {
+                        ZStack {
+                            Circle().frame(width: 22, height: 22).border(t.done ? .green : .separator, width: 2)
+                            if t.done { Image("checkmark").frame(width: 12, height: 12).color(.green).transition(.pop) }
+                        }.onTap { withAnimation(0.2) { todos[i].done = !t.done } }
+                        Text(t.text).strikethrough(t.done).color(t.done ? .secondary : .text)
+                        Spacer()
+                        Image("xmark").frame(width: 12, height: 12).color(.secondary).onTap { withAnimation { todos.remove(at: i) } }
+                    }.padding(10).background(.card).cornerRadius(10).transition(.slide)
+                }
+            }
+        }
+    }.fillHeight()
+}.padding(16).background(.surface)

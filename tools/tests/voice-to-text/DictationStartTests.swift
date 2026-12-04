@@ -56,6 +56,7 @@ private final class DictationAttachmentHarness {
         __MORPH_POLICY__
         morphPending = morphsGlass
         let dictationPanelToActivate: DictationAttachmentHarness? = self
+        let dictationRecordingPanel: DictationAttachmentHarness? = nil
         __ACTIVATE__
     }
     func finishMorph() {

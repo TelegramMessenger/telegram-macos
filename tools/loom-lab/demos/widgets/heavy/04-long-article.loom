@@ -1,0 +1,63 @@
+title "Long article"
+state kept = [
+    "**Grid**, because litehtml has none; every grid in this corpus is a wrapping flex row or a table.",
+    "**Inline SVG and canvas**; charts are bars made of divs, icons are letters in coloured circles.",
+    "**Transforms, shadows, opacity, transitions and keyframes**; motion is JavaScript writing widths and text at 60 Hz, which is also the honest way to measure update cost.",
+    "**Form controls**; neither native engine draws a value or a slider, so buttons are styled spans and toggles are two-state chips.",
+    "**Emoji and symbol fonts**; Blitz on iOS and the web build fall back to tofu, so the text is ASCII plus a few punctuation marks every font carries.",
+    "**Floats, counters, pseudo-element content, gap, calc(), text-overflow**; some are missing on one side, some are untested, none is worth the risk."
+]
+state steps = ["Start-up: from host creation to the first frame with content.", "A text-only update: the clock, the counters, the ticker.", "A structural update: a rebuilt list, a swapped panel, an appended log line.", "A full relayout under load: sorting the long table, expanding the whole tree."]
+state tags = ["rendering", "benchmarks", "litehtml", "blitz", "webview"]
+
+component P(text) {
+    Text(text).markdown(.rich).padding(bottom: 10)
+}
+
+component H2(text) {
+    Text(text).font(size: 18, weight: .heavy).padding(top: 18, bottom: 6)
+}
+
+component H3(text) {
+    Text(upper(text)).font(size: 12, weight: .bold).color(.secondary).padding(top: 14, bottom: 4)
+}
+
+component Item(marker, text) {
+    HStack(spacing: 0, alignment: .top) { Text(marker).textAlign(.trailing).frame(width: 22).padding(trailing: 6); Text(text).markdown(.rich).grow() }.padding(v: 3)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    Text("ENGINEERING NOTES").font(size: 11, weight: .bold).color(.secondary)
+    Text("One widget, three renderers: what a fair comparison needs").font(size: 24, weight: .heavy).padding(top: 4, bottom: 6)
+    HStack(spacing: 8) {
+        Circle().frame(width: 32, height: 32).gradient(colors: ["#5b8def", "#8f5bff"], angle: 45)
+        VStack(spacing: 0, alignment: .leading) { Text("Leo Marin").font(size: 13, weight: .bold); Text("10 October 2026 · 6 min read").font(size: 11).color(.secondary) }
+    }.padding(bottom: 12)
+    Text("A system web view, a Rust layout engine and a C++ one all draw the same card. The numbers they produce are only comparable when the card is one they all draw the same way.").font(size: 16).color(.secondary).padding(bottom: 10)
+    H2(text: "The problem with the old corpora")
+    P(text: "Our generated corpus was written for a browser. Seventeen of its forty widgets use `display: grid`, several draw their charts with inline SVG, one flips a flashcard with a 3D transform, and almost all of them lean on `box-shadow` for depth. Loading those files on litehtml or Blitz gives a time, but not a comparable one: an engine that skips the SVG does less work, an engine that collapses the grid into a column does more, and neither picture is what the user would see.")
+    P(text: "The Telegram demos are closer, since they were written against litehtml in the first place, but they also depend on a host stylesheet, an action prelude and a handful of image schemes that mean nothing outside that app.")
+    HStack(spacing: 0) {
+        Rect().frame(width: 4).fillHeight().fill(.blue)
+        VStack(spacing: 4, alignment: .leading) {
+            Text("A benchmark where one contestant quietly skips half the course is not a benchmark.").font(size: 16, weight: .semibold)
+            Text("From the review of the first Blitz numbers").font(size: 12).color(.secondary)
+        }.padding(h: 14, v: 10).grow()
+    }.background(.surface).cornerRadius(10).clip().padding(v: 12)
+    H2(text: "What the common profile keeps")
+    P(text: "The intersection is larger than it sounds. Every engine in the comparison lays out **block and inline** content, **flexbox** with wrapping and growth, **tables** with collapsed borders, lists, borders with radii, solid and gradient backgrounds, `var()` custom properties, `overflow: hidden`, and relative or absolute positioning. The theme switches through a media query, which the validator rewrites for every renderer.")
+    H3(text: "Kept out on purpose")
+    VStack(spacing: 0, alignment: .leading) { for k in kept key k { Item(marker: "•", text: k) } }.padding(bottom: 10)
+    H2(text: "What the files exercise")
+    P(text: "Four groups, each aimed at a different cost. The **cards** are static layouts of realistic density: a profile, a receipt, a timetable, a dashboard. The **interactive** files change state on a tap: a tab swap, a poll bar growing, a calendar rebuilt from a string. The **live** files keep going without input: a clock at 1 Hz, bars filling with requestAnimationFrame, a ticker at 2 Hz, a log appending lines. The **heavy** files are the ones that make a layout engine sweat: a 60-row table, 300 chips, a deep tree, this article.")
+    VStack(spacing: 0, alignment: .leading) { for s, i in steps key s { Item(marker: "\(i + 1).", text: s) } }.padding(bottom: 10)
+    P(text: "For litehtml every update is the fourth kind, because the engine rebuilds the document from a string; that is the real cost of its model and the corpus should make it visible rather than hide it.")
+    H3(text: "Reading the results")
+    VStack(spacing: 0) {
+        Text("renderer   first paint   text update   rebuild\nwebview        121 ms          n/a         n/a\nblitz           82 ms          ?            ?\nlitehtml       107 ms          ?            ?").font(size: 11).monospaced().color("#d6deeb").padding(h: 12, v: 10).fillWidth().background("#0f1117").cornerRadius(10)
+    }.padding(bottom: 10)
+    P(text: "The first column is from the Android bench on the old corpus; the other two are what this corpus is for. Judge the pictures by eye, then trust the timings.")
+    Divider().padding(v: 14)
+    Text("Numbers above are illustrative placeholders. The measured tables live next to the bench scripts.").font(size: 12).color(.secondary).padding(bottom: 10)
+    Wrap(spacing: 6) { for t in tags key t { Text(t).font(size: 12, weight: .semibold).padding(h: 9, v: 3).background(.surface).cornerRadius(8) } }.padding(top: 2)
+}.font(size: 15).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

@@ -1,0 +1,50 @@
+import telegram
+import plugin
+
+state context = [:]
+state messages = [] from telegram.chats.lastMessages(peerId: context.peerId, count: 40)
+state incoming = 0
+state outgoing = 0
+
+on change(name) {
+    if name == "messages" {
+        incoming = count(filter(messages ?? [], "isIncoming"))
+        outgoing = count(messages ?? []) - incoming
+    }
+}
+
+on request() {
+    let allowed = await plugin.request("messages.read")
+}
+
+VStack(spacing: 14, alignment: .leading) {
+    Text("Chat activity").font(size: 22, weight: .semibold)
+    Text("Up to 40 recent messages").font(size: 12).color(.secondary)
+    if context.peerId != nil {
+        VStack(spacing: 10, alignment: .leading) {
+            HStack {
+                Text("Message distribution").font(size: 12).color(.secondary)
+                Spacer()
+                Text("\(incoming + outgoing) total").font(size: 13, weight: .semibold)
+            }.fillWidth()
+            HStack(spacing: 3) {
+                if incoming > 0 { Rectangle().fillHeight().background("#357CD8").cornerRadius(4).grow(incoming) }
+                if outgoing > 0 { Rectangle().fillHeight().background("#23A68C").cornerRadius(4).grow(outgoing) }
+            }.frame(height: 22).fillWidth().background(.highlight).cornerRadius(4).id("chart")
+        }.padding(12).fillWidth().background(.surface).cornerRadius(9)
+        HStack(spacing: 8) {
+            VStack(spacing: 5, alignment: .leading) {
+                Text("Received").font(size: 12).color(.secondary)
+                Text("\(incoming)").font(size: 19, weight: .semibold).color("#357CD8")
+            }.padding(12).grow(1).background(.surface).cornerRadius(9)
+            VStack(spacing: 5, alignment: .leading) {
+                Text("Sent").font(size: 12).color(.secondary)
+                Text("\(outgoing)").font(size: 19, weight: .semibold).color("#23A68C")
+            }.padding(12).grow(1).background(.surface).cornerRadius(9)
+        }.fillWidth()
+    } else {
+        Text("Open Chat Activity from a chat to see its totals.").font(size: 13).color(.secondary).fillWidth()
+        Button("Request message access") { emit("request") }.id("request")
+    }
+    Spacer()
+}.padding(16).fillWidth().fillHeight().background(.background)

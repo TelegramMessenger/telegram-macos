@@ -1,0 +1,42 @@
+import ui
+import chatChips
+
+component ChatInputChipsPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let c = st.c
+    HStack(alignment: .center, spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            Image(c.attach).frame(width: c.attachW, height: c.attachH).margin(leading: c.attachX, top: c.attachY)
+        }
+            .id(idp + "attach")
+            .frame(width: 32, height: 32, alignment: .topLeading)
+            .margin(leading: 2)
+            .pressScale(1.03)
+            .accessibility(c.attachLabel, role: "button")
+            .onTap { ui.menu("chipsPicked", chatChips.attachMenu()) }
+            .onMenu { ui.menu("chipsPicked", chatChips.attachMenu()) }
+            .onLongPress { ui.menu("chipsPicked", chatChips.attachMenu()) }
+        for chip, i in c.chips key chip.id {
+            HStack(alignment: .top, spacing: 0) {
+                if chip.icon != "" {
+                    Image(chip.icon).frame(width: chip.iconW, height: chip.iconH).margin(top: chip.iconY)
+                    Spacer().frame(width: 6)
+                }
+                Text(chip.title).font(size: 13, weight: .medium).color(chip.fg).lineLimit(1).frame(maxWidth: 180).margin(top: chip.textY)
+            }
+            .id(idp + "chip\(i)")
+            .padding(h: 12)
+            .frame(height: 28)
+            .background(chip.bg)
+            .hoverColor(chip.hover)
+            .cornerRadius(topLeading: 14, topTrailing: 14, bottomLeading: 14, bottomTrailing: 14, curve: "continuous")
+            .pressScale(1.03)
+            .margin(leading: i == 0 ? 4 : 6)
+            .accessibility(chip.title, role: chip.toggle ? "checkbox" : "button")
+            .onTap { if chip.toggle { chatChips.toggle(i) } else { ui.menu("chipsPicked", chatChips.menu(i)) } }
+            .onMenu { if !chip.toggle { ui.menu("chipsPicked", chatChips.menu(i)) } }
+            .onLongPress { if !chip.toggle { ui.menu("chipsPicked", chatChips.menu(i)) } }
+        }
+        Spacer()
+    }.frame(height: 38)
+}

@@ -47,7 +47,7 @@ final class AudioRendererIdleStopTests: XCTestCase {
     }
 
     func testPausedRendererStopsTheOutputAfterTheGracePeriod() throws {
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1.0, volume: 0.0, updatedRate: {}, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1.0, volume: 0.0, audioFeatureTap: nil, updatedRate: {}, audioPaused: {})
         renderer.start()
         renderer.setRate(1.0)
         self.wait(0.5)

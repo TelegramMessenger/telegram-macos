@@ -8,15 +8,23 @@ open class TableAnimationInterface: NSObject {
         public let index: Int
         public let from: NSPoint
         public let to: NSPoint
+
+        public init(index: Int, from: NSPoint, to: NSPoint) {
+            self.index = index
+            self.from = from
+            self.to = to
+        }
     }
     
     public let scrollBelow:Bool
-    public let saveIfAbove:Bool
     let animate:([AnimateItem])->Void
-    public init(_ scrollBelow:Bool = true, _ saveIfAbove:Bool = true, _ animate:@escaping([AnimateItem])->Void) {
+    public init(_ scrollBelow:Bool = true, _ animate:@escaping([AnimateItem])->Void) {
         self.scrollBelow = scrollBelow
-        self.saveIfAbove = saveIfAbove
         self.animate = animate
+    }
+
+    public func notifyAnimated(_ items: [AnimateItem]) {
+        animate(items)
     }
 
     public static func animateRow(_ layer: CALayer, from: NSPoint, to: NSPoint, additive: Bool = false, fadeIn: Bool) {
@@ -133,10 +141,4 @@ open class TableAnimationInterface: NSObject {
         }
         return animatedItems
     }
-    
-    public func scroll(table:TableView, from:NSRect, to:NSRect) -> Void {
-        table.contentView.layer?.animateBounds(from: from, to: to, duration: 0.2, timingFunction: CAMediaTimingFunctionName.easeOut)
-    }
-
-    
 }

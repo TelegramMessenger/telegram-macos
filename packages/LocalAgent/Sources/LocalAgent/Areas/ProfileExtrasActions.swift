@@ -98,9 +98,9 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "contact_birthdays":
             let days = LocalAgentActionDispatcher.int(params["days"], default: 30, range: 0 ... 366)
-            return confirmIfNeeded(rule, request(L10n.profileExtrasActionsSeeYourContactsBirthdays)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.profileExtras.actionsSeeYourContactsBirthdays)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let birthdays = self.environment.contactBirthdays() else {
-                    return .failure(.failed(L10n.profileExtrasActionsBirthdaysLoadFailed))
+                    return .failure(.failed(L.profileExtrasActions.birthdaysLoadFailed))
                 }
                 let visible = birthdays.filter { !permissions.isBlocked($0.chat) }
                 return .success(["birthdays": LocalAgentBirthday.upcoming(visible, from: Date(), days: days), "days": days])
@@ -111,7 +111,7 @@ extension LocalAgentActionDispatcher {
                 let who: Any = chat.map { $0.json as Any } ?? "me"
                 let whose = chat.map { "“\($0.title)”" } ?? "your profile"
                 guard let current = self.environment.mainProfileTab(of: chat) else {
-                    return .failure(.failed(L10n.profileExtrasActionsProfileLoadFailed))
+                    return .failure(.failed(L.profileExtrasActions.profileLoadFailed))
                 }
                 guard let raw = LocalAgentActionDispatcher.string(params["tab"])?.lowercased() else {
                     return .success(["chat": who, "tab": (current ?? "default") as Any, "tabs": localAgentProfileTabs])
@@ -122,7 +122,7 @@ extension LocalAgentActionDispatcher {
                 guard raw != current else {
                     return .success(["chat": who, "tab": raw, "changed": false])
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.profileExtrasActionsChangeTheFirstTab, text: L10n.profileExtrasActionsChangeFirstTabInfo(whose, raw), actionTitle: L10n.profileExtrasActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.profileExtras.actionsChangeTheFirstTab, text: L.profileExtras.actionsChangeFirstTabInfo(whose, raw), actionTitle: L.profileExtras.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.setMainProfileTab(of: chat, tab: raw) {
                         return .failure(.failed(error))
                     }
@@ -149,7 +149,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("\(day).\(month) isn't a real date"))
                 }
                 let date = "\(day).\(month)" + (year.map { ".\($0)" } ?? "")
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.profileExtrasActionsSuggestABirthday, text: L10n.profileExtrasActionsSuggestBirthdayInfo(date, chat.title), actionTitle: L10n.profileExtrasActionsSuggest)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.profileExtras.actionsSuggestABirthday, text: L.profileExtras.actionsSuggestBirthdayInfo(date, chat.title), actionTitle: L.profileExtras.actionsSuggest)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.suggestBirthday(to: chat, day: Int32(day), month: Int32(month), year: year.map(Int32.init)) {
                         return .failure(.failed(error))
                     }
@@ -158,7 +158,7 @@ extension LocalAgentActionDispatcher {
             }
         case "fact_check":
             guard environment.canEditFactChecks() else {
-                return .failure(.failed(L10n.profileExtrasActionsOfficialFactCheckersOnly))
+                return .failure(.failed(L.profileExtrasActions.officialFactCheckersOnly))
             }
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id -> Result<Any, LocalAgentActionError> in
@@ -167,7 +167,7 @@ extension LocalAgentActionDispatcher {
                     guard remove || !text.isEmpty else {
                         return .failure(.invalid("pass text for the fact check, or delete: true"))
                     }
-                    let confirmation = LocalAgentConfirmation(title: remove ? L10n.profileExtrasActionsRemoveFactCheck : L10n.profileExtrasActionsAddFactCheck, text: remove ? L10n.profileExtrasActionsRemoveFactCheckInfo(Int(id), chat.title) : L10n.profileExtrasActionsAddFactCheckInfo(Int(id), chat.title, text), actionTitle: remove ? L10n.profileExtrasActionsRemove : L10n.profileExtrasActionsAdd)
+                    let confirmation = LocalAgentConfirmation(title: remove ? L.profileExtras.actionsRemoveFactCheck : L.profileExtras.actionsAddFactCheck, text: remove ? L.profileExtras.actionsRemoveFactCheckInfo(Int(id), chat.title) : L.profileExtras.actionsAddFactCheckInfo(Int(id), chat.title, text), actionTitle: remove ? L.profileExtras.actionsRemove : L.profileExtras.actionsAdd)
                     return self.confirmIfNeeded(rule, confirmation).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.setFactCheck(id, in: chat, text: remove ? nil : text) {
                             return .failure(.failed(error))
@@ -179,7 +179,7 @@ extension LocalAgentActionDispatcher {
         case "antispam_mistake":
             return administeredChat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id -> Result<Any, LocalAgentActionError> in
-                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.profileExtrasActionsReportAntiSpamMistake, text: L10n.profileExtrasActionsReportAntiSpamInfo(Int(id), chat.title), actionTitle: L10n.profileExtrasActionsReport)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.profileExtras.actionsReportAntiSpamMistake, text: L.profileExtras.actionsReportAntiSpamInfo(Int(id), chat.title), actionTitle: L.profileExtras.actionsReport)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.reportAntiSpamMistake(id, in: chat) {
                             return .failure(.failed(error))
                         }
@@ -192,7 +192,7 @@ extension LocalAgentActionDispatcher {
             return target.flatMap { owner -> Result<Any, LocalAgentActionError> in
                 let chat = owner?.chat
                 let whose = chat.map { "“\($0.title)”" } ?? "your account"
-                return self.confirmIfNeeded(rule, self.request(L10n.profileExtrasActionsSeeWhatEarned(whose))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.profileExtras.actionsSeeWhatEarned(whose))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     var result: [String: Any] = ["chat": chat.map { $0.json as Any } ?? "me"]
                     var loaded = false
                     for ton in [false, true] where owner.map({ ton ? $0.access.ton : $0.access.stars }) ?? true {
@@ -205,9 +205,9 @@ extension LocalAgentActionDispatcher {
                         }
                     }
                     guard loaded else {
-                        return .failure(.failed(L10n.profileExtrasActionsEarningsLoadFailed))
+                        return .failure(.failed(L.profileExtrasActions.earningsLoadFailed))
                     }
-                    result["note"] = result.count == 1 ? L10n.profileExtrasActionsNoEarnings(whose) : L10n.profileExtrasActionsWithdrawalsNote
+                    result["note"] = result.count == 1 ? L.profileExtrasActions.noEarnings(whose) : L.profileExtrasActions.withdrawalsNote
                     return .success(result)
                 }
             }
@@ -258,13 +258,13 @@ extension TelegramAgentEnvironment {
         let peerId = chat.flatMap { self.peerId($0) } ?? context.peerId
         let all: [TelegramProfileTab] = [.files, .gifs, .gifts, .links, .media, .music, .posts, .voice]
         guard let value = all.first(where: { profileTabName($0) == tab }) else {
-            return L10n.profileExtrasActionsUnknownTab(tab)
+            return L.profileExtrasActions.unknownTab(tab)
         }
         switch finish(context.engine.peers.setMainProfileTab(peerId: peerId, tab: value), timeout: 15) {
         case .some:
             return nil
         case .none:
-            return L10n.profileExtrasActionsRequestTimedOut
+            return L.profileExtrasActions.requestTimedOut
         }
     }
 
@@ -283,15 +283,15 @@ extension TelegramAgentEnvironment {
 
     func suggestBirthday(to chat: LocalAgentChat, day: Int32, month: Int32, year: Int32?) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.profileExtrasActionsChatUnavailable
+            return L.profileExtrasActions.chatUnavailable
         }
         switch finish(context.engine.peers.suggestBirthday(peerId: peerId, birthday: TelegramBirthday(day: day, month: month, year: year)), timeout: 15) {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.profileExtrasActionsSuggestionFailed
+            return L.profileExtrasActions.suggestionFailed
         case .none:
-            return L10n.profileExtrasActionsRequestTimedOut
+            return L.profileExtrasActions.requestTimedOut
         }
     }
 
@@ -301,24 +301,24 @@ extension TelegramAgentEnvironment {
 
     func setFactCheck(_ messageId: Int32, in chat: LocalAgentChat, text: String?) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.profileExtrasActionsChatUnavailable
+            return L.profileExtrasActions.chatUnavailable
         }
         let id = self.messageId(messageId, in: peerId)
         let signal = text.map { context.engine.messages.editMessageFactCheck(messageId: id, text: $0, entities: []) } ?? context.engine.messages.deleteMessageFactCheck(messageId: id)
-        return finish(signal, timeout: 15) == nil ? L10n.profileExtrasActionsRequestTimedOut : nil
+        return finish(signal, timeout: 15) == nil ? L.profileExtrasActions.requestTimedOut : nil
     }
 
     func reportAntiSpamMistake(_ messageId: Int32, in chat: LocalAgentChat) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.profileExtrasActionsChatUnavailable
+            return L.profileExtrasActions.chatUnavailable
         }
         switch wait(context.engine.peers.reportAntiSpamFalsePositive(peerId: peerId, messageId: self.messageId(messageId, in: peerId)) |> take(1), timeout: 15) {
         case .some(true):
             return nil
         case .some(false):
-            return L10n.profileExtrasActionsAntiSpamReportFailed
+            return L.profileExtrasActions.antiSpamReportFailed
         case .none:
-            return L10n.profileExtrasActionsRequestTimedOut
+            return L.profileExtrasActions.requestTimedOut
         }
     }
 

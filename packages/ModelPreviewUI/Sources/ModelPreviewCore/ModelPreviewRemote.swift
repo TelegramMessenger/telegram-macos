@@ -1,4 +1,5 @@
 import Foundation
+import LoomPayloadTransport
 import Darwin
 
 public enum ModelPreviewRemoteError: Error, Equatable {
@@ -30,6 +31,7 @@ public final class ModelPreviewRemote {
     private var waiting: [UUID] = []
     private var active: UUID?
     private var activeStarted: DispatchTime?
+    private var receivingPages = false
     private var connectionReady = false
     private var probing = false
     private var idleGeneration = 0
@@ -42,6 +44,7 @@ public final class ModelPreviewRemote {
         let requestedDeadline: DispatchTime?
         var deadline: DispatchTime
         let format: String
+        let plugin: Bool
         let file: FileHandle
         let connection: NSXPCConnection
         let generation: UUID
@@ -74,13 +77,23 @@ public final class ModelPreviewRemote {
 
     @discardableResult
     public func importModel(path: String, fileExtension: String, deadline requestedDeadline: DispatchTime? = nil, consume: @escaping (Result<Data, ModelPreviewRemoteError>, @escaping () -> Void) -> Void) -> UUID {
+        importModel(path: path, fileExtension: fileExtension, plugin: false, deadline: requestedDeadline, consume: consume)
+    }
+
+    @discardableResult
+    public func importPluginModel(path: String, fileExtension: String, deadline: DispatchTime, consume: @escaping (Result<Data, ModelPreviewRemoteError>, @escaping () -> Void) -> Void) -> UUID {
+        importModel(path: path, fileExtension: fileExtension, plugin: true, deadline: deadline, consume: consume)
+    }
+
+    private func importModel(path: String, fileExtension: String, plugin: Bool, deadline requestedDeadline: DispatchTime?, consume: @escaping (Result<Data, ModelPreviewRemoteError>, @escaping () -> Void) -> Void) -> UUID {
         let id = UUID()
         let completion: (Result<Data, ModelPreviewRemoteError>) -> Void = { consume($0, {}) }
         guard isAvailable, let serviceName = serviceName else {
             completion(.failure(.unavailable))
             return id
         }
-        guard fileExtension.utf8.count <= 16, ModelPreviewFormat.supportedExtensions.contains(fileExtension.lowercased()) else {
+        let supportedExtensions = plugin ? ModelPreviewLimits.pluginExtensions : ModelPreviewFormat.importExtensions
+        guard fileExtension.utf8.count <= 16, supportedExtensions.contains(fileExtension.lowercased()) else {
             completion(.failure(.unreadable))
             return id
         }
@@ -90,7 +103,8 @@ public final class ModelPreviewRemote {
             return id
         }
         let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0, ModelPreviewFileDescriptor.acceptable(descriptor, maximumSize: ModelPreviewLimits.standard.maxFileSize) else {
+        let limits = plugin ? ModelPreviewLimits.plugin : .standard
+        guard descriptor >= 0, ModelPreviewFileDescriptor.acceptable(descriptor, maximumSize: limits.maxFileSize) else {
             if descriptor >= 0 { close(descriptor) }
             ticket.finish()
             completion(.failure(.unreadable))
@@ -118,7 +132,7 @@ public final class ModelPreviewRemote {
                 return
             }
             self.idleGeneration += 1
-            self.pending[id] = Pending(ticket: ticket, requestedDeadline: requestedDeadline, deadline: deadline, format: format, file: file, connection: connection, generation: self.connectionGeneration, completion: consume)
+            self.pending[id] = Pending(ticket: ticket, requestedDeadline: requestedDeadline, deadline: deadline, format: format, plugin: plugin, file: file, connection: connection, generation: self.connectionGeneration, completion: consume)
             self.waiting.append(id)
             self.startNext()
             if let requestedDeadline = requestedDeadline {
@@ -132,7 +146,15 @@ public final class ModelPreviewRemote {
 
     public func cancel(_ id: UUID) {
         queue.async { [self] in
-            guard self.active != id, let entry = self.pending.removeValue(forKey: id) else { return }
+            if self.active == id {
+                if self.receivingPages, let entry = self.pending[id],
+                   let service = entry.connection.remoteObjectProxy as? ModelPreviewServiceProtocol {
+                    service.discardPayload(id.uuidString)
+                    self.finish(id, .failure(.cancelled))
+                }
+                return
+            }
+            guard let entry = self.pending.removeValue(forKey: id) else { return }
             self.waiting.removeAll { $0 == id }
             entry.file.closeFile()
             entry.completion(.failure(.cancelled), { entry.ticket.finish() })
@@ -198,9 +220,39 @@ public final class ModelPreviewRemote {
         queue.asyncAfter(deadline: entry.deadline) { [weak self] in
             self?.finish(id, .failure(.timeout))
         }
-        service.importModel(entry.file, fileExtension: entry.format) { [weak self, ticket = entry.ticket] data, error in
-            guard let result = ticket.reply(data, error: error) else { return }
-            self?.queue.async { self?.finish(id, result) }
+        guard #available(macOS 10.15, *) else { finish(id, .failure(.unavailable)); return }
+        let policy: ModelPreviewServiceInterface.Policy = entry.plugin ? .plugin : .standard
+        let request = id.uuidString
+        let maximumBytes = entry.plugin ? ModelPreviewLimits.plugin.maxPayloadBytes : ModelPreviewServiceInterface.maximumReplyBytesPerRequest
+        service.importModel(entry.file, fileExtension: entry.format, request: request, policy: policy.rawValue) { [weak self, ticket = entry.ticket] header, error in
+            self?.queue.async { [weak self] in
+                guard let self, self.active == id else { service.discardPayload(request); return }
+                guard let header else {
+                    if let result = ticket.reply(nil, error: error, maximumBytes: maximumBytes) { self.finish(id, result) }
+                    return
+                }
+                guard error == nil,
+                      let receiver = try? LoomPayloadPages.Receiver(header: header, request: request, kind: policy.rawValue,
+                                                                   maximumBytes: maximumBytes) else {
+                    self.finish(id, .failure(.invalidPayload))
+                    return
+                }
+                guard ticket.reserveReply(bytes: receiver.declaredBytes) else {
+                    service.discardPayload(request)
+                    self.finish(id, .failure(.busy))
+                    return
+                }
+                self.receivingPages = receiver.needsPage
+                receiver.fetch(request: request, service: service, on: self.queue,
+                               isActive: { [weak self] in self?.active == id }) { [weak self] result in
+                    guard let self else { return }
+                    guard let payload = try? result.get() else {
+                        self.finish(id, .failure(.invalidPayload))
+                        return
+                    }
+                    if let admitted = ticket.reply(payload, error: nil, maximumBytes: maximumBytes) { self.finish(id, admitted) }
+                }
+            }
         }
     }
 
@@ -255,7 +307,7 @@ public final class ModelPreviewRemote {
         let now = DispatchTime.now()
         let wasActive = active == id
         let executionExpired = wasActive && activeStarted.map { now >= $0 + operationTimeout } == true
-        if wasActive { active = nil; activeStarted = nil }
+        if wasActive { active = nil; activeStarted = nil; receivingPages = false }
         waiting.removeAll { $0 == id }
         let result: Result<Data, ModelPreviewRemoteError> = now >= entry.deadline ? .failure(.timeout) : result
         switch result {

@@ -1,0 +1,265 @@
+title "Checkout.NewCard.Title"
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "payments.card"
+meta sensitive = true
+
+import paymentCard
+import text
+import ui
+
+state hasHolder = false
+state hasCountry = false
+state hasZip = false
+state passwordMissing = false
+state form = ["countries": [], "month": 0, "year": 0] from paymentCard.formData()
+
+state number = ""
+state expiry = ""
+state cvc = ""
+state holder = ""
+state country = ""
+state zip = ""
+state saveInfo = false
+state showCVCError = false
+state request = 0
+state pending = false
+state finished = false
+
+func prefix(number, length) = text.number(substring(number, 0, length)) ?? 0
+func bin(number, length) = text.number(substring(padEnd(number, length, "0"), 0, length)) ?? 0
+func between(value, low, high) = value >= low && value <= high
+
+func brandOf(b1, b2, b3, b4, b6) =
+    b1 == 4 ? "visa" :
+    b1 == 5 || between(b6, 222100, 272099) ? "mastercard" :
+    b2 == 34 || b2 == 37 ? "amex" :
+    b2 == 30 || b2 == 36 || between(b2, 38, 39) ? "diners" :
+    b4 == 6011 || b3 == 622 || between(b2, 64, 65) ? "discover" :
+    b2 == 35 ? "jcb" : "unknown"
+func brand(number) = number == "" ? "unknown" : brandOf(bin(number, 1), bin(number, 2), bin(number, 3), bin(number, 4), bin(number, 6))
+
+func shortVisa(b6) = any([
+    [413600, 413600], [444509, 444509], [444550, 444550], [450603, 450603],
+    [450617, 450617], [450628, 450629], [450636, 450636], [450640, 450641],
+    [450662, 450662], [463100, 463100], [476142, 476143], [492901, 492902],
+    [492920, 492920], [492923, 492924], [492928, 492930], [492937, 492937],
+    [492939, 492939], [492960, 492960]
+], range => between(b6, range[0], range[1]))
+
+func numberLength(number, brand) = brand == "amex" ? 15 : brand == "diners" ? 14 :
+    brand == "visa" && count(number) >= 6 && shortVisa(bin(number, 6)) ? 13 : 16
+func cvcLength(brand) = brand == "amex" || brand == "unknown" ? 4 : 3
+func doubledDigit(digit) = digit > 4 ? digit * 2 - 9 : digit * 2
+func luhnDigit(number, index) = (count(number) - index) % 2 == 0 ?
+    doubledDigit(text.number(substring(number, index, index + 1))) : text.number(substring(number, index, index + 1))
+func validChecksum(number) = sum(range(count(number)), index => luhnDigit(number, index)) % 10 == 0
+func completeNumber(number, brand) = count(number) == numberLength(number, brand)
+func validNumber(number, brand) = brand != "unknown" && validChecksum(number)
+func formatNumber(input) = groupDigits(text.digits(input))
+func groupDigits(number) = groupNumber(number, brand(number))
+func groupNumber(number, brand) = groupTo(number, brand == "amex" ? [[0, 4], [4, 10], [10, 15]] : [[0, 4], [4, 8], [8, 12], [12, 16]], numberLength(number, brand))
+func groupTo(number, groups, length) = join(filter(map(groups, group => substring(number, group[0], min(group[1], length))), part => part != ""), " ")
+
+func expiryDigits(digits) = count(digits) > 0 && count(digits) < 4 && prefix(digits, 1) > 1 ? "0" + digits : substring(digits, 0, 4)
+func formatExpiry(digits) = count(digits) > 2 ? substring(digits, 0, 2) + "/" + substring(digits, 2, 4) : digits
+func expiryMonth(date) = prefix(date, 2)
+func expiryYear(date) = text.number(substring(date, 3, 5)) ?? 0
+func expired(date, year, month) = expiryYear(date) < year || (expiryYear(date) == year && expiryMonth(date) < month)
+func expiryError(date) = count(date) != 5 ? "" :
+    expiryMonth(date) < 1 || expiryMonth(date) > 12 ? "Your_cards_expiration_month_is_invalid" :
+    form.month > 0 && expired(date, form.year, form.month) ? "Your_cards_expiration_year_is_invalid" : ""
+func cardError(number, brand, date, code) = completeNumber(number, brand) && !validNumber(number, brand) ? "Your_cards_number_is_invalid" :
+    expiryError(date) != "" ? expiryError(date) :
+    showCVCError || (count(code) == cvcLength(brand) && text.digits(code) != code) ? "Your_cards_security_code_is_invalid" : ""
+func utf16Prefix(input, limit) = count(input) == 0 || utf16(input) <= limit ? input :
+    substring(input, 0, firstOverflow(input, limit) < 0 ? limit : firstOverflow(input, limit))
+func firstOverflow(input, limit) = findIndex(range(min(count(input), limit)), i => utf16(substring(input, 0, i + 1)) > limit)
+func isPostalCharacter(char) = text.digits(char) != "" || upper(char) != lower(char)
+func postalBounds(input, indices) = count(indices) == 0 ? "" : substring(input, first(indices), last(indices) + 1)
+func trimPostal(input) = postalBounds(input, filter(range(count(input)), index => isPostalCharacter(substring(input, index, index + 1))))
+func hasNoPostalCodes(country) = contains([
+    "AE", "AG", "AN", "AO", "AW", "BF", "BI", "BJ", "BO", "BS", "BW", "BZ", "CD", "CF", "CG", "CI", "CK", "CM",
+    "DJ", "DM", "ER", "FJ", "GD", "GH", "GM", "GN", "GQ", "GY", "HK", "IE", "JM", "KE", "KI", "KM", "KN", "KP",
+    "LC", "ML", "MO", "MR", "MS", "MU", "MW", "NR", "NU", "PA", "QA", "RW", "SA", "SB", "SC", "SL", "SO", "SR",
+    "ST", "SY", "TF", "TK", "TL", "TO", "TT", "TV", "TZ", "UG", "VU", "YE", "ZA", "ZW"
+], country)
+func postalText(input) = country == "US" ? text.digits(input) : hasNoPostalCodes(country) ? input : trimPostal(input)
+func postalCode(input) = utf16Prefix(postalText(substring(input, 0, 64)), 12)
+
+on input(id, value) {
+    if !finished {
+        emit("invalidate")
+        if id == "number" {
+            number = formatNumber(value)
+            let digits = text.digits(number)
+            let kind = brand(digits)
+            cvc = substring(cvc, 0, cvcLength(kind))
+            showCVCError = false
+            if completeNumber(digits, kind) && cardError(digits, kind, expiry, cvc) == "" { ui.focus("expiry") }
+        } else if id == "expiry" {
+            expiry = formatExpiry(expiryDigits(text.digits(value)))
+            let digits = text.digits(number)
+            if count(expiry) == 5 && cardError(digits, brand(digits), expiry, cvc) == "" { ui.focus("cvc") }
+        } else if id == "cvc" {
+            let digits = text.digits(number)
+            let kind = brand(digits)
+            let limit = cvcLength(kind)
+            cvc = substring(text.digits(value), 0, limit)
+            showCVCError = count(trim(value)) == limit && count(cvc) < limit
+            if count(cvc) == limit && cardError(digits, kind, expiry, cvc) == "" {
+                if hasHolder { ui.focus("holder") }
+                else if hasZip { ui.focus("zip") }
+            }
+        } else if id == "holder" && hasHolder {
+            holder = utf16Prefix(upper(substring(value, 0, 255)), 255)
+        } else if id == "zip" && hasZip {
+            zip = postalCode(value)
+        }
+    }
+}
+
+on open(id) {
+    if id == "country" && hasCountry && !finished {
+        paymentCard.pickCountry("countryPicked", l10n("CheckoutInfo.ShippingInfoCountryPlaceholder"), country, form.countries)
+    }
+}
+
+on countryPicked(id) {
+    if !finished && hasCountry && id != country && any(form.countries, item => item.id == id) {
+        emit("invalidate")
+        country = id
+        zip = postalCode(zip)
+    }
+}
+
+on toggle(id) {
+    if id == "saveInfo" && !passwordMissing && !finished {
+        emit("invalidate")
+        saveInfo = !saveInfo
+    }
+}
+
+on invalidate() {
+    if pending {
+        pending = false
+        paymentCard.cancel()
+    }
+}
+
+on submit(id) { emit("primary") }
+
+on primary() {
+    if !pending && !finished {
+        let digits = text.digits(number)
+        let kind = brand(digits)
+        if !completeNumber(digits, kind) || !validNumber(digits, kind) {
+            ui.shake("number")
+        } else if count(expiry) != 5 || form.month == 0 || expiryError(expiry) != "" {
+            ui.shake("expiry")
+        } else if count(cvc) != cvcLength(kind) || text.digits(cvc) != cvc {
+            ui.shake("cvc")
+        } else if hasHolder && trim(holder) == "" {
+            ui.shake("holder")
+        } else if hasCountry && country == "" {
+            ui.reveal("country")
+        } else if hasZip && zip == "" {
+            ui.shake("zip")
+        } else {
+            request += 1
+            pending = true
+            paymentCard.tokenize("tokenized", request, [
+                "number": digits, "month": substring(expiry, 0, 2), "year": substring(expiry, 3, 5), "cvc": cvc,
+                "name": hasHolder ? holder : nil, "country": hasCountry ? country : nil, "zip": hasZip ? zip : nil
+            ])
+        }
+    }
+}
+
+on tokenized(id, token, error, cancelled) {
+    if pending && !finished && id == request {
+        pending = false
+        if token != nil {
+            finished = true
+            ui.done(["title": token.title, "data": token.data, "saveOnServer": saveInfo && !passwordMissing])
+        } else if cancelled != true {
+            if error != nil { ui.info(error) }
+            else { ui.info(l10n("Checkout.ErrorGeneric")) }
+        }
+    }
+}
+
+on close() {
+    emit("invalidate")
+    ui.done()
+}
+
+component CardNumber(text, image) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            TextField("1234 5678 1234 5678", text: text).id("number").fillWidth()
+                .onChange { emit("input", "number", newValue) }.onTap { emit("submit", "number") }
+        }.padding(leading: 40, top: 12, bottom: 11).fillWidth()
+        VStack(spacing: 0) { Image(image).frame(width: 32, height: 21) }.padding(top: 7)
+    }.padding(h: 14).fillWidth()
+}
+
+component BillingRow(label, id) {
+    HStack(spacing: 0) {
+        Text(label).font(.body).color(.text).padding(top: id == "country" ? 3 : 0, bottom: id == "country" ? 0 : 1).frame(width: 104).align(.leading)
+        content
+    }.padding(h: 14).fillWidth()
+}
+
+Screen {
+    let digits = text.digits(number)
+    let cardBrand = brand(digits)
+    let error = cardError(digits, cardBrand, expiry, cvc)
+    SectionGap().frame(height: 10)
+    Header(text: l10n("Checkout.NewCard.PaymentCard"))
+    Card {
+        CardNumber(text: $number, image: "icon.paymentCard." + cardBrand)
+        RowSeparator()
+        InputRow(text: $expiry, id: "expiry", placeholder: "MM/YY")
+        RowSeparator()
+        InputRow(text: $cvc, id: "cvc", placeholder: "CVC")
+    }
+    if error != "" { InputError(text: l10n(error)) }
+    if hasHolder {
+        SectionGap()
+        Header(text: l10n("Checkout.NewCard.CardholderNameTitle"))
+        Card {
+            InputRow(text: $holder, id: "holder", placeholder: l10n("Checkout.NewCard.CardholderNamePlaceholder"), limit: 255)
+        }
+    }
+    if hasCountry || hasZip {
+        SectionGap()
+        Header(text: l10n("Checkout.NewCard.PostcodeTitle"))
+        Card {
+            if hasCountry {
+                let label = l10n("CheckoutInfo.ShippingInfoCountryPlaceholder")
+                let selected = find(form.countries, item => item.id == country)
+                BillingRow(label: label, id: "country") {
+                    Text(selected.title ?? label).font(.body).color(selected == nil ? "secondary" : "text").padding(top: 3)
+                    Spacer()
+                }.frame(height: 41).pressColor(.highlight).accessibility(label, role: "button", value: selected.title ?? "")
+                    .id("country").onTap { emit("open", "country") }
+                if hasZip { RowSeparator() }
+            }
+            if hasZip {
+                let label = l10n("Checkout.NewCard.PostcodePlaceholder")
+                BillingRow(label: label, id: "zip") {
+                    TextField(label, text: $zip).id("zip").fillWidth()
+                        .onChange { emit("input", "zip", newValue) }.onTap { emit("submit", "zip") }
+                }.padding(top: 12, bottom: 11)
+            }
+        }
+    }
+    SectionGap()
+    Card {
+        SwitchRow(title: l10n("CheckoutInfo.SaveInfo"), on: saveInfo, id: "saveInfo", enabled: !passwordMissing)
+    }
+    Footer(text: l10n(passwordMissing ? "Checkout.2FA.Text" : "Checkout.NewCard.SaveInfoHelp"))
+}

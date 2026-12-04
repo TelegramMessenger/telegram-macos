@@ -15,7 +15,6 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "InlineStickers", path: "../InlineStickers"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
     ],
@@ -24,7 +23,6 @@ let package = Package(
             name: "TelegramUtils",
             dependencies: common + [
                                     .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
-                                    .product(name: "InlineStickers", package: "InlineStickers", condition: nil),
                                     .product(name: "TelegramContext", package: "TelegramContext", condition: nil)],
             path: "Sources/TelegramUtils"),
         .target(

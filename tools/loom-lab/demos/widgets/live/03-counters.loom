@@ -1,0 +1,43 @@
+title "Launch counters"
+import time
+import format
+state run = 0
+state t = 0 from time.tick(33, 50, run)
+state hours = [120, 95, 80, 70, 90, 180, 420, 900, 1400, 1650, 1700, 1850, 1900, 1750, 1600, 1500, 1450, 1300, 1200, 1100, 980, 820, 700, 560]
+
+component Num(value, label, delta) {
+    VStack(spacing: 0, alignment: .leading) {
+        Text(value).font(size: 26, weight: .heavy).monospaced()
+        Text(label).font(size: 11).color(.muted).padding(top: 2)
+        Text(delta).font(size: 11, weight: .bold).color(.green)
+    }.padding(h: 8, v: 10).fillWidth().grow().background("#7f7f7f1f").cornerRadius(12)
+}
+
+component Nums(e) {
+    HStack(spacing: 8) {
+        Num(value: format.number(18432 * e), label: "Installs", delta: "+212% vs avg")
+        Num(value: fixed(4.87 * e, 2), label: "Rating", delta: "1,204 reviews")
+        Num(value: "€" + format.number(96300 * e), label: "Revenue", delta: "goal €80k")
+    }.padding(top: 10)
+}
+
+component Eased(x) { Nums(e: 1 - (1 - x) * (1 - x) * (1 - x)) }
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Launch day so far").font(size: 16, weight: .bold)
+            Spacer()
+            Text(t * 33 < (run > 0 ? 1400 : 1600) ? "updating" : "live").font(size: 11).color(.muted)
+        }
+        Eased(x: min(1, max(0, t * 33 - (run > 0 ? 0 : 200)) / 1400))
+        HStack(spacing: 2, alignment: .bottom) {
+            for h, i in hours {
+                Rect().frame(height: h * 56 / 1900).grow().fill(i == 23 ? .green : .blue).cornerRadius(2).anchor(.bottom).keyframes(height: [0, h * 56 / 1900], duration: 1.4 / 24, delay: (run > 0 ? 0 : 0.2) + i * 1.4 / 24, restart: run)
+            }
+        }.frame(height: 68).fillWidth().padding(top: 12)
+        HStack(spacing: 0) { Text("00:00"); Spacer(); Text("installs per hour"); Spacer(); Text("now") }.font(size: 11).color(.muted).padding(top: 3)
+        HStack { Spacer(); Text("Replay").font(size: 14, weight: .semibold).padding(h: 14, v: 6).background("#7f7f7f1f").cornerRadius(9).pressColor("#7f7f7f38").onTap { run += 1 } }.padding(top: 10)
+    }.padding(h: 14, v: 12).frame(width: 392).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).fillWidth().fillHeight()

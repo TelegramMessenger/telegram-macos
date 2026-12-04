@@ -1,3 +1,4 @@
+import Cocoa
 import Foundation
 import TelegramCallsCore
 import TGUIKit
@@ -8,12 +9,26 @@ import TelegramCore
 import AlertsUI
 import Localization
 import SelectPeersUI
-import ShortPeerRow
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import InviteLinksUI
 import HiddenChats
+
+extension GroupCallTheme {
+    static var selectPeersTheme: SelectPeersBehavior.CustomTheme {
+        .init(backgroundColor: GroupCallTheme.membersColor,
+              grayBackground: GroupCallTheme.windowBackground,
+              highlightColor: GroupCallTheme.windowBackground.withAlphaComponent(0.25),
+              borderColor: GroupCallTheme.memberSeparatorColor,
+              accentColor: GroupCallTheme.blueStatusColor,
+              textColor: NSColor(rgb: 0xffffff),
+              grayTextColor: GroupCallTheme.grayStatusColor,
+              underSelectedColor: NSColor(rgb: 0xffffff),
+              accentSelectColor: GroupCallTheme.blueStatusColor.darker(),
+              redColor: GroupCallTheme.speakLockedColor,
+              appearance: darkPalette.appearance)
+    }
+}
 
 private struct InvitationPeer : Equatable {
     let peer: Peer
@@ -42,12 +57,11 @@ private struct InvitationPeer : Equatable {
 
 public final class GroupCallAddMembersBehaviour : SelectPeersBehavior {
     fileprivate let data: GroupCallUIController.UIData
-    private let disposable = MetaDisposable()
     private let window: Window
     public init(data: GroupCallUIController.UIData, window: Window) {
         self.data = data
         self.window = window
-        super.init(settings: [], excludePeerIds: [], limit: 1, customTheme: { GroupCallTheme.customTheme })
+        super.init(settings: [], excludePeerIds: [], limit: 1, customTheme: { GroupCallTheme.selectPeersTheme })
     }
     
     private let cachedContacts:Atomic<[PeerId]> = Atomic(value: [])
@@ -205,19 +219,19 @@ public final class GroupCallAddMembersBehaviour : SelectPeersBehavior {
                     if let linkInvation = linkInvation, let peer = peer {
                         if peer.groupAccess.canMakeVoiceChat {
                             if peer.isSupergroup, isUnmutedForAll {
-                                entries.append(.actionButton(strings().voiceChatInviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
+                                entries.append(.actionButton(L.voiceChat.inviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
                             } else {
-                                entries.append(.actionButton(strings().voiceChatInviteCopyListenersLink, GroupCallTheme.invite_listener, 0, customTheme(), linkInvation, true, theme.colors.accent))
-                                entries.append(.actionButton(strings().voiceChatInviteCopySpeakersLink, GroupCallTheme.invite_speaker, 1, customTheme(), linkInvation, true, theme.colors.accent))
+                                entries.append(.actionButton(L.voiceChat.inviteCopyListenersLink, GroupCallTheme.invite_listener, 0, customTheme(), linkInvation, true, theme.colors.accent))
+                                entries.append(.actionButton(L.voiceChat.inviteCopySpeakersLink, GroupCallTheme.invite_speaker, 1, customTheme(), linkInvation, true, theme.colors.accent))
                             }
                         } else if peer.groupAccess.canAddMembers {
-                            entries.append(.actionButton(strings().voiceChatInviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
+                            entries.append(.actionButton(L.voiceChat.inviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
                         }
                     }
                 }
                 
                 if !members.0.isEmpty  {
-                    entries.append(.separator(index, customTheme(), strings().voiceChatInviteGroupMembers))
+                    entries.append(.separator(index, customTheme(), L.voiceChat.inviteGroupMembers))
                     index += 1
                 }
                 
@@ -228,7 +242,7 @@ public final class GroupCallAddMembersBehaviour : SelectPeersBehavior {
                 }
                 
                 if !members.1.isEmpty {
-                    entries.append(.separator(index, customTheme(), strings().voiceChatInviteContacts))
+                    entries.append(.separator(index, customTheme(), L.voiceChat.inviteContacts))
                     index += 1
                 }
                 
@@ -238,7 +252,7 @@ public final class GroupCallAddMembersBehaviour : SelectPeersBehavior {
                 }
                 
                 if !members.2.isEmpty {
-                    entries.append(.separator(index, customTheme(), strings().voiceChatInviteGlobalSearch))
+                    entries.append(.separator(index, customTheme(), L.voiceChat.inviteGlobalSearch))
                     index += 1
                 }
                 
@@ -269,18 +283,17 @@ public final class GroupCallAddMembersBehaviour : SelectPeersBehavior {
 
 public final class GroupCallInviteMembersBehaviour : SelectPeersBehavior {
     fileprivate let data: GroupCallUIController.UIData
-    private let disposable = MetaDisposable()
     private let window: Window
     private let isConference: Bool
     public init(data: GroupCallUIController.UIData, window: Window, isConference: Bool, limit: Int32) {
         self.data = data
         self.isConference = isConference
         self.window = window
-        super.init(settings: [.excludeBots, .contacts, .remote], excludePeerIds: [], limit: limit, customTheme: { GroupCallTheme.customTheme })
+        super.init(settings: [.excludeBots, .contacts, .remote], excludePeerIds: [], limit: limit, customTheme: { GroupCallTheme.selectPeersTheme })
     }
     
     public override var okTitle: String? {
-        return strings().voiceChatInviteInvite
+        return L.voiceChat.inviteInvite
     }
     
     private let cachedContacts:Atomic<[PeerId]> = Atomic(value: [])
@@ -303,9 +316,9 @@ public final class GroupCallInviteMembersBehaviour : SelectPeersBehavior {
         let isConference = self.isConference
         
         
-        let rightActions:ShortPeerRowItem.RightActions
+        let rightActions:SelectPeerRightActions
         if isConference {
-            rightActions = .init(actions: [.init(icon: TelegramThemeHooks.shared.image(.iconPeerVideoCall).precomposed(customTheme().accentColor), index: 0, accessibilityLabel: strings().voiceOverCommonVideoCall), .init(icon: TelegramThemeHooks.shared.image(.iconPeerAudioCall).precomposed(customTheme().accentColor), index: 1, accessibilityLabel: strings().voiceOverCommonCall)], callback: { [weak data, weak self] peerId, index in
+            rightActions = .init(actions: [.init(icon: TelegramThemeHooks.shared.image(.iconPeerVideoCall).precomposed(customTheme().accentColor), index: 0, accessibilityLabel: L.voiceOver.commonVideoCall), .init(icon: TelegramThemeHooks.shared.image(.iconPeerAudioCall).precomposed(customTheme().accentColor), index: 1, accessibilityLabel: L.voiceOver.commonCall)], callback: { [weak data, weak self] peerId, index in
                 _ = data?.call.invitePeer(peerId, isVideo: index == 0)
                 if let window = self?.window {
                     closeAllModals(window: window)
@@ -422,22 +435,22 @@ public final class GroupCallInviteMembersBehaviour : SelectPeersBehavior {
                         if let peer, peer.addressName != nil {
                             if peer.groupAccess.canMakeVoiceChat {
                                 if peer.isSupergroup, isUnmutedForAll {
-                                    entries.append(.actionButton(strings().voiceChatInviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
+                                    entries.append(.actionButton(L.voiceChat.inviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
                                 } else {
-                                    entries.append(.actionButton(strings().voiceChatInviteCopyListenersLink, GroupCallTheme.invite_listener, 0, customTheme(), linkInvation, true, theme.colors.accent))
-                                    entries.append(.actionButton(strings().voiceChatInviteCopySpeakersLink, GroupCallTheme.invite_speaker, 1, customTheme(), linkInvation, true, theme.colors.accent))
+                                    entries.append(.actionButton(L.voiceChat.inviteCopyListenersLink, GroupCallTheme.invite_listener, 0, customTheme(), linkInvation, true, theme.colors.accent))
+                                    entries.append(.actionButton(L.voiceChat.inviteCopySpeakersLink, GroupCallTheme.invite_speaker, 1, customTheme(), linkInvation, true, theme.colors.accent))
                                 }
                             } else {
-                                entries.append(.actionButton(strings().voiceChatInviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
+                                entries.append(.actionButton(L.voiceChat.inviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
                             }
                         } else {
-                            entries.append(.actionButton(strings().voiceChatInviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
+                            entries.append(.actionButton(L.voiceChat.inviteCopyInviteLink, GroupCallTheme.invite_link, 0, customTheme(), linkInvation, true, theme.colors.accent))
                         }
                     }
                 }
                 
                 if !members.0.isEmpty {
-                    entries.append(.separator(index, customTheme(), strings().voiceChatInviteChats))
+                    entries.append(.separator(index, customTheme(), L.voiceChat.inviteChats))
                     index += 1
                 }
                 
@@ -447,7 +460,7 @@ public final class GroupCallInviteMembersBehaviour : SelectPeersBehavior {
                 }
                 
                 if !members.1.isEmpty {
-                    entries.append(.separator(index, customTheme(), strings().voiceChatInviteGlobalSearch))
+                    entries.append(.separator(index, customTheme(), L.voiceChat.inviteGlobalSearch))
                     index += 1
                 }
                 
@@ -483,7 +496,7 @@ public func GroupCallAddmembers(_ data: GroupCallUIController.UIData, window: Wi
         } ?? []
         let remaining = conferenceInvitationCapacity(limit: Int(limit), participantCount: members?.totalCount ?? 1, participantPeerIds: participants, invitedPeerIds: invited.map { $0.id })
         guard remaining > 0 else {
-            alert(for: window, info: strings().voiceChatChatFullAlertText)
+            alert(for: window, info: L.voiceChat.chatFullAlertText)
             return .complete()
         }
         return groupCallAddmembers(data, window: window, conferenceLimit: Int32(remaining))
@@ -496,15 +509,15 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: W
     let title: String
     let limit: Int32
     if data.call.isConference {
-        title = strings().voiceChatInviteConferenceTitle
+        title = L.voiceChat.inviteConferenceTitle
         limit = conferenceLimit ?? 1
         behaviour = GroupCallInviteMembersBehaviour(data: data, window: window, isConference: true, limit: limit)
     } else if let peer = data.call.peer, peer.isChannel {
-        title = strings().voiceChatInviteChannelsTitle
+        title = L.voiceChat.inviteChannelsTitle
         behaviour = GroupCallInviteMembersBehaviour(data: data, window: window, isConference: false, limit: 100)
         limit = 100
     } else {
-        title = strings().voiceChatInviteTitle
+        title = L.voiceChat.inviteTitle
         behaviour = GroupCallAddMembersBehaviour(data: data, window: window)
         limit = 1
     }
@@ -528,7 +541,7 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: W
                     return (user: $0.getPeer(peerId), chat: $0.getPeer(callPeerId))
                 } |> deliverOnMainQueue |> mapToSignal { [weak window] values in
                     if let window = window {
-                        return verifyAlertSignal(for: window, information: strings().voiceChatInviteMemberToGroupFirstText(values.user?.displayTitle ?? "", values.chat?.displayTitle ?? ""), ok: strings().voiceChatInviteMemberToGroupFirstAdd, presentation: TelegramThemeHooks.shared.darkAppearance()) |> filter { $0 == .basic }
+                        return verifyAlertSignal(for: window, information: L.voiceChat.inviteMemberToGroupFirstText(values.user?.displayTitle ?? "", values.chat?.displayTitle ?? ""), ok: L.voiceChat.inviteMemberToGroupFirstAdd, presentation: TelegramThemeHooks.shared.darkAppearance()) |> filter { $0 == .basic }
                             |> take(1)
                         |> mapToSignal { _ in
                             if peerId.namespace == Namespaces.Peer.CloudChannel {
@@ -576,14 +589,14 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: W
                             if peer.isSupergroup && isUnmutedForAll {
                                 third = nil
                             } else {
-                                third = strings().voiceChatInviteConfirmThird
+                                third = L.voiceChat.inviteConfirmThird
                             }
                         } else {
                             third = nil
                         }
                         
                         if let third = third {
-                            verifyAlert(for: window, header: strings().voiceChatInviteConfirmHeader, information: strings().voiceChatInviteConfirmText, ok: strings().voiceChatInviteConfirmOK, cancel: strings().modalCancel, option: third, successHandler: { result in
+                            verifyAlert(for: window, header: L.voiceChat.inviteConfirmHeader, information: L.voiceChat.inviteConfirmText, ok: L.voiceChat.inviteConfirmOK, cancel: L.modal.cancel, option: third, successHandler: { result in
                                 
                                 let link: String
                                 switch result {
@@ -638,14 +651,14 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: W
                             } else if let speakerLink = links.speakerLink  {
                                 copyToClipboard(speakerLink)
                             }
-                            showModalText(for: window, text: strings().shareLinkCopied)
+                            showCallTextNotice(for: window, text: L.share.linkCopied)
                         }
                     })
                 } else if let callPeerId {
                     _ = showModalProgress(signal: permanentExportedInvitation(context: context, peerId: callPeerId), for: window).start(next: { [weak window] link in
-                        if let link = link, let window = window, let link = link._invitation {
-                            copyToClipboard(link.link)
-                            showModalText(for: window, text: strings().shareLinkCopied)
+                        if let link = link, let window = window, case let .link(url, _, _, _, _, _, _, _, _, _, _, _, _) = link {
+                            copyToClipboard(url)
+                            showCallTextNotice(for: window, text: L.share.linkCopied)
                         }
                     })
                 }
@@ -658,7 +671,7 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: W
                     } else if let speakerLink = links.speakerLink  {
                         copyToClipboard(speakerLink)
                     }
-                    showModalText(for: window, text: strings().shareLinkCopied)
+                    showCallTextNotice(for: window, text: L.share.linkCopied)
                 }
             })
         }

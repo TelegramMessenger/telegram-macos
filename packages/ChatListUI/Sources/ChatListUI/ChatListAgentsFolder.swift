@@ -6,7 +6,7 @@ import TelegramCore
 public enum ChatListAgentsFolder {
     public static let id: Int32 = 1_000_000_001
 
-    public static let filter: ChatListFilter = .filter(id: id, title: ChatFolderTitle(text: strings().chatListAgentsFolderAgents, entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: true, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil))
+    public static let filter: ChatListFilter = .filter(id: id, title: ChatFolderTitle(text: L.chatList.agentsFolderAgents, entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: true, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil))
 
     public static func isAgents(_ filter: ChatListFilter) -> Bool {
         if case let .filter(id, _, _, _) = filter {

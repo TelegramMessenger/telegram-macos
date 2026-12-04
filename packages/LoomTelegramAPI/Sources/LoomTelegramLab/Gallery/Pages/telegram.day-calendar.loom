@@ -1,0 +1,242 @@
+import telegram
+import store
+
+title "Messages on a Day"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state savedMessage = nil from store.watch("telegram.demo.messageId", nil)
+state selected = nil
+state selectedDay = 23
+state tzOffset = 0
+state cursor = nil
+state targetMessageId = nil
+state styleSlug = "formal"
+
+state chats = "__loading__" from telegram.chats.list(folder: "root", count: 8)
+state dayPage = "__loading__" from telegram.messages.forDay(peerId: selected, date: "2026-11-" + padStart(str(selectedDay), 2, "0"), tzOffset: tzOffset, count: 20, cursor: cursor)
+state atTimeId = "__loading__" from telegram.messages.findAtTime(peerId: selected, threadId: nil, timestamp: 1793491200 + (selectedDay - 1) * 86400 + 43200 - tzOffset)
+state author = "__loading__" from telegram.messages.author(id: targetMessageId)
+state readStats = "__loading__" from telegram.messages.readStats(id: targetMessageId)
+state album = "__loading__" from telegram.messages.group(messageId: targetMessageId)
+state summary = "__loading__" from telegram.messages.summary(messageId: targetMessageId)
+state translation = "__loading__" from telegram.messages.translationAvailability(peerId: selected)
+state transcription = "__loading__" from telegram.messages.transcriptionLanguages(peerId: selected)
+state styleExample = "__loading__" from telegram.messages.styleExample(slug: styleSlug, num: 0)
+state downloaded = "__loading__" from telegram.messages.download(messageId: targetMessageId)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selected = savedPeer
+    }
+    if name == "savedMessage" && savedMessage != nil && targetMessageId == nil {
+        targetMessageId = savedMessage
+    }
+    if name == "chats" && selected == nil && chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+        selected = chats.items[0].peerId
+    }
+    if name == "dayPage" && dayPage != "__loading__" && dayPage != nil && count(dayPage.items ?? []) > 0 && targetMessageId == nil {
+        targetMessageId = dayPage.items[0].id
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Messages on a Day").font(.title)
+            Text("Calendar day picker with timezone offset, pagination, read stats, translation and summary").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Chat & Timezone", note: selected ?? "No chat") {
+            if chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        for chat in slice(chats.items ?? [], 0, 50) key chat.id {
+                            let active = selected == chat.peerId
+                            Text(chat.title ?? chat.peer.title ?? chat.peerId)
+                                .font(.caption)
+                                .padding(h: 10, v: 5)
+                                .background(active ? .accent : .surface)
+                                .color(active ? .accentText : .text)
+                                .cornerRadius(12)
+                                .onTap {
+                                    selected = chat.peerId
+                                    cursor = nil
+                                    targetMessageId = nil
+                                    dayPage = "__loading__"
+                                    store.set("telegram.demo.peerId", chat.peerId)
+                                }
+                        }
+                    }
+                }.frame(height: 30)
+            }
+            HStack(spacing: 6) {
+                Text("UTC Offset").font(.caption).color(.secondary)
+                for tz in [["label": "UTC-8", "sec": -28800], ["label": "UTC", "sec": 0], ["label": "UTC+4", "sec": 14400], ["label": "UTC+9", "sec": 32400]] key tz.label {
+                    let on = tzOffset == tz.sec
+                    Text(tz.label).font(.caption).padding(h: 8, v: 4).background(on ? .accent : .surface).color(on ? .accentText : .text).cornerRadius(8).onTap {
+                        tzOffset = tz.sec
+                        cursor = nil
+                        dayPage = "__loading__"
+                    }.id("tz-" + tz.label)
+                }
+            }
+        }
+
+        PanelBox(heading: "November 2026", note: "2026-11-\(padStart(str(selectedDay), 2, "0"))") {
+            Grid(columns: 7, spacing: 6) {
+                for wd in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] key wd {
+                    Text(wd).font(size: 11).color(.secondary).textAlign(.center).fillWidth()
+                }
+                for d in range(30) key d {
+                    let dayNum = d + 1
+                    let active = selectedDay == dayNum
+                    Text("\(dayNum)")
+                        .font(.caption)
+                        .bold(active)
+                        .textAlign(.center)
+                        .padding(v: 6)
+                        .background(active ? .accent : .surface)
+                        .color(active ? .accentText : .text)
+                        .cornerRadius(8)
+                        .fillWidth()
+                        .onTap {
+                            selectedDay = dayNum
+                            cursor = nil
+                            dayPage = "__loading__"
+                        }
+                        .id("day-\(dayNum)")
+                }
+            }.id("calendar-grid")
+            HStack(spacing: 8) {
+                Text("Noon anchor ID:").font(.caption).color(.secondary)
+                Text(atTimeId == "__loading__" ? "Looking up…" : (atTimeId ?? "None")).font(.caption).monospaced().id("find-at-time")
+            }
+        }
+
+        PanelBox(heading: "Messages for 2026-11-\(padStart(str(selectedDay), 2, "0"))", note: cursor == nil ? "Page 1" : "Paginated") {
+            if selected == nil {
+                StateBanner(kind: "empty", message: "Pick a chat to browse messages by calendar day.")
+            } else if dayPage == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading day messages…").id("day-loading")
+            } else if dayPage == nil {
+                StateBanner(kind: "error", message: "Could not load day messages (check date or permissions).").id("day-error")
+            } else if count(dayPage.items ?? []) == 0 {
+                StateBanner(kind: "empty", message: "No messages sent on 2026-11-\(padStart(str(selectedDay), 2, "0")).").id("day-empty")
+            } else {
+                ScrollView {
+                    List(spacing: 6) {
+                        for msg in dayPage.items ?? [] key msg.id {
+                            HStack(spacing: 8) {
+                                VStack(spacing: 2, alignment: .leading) {
+                                    Text(msg.text ?? "").font(.body)
+                                    Text(msg.id).font(size: 10).monospaced().color(.secondary)
+                                }
+                                Spacer()
+                                if msg.timestamp != nil {
+                                    Text(formatDate(msg.timestamp, "time")).font(.caption).color(.secondary)
+                                }
+                            }
+                            .padding(8)
+                            .background(targetMessageId == msg.id ? color(.accent, opacity: 0.14) : .surface)
+                            .cornerRadius(8)
+                            .fillWidth()
+                            .onTap { targetMessageId = msg.id }
+                            .id("msg-" + msg.id)
+                        }
+                    }
+                }.frame(height: 170)
+                if dayPage.hasEarlier == true && dayPage.nextCursor != nil {
+                    Button("Load more earlier on this day") {
+                        cursor = dayPage.nextCursor
+                        dayPage = "__loading__"
+                    }.id("day-load-more")
+                }
+            }
+        }
+
+        PanelBox(heading: "Message Details, Summary & Translation", note: targetMessageId ?? "Select a message") {
+            HStack(spacing: 12) {
+                VStack(spacing: 3, alignment: .leading) {
+                    Text("Author").font(.caption).color(.secondary)
+                    Text(author != "__loading__" && author != nil ? (author.title ?? "Unknown") : "—").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+                VStack(spacing: 3, alignment: .leading) {
+                    Text("Read by").font(.caption).color(.secondary)
+                    Text(readStats != "__loading__" && readStats != nil ? "\(count(readStats.peers ?? [])) peers" : "—").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+                VStack(spacing: 3, alignment: .leading) {
+                    Text("Album items").font(.caption).color(.secondary)
+                    Text(album != "__loading__" && album != nil ? "\(count(album))" : "0").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+            }
+            if summary != "__loading__" && summary != nil {
+                VStack(spacing: 4, alignment: .leading) {
+                    if summary.hasSummary == true {
+                        Text("Summary: \(summary.summaryText ?? "")").font(.caption)
+                    }
+                    if summary.hasTranslation == true {
+                        Text("Translation (\(summary.translationToLang ?? "")): \(summary.translationText ?? "")").font(.caption).color(.accent)
+                    }
+                }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+            }
+            HStack(spacing: 8) {
+                if translation != "__loading__" && translation != nil {
+                    Text("Translate: manual=\(translation.manualEnabled == true ? "on" : "off"), auto=\(translation.autoEnabled == true ? "on" : "off"), summary=\(translation.summaryEnabled == true ? "on" : "off")")
+                        .font(.caption).color(.secondary)
+                }
+            }
+            HStack(spacing: 8) {
+                Text("Transcription languages: \(transcription != "__loading__" && transcription != nil ? count(transcription) : 0)").font(.caption).color(.secondary)
+                Spacer()
+                Text("Download check: \(downloaded != "__loading__" && downloaded != nil ? "ready" : "none")").font(.caption).color(.secondary)
+            }
+            if styleExample != "__loading__" && styleExample != nil {
+                Text("Compose style (\(styleSlug)): \"\(styleExample.original ?? "")\" → \"\(styleExample.example ?? "")\"").font(.caption).color(.secondary)
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.chats.list (live)",
+            "telegram.messages.forDay (live)",
+            "telegram.messages.findAtTime (once)",
+            "telegram.messages.author (once)",
+            "telegram.messages.readStats (once)",
+            "telegram.messages.group (live)",
+            "telegram.messages.summary (live)",
+            "telegram.messages.translationAvailability (live)",
+            "telegram.messages.transcriptionLanguages (once)",
+            "telegram.messages.styleExample (once)",
+            "telegram.messages.download (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

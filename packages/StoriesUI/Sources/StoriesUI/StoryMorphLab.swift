@@ -266,9 +266,9 @@ private final class StoryMorphLabSession {
             return false
         }
         let peerId = self.context.peerId
-        StoriesHooks.shared.showListStory(self.context, list, peerId, StoryInitialIndex(peerId: peerId, id: id, messageId: nil, takeControl: { [weak control] _, _, _ in
+        AppActions.perform(.storiesShowListStory, self.context, (list, peerId, StoryInitialIndex(peerId: peerId, id: id, messageId: nil, takeControl: { [weak control] _, _, _ in
             return control
-        }))
+        }), nil))
         return true
     }
 

@@ -34,18 +34,18 @@ public extension LocalAgentCommunityRequestsEnvironment {
     }
 
     func reviewCommunityRequest(_ community: LocalAgentChat, chat: LocalAgentChat, approve: Bool) -> String? {
-        return L10n.communityRequestsActionsReviewUnavailable
+        return L.communityRequestsActions.reviewUnavailable
     }
 }
 
 extension LocalAgentActionDispatcher {
     func performCommunityRequests(_ operation: String, community: LocalAgentChat, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError> {
         guard let requests = environment.communityRequests(community) else {
-            return .failure(.failed(L10n.communityRequestsActionsLoadFailed(community.title)))
+            return .failure(.failed(L.communityRequestsActions.loadFailed(community.title)))
         }
         if operation == "requests" {
-            return confirmIfNeeded(rule, request(L10n.communityRequestsActionsViewRequests(community.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
-                .success(["community": community.json, "requests": requests.filter { !permissions.isBlocked($0.chat) }.map(\.json), "note": requests.isEmpty ? L10n.communityRequestsActionsEmptyRequests : L10n.communityRequestsActionsReviewRequestsNote])
+            return confirmIfNeeded(rule, request(L.communityRequests.actionsViewRequests(community.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                .success(["community": community.json, "requests": requests.filter { !permissions.isBlocked($0.chat) }.map(\.json), "note": requests.isEmpty ? L.communityRequestsActions.emptyRequests : L.communityRequestsActions.reviewRequestsNote])
             }
         }
         let wanted = (LocalAgentActionDispatcher.string(params["chat"]) ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
@@ -53,8 +53,8 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("chat is the id or title of a chat waiting to join; action requests lists them"))
         }
         let approve = operation == "approve"
-        let text = approve ? L10n.communityRequestsActionsApproveConfirmation(request.chat.title, community.title, request.requestedBy.isEmpty ? L10n.communityRequestsActionsRequested : request.requestedBy + L10n.communityRequestsActionsAsked) : L10n.communityRequestsActionsDeclineConfirmation(request.chat.title, community.title)
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: approve ? L10n.communityRequestsActionsAddChatToCommunity : L10n.communityRequestsActionsDeclineRequest, text: text, actionTitle: approve ? L10n.communityRequestsActionsAdd : L10n.communityRequestsActionsDecline)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        let text = approve ? L.communityRequests.actionsApproveConfirmation(request.chat.title, community.title, request.requestedBy.isEmpty ? L.communityRequests.actionsRequested : request.requestedBy + L.communityRequests.actionsAsked) : L.communityRequests.actionsDeclineConfirmation(request.chat.title, community.title)
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: approve ? L.communityRequests.actionsAddChatToCommunity : L.communityRequests.actionsDeclineRequest, text: text, actionTitle: approve ? L.communityRequests.actionsAdd : L.communityRequests.actionsDecline)).flatMap { () -> Result<Any, LocalAgentActionError> in
             if let error = self.environment.reviewCommunityRequest(community, chat: request.chat, approve: approve) {
                 return .failure(.failed(error))
             }
@@ -90,19 +90,19 @@ extension TelegramAgentEnvironment {
             }
             |> then(.single(nil))
         guard let outcome = wait(signal |> take(1), timeout: 20) else {
-            return L10n.communityRequestsActionsRequestFailed
+            return L.communityRequestsActions.requestFailed
         }
         switch outcome {
         case .none:
             return nil
         case .adminRequired?:
-            return L10n.communityRequestsActionsAdminRequired(community.title)
+            return L.communityRequestsActions.adminRequired(community.title)
         case .peersTooMuch?:
-            return L10n.communityRequestsActionsChatLimitReached(community.title)
+            return L.communityRequestsActions.chatLimitReached(community.title)
         case let .serverProvided(text)?:
             return text
         case .generic?:
-            return L10n.communityRequestsActionsChangeFailed
+            return L.communityRequestsActions.changeFailed
         }
     }
 }

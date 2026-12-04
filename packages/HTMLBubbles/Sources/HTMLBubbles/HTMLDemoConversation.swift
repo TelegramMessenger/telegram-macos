@@ -34,10 +34,6 @@ public final class HTMLDemoConversation {
         return participants.first(where: { $0.isMe })
     }
 
-    public var firstOther: HTMLDemoParticipant? {
-        return participants.first(where: { !$0.isMe })
-    }
-
     public func participant(_ id: String) -> HTMLDemoParticipant? {
         return participants.first(where: { $0.id == id })
     }

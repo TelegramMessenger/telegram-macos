@@ -63,5 +63,11 @@ public extension TelegramThemeSettings {
 }
 
 public func coreMessageMainPeer(_ message: Message) -> Peer? {
-    return messageMainPeer(.init(message))?._asPeer()
+    guard let peer = message.peers[message.id.peerId] else {
+        return nil
+    }
+    if let secretChat = peer as? TelegramSecretChat {
+        return message.peers[secretChat.regularPeerId]
+    }
+    return peer
 }

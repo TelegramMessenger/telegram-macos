@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentLoopTests: XCTestCase {
+final class LocalAgentLoopTests: LocalAgentTestCase {
     func testALoopFromTeleharnessBecomesItsCardData() throws {
         let loop = try XCTUnwrap(LocalAgentLoop(["id": 3, "title": "check the deploy", "pace": "fixed", "pace_text": "every 5 min", "next": 1_800_000_300, "runs": 4, "quiet": 2, "running": false, "reason": ""]))
         XCTAssertEqual(loop, LocalAgentLoop(id: 3, title: "check the deploy", paceText: "every 5 min", selfPaced: false, next: 1_800_000_300, runs: 4, quiet: 2, running: false, reason: nil))

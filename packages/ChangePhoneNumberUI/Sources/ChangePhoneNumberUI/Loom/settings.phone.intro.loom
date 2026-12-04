@@ -1,0 +1,30 @@
+meta analytics = "settings.account.phone_number"
+meta background = "card"
+meta ready = "ready"
+//TODOLOOM(E-081): Pushed Loom pages need a way to hide the native Back button.
+
+import changePhoneIntro
+import ui
+
+state intro = ["ready": false, "phone": nil, "sticker": false] from changePhoneIntro.state()
+state ready = false
+state title = ""
+
+on change(name) {
+    if name == "intro" {
+        title = intro.phone ?? ""
+        ready = intro.ready
+    }
+}
+
+VStack(spacing: 0) {
+    if intro.sticker {
+        Media("lottie:change_sim").frame(width: 120, height: 120).accessibility(role: "none")
+    }
+    Text(l10n("ChangePhoneNumber.Intro.Description")).font(.body).color(.secondary).textAlign(.center).markdown().padding(h: 30, top: 10)
+    Spacer()
+    TextButton(title: l10n("Navigation.Next"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03)
+        .pixelCenter("round").fillWidth().margin(h: 30).id("next")
+        .onTap { ui.info(l10n("ChangePhone.UseMobile")) }
+    Spacer().frame(height: 80)
+}.padding(top: 10).fillWidth().fillHeight()

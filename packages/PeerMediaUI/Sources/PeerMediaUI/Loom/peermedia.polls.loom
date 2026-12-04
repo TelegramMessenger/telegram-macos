@@ -1,0 +1,43 @@
+meta analytics = "peer_info.media.polls"
+meta ready = "data"
+meta background = "clear"
+meta structuralAnimation = 0
+
+import peerMediaPolls
+import ui
+
+state data = ["ready": false, "loading": true, "wallpaper": false, "rows": []] from peerMediaPolls.state()
+
+on scrollEnd() {
+    if !data.loading { peerMediaPolls.page("older") }
+}
+
+on pollsScrollTop() {
+    if !data.loading { peerMediaPolls.page("newer") }
+}
+
+on pollsVote(id, options, submit) { peerMediaPolls.vote(id, options, submit) }
+on pollsClose(id) { peerMediaPolls.close(id) }
+on pollsReveal(id) { peerMediaPolls.reveal(id) }
+on pollsVoteFailed() { ui.info(l10n("UnknownError")) }
+
+ZStack {
+    if data.wallpaper { Wallpaper().fillWidth().fillHeight() }
+    ScrollView {
+        if data.loading {
+            LoadingState().id("polls_loading").accessibility(l10n("VoiceOver.Common.Loading"))
+        } else if count(data.rows) == 0 {
+            EmptyState(text: l10n("Chat.EmptyChat")).id("polls_empty")
+        } else {
+            VStack(spacing: 0) {
+                SectionGap()
+                List(spacing: 0) {
+                    for row in data.rows key row {
+                        Media("chat:\(row)").fillWidth().id("polls_entry_\(row)")
+                    }
+                }
+                SectionGap()
+            }.fillWidth()
+        }
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

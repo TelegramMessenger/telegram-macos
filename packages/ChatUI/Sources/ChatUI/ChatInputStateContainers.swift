@@ -20,16 +20,18 @@ import ChatHistoryModel
 import PremiumUI
 import LocalAnimations
 import ChatModeTypes
+import LoomCore
+import LoomUI
 
-private extension ChatState.AdditionIcon {
+extension ChatState.AdditionIcon {
     var accessibilityLabel: String {
         switch self {
         case .gigagroup_info:
-            return strings().voiceOverCommonInfo
+            return L.voiceOver.commonInfo
         case .monoforum_suggestion:
-            return strings().voiceOverSuggestPost
+            return L.voiceOver.suggestPost
         case .channel_gift:
-            return strings().voiceOverCommonGift
+            return L.voiceOver.commonGift
         }
     }
 }
@@ -48,6 +50,63 @@ public class ChatInputStateView: View {
     /// custom palette would otherwise show the wrong glass tint on its
     /// state pills.
     internal var currentChatTheme: TelegramPresentationTheme?
+
+    public var loomContext: (any AccountContextProtocol)?
+    var loomHost: ChatInputStateLoomHost?
+    private var loomUnavailable = false
+    var loomAnimates = false
+
+
+    var loomDocument: String {
+        "chat.input.state"
+    }
+
+    var loomActive: Bool {
+        loomHost != nil || (!loomUnavailable && loomContext != nil)
+    }
+
+    func loomRecord() -> ChatInputStateLoomRecord? {
+        nil
+    }
+
+    func loomImages() -> LoomImageSource? {
+        nil
+    }
+
+    func loomFrame() -> NSRect {
+        containerView.bounds
+    }
+
+    func loomAction() {
+    }
+
+    var loomPremiumContext: (any AccountContextProtocol)? {
+        nil
+    }
+
+    @discardableResult
+    func updateLoom(transition: ContainedViewLayoutTransition) -> Bool {
+        guard loomActive, let record = loomRecord() else {
+            return false
+        }
+        let animated = loomAnimates
+        loomAnimates = false
+        let frame = loomFrame()
+        if let host = loomHost {
+            host.container.interactive = record.interactive
+            host.layout(frame: frame, transition: transition)
+            host.update(record.value, animated: animated)
+            return true
+        }
+        guard let context = loomContext, let host = ChatInputStateLoomHost(context: context, record: record.value, frame: frame, document: loomDocument, libraries: ChatInputStateLoomLibrary.legacy { [weak self] in self }, images: loomImages()) else {
+            loomUnavailable = true
+            return false
+        }
+        host.container.interactive = record.interactive
+        containerView.addSubview(host.container)
+        loomHost = host
+        return true
+    }
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -127,14 +186,17 @@ extension ChatInputStateView: ChatInputGlassMorphing {
 
 public final class ChatInputBlockView: ChatInputStateView {
 
-    private let textView: TextView = TextView()
+    private lazy var textView: TextView = {
+        let view = TextView()
+        view.isSelectable = false
+        view.userInteractionEnabled = true
+        self.containerView.addSubview(view)
+        return view
+    }()
     private var pendingText: (text: String, context: any AccountContextProtocol)?
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        textView.isSelectable = false
-        textView.userInteractionEnabled = true
-        containerView.addSubview(textView)
     }
 
     public required convenience init?(coder: NSCoder) {
@@ -143,11 +205,27 @@ public final class ChatInputBlockView: ChatInputStateView {
 
     public func update(text: String, context: any AccountContextProtocol) {
         pendingText = (text, context)
+        loomContext = context
         applyText()
+    }
+
+    override func loomRecord() -> ChatInputStateLoomRecord? {
+        guard let (text, _) = pendingText else { return nil }
+        return ChatInputStateLoomContent.block(text: text, theme: currentChatTheme ?? theme, maxWidth: frame.width - 80, size: containerView.bounds.size)
+    }
+
+    override var loomPremiumContext: (any AccountContextProtocol)? {
+        pendingText?.context
     }
 
     private func applyText() {
         guard let (text, context) = pendingText else { return }
+        if loomActive {
+            updateLayout(size: frame.size, transition: .immediate)
+            if loomHost != nil {
+                return
+            }
+        }
         let activeTheme = currentChatTheme ?? theme
         let parsed = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(
             body: MarkdownAttributeSet(font: .normal(.text), textColor: activeTheme.colors.grayText),
@@ -175,6 +253,9 @@ public final class ChatInputBlockView: ChatInputStateView {
 
     public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)
+        if loomActive, updateLoom(transition: transition) {
+            return
+        }
         textView.center()
     }
 }
@@ -226,7 +307,17 @@ func visibleFrame(_ view: NSView) -> NSRect {
 
 public final class ChatInputActionButtonView: ChatInputStateView {
 
-    private let button: TextButton = TextButton()
+    private lazy var button: TextButton = {
+        let button = TextButton()
+        button.autoSizeToFit = false
+        self.containerView.addSubview(button)
+        if let glass = self.glassEffect {
+            button.interactiveGlassTransformView = self.containerView
+            button.interactiveGlassView = glass
+        }
+        return button
+    }()
+    private var loomTitleKey = 0
     private var rightAddition: ImageButton?
     private var leftAddition: ImageButton?
     private var shimmerView: ShimmerEffectView?
@@ -248,13 +339,7 @@ public final class ChatInputActionButtonView: ChatInputStateView {
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        button.autoSizeToFit = false
         containerView.scaleOnClick = true
-        containerView.addSubview(button)
-        if let glass = glassEffect {
-            button.interactiveGlassTransformView = containerView
-            button.interactiveGlassView = glass
-        }
     }
 
     public required convenience init?(coder: NSCoder) {
@@ -293,6 +378,7 @@ public final class ChatInputActionButtonView: ChatInputStateView {
     public func update(text: String, action: @escaping (ChatInteraction) -> Void, chatInteraction: ChatInteraction, isBot: Bool = false, rightAdditionData: ChatState.AdditionAction? = nil, leftAdditionData: ChatState.AdditionAction? = nil, accent: Bool = false, animated: Bool = false) {
         let previousText = pending?.text
         pending = PendingUpdate(text: text, action: action, chatInteraction: chatInteraction, isBot: isBot, rightAdditionData: rightAdditionData, leftAdditionData: leftAdditionData, accent: accent)
+        loomContext = chatInteraction.interactionContext
         if animated, let previousText, previousText != text {
             applyTitleChange(from: previousText)
         } else {
@@ -309,8 +395,140 @@ public final class ChatInputActionButtonView: ChatInputStateView {
         }, for: .Click)
     }
 
+    private func loomTitleSize(_ pending: PendingUpdate) -> NSSize {
+        ChatInputStateLoomContent.singleLine(pending.text, font: pending.isBot || pending.accent ? .medium(.title) : .normal(.title))
+    }
+
+    override func loomFrame() -> NSRect {
+        NSMakeRect(-containerView.frame.minX, 0, bounds.width, containerView.frame.height)
+    }
+
+    override func loomRecord() -> ChatInputStateLoomRecord? {
+        guard let pending else { return nil }
+        let mode = pending.isBot ? "bot" : pending.accent ? "accent" : "plain"
+        let container = NSMakeRect(containerView.frame.minX, 0, containerView.frame.width, containerView.frame.height)
+        return ChatInputStateLoomContent.action(mode: mode, title: pending.text, key: loomTitleKey, theme: currentChatTheme ?? theme, titleSize: loomTitleSize(pending), container: container, width: bounds.width)
+    }
+
+    override func loomAction() {
+        guard let pending else { return }
+        pending.action(pending.chatInteraction)
+    }
+
+    private func bindLoomContainer(_ pending: PendingUpdate) {
+        let action = pending.action
+        let chatInteraction = pending.chatInteraction
+        containerView.removeAllHandlers()
+        containerView.removeAllStateHandlers()
+        containerView.set(handler: { _ in
+            action(chatInteraction)
+        }, for: .Click)
+        if pending.accent {
+            containerView.set(handler: { [weak self] _ in
+                self?.loomHost?.press(true)
+            }, for: .Highlight)
+            containerView.set(handler: { [weak self] _ in
+                self?.loomHost?.press(false)
+            }, for: .Normal)
+            containerView.set(handler: { [weak self] _ in
+                self?.loomHost?.press(false)
+            }, for: .Hover)
+        } else {
+            loomHost?.press(false)
+        }
+    }
+
+    private func rebuildAdditions(_ pending: PendingUpdate, theme activeTheme: TelegramPresentationTheme) {
+        rightAddition?.removeFromSuperview()
+        rightAddition = nil
+        leftAddition?.removeFromSuperview()
+        leftAddition = nil
+        let chatGlassTint = activeTheme.colors.background.withAlphaComponent(0.4)
+        if let data = pending.rightAdditionData {
+            let btn = ImageButton()
+            btn.animates = false
+            btn.scaleOnClick = true
+            btn.set(image: data.icon.resolve(activeTheme), for: .Normal)
+            btn.setAccessibilityLabel(data.icon.accessibilityLabel)
+            btn.setGlassEffect(size: NSMakeSize(40, 40))
+            btn.glassTintColor = chatGlassTint
+
+            btn.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
+            addSubview(btn)
+            self.rightAddition = btn
+            bindAddition(btn, data: data, chatInteraction: pending.chatInteraction)
+        }
+
+        if let data = pending.leftAdditionData {
+            let btn = ImageButton()
+            btn.animates = false
+            btn.scaleOnClick = true
+            btn.set(image: data.icon.resolve(activeTheme), for: .Normal)
+            btn.setAccessibilityLabel(data.icon.accessibilityLabel)
+            btn.setGlassEffect(size: NSMakeSize(40, 40))
+            btn.glassTintColor = chatGlassTint
+
+            btn.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
+            addSubview(btn)
+            self.leftAddition = btn
+            bindAddition(btn, data: data, chatInteraction: pending.chatInteraction)
+        }
+    }
+
+    private func applyLoomUpdate(_ pending: PendingUpdate) -> Bool {
+        let activeTheme = currentChatTheme ?? theme
+        isBot = pending.isBot
+        glassEffect?.customTint = pending.isBot ? activeTheme.colors.accent : activeTheme.colors.background.withAlphaComponent(0.4)
+        rebuildAdditions(pending, theme: activeTheme)
+        updateLayout(size: frame.size, transition: .immediate)
+        guard loomHost != nil else {
+            return false
+        }
+        bindLoomContainer(pending)
+        return true
+    }
+
+    private func applyLoomTitleChange(_ pending: PendingUpdate) -> Bool {
+        let previousContainerFrame = containerView.frame
+        let visibleGlassFrame = (glassEffect?.effectView).map(visibleFrame)
+        if let view = rightAddition, let data = pending.rightAdditionData {
+            bindAddition(view, data: data, chatInteraction: pending.chatInteraction)
+        }
+        if let view = leftAddition, let data = pending.leftAdditionData {
+            bindAddition(view, data: data, chatInteraction: pending.chatInteraction)
+        }
+        loomTitleKey &+= 1
+        loomAnimates = true
+        updateLayout(size: frame.size, transition: .immediate)
+        guard loomHost != nil else {
+            loomAnimates = false
+            return false
+        }
+        bindLoomContainer(pending)
+        let containerFrame = containerView.frame
+        let shift = previousContainerFrame.minX - containerFrame.minX
+        if let effectView = glassEffect?.effectView, let start = visibleGlassFrame?.offsetBy(dx: shift, dy: 0), start != containerFrame.size.bounds {
+            effectView.frame = start
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = actionTransitionDuration
+                ctx.timingFunction = actionTransitionCurve
+                ctx.allowsImplicitAnimation = true
+                effectView.animator().frame = containerFrame.size.bounds
+            }
+        }
+        return true
+    }
+
     private func applyTitleChange(from previousText: String) {
         guard let pending else { return }
+
+        if loomActive {
+            if applyLoomTitleChange(pending) {
+                return
+            }
+            applyUpdate()
+            return
+        }
 
         let activeTheme = currentChatTheme ?? theme
         let action = pending.action
@@ -373,6 +591,10 @@ public final class ChatInputActionButtonView: ChatInputStateView {
 
     private func applyUpdate() {
         guard let pending else { return }
+
+        if loomActive, applyLoomUpdate(pending) {
+            return
+        }
 
         let activeTheme = currentChatTheme ?? theme
         let chatGlassTint = activeTheme.colors.background.withAlphaComponent(0.4)
@@ -445,35 +667,7 @@ public final class ChatInputActionButtonView: ChatInputStateView {
             action(chatInteraction)
         }, for: .Click)
 
-        if let data = pending.rightAdditionData {
-            let btn = ImageButton()
-            btn.animates = false
-            btn.scaleOnClick = true
-            btn.set(image: data.icon.resolve(activeTheme), for: .Normal)
-            btn.setAccessibilityLabel(data.icon.accessibilityLabel)
-            btn.setGlassEffect(size: NSMakeSize(40, 40))
-            btn.glassTintColor = chatGlassTint
-
-            btn.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
-            addSubview(btn)
-            self.rightAddition = btn
-            bindAddition(btn, data: data, chatInteraction: chatInteraction)
-        }
-
-        if let data = pending.leftAdditionData {
-            let btn = ImageButton()
-            btn.animates = false
-            btn.scaleOnClick = true
-            btn.set(image: data.icon.resolve(activeTheme), for: .Normal)
-            btn.setAccessibilityLabel(data.icon.accessibilityLabel)
-            btn.setGlassEffect(size: NSMakeSize(40, 40))
-            btn.glassTintColor = chatGlassTint
-
-            btn.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
-            addSubview(btn)
-            self.leftAddition = btn
-            bindAddition(btn, data: data, chatInteraction: chatInteraction)
-        }
+        rebuildAdditions(pending, theme: activeTheme)
 
         needsLayout = true
     }
@@ -492,6 +686,26 @@ public final class ChatInputActionButtonView: ChatInputStateView {
         }
         if let view = rightAddition {
             transition.updateFrame(view: view, frame: NSMakeRect(size.width - edge - view.frame.width, 0, view.frame.width, view.frame.height))
+        }
+
+        if loomActive, let pending {
+            let titleSize = loomTitleSize(pending)
+            let loomContainer: NSRect
+            if pending.isBot {
+                let botInset: CGFloat = 10
+                loomContainer = NSMakeRect(botInset, 0, size.width - botInset * 2, contentHeight)
+            } else {
+                let containerWidth = titleSize.width + 80 + (pending.accent ? 80 : 0)
+                loomContainer = NSMakeRect((size.width - containerWidth) / 2, 0, containerWidth, contentHeight)
+            }
+            transition.updateFrame(view: containerView, frame: loomContainer)
+            if let glass = glassEffect {
+                transition.updateFrame(view: glass, frame: containerView.bounds)
+                glass.updateLayout(size: containerView.bounds.size, transition: transition)
+            }
+            if updateLoom(transition: transition) {
+                return
+            }
         }
 
         _ = button.sizeToFit()
@@ -539,13 +753,16 @@ public final class ChatInputActionButtonView: ChatInputStateView {
 
 public final class ChatInputFrozenView: ChatInputStateView {
 
-    private let textView: TextView = TextView()
+    private lazy var textView: TextView = {
+        let view = TextView()
+        view.isSelectable = false
+        self.containerView.addSubview(view)
+        return view
+    }()
     private var pending: (action: (ChatInteraction) -> Void, chatInteraction: ChatInteraction)?
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        textView.isSelectable = false
-        containerView.addSubview(textView)
     }
 
     public required convenience init?(coder: NSCoder) {
@@ -554,16 +771,33 @@ public final class ChatInputFrozenView: ChatInputStateView {
 
     public func update(action: @escaping (ChatInteraction) -> Void, chatInteraction: ChatInteraction) {
         pending = (action, chatInteraction)
+        loomContext = chatInteraction.interactionContext
         applyUpdate()
+    }
+
+    override func loomRecord() -> ChatInputStateLoomRecord? {
+        guard pending != nil else { return nil }
+        return ChatInputStateLoomContent.frozen(title: L.freezeAccount.title, details: L.freezeAccount.clickDetails, theme: currentChatTheme ?? theme, maxWidth: containerView.frame.width - 40, size: containerView.bounds.size)
+    }
+
+    override func loomAction() {
+        guard let pending else { return }
+        pending.action(pending.chatInteraction)
     }
 
     private func applyUpdate() {
         guard let pending else { return }
+        if loomActive {
+            updateLayout(size: frame.size, transition: .immediate)
+            if loomHost != nil {
+                return
+            }
+        }
         let activeTheme = currentChatTheme ?? theme
         let frozenText = NSMutableAttributedString()
-        frozenText.append(string: strings().freezeAccountTitle, color: activeTheme.colors.redUI, font: .medium(.text))
+        frozenText.append(string: L.freezeAccount.title, color: activeTheme.colors.redUI, font: .medium(.text))
         frozenText.append(string: "\n")
-        frozenText.append(string: strings().freezeAccountClickDetails, color: activeTheme.colors.grayText, font: .normal(.small))
+        frozenText.append(string: L.freezeAccount.clickDetails, color: activeTheme.colors.grayText, font: .normal(.small))
 
         let layout = TextViewLayout(frozenText, alignment: .center)
         layout.measure(width: frame.width - 80)
@@ -582,6 +816,9 @@ public final class ChatInputFrozenView: ChatInputStateView {
 
     public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)
+        if loomActive, updateLoom(transition: transition) {
+            return
+        }
         textView.resize(containerView.frame.width - 40)
         textView.center()
     }
@@ -598,9 +835,14 @@ public final class ChatInputSetupView: ChatInputStateView {
     private let fill = View()
     private var panel: ChatCustomSetupPanel?
     private var buttonWidth: CGFloat = 0
+    private var loomCopyKey = 0
+    private var loomProgressAnimates = false
 
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    private var legacyViewsInstalled = false
+
+    private func installLegacyViews() {
+        guard !legacyViewsInstalled else { return }
+        legacyViewsInstalled = true
         for view in [titleView, textView] {
             view.isSelectable = false
             view.userInteractionEnabled = false
@@ -621,13 +863,54 @@ public final class ChatInputSetupView: ChatInputStateView {
         containerView.addSubview(button)
     }
 
+    public required init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+    }
+
     public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func loomRecord() -> ChatInputStateLoomRecord? {
+        guard let panel else { return nil }
+        return ChatInputStateLoomContent.setup(title: panel.title, text: panel.text, progress: panel.progress, actionTitle: panel.actionTitle, key: loomCopyKey, animated: loomProgressAnimates, theme: currentChatTheme ?? theme, size: containerView.bounds.size, verticalInset: ChatInputSetupView.verticalInset)
+    }
+
+    override func loomAction() {
+        panel?.action()
+    }
+
+    private func applyLoomTooltip() {
+        guard let panel else { return }
+        let full = panel.text.isEmpty ? panel.title : panel.title + "\n" + panel.text
+        toolTip = full
+        containerView.toolTip = full
+        loomHost?.container.toolTip = full
+        loomHost?.screen.view.toolTip = full
     }
 
     public func update(panel: ChatCustomSetupPanel, animated: Bool) {
         let previous = self.panel
         self.panel = panel
+        if loomActive {
+            let progressAnimates = animated && previous?.progress != nil
+            if animated, previous != nil, previous?.title != panel.title {
+                loomCopyKey &+= 1
+                loomAnimates = true
+            }
+            if progressAnimates {
+                loomAnimates = true
+            }
+            loomProgressAnimates = progressAnimates
+            updateLayout(size: frame.size, transition: progressAnimates ? .animated(duration: 0.3, curve: .easeOut) : .immediate)
+            loomProgressAnimates = false
+            if loomHost != nil {
+                applyLoomTooltip()
+                return
+            }
+            loomAnimates = false
+        }
+        installLegacyViews()
         applyUpdate()
         if animated, previous != nil, previous?.title != panel.title {
             for view in [titleView, textView] {
@@ -639,6 +922,12 @@ public final class ChatInputSetupView: ChatInputStateView {
 
     private func applyUpdate() {
         guard let panel else { return }
+        if loomHost != nil {
+            updateLayout(size: frame.size, transition: .immediate)
+            applyLoomTooltip()
+            return
+        }
+        installLegacyViews()
         let activeTheme = currentChatTheme ?? theme
         titleView.update(TextViewLayout(.initialize(string: panel.title, color: activeTheme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end))
         textView.update(TextViewLayout(.initialize(string: panel.text, color: activeTheme.colors.grayText, font: .normal(.small)), maximumNumberOfLines: 2, truncationType: .end))
@@ -664,6 +953,10 @@ public final class ChatInputSetupView: ChatInputStateView {
 
     public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)
+        if loomActive, updateLoom(transition: transition) {
+            return
+        }
+        installLegacyViews()
         let bounds = containerView.bounds
         let inset: CGFloat = 16
         let buttonSize = NSMakeSize(buttonWidth, 30)
@@ -702,14 +995,17 @@ public final class ChatInputSetupView: ChatInputStateView {
 
 public final class ChatInputRestrictedView: ChatInputStateView {
 
-    private let textView: TextView = TextView()
+    private lazy var textView: TextView = {
+        let view = TextView()
+        view.isSelectable = false
+        view.userInteractionEnabled = false
+        self.containerView.addSubview(view)
+        return view
+    }()
     private var pendingText: String?
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        textView.isSelectable = false
-        textView.userInteractionEnabled = false
-        containerView.addSubview(textView)
     }
 
     public required convenience init?(coder: NSCoder) {
@@ -721,8 +1017,19 @@ public final class ChatInputRestrictedView: ChatInputStateView {
         applyText()
     }
 
+    override func loomRecord() -> ChatInputStateLoomRecord? {
+        guard let text = pendingText else { return nil }
+        return ChatInputStateLoomContent.restricted(text: text, theme: currentChatTheme ?? theme, maxWidth: frame.width - 80, size: containerView.bounds.size)
+    }
+
     private func applyText() {
         guard let text = pendingText else { return }
+        if loomActive {
+            updateLayout(size: frame.size, transition: .immediate)
+            if loomHost != nil {
+                return
+            }
+        }
         let activeTheme = currentChatTheme ?? theme
         let layout = TextViewLayout(.initialize(string: text, color: activeTheme.colors.grayText, font: .normal(.text)), alignment: .center)
         layout.measure(width: frame.width - 80)
@@ -736,44 +1043,15 @@ public final class ChatInputRestrictedView: ChatInputStateView {
 
     public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)
+        if loomActive, updateLoom(transition: transition) {
+            return
+        }
         textView.center()
     }
 }
 
 
-public final class ChatInputDiscussionView: ChatInputStateView {
-
-    private let discussionView: ChannelDiscussionInputView
-
-    public required init(frame frameRect: NSRect) {
-        self.discussionView = ChannelDiscussionInputView(frame: frameRect.size.bounds)
-        super.init(frame: frameRect)
-        discussionView.backgroundColor = .clear
-        containerView.addSubview(discussionView)
-    }
-
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    public func update(chatInteraction: ChatInteraction, discussionGroupId: PeerId?, leftAction: String, rightAction: String) {
-        discussionView.update(with: chatInteraction, discussionGroupId: discussionGroupId, leftAction: leftAction, rightAction: rightAction)
-    }
-
-    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        discussionView.updateLocalizationAndTheme(theme: theme)
-    }
-
-    public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        super.updateLayout(size: size, transition: transition)
-        transition.updateFrame(view: discussionView, frame: containerView.bounds)
-        discussionView.needsLayout = true
-    }
-}
-
-
-private func newsChannelPlusIcon(_ color: NSColor) -> CGImage {
+func newsChannelPlusIcon(_ color: NSColor) -> CGImage {
     return generateImage(NSMakeSize(14, 14), rotatedContext: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         ctx.setFillColor(color.cgColor)
@@ -785,11 +1063,7 @@ private func newsChannelPlusIcon(_ color: NSColor) -> CGImage {
 
 public final class ChatInputNewsChannelView: ChatInputStateView {
 
-    private enum Mode: Equatable {
-        case add
-        case addedToNews
-        case addedToChats(muted: Bool)
-    }
+    private typealias Mode = ChatInputNewsChannelActions.Mode
 
     private static let transitionDuration: Double = 0.35
 
@@ -801,24 +1075,40 @@ public final class ChatInputNewsChannelView: ChatInputStateView {
     private var rightAddition: ImageButton?
     private var leftAddition: ImageButton?
 
-    private var data: ChatState.NewsChannelData?
-    private weak var chatInteraction: ChatInteraction?
+    private let newsActions = ChatInputNewsChannelActions()
+    private var data: ChatState.NewsChannelData? { newsActions.data }
+    private var chatInteraction: ChatInteraction? { newsActions.chatInteraction }
     private var rightAdditionData: ChatState.AdditionAction?
     private var leftAdditionData: ChatState.AdditionAction?
-    private var isAddingToNews: Bool = false
-    private var isArchived: Bool = false
-    private var observedPeerId: PeerId?
-    private var newsActionGeneration: UInt64 = 0
     private var appliedMode: Mode?
     private var appliedPalette: ColorPalette?
-    private let newsDisposable = MetaDisposable()
-    private let groupDisposable = MetaDisposable()
-    private let actionDisposable = MetaDisposable()
-    private let menuActionDisposable = MetaDisposable()
+    private let loomModel = ChatInputNewsLoomModel()
+
+
+    override var loomDocument: String {
+        "chat.input.news"
+    }
+
+    override func loomImages() -> LoomImageSource? {
+        loomModel.images
+    }
+
+    override func loomRecord() -> ChatInputStateLoomRecord? {
+        loomModel.record().map { ChatInputStateLoomRecord(value: $0, interactive: false) }
+    }
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         containerView.scaleOnClick = true
+        loomModel.onExpire = { [weak self] in
+            guard let self, self.loomHost != nil else { return }
+            self.loomAnimates = false
+            self.updateLoom(transition: .immediate)
+        }
+        newsActions.onChange = { [weak self] in
+            guard let self else { return }
+            self.applyUpdate(animated: self.window != nil)
+        }
 
         accentView.isEventLess = true
         contentView.isEventLess = true
@@ -842,21 +1132,8 @@ public final class ChatInputNewsChannelView: ChatInputStateView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    deinit {
-        newsDisposable.dispose()
-        groupDisposable.dispose()
-        actionDisposable.dispose()
-        menuActionDisposable.dispose()
-    }
-
     private var mode: Mode {
-        guard let data = data else {
-            return .add
-        }
-        if data.isMember {
-            return .addedToChats(muted: data.isMuted)
-        }
-        return data.isInNews || isAddingToNews ? .addedToNews : .add
+        newsActions.mode
     }
 
     override func glassMorphSlots(visible: Bool) -> ChatInputGlassSlots? {
@@ -878,59 +1155,13 @@ public final class ChatInputNewsChannelView: ChatInputStateView {
         rightAddition?.setGlassEffectHidden(hidden)
     }
 
-    private struct NewsActionContext {
-        let context: any AccountContextProtocol
-        let data: ChatState.NewsChannelData
-        let analyticsContext: AnalyticsContext
-        let isCurrent: () -> Bool
-    }
-
-    private func bindNewsTarget(data: ChatState.NewsChannelData, chatInteraction: ChatInteraction) {
-        if self.chatInteraction !== chatInteraction || self.data?.peerId != data.peerId {
-            newsActionGeneration &+= 1
-            menuActionDisposable.set(nil)
-            newsDisposable.set(nil)
-            actionDisposable.set(nil)
-            groupDisposable.set(nil)
-            observedPeerId = nil
-            isAddingToNews = false
-            isArchived = false
-        }
-        self.data = data
-        self.chatInteraction = chatInteraction
-    }
-
-    private func captureNewsAction() -> NewsActionContext? {
-        guard let data, let chatInteraction else { return nil }
-        let context = chatInteraction.context
-        let generation = newsActionGeneration
-        let location = chatInteraction.chatLocation
-        let analyticsContext = chatInteraction.captureAnalyticsContext(sourcePeerId: data.peerId)
-        return NewsActionContext(context: context, data: data, analyticsContext: analyticsContext, isCurrent: { [weak self, weak chatInteraction] in
-            guard let self, let chatInteraction else { return false }
-            return self.newsActionGeneration == generation && self.chatInteraction === chatInteraction && self.data?.peerId == data.peerId && chatInteraction.chatLocation == location
-        })
-    }
-
     public func update(data: ChatState.NewsChannelData, chatInteraction: ChatInteraction, rightAdditionData: ChatState.AdditionAction?, leftAdditionData: ChatState.AdditionAction?, animated: Bool) {
         let additionsChanged = self.rightAdditionData?.icon != rightAdditionData?.icon || self.leftAdditionData?.icon != leftAdditionData?.icon || (self.rightAddition == nil) != (rightAdditionData == nil) || (self.leftAddition == nil) != (leftAdditionData == nil)
-        bindNewsTarget(data: data, chatInteraction: chatInteraction)
+        newsActions.bind(data: data, chatInteraction: chatInteraction)
         self.rightAdditionData = rightAdditionData
         self.leftAdditionData = leftAdditionData
 
-        let context = chatInteraction.context
-        if data.isInNews || data.isMember {
-            isAddingToNews = false
-        }
-        if observedPeerId != data.peerId {
-            observedPeerId = data.peerId
-            isAddingToNews = false
-            let generation = newsActionGeneration
-            groupDisposable.set((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.ChatListGroup(id: data.peerId)) |> deliverOnMainQueue).start(next: { [weak self] group in
-                guard let self, self.newsActionGeneration == generation else { return }
-                self.isArchived = group == .archive
-            }))
-        }
+        loomContext = chatInteraction.interactionContext
 
         if additionsChanged {
             rebuildAdditions(animated: animated)
@@ -1037,32 +1268,27 @@ public final class ChatInputNewsChannelView: ChatInputStateView {
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: ChatInputNewsChannelView.transitionDuration, curve: .spring) : .immediate
         let previousContainerBounds = containerView.bounds
 
-        let text: String
-        let font: NSFont
-        let textColor: NSColor
-        let icon: CGImage?
-        let hasChevron: Bool
-        switch mode {
-        case .add:
-            text = strings().chatInputStateContainersAddToNews
-            font = .medium(.title)
-            textColor = activeTheme.colors.underSelectedColor
-            icon = newsChannelPlusIcon(textColor)
-            hasChevron = false
-        case .addedToNews:
-            text = strings().chatInputStateContainersAddedToNews
-            font = .normal(.title)
-            textColor = activeTheme.colors.text
-            icon = nil
-            hasChevron = true
-        case let .addedToChats(muted):
-            text = strings().chatInputStateContainersAddedToChats
-            font = .normal(.title)
-            textColor = activeTheme.colors.text
-            icon = (muted ? activeTheme.icons.chat_filter_muted : activeTheme.icons.chat_filter_unmuted).highlight(color: textColor)
-            hasChevron = true
-        }
+        let look = ChatInputNewsChannelActions.appearance(mode, theme: activeTheme)
+        let text = look.text
+        let font = look.font
+        let textColor = look.textColor
+        let icon = look.icon
+        let hasChevron = look.chevron != nil
         setAccessibilityLabel(text)
+
+        if loomActive {
+            bindContainer(mode)
+            accentView.isHidden = true
+            contentView.isHidden = true
+            let glareFrom: CGFloat? = previousMode == .add || mode == .add ? previousContainerBounds.width : nil
+            loomModel.apply(text: text, font: font, color: textColor, icon: icon, iconSize: look.iconSize, chevron: look.chevron, accent: mode == .add, accentColor: activeTheme.colors.accent, animated: animated, glareFrom: glareFrom)
+            updateLayout(size: frame.size, transition: transition)
+            if loomHost != nil {
+                return
+            }
+            accentView.isHidden = false
+            contentView.isHidden = false
+        }
 
         let value = DynamicCounterTextView.make(for: text, count: text, font: font, textColor: textColor, width: .greatestFiniteMagnitude, kerned: true, rolling: true)
         titleView.update(value, animated: animated)
@@ -1088,18 +1314,7 @@ public final class ChatInputNewsChannelView: ChatInputStateView {
         let showsAccent = mode == .add
         accentView.change(opacity: showsAccent ? 1 : 0, animated: animated, duration: showsAccent ? 0.18 : ChatInputNewsChannelView.transitionDuration)
 
-        containerView.removeAllHandlers()
-        containerView.contextMenu = nil
-        switch mode {
-        case .add:
-            containerView.set(handler: { [weak self] _ in
-                self?.addToNews()
-            }, for: .Click)
-        case .addedToNews, .addedToChats:
-            containerView.contextMenu = { [weak self] in
-                return self?.makeMenu()
-            }
-        }
+        bindContainer(mode)
 
         if animated {
             let contentHeight = frame.height - ChatInputView.inputBottomInset
@@ -1125,6 +1340,46 @@ public final class ChatInputNewsChannelView: ChatInputStateView {
                 runGlare(from: previousContainerBounds, transition: transition)
             }
         }
+    }
+
+    private func bindContainer(_ mode: Mode) {
+        containerView.removeAllHandlers()
+        containerView.contextMenu = nil
+        switch mode {
+        case .add:
+            containerView.set(handler: { [weak self] _ in
+                self?.newsActions.addToNews()
+            }, for: .Click)
+        case .addedToNews, .addedToChats:
+            containerView.contextMenu = { [weak self] in
+                return self?.newsActions.makeMenu()
+            }
+        }
+    }
+
+    private func layoutLoom(size: NSSize, transition: ContainedViewLayoutTransition) -> Bool {
+        let edge: CGFloat = 10
+        let contentHeight = size.height - ChatInputView.inputBottomInset
+
+        layoutAdditions(size: size, transition: transition)
+
+        let titleSize = loomModel.titleSize
+        let contentWidth = loomModel.iconWidth + titleSize.width + loomModel.chevronWidth
+        let padding: CGFloat = mode == .add ? 96 : 64
+        let containerWidth = min(contentWidth + padding, size.width - edge * 2)
+        let containerFrame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (size.width - containerWidth) / 2), 0, containerWidth, contentHeight)
+
+        updateContainerFrame(containerFrame, transition: transition)
+        if let glass = glassEffect {
+            transition.updateFrame(view: glass, frame: containerView.bounds)
+            glass.updateLayout(size: containerView.bounds.size, transition: transition)
+        }
+
+        let contentFrame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (containerFrame.width - contentWidth) / 2), 0, contentWidth, containerFrame.height)
+        let titleFrame = NSMakeRect(loomModel.iconWidth, floorToScreenPixels(backingScaleFactor, (contentFrame.height - titleSize.height) / 2), titleSize.width, titleSize.height)
+        loomModel.layout(size: size, container: containerFrame, content: contentFrame, title: titleFrame, transition: transition, scale: backingScaleFactor)
+        loomAnimates = transition.isAnimated
+        return updateLoom(transition: .immediate)
     }
 
     private func runGlare(from previousBounds: NSRect, transition: ContainedViewLayoutTransition) {
@@ -1159,194 +1414,6 @@ public final class ChatInputNewsChannelView: ChatInputStateView {
             clip?.removeFromSuperview()
         }
         gradient.add(animation, forKey: "glare")
-    }
-
-    private func afterMenuCloses(_ origin: NewsActionContext, isCurrent: @escaping () -> Bool, action: @escaping (NewsActionContext) -> Void) {
-        guard isCurrent() else { return }
-        let signal = Signal<Void, NoError>.single(Void()) |> delay(0.2, queue: Queue.mainQueue())
-        menuActionDisposable.set(origin.analyticsContext.preservingPresentation(signal).start(next: {
-            guard isCurrent() else { return }
-            action(origin)
-        }))
-    }
-
-    private func makeMenu() -> ContextMenu? {
-        guard mode != .add, let origin = captureNewsAction() else { return nil }
-        let presentation = origin.analyticsContext.beginPresentation()
-        defer { presentation.end() }
-        let selectedMode = mode
-        let archived = isArchived
-        var consumed = false
-        let isCurrent: () -> Bool = { [weak self] in
-            guard let self else { return false }
-            return origin.isCurrent() && self.mode == selectedMode && self.isArchived == archived
-        }
-        let schedule: (@escaping (NewsActionContext) -> Void) -> Void = { [weak self] action in
-            guard !consumed, isCurrent(), let self else { return }
-            consumed = true
-            self.afterMenuCloses(origin, isCurrent: isCurrent, action: action)
-        }
-        let menu = ContextMenu(betterInside: true)
-        menu.delegate = menu
-        var menuPresentation: AnalyticsPresentation? = origin.analyticsContext.beginPresentation()
-        menu.onShow = { _ in menuPresentation = origin.analyticsContext.beginPresentation() }
-        menu.onClose = {
-            menuPresentation?.end()
-            menuPresentation = nil
-        }
-        switch selectedMode {
-        case .add:
-            return nil
-        case .addedToNews:
-            menu.addItem(ContextMenuItem(strings().chatInputStateContainersAddToChats, handler: { [weak self] in
-                schedule { [weak self] origin in self?.addToChats(origin) }
-            }, itemImage: MenuAnimation.menu_message.value))
-            menu.addItem(ContextMenuItem(strings().chatInputStateContainersRemoveFromNews, handler: { [weak self] in
-                schedule { [weak self] origin in self?.removeFromNews(origin) }
-            }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
-        case let .addedToChats(muted):
-            menu.addItem(ContextMenuItem(muted ? strings().chatInputStateContainersNotify : strings().chatInputStateContainersDoNotNotify, handler: { [weak self] in
-                schedule { [weak self] origin in self?.toggleMute(origin) }
-            }, itemImage: muted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value))
-            menu.addItem(ContextMenuItem(isArchived ? strings().chatContextUnarchive : strings().chatContextArchive, handler: { [weak self] in
-                schedule { [weak self] origin in self?.toggleArchive(origin, archived: archived) }
-            }, itemImage: isArchived ? MenuAnimation.menu_unarchive.value : MenuAnimation.menu_archive.value))
-            menu.addItem(ContextMenuItem(strings().chatInputStateContainersRemoveFromChats, handler: { [weak self] in
-                schedule { [weak self] origin in self?.removeFromChats(origin) }
-            }, itemMode: .destruct, itemImage: MenuAnimation.menu_leave.value))
-        }
-        return menu
-    }
-
-    private func presentJoinError(_ error: JoinChannelError, origin: NewsActionContext) {
-        guard origin.isCurrent() else { return }
-        let context = origin.context
-        switch error {
-        case .tooMuchJoined:
-            ChatNavigationHooks.shared.showInactiveChannelsOnJoinObserved(context, analyticsContext: origin.analyticsContext)
-        case .inviteRequestSent:
-            showModalText(for: context.window, text: strings().chatSendJoinRequestInfo, title: strings().chatSendJoinRequestTitle)
-        default:
-            showModalText(for: context.window, text: strings().unknownError)
-        }
-    }
-
-    private func addToNews() {
-        if let chatInteraction = self.chatInteraction, chatInteraction.hiddenChatsFloor != nil {
-            chatInteraction.joinChannel()
-            return
-        }
-        guard mode == .add, !isAddingToNews, let origin = captureNewsAction() else { return }
-        let presentation = origin.analyticsContext.beginPresentation()
-        defer { presentation.end() }
-        let context = origin.context
-        let peerId = origin.data.peerId
-        let title = origin.data.title
-        let request = MetaDisposable()
-        newsDisposable.set(request)
-        isAddingToNews = true
-        applyUpdate(animated: window != nil)
-        guard origin.isCurrent() else { return }
-        var received = false
-        let signal = context.engine.peers.joinChannel(peerId: peerId, hash: nil, forNews: true) |> take(1) |> deliverOnMainQueue
-        request.set(origin.analyticsContext.preservingPresentation(signal).start(next: { [weak self] result in
-            guard let self, origin.isCurrent() else { return }
-            received = true
-            switch result {
-            case .joined:
-                showModalText(for: context.window, text: strings().chatInputStateContainersAddedToNewsConfirmation(title))
-            case let .webView(webView):
-                self.isAddingToNews = false
-                self.applyUpdate(animated: self.window != nil)
-                guard origin.isCurrent() else { return }
-                ChatNavigationHooks.shared.openJoinChatBotWebViewObserved(context, webView.botPeer.id, webView.url, webView.queryId, peerId, analyticsContext: origin.analyticsContext)
-            }
-        }, error: { [weak self] error in
-            guard let self, origin.isCurrent() else { return }
-            self.isAddingToNews = false
-            self.applyUpdate(animated: self.window != nil)
-            self.presentJoinError(error, origin: origin)
-        }, completed: { [weak self] in
-            guard !received, let self, origin.isCurrent() else { return }
-            self.isAddingToNews = false
-            self.applyUpdate(animated: self.window != nil)
-        }))
-    }
-
-    private func removeFromNews(_ origin: NewsActionContext) {
-        guard origin.isCurrent(), !origin.data.isMember else { return }
-        let presentation = origin.analyticsContext.beginPresentation()
-        defer { presentation.end() }
-        let context = origin.context
-        confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: strings().confirmDelete, information: origin.data.title, action: strings().confirmDelete) { [weak self] confirmed in
-            guard confirmed, origin.isCurrent() else { return }
-            self?.actionDisposable.set(origin.analyticsContext.preservingPresentation(context.engine.peers.removePeerChat(peerId: origin.data.peerId, reportChatSpam: false)).start())
-            showModalText(for: context.window, text: strings().chatInputStateContainersRemovedFromNewsConfirmation(origin.data.title))
-        }
-    }
-
-    private func addToChats(_ origin: NewsActionContext) {
-        if let chatInteraction = self.chatInteraction, chatInteraction.hiddenChatsFloor != nil {
-            chatInteraction.joinChannel()
-            return
-        }
-        guard origin.isCurrent() else { return }
-        let presentation = origin.analyticsContext.beginPresentation()
-        defer { presentation.end() }
-        let context = origin.context
-        let peerId = origin.data.peerId
-        let title = origin.data.title
-        let request = MetaDisposable()
-        actionDisposable.set(request)
-        let signal = showModalProgress(signal: context.engine.peers.joinChannel(peerId: peerId, hash: nil) |> take(1) |> deliverOnMainQueue, for: context.window)
-        guard origin.isCurrent() else { request.dispose(); return }
-        request.set(origin.analyticsContext.preservingPresentation(signal).start(next: { result in
-            guard origin.isCurrent() else { return }
-            switch result {
-            case .joined:
-                _ = origin.analyticsContext.preservingPresentation(context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: Int32.max)).start()
-                showModalText(for: context.window, text: strings().chatInputStateContainersAddedToChatsConfirmation(title))
-            case let .webView(webView):
-                ChatNavigationHooks.shared.openJoinChatBotWebViewObserved(context, webView.botPeer.id, webView.url, webView.queryId, peerId, analyticsContext: origin.analyticsContext)
-            }
-        }, error: { [weak self] error in
-            self?.presentJoinError(error, origin: origin)
-        }))
-    }
-
-    private func toggleMute(_ origin: NewsActionContext) {
-        guard origin.isCurrent() else { return }
-        let presentation = origin.analyticsContext.beginPresentation()
-        defer { presentation.end() }
-        actionDisposable.set(origin.analyticsContext.preservingPresentation(origin.context.engine.peers.togglePeerMuted(peerId: origin.data.peerId, threadId: nil)).start())
-    }
-
-    private func toggleArchive(_ origin: NewsActionContext, archived: Bool) {
-        guard origin.isCurrent() else { return }
-        let presentation = origin.analyticsContext.beginPresentation()
-        defer { presentation.end() }
-        actionDisposable.set(origin.analyticsContext.preservingPresentation(origin.context.engine.peers.updatePeersGroupIdInteractively(peerIds: [origin.data.peerId], groupId: archived ? .root : .archive)).start())
-    }
-
-    private func removeFromChats(_ origin: NewsActionContext) {
-        guard origin.isCurrent() else { return }
-        let presentation = origin.analyticsContext.beginPresentation()
-        defer { presentation.end() }
-        let context = origin.context
-        let title = origin.data.title
-        let request = MetaDisposable()
-        actionDisposable.set(request)
-        let signal = confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: strings().confirmDelete, information: title, action: strings().confirmDelete)
-            |> mapToSignal { confirmed -> Signal<Bool, NoError> in
-                guard confirmed, origin.isCurrent() else { return .single(false) }
-                return showModalProgress(signal: context.engine.peers.removePeerChat(peerId: origin.data.peerId, reportChatSpam: false), for: context.window)
-                    |> map { _ in true }
-            }
-        guard origin.isCurrent() else { request.dispose(); return }
-        request.set(origin.analyticsContext.preservingPresentation(signal).start(next: { removed in
-            guard removed, origin.isCurrent() else { return }
-            showModalText(for: context.window, text: strings().chatInputStateContainersRemovedFromChatsConfirmation(title))
-        }))
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
@@ -1401,6 +1468,9 @@ public final class ChatInputNewsChannelView: ChatInputStateView {
     }
 
     public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        if loomActive, loomModel.applied, layoutLoom(size: size, transition: transition) {
+            return
+        }
         let edge: CGFloat = 10
         let contentHeight = size.height - ChatInputView.inputBottomInset
 

@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import ApiCredentials
 import Postbox
 @preconcurrency import SwiftSignalKit
 import TelegramCore
@@ -65,6 +66,8 @@ private final class SpeechDownload: @unchecked Sendable {
     let entry: SpeechModelEntry
     let isUpdate: Bool
     var explicit: Bool
+    var downloadedBytes: Int64 = 0
+    var unpacking = false
     let disposable = MetaDisposable()
 
     init(entry: SpeechModelEntry, isUpdate: Bool, explicit: Bool) {
@@ -75,7 +78,14 @@ private final class SpeechDownload: @unchecked Sendable {
 }
 
 public final class SpeechModels: @unchecked Sendable {
-    public static let shared = SpeechModels()
+    public static let shared = SpeechModels(directory: storageDirectory(profile: ApiEnvironment.isolatedTestProfile))
+
+    static func storageDirectory(profile: String?) -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Telegram", isDirectory: true)
+        let profileSupport = profile.map { support.appendingPathComponent("debug-\($0)", isDirectory: true) } ?? support
+        return profileSupport.appendingPathComponent("OnDeviceSpeech", isDirectory: true)
+    }
 
     private let queue = DispatchQueue(label: "Telegram.Speech.Models", qos: .utility)
     private let files = DispatchQueue(label: "Telegram.Speech.ModelFiles", qos: .userInitiated)
@@ -83,6 +93,8 @@ public final class SpeechModels: @unchecked Sendable {
     private let publishQueue = DispatchQueue(label: "Telegram.Speech.Notifications")
     private let signalQueue = Queue(name: "Telegram.Speech.SignalTimeout")
     private let revision = ValuePromise(0, ignoreRepeated: true)
+    private let preparationRevision = ValuePromise(0, ignoreRepeated: true)
+    private var preparationRevisionValue = 0
     private let accountDisposable = MetaDisposable()
     private let preferenceDisposable = MetaDisposable()
     private let request = MetaDisposable()
@@ -113,9 +125,8 @@ public final class SpeechModels: @unchecked Sendable {
     private var revisionValue = 0
     private var keyboardLanguages: () -> [String] = { [] }
 
-    private init() {
-        directory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Telegram/OnDeviceSpeech", isDirectory: true)
+    init(directory: URL) {
+        self.directory = directory
         lastRequestDate = Self.read(Date.self, from: directory.appendingPathComponent("last-request.json"))
         if lastRequestDate.map({ $0 > Date() }) == true { lastRequestDate = Date() }
         preferences = Self.read(SpeechPreferences.self, from: directory.appendingPathComponent("preferences.json")) ?? SpeechPreferences()
@@ -278,6 +289,51 @@ public final class SpeechModels: @unchecked Sendable {
                 fallback: true
             )
         }
+    }
+
+    public func callCaptionRoute(language: String) -> SpeechRoute? {
+        return queue.sync { available ? routing.starting(candidates: [language], fallback: false) : nil }
+    }
+
+    @available(macOS 10.15, *)
+    public func callCaptionFiles(for route: SpeechRoute, explicit: Bool = true) async -> SpeechModelFiles? {
+        guard !Task.isCancelled else { return nil }
+        if let files = queue.sync(execute: { callCaptionFiles(key: route.key) }) {
+            return files
+        }
+        guard await asset(route.key, explicit: explicit, wait: true, seconds: 300) != nil,
+              !Task.isCancelled else { return nil }
+        return queue.sync { callCaptionFiles(key: route.key) }
+    }
+
+    public func callCaptionDownloadProgress(for route: SpeechRoute) -> Signal<Double?, NoError> {
+        return combineLatest(changes, preparationRevision.get())
+        |> map { _ in
+            self.queue.sync {
+                guard let active = self.active, !active.unpacking, !active.isUpdate,
+                      active.entry.key == route.key || active.entry.key == SpeechModelKeys.vad else { return nil }
+                let vad = SpeechModelKeys.vad
+                let modelSize = Double(self.entries[route.key]?.document.size ?? 0)
+                let vadSize = Double(self.entries[vad]?.document.size ?? 0)
+                let downloadedVAD = self.installedURL(vad) != nil ? vadSize : 0
+                let wantedSize = modelSize + vadSize
+                guard wantedSize > 0 else { return 0 }
+                return min(1, (downloadedVAD + Double(active.downloadedBytes)) / wantedSize)
+            }
+        }
+        |> distinctUntilChanged
+    }
+
+    private func publishPreparationProgress() {
+        preparationRevisionValue += 1
+        let value = preparationRevisionValue
+        publishQueue.async { self.preparationRevision.set(value) }
+    }
+
+    private func callCaptionFiles(key: String) -> SpeechModelFiles? {
+        guard available, entries[key] != nil, let recognizer = installedURL(key),
+              let detector = installedURL(SpeechModelKeys.vad) else { return nil }
+        return try? SpeechModelFiles(recognizer: recognizer, voiceDetector: detector)
     }
 
     public func route(for language: String, current: SpeechRoute, sure: Bool = true) -> SpeechRoute? {
@@ -506,16 +562,29 @@ public final class SpeechModels: @unchecked Sendable {
                     |> map { Optional($0) }
             }
             |> timeout(300, queue: signalQueue, alternate: .single(nil))
-            job.disposable.set(contents.start(next: { [weak self, weak job] resource in
+            let subscriptions = DisposableSet()
+            subscriptions.add(contents.start(next: { [weak self, weak job] resource in
                 self?.queue.async { [weak self, weak job] in
                     guard let self = self, let job = job, self.active === job else { return }
                     if let resource = resource {
+                        job.unpacking = true
+                        self.publishPreparationProgress()
                         self.unpack(resource, job: job)
                     } else {
                         self.finish(job, stage: nil, asset: nil)
                     }
                 }
             }))
+            let incremental = box.resourceData(document.resource, option: .incremental(waitUntilFetchStatus: false))
+            subscriptions.add(incremental.start(next: { [weak self, weak job] data in
+                self?.queue.async { [weak self, weak job] in
+                    guard let self, let job, self.active === job, !job.unpacking,
+                          data.size != job.downloadedBytes else { return }
+                    job.downloadedBytes = data.size
+                    self.publishPreparationProgress()
+                }
+            }))
+            job.disposable.set(subscriptions)
             return
         }
     }

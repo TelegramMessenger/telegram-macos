@@ -17,11 +17,13 @@ let package = Package(
         .library(name: "UniqueGiftBackground", targets: ["UniqueGiftBackground"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "UniqueGiftBackground",
             dependencies: [
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/UniqueGiftBackground"),
     ]
