@@ -378,7 +378,7 @@ private final class ChatListFilterStore {
 
     private static func applyDefaultTitleIfNeeded(_ draft: inout Draft) {
         guard !draft.changedName, let name = defaultTitle(for: chatListFilterType(draft.filter)) else { return }
-        let updated = draft.filter.withUpdatedTitle(string: name, entities: [], enableAnimations: false)
+        let updated = draft.filter.withUpdatedTitle(string: name, entities: [], enableAnimations: draft.nameAnimation)
         if updated != draft.filter {
             draft.filter = updated
             draft.titleRevision += 1
