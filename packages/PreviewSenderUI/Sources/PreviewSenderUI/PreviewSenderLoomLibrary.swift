@@ -71,6 +71,39 @@ private struct PreviewSenderSendingState: Hashable {
     let isSpoiler: Bool
     let sort: Sort
     let payAmount: Int64?
+    var spoilerOverrides: [URL: Bool] = [:]
+
+    func isSpoiler(for url: URL) -> Bool {
+        spoilerOverrides[url] ?? isSpoiler
+    }
+
+    func canHaveSpoiler(_ media: Media) -> Bool {
+        mode == .media && payAmount == nil && Sender.canHaveSpoiler(media)
+    }
+
+    func spoiler(for url: URL, media: Media, override: Bool? = nil) -> Bool {
+        canHaveSpoiler(media) && (override ?? isSpoiler(for: url))
+    }
+
+    func withToggledSpoiler(for url: URL) -> PreviewSenderSendingState {
+        var updated = self
+        updated.spoilerOverrides[url] = !isSpoiler(for: url)
+        return updated
+    }
+
+    func withUpdatedSpoilerUrls(_ urls: [URL]) -> PreviewSenderSendingState {
+        var updated = self
+        let urls = Set(urls)
+        updated.spoilerOverrides = spoilerOverrides.filter { urls.contains($0.key) }
+        return updated
+    }
+
+    func withReplacedSpoilerUrl(_ url: URL, with new: URL) -> PreviewSenderSendingState {
+        var updated = self
+        updated.spoilerOverrides.removeValue(forKey: url)
+        updated.spoilerOverrides[new] = spoilerOverrides[url]
+        return updated
+    }
 
     var analyticsMode: AnalyticsMediaJourney.Spec.MediaMode {
         switch mode {
@@ -88,17 +121,18 @@ private struct PreviewSenderSendingState: Hashable {
         hasher.combine(mode)
         hasher.combine(isCollage)
         hasher.combine(isSpoiler)
+        hasher.combine(spoilerOverrides)
         if let payAmount {
             hasher.combine(payAmount)
         }
     }
 
     func withUpdatedMode(_ mode: Mode) -> PreviewSenderSendingState {
-        .init(mode: mode, isCollage: isCollage, isSpoiler: isSpoiler, sort: sort, payAmount: payAmount)
+        .init(mode: mode, isCollage: isCollage, isSpoiler: isSpoiler, sort: sort, payAmount: payAmount, spoilerOverrides: spoilerOverrides)
     }
 
     func withUpdatedIsCollage(_ isCollage: Bool) -> PreviewSenderSendingState {
-        .init(mode: mode, isCollage: isCollage, isSpoiler: isSpoiler, sort: sort, payAmount: payAmount)
+        .init(mode: mode, isCollage: isCollage, isSpoiler: isSpoiler, sort: sort, payAmount: payAmount, spoilerOverrides: spoilerOverrides)
     }
 
     func withUpdatedIsSpoiler(_ isSpoiler: Bool) -> PreviewSenderSendingState {
@@ -106,11 +140,11 @@ private struct PreviewSenderSendingState: Hashable {
     }
 
     func withUpdatedSort(_ sort: Sort) -> PreviewSenderSendingState {
-        .init(mode: mode, isCollage: isCollage, isSpoiler: isSpoiler, sort: sort, payAmount: payAmount)
+        .init(mode: mode, isCollage: isCollage, isSpoiler: isSpoiler, sort: sort, payAmount: payAmount, spoilerOverrides: spoilerOverrides)
     }
 
     func withUpdatedPayAmount(_ payAmount: Int64?) -> PreviewSenderSendingState {
-        .init(mode: mode, isCollage: isCollage, isSpoiler: isSpoiler, sort: sort, payAmount: payAmount)
+        .init(mode: mode, isCollage: isCollage, isSpoiler: isSpoiler, sort: sort, payAmount: payAmount, spoilerOverrides: spoilerOverrides)
     }
 }
 
@@ -1113,6 +1147,7 @@ private final class PreviewSenderSession: NSObject {
     private var captionWidth: CGFloat = 202
     private(set) var composerHeight: CGFloat = 40
     private var rowEntries: [PreviewSenderRowEntry] = []
+    private var reorderRowUrls: [URL] = []
     private var rowItemsByKey: [String: HostedRowItem] = [:]
     private var rowControls: [String: WeakBox<PreviewSenderRowControl>] = [:]
     private weak var effectControl: PreviewSenderEffectControl?
@@ -1135,6 +1170,29 @@ private final class PreviewSenderSession: NSObject {
     }
 
     private var stateUpdate: ((Value) -> Void)?
+
+    private var currentPreviewState: PreviewSenderMediaState? {
+        let preview = stateValue.with { $0 }
+        guard preview.urls == _urls, preview.currentState == sendingState else { return nil }
+        let mediaCount = preview.currentState.mode == .archive ? 1 : preview.urls.count
+        guard !preview.urls.isEmpty, preview.medias.count == mediaCount else { return nil }
+        return preview
+    }
+
+    private var isSecretChat: Bool {
+        chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat || chatInteraction.presentation.peer?.isSecretChat == true
+    }
+
+    private func canSendAsSpoiler(_ preview: PreviewSenderMediaState) -> Bool {
+        !isRenderingEdit && !senderOptionsPending && !isSecretChat && preview.medias.contains(where: preview.currentState.canHaveSpoiler)
+    }
+
+    private var allMediaHaveSpoilers: Bool {
+        let preview = stateValue.with { $0 }
+        guard preview.urls == _urls, preview.medias.count == preview.urls.count else { return false }
+        let eligibleUrls = preview.medias.enumerated().filter { sendingState.canHaveSpoiler($0.element) }.map { preview.urls[$0.offset] }
+        return !eligibleUrls.isEmpty && eligibleUrls.allSatisfy { sendingState.isSpoiler(for: $0) }
+    }
 
     private final class WeakBox<T: AnyObject> {
         weak var value: T?
@@ -1663,7 +1721,7 @@ private final class PreviewSenderSession: NSObject {
                 try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
                 containers.append(ArchiverSenderContainer(path: dir, files: urls))
             }
-            return (buildPreviewMedias(containers: containers, savedState: savedStateMedias.with { $0[state] }, isCollage: state.isCollage, previews: urlsAndState.previews), urls, state)
+            return (buildPreviewMedias(containers: containers, savedState: savedStateMedias.with { $0[state.withUpdatedIsSpoiler(false)] }, isCollage: state.isCollage, previews: urlsAndState.previews), urls, state)
         } |> map { [weak self] previews, urls, state in
             guard let self else {
                 return (UpdateTransition(deleted: [], inserted: [], updated: []), urls, state, previews, [])
@@ -1678,7 +1736,7 @@ private final class PreviewSenderSession: NSObject {
             }
             _ = savedStateMedias.modify { current in
                 var current = current
-                current[state] = previews
+                current[state.withUpdatedIsSpoiler(false)] = previews
                 return current
             }
             startPreparations(preparations)
@@ -1721,7 +1779,6 @@ private final class PreviewSenderSession: NSObject {
     }
 
     private func applyMediaState(_ mediaState: PreviewSenderMediaState) {
-        let state = mediaState.currentState
         let medias = mediaState.medias
 
         let archiveResources: [LocalFileArchiveMediaResource] = medias.compactMap { media in
@@ -1742,7 +1799,6 @@ private final class PreviewSenderSession: NSObject {
             }
         }))
 
-        sendingState = state
         let isPreparing = senderOptionsPending || medias.contains(where: isPreviewPlaceholder)
         if !isPreparing {
             flushPendingRenderSend()
@@ -1797,8 +1853,9 @@ private final class PreviewSenderSession: NSObject {
                         urls: urls,
                         editedData: mediaState.editedData,
                         renderingPreviews: mediaState.renderingPreviews,
-                        isSpoiler: state.isSpoiler,
+                        spoilers: collage.enumerated().map { !isSecretChat && state.spoiler(for: urls[$0.offset], media: $0.element.media[0]) },
                         payAmount: state.payAmount,
+                        toggleSpoiler: !isSecretChat && state.payAmount == nil ? { [weak self] url in self?.toggleSpoiler(for: url) } : nil,
                         edit: { [weak self] url in self?.runEditor(url, paint: false) },
                         paint: { [weak self] url in self?.runEditor(url, paint: true) },
                         delete: { [weak self] url in self?.deleteUrl(url) },
@@ -1818,10 +1875,11 @@ private final class PreviewSenderSession: NSObject {
                         context: context,
                         theme: resolvedTheme,
                         editedData: mediaState.editedData[url],
-                        isSpoiler: state.isSpoiler,
+                        isSpoiler: !isSecretChat && state.spoiler(for: url, media: media),
                         payAmount: state.payAmount,
                         renderingPreview: mediaState.renderingPreviews[url],
                         maxSingleHeight: singleMax,
+                        toggleSpoiler: !isSecretChat && state.canHaveSpoiler(media) ? { [weak self] in self?.toggleSpoiler(for: url) } : nil,
                         edit: { [weak self] in self?.runEditor(url, paint: false) },
                         paint: { [weak self] in self?.runEditor(url, paint: true) },
                         delete: { [weak self] in self?.deleteUrl(url) }
@@ -1854,6 +1912,7 @@ private final class PreviewSenderSession: NSObject {
         }
 
         rowEntries = nextEntries
+        reorderRowUrls = state.mode == .archive || (state.mode == .media && state.isCollage) ? [] : mediaState.urls
         var nextItems: [String: HostedRowItem] = [:]
         for entry in nextEntries {
             nextItems[entry.key] = entry.item
@@ -1910,10 +1969,18 @@ private final class PreviewSenderSession: NSObject {
         }))
     }
 
+    private func replaceAttachmentUrl(at index: Int, with url: URL) {
+        sendingState = sendingState.withReplacedSpoilerUrl(_urls[index], with: url)
+        var updated = _urls
+        updated[index] = url
+        setUrls(updated)
+    }
+
     private func setUrls(_ newUrls: [URL]) {
         let uniqueUrls = newUrls.uniqueElements
         if _urls != uniqueUrls { pendingActions.invalidate() }
         _urls = uniqueUrls
+        sendingState = sendingState.withUpdatedSpoilerUrls(_urls)
         attachmentEdits.update(_urls)
         prepareSenderOptions(uniqueUrls) { [weak self] options in
             guard let self else { return }
@@ -1980,13 +2047,13 @@ private final class PreviewSenderSession: NSObject {
         lockInteractiveChanges = false
     }
 
-    private func reorderUrls(from: URL, to: URL) {
-        guard let fromIndex = _urls.firstIndex(of: from), let toIndex = _urls.firstIndex(of: to) else { return }
-        reorderIndex(from: fromIndex, to: toIndex)
+    func reorderIndex(from: Int, to: Int) {
+        guard reorderRowUrls.indices.contains(from), reorderRowUrls.indices.contains(to) else { return }
+        reorderUrls(from: reorderRowUrls[from], to: reorderRowUrls[to])
     }
 
-    func reorderIndex(from: Int, to: Int) {
-        guard _urls.indices.contains(from), _urls.indices.contains(to), from != to else { return }
+    private func reorderUrls(from: URL, to: URL) {
+        guard !pendingActions.isClosed, !sent, let from = _urls.firstIndex(of: from), let to = _urls.firstIndex(of: to), from != to else { return }
         removeTransitionAnimation = true
         lockInteractiveChanges = true
         let previous = _urls
@@ -2078,9 +2145,7 @@ private final class PreviewSenderSession: NSObject {
     }
 
     private func flushPendingRenderSend() {
-        let medias = stateValue.with { $0.medias }
-        let mediaUrls = stateValue.with { $0.urls }
-        guard !isRenderingEdit, let pending = pendingRenderSend, mediaUrls == _urls, !medias.contains(where: isPreviewPlaceholder) else { return }
+        guard !isRenderingEdit, let pending = pendingRenderSend, let preview = currentPreviewState, !preview.medias.contains(where: isPreviewPlaceholder) else { return }
         pendingRenderSend = nil
         publishStateIfReady()
         pending()
@@ -2117,8 +2182,21 @@ private final class PreviewSenderSession: NSObject {
     }
 
     func toggleSpoiler() {
+        guard !pendingActions.isClosed, !sent, let preview = currentPreviewState, canSendAsSpoiler(preview) else { return }
+        let allSpoilers = allMediaHaveSpoilers
         analyticsMediaJourney?.step(.toggleSpoiler)
-        updateInteractiveState { $0.withUpdatedIsSpoiler(!$0.isSpoiler) }
+        updateInteractiveState { $0.withUpdatedIsSpoiler(!allSpoilers) }
+    }
+
+    private func toggleSpoiler(for url: URL) {
+        guard !pendingActions.isClosed, !sent, !isSecretChat, !isRenderingEdit, !senderOptionsPending, _urls.contains(url) else { return }
+        let preview = stateValue.with { $0 }
+        guard preview.urls == _urls, preview.currentState.mode == sendingState.mode, let index = preview.urls.firstIndex(of: url), preview.medias.indices.contains(index), sendingState.canHaveSpoiler(preview.medias[index]) else { return }
+        sendingState = sendingState.withToggledSpoiler(for: url)
+        pendingActions.invalidate()
+        analyticsMediaJourney?.step(.toggleSpoiler)
+        urlsAndStateValue.set(PreviewSenderUrlAndState(urls: _urls, state: sendingState, previews: previews))
+        publishStateIfReady()
     }
 
     func toggleSort() {
@@ -2391,9 +2469,7 @@ private final class PreviewSenderSession: NSObject {
                                         return data
                                     }
                                 }
-                                var updated = self._urls
-                                updated[index] = new
-                                self.setUrls(updated)
+                                self.replaceAttachmentUrl(at: index, with: new)
                                 self.analyticsMediaJourney?.step(.applyEditor)
                                 self.context.engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: AppLogEvents.imageEditor.rawValue, peerId: self.context.peerId, data: [:])
                             }
@@ -2428,9 +2504,7 @@ private final class PreviewSenderSession: NSObject {
                                 return data
                             }
                         }
-                        var updated = self._urls
-                        updated[index] = new
-                        self.setUrls(updated)
+                        self.replaceAttachmentUrl(at: index, with: new)
                         self.analyticsMediaJourney?.step(.applyEditor)
                         self.context.engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: AppLogEvents.imageEditor.rawValue, peerId: self.context.peerId, data: [:])
                     }
@@ -2474,9 +2548,7 @@ private final class PreviewSenderSession: NSObject {
                 self.previews.removeValue(forKey: url.path)
                 self.previews[new.path] = preview
             }
-            var updated = self._urls
-            updated[index] = new
-            self.setUrls(updated)
+            self.replaceAttachmentUrl(at: index, with: new)
             self.analyticsMediaJourney?.step(.applyEditor)
         }
         var native: [String: Any] = [
@@ -2564,9 +2636,11 @@ private final class PreviewSenderSession: NSObject {
                     }, itemImage: MenuAnimation.menu_online.value))
                 }
 
-                items.append(ContextMenuItem(L.previewSender.sendAsSpoiler, handler: {
-                    call.send(event, [.string("spoiler")])
-                }, itemImage: MenuAnimation.menu_send_spoiler.value))
+                if let preview = currentPreviewState, canSendAsSpoiler(preview) {
+                    items.append(ContextMenuItem(L.previewSender.sendAsSpoiler, handler: {
+                        call.send(event, [.string("spoiler")])
+                    }, itemImage: MenuAnimation.menu_send_spoiler.value))
+                }
             }
         default:
             break
@@ -2700,7 +2774,7 @@ private final class PreviewSenderSession: NSObject {
             call.send(event, [.string("sourceInvalid"), .string("")])
             return
         }
-        if appFile == nil, isRenderingEdit || stateValue.with({ $0.urls }) != _urls {
+        if appFile == nil, isRenderingEdit || currentPreviewState == nil {
             pendingRenderSend = {
                 call.send(event, [.string("resend"), .string("")])
             }
@@ -2754,6 +2828,10 @@ private final class PreviewSenderSession: NSObject {
         }
 
         if let appFile {
+            guard asSpoiler != true else {
+                call.send(event, [.string("sourceInvalid"), .string("")])
+                return
+            }
             let inputState = textView.interactions.presentation
             var input = inputState.textInputState().subInputState(from: NSMakeRange(0, inputState.inputText.length))
             if input.attributes.isEmpty {
@@ -2772,12 +2850,20 @@ private final class PreviewSenderSession: NSObject {
             return
         }
 
-        let state = stateValue.with { $0.currentState }
-        let medias = stateValue.with { $0.medias }
-        if medias.contains(where: isPreviewPlaceholder) {
+        guard !isRenderingEdit, let preview = currentPreviewState, !preview.medias.contains(where: isPreviewPlaceholder) else {
             analyticsMediaJourney?.submissionBlocked(.preparation)
             call.send(event, [.string("sourceInvalid"), .string("")])
             return
+        }
+        guard asSpoiler != true || canSendAsSpoiler(preview) else {
+            call.send(event, [.string("sourceInvalid"), .string("")])
+            return
+        }
+        let state = preview.currentState
+        let medias = preview.medias
+        let urls = preview.urls
+        let spoilers = medias.enumerated().map { index, media in
+            !isSecretChat && state.spoiler(for: urls[index], media: media, override: asSpoiler)
         }
 
         let slowMode = chatInteraction.presentation.slowMode
@@ -2900,7 +2986,8 @@ private final class PreviewSenderSession: NSObject {
                         call.send(event, [.string("sent"), .string("")])
                         return
                     }
-                    self.chatInteraction.sendMediasObserved(makeMedia(collage, true), input, state.isCollage && state.payAmount == nil, additionalMessage, silent, atDate, asSpoiler ?? state.isSpoiler, effect, state.sortValue == .up, submission: submission, part: index + 1)
+                    let spoilerIndices = Set(collage.indices.filter { spoilers[index * 10 + $0] })
+                    self.chatInteraction.sendMediasObserved(makeMedia(collage, true), input, state.isCollage && state.payAmount == nil, additionalMessage, silent, atDate, false, effect, state.sortValue == .up, submission: submission, part: index + 1, spoilerIndices: spoilerIndices)
                     additionalMessage = nil
                 }
             } else {
@@ -2910,7 +2997,8 @@ private final class PreviewSenderSession: NSObject {
                     call.send(event, [.string("sent"), .string("")])
                     return
                 }
-                self.chatInteraction.sendMediasObserved(makeMedia(medias, false), input, false, additionalMessage, silent, atDate, asSpoiler ?? state.isSpoiler, effect, state.sortValue == .up, submission: submission, part: 1)
+                let spoilerIndices = Set(medias.indices.filter { spoilers[$0] })
+                self.chatInteraction.sendMediasObserved(makeMedia(medias, false), input, false, additionalMessage, silent, atDate, false, effect, state.sortValue == .up, submission: submission, part: 1, spoilerIndices: spoilerIndices)
             }
             self.emoji?.popover?.hide()
             self.cleanup()
@@ -3394,6 +3482,7 @@ private final class PreviewSenderSession: NSObject {
 
     private func stateValueRecord() -> Value {
         let isAppFile = appFile != nil
+        let preview = currentPreviewState
         let medias = stateValue.with { $0.medias }
         let options = isAppFile ? [] : cachedSenderOptions(_urls)
         let totalCount = isAppFile ? 1 : _urls.count
@@ -3407,13 +3496,12 @@ private final class PreviewSenderSession: NSObject {
             break
         }
         let peer = chatInteraction.peer
-        let isSecretChat = chatInteraction.presentation.peer?.isSecretChat == true
-        let canSpoiler = !isAppFile && options.contains(.media) && sendingState.mode == .media && !isSecretChat && sendingState.payAmount == nil
+        let canSpoiler = !isAppFile && preview.map(canSendAsSpoiler) == true
         let isSingleVideo = !isAppFile && totalCount == 1 && sendingState.mode == .media && (medias.first as? TelegramMediaFile)?.isVideo == true
         let hasVideoCover = isSingleVideo && (medias.first as? TelegramMediaFile)?.videoCover != nil
         let cachedData = chatInteraction.presentation.cachedData as? CachedChannelData
         let canMakePaid = peer?.isChannel == true && cachedData?.flags.contains(.paidMediaAllowed) == true
-        let isPreparing = !isAppFile && (senderOptionsPending || medias.contains(where: isPreviewPlaceholder))
+        let isPreparing = !isAppFile && (senderOptionsPending || preview == nil || medias.contains(where: isPreviewPlaceholder))
         let canHaveCaption = isAppFile ? true : (medias.count == 1 ? medias[0].canHaveCaption : (sendingState.isCollage && !medias.isEmpty))
         let captionText = textView.string().trimmed
         let captionDirty = initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0)
@@ -3453,7 +3541,7 @@ private final class PreviewSenderSession: NSObject {
             "isAppFile": .bool(isAppFile),
             "mode": .string(sendingState.mode.name),
             "isCollage": .bool(sendingState.isCollage),
-            "isSpoiler": .bool(sendingState.isSpoiler),
+            "isSpoiler": .bool(allMediaHaveSpoilers),
             "sort": .string(sendingState.sort.name),
             "payAmount": sendingState.payAmount.map { .int(Int($0)) } ?? .null,
             "canMedia": .bool(options.contains(.media)),

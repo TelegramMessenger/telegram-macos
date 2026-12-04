@@ -8,6 +8,7 @@ import Postbox
 import ImageCanvasUI
 import TelegramTheme
 import Localization
+import LocalAnimations
 import TelegramContext
 import TelegramUtils
 import TelegramMediaResources
@@ -34,9 +35,13 @@ class MediaPreviewRowItem: HostedRowItem {
     fileprivate let payAmount: Int64?
     fileprivate let renderingPreview: CGImage?
     private let maxSingleHeight: CGFloat?
-    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, theme: TelegramPresentationTheme, editedData: EditedImageData? = nil, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, maxSingleHeight: CGFloat? = nil, edit:@escaping()->Void = {}, paint:@escaping()->Void = {}, delete: (()->Void)? = nil) {
+    fileprivate let toggleSpoiler: (() -> Void)?
+    private let isSpoiler: Bool
+    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, theme: TelegramPresentationTheme, editedData: EditedImageData? = nil, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, maxSingleHeight: CGFloat? = nil, toggleSpoiler: (() -> Void)? = nil, edit:@escaping()->Void = {}, paint:@escaping()->Void = {}, delete: (()->Void)? = nil) {
         self.renderingPreview = renderingPreview
         self.maxSingleHeight = maxSingleHeight
+        self.toggleSpoiler = toggleSpoiler
+        self.isSpoiler = isSpoiler
         self.edit = edit
         self.paint = paint
         self.delete = delete
@@ -122,8 +127,19 @@ class MediaPreviewRowItem: HostedRowItem {
         return previewSenderAccessibilityLabel(for: media)
     }
 
+    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+        guard let toggleSpoiler else { return .single([]) }
+        return .single([ContextMenuItem(isSpoiler ? L.previewSender.spoilerTooltipDisable : L.previewSender.spoilerTooltipEnable, handler: toggleSpoiler, itemImage: MenuAnimation.menu_send_spoiler.value)])
+    }
+
     override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
         var actions: [NSAccessibilityCustomAction] = []
+        if let toggleSpoiler {
+            actions.append(NSAccessibilityCustomAction(name: isSpoiler ? L.previewSender.spoilerTooltipDisable : L.previewSender.spoilerTooltipEnable, handler: {
+                toggleSpoiler()
+                return true
+            }))
+        }
         if media is TelegramMediaImage {
             actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonEdit, handler: { [weak self] in
                 self?.edit()

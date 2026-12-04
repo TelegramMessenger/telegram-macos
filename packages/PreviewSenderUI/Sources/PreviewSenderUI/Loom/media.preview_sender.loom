@@ -100,7 +100,7 @@ func sendMenuItems() = (session.canSendSilent ? [["id": "silent", "title": l10n(
     + (session.canScheduleInMenu
         ? [["id": "schedule", "title": l10n(session.isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]]
             + (!session.isSelfChat && session.canScheduleWhenOnline ? [["id": "online", "title": l10n("Chat.Send.SendWhenOnline"), "icon": "menu_online"]] : [])
-            + [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]]
+            + (session.canSpoiler ? [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]] : [])
         : [])
 
 on change(name) {
@@ -279,7 +279,7 @@ ZStack {
                 Media("previewSender.photo:" + row.key).fillWidth().frame(height: row.height).id("row." + row.id)
             } else {
                 Spacer().frame(height: 44)
-                if count(session.rows) > 1 {
+                if count(session.rows) > 1 && !(session.mode == "media" && session.isCollage) {
                     for row in session.rows key row.id {
                         Media("previewSender.row:" + row.key)
                             .fillWidth()
