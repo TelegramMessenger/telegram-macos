@@ -1002,7 +1002,6 @@ public class PeerListContainerView : Control {
             guard contentBottomInset != oldValue else {
                 return
             }
-            updateScrollerInset(animated: false)
             updateBottomControls(size: frame.size, transition: .immediate)
         }
     }
@@ -1031,6 +1030,7 @@ public class PeerListContainerView : Control {
     public let backgroundView = View(frame: NSZeroRect)
     
     private var listFrame: NSRect = .zero
+    private var listBottomInset: CGFloat = 0
     var forwardLoomListScroll: ((NSEvent) -> Bool)?
     public var listOverlay: NSView? {
         didSet {
@@ -1440,6 +1440,7 @@ public class PeerListContainerView : Control {
         } else if let view = self.scrollerView {
             performSubviewRemoval(view, animated: animated)
             self.scrollerView = nil
+            updateBottomControls(size: frame.size, transition: .immediate)
         }
     }
     
@@ -1815,7 +1816,7 @@ public class PeerListContainerView : Control {
         var top: CGFloat = 0
         if listOverlay != nil {
             top = navigationHeight
-            onListInsets?(top, contentBottomInset, animated)
+            onListInsets?(top, listBottomInset, animated)
         }
         updateTableMask(spaceHeight: top)
     }
@@ -1856,6 +1857,10 @@ public class PeerListContainerView : Control {
         if let listOverlay, listOverlay.frame != tableFrame {
             listOverlay.frame = tableFrame
         }
+        var bottomInset = contentBottomInset
+        if let overlay, overlay.intersects(tableFrame) {
+            bottomInset = max(bottomInset, tableFrame.maxY - overlay.minY + 12)
+        }
 
         if let view = self.scrollerView {
             let gap: CGFloat = 12
@@ -1873,6 +1878,13 @@ public class PeerListContainerView : Control {
                 }
             }
             transition.updateFrame(view: view, frame: rect)
+            if !view.isHidden, view.superview === self, rect.intersects(tableFrame) {
+                bottomInset = max(bottomInset, tableFrame.maxY - rect.minY + gap)
+            }
+        }
+        if listBottomInset != bottomInset {
+            listBottomInset = bottomInset
+            updateScrollerInset(animated: false)
         }
     }
 
