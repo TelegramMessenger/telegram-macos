@@ -38,6 +38,7 @@ final class GeneralSettingsFlowTests: XCTestCase {
     private final class Harness {
         var calls: [String] = []
         var push: ((Value) -> Void)?
+        var menu: (items: [LoomMenuItem], pick: (Value) -> Void)?
         let libraries = LoomTelegramLibraries.registry()
 
         init() {
@@ -49,6 +50,9 @@ final class GeneralSettingsFlowTests: XCTestCase {
                 libraries.implementAction("generalSettings." + name) { [unowned self] args, _ in
                     self.calls.append(([name] + args.map { $0.text }).joined(separator: " "))
                 }
+            }
+            libraries.implementAction("ui.menu") { [unowned self] args, call in
+                self.menu = (LoomMenuItem.parse(args[1]), { value in call.send(args[0].text, [value]) })
             }
         }
     }
@@ -76,7 +80,7 @@ final class GeneralSettingsFlowTests: XCTestCase {
         let h = Harness()
         let runtime = try runtime(h)
         h.push?(Self.state())
-        XCTAssertEqual(ids(runtime), ["liteMode", "spellWhileTyping", "spellGrammar", "spellAuto", "emojiReplacements", "bigEmoji", "contactsTab", "callsTab", "statusBar", "previewChats", "shortcuts", "rtf", "largePhotos", "forceTouchReply", "forceTouchEdit", "forceTouchForward", "forceTouchReact", "sendEnter", "sendCmdEnter", "calls", "profileId", "plugins"])
+        XCTAssertEqual(ids(runtime), ["liteMode", "spellWhileTyping", "spellGrammar", "spellAuto", "emojiReplacements", "bigEmoji", "contactsTab", "callsTab", "statusBar", "previewChats", "shortcuts", "rtf", "largePhotos", "forceClick", "sendWith", "calls", "profileId", "plugins"])
         h.push?(Self.state(predict: false, assistant: true))
         let all = ids(runtime)
         XCTAssertTrue(all.contains("predictEmoji"))
@@ -87,7 +91,22 @@ final class GeneralSettingsFlowTests: XCTestCase {
         let h = Harness()
         let runtime = try runtime(h)
         h.push?(Self.state())
-        for id in ["liteMode", "spellGrammar", "callsTab", "shortcuts", "rtf", "forceTouchReact", "sendCmdEnter", "calls", "profileId", "plugins"] {
+        for id in ["liteMode", "spellGrammar", "callsTab", "shortcuts", "rtf"] {
+            try tap(runtime, id)
+        }
+        try tap(runtime, "forceClick")
+        let forceMenu = try XCTUnwrap(h.menu)
+        XCTAssertEqual(forceMenu.items.map(\.reply), [.string("reply"), .string("edit"), .string("forward"), .string("react")])
+        XCTAssertEqual(forceMenu.items.map(\.checked), [true, false, false, false])
+        forceMenu.pick(.string("react"))
+        pump(runtime)
+        try tap(runtime, "sendWith")
+        let sendMenu = try XCTUnwrap(h.menu)
+        XCTAssertEqual(sendMenu.items.map(\.reply), [.string("enter"), .string("cmdEnter")])
+        XCTAssertEqual(sendMenu.items.map(\.checked), [true, false])
+        sendMenu.pick(.string("cmdEnter"))
+        pump(runtime)
+        for id in ["calls", "profileId", "plugins"] {
             try tap(runtime, id)
         }
         pump(runtime)

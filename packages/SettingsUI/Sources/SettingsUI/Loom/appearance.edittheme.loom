@@ -12,6 +12,8 @@ meta ready = "data"
 import editTheme
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false] from editTheme.state()
 state title = ""
 state slug = ""

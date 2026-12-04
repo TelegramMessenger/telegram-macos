@@ -8,6 +8,8 @@ import tones from "./notification.tones.loom"
 import notifications
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state peer = ""
 state stories = false
 state isNew = false
@@ -57,7 +59,7 @@ on change(slot) {
 }
 
 component ToneRow(title, on, id) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }.onTap { emit("pick", id) }
+    Row(id: id) { RowCheck(on: on); RowTitle(text: title); Spacer() }.onTap { emit("pick", id) }
 }
 
 on pick(id) {
@@ -100,23 +102,23 @@ FillScreen(bottom: 0) {
         }
         Header(text: stories ? l10n("NotificationSettings.Exception.StoriesHeader") : l10n("NotificationSettings.Exception.NotificationsHeader"))
         Card {
-            Row(id: "alwaysOn") { RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOn")); Spacer(); RowCheck(on: alwaysOn) }.onTap { mute = "on" }
+            Row(id: "alwaysOn") { RowCheck(on: alwaysOn); RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOn")); Spacer() }.onTap { mute = "on" }
             RowSeparator()
-            Row(id: "alwaysOff") { RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOff")); Spacer(); RowCheck(on: !alwaysOn) }.onTap { mute = "off" }
+            Row(id: "alwaysOff") { RowCheck(on: !alwaysOn); RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOff")); Spacer() }.onTap { mute = "off" }
         }
         SectionGap()
         if alwaysOn {
             let shown = previewsOn()
             Header(text: stories ? l10n("NotificationSettings.Exception.AuthorNameHeader") : l10n("NotificationSettings.Exception.PreviewHeader"))
             Card {
-                Row(id: "previewOn") { RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOn")); Spacer(); RowCheck(on: shown) }.onTap { previews = "on" }
+                Row(id: "previewOn") { RowCheck(on: shown); RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOn")); Spacer() }.onTap { previews = "on" }
                 RowSeparator()
-                Row(id: "previewOff") { RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOff")); Spacer(); RowCheck(on: !shown) }.onTap { previews = "off" }
+                Row(id: "previewOff") { RowCheck(on: !shown); RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOff")); Spacer() }.onTap { previews = "off" }
             }
             SectionGap()
         }
         if alwaysOn || !stories {
-            Header(text: upper(l10n("NotificationSound.Tones.Title")))
+            Header(text: l10n("NotificationSound.Tones.Title"))
             if count(settings.cloud) > 0 || canAdd() {
                 Card {
                     for file, i in toneRows.cloud key file.id {

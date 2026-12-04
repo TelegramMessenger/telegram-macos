@@ -8,6 +8,8 @@ meta ready = "data"
 import passport
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "defaultPhone": "", "defaultPhoneFormatted": "", "separatorHeight": 0.5, "countryName": nil, "countryMenu": [], "codeWidth": 16, "typed": false] from passport.phoneState()
 state rightBar = [["id": "done", "title": "Navigation.Done"]]
 

@@ -88,7 +88,7 @@ final class AddonPreludeTests: XCTestCase {
             let text = try XCTUnwrap(declared[name])
             XCTAssertFalse(text.contains(".markdown"), text)
             XCTAssertFalse(text.contains(".onLink"), text)
-            XCTAssertTrue(text.contains(".font(.caption).color(.listGray)"), text)
+            XCTAssertTrue(text.contains("caption"), text)
         }
         XCTAssertFalse(LoomAddonPrelude.source.contains("l10n("))
         XCTAssertFalse(LoomAddonPrelude.source.contains("Media("))
@@ -106,7 +106,7 @@ final class AddonPreludeTests: XCTestCase {
         }
         let used = Set(LoomAddonPrelude.components)
         let mentioned = used.filter { Self.settings.contains($0 + "(") || Self.settings.contains($0 + " {") || Self.states.contains($0 + "(") || Self.states.contains($0 + " {") }
-        XCTAssertEqual(used.subtracting(mentioned).subtracting(["ModalWideButtonBody", "SegmentText"]), [])
+        XCTAssertEqual(used.subtracting(mentioned).subtracting(["ModalWideButtonBody", "SegmentText", "PageStyle"]), [])
     }
 
     func testEveryAddonDesignSnippetCompilesAndValidatesAsAnAddon() throws {

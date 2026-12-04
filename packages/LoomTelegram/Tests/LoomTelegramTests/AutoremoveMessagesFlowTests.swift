@@ -213,7 +213,7 @@ final class AutoremoveMessagesFlowTests: XCTestCase {
         XCTAssertTrue(offTexts.contains("GlobalTimer.Block.Info"))
         XCTAssertFalse(offTexts.contains("GlobalTimer.Block.Enabled.Info"))
         XCTAssertTrue(offElements.contains { $0.kind == .media && $0.style.image == "lottie:global_autoremove" })
-        XCTAssertEqual(offElements.filter { $0.kind == .image && $0.style.image == "icon.generalSelect" }.count, 1)
+        XCTAssertEqual(offElements.filter { $0.style.accessibilityRole == "radioButton" && $0.style.accessibilityValue == .bool(true) }.count, 1)
 
         let dayRow = try XCTUnwrap(row("86400", in: runtime))
         runtime.perform(action: try XCTUnwrap(dayRow.style.onTap), on: dayRow)

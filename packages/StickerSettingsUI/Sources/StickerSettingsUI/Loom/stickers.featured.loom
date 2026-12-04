@@ -6,6 +6,8 @@ meta ready = "packs"
 
 import featuredStickers
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state packs = ["ready": false, "items": [], "installedIds": [:]] from featuredStickers.packs()
 
 component PackRow(pack) {

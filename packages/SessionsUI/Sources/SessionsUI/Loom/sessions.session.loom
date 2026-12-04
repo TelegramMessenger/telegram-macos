@@ -12,6 +12,8 @@ meta analytics = "settings.devices.session"
 import session
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state current = false
 state primaryButton = ["title": "Modal.OK", "destructive": false]
 state details = nil from session.details()
@@ -25,6 +27,7 @@ func deviceName(details) = details.renamedDevice == nil ? details.device : detai
 func stickerSource(details) = details.sticker == nil || details.stickerRGB == nil ? "" :
     join(["lottie", details.sticker, "recolor", str(details.stickerRGB)] + details.stickerKeyPaths, ":")
 func stickerBackground(rgb) = "#" + padStart(hex(rgb), 6, "0")
+func stickerGradient(details) = details.stickerColors != nil ? details.stickerColors : [stickerBackground(details.stickerRGB), stickerBackground(details.stickerRGB)]
 
 on appear() {
     primaryButton = ["title": current ? "Modal.OK" : "SessionPreview.TerminateSession", "destructive": !current]
@@ -131,7 +134,10 @@ Screen {
         SectionGap().frame(height: 10)
         for sticker in filter([stickerSource(details)], asset => asset != "") key sticker {
             VStack(spacing: 0, alignment: .center) {
-                Media(sticker).frame(width: 60, height: 60).background(stickerBackground(details.stickerRGB)).cornerRadius(10)
+                ZStack {
+                    Rect().gradient(colors: stickerGradient(details), start: [0, 0], end: [0, 1]).frame(width: 72, height: 72)
+                    Media(sticker).frame(width: 72, height: 72)
+                }.frame(width: 72, height: 72).cornerRadius(16, curve: "continuous").clip().border("#FFFFFF@0.22", 1)
                 VStack(spacing: 0, alignment: .center) {
                     if current {
                         Text(details.displayName ?? deviceName(details)).font(size: 14, weight: .medium).lineLimit(1).textAlign(.center)

@@ -43,11 +43,57 @@ public var redActionButton: ControlStyle {
     return ControlStyle(font: NSFont.normal(.title), foregroundColor: theme.colors.redUI)
 }
 
+public func continuousRoundedRectPath(_ rect: CGRect, cornerRadius: CGFloat) -> CGPath {
+    let minSide = min(rect.width, rect.height)
+    guard cornerRadius > 0, minSide > 0 else {
+        return CGPath(rect: rect, transform: nil)
+    }
+    let limit = minSide / (2.0 * 1.5286649465560913)
+    if cornerRadius > limit {
+        let clamped = min(cornerRadius, minSide / 2.0)
+        return CGPath(roundedRect: rect, cornerWidth: clamped, cornerHeight: clamped, transform: nil)
+    }
+    let r = cornerRadius
+    let c0: CGFloat = 1.5286649465560913 * r
+    let c1: CGFloat = 1.0884900093078613 * r
+    let c2: CGFloat = 0.8684070110321045 * r
+    let p1x: CGFloat = 0.6314939856529236 * r
+    let p1y: CGFloat = 0.07491140067577362 * r
+    let c3x: CGFloat = 0.3728240132331848 * r
+    let c3y: CGFloat = 0.16906000673770905 * r
+    let x0 = rect.minX
+    let y0 = rect.minY
+    let x1 = rect.maxX
+    let y1 = rect.maxY
+
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: x0 + c0, y: y0))
+    path.addLine(to: CGPoint(x: x1 - c0, y: y0))
+    path.addCurve(to: CGPoint(x: x1 - p1x, y: y0 + p1y), control1: CGPoint(x: x1 - c1, y: y0), control2: CGPoint(x: x1 - c2, y: y0))
+    path.addCurve(to: CGPoint(x: x1 - p1y, y: y0 + p1x), control1: CGPoint(x: x1 - c3x, y: y0 + c3y), control2: CGPoint(x: x1 - c3y, y: y0 + c3x))
+    path.addCurve(to: CGPoint(x: x1, y: y0 + c0), control1: CGPoint(x: x1, y: y0 + c2), control2: CGPoint(x: x1, y: y0 + c1))
+    path.addLine(to: CGPoint(x: x1, y: y1 - c0))
+    path.addCurve(to: CGPoint(x: x1 - p1y, y: y1 - p1x), control1: CGPoint(x: x1, y: y1 - c1), control2: CGPoint(x: x1, y: y1 - c2))
+    path.addCurve(to: CGPoint(x: x1 - p1x, y: y1 - p1y), control1: CGPoint(x: x1 - c3y, y: y1 - c3x), control2: CGPoint(x: x1 - c3x, y: y1 - c3y))
+    path.addCurve(to: CGPoint(x: x1 - c0, y: y1), control1: CGPoint(x: x1 - c2, y: y1), control2: CGPoint(x: x1 - c1, y: y1))
+    path.addLine(to: CGPoint(x: x0 + c0, y: y1))
+    path.addCurve(to: CGPoint(x: x0 + p1x, y: y1 - p1y), control1: CGPoint(x: x0 + c1, y: y1), control2: CGPoint(x: x0 + c2, y: y1))
+    path.addCurve(to: CGPoint(x: x0 + p1y, y: y1 - p1x), control1: CGPoint(x: x0 + c3x, y: y1 - c3y), control2: CGPoint(x: x0 + c3y, y: y1 - c3x))
+    path.addCurve(to: CGPoint(x: x0, y: y1 - c0), control1: CGPoint(x: x0, y: y1 - c2), control2: CGPoint(x: x0, y: y1 - c1))
+    path.addLine(to: CGPoint(x: x0, y: y0 + c0))
+    path.addCurve(to: CGPoint(x: x0 + p1y, y: y0 + p1x), control1: CGPoint(x: x0, y: y0 + c1), control2: CGPoint(x: x0, y: y0 + c2))
+    path.addCurve(to: CGPoint(x: x0 + p1x, y: y0 + p1y), control1: CGPoint(x: x0 + c3y, y: y0 + c3x), control2: CGPoint(x: x0 + c3x, y: y0 + c3y))
+    path.addCurve(to: CGPoint(x: x0 + c0, y: y0), control1: CGPoint(x: x0 + c2, y: y0), control2: CGPoint(x: x0 + c1, y: y0))
+    path.closeSubpath()
+    return path
+}
+
 public func generateSettingsIcon(_ icon: CGImage) -> CGImage {
     return generateImage(NSMakeSize(24, 24), contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         ctx.setFillColor(.white)
-        ctx.fill(size.bounds.insetBy(dx: 3, dy: 3))
+        ctx.addPath(continuousRoundedRectPath(size.bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 5.9))
+        ctx.fillPath()
         ctx.draw(icon, in: CGRect(origin: CGPoint(), size: size))
     }, scale: System.backingScale)!
 }

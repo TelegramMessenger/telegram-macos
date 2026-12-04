@@ -177,8 +177,8 @@ final class LanguageFlowTests: XCTestCase {
         let h = Harness()
         h.value = Self.list(current: "en", loading: "de")
         let runtime = try runtime(h)
-        XCTAssertEqual(inside(runtime, "pack.en", { $0.kind == .image && !$0.style.hidden }).map { $0.style.image }, ["check"])
-        XCTAssertEqual(inside(runtime, "pack.es", { $0.kind == .image && !$0.style.hidden }).count, 0)
+        XCTAssertEqual(inside(runtime, "pack.en", { $0.style.accessibilityRole == "radioButton" && $0.style.accessibilityValue == .bool(true) }).count, 1)
+        XCTAssertEqual(inside(runtime, "pack.es", { $0.style.accessibilityRole == "radioButton" && $0.style.accessibilityValue == .bool(true) }).count, 0)
         XCTAssertEqual(inside(runtime, "pack.de", { $0.kind == .spinner }).count, 1)
         XCTAssertEqual(inside(runtime, "pack.de", { $0.kind == .text }).map { $0.style.text }, ["German", "Deutsch"])
         try tap(runtime, "pack.en")
@@ -186,7 +186,7 @@ final class LanguageFlowTests: XCTestCase {
         try tap(runtime, "pack.es")
         XCTAssertEqual(h.calls, ["change:es"])
         h.push?(Self.list(current: "es"))
-        XCTAssertEqual(inside(runtime, "pack.es", { $0.kind == .image && !$0.style.hidden }).map { $0.style.image }, ["check"])
+        XCTAssertEqual(inside(runtime, "pack.es", { $0.style.accessibilityRole == "radioButton" && $0.style.accessibilityValue == .bool(true) }).count, 1)
         XCTAssertTrue(inside(runtime, "pack.de", { $0.kind == .spinner }).isEmpty)
     }
 
@@ -239,7 +239,7 @@ final class LanguageFlowTests: XCTestCase {
         try tap(runtime, "doNotTranslate")
         let menu = try XCTUnwrap(h.menu)
         XCTAssertEqual(menu.0.map { $0.title }, ["English", "German"])
-        XCTAssertEqual(menu.0.map { $0.icon ?? "" }, ["menu_check_selected", ""])
+        XCTAssertEqual(menu.0.map(\.checked), [true, false])
         menu.1(.string("de"))
         settle(runtime)
         XCTAssertEqual(h.calls, ["doNotTranslate:de"])

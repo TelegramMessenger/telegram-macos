@@ -1,5 +1,7 @@
 meta priority = "medium"
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state change = false
 state spaceActions = false
 state minLength = 8

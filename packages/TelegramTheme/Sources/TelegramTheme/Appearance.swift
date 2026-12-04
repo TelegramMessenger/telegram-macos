@@ -837,7 +837,8 @@ private func generateSettingsActiveIcon(_ icon: CGImage, background: NSColor) ->
     return generateImage(NSMakeSize(24, 24), contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         ctx.setFillColor(background.cgColor)
-        ctx.fill(size.bounds.insetBy(dx: 3, dy: 3))
+        ctx.addPath(continuousRoundedRectPath(size.bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 5.9))
+        ctx.fillPath()
         ctx.draw(icon, in: CGRect(origin: CGPoint(), size: size))
     }, scale: System.backingScale)!
 }
@@ -845,21 +846,32 @@ private func generateSettingsActiveIcon(_ icon: CGImage, background: NSColor) ->
 private func generatePremiumIcon(_ icon: CGImage) -> CGImage {
     return generateImage(NSMakeSize(24, 24), contextGenerator: { size, ctx in
         ctx.clear(size.bounds)
-        ctx.round(size, 5)
-        
-        let gradient = CGGradient.evenlySpaced(premiumGradient.compactMap { $0.cgColor }, colorSpace: deviceColorSpace)!
-        
-        ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: size.height), options: CGGradientDrawingOptions())
+        ctx.addPath(continuousRoundedRectPath(size.bounds, cornerRadius: 6.4))
+        ctx.clip()
 
-        let icon = generateImage(icon.backingSize, contextGenerator: { size, ctx in
-            ctx.clear(size.bounds)
-            ctx.clip(to: size.bounds, mask: icon)
-            ctx.setFillColor(.white)
-            ctx.fill(size.bounds)
-        })!
-        
-        ctx.draw(icon, in: size.bounds.focus(icon.backingSize))
-        
+        let colors = [
+            NSColor(rgb: 0x6b93ff).cgColor,
+            NSColor(rgb: 0x6b93ff).cgColor,
+            NSColor(rgb: 0x8d77ff).cgColor,
+            NSColor(rgb: 0xb56eec).cgColor,
+            NSColor(rgb: 0xb56eec).cgColor
+        ]
+        var locations: [CGFloat] = [0.0, 0.15, 0.5, 0.85, 1.0]
+        if let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: colors as CFArray, locations: &locations) {
+            ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: 0), options: CGGradientDrawingOptions())
+        }
+
+        ctx.setBlendMode(.plusLighter)
+        ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileGradient).precomposed(flipVertical: true), in: size.bounds)
+        ctx.setBlendMode(.overlay)
+        ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileBackdrop).precomposed(flipVertical: true), in: size.bounds)
+        ctx.setBlendMode(.normal)
+
+        ctx.saveGState()
+        ctx.clip(to: size.bounds, mask: icon)
+        ctx.setFillColor(.white)
+        ctx.fill(size.bounds)
+        ctx.restoreGState()
     })!
 }
 
@@ -1176,7 +1188,7 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                settingsSessions: { settingsIcon(.iconPrivacySettingsActiveSessions) },
                                                settingsProxy: { settingsIcon(.iconSettingsProxy) },
                                                settingsAppearance: { settingsIcon(.iconAppearanceSettings) },
-                                               settingsPassport: { settingsIcon(.iconSettingsSecurity) },
+                                               settingsPassport: { settingsIcon(.iconSettingsPassport) },
                                                settingsWallet: { settingsIcon(.iconSettingsWallet) },
                                                settingsUpdate: { settingsIcon(.iconSettingsUpdate) },
                                                settingsFilters: { settingsIcon(.iconSettingsFilters) },
@@ -1197,7 +1209,7 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                settingsSessionsActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsActiveSessions).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsProxyActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsProxy).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsAppearanceActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconAppearanceSettings).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
-                                               settingsPassportActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
+                                               settingsPassportActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsPassport).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsWalletActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsWallet).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsUpdateActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsUpdate).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsFiltersActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsFilters).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
@@ -1301,10 +1313,7 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                fake: { generateFakeIconReversed(foregroundColor: palette.redUI, backgroundColor: .clear) },
                                                fakeActive: { generateFakeIconReversed(foregroundColor: palette.listSelectionText, backgroundColor: .clear) },
                                                privacySettings_blocked: { settingsIcon(.iconPrivacySettingsBlocked) },
-                                               privacySettings_passcode: {
-                                                   let color = monochrome ? palette.grayIcon : palette.greenUI
-                                                   return generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed(color, flipVertical: true))
-                                               },
+                                               privacySettings_passcode: { settingsIcon(.iconPrivacySettingsPasscode) },
                                                privacySettings_twoStep: { settingsIcon(.iconPrivacySettingsTwoStep) },
                                                privacy_settings_autodelete: { settingsIcon(.iconPrivacySettingsAutoDelete) },
                                                deletedAccount: { TelegramThemeHooks.shared.image(.iconDeletedAccount).precomposed() },
@@ -1539,13 +1548,13 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                 msg_emoji_what: { TelegramThemeHooks.shared.image(.msgEmojiWhat).precomposed(palette.grayIcon) },
                                                 msg_emoji_work: { TelegramThemeHooks.shared.image(.msgEmojiWork).precomposed(palette.grayIcon) },
                                                 msg_emoji_premium: { TelegramThemeHooks.shared.image(.msgEmojiPremium).precomposed(palette.grayIcon) },
-                                                installed_stickers_archive: { TelegramThemeHooks.shared.image(.iconInstalledStickersArchive).precomposed(flipVertical: true) },
-                                                installed_stickers_custom_emoji: { TelegramThemeHooks.shared.image(.iconInstalledStickersCustomEmoji).precomposed(flipVertical: true) },
-                                                installed_stickers_dynamic_order: { TelegramThemeHooks.shared.image(.iconInstalledStickersDynamicOrder).precomposed(flipVertical: true) },
-                                                installed_stickers_loop: { TelegramThemeHooks.shared.image(.iconInstalledStickersLoop).precomposed(flipVertical: true) },
-                                                installed_stickers_reactions: { TelegramThemeHooks.shared.image(.iconInstalledStickersReaction).precomposed() },
-                                                installed_stickers_suggest: { TelegramThemeHooks.shared.image(.iconInstalledStickersSuggest).precomposed(flipVertical: true) },
-                                                installed_stickers_trending: { TelegramThemeHooks.shared.image(.iconInstalledStickersTrending).precomposed(flipVertical: true) },
+                                                installed_stickers_archive: { let icon = TelegramThemeHooks.shared.image(.iconInstalledStickersArchive).precomposed(flipVertical: true); return monochrome ? monochromeIcon(icon) : icon },
+                                                installed_stickers_custom_emoji: { let icon = TelegramThemeHooks.shared.image(.iconInstalledStickersCustomEmoji).precomposed(flipVertical: true); return monochrome ? monochromeIcon(icon) : icon },
+                                                installed_stickers_dynamic_order: { let icon = TelegramThemeHooks.shared.image(.iconInstalledStickersDynamicOrder).precomposed(flipVertical: true); return monochrome ? monochromeIcon(icon) : icon },
+                                                installed_stickers_loop: { let icon = TelegramThemeHooks.shared.image(.iconInstalledStickersLoop).precomposed(flipVertical: true); return monochrome ? monochromeIcon(icon) : icon },
+                                                installed_stickers_reactions: { let icon = TelegramThemeHooks.shared.image(.iconInstalledStickersReaction).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+                                                installed_stickers_suggest: { let icon = TelegramThemeHooks.shared.image(.iconInstalledStickersSuggest).precomposed(flipVertical: true); return monochrome ? monochromeIcon(icon) : icon },
+                                                installed_stickers_trending: { let icon = TelegramThemeHooks.shared.image(.iconInstalledStickersTrending).precomposed(flipVertical: true); return monochrome ? monochromeIcon(icon) : icon },
                                                 folder_invite_link: { generateFolderLinkIcon(palette: palette, revoked: false) },
                                                 folder_invite_link_revoked: { generateFolderLinkIcon(palette: palette, revoked: true) },
                               folders_sidebar_edit: { TelegramThemeHooks.shared.image(.iconLeftSidebarEditFolders).precomposed(palette.text.withAlphaComponent(0.75), flipVertical: true) },

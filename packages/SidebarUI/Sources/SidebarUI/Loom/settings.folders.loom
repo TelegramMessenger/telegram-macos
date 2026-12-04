@@ -9,6 +9,8 @@ meta widthState = "viewportWidth"
 import ui
 import folders
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "premium": false, "limit": 0, "maxLimit": 0, "sidebar": false, "showTags": false, "filters": [], "suggested": [], "thumbTop": "", "thumbLeft": "", "thumbWidth": 0, "thumbHeight": 0] from folders.list()
 state removing = ""
 state viewportWidth = 360

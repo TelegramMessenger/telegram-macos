@@ -9,6 +9,8 @@ import ui
 import text
 import twoStep
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state mode = "setup"
 state stage = "entry"
 state hint = ""

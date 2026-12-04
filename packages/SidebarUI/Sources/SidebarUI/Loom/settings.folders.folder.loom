@@ -11,6 +11,8 @@ import ui
 import folderEditor
 import navigate
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = [
     "ready": false,
     "isNew": false,
@@ -303,12 +305,12 @@ SettingsScreen {
         }
 
         HStack(spacing: 0, alignment: .bottom) {
-            Text(l10n("ChatList.Filter.Name.Header")).font(.caption).color(.listGray)
+            Header(text: l10n("ChatList.Filter.Name.Header")).padding(0)
             Spacer()
             Button {
                 Text(l10n(data.nameAnimation ? "ChatList.Folder.DisableAnimations" : "ChatList.Folder.EnableAnimations")).font(.body).color(.accent).lineLimit(1)
             }.spacing(0).pressOpacity(0.6).offsetY(2).onTap { folderEditor.toggleNameAnimation() }.id("toggleNameAnimation")
-        }.padding(leading: 34, top: 4, bottom: 7, trailing: 34).fillWidth()
+        }.padding(leading: 30, top: 0, bottom: 6, trailing: 30).fillWidth()
 
         Card(trailing: 0) {
             ZStack(alignment: .topTrailing) {
@@ -388,14 +390,14 @@ SettingsScreen {
 
         SectionGap()
         HStack(spacing: 3, alignment: .top) {
-            Text(l10n("ChatList.Folder.ColorTitle")).font(.caption).color(.listGray)
+            Header(text: l10n("ChatList.Folder.ColorTitle")).padding(0)
             if color != nil {
                 HStack(spacing: 0) {
                     Text(spans: data.titleSpans).font(size: 11, weight: .bold).color(color.hex).lineLimit(1)
                 }.padding(h: 3, v: 2).background(color.hex, opacity: 0.1).cornerRadius(5).margin(top: -1, bottom: -3).id("colorTagPreview")
             }
             Spacer()
-        }.padding(leading: 34, top: 4, bottom: 7, trailing: 20).fillWidth()
+        }.padding(leading: 30, top: 0, bottom: 6, trailing: 20).fillWidth()
 
         Card(trailing: 0) {
             ZStack(alignment: .bottom) {

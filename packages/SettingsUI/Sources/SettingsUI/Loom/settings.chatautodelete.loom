@@ -11,6 +11,8 @@ meta analytics = "chat.auto_delete"
 import autoremove
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state onlyDelete = false
 state chat = ["ready": false, "timeout": 0, "canSetTimer": false, "canClearHistory": false, "canClearForEveryone": false, "kind": "", "title": ""] from autoremove.chat()
 state pickedTimeout = nil

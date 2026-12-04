@@ -10,6 +10,8 @@ import navigate
 import businessChatbot
 import peers
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state cfg = ["ready": false, "bot": nil, "access": "all", "include": [], "exclude": [], "rights": [], "saved": nil] from businessChatbot.settings()
 state username = ""
 state search = nil from businessChatbot.findBots(cfg.ready && cfg.bot == nil ? username : "")
@@ -206,9 +208,9 @@ SettingsScreen {
             SectionGap()
             Header(text: l10n("Business.Chatbots.ChatTypes"))
             Card {
-                Row(id: "all") { RowTitle(text: l10n("Business.Message.Recepients.All")).lineLimit(1); Spacer(); RowCheck(on: cfg.access == "all") }.onTap { emit("access", "all") }
+                Row(id: "all") { RowCheck(on: cfg.access == "all"); RowTitle(text: l10n("Business.Message.Recepients.All")).lineLimit(1); Spacer() }.onTap { emit("access", "all") }
                 RowSeparator()
-                Row(id: "selected") { RowTitle(text: l10n("Business.Message.Recepients.Selected")).lineLimit(1); Spacer(); RowCheck(on: cfg.access == "selected") }.onTap { emit("access", "selected") }
+                Row(id: "selected") { RowCheck(on: cfg.access == "selected"); RowTitle(text: l10n("Business.Message.Recepients.Selected")).lineLimit(1); Spacer() }.onTap { emit("access", "selected") }
             }
             SectionGap()
             if cfg.access == "selected" {

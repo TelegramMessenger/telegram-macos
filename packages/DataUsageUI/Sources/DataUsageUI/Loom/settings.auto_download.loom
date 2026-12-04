@@ -6,6 +6,8 @@ meta analytics = "settings.data_storage.auto_download"
 import autoDownload
 import byteSize from "./byte-size.loom"
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "privateChats": false, "groupChats": false, "channels": false, "fileSize": nil, "sizeLimits": [], "isVideo": false, "preload": false] from autoDownload.state()
 
 func sizeLabel(bytes) = byteSize.label(bytes, 1024)
@@ -33,9 +35,8 @@ SettingsScreen {
         }
         if data.fileSize != nil {
             let sizeIndex = max(0, findIndex(data.sizeLimits, size => size == data.fileSize))
-            SectionGap().frame(height: 16)
-            Text(l10n("DataAndStorage.CateroryFileSizeLimit.Header")).font(.caption).color(.listGray)
-                .padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+            SectionGap()
+            Header(text: l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
             Card(trailing: data.isVideo ? 1 : 0) {
                 ZStack(alignment: .top) {
                     StepSliderRow(value: sizeIndex, steps: map(data.sizeLimits, size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))

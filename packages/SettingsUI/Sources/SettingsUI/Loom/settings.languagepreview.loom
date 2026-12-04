@@ -8,6 +8,8 @@ meta analytics = "settings.language.preview"
 import language
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state code = ""
 state name = ""
 state official = true

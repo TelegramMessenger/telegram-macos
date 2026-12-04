@@ -8,12 +8,15 @@ meta priority = "medium"
 import calls
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state devices = ["ready": false, "camera": [], "input": [], "output": [], "defaultCamera": "", "defaultInput": "", "selected": ["camera": "", "input": "", "output": ""]] from calls.devices()
 state visible = true
 state captions = nil from calls.captionState()
 state level = 0 from calls.inputLevel(visible && devices.ready ? activeDevice(devices.selected.input, devices.defaultInput, first(filterEq(devices.input, "id", devices.selected.input)), first(filterEq(devices.input, "available", true))) : "")
 
 func activeDevice(selected, fallback, match, alt) = match != nil ? (match.available ? match.id : "") : (selected == "" ? fallback : (alt != nil ? alt.id : ""))
+func deviceMenu(list, selected) = [["title": l10n("CallSettings.Device.Default"), "id": "", "checked": selected == ""]] + map(list, d => ["title": d.title, "id": d.id, "checked": d.id == selected])
 
 component Device(kind, list, selected, fallback) {
     DeviceResolved(kind: kind, selected: selected, fallback: fallback, match: first(filterEq(list, "id", selected)), alt: first(filterEq(list, "available", true)))
@@ -40,25 +43,25 @@ component DeviceCard(kind, value, active, activeTitle) {
 }
 
 component CameraPreview(id, title) {
-    Media("camera:\(id)").frame(height: 220).fillWidth().cornerRadius(20).accessibility(title, role: "image")
+    Media("camera:\(id)").frame(height: 220).fillWidth().cornerRadius(12, curve: "continuous").accessibility(title, role: "image")
 }
 
 component InputLevel() {
     HStack(spacing: 0) {
-        Text(l10n("CallSettings.InputLevel")).font(.row).color(.text).padding(top: 1); Spacer()
+        RowTitle(text: l10n("CallSettings.InputLevel")); Spacer()
         HStack(spacing: 4) {
             for i in range(20) key i { Image(i < floor(level * 20 / 36) ? "icon.callLevelOn" : "icon.callLevelOff").frame(width: 4, height: 12) }
         }.padding(v: 4, trailing: 4).accessibility(role: "none")
-    }.padding(h: 14).frame(height: 40).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
+    }.padding(h: 10).frame(height: 38).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
 }
 
 on appear() { calls.requestAccess() }
 on willAppear() { visible = true }
 on willDisappear() { visible = false }
-on select(id) { ui.menu(id + "Picked", [["title": l10n("CallSettings.Device.Default"), "id": ""]] + (id == "camera" ? devices.camera : (id == "input" ? devices.input : devices.output))) }
+on select(id) { ui.menu(id + "Picked", deviceMenu(id == "camera" ? devices.camera : (id == "input" ? devices.input : devices.output), id == "camera" ? devices.selected.camera : (id == "input" ? devices.selected.input : devices.selected.output))) }
 on menu(id) {
     if id != "captions" {
-        ui.menu(id + "Picked", [["title": l10n("CallSettings.Device.Default"), "id": ""]] + (id == "camera" ? devices.camera : (id == "input" ? devices.input : devices.output)))
+        ui.menu(id + "Picked", deviceMenu(id == "camera" ? devices.camera : (id == "input" ? devices.input : devices.output), id == "camera" ? devices.selected.camera : (id == "input" ? devices.selected.input : devices.selected.output)))
     }
 }
 on cameraPicked(id) { calls.setDevice("camera", id) }
@@ -70,7 +73,7 @@ on toggle(id) {
 
 SettingsScreen {
     if devices.ready {
-        SectionGap().frame(height: 10)
+        SectionGap()
         Device(kind: "camera", list: devices.camera, selected: devices.selected.camera, fallback: devices.defaultCamera)
         SectionGap()
         Device(kind: "input", list: devices.input, selected: devices.selected.input, fallback: devices.defaultInput)

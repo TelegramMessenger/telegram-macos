@@ -9,6 +9,8 @@ meta analytics = "settings.appearance.theme_creation"
 import newTheme
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state name = ""
 state initialized = false
 state invalid = false

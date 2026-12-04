@@ -70,7 +70,7 @@ final class NotificationSoundFlowTests: XCTestCase {
             var out: [String] = []
             func visit(_ e: Element, _ row: String?) {
                 let row = e.style.id.isEmpty ? row : e.style.id
-                if e.kind == .image, e.style.image == "check", !e.style.hidden, let row = row { out.append(row) }
+                if e.style.accessibilityRole == "radioButton", e.style.accessibilityValue == .bool(true), let row = row { out.append(row) }
                 e.children.forEach { visit($0, row) }
             }
             visit(runtime.root, nil)
@@ -184,7 +184,7 @@ final class NotificationSoundFlowTests: XCTestCase {
         let withCloud = try Harness(sounds(tone: "cloud.11", cloud: cloud, canAdd: true))
         XCTAssertEqual(ids(withCloud), ["cloud.11", "cloud.12", "upload"] + builtInIDs)
         XCTAssertEqual(texts(withCloud), [
-            "NOTIFICATIONSOUND.TONES.TITLE",
+            "NotificationSound.Tones.Title",
             "Chime",
             "Ding Dong",
             "NotificationSound.Tones.Upload",
@@ -199,7 +199,7 @@ final class NotificationSoundFlowTests: XCTestCase {
         let noCloud = try Harness(sounds(tone: "default", cloud: [], canAdd: true))
         XCTAssertEqual(ids(noCloud), ["upload"] + builtInIDs)
         XCTAssertEqual(texts(noCloud), [
-            "NOTIFICATIONSOUND.TONES.TITLE",
+            "NotificationSound.Tones.Title",
             "NotificationSound.Tones.Upload",
             "NotificationSound.Tones.Info",
         ] + builtInTitles)
@@ -209,7 +209,7 @@ final class NotificationSoundFlowTests: XCTestCase {
         let full = try Harness(sounds(tone: "cloud.11", cloud: cloud, canAdd: false))
         XCTAssertEqual(ids(full), ["cloud.11", "cloud.12"] + builtInIDs)
         XCTAssertEqual(texts(full), [
-            "NOTIFICATIONSOUND.TONES.TITLE",
+            "NotificationSound.Tones.Title",
             "Chime",
             "Ding Dong",
             "NotificationSound.Tones.Info",

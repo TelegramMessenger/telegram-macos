@@ -7,6 +7,8 @@ meta heightState = "viewportHeight"
 import archivedStickers
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state viewportHeight = 0
 state archive = nil from archivedStickers.packs()
 state data = nil

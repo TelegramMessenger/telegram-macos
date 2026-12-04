@@ -438,7 +438,12 @@ private struct PeerInfoSortableEntry: Identifiable, Comparable {
             item = entry.item(initialSize: initialSize, arguments: arguments)
         }
         if !(item is PeerInfoProfileHeader<Context>), !(item is PeerMediaBlockRowItem<Context>) {
-            PeerInfoCardAppearance.applyCardLayout(to: item)
+            let ownProfile = arguments.peerId == arguments.context.peerId
+            PeerInfoCardAppearance.applyCardLayout(
+                to: item,
+                layout: ownProfile ? PeerInfoCardAppearance.ownProfileCardLayout : PeerInfoCardAppearance.cardLayout,
+                force: ownProfile
+            )
         }
         return item
     }
@@ -813,7 +818,8 @@ public final class PeerInfoView<Context: AccountContextProtocol> : View {
         let rowTop = list.rectOf(item: item).minY + item.inset.top - list.liveDocumentOffset.y
         let navigation = navigationBarView.frame
         let centerX = listFrame.midX
-        let leading = navigation.minX + (leftBar?.frame.maxX ?? 0)
+        let leftOccupied: CGFloat = leftBar?.isHidden == true ? 88 : (leftBar?.frame.maxX ?? 0)
+        let leading = navigation.minX + leftOccupied
         let trailing = rightBar.flatMap { $0.frame.width > 0 ? navigation.minX + $0.frame.minX : nil } ?? navigation.maxX
         let availableWidth = max(1, 2 * (min(centerX - leading, trailing - centerX) - 8))
         let pane = profileMediaPane.flatMap { pane in
@@ -1031,6 +1037,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             leftBarView.requestUpdate()
         }
         _leftBar?.style = barPresentation
+        _leftBar?.isHidden = isOwnSettingsProfile
     }
     
     public override func requestUpdateCenterBar() {
@@ -1083,6 +1090,23 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         return (navigationController?.slotLeadingInset ?? 0) > 0
     }
 
+    private var isOwnSettingsProfile: Bool {
+        peerId == context.peerId && threadInfo == nil && navigationController?.toolbarHistoryProvider != nil
+    }
+
+    public override var usesPersistentToolbar: Bool {
+        isOwnSettingsProfile
+    }
+
+    public override var persistentToolbarShowsOnlyHistoryControls: Bool {
+        isOwnSettingsProfile
+    }
+
+    public override func setTransitionBackgroundHidden(_ hidden: Bool) {
+        guard isLoaded() else { return }
+        genericView.backgroundColor = hidden ? .clear : theme.colors.listBackground
+    }
+
     public override var barHeight: CGFloat {
         return 0
     }
@@ -1117,7 +1141,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
                         profileCenterForMedia: embeddedProfileCenter)
     }
     
-    public static func push(navigation: NavigationViewController, context: Context, peerId: PeerId, threadInfo: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, isAd: Bool = false, source: Source = .none, animated: Bool = true, mediaMode: PeerMediaCollectionMode? = nil, shake: Bool = true, starGiftsProfile: ProfileGiftsContext? = nil, albumId: Int32? = nil, initialState: ViewControllerState = .Normal, analyticsContext: AnalyticsContext? = nil) {
+    public static func push(navigation: NavigationViewController, context: Context, peerId: PeerId, threadInfo: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, isAd: Bool = false, source: Source = .none, animated: Bool = true, clearStack: Bool = false, mediaMode: PeerMediaCollectionMode? = nil, shake: Bool = true, starGiftsProfile: ProfileGiftsContext? = nil, albumId: Int32? = nil, initialState: ViewControllerState = .Normal, analyticsContext: AnalyticsContext? = nil) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let lifetime = origin.beginPresentation()
         defer { lifetime.end() }
@@ -1164,7 +1188,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
                     defer { lifetime.end() }
                     let controller = PeerInfoController(context: context, peer: peer, threadInfo: threadInfo, stories: stories, isAd: isAd, source: source, mediaMode: mediaMode, starGiftsProfile: starGiftsProfile, albumId: albumId, initialState: initialState, analyticsContext: resolvedOrigin)
                     controller.inheritAnalyticsContext(resolvedOrigin)
-                    navigation.push(controller, animated, style: animated ? .push : Optional.none)
+                    navigation.push(controller, animated, style: animated ? .push : Optional.none, clearStack: clearStack)
                 }
             }
         })
@@ -1506,6 +1530,10 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     public override func viewWillAppear(_ animated: Bool) {
         _userArguments?.setEmojiPermissionRequestsActive(true)
         super.viewWillAppear(animated)
+        _leftBar?.isHidden = isOwnSettingsProfile
+        if isOwnSettingsProfile {
+            updateProfileAppearance()
+        }
         AppActions.perform(.peerInfoPrefetchQrStudio, context, peer)
         if initialState == .Edit {
             update(with: initialState)
@@ -1606,6 +1634,9 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             requestUpdateRightBar()
         }
         (_leftBar as? BackNavigationBar)?.button.glassTintColor = tint
+        if isOwnSettingsProfile {
+            navigationController?.updatePersistentToolbarAppearance(tint: tint, colored: colored)
+        }
         let mediaButtons = mediaController.map { $0.isLoaded() ? $0.stackedBarButtons : [] } ?? []
         for button in stackedBar.buttons + mediaButtons {
             (button as? TextButton)?.set(color: colored ? .white : theme.colors.text, for: .Normal)
@@ -1656,6 +1687,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         }
 
         _leftBar = super.getLeftBarViewOnce()
+        _leftBar.isHidden = isOwnSettingsProfile
         _centerBar = super.getCenterBarViewOnce()
         _rightBar = super.getRightBarViewOnce()
 

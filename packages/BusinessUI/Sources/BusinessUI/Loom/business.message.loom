@@ -7,6 +7,8 @@ meta priority = "medium"
 import businessMessage
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state kind = "greetings"
 state data = nil from businessMessage.data()
 state draft = nil
@@ -143,7 +145,7 @@ on done() {
 }
 
 component Choice(id, title, checked) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: checked) }
+    Row(id: id) { RowCheck(on: checked); RowTitle(text: title); Spacer() }
 }
 
 component ScheduleDate(id, title, timestamp) {
@@ -182,7 +184,7 @@ SettingsScreen {
         }
         if draft.enabled {
             SectionGap()
-            Header(text: upper(l10n(messageKey() + ".Title")))
+            Header(text: l10n(messageKey() + ".Title"))
             let reply = shortcut()
             if reply == nil {
                 Card {

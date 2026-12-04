@@ -87,7 +87,7 @@ final class SettingsRootFlowTests: XCTestCase {
 
     private func elements(_ e: Element) -> [Element] { [e] + e.children.flatMap(elements) }
 
-    private let headerIds = ["account-edit", "account-qr-code"]
+    private let headerIds = ["account-qr-code"]
 
     private func ids(_ runtime: LoomRuntime) -> [String] {
         elements(runtime.root).filter { $0.style.onTap != nil }.map { $0.style.id }.filter { !$0.isEmpty && !headerIds.contains($0) }
@@ -109,7 +109,7 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testDefaultOrderMatchesLegacy() throws {
         let runtime = try make(data(["loomPlugins": .bool(true)]))
-        XCTAssertEqual(ids(runtime), ["info", "info-avatar-button", "setProfileColor", "addAccount", "stories", "general", "notifications", "privacy", "data", "sessions", "appearance", "language", "stickers", "filters", "premium", "business", "gift", "faq", "ask", "about"])
+        XCTAssertEqual(ids(runtime), ["info", "info-avatar-button", "addAccount", "stories", "general", "notifications", "privacy", "data", "sessions", "appearance", "language", "stickers", "filters", "premium", "business", "gift", "faq", "ask", "about"])
         XCTAssertTrue(elements(runtime.root).contains { $0.style.id == "info" })
     }
 
@@ -121,7 +121,7 @@ final class SettingsRootFlowTests: XCTestCase {
             log.append(name + ":" + args.map(\.text).joined(separator: ","))
         }
         let all = ids(runtime)
-        XCTAssertEqual(all, ["info", "info-avatar-button", "setStatus", "setProfileColor", "set2Fa", "account:42", "addAccount", "stories", "wallet", "bot:7", "proxy", "general", "notifications", "privacy", "data", "sessions", "appearance", "language", "stickers", "filters", "update", "passport", "premium", "stars", "ton", "business", "gift", "faq", "ask", "dictator", "about"])
+        XCTAssertEqual(all, ["info", "info-avatar-button", "set2Fa", "account:42", "addAccount", "wallet", "bot:7", "proxy", "stories", "general", "notifications", "privacy", "data", "sessions", "appearance", "language", "stickers", "filters", "update", "passport", "premium", "stars", "ton", "business", "gift", "faq", "ask", "dictator", "about"])
         for id in all { try tap(runtime, id) }
         XCTAssertEqual(log, all.map { "open:\($0 == "info-avatar-button" ? "info-avatar" : $0)" })
     }
@@ -133,26 +133,28 @@ final class SettingsRootFlowTests: XCTestCase {
             log.append(name + ":" + args.map(\.text).joined(separator: ","))
         }
         let info = try XCTUnwrap(element(runtime, "info"))
-        XCTAssertEqual(info.style.height, 90)
-        XCTAssertEqual(texts(info), ["Ada Lovelace", "+1 555 0100\n@ada"])
+        XCTAssertEqual(info.style.height, 56)
+        XCTAssertEqual(texts(info), ["Ada Lovelace", "@ada"])
         let avatar = try XCTUnwrap(elements(info).first { $0.style.id == "info-avatar" })
         XCTAssertEqual(avatar.kind, .image)
-        XCTAssertEqual(avatar.style.width, 54)
+        XCTAssertEqual(avatar.style.width, 34)
         let ring = try XCTUnwrap(elements(info).first { $0.style.id == "info-story-ring" })
         XCTAssertEqual(ring.kind, .storyRing)
-        XCTAssertEqual(ring.style.width, 60)
+        XCTAssertEqual(ring.style.width, 40)
         LayoutEngine(measurer: Measurer()).layout(runtime.root, in: CGSize(width: 380, height: 1000))
-        XCTAssertEqual(frame(avatar), CGRect(x: 31, y: 108, width: 54, height: 54))
-        XCTAssertEqual(frame(ring), CGRect(x: 28, y: 105, width: 60, height: 60))
+        XCTAssertEqual(frame(avatar), CGRect(x: 22, y: 101, width: 34, height: 34))
+        XCTAssertEqual(frame(ring), CGRect(x: 19, y: 98, width: 40, height: 40))
         let name = try XCTUnwrap(elements(info).first { $0.style.id == "info-name" })
-        XCTAssertEqual(frame(info).minX, 12)
-        XCTAssertEqual(frame(name).minX, 94)
+        XCTAssertEqual(frame(info).minX, 10)
+        XCTAssertEqual(frame(name).minX, 69)
         let details = try XCTUnwrap(elements(info).first { $0.style.id == "info-details" })
-        XCTAssertEqual(frame(details).minX, 94)
+        XCTAssertEqual(frame(details).minX, 69)
         let status = try XCTUnwrap(element(runtime, "info-status"))
         XCTAssertEqual(status.style.image, "peerStatus:1")
+        XCTAssertEqual(status.style.accessibilityLabel, "AccountSettings.UpdateStatus")
+        XCTAssertEqual(status.style.accessibilityRole, "button")
         XCTAssertEqual(frame(status).minX, frame(name).maxX + 3)
-        XCTAssertEqual(frame(status).minY, frame(name).minY - 3)
+        XCTAssertEqual(frame(status).midY, frame(name).midY, accuracy: 1)
         try tap(runtime, "info")
         try tap(runtime, "info-status")
         try tap(runtime, "info-avatar-button")
@@ -163,19 +165,21 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testHeaderWithoutStoryUsesFullSizeAvatarAndOnlyPremiumStatusIsTappable() throws {
         let longText = String(repeating: "A", count: 60)
-        let runtime = try make(data(["header": header(mark: "peerStatus:verified", markWidth: 58, title: longText, phone: longText, username: "")]))
+        let runtime = try make(data(["header": header(mark: "peerStatus:verified", markWidth: 58, title: longText, phone: longText, username: longText)]))
         let info = try XCTUnwrap(element(runtime, "info"))
-        XCTAssertEqual(elements(info).first { $0.style.id == "info-avatar" }?.style.width, 60)
+        XCTAssertEqual(elements(info).first { $0.style.id == "info-avatar" }?.style.width, 40)
         XCTAssertFalse(elements(info).contains { $0.kind == .storyRing })
         let status = try XCTUnwrap(elements(info).first { $0.style.id == "info-status" })
         XCTAssertNil(element(runtime, "info-status"))
+        XCTAssertEqual(status.style.accessibilityLabel, "")
+        XCTAssertEqual(status.style.accessibilityRole, "none")
         LayoutEngine(measurer: Measurer()).layout(runtime.root, in: CGSize(width: 380, height: 1000))
         let name = try XCTUnwrap(elements(info).first { $0.style.id == "info-name" })
         let details = try XCTUnwrap(elements(info).first { $0.style.id == "info-details" })
-        XCTAssertEqual(frame(name).minX, 97)
-        XCTAssertEqual(frame(details).minX, 97)
-        XCTAssertEqual(frame(name).width, 380 - 185)
-        XCTAssertEqual(frame(details).width, 380 - 140)
+        XCTAssertEqual(frame(name).minX, 69)
+        XCTAssertEqual(frame(details).minX, 69)
+        XCTAssertEqual(frame(name).width, 380 - 149)
+        XCTAssertEqual(frame(details).width, 380 - 88)
         XCTAssertEqual(frame(status).minX, frame(name).maxX + 3)
         XCTAssertEqual(frame(status).width, 58)
     }
@@ -236,7 +240,7 @@ final class SettingsRootFlowTests: XCTestCase {
         ])]))
         let second = try XCTUnwrap(element(runtime, "account:42"))
         XCTAssertEqual(texts(second), ["Second", "1,5K"])
-        XCTAssertEqual(second.style.cornerRadius, 20)
+        XCTAssertEqual(second.style.cornerRadius, 8)
         let pill = try XCTUnwrap(elements(second).first { $0.style.background == .token("accent") })
         XCTAssertEqual(texts(pill), ["1,5K"])
         XCTAssertEqual(second.style.pressOpacity, 1)
@@ -257,7 +261,7 @@ final class SettingsRootFlowTests: XCTestCase {
         let account = try XCTUnwrap(element(runtime, "account:42"))
         let name = try XCTUnwrap(elements(account).first { $0.kind == .text })
         let mark = try XCTUnwrap(elements(account).first { $0.style.id == "account-status:42" })
-        XCTAssertEqual(frame(name).width, frame(account).width - 28 - 28 - 10 - 25)
+        XCTAssertEqual(frame(name).width, frame(account).width - 18 - 20 - 8 - 25)
         XCTAssertEqual(frame(mark).minX, frame(name).maxX + 2)
         XCTAssertEqual(frame(mark).width, 36)
     }
@@ -265,8 +269,8 @@ final class SettingsRootFlowTests: XCTestCase {
     func testHeaderKeepsTitleEditQrAndSearchBesideTheList() throws {
         let runtime = try make(data())
         let all = elements(runtime.root).filter { $0.style.onTap != nil }.map { $0.style.id }
-        XCTAssertEqual(Array(all.prefix(2)), headerIds)
-        XCTAssertNotNil(element(runtime, "account-edit"))
+        XCTAssertEqual(Array(all.prefix(1)), headerIds)
+        XCTAssertNil(element(runtime, "account-edit"))
         XCTAssertTrue(elements(runtime.root).contains { $0.style.id == "search" && $0.kind == .searchField })
         XCTAssertEqual(try XCTUnwrap(elements(runtime.root).first { $0.style.id == "header" }).style.height, 90)
         runtime.set("folders", ["sidebar": true, "empty": false])
@@ -293,9 +297,8 @@ final class SettingsRootFlowTests: XCTestCase {
         let runtime = try make(data()) { name, args in
             log.append(name + ":" + args.map(\.text).joined(separator: ","))
         }
-        try tap(runtime, "account-edit")
         try tap(runtime, "account-qr-code")
-        XCTAssertEqual(log, ["open:headerEdit", "open:headerQr"])
+        XCTAssertEqual(log, ["open:headerQr"])
     }
 
     func testSearchOverlayExistsOnlyWhileSearching() throws {
@@ -342,10 +345,10 @@ final class SettingsRootFlowTests: XCTestCase {
     }
 
     func testStatusTitleAndValues() throws {
-        var runtime = try make(data(["isPremium": .bool(true), "header": header(emojiStatus: true)]))
-        XCTAssertEqual(texts(try XCTUnwrap(element(runtime, "setStatus"))), ["AccountSettings.ChangeStatus"])
-        runtime = try make(data(["isPremium": .bool(true)]))
-        XCTAssertEqual(texts(try XCTUnwrap(element(runtime, "setStatus"))), ["AccountSettings.UpdateStatus"])
+        var runtime = try make(data(["isPremium": .bool(true), "header": header(premium: true, mark: "peerStatus:1", emojiStatus: true)]))
+        XCTAssertEqual(try XCTUnwrap(element(runtime, "info-status")).style.accessibilityLabel, "AccountSettings.ChangeStatus")
+        runtime = try make(data(["isPremium": .bool(true), "header": header(premium: true, mark: "peerStatus:1")]))
+        XCTAssertEqual(try XCTUnwrap(element(runtime, "info-status")).style.accessibilityLabel, "AccountSettings.UpdateStatus")
         XCTAssertEqual(texts(try XCTUnwrap(element(runtime, "sessions"))), ["PrivacySettings.ActiveSessions", "3"])
         XCTAssertEqual(texts(try XCTUnwrap(element(runtime, "language"))), ["AccountSettings.Language", "English"])
         runtime = try make(data(["sessions": .int(0)]))
@@ -367,8 +370,8 @@ final class SettingsRootFlowTests: XCTestCase {
         _ = runtime.flush()
         let sessions = try XCTUnwrap(element(runtime, "sessions"))
         XCTAssertEqual(sessions.style.background, .token("accent"))
-        XCTAssertEqual(sessions.style.cornerRadius, 20)
-        XCTAssertEqual(texts(sessions), ["PrivacySettings.ActiveSessions"])
+        XCTAssertEqual(sessions.style.cornerRadius, 8)
+        XCTAssertEqual(texts(sessions), ["PrivacySettings.ActiveSessions", "3"])
         XCTAssertFalse(elements(sessions).contains { $0.kind == .image && $0.style.image == "next" })
         XCTAssertTrue(elements(sessions).contains { $0.kind == .image && $0.style.image == "settingsRoot:1:settingsSessionsActive" })
         XCTAssertNotEqual(try XCTUnwrap(element(runtime, "general")).style.background, .token("accent"))
@@ -403,10 +406,11 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testAccountActionsAndMoneyBadgeUseLegacySpacing() throws {
         let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true)]))
-        for id in ["setStatus", "setProfileColor", "set2Fa", "addAccount"] {
+        for id in ["set2Fa", "addAccount"] {
             let row = try XCTUnwrap(element(runtime, id))
             let icon = try XCTUnwrap(elements(row).first { $0.kind == .image })
-            XCTAssertEqual(icon.parent?.style.width, 35, id)
+            XCTAssertEqual(icon.style.width, 20, id)
+            XCTAssertEqual(icon.style.height, 20, id)
         }
         let wallet = try XCTUnwrap(element(runtime, "wallet"))
         let badge = try XCTUnwrap(elements(wallet).first { $0.style.id == "wallet-badge" })

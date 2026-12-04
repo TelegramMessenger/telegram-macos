@@ -128,6 +128,7 @@ enum L {
         static var categoryStories: String { Localization.translate(key: "StorageUsage.Category.Stories", hash: 0x6c641b073efbc3aa) }
         static var categoryText: String { Localization.translate(key: "StorageUsage.CategoryText", hash: 0x89f4f8edf62385be) }
         static var categoryVideos: String { Localization.translate(key: "StorageUsage.Category.Videos", hash: 0xe3798f906911c287) }
+        static func clearButtonItemSelected(_ p1: String) -> String { Localization.translate(key: "StorageUsage.ClearButtonItem.Selected", hash: 0x140059ef0f27b37d, [p1]) }
         static var clearConfirmInfo: String { Localization.translate(key: "StorageUsage.Clear.Confirm.Info", hash: 0xb3787845430e6dde) }
         static var clearConfirmOKAll: String { Localization.translate(key: "StorageUsage.Clear.Confirm.OK.All", hash: 0x7c75a8cb914389fa) }
         static var clearConfirmOKPart: String { Localization.translate(key: "StorageUsage.Clear.Confirm.OK.Part", hash: 0x24aec28c428ef1eb) }

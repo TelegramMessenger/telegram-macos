@@ -6,6 +6,8 @@ import selectivePrivacy
 import navigate
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = nil from selectivePrivacy.state()
 state setting = nil
 state p2p = nil
@@ -58,6 +60,23 @@ func allGiftsDisallowed(g) = g.unlimited && g.limited && g.unique && g.premium &
 func modesEnabled() = !(data.kind == "gifts" && allGiftsDisallowed(gifts))
 func modesLocked() = data.kind == "voiceMessages" && !data.premium
 func photoSection() = data.kind == "profilePhoto" && (setting == "contacts" || setting == "nobody" || data.disablePeerCount > 0)
+func sentenceCase(text) = text == upper(text) ? upper(substring(lower(text), 0, 1)) + substring(lower(text), 1) : text
+func settingText(v) = v == "contacts" ? l10n("PrivacySettingsController.MyContacts") : (v == "nobody" ? l10n("PrivacySettingsController.Nobody") : l10n("PrivacySettingsController.Everbody"))
+func p2pText(v) = v == "contacts" ? l10n("PrivacySettingsController.P2p.Contacts") : (v == "nobody" ? l10n("PrivacySettingsController.P2p.Never") : l10n("PrivacySettingsController.P2p.Always"))
+func settingMenu() = [
+    ["title": l10n("PrivacySettingsController.Everbody"), "id": "everybody", "checked": setting == "everybody"],
+    modesLocked() ? ["title": l10n("PrivacySettingsController.MyContacts"), "id": "contacts", "checked": setting == "contacts", "icon": "menu_lock"] : ["title": l10n("PrivacySettingsController.MyContacts"), "id": "contacts", "checked": setting == "contacts"],
+    modesLocked() ? ["title": l10n("PrivacySettingsController.Nobody"), "id": "nobody", "checked": setting == "nobody", "icon": "menu_lock"] : ["title": l10n("PrivacySettingsController.Nobody"), "id": "nobody", "checked": setting == "nobody"]
+]
+func discoveryMenu() = [
+    ["title": l10n("PrivacySettingsController.Everbody"), "id": "discovery.everybody", "checked": discovery != false],
+    ["title": l10n("PrivacySettingsController.MyContacts"), "id": "discovery.contacts", "checked": discovery == false]
+]
+func p2pMenu() = [
+    ["title": l10n("PrivacySettingsController.P2p.Always"), "id": "p2p.everybody", "checked": p2p == "everybody"],
+    ["title": l10n("PrivacySettingsController.P2p.Contacts"), "id": "p2p.contacts", "checked": p2p == "contacts"],
+    ["title": l10n("PrivacySettingsController.P2p.Never"), "id": "p2p.nobody", "checked": p2p == "nobody"]
+]
 
 on change(name) {
     if name == "data" && data != nil && setting == nil {
@@ -105,6 +124,16 @@ on open(id) {
     }
 }
 
+on select(id) {
+    if id == "setting" && modesEnabled() {
+        ui.menu("open", settingMenu())
+    } else if id == "discovery" {
+        ui.menu("open", discoveryMenu())
+    } else if id == "p2p" {
+        ui.menu("open", p2pMenu())
+    }
+}
+
 on gift(key) {
     if data.premium { gifts[key] = !gifts[key] } else { navigate.premium("settings", false) }
 }
@@ -123,20 +152,12 @@ on removed() {
     }
 }
 
-component Choice(title, id, selected, locked = false, enabled = true) {
-    Row(id: id, enabled: enabled) {
-        RowTitle(text: title, enabled: enabled).lineLimit(1)
-        Spacer()
-        if locked { Image("icon.premiumLockGray").padding(trailing: 10) }
-        RowCheck(on: selected)
-    }
-}
-
 component Exceptions(id, enable, users, enabled = true, premiumUsers = false, bots = false) {
     Row(id: id, enabled: enabled) {
         RowTitle(text: exceptionTitle(data.kind, enable), enabled: enabled)
         Spacer()
-        RowValue(text: exceptionValue(users, premiumUsers, bots)).lineLimit(1).padding(leading: 16).offset(y: 1)
+        RowValue(text: exceptionValue(users, premiumUsers, bots)).lineLimit(1).padding(leading: 16)
+        RowNext()
     }
 }
 
@@ -148,9 +169,9 @@ component GiftSwitch(title, key, on, premium) {
             RowSwitch(on: on)
         } else {
             ZStack(alignment: .trailing) {
-                Toggle(value: on).disabled(true).accessibility(role: "none")
+                Toggle(value: on).frame(width: 36, height: 20).disabled(true).accessibility(role: "none")
                 Image("icon.premiumLockGray").offset(x: 4, y: 1).aboveNatives().accessibility(role: "none")
-            }.frame(width: 44, height: 24)
+            }.frame(width: 36, height: 20)
         }
     }.onTap { emit("gift", key) }
 }
@@ -159,8 +180,8 @@ SettingsScreen {
     if data != nil && setting != nil {
         SectionGap()
         if data.kind == "birthday" && !data.hasBirthday {
-            Text(l10n("PrivacySettingsController.Birthday.AddHeader")).font(size: 12).color(.listGray).markdown()
-                .onLink { emit("link", url) }.padding(leading: 34, top: 4, bottom: 22, trailing: 34).id("birthday")
+            Text(l10n("PrivacySettingsController.Birthday.AddHeader")).font(.footnote).color(.listGray).smoothFonts().markdown()
+                .onLink { emit("link", url) }.padding(leading: 30, top: 0, bottom: 10, trailing: 30).id("birthday")
         }
         if data.kind == "gifts" {
             Card {
@@ -170,28 +191,19 @@ SettingsScreen {
                     RowSwitch(on: showGiftButton, enabled: data.premium)
                 }.onTap { if data.premium { showGiftButton = !showGiftButton } else { navigate.premium("settings", false) } }
             }
-            Text(l10n("PrivacySettingsController.Gift.ShowGiftIcon.Info")).font(size: 12).color(.listGray)
-                .padding(leading: 34, top: 9, bottom: 2, trailing: 34)
+            Footer(text: l10n("PrivacySettingsController.Gift.ShowGiftIcon.Info")).markdown(false)
             SectionGap()
         }
-        Header(text: ruleHeader(data.kind), tight: true).markdown(false)
         Card {
-            Choice(title: l10n("PrivacySettingsController.Everbody"), id: "everybody", selected: setting == "everybody", enabled: modesEnabled())
-            RowSeparator()
-            Choice(title: l10n("PrivacySettingsController.MyContacts"), id: "contacts", selected: setting == "contacts", locked: modesLocked(), enabled: modesEnabled())
-            RowSeparator()
-            Choice(title: l10n("PrivacySettingsController.Nobody"), id: "nobody", selected: setting == "nobody", locked: modesLocked(), enabled: modesEnabled())
+            SelectorRow(title: sentenceCase(ruleHeader(data.kind)), value: settingText(setting), id: "setting", enabled: modesEnabled())
         }
         if data.kind != "phoneNumber" || setting != "nobody" {
             Footer(text: ruleInfo(data.kind, data.premium)).id("info")
         }
         SectionGap()
         if data.kind == "phoneNumber" && setting == "nobody" {
-            Header(text: l10n("PrivacyPhoneNumberSettings.DiscoveryHeader"), tight: true).markdown(false)
             Card {
-                Choice(title: l10n("PrivacySettingsController.Everbody"), id: "discovery.everybody", selected: discovery != false)
-                RowSeparator()
-                Choice(title: l10n("PrivacySettingsController.MyContacts"), id: "discovery.contacts", selected: discovery == false)
+                SelectorRow(title: sentenceCase(l10n("PrivacyPhoneNumberSettings.DiscoveryHeader")), value: discovery != false ? l10n("PrivacySettingsController.Everbody") : l10n("PrivacySettingsController.MyContacts"), id: "discovery")
             }
             Footer(text: l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp"), tight: true).markdown(false)
             SectionGap()
@@ -210,13 +222,8 @@ SettingsScreen {
         }
         if data.kind == "voiceCalls" && p2p != nil {
             SectionGap()
-            Header(text: l10n("PrivacySettingsController.P2p.Header"), tight: true).markdown(false)
             Card {
-                Choice(title: l10n("PrivacySettingsController.P2p.Always"), id: "p2p.everybody", selected: p2p == "everybody")
-                RowSeparator()
-                Choice(title: l10n("PrivacySettingsController.P2p.Contacts"), id: "p2p.contacts", selected: p2p == "contacts")
-                RowSeparator()
-                Choice(title: l10n("PrivacySettingsController.P2p.Never"), id: "p2p.nobody", selected: p2p == "nobody")
+                SelectorRow(title: sentenceCase(l10n("PrivacySettingsController.P2p.Header")), value: p2pText(p2p), id: "p2p")
             }
             Footer(text: l10n("PrivacySettingsController.P2p.Desc"), tight: true).markdown(false)
             SectionGap()

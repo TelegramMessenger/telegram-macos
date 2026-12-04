@@ -10,6 +10,8 @@ import navigate
 import time
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state canAddAccount = true from account.canAdd()
 
 exclusive on primary() {
@@ -25,12 +27,9 @@ exclusive on primary() {
 on willDisappear() { time.cancelAwaits() }
 
 component LogoutOption(id, icon, title, description) {
-    Row(id: id, height: 49) {
+    Row(id: id) {
         RowIcon(name: icon)
-        VStack(spacing: 4, alignment: .leading) {
-            Text(title).font(.row).lineLimit(1)
-            Text(description).font(.body).lineLimit(4)
-        }.justify(.spaceBetween).padding(top: 5, bottom: 5).fillHeight().accessibility(title, help: description)
+        RowTitleDesc(title: title, desc: description)
         Spacer()
         RowNext(gap: 3)
     }

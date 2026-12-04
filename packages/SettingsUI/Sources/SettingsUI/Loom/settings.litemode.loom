@@ -1,5 +1,6 @@
 title "LiteMode.Title"
 meta analytics = "settings.power_saving"
+meta widthState = "width"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
@@ -7,19 +8,50 @@ meta priority = "medium"
 import liteMode
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state lite = ["enabled": false, "lowBattery": 10, "liquidGlass": false, "liquidGlassAvailable": false, "keys": []] from liteMode.state()
+state width = 0
+
+func batteryIndex(v) = min(9, max(0, round(v / 10) - 1))
+func batteryPercent(v) = (batteryIndex(v) + 1) * 10
+func batterySteps() = [
+    ["title": "10%", "label": "10%"],
+    ["title": "", "label": "20%"],
+    ["title": "", "label": "30%"],
+    ["title": "40%", "label": "40%"],
+    ["title": "", "label": "50%"],
+    ["title": "", "label": "60%"],
+    ["title": "70%", "label": "70%"],
+    ["title": "", "label": "80%"],
+    ["title": "", "label": "90%"],
+    ["title": l10n("LiteMode.Controller.Off"), "label": l10n("LiteMode.Controller.Off")]
+]
 
 SettingsScreen {
+    let percent = batteryPercent(lite.lowBattery)
+    let subtitle = percent == 100 ? l10n("LiteMode.Controller.Off") : l10n("LiteMode.Controller.BatteryBelow", "\(percent)%")
+    let inline = width == 0 || width >= 400
     SectionGap()
-    Card { SwitchRow(title: l10n("LiteMode.EnableText"), on: lite.enabled, id: "enabled").onTap { liteMode.toggle() } }
-    Footer(text: l10n("LiteMode.Info"))
-    SectionGap()
-    Header(text: l10n("LiteMode.LowPower"))
-    Card(trailing: 0) {
-        StepSliderRow(value: round(lite.lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery")
-            .onChange { liteMode.setLowBattery((newValue + 1) * 10) }
+    Card {
+        Row(id: "enabled") {
+            RowTitleDesc(title: l10n("LiteMode.EnableText"), desc: l10n("LiteMode.Info")).padding(trailing: 18)
+            Spacer()
+            RowSwitch(on: lite.enabled)
+        }.onTap { liteMode.toggle() }
+        RowSeparator()
+        if inline {
+            HStack(spacing: 16) {
+                RowTitleDesc(title: l10n("LiteMode.Controller.TurnOnAutomatically"), desc: subtitle).frame(minWidth: 120).fillWidth()
+                StepSlider(value: batteryIndex(lite.lowBattery), steps: batterySteps()).lineWidth(6).padding(h: 0, v: 0).frame(width: min(320, max(140, (width > 0 ? min(width, 640) : 640) / 2 - 40)), height: 40).onChange { liteMode.setLowBattery((newValue + 1) * 10) }.id("lowBattery")
+            }.pixelCenter().padding(h: 10, v: 10).fillWidth()
+        } else {
+            VStack(spacing: 8, alignment: .leading) {
+                RowTitleDesc(title: l10n("LiteMode.Controller.TurnOnAutomatically"), desc: subtitle).fillWidth()
+                StepSlider(value: batteryIndex(lite.lowBattery), steps: batterySteps()).lineWidth(6).padding(h: 0, v: 0).frame(height: 40).fillWidth().onChange { liteMode.setLowBattery((newValue + 1) * 10) }.id("lowBattery")
+            }.padding(h: 10, v: 10).fillWidth()
+        }
     }
-    Footer(text: lite.lowBattery == 100 ? l10n("LiteMode.LowPower.InfoFull") : l10n("LiteMode.LowPower.Info", str(lite.lowBattery)))
     if lite.liquidGlassAvailable {
         SectionGap()
         Card {
@@ -32,7 +64,7 @@ SettingsScreen {
     Card {
         for item, i in lite.keys key item.key {
             if i > 0 { RowSeparator(inset: 34) }
-            Row(id: item.key, height: 48, enabled: !lite.enabled) {
+            Row(id: item.key, enabled: !lite.enabled) {
                 RowIcon(name: "icon.liteMode." + item.key)
                 RowTitleDesc(title: l10n("LiteMode.Key." + item.key + ".Title"), desc: l10n("LiteMode.Key." + item.key + ".Info"), enabled: !lite.enabled).padding(trailing: 18)
                 Spacer()

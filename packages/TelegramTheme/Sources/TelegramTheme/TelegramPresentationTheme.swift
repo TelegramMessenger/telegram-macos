@@ -811,7 +811,7 @@ open class TelegramPresentationTheme : PresentationTheme {
         return inheritingBackground(TelegramPresentationTheme(colors: colors, cloudTheme: self.cloudTheme, search: self.search, chatList: self.chatList, tabBar: self.tabBar, icons: TelegramThemeHooks.shared.icons(colors, bubbled), bubbled: bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, emoticonThemes: self.emoticonThemes, backgroundSize: self.backgroundSize, liquidGlass: self.liquidGlass, liteMode: self.liteMode, scaleFactor: self.scaleFactor, contentFilter: self.contentFilter, fonts: self.fonts))
     }
     open func new() -> TelegramPresentationTheme {
-        return inheritingBackground(TelegramPresentationTheme(colors: self.colors, cloudTheme: self.cloudTheme, search: self.search, chatList: self.chatList, tabBar: self.tabBar, icons: self.icons, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, emoticonThemes: self.emoticonThemes, backgroundSize: self.backgroundSize, liteMode: TelegramPresentationTheme.currentLiteMode(), scaleFactor: System.backingScale, contentFilter: self.contentFilter, fonts: self.fonts))
+        return inheritingBackground(TelegramPresentationTheme(colors: self.colors, cloudTheme: self.cloudTheme, search: self.search, chatList: self.chatList, tabBar: self.tabBar, icons: self.icons, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, emoticonThemes: self.emoticonThemes, backgroundSize: self.backgroundSize, liquidGlass: System.liquidGlass, liteMode: TelegramPresentationTheme.currentLiteMode(), scaleFactor: System.backingScale, contentFilter: self.contentFilter, fonts: self.fonts))
     }
 
     

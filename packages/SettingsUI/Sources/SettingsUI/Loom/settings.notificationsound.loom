@@ -8,10 +8,12 @@ meta priority = "medium"
 import notifications
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state sounds = ["ready": false, "tone": "default", "listed": false, "canAdd": true, "cloud": [], "tones": []] from notifications.sounds()
 
 component ToneRow(title, on, id) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }
+    Row(id: id) { RowCheck(on: on); RowTitle(text: title); Spacer() }
 }
 
 on open(id) { if id == "upload" { notifications.uploadTone("uploaded") } else { notifications.setTone(id) } }
@@ -23,7 +25,7 @@ SettingsScreen {
     if sounds.ready {
         let missing = sounds.listed && substring(sounds.tone, 0, 6) == "cloud." && !any(sounds.cloud, c => c.id == sounds.tone)
         SectionGap()
-        Header(text: upper(l10n("NotificationSound.Tones.Title")))
+        Header(text: l10n("NotificationSound.Tones.Title"))
         Card {
             for sound, i in sounds.cloud key sound.id {
                 if i > 0 { RowSeparator() }

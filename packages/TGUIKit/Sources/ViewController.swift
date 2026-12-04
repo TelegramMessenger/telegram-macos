@@ -138,6 +138,25 @@ open class ViewController: LoomController, LoomPopoverController, NativeDragCont
     open var barIsReal: Bool {
         return false
     }
+
+    open var usesPersistentToolbar: Bool {
+        return false
+    }
+
+    open var persistentToolbarShowsOnlyHistoryControls: Bool {
+        return false
+    }
+
+    open var persistentToolbarCenterView: BarView? {
+        return nil
+    }
+
+    open var canReopenWithForward: Bool {
+        return false
+    }
+
+    open func setTransitionBackgroundHidden(_ hidden: Bool) {
+    }
     
     open var barPresentation: ControlStyle {
         return navigationButtonStyle
@@ -332,6 +351,7 @@ open class ViewController: LoomController, LoomPopoverController, NativeDragCont
     
     open func setCenterTitle(_ text:String) {
         self.centerBarView.text = .initialize(string: text, color: barPresentation.textColor, font: .medium(.title))
+        navigationController?.refreshPersistentToolbarTitle(for: self)
     }
     open func setCenterStatus(_ text: String?) {
         if let text = text {

@@ -1,0 +1,18 @@
+{
+  "images" : [
+    {
+      "filename" : "devicewatchultra.png",
+      "idiom" : "mac",
+      "scale" : "1x"
+    },
+    {
+      "filename" : "devicewatchultra@2x.png",
+      "idiom" : "mac",
+      "scale" : "2x"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

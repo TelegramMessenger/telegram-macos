@@ -5,6 +5,8 @@ meta commandBackKeyPassThrough = true
 import privacySecurity
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = nil from privacySecurity.state()
 state focus = ""
 
@@ -17,6 +19,11 @@ on changeEmail() { privacySecurity.open("loginEmail") }
 on suggestionsOff() { privacySecurity.setSuggestions(false) }
 on clearDraftsConfirmed() { privacySecurity.clearDrafts() }
 on accountTimeoutPicked(seconds) { privacySecurity.setAccountTimeout(seconds) }
+on select(id) {
+    if id == "accountTimeout" {
+        ui.menu("accountTimeoutPicked", [months(1, 2592000), months(3, 7776000), months(6, 15552000), months(12, 31536000), months(18, 47347200), months(24, 63072000)])
+    }
+}
 
 func onOff(on) = on ? l10n("PrivacyAndSecurity.Item.On") : l10n("PrivacyAndSecurity.Item.Off")
 func twoStepValue() = data.twoStepSet == nil ? "" : onOff(data.twoStepSet)
@@ -47,7 +54,7 @@ func privacyText(rule) = rule == nil ? "" : rule.mode == "nobody" ? nobodyText(r
     : rule.denied == nil ? l10n("PrivacySettingsController.Everbody") : l10n("PrivacySettings.LastSeenEverybodyMinus", str(rule.denied))
 func messagesText(setting) = setting.mode == "everyone" ? l10n("PrivacySettings.Messages.All")
     : setting.mode == "contacts" ? l10n("PrivacySettings.Messages.MyContacts") : l10n("Star.List.Item.Count_other", setting.price)
-func months(n, seconds) = ["title": l10n("Timer.Months_other", n), "id": seconds]
+func months(n, seconds) = ["title": l10n("Timer.Months_other", n), "id": seconds, "checked": duration(data.accountTimeout ?? data.privacy.accountRemovalTimeout, true) == l10n("Timer.Months_other", n)]
 
 component ValueShimmer(width = 64) {
     ShimmerBlock(radius: 6).frame(width: width, height: 13).margin(leading: 16)
@@ -155,9 +162,7 @@ component AccountCard() {
                 ShimmerBlock(radius: 6).frame(width: 64, height: 13)
             }
         } else {
-            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: duration(data.accountTimeout ?? data.privacy.accountRemovalTimeout, true), id: "accountTimeout", arrow: false).onTap {
-                ui.menu("accountTimeoutPicked", [months(1, 2592000), months(3, 7776000), months(6, 15552000), months(12, 31536000), months(18, 47347200), months(24, 63072000)])
-            }
+            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: duration(data.accountTimeout ?? data.privacy.accountRemovalTimeout, true), id: "accountTimeout", arrow: false)
         }
     }
     Footer(text: l10n("PrivacySettings.DeleteAccountDescription"), tight: true)

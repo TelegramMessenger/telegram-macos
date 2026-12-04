@@ -100,9 +100,10 @@ public enum NetworkUsageLoomImages {
     public static func named(_ presentation: TelegramPresentationTheme, flipRows: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
         let colors = presentation.colors
         let icons = presentation.icons
+        let monochrome = presentation.colors.parent.isMonochrome
         var images: [String: () -> CGImage?] = [:]
         for category in NetworkUsageCategory.allCases {
-            images["icon.networkUsage." + category.rawValue] = { flipRows(category.icon) }
+            images["icon.networkUsage." + category.rawValue] = { flipRows(monochrome ? monochromeIcon(category.icon) : category.icon) }
             images["icon.networkUsage.particle." + category.rawValue] = { category.particle }
         }
         images["icon.networkUsage.sent"] = { bytes("Icon_Bytes_Sent", color: colors.text).flatMap(flipRows) }

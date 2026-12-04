@@ -8,6 +8,8 @@ meta priority = "medium"
 import ui
 import business
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state hours = ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil] from business.hours()
 state zones = ["ready": false, "items": [], "local": ""] from business.timezones()
 state changed = false

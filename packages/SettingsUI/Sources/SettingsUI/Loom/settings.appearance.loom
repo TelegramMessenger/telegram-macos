@@ -6,6 +6,8 @@ meta priority = "medium"
 import appearance
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "bubbled": false, "backdrop": "", "dark": false, "nameColor": ""] from appearance.state()
 state monochromeFirst = nil
 state focus = ""
@@ -42,7 +44,7 @@ func fontTitle(family) = family == "system" ? l10n("Appearance.Settings.Font.Sys
     : family == "serif" ? l10n("Appearance.Settings.Font.Serif")
     : family == "monospaced" ? l10n("Appearance.Settings.Font.Monospaced")
     : family == "helveticaNeue" ? "Helvetica Neue" : family == "avenirNext" ? "Avenir Next" : ""
-func fontMenu() = map(data.families, f => f == data.fontFamily ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
+func fontMenu() = map(data.families, f => ["id": f, "title": fontTitle(f), "checked": f == data.fontFamily])
 func fontSizes() = [11, 12, 13, 14, 15, 16, 17, 18]
 func sizeIndex() {
     let index = indexOf(fontSizes(), floor(data.fontSize))
@@ -244,7 +246,6 @@ SettingsScreen {
                 RowTitle(text: l10n("Appearance.Settings.Font"))
                 Spacer()
                 ShimmerBlock(radius: 6).frame(width: 54, height: 13)
-                RowNext()
             }
         } else {
             SelectorRow(title: l10n("Appearance.Settings.Font"), value: fontTitle(data.fontFamily), id: "theme_font_family")

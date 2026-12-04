@@ -10,6 +10,8 @@ import ui
 import text
 import twoStep
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state pattern = ""
 state code = ""
 state checking = false

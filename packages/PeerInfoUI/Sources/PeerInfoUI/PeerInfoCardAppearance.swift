@@ -165,18 +165,23 @@ struct PeerInfoCardAppearance: Equatable {
     }
 
     static let cardLayout = PeerInfoCardLayout(maxWidth: 674, horizontalInset: 20, cornerRadius: 26)
+    static let ownProfileCardLayout = PeerInfoCardLayout(maxWidth: 674, horizontalInset: 20, cornerRadius: 12)
 
     static func cardWidth(for width: CGFloat) -> CGFloat {
         return cardLayout.width(for: width)
     }
 
     static func applyCardLayout(to item: HostedRowItem) {
+        applyCardLayout(to: item, layout: cardLayout, force: false)
+    }
+
+    static func applyCardLayout(to item: HostedRowItem, layout: PeerInfoCardLayout, force: Bool = false) {
         guard let item = item as? PeerInfoRowItem, case .modern = item.viewType,
-              item.viewType != .separator, item.cardLayout == nil,
+              item.viewType != .separator, (force || item.cardLayout == nil),
               !(item is BotProfileWidgetRowItem) else {
             return
         }
-        item.setCardLayout(cardLayout)
+        item.setCardLayout(layout)
     }
 
     static func contactEditTheme(edge: NSColor?, presentation: TelegramPresentationTheme = theme) -> PeerInfoRowTheme {

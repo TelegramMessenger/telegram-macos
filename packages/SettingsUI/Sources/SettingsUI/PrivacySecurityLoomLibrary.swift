@@ -477,14 +477,16 @@ public func removeUntilPrivacyAndSecurity(_ navigation: NavigationViewController
 public enum PrivacySecurityLoomImages {
     public static func named(_ presentation: TelegramPresentationTheme, flipRows: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
         let icons = presentation.icons
+        let monochrome = presentation.colors.parent.isMonochrome
+        let tint: (CGImage) -> CGImage = { monochrome ? monochromeIcon($0) : $0 }
         let images: [String: () -> CGImage?] = [
             "icon.privacy.twoStep": { flipRows(icons.privacySettings_twoStep) },
-            "icon.privacy.passkey": { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPasskeySettings).precomposed(flipVertical: true))) },
+            "icon.privacy.passkey": { flipRows(tint(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPasskeySettings).precomposed(flipVertical: true)))) },
             "icon.privacy.passcode": { flipRows(icons.privacySettings_passcode) },
-            "icon.privacy.hiddenChats": { flipRows(hiddenChatsSettingsIcon) },
+            "icon.privacy.hiddenChats": { flipRows(tint(hiddenChatsSettingsIcon)) },
             "icon.privacy.blocked": { flipRows(icons.privacySettings_blocked) },
             "icon.privacy.autoDelete": { flipRows(icons.privacy_settings_autodelete) },
-            "icon.privacy.loginEmail": { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsEmail).precomposed(flipVertical: true))) },
+            "icon.privacy.loginEmail": { flipRows(tint(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsEmail).precomposed(flipVertical: true)))) },
         ]
         return images.mapValues { make in
             var image: CGImage?
@@ -499,31 +501,40 @@ public enum PrivacySecurityLoomImages {
 let hiddenChatsSettingsIcon: CGImage = {
     let side: CGFloat = 24
     return generateImage(NSMakeSize(side, side), contextGenerator: { size, ctx in
-        ctx.clear(CGRect(origin: CGPoint(), size: size))
-        ctx.addPath(CGPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerWidth: 6, cornerHeight: 6, transform: nil))
-        ctx.setFillColor(NSColor(red: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
-        ctx.fillPath()
-        guard #available(macOS 11.0, *), let base = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: nil) else {
-            return
-        }
-        let symbol = base.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)) ?? base
-        let scale: CGFloat = 4
-        let glyphSide = size.width * scale
-        guard let glyphContext = CGContext(data: nil, width: Int(glyphSide), height: Int(glyphSide), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return
-        }
-        glyphContext.scaleBy(x: scale, y: scale)
-        let symbolSize = symbol.size
-        let rect = NSRect(x: (size.width - symbolSize.width) / 2, y: (size.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: glyphContext, flipped: false)
-        symbol.draw(in: rect)
-        NSGraphicsContext.restoreGraphicsState()
-        glyphContext.setBlendMode(.sourceIn)
-        glyphContext.setFillColor(NSColor.white.cgColor)
-        glyphContext.fill(CGRect(origin: CGPoint(), size: size))
-        if let glyph = glyphContext.makeImage() {
-            ctx.draw(glyph, in: CGRect(origin: CGPoint(), size: size))
+        let bounds = CGRect(origin: CGPoint(), size: size)
+        ctx.clear(bounds)
+        ctx.addPath(continuousRoundedRectPath(bounds, cornerRadius: 6.4))
+        ctx.clip()
+        ctx.setFillColor(NSColor(srgbRed: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
+        ctx.fill(bounds)
+        ctx.setBlendMode(.plusLighter)
+        ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileGradient).precomposed(flipVertical: true), in: bounds)
+        ctx.setBlendMode(.overlay)
+        ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileBackdrop).precomposed(flipVertical: true), in: bounds)
+        ctx.setBlendMode(.normal)
+        if #available(macOS 11.0, *), let base = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: nil) {
+            let symbol = base.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)) ?? base
+            let scale: CGFloat = 4
+            let glyphSide = size.width * scale
+            guard let glyphContext = CGContext(data: nil, width: Int(glyphSide), height: Int(glyphSide), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return
+            }
+            glyphContext.scaleBy(x: scale, y: scale)
+            let symbolSize = symbol.size
+            let rect = NSRect(x: (size.width - symbolSize.width) / 2, y: (size.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: glyphContext, flipped: false)
+            symbol.draw(in: rect)
+            NSGraphicsContext.restoreGraphicsState()
+            glyphContext.setBlendMode(.sourceIn)
+            glyphContext.setFillColor(NSColor.white.cgColor)
+            glyphContext.fill(bounds)
+            if let glyph = glyphContext.makeImage() {
+                ctx.draw(glyph, in: bounds)
+            }
+        } else if let fallback = NSImage(named: "menu_eye_slash")?.precomposed(.white, flipVertical: true) {
+            let glyphRect = CGRect(x: (size.width - 16) / 2, y: (size.height - 16) / 2, width: 16, height: 16)
+            ctx.draw(fallback, in: glyphRect)
         }
     }, scale: System.backingScale)!
 }()

@@ -18,6 +18,7 @@ final class SelectColorTabsBar: TitledBarView, LoomSectionsBar {
     private let state = ValuePromise<Value>(ignoreRepeated: true)
     private let position = ValuePromise<Value>(.double(0), ignoreRepeated: true)
     private var screen: LoomScreenController?
+    private let dragBlocker = WindowDragBlocker()
 
     init(controller: ViewController, context: any AccountContextProtocol) {
         super.init(controller: controller)
@@ -41,6 +42,12 @@ final class SelectColorTabsBar: TitledBarView, LoomSectionsBar {
         screen.loomView?.passesThroughUnpainted = true
         self.screen = screen
         addSubview(screen.view)
+        screen.onStateUpdate = { [weak self] in self?.updateDragBlocker() }
+    }
+
+    private func updateDragBlocker() {
+        guard let loomView = screen?.loomView, let tabs = loomView.element(id: "tabs") else { return }
+        dragBlocker.cover(convert(loomView.absoluteFrame(tabs), from: loomView), in: self)
     }
 
     required convenience init?(coder: NSCoder) {

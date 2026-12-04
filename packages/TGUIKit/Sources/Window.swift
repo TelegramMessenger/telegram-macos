@@ -87,8 +87,10 @@ class SwipeHandler : Comparable {
     let handler:(SwipeDirection, Bool)->SwipeHandlerResult
     let object:WeakReference<NSView>
     let priority:HandlerPriority
+    let prefersEasySwipe: () -> Bool
 
-    init(_ handler:@escaping(SwipeDirection, Bool)->SwipeHandlerResult, _ object:NSView, _ priority:HandlerPriority) {
+    init(_ handler:@escaping(SwipeDirection, Bool)->SwipeHandlerResult, _ object:NSView, _ priority:HandlerPriority, _ prefersEasySwipe: @escaping () -> Bool) {
+        self.prefersEasySwipe = prefersEasySwipe
         self.handler = handler
         self.object = WeakReference(value: object)
         self.priority = priority
@@ -106,6 +108,7 @@ public typealias SwipeIdentifier = String
 private final class NavigationSwipeRouting: WindowSwipeRouting {
     private var swipeHandlers: [SwipeIdentifier: SwipeHandler] = [:]
     private var swipeState: [SwipeIdentifier: SwipeDirection] = [:]
+    private var pendingSwipeStart = false
 
     var hasHandlers: Bool { !swipeHandlers.isEmpty }
 
@@ -126,14 +129,20 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
     func handleScroll(_ event: NSEvent, blocksNavigation: Bool) {
         switch event.phase {
         case NSEvent.Phase.began:
+            pendingSwipeStart = true
             startSwiping(event, blocksNavigation: blocksNavigation)
         case NSEvent.Phase.stationary:
             break
         case NSEvent.Phase.changed:
+            if swipeState.isEmpty && pendingSwipeStart {
+                startSwiping(event, blocksNavigation: blocksNavigation)
+            }
             proccessSwiping(event)
         case NSEvent.Phase.ended:
+            pendingSwipeStart = false
             stopSwiping(event)
         case NSEvent.Phase.cancelled:
+            pendingSwipeStart = false
             stopSwiping(event)
         case NSEvent.Phase.mayBegin:
             break
@@ -149,8 +158,8 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
         }
     }
 
-    func add(swipe handler:@escaping(SwipeDirection, Bool) -> SwipeHandlerResult, with object:NSView, identifier: SwipeIdentifier, priority:HandlerPriority = .low) -> Void {
-        swipeHandlers[identifier] = SwipeHandler(handler, object, priority)
+    func add(swipe handler:@escaping(SwipeDirection, Bool) -> SwipeHandlerResult, with object:NSView, identifier: SwipeIdentifier, priority:HandlerPriority = .low, prefersEasySwipe: @escaping () -> Bool) -> Void {
+        swipeHandlers[identifier] = SwipeHandler(handler, object, priority, prefersEasySwipe)
     }
 
     private func scrollDeltaXAfterInvertion(_ value: CGFloat) -> CGFloat {
@@ -166,9 +175,17 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
     }
 
     private func startSwiping(_ event: NSEvent, blocksNavigation: Bool) {
-        if event.scrollingDeltaY == 0 && event.scrollingDeltaX != 0 {
+        let absX = abs(event.scrollingDeltaX)
+        let absY = abs(event.scrollingDeltaY)
+        if absX == 0 && absY == 0 {
+            return
+        }
+        pendingSwipeStart = false
+        let isStrict = event.phase == .began && absY == 0
+        let isEasy = absX > absY * 1.5 && absX >= 1
+        if isStrict || isEasy {
             for (key, swipe) in swipeHandlers.sorted(by: { $0.value.priority > $1.value.priority }) {
-                if let view = swipe.object.value, view._mouseInside() {
+                if let view = swipe.object.value, view._mouseInside(), isStrict || swipe.prefersEasySwipe() {
                     if blocksNavigation, view is LoomNavigationStage { continue }
                     if scrollDeltaXAfterInvertion(event.scrollingDeltaX) > 0 {
                         let result = swipe.handler(.left(.start(controller: ViewController())), true)
@@ -199,7 +216,9 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
         for (key, swipe) in swipeState {
             if let handler = swipeHandlers[key], let view = handler.object.value {
                 if let stage = view as? LoomNavigationStage, !stage.swipeBackUsesDistanceThreshold, case let .left(state) = swipe {
-                    let commit = stage.shouldCommitSwipe(distance: state.delta, at: event.timestamp, cancelled: event.phase.contains(.cancelled))
+                    let cancelled = event.phase.contains(.cancelled)
+                    let commit = stage.shouldCommitSwipe(distance: state.delta, at: event.timestamp, cancelled: cancelled)
+                        || (!cancelled && handler.prefersEasySwipe() && state.delta > min(160, view.frame.width / 4))
                     let result: SwipeState = commit ? .success(delta: state.delta, controller: state.controller) : .failed(delta: state.delta, controller: state.controller)
                     _ = handler.handler(.left(result), true)
                 } else {
@@ -233,6 +252,7 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
     }
 
     func abortSwiping() -> Void {
+        pendingSwipeStart = false
         let copy = self.swipeState
         for (key, swipe) in copy {
             switch swipe {
@@ -265,7 +285,7 @@ public extension Window {
         return self.standardWindowButton(.closeButton)?.superview
     }
 
-    func add(swipe handler: @escaping (SwipeDirection, Bool) -> SwipeHandlerResult, with object: NSView, identifier: SwipeIdentifier, priority: HandlerPriority = .low) {
+    func add(swipe handler: @escaping (SwipeDirection, Bool) -> SwipeHandlerResult, with object: NSView, identifier: SwipeIdentifier, priority: HandlerPriority = .low, prefersEasySwipe: @escaping () -> Bool = { false }) {
         let routing: NavigationSwipeRouting
         if let current = swipeRouting as? NavigationSwipeRouting {
             routing = current
@@ -273,6 +293,6 @@ public extension Window {
             routing = NavigationSwipeRouting()
             swipeRouting = routing
         }
-        routing.add(swipe: handler, with: object, identifier: identifier, priority: priority)
+        routing.add(swipe: handler, with: object, identifier: identifier, priority: priority, prefersEasySwipe: prefersEasySwipe)
     }
 }

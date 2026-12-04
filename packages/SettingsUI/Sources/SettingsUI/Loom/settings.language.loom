@@ -10,6 +10,8 @@ import language
 import navigate
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "current": "", "loading": "", "saved": [], "official": [], "translateChats": false, "premium": false, "ignoreTitle": "", "codes": []] from language.list()
 state query = ""
 state searchResponding = false
@@ -17,7 +19,7 @@ state focus = ""
 state removing = ""
 
 func matches(pack, text) = text == "" || contains(lower(pack.title), text) || contains(lower(pack.localized), text)
-func ignoreMenu() = map(data.codes, code => ["title": code.title, "id": code.id, "icon": code.checked ? "menu_check_selected" : ""])
+func ignoreMenu() = map(data.codes, code => ["title": code.title, "id": code.id, "checked": code.checked])
 
 on appear() {
     if focus != "" {
@@ -63,10 +65,11 @@ on removeConfirmed(choice) {
 }
 
 component PackRow(pack, current, loading, saved = false) {
-    Row(id: "pack." + pack.code, height: 48) {
+    Row(id: "pack." + pack.code) {
+        RowCheck(on: current == pack.code)
         RowTitleDesc(title: pack.title, desc: pack.localized, descColor: "secondary")
         Spacer()
-        if loading == pack.code { RowLoading() } else { RowCheck(on: current == pack.code) }
+        if loading == pack.code { RowLoading() }
     }.onTap {
         if current != pack.code { language.change(pack.code) }
     }.onMenu {
@@ -81,14 +84,17 @@ FillScreen {
         SectionGap()
         Header(text: l10n("Language.TranslateMessages.Header"))
         Card {
-            Row(id: "doNotTranslate") {
+            HStack(spacing: 0) {
                 RowTitle(text: l10n("Language.TranslateMessages.DoNotTranslate"))
                 Spacer()
                 if data.ignoreTitle != "" {
-                    RowValue(text: data.ignoreTitle).lineLimit(1).padding(leading: 16)
-                    if count(data.codes) > 0 { RowNext() }
+                    if count(data.codes) > 0 {
+                        PopUpValue(text: data.ignoreTitle, id: "doNotTranslate").margin(leading: 16)
+                    } else {
+                        RowValue(text: data.ignoreTitle).lineLimit(1).padding(leading: 16)
+                    }
                 }
-            }.tapOnPress().onTap { emit("select", "doNotTranslate") }
+            }.padding(leading: 10, trailing: 8, top: 7, bottom: 7).frame(minHeight: 38).fillWidth()
             RowSeparator()
             SwitchRow(title: l10n("Language.TranslateMessages.Channel"), on: data.translateChats, id: "translateChats", enabled: data.premium)
         }
@@ -109,7 +115,7 @@ FillScreen {
                     HStack(spacing: 0) {
                         SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
                             .onFocus { searchResponding = responder }
-                    }.padding(h: 14, v: 10).frame(height: 50).fillWidth()
+                    }.padding(h: 10, v: 10).frame(height: 50).fillWidth()
                     for pack, i in official key pack.code {
                         RowSeparator().padding(top: i == 0 ? -1 : 0)
                         PackRow(pack: pack, current: data.current, loading: data.loading)

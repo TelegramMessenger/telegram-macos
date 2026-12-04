@@ -54,6 +54,11 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private var themeKey: ObjectIdentifier?
     private var generation = 0
     private let destination = ValuePromise<Value>(.null, ignoreRepeated: true)
+    private lazy var navigationHistory = SettingsNavigationHistory(
+        ownPeerId: context.peerId,
+        isSingleLayout: { [weak self] in self?.context.layout == .single },
+        openSection: { [weak self] id in self?.openSectionFromHistory(id) }
+    )
     private static var headerStableId: AnyHashable { AnyHashable("settings.header") }
 
     init(context: Context, data: SettingsRootData<Context>, host: SettingsRootHost) {
@@ -119,6 +124,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     var loomView: LoomView? { screen?.loomView }
 
     func start() {
+        context.bindings.rootNavigation().toolbarHistoryProvider = navigationHistory
         let preferences = chatListFilterPreferences(engine: context.engine) |> map { folders in
             Value.record(["sidebar": .bool(folders.sidebar), "empty": .bool(folders.isEmpty)])
         }
@@ -160,18 +166,48 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         update?(record)
     }
 
-    func select(openedController controller: ViewController) {
-        if let screenId = (controller as? LoomScreenController)?.screenId {
-            destination.set(.record(["screen": .string(screenId)]))
-        } else if let controller = controller as? SettingsPeerInfoController, controller.peerId == context.peerId {
-            destination.set(.record(["ownProfile": .bool(true)]))
-        } else if let controller = controller as? SettingsChatController {
+    private func destinationRecord(for controller: ViewController) -> Value? {
+        if let screenId = (controller as? LoomScreenController)?.screenId,
+           SettingsNavigationHistory.isRootSectionScreen(screenId) {
+            return .record(["screen": .string(screenId)])
+        }
+        if let controller = controller as? SettingsPeerInfoController, controller.peerId == context.peerId {
+            return .record(["ownProfile": .bool(true)])
+        }
+        if let controller = controller as? SettingsChatController {
             switch controller.mode {
             case .customChatContents, .customLink:
-                destination.set(.record(["businessChat": .bool(true)]))
+                return .record(["businessChat": .bool(true)])
             default:
                 break
             }
+        }
+        return nil
+    }
+
+    func select(openedController controller: ViewController) {
+        let navigation = context.bindings.rootNavigation()
+        navigationHistory.didSelect(controller: controller, in: navigation)
+        navigation.refreshPersistentToolbarHistory()
+        if let direct = destinationRecord(for: controller) {
+            destination.set(direct)
+            return
+        }
+        var inherited: Value?
+        navigation.enumerateControllers { candidate, _ in
+            if candidate === controller {
+                return false
+            }
+            if let match = self.destinationRecord(for: candidate) {
+                inherited = match
+                return true
+            }
+            return false
+        }
+        if let inherited {
+            destination.set(inherited)
+        } else if let screenId = (controller as? LoomScreenController)?.screenId {
+            destination.set(.record(["screen": .string(screenId)]))
         } else {
             destination.set(.null)
         }
@@ -218,6 +254,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func viewDidAppear() {
+        context.bindings.rootNavigation().toolbarHistoryProvider = navigationHistory
         updateBackingScale()
         observeBackingProperties()
     }
@@ -379,12 +416,22 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         setStatus(anchor, peer)
     }
 
+    private func openSectionFromHistory(_ id: String) {
+        if id == "info" {
+            openEditAccount()
+            return
+        }
+        guard let source, let action = SettingsRootAction.resolve(id, source: source) else { return }
+        perform(action)
+    }
+
     private func open(_ id: String) {
         switch id {
         case "info-status":
             showStatusPopover()
             return
         case "headerEdit":
+            navigationHistory.recordSection("info")
             openEditAccount()
             return
         case "headerQr":
@@ -404,6 +451,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             return
         }
         guard let source, let action = SettingsRootAction.resolve(id, source: source) else { return }
+        navigationHistory.recordSection(id)
         perform(action)
     }
 
@@ -610,7 +658,7 @@ private final class SettingsRootAvatarVideo: NSView, LoomNativeControl {
 final class SettingsRootImages: LoomImageSource {
     private static let prefix = "settingsRoot:"
     private static let avatarPrefix = "settingsRoot:avatar:"
-    private static let drawnUpright: Set<String> = ["notificationsDenied", "lockdown"]
+    private static let drawnUpright: Set<String> = ["notificationsDenied", "lockdown", "sidebarAddAccount"]
     private let fallback: LoomImageSource?
     private var cache: [String: CGImage] = [:]
     private var botIcons: [String: CGImage] = [:]
@@ -669,7 +717,7 @@ final class SettingsRootImages: LoomImageSource {
         let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
         guard parts.count == 3 else { return nil }
         let key = parts[2]
-        guard let image = make(key).flatMap({ SettingsRootImages.drawnUpright.contains(key) ? $0 : upright($0) }) else { return nil }
+        guard let image = resolve(key) else { return nil }
         cache[name] = image
         let factor = max(1, scale)
         return CGSize(width: CGFloat(image.width) / factor, height: CGFloat(image.height) / factor)
@@ -697,10 +745,30 @@ final class SettingsRootImages: LoomImageSource {
         let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
         guard parts.count == 3 else { update(nil, false); return nil }
         let key = parts[2]
-        let image = make(key).flatMap { SettingsRootImages.drawnUpright.contains(key) ? $0 : upright($0) }
+        let image = resolve(key)
         if let image { cache[name] = image }
         update(image, false)
         return nil
+    }
+
+    private func resolve(_ key: String) -> CGImage? {
+        if key == "notificationsDenied:white" {
+            return TelegramThemeHooks.shared.image(.iconDialogSendingError).precomposed(theme.colors.underSelectedColor)
+        }
+        if key.hasSuffix(":white") {
+            let baseKey = String(key.dropLast(":white".count))
+            guard let base = resolve(baseKey) else { return nil }
+            let scale = max(1, System.backingScale)
+            let size = CGSize(width: CGFloat(base.width) / scale, height: CGFloat(base.height) / scale)
+            return generateImage(size, contextGenerator: { size, ctx in
+                let rect = CGRect(origin: .zero, size: size)
+                ctx.clear(rect)
+                ctx.clip(to: rect, mask: base)
+                ctx.setFillColor(theme.colors.underSelectedColor.cgColor)
+                ctx.fill(rect)
+            }, scale: scale)
+        }
+        return make(key).flatMap { SettingsRootImages.drawnUpright.contains(key) ? $0 : upright($0) }
     }
 
     private func make(_ key: String) -> CGImage? {
@@ -713,6 +781,20 @@ final class SettingsRootImages: LoomImageSource {
             return TelegramThemeHooks.shared.image(.iconSettingsBotCap).precomposed(flipVertical: true, scale: System.backingScale)
         }
         switch key {
+        case "sidebarAddAccount":
+            return generateImage(NSMakeSize(20, 20), contextGenerator: { size, ctx in
+                ctx.clear(CGRect(origin: .zero, size: size))
+                ctx.setFillColor(theme.colors.text.withAlphaComponent(0.12).cgColor)
+                ctx.fillEllipse(in: CGRect(origin: .zero, size: size))
+                ctx.setStrokeColor(theme.colors.text.withAlphaComponent(0.75).cgColor)
+                ctx.setLineWidth(1.5)
+                ctx.setLineCap(.round)
+                ctx.move(to: CGPoint(x: 10, y: 6))
+                ctx.addLine(to: CGPoint(x: 10, y: 14))
+                ctx.move(to: CGPoint(x: 6, y: 10))
+                ctx.addLine(to: CGPoint(x: 14, y: 10))
+                ctx.strokePath()
+            })
         case "headerNext": return icons.generalNext
         case "settingsGeneral": return icons.settingsGeneral
         case "settingsGeneralActive": return icons.settingsGeneralActive

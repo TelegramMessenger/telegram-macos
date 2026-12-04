@@ -10,6 +10,8 @@ meta swipeBackUsesDistanceThreshold = true
 import ui
 import usernames
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state usernames = ["ready": false, "username": "", "items": []] from usernames.list()
 state name = ""
 state seeded = false
@@ -89,9 +91,9 @@ on link(url) {
 
 component Status(text, color, rich) {
     if rich {
-        Text(text).font(.caption).color(color).markdown().onLink { emit("link", url) }.padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+        Text(text).font(size: 11).color(color).smoothFonts().markdown().onLink { emit("link", url) }.padding(leading: 30, top: 6, bottom: 0, trailing: 30)
     } else {
-        Text(text).font(.caption).color(color).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+        Text(text).font(size: 11).color(color).smoothFonts().padding(leading: 30, top: 6, bottom: 0, trailing: 30)
     }
 }
 
@@ -101,11 +103,11 @@ component UsernameRow(u, active) {
         VStack(spacing: 0, alignment: .leading) {
             Text("@" + u.username).font(size: 13).color(.text).lineLimit(1)
             Spacer()
-            Text(active ? l10n("Username.Active") : l10n("Username.NotActive")).font(size: 13).color(active ? "accent" : "secondary").lineLimit(1)
-        }.padding(leading: 14, top: 7, bottom: 7).fillHeight()
+            Text(active ? l10n("Username.Active") : l10n("Username.NotActive")).font(size: 11).color(active ? "accent" : "secondary").lineLimit(1)
+        }.padding(leading: 10, top: 7, bottom: 7).fillHeight()
         Spacer()
         Image("icon.resort").opacity(active ? 1 : 0).accessibility(role: "none")
-    }.padding(h: 14).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row").onTap { emit("toggle", u.username) }.id(u.id)
+    }.padding(h: 10).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row").onTap { emit("toggle", u.username) }.id(u.id)
         .accessibility("@" + u.username, role: "button", value: active ? l10n("Username.Active") : l10n("Username.NotActive"))
 }
 

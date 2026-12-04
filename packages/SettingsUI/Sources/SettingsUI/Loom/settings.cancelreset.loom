@@ -11,6 +11,8 @@ import ui
 import accountReset
 import time
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state phone = ""
 state info = ["length": 0, "type": "other", "next": "", "timeout": -1, "countdownStart": 0] from accountReset.code()
 state elapsed = 0 from time.tick(1000, max(0, info.timeout), info.countdownStart, info.timeout > 0)

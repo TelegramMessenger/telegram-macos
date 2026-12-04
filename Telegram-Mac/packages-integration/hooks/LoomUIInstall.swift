@@ -553,6 +553,7 @@ let telegramLoomLibraries: LoomLibraries = {
         _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.updateLiteMode(f) }).start(completed: {
             delay(0.1, closure: {
                 telegramUpdateTheme(theme.new(), animated: false)
+                appDelegate?.enumerateApplicationContexts { $0.applyNewTheme() }
             })
         })
     }
@@ -690,7 +691,7 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return ctx.makeImage()
     }
-    var named = loomNamedImages(check: check, icons: icons, upright: upright)
+    var named = loomNamedImages(check: check, icons: icons, monochrome: colors.parent.isMonochrome, upright: upright)
     for (name, image) in ChatListLoomLibrary.namedImages(icons: icons, upright: upright) { named[name] = image }
     named["icon.chatListSearchAddPeer"] = { NSImage(resource: .iconSearchFilterAddPeer).precomposed(colors.grayIcon) }
     named["icon.chatListSearchAddPeerActive"] = { NSImage(resource: .iconSearchFilterAddPeer).precomposed(colors.underSelectedColor) }
@@ -1093,7 +1094,10 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     named["icon.smallChevronUp"] = { TelegramThemeHooks.shared.image(.iconSmallChevronUp).precomposed(colors.text) }
     named["icon.smallChevronDown"] = { TelegramThemeHooks.shared.image(.iconSmallChevronDown).precomposed(colors.text) }
     named["icon.replyGroup"] = { NSImage(named: "Icon_Reply_Group")?.precomposed(colors.text) }
-    named["icon.messageSentFailed"] = { TelegramThemeHooks.shared.image(.iconMessageSentFailed).precomposed() }
+    named["icon.messageSentFailed"] = {
+        let icon = TelegramThemeHooks.shared.image(.iconMessageSentFailed).precomposed()
+        return monochrome ? monochromeIcon(icon) : icon
+    }
     named["icon.sentFailed"] = { icons.sentFailed }
     named["icon.premiumLimitChats"] = { TelegramThemeHooks.shared.image(.iconPremiumLimitChats).precomposed(.white) }
     named["icon.premiumLimitLink"] = { TelegramThemeHooks.shared.image(.iconPremiumLimitLink).precomposed(.white) }
@@ -1251,10 +1255,71 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     named["icon.modalShare"] = { icons.modalShare }
     named["icon.chatSendMessage"] = { icons.chatSendMessage }
     named["icon.groupBlockBoost"] = { TelegramThemeHooks.shared.image(.iconGroupBlockBoost).precomposed(colors.accent) }
+    func settingsPopUpIcon(circled: Bool) -> CGImage? {
+        generateImage(NSMakeSize(20, 20), contextGenerator: { size, ctx in
+            ctx.clear(CGRect(origin: .zero, size: size))
+            if circled {
+                ctx.setFillColor(colors.text.withAlphaComponent(0.1).cgColor)
+                ctx.fillEllipse(in: CGRect(origin: .zero, size: size))
+            }
+            ctx.setStrokeColor(colors.text.withAlphaComponent(0.75).cgColor)
+            ctx.setLineWidth(1.4)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            ctx.move(to: CGPoint(x: 7, y: 11.5))
+            ctx.addLine(to: CGPoint(x: 10, y: 14.5))
+            ctx.addLine(to: CGPoint(x: 13, y: 11.5))
+            ctx.move(to: CGPoint(x: 7, y: 8.5))
+            ctx.addLine(to: CGPoint(x: 10, y: 5.5))
+            ctx.addLine(to: CGPoint(x: 13, y: 8.5))
+            ctx.strokePath()
+        })
+    }
+    named["icon.settingsPopUp"] = { settingsPopUpIcon(circled: true) }
+    named["icon.settingsPopUpHover"] = { settingsPopUpIcon(circled: false) }
+    func settingsCheckboxSelected(_ fill: NSColor) -> CGImage? {
+        generateImage(NSMakeSize(14, 14), contextGenerator: { size, ctx in
+            let rect = CGRect(origin: .zero, size: size)
+            ctx.clear(rect)
+            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 4, cornerHeight: 4, transform: nil))
+            ctx.setFillColor(fill.cgColor)
+            ctx.fillPath()
+            ctx.setStrokeColor(NSColor.white.cgColor)
+            ctx.setLineWidth(1.75)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            ctx.move(to: CGPoint(x: 3.6, y: 6.7))
+            ctx.addLine(to: CGPoint(x: 6.0, y: 4.3))
+            ctx.addLine(to: CGPoint(x: 10.5, y: 9.6))
+            ctx.strokePath()
+        })
+    }
+    named["icon.settingsCheckboxSelected"] = { settingsCheckboxSelected(colors.accent) }
+    named["icon.settingsCheckboxUnselected"] = {
+        generateImage(NSMakeSize(14, 14), contextGenerator: { size, ctx in
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+            ctx.clear(CGRect(origin: .zero, size: size))
+            let path = CGPath(roundedRect: rect, cornerWidth: 3.5, cornerHeight: 3.5, transform: nil)
+            ctx.addPath(path)
+            ctx.setFillColor(colors.text.withAlphaComponent(0.06).cgColor)
+            ctx.fillPath()
+            ctx.addPath(path)
+            ctx.setStrokeColor(colors.text.withAlphaComponent(0.28).cgColor)
+            ctx.setLineWidth(1)
+            ctx.strokePath()
+        })
+    }
     let images = LoomThemeImages { name in
         let boostPrefix = "icon.fragmentBoostLevel."
         if name.hasPrefix(boostPrefix), let level = Int(name.dropFirst(boostPrefix.count)) {
             return generateDisclosureActionBoostLevelBadgeImage(text: L.boost.badgeLevel(level))
+        }
+        let checkboxPrefix = "icon.settingsCheckboxSelected:"
+        if name.hasPrefix(checkboxPrefix) {
+            let token = String(name.dropFirst(checkboxPrefix.count))
+            let hex = token.hasPrefix("#") ? String(token.dropFirst()) : token
+            let fill = UInt32(hex, radix: 16).map { NSColor($0) } ?? colors.accent
+            return settingsCheckboxSelected(fill)
         }
         return named[name]?() ?? loomSymbolImage(name, colors: colors)
     }
@@ -1382,7 +1447,7 @@ func loomRowsFlipped(_ image: CGImage) -> CGImage? {
     return CGImage(width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: image.bitsPerPixel, bytesPerRow: row, space: space, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent)
 }
 
-func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
+func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, monochrome: Bool = false, upright: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
     return [
         "check": { check },
         "icon.premiumLockGray": { icons.premium_lock_gray },
@@ -1484,8 +1549,14 @@ func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escap
         "icon.installedStickersCustomEmoji": { upright(icons.installed_stickers_custom_emoji) },
         "icon.installedStickersReactions": { upright(icons.installed_stickers_reactions) },
         "icon.installedStickersDynamicOrder": { upright(icons.installed_stickers_dynamic_order) },
-        "icon.dataStorageUsage": { upright(TelegramThemeHooks.shared.image(.iconStorageUsage).precomposed(flipVertical: true)) },
-        "icon.dataNetworkUsage": { upright(TelegramThemeHooks.shared.image(.iconNetworkUsage).precomposed(flipVertical: true)) },
+        "icon.dataStorageUsage": {
+            let icon = TelegramThemeHooks.shared.image(.iconStorageUsage).precomposed(flipVertical: true)
+            return upright(monochrome ? monochromeIcon(icon) : icon)
+        },
+        "icon.dataNetworkUsage": {
+            let icon = TelegramThemeHooks.shared.image(.iconNetworkUsage).precomposed(flipVertical: true)
+            return upright(monochrome ? monochromeIcon(icon) : icon)
+        },
         "icon.recentDismiss": { icons.recentDismiss },
         "icon.statisticsShares": { upright(icons.channel_stats_shares) },
         "icon.statisticsReactions": { icons.channel_stats_likes },
@@ -1508,14 +1579,14 @@ func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escap
         "icon.proxyNextWaitingListItem": { icons.proxyNextWaitingListItem },
         "icon.proxyInfoListItem": { icons.proxyInfoListItem },
         "icon.proxyDeleteListItem": { icons.proxyDeleteListItem },
-        "icon.liteMode.video": { TelegramThemeHooks.shared.image(.iconLiteModeVideos).precomposed() },
-        "icon.liteMode.gif": { TelegramThemeHooks.shared.image(.iconLiteModeGifs).precomposed() },
-        "icon.liteMode.stickers": { TelegramThemeHooks.shared.image(.iconLiteModeStickers).precomposed() },
-        "icon.liteMode.emoji": { TelegramThemeHooks.shared.image(.iconLiteModeEmoji).precomposed() },
-        "icon.liteMode.emoji_effects": { TelegramThemeHooks.shared.image(.iconLiteModeEmojiEffects).precomposed() },
-        "icon.liteMode.animations": { TelegramThemeHooks.shared.image(.iconLiteModeEffects).precomposed() },
-        "icon.liteMode.blur": { TelegramThemeHooks.shared.image(.iconLiteModeBlur).precomposed() },
-        "icon.liteMode.menu_animations": { TelegramThemeHooks.shared.image(.iconLiteModeMenu).precomposed() },
+        "icon.liteMode.video": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeVideos).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.gif": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeGifs).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.stickers": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeStickers).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.emoji": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeEmoji).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.emoji_effects": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeEmojiEffects).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.animations": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeEffects).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.blur": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeBlur).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.menu_animations": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeMenu).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
         "icon.pollAddOption": { icons.pollAddOption },
         "icon.pollSelected": { icons.poll_selected },
         "icon.pollQuizUnselected": { icons.poll_quiz_unselected },
@@ -1578,11 +1649,9 @@ private final class LoomLiquidGlass: LoomHostedGlass {
     init(_ spec: LoomGlassSpec) {
         let force: LiquidGlassAppearance? = spec.appearance == "dark" ? .forceDark : spec.appearance == "light" ? .forceLight : nil
         glass = LiquidGlassView(frame: .zero, cornerRadius: spec.radius, hasShadow: spec.shadow, hasBorder: spec.border, tintAlpha: spec.tintAlpha, forceAppearance: force, customTint: spec.tint.flatMap { NSColor(cgColor: $0) }, forceBlur: spec.forceBlur)
-        if !spec.forceBlur {
-            glassSettingObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.rebuildForGlassSetting()
-                }
+        glassSettingObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.rebuildForGlassSetting()
             }
         }
     }
@@ -1730,7 +1799,8 @@ private final class LoomStepSliderControl: LoomNativeControl {
         let colors = SelectSizeControl.Colors(accent: color("accent"), grayText: color("secondary"), text: color("text"), background: color("card"), border: color("separator"), appearance: appearance)
         let padding = style.padding
         let insets = NSEdgeInsets(top: padding.top, left: padding.leading, bottom: padding.bottom, right: padding.trailing)
-        let model = SelectSizeControl.Model(count: titles.count, titles: titled ? titles : nil, titlesImages: images.contains { $0 != nil } ? images : nil, markers: markers, mode: .modern(insets), colors: colors)
+        let mode: SelectSizeControl.Mode = style.lineWidth == 6 ? .native(insets) : .modern(insets)
+        let model = SelectSizeControl.Model(count: titles.count, titles: titled ? titles : nil, titlesImages: images.contains { $0 != nil } ? images : nil, markers: markers, mode: mode, colors: colors)
         control.accessibilityValues = values
         control.setAccessibilityLabel(style.accessibilityLabel.isEmpty ? [values.first, values.last].compactMap { $0 }.joined(separator: " \u{2013} ") : style.accessibilityLabel)
         control.update(model, current: Int(style.value.rounded()))

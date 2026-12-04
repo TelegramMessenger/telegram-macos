@@ -188,10 +188,22 @@ enum SessionModalLoomLibrary {
         var details = fields
         details["sticker"] = sticker.map { .string($0.rawValue) } ?? .null
         details["stickerRGB"] = color.map { .int(Int($0.rgb)) } ?? .null
+        details["stickerColors"] = color.map { .list(stickerTileColors($0)) } ?? .null
         details["stickerKeyPaths"] = .list(keyPaths.map(Value.string))
         details["lastSeen"] = .string(lastSeen)
         details["firstSignedAt"] = .string(formatter.string(from: Date(timeIntervalSince1970: TimeInterval(creationDate))))
         details["lastActive"] = .string(formatter.string(from: Date(timeIntervalSince1970: TimeInterval(activityDate))))
         return details
+    }
+
+    private static func stickerTileColors(_ color: NSColor) -> [Value] {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        func hex(_ boost: CGFloat) -> Value {
+            let r = Int((min(1.0, rgb.redComponent + boost) * 255.0).rounded())
+            let g = Int((min(1.0, rgb.greenComponent + boost) * 255.0).rounded())
+            let b = Int((min(1.0, rgb.blueComponent + boost) * 255.0).rounded())
+            return .string(String(format: "#%02X%02X%02X", r, g, b))
+        }
+        return [hex(41.0 / 255.0), hex(13.0 / 255.0), hex(0.0)]
     }
 }

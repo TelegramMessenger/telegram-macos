@@ -48,6 +48,40 @@
 		270E2B4B2609F95D00B0738C /* playlist_play_pause.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270E2B4A2609F95D00B0738C /* playlist_play_pause.tgs */; };
 		270E2B4E2609FDBB00B0738C /* playlist_pause_play.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270E2B4D2609FDBA00B0738C /* playlist_pause_play.tgs */; };
 		270FD5802C3D58B8000070E6 /* star_currency_new.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270FD57F2C3D58B8000070E6 /* star_currency_new.tgs */; };
+		2A1F3998D4D1A1D540733F78 /* device_iphoneduo.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 73A4315A6EDDE0B90B090DC7 /* device_iphoneduo.tgs */; };
+		4738B330E3A550B8988965B5 /* device_iphonepro.tgs in Resources */ = {isa = PBXBuildFile; fileRef = E51ABBBF5E754DBB6A95B2D4 /* device_iphonepro.tgs */; };
+		A71B0EEC6B0B1F3E3D90244C /* device_iphoneair.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 47039ABB68B5785D46F94CED /* device_iphoneair.tgs */; };
+		11130A608AF45C5A3B910A78 /* device_iphonestandard.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 611F376385CF4C52B6359E1C /* device_iphonestandard.tgs */; };
+		86C882894713D74663148861 /* device_iphonee.tgs in Resources */ = {isa = PBXBuildFile; fileRef = FCD2C0E09A0BE6A19E5352B1 /* device_iphonee.tgs */; };
+		5C1D460F5A52B0F46F7D607E /* device_iphoneproclassic.tgs in Resources */ = {isa = PBXBuildFile; fileRef = E19C78C64D977962A72921A6 /* device_iphoneproclassic.tgs */; };
+		87EBDBC6BA747BE366D2EB94 /* device_iphoneclassic.tgs in Resources */ = {isa = PBXBuildFile; fileRef = ED0EA01DB06573AACFBE8D39 /* device_iphoneclassic.tgs */; };
+		D4C0B965E0842880DBC5963C /* device_iphonedual.tgs in Resources */ = {isa = PBXBuildFile; fileRef = FC6C321BA405560E48C47131 /* device_iphonedual.tgs */; };
+		A565662D5F26B6E2AFE35EC9 /* device_iphonehome.tgs in Resources */ = {isa = PBXBuildFile; fileRef = C3F2DF26A1CB11E7A1094C5F /* device_iphonehome.tgs */; };
+		E27C9937921D3BA031834AE2 /* device_iphonegeneric.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 1745AC75863E7010ECFF9E92 /* device_iphonegeneric.tgs */; };
+		4F6FB9DFCD643AFC25945216 /* device_iphonesimulator.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 134DCB121ED02DDB849455AB /* device_iphonesimulator.tgs */; };
+		1E0DF73EEDFD914FCA9D8F3C /* device_ipadpro.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 9676348F95B55109A7A1EA67 /* device_ipadpro.tgs */; };
+		38734AE3AB184DCDD209142E /* device_ipadair.tgs in Resources */ = {isa = PBXBuildFile; fileRef = C2B24C4A2C12929A569E6FB9 /* device_ipadair.tgs */; };
+		A75B28E980DBFF62A71FDB06 /* device_ipadhome.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 548134F180B94D5D2397D778 /* device_ipadhome.tgs */; };
+		11198B24CE2E1D1D986ACFB9 /* device_macbookpro.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 7817DFB882A5BB2BC1085615 /* device_macbookpro.tgs */; };
+		7A2B1C43EA34D576DCA98D44 /* device_macbookair.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 17E43B9E8DAD1F0FF7EAD424 /* device_macbookair.tgs */; };
+		1326B00D2E5456C9C0728ACC /* device_imac.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 3496EE886F13EDA9678C8A0A /* device_imac.tgs */; };
+		1000B02122041A8DDAC32668 /* device_macmini.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 1B903268AF0C4FF322C21298 /* device_macmini.tgs */; };
+		E3507C7DB1DA4DCE6ECDF145 /* device_macstudio.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 2B1A056BF886D0156FC19B87 /* device_macstudio.tgs */; };
+		550D8630AC9C6D70FC91C470 /* device_macpro.tgs in Resources */ = {isa = PBXBuildFile; fileRef = FDCB96CBEC0C4C2D221F024C /* device_macpro.tgs */; };
+		2C0F45E63ED8A54A77661F0F /* device_watch.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 3CC7D3FD0E9A1ED034A24923 /* device_watch.tgs */; };
+		580B5672228EFC60CB14B842 /* device_watchultra.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 7899D79D39B492325052E11B /* device_watchultra.tgs */; };
+		353614F4E59DDCD6AD61F548 /* device_visionpro.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 2F3E0365893EAACA1D1B13DC /* device_visionpro.tgs */; };
+		80C0E5651BC0C2C7F8099D6D /* device_galaxys.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 4E03AB3851BBD54AC53BE2BE /* device_galaxys.tgs */; };
+		E414A7F08D124CA8224B3B48 /* device_galaxyultra.tgs in Resources */ = {isa = PBXBuildFile; fileRef = A8140989B24D2562CFECA3F4 /* device_galaxyultra.tgs */; };
+		21B5C7B0FC498FEB56DD681E /* device_galaxyfold.tgs in Resources */ = {isa = PBXBuildFile; fileRef = AC89529B4F12FB653BE38419 /* device_galaxyfold.tgs */; };
+		38B024379896C702571902ED /* device_galaxyflip.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 7E2243D46E3AD908DB4A3770 /* device_galaxyflip.tgs */; };
+		B84B49E4FC648CBB8F79DCCB /* device_galaxytab.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 046D55203F00E744922A3ACC /* device_galaxytab.tgs */; };
+		0D4D323320F01A97E5D75697 /* device_pixel.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 9F6C7AE9437660EDEC490ACC /* device_pixel.tgs */; };
+		49C2E7FEB9CD3029F5CCEAC3 /* device_xiaomi.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 9CA1D0767CAAC41AC32AABB3 /* device_xiaomi.tgs */; };
+		70D96141697DC12753D82AE4 /* device_vivo.tgs in Resources */ = {isa = PBXBuildFile; fileRef = BC72100BBEECDD6D93928A57 /* device_vivo.tgs */; };
+		727B04CF41BAAD77784149A3 /* device_oppo.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 6621B98AEFB1F9D4A9F905A2 /* device_oppo.tgs */; };
+		5337870842EEF36FEE3F76FE /* device_nothing.tgs in Resources */ = {isa = PBXBuildFile; fileRef = F072929C92CA6750626E91A7 /* device_nothing.tgs */; };
+		38C65BC4CC96711C0C4DA257 /* device_androidgeneric.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 29D3A091B2DB2EB4DE7A5F82 /* device_androidgeneric.tgs */; };
 		270FD5822C3D5D1C000070E6 /* star_currency_part_new.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270FD5812C3D5D1C000070E6 /* star_currency_part_new.tgs */; };
 		270FD5942C500B8A000070E6 /* duck_webapp_error.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270FD5932C500B8A000070E6 /* duck_webapp_error.tgs */; };
 		270FD5972C516A9B000070E6 /* browser_back_to_close.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270FD5952C516A99000070E6 /* browser_back_to_close.tgs */; };
@@ -1141,6 +1175,40 @@
 		2755490D2747C24B0098A3CD /* device_android.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = device_android.tgs; sourceTree = "<group>"; };
 		2755490E2747C24D0098A3CD /* device_ubuntu.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = device_ubuntu.tgs; sourceTree = "<group>"; };
 		2755490F2747C24F0098A3CD /* device_linux.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = device_linux.tgs; sourceTree = "<group>"; };
+		73A4315A6EDDE0B90B090DC7 /* device_iphoneduo.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphoneduo.tgs; sourceTree = "<group>"; };
+		E51ABBBF5E754DBB6A95B2D4 /* device_iphonepro.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphonepro.tgs; sourceTree = "<group>"; };
+		47039ABB68B5785D46F94CED /* device_iphoneair.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphoneair.tgs; sourceTree = "<group>"; };
+		611F376385CF4C52B6359E1C /* device_iphonestandard.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphonestandard.tgs; sourceTree = "<group>"; };
+		FCD2C0E09A0BE6A19E5352B1 /* device_iphonee.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphonee.tgs; sourceTree = "<group>"; };
+		E19C78C64D977962A72921A6 /* device_iphoneproclassic.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphoneproclassic.tgs; sourceTree = "<group>"; };
+		ED0EA01DB06573AACFBE8D39 /* device_iphoneclassic.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphoneclassic.tgs; sourceTree = "<group>"; };
+		FC6C321BA405560E48C47131 /* device_iphonedual.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphonedual.tgs; sourceTree = "<group>"; };
+		C3F2DF26A1CB11E7A1094C5F /* device_iphonehome.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphonehome.tgs; sourceTree = "<group>"; };
+		1745AC75863E7010ECFF9E92 /* device_iphonegeneric.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphonegeneric.tgs; sourceTree = "<group>"; };
+		134DCB121ED02DDB849455AB /* device_iphonesimulator.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_iphonesimulator.tgs; sourceTree = "<group>"; };
+		9676348F95B55109A7A1EA67 /* device_ipadpro.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_ipadpro.tgs; sourceTree = "<group>"; };
+		C2B24C4A2C12929A569E6FB9 /* device_ipadair.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_ipadair.tgs; sourceTree = "<group>"; };
+		548134F180B94D5D2397D778 /* device_ipadhome.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_ipadhome.tgs; sourceTree = "<group>"; };
+		7817DFB882A5BB2BC1085615 /* device_macbookpro.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_macbookpro.tgs; sourceTree = "<group>"; };
+		17E43B9E8DAD1F0FF7EAD424 /* device_macbookair.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_macbookair.tgs; sourceTree = "<group>"; };
+		3496EE886F13EDA9678C8A0A /* device_imac.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_imac.tgs; sourceTree = "<group>"; };
+		1B903268AF0C4FF322C21298 /* device_macmini.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_macmini.tgs; sourceTree = "<group>"; };
+		2B1A056BF886D0156FC19B87 /* device_macstudio.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_macstudio.tgs; sourceTree = "<group>"; };
+		FDCB96CBEC0C4C2D221F024C /* device_macpro.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_macpro.tgs; sourceTree = "<group>"; };
+		3CC7D3FD0E9A1ED034A24923 /* device_watch.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_watch.tgs; sourceTree = "<group>"; };
+		7899D79D39B492325052E11B /* device_watchultra.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_watchultra.tgs; sourceTree = "<group>"; };
+		2F3E0365893EAACA1D1B13DC /* device_visionpro.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_visionpro.tgs; sourceTree = "<group>"; };
+		4E03AB3851BBD54AC53BE2BE /* device_galaxys.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_galaxys.tgs; sourceTree = "<group>"; };
+		A8140989B24D2562CFECA3F4 /* device_galaxyultra.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_galaxyultra.tgs; sourceTree = "<group>"; };
+		AC89529B4F12FB653BE38419 /* device_galaxyfold.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_galaxyfold.tgs; sourceTree = "<group>"; };
+		7E2243D46E3AD908DB4A3770 /* device_galaxyflip.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_galaxyflip.tgs; sourceTree = "<group>"; };
+		046D55203F00E744922A3ACC /* device_galaxytab.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_galaxytab.tgs; sourceTree = "<group>"; };
+		9F6C7AE9437660EDEC490ACC /* device_pixel.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_pixel.tgs; sourceTree = "<group>"; };
+		9CA1D0767CAAC41AC32AABB3 /* device_xiaomi.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_xiaomi.tgs; sourceTree = "<group>"; };
+		BC72100BBEECDD6D93928A57 /* device_vivo.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_vivo.tgs; sourceTree = "<group>"; };
+		6621B98AEFB1F9D4A9F905A2 /* device_oppo.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_oppo.tgs; sourceTree = "<group>"; };
+		F072929C92CA6750626E91A7 /* device_nothing.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_nothing.tgs; sourceTree = "<group>"; };
+		29D3A091B2DB2EB4DE7A5F82 /* device_androidgeneric.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = device_androidgeneric.tgs; sourceTree = "<group>"; };
 		2755491B274B7B3C0098A3CD /* TextRecognizing */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TextRecognizing; path = packages/TextRecognizing; sourceTree = "<group>"; };
 		275A4E8D2BCE3CBC00903838 /* menu_eye.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_eye.tgs; sourceTree = "<group>"; };
 		275A4E8F2BCE6C3700903838 /* login_word.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = login_word.tgs; sourceTree = "<group>"; };
@@ -3275,6 +3343,40 @@
 				2755490B2747C2470098A3CD /* device_safari.tgs */,
 				2755490E2747C24D0098A3CD /* device_ubuntu.tgs */,
 				275549082747C2400098A3CD /* device_windows.tgs */,
+				73A4315A6EDDE0B90B090DC7 /* device_iphoneduo.tgs */,
+				E51ABBBF5E754DBB6A95B2D4 /* device_iphonepro.tgs */,
+				47039ABB68B5785D46F94CED /* device_iphoneair.tgs */,
+				611F376385CF4C52B6359E1C /* device_iphonestandard.tgs */,
+				FCD2C0E09A0BE6A19E5352B1 /* device_iphonee.tgs */,
+				E19C78C64D977962A72921A6 /* device_iphoneproclassic.tgs */,
+				ED0EA01DB06573AACFBE8D39 /* device_iphoneclassic.tgs */,
+				FC6C321BA405560E48C47131 /* device_iphonedual.tgs */,
+				C3F2DF26A1CB11E7A1094C5F /* device_iphonehome.tgs */,
+				1745AC75863E7010ECFF9E92 /* device_iphonegeneric.tgs */,
+				134DCB121ED02DDB849455AB /* device_iphonesimulator.tgs */,
+				9676348F95B55109A7A1EA67 /* device_ipadpro.tgs */,
+				C2B24C4A2C12929A569E6FB9 /* device_ipadair.tgs */,
+				548134F180B94D5D2397D778 /* device_ipadhome.tgs */,
+				7817DFB882A5BB2BC1085615 /* device_macbookpro.tgs */,
+				17E43B9E8DAD1F0FF7EAD424 /* device_macbookair.tgs */,
+				3496EE886F13EDA9678C8A0A /* device_imac.tgs */,
+				1B903268AF0C4FF322C21298 /* device_macmini.tgs */,
+				2B1A056BF886D0156FC19B87 /* device_macstudio.tgs */,
+				FDCB96CBEC0C4C2D221F024C /* device_macpro.tgs */,
+				3CC7D3FD0E9A1ED034A24923 /* device_watch.tgs */,
+				7899D79D39B492325052E11B /* device_watchultra.tgs */,
+				2F3E0365893EAACA1D1B13DC /* device_visionpro.tgs */,
+				4E03AB3851BBD54AC53BE2BE /* device_galaxys.tgs */,
+				A8140989B24D2562CFECA3F4 /* device_galaxyultra.tgs */,
+				AC89529B4F12FB653BE38419 /* device_galaxyfold.tgs */,
+				7E2243D46E3AD908DB4A3770 /* device_galaxyflip.tgs */,
+				046D55203F00E744922A3ACC /* device_galaxytab.tgs */,
+				9F6C7AE9437660EDEC490ACC /* device_pixel.tgs */,
+				9CA1D0767CAAC41AC32AABB3 /* device_xiaomi.tgs */,
+				BC72100BBEECDD6D93928A57 /* device_vivo.tgs */,
+				6621B98AEFB1F9D4A9F905A2 /* device_oppo.tgs */,
+				F072929C92CA6750626E91A7 /* device_nothing.tgs */,
+				29D3A091B2DB2EB4DE7A5F82 /* device_androidgeneric.tgs */,
 				27F2BBD027BF694800A37463 /* qrcode_matrix.tgs */,
 				2718FF8127BFB28900196BC4 /* login_airplane.tgs */,
 				27A08A2127E8B73D00284048 /* change_sim.tgs */,
@@ -4543,6 +4645,40 @@
 				27E969E02589172D00CB9F64 /* call up.mp3 in Resources */,
 				C2057FA51EBBCEA7000423DC /* voip_busy.caf in Resources */,
 				270FD5802C3D58B8000070E6 /* star_currency_new.tgs in Resources */,
+				2A1F3998D4D1A1D540733F78 /* device_iphoneduo.tgs in Resources */,
+				4738B330E3A550B8988965B5 /* device_iphonepro.tgs in Resources */,
+				A71B0EEC6B0B1F3E3D90244C /* device_iphoneair.tgs in Resources */,
+				11130A608AF45C5A3B910A78 /* device_iphonestandard.tgs in Resources */,
+				86C882894713D74663148861 /* device_iphonee.tgs in Resources */,
+				5C1D460F5A52B0F46F7D607E /* device_iphoneproclassic.tgs in Resources */,
+				87EBDBC6BA747BE366D2EB94 /* device_iphoneclassic.tgs in Resources */,
+				D4C0B965E0842880DBC5963C /* device_iphonedual.tgs in Resources */,
+				A565662D5F26B6E2AFE35EC9 /* device_iphonehome.tgs in Resources */,
+				E27C9937921D3BA031834AE2 /* device_iphonegeneric.tgs in Resources */,
+				4F6FB9DFCD643AFC25945216 /* device_iphonesimulator.tgs in Resources */,
+				1E0DF73EEDFD914FCA9D8F3C /* device_ipadpro.tgs in Resources */,
+				38734AE3AB184DCDD209142E /* device_ipadair.tgs in Resources */,
+				A75B28E980DBFF62A71FDB06 /* device_ipadhome.tgs in Resources */,
+				11198B24CE2E1D1D986ACFB9 /* device_macbookpro.tgs in Resources */,
+				7A2B1C43EA34D576DCA98D44 /* device_macbookair.tgs in Resources */,
+				1326B00D2E5456C9C0728ACC /* device_imac.tgs in Resources */,
+				1000B02122041A8DDAC32668 /* device_macmini.tgs in Resources */,
+				E3507C7DB1DA4DCE6ECDF145 /* device_macstudio.tgs in Resources */,
+				550D8630AC9C6D70FC91C470 /* device_macpro.tgs in Resources */,
+				2C0F45E63ED8A54A77661F0F /* device_watch.tgs in Resources */,
+				580B5672228EFC60CB14B842 /* device_watchultra.tgs in Resources */,
+				353614F4E59DDCD6AD61F548 /* device_visionpro.tgs in Resources */,
+				80C0E5651BC0C2C7F8099D6D /* device_galaxys.tgs in Resources */,
+				E414A7F08D124CA8224B3B48 /* device_galaxyultra.tgs in Resources */,
+				21B5C7B0FC498FEB56DD681E /* device_galaxyfold.tgs in Resources */,
+				38B024379896C702571902ED /* device_galaxyflip.tgs in Resources */,
+				B84B49E4FC648CBB8F79DCCB /* device_galaxytab.tgs in Resources */,
+				0D4D323320F01A97E5D75697 /* device_pixel.tgs in Resources */,
+				49C2E7FEB9CD3029F5CCEAC3 /* device_xiaomi.tgs in Resources */,
+				70D96141697DC12753D82AE4 /* device_vivo.tgs in Resources */,
+				727B04CF41BAAD77784149A3 /* device_oppo.tgs in Resources */,
+				5337870842EEF36FEE3F76FE /* device_nothing.tgs in Resources */,
+				38C65BC4CC96711C0C4DA257 /* device_androidgeneric.tgs in Resources */,
 				C2057FA61EBBCEA7000423DC /* voip_end.caf in Resources */,
 				270E2B4E2609FDBB00B0738C /* playlist_pause_play.tgs in Resources */,
 				C2057FA71EBBCEA7000423DC /* voip_fail.caf in Resources */,

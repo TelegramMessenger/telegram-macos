@@ -8,6 +8,8 @@ import blockedPeers
 import peers
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "loading": true, "canLoadMore": false, "ids": [], "removing": []] from blockedPeers.state()
 state list = [] from peers.get(data.ids)
 state editing = false

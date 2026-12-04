@@ -10,6 +10,8 @@ import globalAutoremove
 import navigate
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state timers = [] from globalAutoremove.timers()
 state current = -1 from globalAutoremove.current()
 
@@ -24,12 +26,12 @@ on back() {
 }
 
 component TimerRow(value, title, selected) {
-    Row(id: str(value)) { RowTitle(text: value == 0 ? l10n("GlobalTimer.Off") : title); Spacer(); if selected { Image("icon.generalSelect") } }
+    Row(id: str(value)) { RowCheck(on: selected); RowTitle(text: value == 0 ? l10n("GlobalTimer.Off") : title); Spacer() }
 }
 
 component CustomTimeRow(title, id) {
-    HStack(spacing: 0) { RowTitle(text: title, color: "accent"); Spacer() }
-        .padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("select", id) }.onMenu { emit("menu", id) }
+    HStack(spacing: 0) { RowTitle(text: title, color: "accent"); Spacer(); PopUpValue(text: "", id: id) }
+        .padding(leading: 10, trailing: 8, top: 7, bottom: 7).frame(minHeight: 38).fillWidth()
 }
 
 SettingsScreen {

@@ -50,6 +50,7 @@ open class MajorNavigationController: NavigationViewController {
         if controller.abolishWhenNavigationSame, controller.navigationIdentity == self.controller.navigationIdentity {
             return
         }
+        clearForwardStack()
 
         controller.navigationController = self
 
@@ -114,6 +115,7 @@ open class MajorNavigationController: NavigationViewController {
     override open func invokeBack(animated:Bool = true, forceAnimated: Bool = false, animationStyle: ViewControllerStyle = .pop, checkLock: Bool = true) {
         if  !isLocked, let last = stack.last, !checkLock || last.invokeNavigationBack() {
             if stackCount > 1 {
+                clearForwardStack()
                 let ncontroller = stack[stackCount - 2]
                 let removeAnimateFlag = ((ncontroller == defaultEmpty || !animated) && !alwaysAnimate) && !forceAnimated
                 removeNavigationTop()

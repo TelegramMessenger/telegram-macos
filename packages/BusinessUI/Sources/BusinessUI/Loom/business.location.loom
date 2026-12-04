@@ -8,6 +8,8 @@ meta priority = "medium"
 import ui
 import business
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state loc = ["ready": false, "address": nil, "lat": nil, "lon": nil] from business.location()
 state address = "" from business.address()
 state editedPoint = nil
@@ -68,7 +70,7 @@ SettingsScreen {
         }
         if onMap() {
             RowSeparator()
-            Media("map:\(currentPoint().lat),\(currentPoint().lon)").frame(height: 200).fillWidth().cornerRadius(20).accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap {
+            Media("map:\(currentPoint().lat),\(currentPoint().lon)").frame(height: 200).fillWidth().cornerRadius(12, curve: "continuous").accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap {
                 let point = currentPoint()
                 business.pickLocation("picked", point.lat, point.lon)
             }

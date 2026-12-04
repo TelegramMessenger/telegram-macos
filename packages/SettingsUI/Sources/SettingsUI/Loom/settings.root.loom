@@ -71,35 +71,28 @@ on menu(id) { settingsRoot.menu(id) }
 
 component Gap(height) { Spacer().frame(height: height) }
 
-component SectionRow(id, title, image, active = "", value = "", trailing = "", after = false, isNew = false, next = true, color = "text", imageColumn = nil, iconSize = 0) {
+component SectionRow(id, title, image, active = "", value = "", trailing = "", after = false, isNew = false, next = true, color = "text", imageColumn = nil, iconSize = 20) {
+    let isSelected = selected == id
     HStack(spacing: 0) {
         if image != "" {
-            let name = icon(selected == id && active != "" ? active : image)
-            if iconSize > 0 {
-                Image(name).frame(width: iconSize, height: iconSize).margin(trailing: 10)
-            } else if imageColumn == nil {
-                Image(name).padding(trailing: 10)
-            } else {
-                HStack(spacing: 0) { Image(name); Spacer() }.frame(width: imageColumn)
-            }
+            let name = icon(isSelected ? (active != "" ? active : image + ":white") : image)
+            Image(name).frame(width: iconSize, height: iconSize).contentMode("fit").margin(trailing: 8)
         }
         if !after {
-            Text(title).font(size: 14).color(selected == id ? "accentText" : color).lineLimit(1).padding(bottom: 1)
+            Text(title).font(size: 13, weight: isSelected ? .semibold : .regular).color(isSelected ? "accentText" : color).lineLimit(1).smoothFonts()
         } else {
             HStack(spacing: 0, alignment: .top) {
-                Text(title).font(size: 14).color(selected == id ? "accentText" : color).lineLimit(1).padding(bottom: 1)
+                Text(title).font(size: 13, weight: isSelected ? .semibold : .regular).color(isSelected ? "accentText" : color).lineLimit(1).smoothFonts()
                 ZStack(alignment: .topLeading) {
                     NewBadge()
                 }.frame(height: 0).margin(leading: 8).id("\(id)-badge")
             }
         }
         Spacer()
-        if selected != id {
-            if value != "" { Text(value).font(size: 14).color(.secondary).lineLimit(1).padding(leading: 16, bottom: 1) }
-            if trailing != "" { Image(icon(trailing)).padding(leading: 6) }
-            if isNew { NewBadge().margin(leading: 6) } else if next { RowNext() }
-        }
-    }.padding(h: 14).frame(height: 41).fillWidth().background(selected == id ? "accent" : "#00000000").cornerRadius(20).pressColor(selected == id ? "accent" : "highlight").onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "button", value: value, selected: selected == id).id(id)
+        if value != "" { Text(value).font(size: 13).color(isSelected ? "accentText" : "secondary").lineLimit(1).smoothFonts().padding(leading: 12) }
+        if trailing != "" { Image(icon(isSelected ? trailing + ":white" : trailing)).padding(leading: 6) }
+        if !isSelected && isNew { NewBadge().margin(leading: 6) }
+    }.padding(h: 9).frame(height: 32).fillWidth().background(isSelected ? "accent" : "#00000000").cornerRadius(8, curve: "continuous").pressColor(isSelected ? "accent" : "highlight").onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "button", value: value, selected: isSelected).id(id)
 }
 
 component NewBadge() {
@@ -118,48 +111,46 @@ component AccountRow(a) {
     let trust = trustLabel(a)
     let title = a.testing ? a.title + " [🤖]" : a.title
     HStack(spacing: 0) {
-        Image(a.avatar).frame(width: 28, height: 28)
-        HStack(spacing: 0, alignment: .top) {
-            Text(title).font(size: 14).color(.text).lineLimit(1).padding(bottom: 1)
+        Image(a.avatar).frame(width: 20, height: 20)
+        HStack(spacing: 0, alignment: .center) {
+            Text(title).font(size: 13).color(.text).lineLimit(1).smoothFonts()
             if a.markWidth > 0 {
                 Media(a.mark).frame(width: a.markWidth, height: 16)
-                    .margin(leading: 2, trailing: 25 - 2 - a.markWidth).offsetY(1).id("account-status:\(a.id)")
+                    .margin(leading: 2, trailing: 25 - 2 - a.markWidth).id("account-status:\(a.id)")
             }
-        }.margin(leading: 10)
+        }.margin(leading: 8)
         Spacer()
         if a.unread > 0 { UnreadBadge(text: unreadBadge(a.unread)) }
-    }.padding(h: 14).frame(height: 42).fillWidth().cornerRadius(20).pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu { emit("menu", "account:\(a.id)") }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
+    }.padding(h: 9).frame(height: 32).fillWidth().cornerRadius(8, curve: "continuous").pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu { emit("menu", "account:\(a.id)") }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
 }
 
 component AccountHeader(header) {
     let hasStory = header.story.count > 0
-    let side = hasStory ? 54 : 60
+    let side = hasStory ? 34 : 40
     let active = selected == "info"
-    let details = contactDetails(header)
     let mark = header.markWidth > 0
+    let subtitle = isEmpty(header.username) ? "" : (startsWith(header.username, "@") ? header.username : "@" + header.username)
     ZStack(alignment: .leading) {
         HStack(spacing: 0) {
-            Spacer().frame(width: hasStory ? 82 : 85)
+            Spacer().frame(width: 59)
             VStack(spacing: 2, alignment: .leading) {
-                HStack(spacing: 0, alignment: .top) {
-                    Text(header.title).font(size: 14, weight: .medium).color(active ? "accentText" : "text").lineLimit(1).margin(top: mark ? 6 : 0).accessibility(role: "none").id("info-name")
+                HStack(spacing: 0, alignment: .center) {
+                    Text(header.title).font(size: 13, weight: .semibold).color(active ? "accentText" : "text").lineLimit(1).smoothFonts().accessibility(role: "none").id("info-name")
                     if mark {
                         let image = active ? header.mark + ":selected" : header.mark
-                        let trailing = 45 - 3 - header.markWidth
                         if header.premium {
-                            Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
+                            Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3).pressOpacity(1)
                                 .onTap { emit("open", "info-status") }.accessibility(statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), role: "button").id("info-status")
                         } else {
-                            Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).id("info-status")
+                            Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3).accessibility("", role: "none").id("info-status")
                         }
                     }
                 }
-                Text(details).font(size: 13).color(active ? "accentText" : "secondary").lineLimit(4).accessibility(role: "none").id("info-details")
+                if subtitle != "" {
+                    Text(subtitle).font(size: 11).color(active ? "accentText" : "secondary").lineLimit(1).smoothFonts().accessibility(role: "none").id("info-details")
+                }
             }.fillWidth()
-            Spacer().frame(width: hasStory ? 34 : 31)
-        }
-        if !active {
-            Image(icon("headerNext")).alignSelf(.trailing).margin(trailing: 15).accessibility(role: "none")
+            Spacer().frame(width: 9)
         }
         ZStack {
             Image(header.avatar).frame(width: side, height: side).id("info-avatar")
@@ -174,21 +165,13 @@ component AccountHeader(header) {
                 StoryRing(count: story.count, unseen: story.unseen, active: story.hasUnseen || story.close, close: story.close, live: story.live,
                           colors: muted == nil ? nil : ["accent", muted], closeColors: muted == nil ? nil : [muted, "accent"],
                           liveColors: muted == nil ? nil : ["accent", "accent"])
-                    .frame(width: 60, height: 60).transition(.bounce).id("info-story-ring")
+                    .frame(width: 40, height: 40).transition(.bounce).id("info-story-ring")
             }
-        }.frame(width: 60, height: 60).margin(leading: 16).pressScale(1.03).pressOpacity(1)
+        }.frame(width: 40, height: 40).margin(leading: 9).pressScale(1.03).pressOpacity(1)
             .onTap { emit("open", "info-avatar") }.onMenu { if hasStory { emit("menu", "info-avatar") } }
             .accessibility(l10n("VoiceOver.Common.PhotoOf", header.title), role: "button").id("info-avatar-button")
-    }.frame(height: 90).fillWidth().background(active ? "accentSelect" : "card").cornerRadius(data.rounded ? 20 : 0)
-        .pressOpacity(1).onTap { emit("open", "info") }.accessibility(header.title, role: "button", value: details, selected: active).id("info").margin(h: 12)
-}
-
-component EditButton() {
-    Button {
-        Text(l10n("Navigation.Edit")).font(size: 14, weight: .medium).color("accent").lineLimit(1).accessibility(role: "none")
-    }.spacing(0).padding(h: 5, v: 7).pressScale(1.03).pressOpacity(1)
-        .accessibility(l10n("EditAccount.Title"), role: "button")
-        .onTap { settingsRoot.open("headerEdit") }.onLongPress { }.id("account-edit")
+    }.frame(height: 56).fillWidth().background(active ? "accentSelect" : "#00000000").cornerRadius(data.rounded ? 8 : 0, curve: "continuous")
+        .pressOpacity(1).onTap { emit("open", "info") }.accessibility(header.title, role: "button", value: subtitle, selected: active).id("info").margin(h: 10)
 }
 
 component QrButton() {
@@ -206,7 +189,6 @@ component SettingsHeader() {
         ZStack(alignment: .top) {
             Text(l10n("AccountViewController.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1).smoothFonts(backingScale == 1).margin(top: 14).id("title")
         }.frame(height: 40).fillWidth()
-        ZStack(alignment: .bottomTrailing) { EditButton() }.padding(trailing: 10).frame(height: 40).fillWidth()
         HStack(spacing: 0) {
             if !sidebar { QrButton().margin(leading: 10) }
             ZStack {
@@ -294,12 +276,6 @@ ScrollView {
             AccountHeader(header: data.header)
         }
         VStack(spacing: 0) {
-        if data.header != nil {
-            if data.isPremium {
-                SectionRow(id: "setStatus", title: statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), image: statusSet() ? "account_change_status" : "account_set_status", next: false, color: "accentIcon", imageColumn: 35)
-            }
-            SectionRow(id: "setProfileColor", title: l10n("AccountSettings.SetProfileColor"), image: "profileColor", next: false, color: "accentIcon", imageColumn: 35)
-        }
         if data.show2Fa {
             Gap(height: 10)
             VStack(spacing: 0) {
@@ -313,33 +289,35 @@ ScrollView {
                             Spacer().frame(width: 8)
                         }
                         Text(l10n("AccountSettings.ProtectAccount.Info")).font(size: 13).color(.text)
-                    }.padding(h: 14, v: 12).fillWidth().background(.card).cornerRadius(topLeading: data.rounded ? 20 : 0, topTrailing: data.rounded ? 20 : 0)
+                    }.padding(h: 10, v: 10).fillWidth().background(.card).cornerRadius(topLeading: data.rounded ? 12 : 0, topTrailing: data.rounded ? 12 : 0, curve: "continuous")
                     RowSeparator()
                 }.id("protect-account")
-                SectionRow(id: "set2Fa", title: l10n("AccountSettings.ProtectAccount.Set"), image: "account_settings_set_password", next: false, color: "accentIcon", imageColumn: 35)
+                SectionRow(id: "set2Fa", title: l10n("AccountSettings.ProtectAccount.Set"), image: "account_settings_set_password", next: false, color: "accentIcon")
             }
             Gap(height: 10)
         }
         if !data.support {
             for a in data.accounts key a.id { AccountRow(a: a) }
             if data.canAdd {
-                SectionRow(id: "addAccount", title: l10n("AccountSettings.AddAccount"), image: "account_add_account", next: false, color: "accentIcon", imageColumn: 35)
+                SectionRow(id: "addAccount", title: l10n("AccountSettings.AddAccount"), image: "sidebarAddAccount", next: false)
             }
         }
-        Gap(height: 10)
-        SectionRow(id: "stories", title: l10n("AccountSettings.MyProfile"), image: "settingsStories", active: "settingsStoriesActive")
         if data.wallet {
+            Gap(height: 10)
             SectionRow(id: "wallet", title: l10n("Account.ViewController.Money"), image: "money", value: data.walletBalance > 10000000 ? walletAmount(data.walletAmount, data.decimalSeparator) : "", after: true)
         }
-        Gap(height: 10)
-        for b in data.bots key b.id {
-            SectionRow(id: b.id, title: b.title, image: b.icon, active: b.icon, isNew: b.notActivated || b.disclaimer, iconSize: 24)
+        if count(data.bots) > 0 {
+            Gap(height: 10)
+            for b in data.bots key b.id {
+                SectionRow(id: b.id, title: b.title, image: b.icon, isNew: b.notActivated || b.disclaimer)
+            }
         }
         if data.proxy != nil {
             Gap(height: 10)
             SectionRow(id: "proxy", title: l10n("AccountSettings.Proxy"), image: "settingsProxy", active: "settingsProxyActive", value: proxyText(data.proxy))
         }
         Gap(height: 10)
+        SectionRow(id: "stories", title: l10n("AccountSettings.MyProfile"), image: "settingsStories", active: "settingsStoriesActive")
         SectionRow(id: "general", title: l10n("AccountSettings.General"), image: "settingsGeneral", active: "settingsGeneralActive")
         SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive", trailing: data.notificationsDenied ? "notificationsDenied" : "", next: !data.notificationsDenied)
         let lockdownText = data.lockdown && !data.shieldAvailable ? l10n("Account.ViewController.On") : ""
@@ -355,36 +333,36 @@ ScrollView {
         if data.updateText != nil {
             SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: data.updateText)
         }
-        Gap(height: 20)
+        Gap(height: 16)
         if data.passport {
             SectionRow(id: "passport", title: l10n("AccountSettings.Passport"), image: "settingsPassport", active: "settingsPassportActive")
-            Gap(height: 20)
+            Gap(height: 16)
         }
         if data.showsPremium {
-            SectionRow(id: "premium", title: l10n("AccountSettings.Premium"), image: "settingsPremium", active: "settingsPremium")
+            SectionRow(id: "premium", title: l10n("AccountSettings.Premium"), image: "settingsPremium")
             if data.stars != nil {
-                SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", active: "settingsStars", value: starsText(data.stars))
+                SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", value: starsText(data.stars))
             }
             if data.nanotons != nil {
                 SectionRow(id: "ton", title: l10n("Account.ViewController.GramEarnings"), image: "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? tonFunding.amount(data.nanotons) : "")
             }
             SectionRow(id: "business", title: l10n("AccountSettings.TelegramBusiness"), image: "settingsBusiness", active: "settingsBusinessActive")
-            SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: "settingsGiftPremium", active: "settingsGiftPremium")
-            Gap(height: 20)
+            SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: "settingsGiftPremium")
+            Gap(height: 16)
         }
         SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive")
         SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive")
-        Gap(height: 20)
+        Gap(height: 16)
         if data.dictatorStatus != nil {
             SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: data.dictatorStatus)
-            Gap(height: 20)
+            Gap(height: 16)
         }
         HStack(spacing: 0) {
             Text(data.version).font(size: 13).color(.secondary).lineLimit(1).offsetY(-1)
             Spacer()
-        }.padding(h: 14).fillWidth().pressOpacity(1).onTap { emit("open", "about") }.accessibility(data.version, role: "button").id("about")
+        }.padding(h: 9).fillWidth().pressOpacity(1).onTap { emit("open", "about") }.accessibility(data.version, role: "button").id("about")
         Gap(height: 20)
-        }.padding(h: 12).fillWidth()
+        }.padding(h: 10).fillWidth()
         }
     }.fillWidth()
 }.fillWidth().fillHeight()

@@ -2,7 +2,7 @@ import Foundation
 
 public enum LoomAddonPrelude {
     public static let components: [String] = [
-        "Screen", "SettingsColumn", "SettingsScreen", "FillScreen", "SectionGap", "Header", "Footer", "Card",
+        "PageStyle", "Screen", "SettingsColumn", "SettingsScreen", "FillScreen", "SectionGap", "Header", "Footer", "Card",
         "Row", "RowIcon", "RowTitle", "RowTitleDesc", "RowValue", "RowNext", "RowCheck", "RowSwitch", "RowSeparator", "RowLoading",
         "Switch", "Checkbox", "Radio", "SwitchRow", "LinkRow", "SelectorRow", "ActionRow", "InputRow",
         "SegmentText", "SegmentRow", "StepSliderRow", "PeerRow",
@@ -16,6 +16,7 @@ public enum LoomAddonPrelude {
 
     public static let icons: Set<String> = [
         "next", "check", "icon.emptySearch", "icon.chatToggleSelected", "icon.chatToggleUnselected", "icon.peerCheck",
+        "icon.settingsPopUp", "icon.settingsPopUpHover", "icon.settingsCheckboxSelected", "icon.settingsCheckboxUnselected",
         "icon.deleteItem", "icon.deleteItemDisabled", "icon.glassClose", "icon.modalClose", "icon.navigationBack", "icon.menuMore",
         "icon.settingsAppearance", "icon.settingsAskQuestion", "icon.settingsFaq", "icon.settingsLanguage", "icon.settingsNotifications",
         "icon.settingsPrivacy", "icon.settingsProfile", "icon.settingsProxy", "icon.settingsQrCode", "icon.settingsStickers", "icon.settingsStorage"

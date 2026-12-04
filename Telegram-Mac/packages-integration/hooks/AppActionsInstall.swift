@@ -1787,7 +1787,7 @@ private func installSettingsAppActions() {
     }
     AppActions.register(.settingsPushPeerInfo) { context, input in
         guard let context = context as? AccountContext else { return }
-        PeerInfoController.push(navigation: input.0, context: context, peerId: input.1, animated: input.2)
+        PeerInfoController.push(navigation: input.0, context: context, peerId: input.1, animated: input.2, clearStack: !input.2)
     }
     AppActions.register(.settingsOpenAccount) { context, id in
         guard let context = context as? AccountContext else { return }

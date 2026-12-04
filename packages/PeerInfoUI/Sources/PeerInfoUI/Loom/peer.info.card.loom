@@ -34,7 +34,7 @@ component UnofficialWarning(r) {
 component PersonalChannel(r, data) {
     ZStack(alignment: .topLeading) {
         if data.icon != "" {
-            Rect().gradient(space: "profileCard").frame(height: r.cardHeight).fillWidth().cornerRadius(r.radius).margin(top: r.cardY)
+            Rect().gradient(space: "profileCard").frame(height: r.cardHeight).fillWidth().cornerRadius(r.radius, curve: "continuous").margin(top: r.cardY)
         }
         HostedRowLabel(field: r.header, weight: "regular", id: "header:" + r.id, passive: true)
         if r.subscribers != null {
@@ -70,7 +70,7 @@ component PersonalChannel(r, data) {
                     .keyframes(opacity: [0, 1], duration: 0.2, curve: "easeOut")
                     .transition("|fade").animation(duration: 0.2, curve: "easeOut")
             }
-        }.frame(height: r.cardHeight).fillWidth().cornerRadius(r.radius).clip().background(r.background)
+        }.frame(height: r.cardHeight).fillWidth().cornerRadius(r.radius, curve: "continuous").clip().background(r.background)
             .pressColor(r.pressColor).pressScale(1.03).pressOpacity(1)
             .margin(top: r.cardY).id("card:" + r.id)
             .accessibility(role: "none")
@@ -497,7 +497,7 @@ component RowGroup(rows, card, data) {
     }.fillWidth()
         .cornerRadius(topLeading: card ? first(rows).cardRadius ?? 26 : 0, topTrailing: card ? first(rows).cardRadius ?? 26 : 0,
             bottomLeading: card ? last(rows).cardRadius ?? 26 : 0, bottomTrailing: card ? last(rows).cardRadius ?? 26 : 0,
-            curve: card && count(rows) > 1 ? "path" : "")
+            curve: card ? (first(rows).cardContinuous ? "continuous" : (count(rows) > 1 ? "path" : "")) : "")
         .clip(card).anchor(.topLeading)
         .animation(duration: data.resizeDuration, curve: "easeOut")
 }

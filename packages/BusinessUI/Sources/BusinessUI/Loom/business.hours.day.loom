@@ -3,6 +3,8 @@ meta priority = "medium"
 
 import business
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state day = ["open": false, "hours": []]
 state title = ""
 state editing = -1
