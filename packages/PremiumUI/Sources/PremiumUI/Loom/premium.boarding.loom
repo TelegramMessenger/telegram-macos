@@ -140,7 +140,7 @@ component SceneHeader() {
                 .onLink { premiumBoarding.link("closed", url) }
             Text(spans: body).font(size: 13).color(.text).textAlign(.center).fillWidth()
                 .onLink { premiumBoarding.link("closed", url) }
-        }.padding(h: 20, top: sticker ? 145 : 135, bottom: h.hasEmojiStatus ? 30 : 20).fillWidth()
+        }.padding(h: business() ? 34 : 20, top: sticker ? 145 : 135, bottom: h.hasEmojiStatus ? 30 : 20).fillWidth().frame(maxWidth: business() ? 640 : nil).alignSelf(.center)
     }.fillWidth().id("header").accessibility(h.label ?? trim(title), role: "staticText", value: h.detail ?? trim(plainInfo))
 }
 

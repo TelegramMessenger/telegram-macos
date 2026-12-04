@@ -311,6 +311,33 @@ final class PremiumBoardingFlowTests: XCTestCase {
         }
     }
 
+    func testBusinessHeaderTextStaysInsideItsContentColumn() throws {
+        for source in ["business", "business_standalone", "other"] {
+            let calls = Calls()
+            let runtime = try screen(calls)
+            try XCTUnwrap(calls.publish)(page(source: source))
+            let header = try XCTUnwrap(element("header", in: runtime))
+            for width: CGFloat in [380, 640, 960] {
+                LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: width, height: 550))
+                let text = elements(header).filter { $0.kind == .text }
+                XCTAssertEqual(text.count, 2)
+                let column = source == "other" ? width : min(640, width)
+                let inset: CGFloat = source == "other" ? 20 : 34
+                for element in text {
+                    XCTAssertEqual(element.frame.width, column - inset * 2)
+                    var leading = element.frame.minX
+                    var parent = element.parent
+                    while let current = parent, current !== header {
+                        leading += current.frame.minX
+                        parent = current.parent
+                    }
+                    XCTAssertEqual(leading, (width - column) / 2 + inset)
+                }
+                XCTAssertEqual(header.frame.width, width)
+            }
+        }
+    }
+
     func testBusinessPeriodTapUpdatesBothAnimatedRadioMarks() throws {
         let calls = Calls()
         let runtime = try screen(calls)
