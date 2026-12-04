@@ -1700,7 +1700,7 @@ private final class PreviewSenderSession: NSObject {
             default:
                 break
             }
-            var state = PreviewSenderSendingState(mode: mediaMode, isCollage: canCollage, isSpoiler: false, sort: .down, payAmount: nil)
+            var state = PreviewSenderSendingState(mode: mediaMode, isCollage: canCollage && (FastSettings.isNeedCollage || self.chatInteraction.presentation.slowMode != nil), isSpoiler: false, sort: .down, payAmount: nil)
             if self.chatInteraction.presentation.slowMode != nil {
                 if state.mode != .archive && self._urls.count > 1 && !state.isCollage {
                     state = PreviewSenderSendingState(mode: .archive, isCollage: false, isSpoiler: false, sort: .down, payAmount: nil)
