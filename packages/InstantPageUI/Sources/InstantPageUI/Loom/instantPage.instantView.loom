@@ -58,7 +58,7 @@ on key(name) {
             else { ui.done() }
         }
     } else if reader.spaceScroll && (name == "space" || name == "shiftSpace") {
-        if !reader.fullScreen { instantView.scroll(name == "space" ? "down" : "up") }
+        instantView.scroll(name == "space" ? "down" : "up")
     } else {
         ui.pass()
     }

@@ -132,7 +132,11 @@ public final class InstantViewInBrowser: LoomScreenController, BrowserPage {
         ]
         for (key, modifiers, priority, name) in keys {
             window?.set(handler: { [weak self] _ in
-                self?.handle("key", [.string(name)]) == true ? .invoked : .rejected
+                guard let self, let window = self.window else { return .rejected }
+                if key == .Space, let editor = window.firstResponder as? NSTextView, editor.isEditable {
+                    return .invokeNext
+                }
+                return self.handle("key", [.string(name)]) ? .invoked : .rejected
             }, with: self, for: key, priority: priority, modifierFlags: modifiers)
         }
     }

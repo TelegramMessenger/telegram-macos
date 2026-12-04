@@ -11,11 +11,11 @@ final class InstantViewFlowTests: XCTestCase {
         static let share = "Share sends the loaded article's URL to the share picker in the Instant View window; nothing happens without a loaded URL."
         static let browser = "Open in Safari hands the loaded URL to the external link handler, then pops the stack or closes the window at the root; nothing happens without a loaded URL."
         static let font = "The options menu lists San Francisco and Georgia with the saved font checked and saves the chosen font preference."
-        static let keys = "Up and Down scroll the article; Space and Shift-Space scroll down and up outside full screen when scrolling by space is on, and close the window otherwise."
+        static let keys = "Up and Down scroll the article; Space and Shift-Space scroll down and up including full screen when scrolling by space is on, and close the window otherwise."
         static let escape = "Escape leaves full screen, or closes the window when not in full screen."
         static let close = "Closing the window in full screen leaves full screen first and closes after the transition; closeInstantView closes at once."
         static let stack = "Pushing slides the new article in from the right edge while the previous one moves a third of the width to the left (0.4 s spring); going back reverses it and the page above leaves at the right edge."
-        static let browserKeys = "In the browser tab Escape goes back through the article history and closes the tab at the root; Space and Shift-Space always scroll outside full screen and never close."
+        static let browserKeys = "In the browser tab Escape goes back through the article history and closes the tab at the root; Space and Shift-Space always scroll including full screen and never close."
         static let chrome = "The title follows the article, the border shows once the article scrolls, and the progress line shows while the article loads."
     }
 
@@ -110,7 +110,10 @@ final class InstantViewFlowTests: XCTestCase {
         for key in ["up", "down", "space", "shiftSpace"] {
             view.handle("key", [.string(key)])
         }
-        XCTAssertEqual(view.calls, [.init("scroll", [.string("up")]), .init("scroll", [.string("down")])])
+        XCTAssertEqual(view.calls, [
+            .init("scroll", [.string("up")]), .init("scroll", [.string("down")]),
+            .init("scroll", [.string("down")]), .init("scroll", [.string("up")])
+        ])
 
         view.calls.removeAll()
         view.update(["spaceScroll": .bool(false)])
@@ -193,6 +196,11 @@ final class InstantViewFlowTests: XCTestCase {
         XCTAssertEqual(view.calls, [.init("done")])
         view.calls.removeAll()
         view.update(["spaceScroll": .bool(true), "fullScreen": .bool(false)])
+        view.handle("key", [.string("space")])
+        view.handle("key", [.string("shiftSpace")])
+        XCTAssertEqual(view.calls, [.init("scroll", [.string("down")]), .init("scroll", [.string("up")])], LegacyBehavior.browserKeys)
+        view.calls.removeAll()
+        view.update(["fullScreen": .bool(true)])
         view.handle("key", [.string("space")])
         view.handle("key", [.string("shiftSpace")])
         XCTAssertEqual(view.calls, [.init("scroll", [.string("down")]), .init("scroll", [.string("up")])], LegacyBehavior.browserKeys)
