@@ -1,5 +1,6 @@
 meta presentation = "modal"
 meta button = "Modal.Done"
+meta returnKey = "primary"
 meta closeButton = true
 meta headerContentInset = 56
 meta ready = "settings"
