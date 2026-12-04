@@ -121,6 +121,39 @@ final class AffiliateProgramsFlowTests: XCTestCase {
         XCTAssertTrue(fixture.stopped)
     }
 
+    func testIntroductionAndFeatureTextShareTheContentColumn() throws {
+        let fixture = Fixture()
+        let runtime = try fixture.runtime()
+        _ = runtime.flush()
+        let title = try XCTUnwrap(descendant(runtime.root) { $0.kind == .text && $0.style.text == "AffiliateSetup.TitleJoin" })
+        let intro = try XCTUnwrap(title.parent)
+        let icon = try XCTUnwrap(descendant(runtime.root) { $0.style.image == "icon.affiliateShield" })
+        let feature = try XCTUnwrap(descendant(runtime.root) { $0.kind == .text && $0.style.text == "AffiliateSetup.IntroJoin.Text1" })
+        func leading(_ element: Element) -> CGFloat {
+            var x = element.frame.minX
+            var parent = element.parent
+            while let current = parent {
+                x += current.frame.minX
+                parent = current.parent
+            }
+            return x
+        }
+        for width: CGFloat in [380, 640, 960] {
+            LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: width, height: 850))
+            let column = min(640, width)
+            let start = (width - column) / 2
+            XCTAssertEqual(intro.style.maxWidth, 640)
+            XCTAssertLessThanOrEqual(intro.frame.width, column)
+            XCTAssertEqual(intro.style.padding.leading, 34)
+            XCTAssertEqual(intro.style.padding.trailing, 34)
+            XCTAssertEqual(leading(intro) + intro.frame.width / 2, width / 2, accuracy: 0.5)
+            XCTAssertGreaterThanOrEqual(leading(intro), start)
+            XCTAssertEqual(leading(icon), start + 34)
+            XCTAssertEqual(leading(feature), start + 74)
+            XCTAssertLessThanOrEqual(leading(feature) + feature.frame.width, start + column - 34)
+        }
+    }
+
     func testSortMenuChangesTheRowsAndPaginationFollowsTheSelection() throws {
         let fixture = Fixture()
         let runtime = try fixture.runtime()
