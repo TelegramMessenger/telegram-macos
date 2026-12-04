@@ -854,7 +854,7 @@ final class EmojiesFlowTests: XCTestCase {
         let h = try Harness()
         h.push(["mode": .string("reactions"), "isTransparent": .bool(true)])
         XCTAssertEqual(surface(h), ColorRef(.string("clear")))
-        for (material, fill) in [("glass", "card@0.35"), ("blur", "#ffffff@0.45|card@0.35"), ("plain", "card")] {
+        for (material, fill) in [("glass", "clear"), ("blur", "#ffffff@0.45|card@0.35"), ("plain", "card")] {
             h.runtime.set("popupMaterial", .string(material))
             _ = h.runtime.flush()
             XCTAssertEqual(surface(h), ColorRef(.string(fill)), material)

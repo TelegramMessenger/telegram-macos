@@ -284,12 +284,12 @@ public final class LoomAppMenu {
         ModalMorphContextSource.registerOwner(view)
         presenter.routeKeyboardThroughParent(window)
         presenter.show(event: event, from: view)
-        guard let root = presenter.windows.first else {
+        guard let frame = presenter.menuFrame else {
             LoomAppMenu.shown.removeAll { $0 === self }
             ModalMorphContextSource.clearOwner(view)
             return
         }
-        presentSideWindow(menu: root.frame, parent: window)
+        presentSideWindow(menu: frame, parent: window)
     }
 
     private static let sideOverlap: CGFloat = 14

@@ -310,49 +310,72 @@ public final class MessageReadMenuItem : ContextMenuItem {
             load()
         }
         let isLoading = readState.isLoading(message, context: context)
-        let presentation = self.presentation
         var fields: [String: Any] = [:]
         if isLoading {
             fields["loading"] = presentation.disabledTextColor.withAlphaComponent(0.5)
         }
-        let gap: CGFloat = submenu != nil ? 4 : 0
-        let isPrivate = message.id.peerId.namespace == Namespaces.Peer.CloudUser
-        var accessoryWidth: CGFloat = 0
-        if !isPrivate {
-            let ids: [PeerId]? = isLoading ? nil : (readState.isEmpty ? [] : readState.photos(message).map { $0.id })
-            updateAvatars(ids, isLoading: isLoading)
-            if let avatars, ids?.isEmpty != true {
-                let size = avatars.backingSize
-                accessoryWidth = size.width + gap
-                fields["accessory"] = ["image": avatars, "width": size.width, "height": size.height, "gap": gap] as [String: Any]
-            }
+        guard !isPrivate else {
+            fields["minTitle"] = reservedTitleWidth
+            return fields
         }
-        let used = (submenu != nil ? MessageReadMenuItem.submenuWidth : 0) + accessoryWidth
-        let overflow = max(0, titleWidth(title) - reservedTitleWidth)
-        let minimumExtra: CGFloat = gap == 0 && accessoryWidth > 0 ? 6 : 0
-        let extra = max(minimumExtra, (isPrivate ? 0 : MessageReadMenuItem.reservedTrailingWidth) - used - overflow)
-        if extra > 0 {
-            fields["extra"] = extra
+        let ids: [PeerId]? = isLoading ? nil : (readState.isEmpty ? [] : readState.photos(message).map { $0.id })
+        updateAvatars(ids, isLoading: isLoading)
+        let visibleAvatars = ids?.isEmpty == true ? nil : avatars
+        let reservedSlot = MessageReadMenuItem.avatarsWidth(reservedAvatarCount)
+        var slot = reservedSlot
+        if case .stats = readState, let ids {
+            slot = max(MessageReadMenuItem.avatarsWidth(ids.count), visibleAvatars?.backingSize.width ?? 0)
         }
-        fields["minTitle"] = reservedTitleWidth
+        var accessory: [String: Any] = ["slot": slot, "height": MessageReadMenuItem.avatarSize, "gap": CGFloat(4)]
+        if let visibleAvatars {
+            accessory["image"] = visibleAvatars
+            accessory["width"] = visibleAvatars.backingSize.width
+        }
+        fields["accessory"] = accessory
+        fields["arrowSpace"] = true
+        if isLoading {
+            fields["extra"] = reservedTitleWidth + MessageReadMenuItem.arrowSpacing
+        } else {
+            fields["minTitle"] = reservedTitleWidth + reservedSlot - slot
+            fields["fixedTitle"] = true
+        }
         return fields
     }
 
-    static let submenuWidth: CGFloat = 42
-    static let reservedTrailingWidth: CGFloat = 100
+    private static let arrowSpacing: CGFloat = 23
+    private static let avatarSize: CGFloat = 18
+
+    private static func avatarsWidth(_ count: Int) -> CGFloat {
+        return count > 0 ? avatarSize * CGFloat(count) - CGFloat(count - 1) : 0
+    }
+
+    private var isPrivate: Bool {
+        return message.id.peerId.namespace == Namespaces.Peer.CloudUser
+    }
+
+    private var reactionCount: Int {
+        return message.reactionsAttribute?.reactions.reduce(0, { $0 + Int($1.count) }) ?? 0
+    }
+
+    private var reservedAvatarCount: Int {
+        return reactionCount > 0 ? min(3, reactionCount) : 3
+    }
 
     private lazy var reservedTitleWidth: CGFloat = {
-        let count = max(1, message.reactionsAttribute?.reactions.reduce(0, { $0 + Int($1.count) }) ?? 0)
-        let candidates: [String] = [
-            readState.text(message, context: context),
-            L.chat.contextReacted("\(count)", "99"),
-            L.chat.contextReactedFast(count),
-            L.chat.messageReadStatsSeen(99),
-            L.chat.messageReadStatsWatched(99),
-            L.chat.messageReadStatsListened(99),
-            L.chat.messageReadStatsShowDate,
-            L.chat.messageReadStatsEmptyViews
-        ]
+        let candidates: [String]
+        if reactionCount > 0 {
+            candidates = [L.chat.contextReacted("\(reactionCount)", "999"), L.chat.contextReactedFast(reactionCount)]
+        } else if isPrivate {
+            candidates = [
+                L.chat.messageReadStatsShowDate,
+                stringForRelativeTimestamp(relativeTimestamp: message.timestamp, relativeTo: context.timestamp),
+                stringForRelativeTimestamp(relativeTimestamp: context.timestamp, relativeTo: context.timestamp)
+            ]
+        } else {
+            let file = message.anyMedia as? TelegramMediaFile
+            let seen = file?.isInstantVideo == true ? L.chat.messageReadStatsWatched(99) : file?.isVoice == true ? L.chat.messageReadStatsListened(99) : L.chat.messageReadStatsSeen(99)
+            candidates = [seen, L.chat.messageReadStatsEmptyViews]
+        }
         return candidates.map { self.titleWidth($0) }.max() ?? 0
     }()
 
