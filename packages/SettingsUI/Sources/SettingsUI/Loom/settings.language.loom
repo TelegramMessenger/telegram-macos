@@ -66,7 +66,7 @@ on removeConfirmed(choice) {
 
 component PackRow(pack, current, loading, saved = false) {
     Row(id: "pack." + pack.code) {
-        if loading != pack.code { RowCheck(on: current == pack.code) }
+        RowCheck(on: current == pack.code)
         RowTitleDesc(title: pack.title, desc: pack.localized, descColor: "secondary")
         Spacer()
         if loading == pack.code { RowLoading() }

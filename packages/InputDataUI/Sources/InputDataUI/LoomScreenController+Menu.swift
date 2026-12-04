@@ -366,7 +366,6 @@ public extension LoomView {
             presenter.announceAccessibility = options.announceAccessibility
             presenter.betterInside = options.betterInside
         }
-        var popUpPlacement: (anchor: NSRect, index: Int, textInset: CGFloat)?
         var showEvent = presentation.event
         if event == nil, menuEvent == nil, let window = self.window, let active = activeElement, let anchorElement = findPopUpAnchor(in: active) {
             let localRect = self.rect(of: anchorElement)
@@ -380,12 +379,7 @@ public extension LoomView {
                 if let synthetic = NSEvent.mouseEvent(with: mouseType, location: triggerWindow, modifierFlags: presentation.event.modifierFlags, timestamp: presentation.event.timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: presentation.event.eventNumber, clickCount: 1, pressure: 1) {
                     showEvent = synthetic
                 }
-                popUpPlacement = (popUpAnchor, metrics.index, metrics.textInset)
             }
-        }
-        weak var rootContent: LoomView?
-        presenter.onLevel = { content, _ in
-            if rootContent == nil { rootContent = content }
         }
         let anchor = presentation.view
         let shown = options?.onShow
@@ -424,20 +418,6 @@ public extension LoomView {
             shownMenuPresenter = nil
             ModalMorphContextSource.clearOwner(anchor)
             return nil
-        }
-        if let placement = popUpPlacement, let menuWindow = presenter.windows.first, let content = rootContent, let rowElement = content.element(id: "menu.\(placement.index)"), let ownerWindow = self.window {
-            let rowRect = menuWindow.convertToScreen(content.convert(content.rect(of: rowElement), to: nil))
-            var frame = menuWindow.frame
-            frame.origin.x += placement.anchor.minX - (rowRect.minX + placement.textInset)
-            frame.origin.y += placement.anchor.midY - rowRect.midY
-            let visible = (options?.betterInside == true || ownerWindow.styleMask.contains(.fullScreen)) ? ownerWindow.frame : (ownerWindow.screen?.visibleFrame ?? frame)
-            if frame.maxX > visible.maxX { frame.origin.x = visible.maxX - frame.width }
-            if frame.minX < visible.minX { frame.origin.x = visible.minX }
-            if frame.minY < visible.minY { frame.origin.y = visible.minY }
-            if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - frame.height }
-            if abs(frame.origin.x - menuWindow.frame.origin.x) > 0.5 || abs(frame.origin.y - menuWindow.frame.origin.y) > 0.5 {
-                menuWindow.setFrameOrigin(frame.origin)
-            }
         }
         return presenter
     }

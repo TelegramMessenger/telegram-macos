@@ -166,7 +166,9 @@ public final class SelectSizeControl: View {
 
     private func redrawContent() {
         needsDisplay = true
-        trackView.needsDisplay = true
+        if isNative {
+            trackView.needsDisplay = true
+        }
     }
 
     private var isNative: Bool {
@@ -453,7 +455,7 @@ public final class SelectSizeControl: View {
                 nativeLens.reset()
                 nativeLens.removeFromSuperview()
                 self.nativeLens = nil
-                if trackView.superview !== self {
+                if isNative, trackView.superview !== self {
                     addSubview(trackView, positioned: .below, relativeTo: thumbView)
                     trackView.frame = bounds
                 }
@@ -463,13 +465,15 @@ public final class SelectSizeControl: View {
         }
         if lifted, nativeLens == nil, let lens = LiquidGlassLensView.make() {
             lens.frame = bounds
-            addSubview(lens, positioned: .below, relativeTo: thumbView)
-            nativeLens = lens
             if isNative {
+                addSubview(lens, positioned: .below, relativeTo: thumbView)
                 lens.contentView.addSubview(trackView)
                 trackView.frame = bounds
+            } else {
+                addSubview(lens)
             }
-            lens.update(lensFrame: from, interactionProgress: 0, appearance: model.colors.appearance, backingScale: backingScaleFactor, animation: .immediate, contentSources: trackSources(from))
+            nativeLens = lens
+            lens.update(lensFrame: from, interactionProgress: 0, appearance: model.colors.appearance, backingScale: backingScaleFactor, animation: .immediate, contentSources: isNative ? trackSources(from) : [])
         }
         guard let nativeLens else {
             thumbView.layer?.opacity = 1
@@ -478,7 +482,7 @@ public final class SelectSizeControl: View {
         nativeLens.frame = bounds
         let size = isNative ? SelectSizeControl.nativeLiftedKnobSize : SelectSizeControl.liftedThumbSize
         let frame = lifted ? NSMakeRect(rest.midX - size.width / 2, rest.midY - size.height / 2, size.width, size.height) : rest
-        nativeLens.update(lensFrame: frame, interactionProgress: lifted ? 1 : 0, appearance: model.colors.appearance, backingScale: backingScaleFactor, animation: animation, contentSources: trackSources(frame))
+        nativeLens.update(lensFrame: frame, interactionProgress: lifted ? 1 : 0, appearance: model.colors.appearance, backingScale: backingScaleFactor, animation: animation, contentSources: isNative ? trackSources(frame) : [])
         let opacity: Float = lifted && nativeLens.hasActiveSurface ? 0 : 1
         if thumbView.layer?.opacity != opacity {
             let previous = thumbView.layer?.presentation()?.opacity ?? thumbView.layer?.opacity ?? 1

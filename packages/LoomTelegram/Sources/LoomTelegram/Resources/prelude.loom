@@ -36,12 +36,14 @@ component SettingsStyle() { slot use(["settings": true, "radius": 12, "inset": 1
 component SectionGap() {
     PageStyle { slot use(s) { Spacer().frame(height: s.settings ? 10 : 20) } }
 }
-component Header(text, selectable = false, tight = false) {
+component Header(text, selectable = false, tight = false, preserveCase = false) {
     PageStyle {
         slot use(s) {
-            let words = s.settings && text == upper(text) ? split(lower(text), " ") : []
+            let format = s.settings && !preserveCase && text == upper(text)
+            let words = format ? split(lower(text), " ") : []
             let minor = ["a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to", "with"]
-            let title = s.settings && text == upper(text) ? (regexMatches(text, "[A-Z]") == true ? join(map(range(count(words)), i => i > 0 && contains(minor, words[i]) ? words[i] : upper(substring(words[i], 0, 1)) + substring(words[i], 1)), " ") : upper(substring(lower(text), 0, 1)) + substring(lower(text), 1)) : text
+            let acronyms = ["api", "url", "dns", "ip", "id", "qr", "sms", "gif", "p2p", "faq", "2fa", "pin", "ton", "vpn", "sim", "ui", "hd", "sd", "ai", "http", "https", "socks5", "mtp", "cpu", "gpu", "ram", "usb", "tcp", "udp"]
+            let title = format ? (regexMatches(text, "[A-Z]") == true ? join(map(range(count(words)), i => contains(acronyms, words[i]) ? upper(words[i]) : i > 0 && contains(minor, words[i]) ? words[i] : startsWith(words[i], "(") ? "(" + upper(substring(words[i], 1, 2)) + substring(words[i], 2) : upper(substring(words[i], 0, 1)) + substring(words[i], 1)), " ") : upper(substring(lower(text), 0, 1)) + substring(lower(text), 1)) : text
             Text(title).font(s.settings ? "headline" : "caption").fontWeight(s.settings ? "bold" : nil).color(s.settings ? "text" : "listGray").smoothFonts(s.settings).markdown().onLink { emit("link", url) }.selectable(selectable).padding(leading: s.settings ? 30 : 34, top: s.settings ? 0 : (tight ? 0 : 4), bottom: s.settings ? 6 : (tight ? 5 : 7), trailing: s.settings ? 30 : 20)
         }
     }
