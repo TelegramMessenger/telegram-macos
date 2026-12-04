@@ -1251,11 +1251,13 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     named["icon.modalShare"] = { icons.modalShare }
     named["icon.chatSendMessage"] = { icons.chatSendMessage }
     named["icon.groupBlockBoost"] = { TelegramThemeHooks.shared.image(.iconGroupBlockBoost).precomposed(colors.accent) }
-    named["icon.settingsPopUp"] = {
+    func settingsPopUpIcon(circled: Bool) -> CGImage? {
         generateImage(NSMakeSize(20, 20), contextGenerator: { size, ctx in
             ctx.clear(CGRect(origin: .zero, size: size))
-            ctx.setFillColor(colors.text.withAlphaComponent(0.1).cgColor)
-            ctx.fillEllipse(in: CGRect(origin: .zero, size: size))
+            if circled {
+                ctx.setFillColor(colors.text.withAlphaComponent(0.1).cgColor)
+                ctx.fillEllipse(in: CGRect(origin: .zero, size: size))
+            }
             ctx.setStrokeColor(colors.text.withAlphaComponent(0.75).cgColor)
             ctx.setLineWidth(1.4)
             ctx.setLineCap(.round)
@@ -1269,6 +1271,8 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
             ctx.strokePath()
         })
     }
+    named["icon.settingsPopUp"] = { settingsPopUpIcon(circled: true) }
+    named["icon.settingsPopUpHover"] = { settingsPopUpIcon(circled: false) }
     func settingsCheckboxSelected(_ fill: NSColor) -> CGImage? {
         generateImage(NSMakeSize(14, 14), contextGenerator: { size, ctx in
             let rect = CGRect(origin: .zero, size: size)

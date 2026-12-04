@@ -24,6 +24,9 @@ func walletEditable() = data.walletProtection != nil
 func walletProtected() = data.walletProtection.enabled == true
 func walletBiometricsEnabled() = data.walletProtection.biometricsEnabled == true
 
+on select(id) {
+    if id == "autoLock" { ui.menu("timeoutPicked", autoLockMenu()) }
+}
 on timeoutPicked(seconds) { passcodeSettings.setTimeout(seconds) }
 
 SettingsScreen {
@@ -42,7 +45,7 @@ SettingsScreen {
             SectionGap()
             Header(text: l10n("Passcode.SettingsViewController.LockTelegram"), tight: true)
             Card {
-                SelectorRow(title: l10n("Passcode.Autolock"), value: autoLock(data.timeout), id: "autoLock").onTap { ui.menu("timeoutPicked", autoLockMenu()) }
+                SelectorRow(title: l10n("Passcode.Autolock"), value: autoLock(data.timeout), id: "autoLock")
                 if data.biometric {
                     RowSeparator()
                     SwitchRow(title: l10n("Passcode.UseTouchId"), on: data.useTouchId, id: "touchId").onTap { passcodeSettings.setTouchId(!data.useTouchId) }

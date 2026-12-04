@@ -84,17 +84,17 @@ FillScreen {
         SectionGap()
         Header(text: l10n("Language.TranslateMessages.Header"))
         Card {
-            Row(id: "doNotTranslate") {
+            HStack(spacing: 0) {
                 RowTitle(text: l10n("Language.TranslateMessages.DoNotTranslate"))
                 Spacer()
                 if data.ignoreTitle != "" {
                     if count(data.codes) > 0 {
-                        PopUpValue(text: data.ignoreTitle, id: "doNotTranslate").padding(leading: 16)
+                        PopUpValue(text: data.ignoreTitle, id: "doNotTranslate").margin(leading: 16)
                     } else {
                         RowValue(text: data.ignoreTitle).lineLimit(1).padding(leading: 16)
                     }
                 }
-            }.tapOnPress().onTap { emit("select", "doNotTranslate") }
+            }.padding(leading: 10, trailing: 8, top: 7, bottom: 7).frame(minHeight: 38).fillWidth()
             RowSeparator()
             SwitchRow(title: l10n("Language.TranslateMessages.Channel"), on: data.translateChats, id: "translateChats", enabled: data.premium)
         }

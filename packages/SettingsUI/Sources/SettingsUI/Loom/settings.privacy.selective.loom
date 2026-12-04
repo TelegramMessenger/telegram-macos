@@ -124,6 +124,16 @@ on open(id) {
     }
 }
 
+on select(id) {
+    if id == "setting" && modesEnabled() {
+        ui.menu("open", settingMenu())
+    } else if id == "discovery" {
+        ui.menu("open", discoveryMenu())
+    } else if id == "p2p" {
+        ui.menu("open", p2pMenu())
+    }
+}
+
 on gift(key) {
     if data.premium { gifts[key] = !gifts[key] } else { navigate.premium("settings", false) }
 }
@@ -185,9 +195,7 @@ SettingsScreen {
             SectionGap()
         }
         Card {
-            SelectorRow(title: sentenceCase(ruleHeader(data.kind)), value: settingText(setting), id: "setting", enabled: modesEnabled()).onTap {
-                if modesEnabled() { ui.menu("open", settingMenu()) }
-            }
+            SelectorRow(title: sentenceCase(ruleHeader(data.kind)), value: settingText(setting), id: "setting", enabled: modesEnabled())
         }
         if data.kind != "phoneNumber" || setting != "nobody" {
             Footer(text: ruleInfo(data.kind, data.premium)).id("info")
@@ -195,9 +203,7 @@ SettingsScreen {
         SectionGap()
         if data.kind == "phoneNumber" && setting == "nobody" {
             Card {
-                SelectorRow(title: sentenceCase(l10n("PrivacyPhoneNumberSettings.DiscoveryHeader")), value: discovery != false ? l10n("PrivacySettingsController.Everbody") : l10n("PrivacySettingsController.MyContacts"), id: "discovery").onTap {
-                    ui.menu("open", discoveryMenu())
-                }
+                SelectorRow(title: sentenceCase(l10n("PrivacyPhoneNumberSettings.DiscoveryHeader")), value: discovery != false ? l10n("PrivacySettingsController.Everbody") : l10n("PrivacySettingsController.MyContacts"), id: "discovery")
             }
             Footer(text: l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp"), tight: true).markdown(false)
             SectionGap()
@@ -217,9 +223,7 @@ SettingsScreen {
         if data.kind == "voiceCalls" && p2p != nil {
             SectionGap()
             Card {
-                SelectorRow(title: sentenceCase(l10n("PrivacySettingsController.P2p.Header")), value: p2pText(p2p), id: "p2p").onTap {
-                    ui.menu("open", p2pMenu())
-                }
+                SelectorRow(title: sentenceCase(l10n("PrivacySettingsController.P2p.Header")), value: p2pText(p2p), id: "p2p")
             }
             Footer(text: l10n("PrivacySettingsController.P2p.Desc"), tight: true).markdown(false)
             SectionGap()

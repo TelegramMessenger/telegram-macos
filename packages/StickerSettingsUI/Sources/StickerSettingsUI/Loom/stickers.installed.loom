@@ -24,6 +24,12 @@ func suggestMenu() = [
     ["title": l10n("Stickers.SuggestNone"), "id": "none", "icon": "menu_clear_history", "checked": data.suggest == "none"]
 ]
 
+on select(id) {
+    if id == "suggest" { ui.menu("suggestPicked", suggestMenu()) }
+}
+on menu(id) {
+    if id == "suggest" { ui.menu("suggestPicked", suggestMenu()) }
+}
 on suggestPicked(mode) { installedStickers.setSuggest(mode) }
 on removePack(id) {
     removing = id
@@ -93,12 +99,12 @@ component PackSkeletonRow(titleWidth, subtitleWidth, index) {
 SettingsScreen {
     SectionGap()
     Card {
-        Row(id: "suggest") {
+        HStack(spacing: 0) {
             RowIcon(name: "icon.installedStickersSuggest")
             RowTitle(text: l10n("Stickers.SuggestStickers"))
             Spacer()
-            PopUpValue(text: suggestTitle(data.suggest), id: "suggest").padding(leading: 16)
-        }.tapOnPress().onTap { ui.menu("suggestPicked", suggestMenu()) }
+            PopUpValue(text: suggestTitle(data.suggest), id: "suggest").margin(leading: 16)
+        }.padding(leading: 10, trailing: 8, top: 7, bottom: 7).frame(minHeight: 38).fillWidth()
         RowSeparator(inset: 34)
         IconRow(id: "loopAnimatedStickers", icon: "icon.installedStickersLoop", title: l10n("InstalledStickers.LoopAnimated")) {
             RowSwitch(on: data.loop)

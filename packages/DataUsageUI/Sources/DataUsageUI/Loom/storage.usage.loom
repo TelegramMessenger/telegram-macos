@@ -184,8 +184,8 @@ component KeepRow(id, title, value, exceptions) {
             RowTitle(text: title)
         }
         Spacer()
-        PopUpValue(text: value, id: "keep." + id).padding(leading: 16)
-    }.padding(h: 10, v: 10).frame(minHeight: exceptions > 0 ? 53 : 43).fillWidth().pressColor(.highlight).mask("row").tapOnPress().onTap { emit("select", id) }.id("keep." + id)
+        PopUpValue(text: value, id: "keep." + id).margin(leading: 16).onTap { emit("select", id) }
+    }.padding(leading: 10, trailing: 8, top: 7, bottom: 7).frame(minHeight: exceptions > 0 ? 53 : 38).fillWidth().mask("row")
 }
 
 ZStack(alignment: .bottom) {

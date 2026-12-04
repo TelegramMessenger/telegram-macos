@@ -19,6 +19,11 @@ on changeEmail() { privacySecurity.open("loginEmail") }
 on suggestionsOff() { privacySecurity.setSuggestions(false) }
 on clearDraftsConfirmed() { privacySecurity.clearDrafts() }
 on accountTimeoutPicked(seconds) { privacySecurity.setAccountTimeout(seconds) }
+on select(id) {
+    if id == "accountTimeout" {
+        ui.menu("accountTimeoutPicked", [months(1, 2592000), months(3, 7776000), months(6, 15552000), months(12, 31536000), months(18, 47347200), months(24, 63072000)])
+    }
+}
 
 func onOff(on) = on ? l10n("PrivacyAndSecurity.Item.On") : l10n("PrivacyAndSecurity.Item.Off")
 func twoStepValue() = data.twoStepSet == nil ? "" : onOff(data.twoStepSet)
@@ -157,9 +162,7 @@ component AccountCard() {
                 ShimmerBlock(radius: 6).frame(width: 64, height: 13)
             }
         } else {
-            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: duration(data.accountTimeout ?? data.privacy.accountRemovalTimeout, true), id: "accountTimeout", arrow: false).onTap {
-                ui.menu("accountTimeoutPicked", [months(1, 2592000), months(3, 7776000), months(6, 15552000), months(12, 31536000), months(18, 47347200), months(24, 63072000)])
-            }
+            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: duration(data.accountTimeout ?? data.privacy.accountRemovalTimeout, true), id: "accountTimeout", arrow: false)
         }
     }
     Footer(text: l10n("PrivacySettings.DeleteAccountDescription"), tight: true)

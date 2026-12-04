@@ -296,10 +296,11 @@ public extension LoomView {
     }
 
     private func findPopUpAnchor(in element: Element) -> Element? {
-        for (index, child) in element.children.enumerated() {
+        let children = element.layoutChildren
+        for (index, child) in children.enumerated() {
             if child.kind == .image, child.style.image == "icon.settingsPopUp" {
-                if index > 0, element.children[index - 1].kind == .text, !element.children[index - 1].style.text.isEmpty {
-                    return element.children[index - 1]
+                if index > 0, children[index - 1].kind == .text, !children[index - 1].style.text.isEmpty {
+                    return children[index - 1]
                 }
                 return child
             }
