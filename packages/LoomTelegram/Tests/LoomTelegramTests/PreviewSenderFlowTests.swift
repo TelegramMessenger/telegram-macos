@@ -526,6 +526,48 @@ final class PreviewSenderFlowTests: XCTestCase {
         XCTAssertEqual(calls.actions, ["returnKey", "prepareSend", "send:false::nil:cmdEnter"])
     }
 
+    func testSendAsSpoilerMenuUsesCurrentEligibility() throws {
+        let calls = Calls()
+        let runtime = try boot(calls)
+        try openMenu(runtime, "sendButton")
+        XCTAssertTrue(menuIds(calls).contains("spoiler"))
+        for overrides: [String: Value] in [
+            ["mode": "file"],
+            ["mode": "archive"],
+            ["isAppFile": true],
+            ["payAmount": 100],
+            ["isSecretChat": true, "canScheduleInMenu": false],
+            ["isRenderingEdit": true],
+            ["isPreparing": true],
+        ] {
+            var ineligible = overrides
+            ineligible["canSpoiler"] = false
+            calls.updateState?(makeSession(overrides: ineligible))
+            _ = runtime.flush()
+            try openMenu(runtime, "sendButton")
+            XCTAssertFalse(menuIds(calls).contains("spoiler"))
+        }
+        calls.updateState?(makeSession())
+        _ = runtime.flush()
+        try openMenu(runtime, "sendButton")
+        XCTAssertTrue(menuIds(calls).contains("spoiler"))
+    }
+
+    func testGroupedAlbumRowsDoNotUseAttachmentIndexReorder() throws {
+        let calls = Calls()
+        let rows: Value = .list([
+            .record(["id": "group_0", "key": "group_0", "height": 200, "isArchive": false]),
+            .record(["id": "group_1", "key": "group_1", "height": 200, "isArchive": false]),
+        ])
+        let runtime = try boot(calls, session: makeSession(overrides: ["mode": "media", "isCollage": true, "totalCount": 11, "mediaCount": 11, "rows": rows]))
+        XCTAssertTrue(elements(runtime, { $0.style.onMove != nil }).isEmpty)
+        XCTAssertNotNil(byId(runtime, "row.group_0"))
+        XCTAssertNotNil(byId(runtime, "row.group_1"))
+        calls.updateState?(makeSession(overrides: ["mode": "file", "isCollage": true, "totalCount": 2, "mediaCount": 2, "rows": rows]))
+        _ = runtime.flush()
+        XCTAssertEqual(elements(runtime, { $0.style.onMove != nil }).count, 1)
+    }
+
     func testSendMenusAndEffectsPanelAndRenderCancel() throws {
         let calls = Calls()
         let runtime = try boot(calls, session: makeSession(overrides: [
