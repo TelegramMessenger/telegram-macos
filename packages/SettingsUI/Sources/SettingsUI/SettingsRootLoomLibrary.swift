@@ -165,21 +165,48 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         update?(record)
     }
 
+    private func destinationRecord(for controller: ViewController) -> Value? {
+        if let screenId = (controller as? LoomScreenController)?.screenId,
+           SettingsNavigationHistory.isRootSectionScreen(screenId) {
+            return .record(["screen": .string(screenId)])
+        }
+        if let controller = controller as? SettingsPeerInfoController, controller.peerId == context.peerId {
+            return .record(["ownProfile": .bool(true)])
+        }
+        if let controller = controller as? SettingsChatController {
+            switch controller.mode {
+            case .customChatContents, .customLink:
+                return .record(["businessChat": .bool(true)])
+            default:
+                break
+            }
+        }
+        return nil
+    }
+
     func select(openedController controller: ViewController) {
         let navigation = context.bindings.rootNavigation()
         navigationHistory.didSelect(controller: controller, in: navigation)
         navigation.refreshPersistentToolbarHistory()
-        if let screenId = (controller as? LoomScreenController)?.screenId {
-            destination.set(.record(["screen": .string(screenId)]))
-        } else if let controller = controller as? SettingsPeerInfoController, controller.peerId == context.peerId {
-            destination.set(.record(["ownProfile": .bool(true)]))
-        } else if let controller = controller as? SettingsChatController {
-            switch controller.mode {
-            case .customChatContents, .customLink:
-                destination.set(.record(["businessChat": .bool(true)]))
-            default:
-                break
+        if let direct = destinationRecord(for: controller) {
+            destination.set(direct)
+            return
+        }
+        var inherited: Value?
+        navigation.enumerateControllers { candidate, _ in
+            if candidate === controller {
+                return false
             }
+            if let match = self.destinationRecord(for: candidate) {
+                inherited = match
+                return true
+            }
+            return false
+        }
+        if let inherited {
+            destination.set(inherited)
+        } else if let screenId = (controller as? LoomScreenController)?.screenId {
+            destination.set(.record(["screen": .string(screenId)]))
         } else {
             destination.set(.null)
         }

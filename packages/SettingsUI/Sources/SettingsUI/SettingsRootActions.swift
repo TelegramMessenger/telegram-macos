@@ -41,7 +41,13 @@ final class SettingsNavigationHistory: NavigationToolbarHistoryProvider {
         "settings.folders": "filters",
         "proxy.list": "proxy",
         "settings.appupdate": "update",
+        "passport.main": "passport",
+        "premium.boarding": "business",
     ]
+
+    static func isRootSectionScreen(_ screenId: String) -> Bool {
+        screenToSection[screenId] != nil || screenId.hasPrefix("business.")
+    }
 
     private var sections: [String] = []
     private var cursor: Int = -1
