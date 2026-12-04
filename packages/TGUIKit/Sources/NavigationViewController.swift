@@ -1380,7 +1380,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         let persistentTransition = previous.usesPersistentToolbar && controller.usesPersistentToolbar
         let paneWidth = max(1, frame.width - slotLeadingInset - slotTrailingInset)
         let persistentSlideDistance = min(paneWidth, 680)
-        let persistentDuration: Double = 0.34
+        let persistentDuration: Double = 0.46
 
         if persistentTransition {
             setPersistentTransitionBackdropActive(true, color: controller.backdorColor)
@@ -1522,14 +1522,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 if popInteractiveInset == nil {
                     controllerContainer.layer?.opacity = 0
                 }
-                fadeNavigationView(controllerContainer, to: 1, duration: 0.12, curve: .easeOut)
-                fadeNavigationView(previousContainer, to: 0, duration: 0.15, curve: .easeOut)
+                fadeNavigationView(controllerContainer, to: 1, duration: 0.16, curve: .easeOut)
+                fadeNavigationView(previousContainer, to: 0, duration: 0.20, curve: .easeOut)
             } else if style == .pop {
                 if popInteractiveInset == nil {
                     controllerContainer.layer?.opacity = 0
                 }
-                fadeNavigationView(controllerContainer, to: 1, duration: 0.18, curve: .easeOut)
-                fadeNavigationView(previousContainer, to: 0, duration: 0.18, curve: .easeOut)
+                fadeNavigationView(controllerContainer, to: 1, duration: 0.22, curve: .easeOut)
+                fadeNavigationView(previousContainer, to: 0, duration: 0.22, curve: .easeOut)
             }
         } else if style == .push {
             fadeNavigationView(controllerContainer.backdropView, to: 1, duration: scaledDuration / 3, curve: backdropCurve)
@@ -1877,14 +1877,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
                     guard let previous = self.previousController, self.controller.supportSwipes, self.stackCount > 1 && !self.isLocked, self.canSwipeBack else {return .failed}
 
+                    let persistentSwipe = self.controller.usesPersistentToolbar && previous.usesPersistentToolbar
                     if let stage = self.containerView as? LoomNavigationStage {
-                        stage.swipeBackUsesDistanceThreshold = (self.controller as? NavigationBackBehavior)?.swipeBackUsesDistanceThreshold == true
+                        stage.swipeBackUsesDistanceThreshold = persistentSwipe ? false : ((self.controller as? NavigationBackBehavior)?.swipeBackUsesDistanceThreshold == true)
                     }
                     let previousContainer = self.containerOf(previous)
                     let activeContainer = self.containerOf(self.controller)
 
                     let fullSlide = self.controller.fullSlideAnimation
-                    let persistentSwipe = self.controller.usesPersistentToolbar && previous.usesPersistentToolbar
                     let paneWidth = max(1, self.containerView.frame.width - self.slotLeadingInset - self.slotTrailingInset)
                     let persistentSlideDistance = min(paneWidth, 680)
                     let startX: CGFloat = persistentSwipe ? -persistentSlideDistance : (fullSlide ? -self.frame.width : 0)
@@ -2002,7 +2002,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let previousContainer = self.containerOf(previous)
                     let persistentSwipe = self.controller.usesPersistentToolbar && previous.usesPersistentToolbar
 
-                    let scaledDuration = persistentSwipe ? 0.32 : self.scaledAnimationDuration(animationStyle.duration)
+                    let scaledDuration = persistentSwipe ? 0.40 : self.scaledAnimationDuration(animationStyle.duration)
                     let curve: CAMediaTimingFunctionName = persistentSwipe ? .spring : animationStyle.function
                     self.moveNavigationView(activeContainer, to: keepLeft + activeInsetLeft, duration: scaledDuration, animated: animated, curve: curve)
 

@@ -106,6 +106,7 @@ public typealias SwipeIdentifier = String
 private final class NavigationSwipeRouting: WindowSwipeRouting {
     private var swipeHandlers: [SwipeIdentifier: SwipeHandler] = [:]
     private var swipeState: [SwipeIdentifier: SwipeDirection] = [:]
+    private var pendingSwipeStart = false
 
     var hasHandlers: Bool { !swipeHandlers.isEmpty }
 
@@ -126,14 +127,20 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
     func handleScroll(_ event: NSEvent, blocksNavigation: Bool) {
         switch event.phase {
         case NSEvent.Phase.began:
+            pendingSwipeStart = true
             startSwiping(event, blocksNavigation: blocksNavigation)
         case NSEvent.Phase.stationary:
             break
         case NSEvent.Phase.changed:
+            if swipeState.isEmpty && pendingSwipeStart {
+                startSwiping(event, blocksNavigation: blocksNavigation)
+            }
             proccessSwiping(event)
         case NSEvent.Phase.ended:
+            pendingSwipeStart = false
             stopSwiping(event)
         case NSEvent.Phase.cancelled:
+            pendingSwipeStart = false
             stopSwiping(event)
         case NSEvent.Phase.mayBegin:
             break
@@ -166,7 +173,13 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
     }
 
     private func startSwiping(_ event: NSEvent, blocksNavigation: Bool) {
-        if event.scrollingDeltaY == 0 && event.scrollingDeltaX != 0 {
+        let absX = abs(event.scrollingDeltaX)
+        let absY = abs(event.scrollingDeltaY)
+        if absX == 0 && absY == 0 {
+            return
+        }
+        pendingSwipeStart = false
+        if absX > absY * 1.5 && absX >= 1 {
             for (key, swipe) in swipeHandlers.sorted(by: { $0.value.priority > $1.value.priority }) {
                 if let view = swipe.object.value, view._mouseInside() {
                     if blocksNavigation, view is LoomNavigationStage { continue }
@@ -199,7 +212,9 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
         for (key, swipe) in swipeState {
             if let handler = swipeHandlers[key], let view = handler.object.value {
                 if let stage = view as? LoomNavigationStage, !stage.swipeBackUsesDistanceThreshold, case let .left(state) = swipe {
-                    let commit = stage.shouldCommitSwipe(distance: state.delta, at: event.timestamp, cancelled: event.phase.contains(.cancelled))
+                    let cancelled = event.phase.contains(.cancelled)
+                    let commit = stage.shouldCommitSwipe(distance: state.delta, at: event.timestamp, cancelled: cancelled)
+                        || (!cancelled && state.delta > min(160, view.frame.width / 4))
                     let result: SwipeState = commit ? .success(delta: state.delta, controller: state.controller) : .failed(delta: state.delta, controller: state.controller)
                     _ = handler.handler(.left(result), true)
                 } else {
@@ -233,6 +248,7 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
     }
 
     func abortSwiping() -> Void {
+        pendingSwipeStart = false
         let copy = self.swipeState
         for (key, swipe) in copy {
             switch swipe {
