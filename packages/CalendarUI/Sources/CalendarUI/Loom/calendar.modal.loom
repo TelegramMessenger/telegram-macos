@@ -11,6 +11,8 @@ meta rightButton = "selectButton"
 
 state month = nil
 state selectedDay = nil
+state focusedDay = nil
+state keyboardFocus = nil
 state backingScale = 2
 state canSelectInitially = false
 state canSelect = false from calendarModal.canSelect()
@@ -50,7 +52,8 @@ component CalendarCell(day) {
         .background(selected && day.enabled ? "accent" : "").cornerRadius(19)
         .pressColor(!selected && !inRange(day) && image == "" && day.enabled ? "surface" : "").pressScale(1.03).pressOpacity(1)
         .disabled(!day.enabled || busy == "clearing")
-        .accessibility(day.title, role: "button", value: a11yValue)
+        .border(day.date == focusedDay ? "accent" : "clear", 1)
+        .accessibility(day.title, role: "button", value: a11yValue, selected: selected || inRange(day))
         .id("day." + str(day.number))
         .onTap { if day.enabled && busy != "clearing" { emit("pickDay", day.date) } }
 }
@@ -119,6 +122,10 @@ ScrollView {
 }.background(.background).fillHeight()
 
 on appear() {
+    let grid = calendarModal.month(month)
+    let focus = dates.focusInMonth(grid, dates.dayNumber(grid, focusedDay ?? selectedDay))
+    focusedDay = focus.day
+    if focus != nil { emit("focusDay", str(focus.number)) }
     selectButton["hidden"] = !(canSelectInitially || canSelect)
     selectButton["image"] = selecting ? "icon.glassClose" : "icon.generalCheck"
     selectButton["label"] = selecting ? "Modal.Cancel" : "MessageCalendar.Select"
@@ -143,16 +150,43 @@ on rightButton() {
 on step(forward) {
     let grid = calendarModal.month(month)
     let target = forward ? dates.next(grid) : dates.previous(grid)
-    if target != nil {
+    if target != nil && busy == "" {
+        let focus = dates.focusInMonth(calendarModal.month(target), dates.dayNumber(grid, focusedDay ?? selectedDay))
         transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
         month = target
+        focusedDay = focus.day
+        if focus != nil { emit("focusDay", str(focus.number)) }
     }
 }
 
-on key(name) {
-    if name == "left" { emit("step", false) }
-    else if name == "right" { emit("step", true) }
-    else { ui.pass() }
+on key(name, modifiers) {
+    if busy != "" { ui.pass(); return }
+    if dates.navigationKey(name, modifiers) || (name == "return" && dates.unmodified(modifiers)) {
+        keyboardFocus = nil
+        emit("readKeyboardFocus")
+        if keyboardFocus.control {
+            if name == "return" {
+                if dates.activatesControl(keyboardFocus.id) { emit("activateKeyboardFocus") }
+            } else { ui.pass() }
+            return
+        }
+        if keyboardFocus.number != nil {
+            let grid = calendarModal.month(month)
+            focusedDay = dates.focusInMonth(grid, keyboardFocus.number).day
+        }
+    }
+    if dates.navigationKey(name, modifiers) && busy == "" {
+        let grid = calendarModal.month(month)
+        let target = dates.moveDay(grid, calendarModal.month(dates.previous(grid)), calendarModal.month(dates.next(grid)), focusedDay ?? selectedDay, dates.keyOffset(name), dates.monthModifier(modifiers))
+        if target != nil {
+            transitionDirection = ""
+            month = target.month
+            focusedDay = target.day
+            emit("focusDay", str(target.number))
+        }
+    } else if name == "return" && dates.unmodified(modifiers) && focusedDay != nil && busy == "" {
+        emit("pickDay", focusedDay)
+    } else { ui.pass() }
 }
 
 on yearPicked(year) {
@@ -161,10 +195,14 @@ on yearPicked(year) {
         transitionDirection = "pushFromRight"
         month = target.month
         selectedDay = target.day
+        focusedDay = target.day
+        emit("focusDay", str(dates.dayNumber(calendarModal.month(month), focusedDay)))
     }
 }
 
 on pickDay(date) {
+    focusedDay = date
+    emit("focusDay", str(dates.dayNumber(calendarModal.month(month), focusedDay)))
     if selecting {
         if date == start || date == end {
             start = nil

@@ -11,6 +11,8 @@ meta size = "fixed"
 
 state month = nil
 state selectedDay = nil
+state focusedDay = nil
+state keyboardFocus = nil
 state chosenDay = nil
 state height = 300
 state backingScale = 2
@@ -35,7 +37,8 @@ component DayCell(day, side) {
         .background(selected && day.enabled ? "accent" : "").cornerRadius(side / 2)
         .pressColor(!selected && day.enabled ? "surface" : "").pressScale(1.03).pressOpacity(1)
         .disabled(!day.enabled || finished)
-        .accessibility(day.title, role: "button", value: value)
+        .border(day.date == focusedDay ? "accent" : "clear", 1)
+        .accessibility(day.title, role: "button", value: value, selected: selected)
         .id("day." + str(day.number))
         .onTap { if day.enabled && !finished { emit("pickDay", day.date) } }
 }
@@ -100,14 +103,47 @@ on step(forward) {
     if !finished && target != nil {
         transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
         month = target
+        let focus = dates.focusInMonth(calendarPicker.month(month), dates.dayNumber(grid, focusedDay ?? selectedDay))
+        focusedDay = focus.day
+        if focus != nil { emit("focusDay", str(focus.number)) }
     }
 }
 
-//TODOLOOM(S-259)
-on key(name) {
-    if name == "left" { emit("step", false) }
-    else if name == "right" { emit("step", true) }
-    else { ui.pass() }
+on appear() {
+    let grid = calendarPicker.month(month)
+    let focus = dates.focusInMonth(grid, dates.dayNumber(grid, focusedDay ?? selectedDay))
+    focusedDay = focus.day
+    if focus != nil { emit("focusDay", str(focus.number)) }
+}
+
+on key(name, modifiers) {
+    if finished { return }
+    if dates.navigationKey(name, modifiers) || (name == "return" && dates.unmodified(modifiers)) {
+        keyboardFocus = nil
+        emit("readKeyboardFocus")
+        if keyboardFocus.control {
+            if name == "return" {
+                if dates.activatesControl(keyboardFocus.id) { emit("activateKeyboardFocus") }
+            } else { ui.pass() }
+            return
+        }
+        if keyboardFocus.number != nil {
+            let grid = calendarPicker.month(month)
+            focusedDay = dates.focusInMonth(grid, keyboardFocus.number).day
+        }
+    }
+    if dates.navigationKey(name, modifiers) {
+        let grid = calendarPicker.month(month)
+        let target = dates.moveDay(grid, calendarPicker.month(dates.previous(grid)), calendarPicker.month(dates.next(grid)), focusedDay ?? selectedDay, dates.keyOffset(name), dates.monthModifier(modifiers))
+        if target != nil {
+            transitionDirection = ""
+            month = target.month
+            focusedDay = target.day
+            emit("focusDay", str(target.number))
+        }
+    } else if name == "return" && dates.unmodified(modifiers) && focusedDay != nil && !finished {
+        emit("pickDay", focusedDay)
+    } else { ui.pass() }
 }
 
 on yearPicked(year) {
@@ -117,7 +153,9 @@ on yearPicked(year) {
             transitionDirection = "pushFromRight"
             month = target.month
             selectedDay = target.day
+            focusedDay = target.day
             chosenDay = target.day
+            emit("focusDay", str(dates.dayNumber(calendarPicker.month(month), focusedDay)))
         }
     }
 }
@@ -128,14 +166,18 @@ on hideYear() {
         transitionDirection = ""
         month = target.month
         selectedDay = target.day
+        focusedDay = target.day
         chosenDay = target.day
+        emit("focusDay", str(dates.dayNumber(calendarPicker.month(month), focusedDay)))
     }
 }
 
 on pickDay(date) {
     if !finished {
         selectedDay = date
+        focusedDay = date
         chosenDay = date
+        emit("focusDay", str(dates.dayNumber(calendarPicker.month(month), focusedDay)))
         if autoclose {
             finished = true
             ui.done(date)

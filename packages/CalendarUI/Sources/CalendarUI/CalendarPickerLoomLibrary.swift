@@ -49,8 +49,9 @@ final class CalendarPickerLoomLibrary {
     }
 
     func attach(_ controller: ViewController?) {
-        guard let screen = controller as? LoomScreenController else { return }
+        guard let screen = (controller as? LoomScreenController) ?? (controller as? LoomModalController)?.screen else { return }
         self.controller = screen
+        installCalendarDayFocus(screen)
         screen.bar = .init(height: 0)
         screen._frameRect = NSRect(origin: .zero, size: size)
     }
@@ -96,7 +97,13 @@ struct CalendarPickerDates {
         let monthName = formatter.string(from: start)
         formatter.dateFormat = "yyyy"
         let accessibility = DateFormatter()
-        accessibility.dateStyle = .full
+        accessibility.locale = formatter.locale
+        accessibility.calendar = calendar
+        if CalendarUtils.isYearHidden(calendar.component(.year, from: start)) {
+            accessibility.setLocalizedDateFormatFromTemplate("MMMMd")
+        } else {
+            accessibility.dateStyle = .full
+        }
         accessibility.timeStyle = .none
         var dayCalendar = calendar
         dayCalendar.locale = .current
