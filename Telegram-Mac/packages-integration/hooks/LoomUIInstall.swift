@@ -690,7 +690,7 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return ctx.makeImage()
     }
-    var named = loomNamedImages(check: check, icons: icons, upright: upright)
+    var named = loomNamedImages(check: check, icons: icons, monochrome: colors.parent.isMonochrome, upright: upright)
     for (name, image) in ChatListLoomLibrary.namedImages(icons: icons, upright: upright) { named[name] = image }
     named["icon.chatListSearchAddPeer"] = { NSImage(resource: .iconSearchFilterAddPeer).precomposed(colors.grayIcon) }
     named["icon.chatListSearchAddPeerActive"] = { NSImage(resource: .iconSearchFilterAddPeer).precomposed(colors.underSelectedColor) }
@@ -1093,7 +1093,10 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     named["icon.smallChevronUp"] = { TelegramThemeHooks.shared.image(.iconSmallChevronUp).precomposed(colors.text) }
     named["icon.smallChevronDown"] = { TelegramThemeHooks.shared.image(.iconSmallChevronDown).precomposed(colors.text) }
     named["icon.replyGroup"] = { NSImage(named: "Icon_Reply_Group")?.precomposed(colors.text) }
-    named["icon.messageSentFailed"] = { TelegramThemeHooks.shared.image(.iconMessageSentFailed).precomposed() }
+    named["icon.messageSentFailed"] = {
+        let icon = TelegramThemeHooks.shared.image(.iconMessageSentFailed).precomposed()
+        return monochrome ? monochromeIcon(icon) : icon
+    }
     named["icon.sentFailed"] = { icons.sentFailed }
     named["icon.premiumLimitChats"] = { TelegramThemeHooks.shared.image(.iconPremiumLimitChats).precomposed(.white) }
     named["icon.premiumLimitLink"] = { TelegramThemeHooks.shared.image(.iconPremiumLimitLink).precomposed(.white) }
@@ -1443,7 +1446,7 @@ func loomRowsFlipped(_ image: CGImage) -> CGImage? {
     return CGImage(width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: image.bitsPerPixel, bytesPerRow: row, space: space, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent)
 }
 
-func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
+func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, monochrome: Bool = false, upright: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
     return [
         "check": { check },
         "icon.premiumLockGray": { icons.premium_lock_gray },
@@ -1545,8 +1548,14 @@ func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escap
         "icon.installedStickersCustomEmoji": { upright(icons.installed_stickers_custom_emoji) },
         "icon.installedStickersReactions": { upright(icons.installed_stickers_reactions) },
         "icon.installedStickersDynamicOrder": { upright(icons.installed_stickers_dynamic_order) },
-        "icon.dataStorageUsage": { upright(TelegramThemeHooks.shared.image(.iconStorageUsage).precomposed(flipVertical: true)) },
-        "icon.dataNetworkUsage": { upright(TelegramThemeHooks.shared.image(.iconNetworkUsage).precomposed(flipVertical: true)) },
+        "icon.dataStorageUsage": {
+            let icon = TelegramThemeHooks.shared.image(.iconStorageUsage).precomposed(flipVertical: true)
+            return upright(monochrome ? monochromeIcon(icon) : icon)
+        },
+        "icon.dataNetworkUsage": {
+            let icon = TelegramThemeHooks.shared.image(.iconNetworkUsage).precomposed(flipVertical: true)
+            return upright(monochrome ? monochromeIcon(icon) : icon)
+        },
         "icon.recentDismiss": { icons.recentDismiss },
         "icon.statisticsShares": { upright(icons.channel_stats_shares) },
         "icon.statisticsReactions": { icons.channel_stats_likes },
@@ -1569,14 +1578,14 @@ func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escap
         "icon.proxyNextWaitingListItem": { icons.proxyNextWaitingListItem },
         "icon.proxyInfoListItem": { icons.proxyInfoListItem },
         "icon.proxyDeleteListItem": { icons.proxyDeleteListItem },
-        "icon.liteMode.video": { TelegramThemeHooks.shared.image(.iconLiteModeVideos).precomposed() },
-        "icon.liteMode.gif": { TelegramThemeHooks.shared.image(.iconLiteModeGifs).precomposed() },
-        "icon.liteMode.stickers": { TelegramThemeHooks.shared.image(.iconLiteModeStickers).precomposed() },
-        "icon.liteMode.emoji": { TelegramThemeHooks.shared.image(.iconLiteModeEmoji).precomposed() },
-        "icon.liteMode.emoji_effects": { TelegramThemeHooks.shared.image(.iconLiteModeEmojiEffects).precomposed() },
-        "icon.liteMode.animations": { TelegramThemeHooks.shared.image(.iconLiteModeEffects).precomposed() },
-        "icon.liteMode.blur": { TelegramThemeHooks.shared.image(.iconLiteModeBlur).precomposed() },
-        "icon.liteMode.menu_animations": { TelegramThemeHooks.shared.image(.iconLiteModeMenu).precomposed() },
+        "icon.liteMode.video": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeVideos).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.gif": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeGifs).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.stickers": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeStickers).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.emoji": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeEmoji).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.emoji_effects": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeEmojiEffects).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.animations": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeEffects).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.blur": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeBlur).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
+        "icon.liteMode.menu_animations": { let icon = TelegramThemeHooks.shared.image(.iconLiteModeMenu).precomposed(); return monochrome ? monochromeIcon(icon) : icon },
         "icon.pollAddOption": { icons.pollAddOption },
         "icon.pollSelected": { icons.poll_selected },
         "icon.pollQuizUnselected": { icons.poll_quiz_unselected },

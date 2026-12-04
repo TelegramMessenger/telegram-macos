@@ -38,16 +38,18 @@ public enum NotificationSettingsCategory: String {
     }
 
     var icon: CGImage {
+        let image: CGImage
         switch self {
         case .privateChats:
-            return privateChatsIcon
+            image = privateChatsIcon
         case .groupChats:
-            return groupChatsIcon
+            image = groupChatsIcon
         case .channels:
-            return channelsIcon
+            image = channelsIcon
         case .stories:
-            return storiesIcon
+            image = storiesIcon
         }
+        return theme.colors.parent.isMonochrome ? monochromeIcon(image) : image
     }
 
     func messageSettings(_ settings: GlobalNotificationSettingsSet) -> MessageNotificationSettings {

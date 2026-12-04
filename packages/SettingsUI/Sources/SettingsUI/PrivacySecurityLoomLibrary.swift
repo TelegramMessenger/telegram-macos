@@ -477,14 +477,16 @@ public func removeUntilPrivacyAndSecurity(_ navigation: NavigationViewController
 public enum PrivacySecurityLoomImages {
     public static func named(_ presentation: TelegramPresentationTheme, flipRows: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
         let icons = presentation.icons
+        let monochrome = presentation.colors.parent.isMonochrome
+        let tint: (CGImage) -> CGImage = { monochrome ? monochromeIcon($0) : $0 }
         let images: [String: () -> CGImage?] = [
             "icon.privacy.twoStep": { flipRows(icons.privacySettings_twoStep) },
-            "icon.privacy.passkey": { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPasskeySettings).precomposed(flipVertical: true))) },
+            "icon.privacy.passkey": { flipRows(tint(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPasskeySettings).precomposed(flipVertical: true)))) },
             "icon.privacy.passcode": { flipRows(icons.privacySettings_passcode) },
-            "icon.privacy.hiddenChats": { flipRows(hiddenChatsSettingsIcon) },
+            "icon.privacy.hiddenChats": { flipRows(tint(hiddenChatsSettingsIcon)) },
             "icon.privacy.blocked": { flipRows(icons.privacySettings_blocked) },
             "icon.privacy.autoDelete": { flipRows(icons.privacy_settings_autodelete) },
-            "icon.privacy.loginEmail": { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsEmail).precomposed(flipVertical: true))) },
+            "icon.privacy.loginEmail": { flipRows(tint(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsEmail).precomposed(flipVertical: true)))) },
         ]
         return images.mapValues { make in
             var image: CGImage?

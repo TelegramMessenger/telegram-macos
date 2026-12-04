@@ -506,10 +506,12 @@ public enum StorageUsageLoomImages {
             images["icon.storageUsage.particle." + id] = { StorageUsageResources.particle(for: category) }
             images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) }
         }
-        images["icon.storageUsage.privateChats"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredPrivate).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.groups"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredGroup).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.channels"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredChannel).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.stories"] = { flipRows(StorageUsageResources.storiesIcon) }
+        let monochrome = presentation.colors.parent.isMonochrome
+        let tint: (CGImage) -> CGImage = { monochrome ? monochromeIcon($0) : $0 }
+        images["icon.storageUsage.privateChats"] = { flipRows(tint(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredPrivate).precomposed(flipVertical: true)))) }
+        images["icon.storageUsage.groups"] = { flipRows(tint(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredGroup).precomposed(flipVertical: true)))) }
+        images["icon.storageUsage.channels"] = { flipRows(tint(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredChannel).precomposed(flipVertical: true)))) }
+        images["icon.storageUsage.stories"] = { flipRows(tint(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsNotifyStories).precomposed(flipVertical: true)))) }
         return images.mapValues { make in
             var image: CGImage?
             return {

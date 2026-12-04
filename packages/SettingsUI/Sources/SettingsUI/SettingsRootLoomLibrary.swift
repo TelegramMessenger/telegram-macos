@@ -704,6 +704,9 @@ final class SettingsRootImages: LoomImageSource {
     }
 
     private func resolve(_ key: String) -> CGImage? {
+        if key == "notificationsDenied:white" {
+            return TelegramThemeHooks.shared.image(.iconDialogSendingError).precomposed(theme.colors.underSelectedColor)
+        }
         if key.hasSuffix(":white") {
             let baseKey = String(key.dropLast(":white".count))
             guard let base = resolve(baseKey) else { return nil }
