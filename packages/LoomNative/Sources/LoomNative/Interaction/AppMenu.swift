@@ -36,7 +36,19 @@ public final class AppMenu {
         public var backgroundColor: NSColor {
             return colors.background.withAlphaComponent(0.7)
         }
+        private var usesPlainGlass: Bool {
+            return [systemPalette.name, whitePalette.name].contains(colors.name)
+        }
+        public var glassTintColor: NSColor? {
+            if usesPlainGlass {
+                return nil
+            }
+            return colors.background.withAlphaComponent(0.4)
+        }
         public func backdropColor(nativeGlass: Bool, blur: Bool) -> NSColor {
+            if nativeGlass && usesPlainGlass {
+                return .clear
+            }
             if nativeGlass || (blur && colors.isDark) {
                 return colors.background.withAlphaComponent(0.35)
             }

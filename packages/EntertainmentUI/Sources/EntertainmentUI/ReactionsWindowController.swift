@@ -43,7 +43,7 @@ public final class ReactionsWindowController : NSObject {
             }
         }
         
-        let panel = MenuPanelWindow(contentRect: NSMakeRect(initialRect.minX - 21, initialRect.maxY - 320 + (initialRect.height + 20) - 32 + 36 - wAdd, 390, 340), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
+        let panel = MenuPanelWindow(contentRect: NSMakeRect(initialRect.minX - 10, initialRect.maxY - 320 + (initialRect.height + 20) - 32 + 36 - wAdd, 360, 340), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
         panel._canBecomeMain = false
         panel._canBecomeKey = false
         panel.level = .popUpMenu
@@ -398,13 +398,16 @@ private final class ReactionsPopup {
         clip.autoresizesSubviews = false
         clip.layer?.isOpaque = false
         clip.addSubview(content)
-        clip.layer?.backgroundColor = AppMenu.Presentation(colors: theme.colors)
-            .backdropColor(nativeGlass: backdrop == .glass, blur: System.blurEnabled).cgColor
+        let presentation = AppMenu.Presentation(colors: theme.colors)
+        if backdrop != .glass {
+            clip.layer?.backgroundColor = presentation.backdropColor(nativeGlass: false, blur: System.blurEnabled).cgColor
+        }
         self.panel = LoomMenuPanel(
             content: clip,
             backdrop: backdrop,
             dark: theme.colors.isDark,
             fill: NSColor.clear.cgColor,
+            glassTint: presentation.glassTintColor,
             scale: System.backingScale,
             cornerRadius: ReactionsPopup.cornerRadius,
             rim: backdrop == .glass,

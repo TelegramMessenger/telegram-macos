@@ -602,7 +602,7 @@ component SegmentBarItem(title, selected, separator, width, height) {
         }
     }.spacing(0).frame(width: width, height: height).pressScale(1.03).pressOpacity(1).accessibility(title, role: "radioButton", value: selected ? "1" : "0")
 }
-component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, minTitle = 0, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2) {
+component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, minTitle = 0, fixedTitle = false, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2) {
     VStack(spacing: 0) {
         Button {
             if drawable != nil { Media(drawable.source + (hot ? ":hot" : "")).frame(width: drawable.width, height: drawable.height) Spacer().frame(width: 6) } else if lottie != "" { Media("lottie:" + lottie + (hot ? ":menu:hot" : ":menu")).frame(width: 18, height: 18).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75") Spacer().frame(width: 6) } else if icon != "" { Image(icon).frame(width: 18, height: 18).contentMode("stretch").opacity(enabled ? 1 : 0.4) Spacer().frame(width: 6) } else if iconSpace { Spacer().frame(width: 24) }
@@ -620,7 +620,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                             Image(afterName.image).frame(width: afterName.width, height: afterName.height).accessibility(role: "none")
                         }
                         Spacer()
-                    }.frame(minWidth: minTitle).offset(y: hot && hoverText != "" ? -26 : 0).opacity(hot && hoverText != "" ? 0 : 1).animation(.spring)
+                    }.frame(width: fixedTitle ? minTitle : nil, minWidth: minTitle).offset(y: hot && hoverText != "" ? -26 : 0).opacity(hot && hoverText != "" ? 0 : 1).animation(.spring)
                     if hoverText != "" {
                         HStack(spacing: 0) {
                             Spacer().frame(width: 2)
@@ -646,11 +646,15 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                 Rect().background(loading).cornerRadius(3, curve: "circular").frame(minWidth: extra > 10 ? extra - 10 : 0, height: 6).fillWidth()
                 Spacer().frame(width: 10)
             } else {
-                Spacer().frame(minWidth: (key != "" ? 20 : 0) + (submenu ? 23 : 0) + (checked ? 9 : 0) + (lock != "" ? 27 - lockWidth - (checked ? 4 : 0) : 0) + extra)
+                Spacer().frame(minWidth: (key != "" ? 20 : 0) + (submenu || arrowSpace ? 23 : 0) + (checked ? 9 : 0) + (lock != "" ? 27 - lockWidth - (checked ? 4 : 0) : 0) + extra)
             }
             if accessory != nil {
                 if accessory.text != nil {
                     HStack(spacing: 0) { Text(accessory.text).font(size: 11, weight: "medium").color(accessory.color).lineLimit(1) }.justify(.center).padding(leading: 4, trailing: 4).frame(minWidth: 16, height: 16).background("accent").cornerRadius(8)
+                } else if accessory.slot != nil {
+                    ZStack(alignment: .trailing) {
+                        if accessory.image != nil { Image(accessory.image).frame(width: accessory.width, height: accessory.height).transition(.fade).animation(duration: 0.2, curve: "easeOut") }
+                    }.frame(width: accessory.slot, height: accessory.height)
                 } else if accessory.image != nil {
                     Image(accessory.image).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot ? 0 : 1).animation(.spring)
                 } else if accessory.spinner != nil {
@@ -661,7 +665,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                 if (accessory.gap ?? 0) > 0 { Spacer().frame(width: accessory.gap) }
             }
             if key != "" { Text(key).font(size: 13).color("text@0.25").lineLimit(1).opacity(enabled ? 1 : 0.8).smoothFonts().padding(top: 1) }
-            if submenu { Image("icon.menuMore").opacity(enabled ? 0.85 : 0.4).padding(leading: 2) }
+            if submenu || arrowSpace { Image("icon.menuMore").opacity(!submenu ? 0 : enabled ? 0.85 : 0.4).padding(leading: 2) }
             if lock != "" && checked { Image(lock).padding(trailing: 4) } else if lock != "" { Image(lock).offset(x: (lockWidth - 9) / 2) }
             if checked { Image(checkImage).frame(width: 9, height: 18).contentMode("center").opacity(enabled ? 1 : 0.4) }
             if badgeSpace {
@@ -755,7 +759,7 @@ component Menu(items = [], selected = -1, hovered = -1) {
             } else if (items[i].avatar ?? "") != "" {
                 MenuPeerRow(title: items[i].title, avatar: items[i].avatar, status: items[i].status ?? "", ring: items[i].ring == true, lock: items[i].lock == true, enabled: items[i].enabled != false, selected: i == selected, pick: i, lockImage: items[i].lockImage ?? "").id("menu." + str(i))
             } else {
-                MenuRow(title: (items[i].wrap ?? 0) == 0 && items[i].full != true && substring(items[i].title, 30) != "" ? substring(items[i].title, 0, 27) + "..." : items[i].title, icon: items[i].image ?? "", key: items[i].key ?? "", checked: items[i].checked == true, submenu: items[i].more == true || count(items[i].items ?? []) > 0, destructive: items[i].destructive == true, enabled: items[i].enabled != false, iconSpace: count(lit) > 0 && contains(lit, blocks[i]), selected: i == selected, pick: i, lottie: items[i].lottie ?? "", hot: i == hovered && items[i].enabled != false, spans: items[i].spans, wrap: items[i].wrap ?? 0, badge: items[i].badge ?? "", badgeSpace: items[i].badgeSpace == true, nameMark: items[i].nameMark, lock: items[i].lock ?? "", lockWidth: items[i].lockWidth ?? 9, checkImage: items[i].checkImage ?? "icon.menuSelected", drawable: items[i].drawable, custom: items[i].custom, height: items[i].height ?? 26, accessory: items[i].accessory, extra: items[i].extra ?? 0, loading: items[i].loading ?? "", afterName: items[i].afterName, minTitle: items[i].minTitle ?? 0, hoverText: items[i].hoverText ?? "", hoverLottie: items[i].hoverLottie ?? "", textTop: items[i].textTop ?? 2, spansTop: items[i].spansTop ?? 2).id("menu." + str(i))
+                MenuRow(title: (items[i].wrap ?? 0) == 0 && items[i].full != true && substring(items[i].title, 30) != "" ? substring(items[i].title, 0, 27) + "..." : items[i].title, icon: items[i].image ?? "", key: items[i].key ?? "", checked: items[i].checked == true, submenu: items[i].more == true || count(items[i].items ?? []) > 0, destructive: items[i].destructive == true, enabled: items[i].enabled != false, iconSpace: count(lit) > 0 && contains(lit, blocks[i]), selected: i == selected, pick: i, lottie: items[i].lottie ?? "", hot: i == hovered && items[i].enabled != false, spans: items[i].spans, wrap: items[i].wrap ?? 0, badge: items[i].badge ?? "", badgeSpace: items[i].badgeSpace == true, nameMark: items[i].nameMark, lock: items[i].lock ?? "", lockWidth: items[i].lockWidth ?? 9, checkImage: items[i].checkImage ?? "icon.menuSelected", drawable: items[i].drawable, custom: items[i].custom, height: items[i].height ?? 26, accessory: items[i].accessory, extra: items[i].extra ?? 0, loading: items[i].loading ?? "", afterName: items[i].afterName, minTitle: items[i].minTitle ?? 0, fixedTitle: items[i].fixedTitle == true, arrowSpace: items[i].arrowSpace == true, hoverText: items[i].hoverText ?? "", hoverLottie: items[i].hoverLottie ?? "", textTop: items[i].textTop ?? 2, spansTop: items[i].spansTop ?? 2).id("menu." + str(i))
             }
         }
     }.padding(top: 5, bottom: 5).fillWidth()

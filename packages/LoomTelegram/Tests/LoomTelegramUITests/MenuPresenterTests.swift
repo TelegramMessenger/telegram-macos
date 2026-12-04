@@ -748,24 +748,35 @@ final class MenuPresenterTests: XCTestCase {
     }
 
     func testReadRowKeepsItsWidthWhileItsStatsLoad() throws {
-        let minTitle = 96.0
-        let reserved = 100.0
-        func row(title: String, submenu: Bool, avatarWidth: Double, loading: Bool) -> LoomMenuEntry {
-            let used = (submenu ? 42.0 : 0) + (avatarWidth > 0 ? avatarWidth + (submenu ? 4 : 0) : 0)
-            var fields: [String: Value] = ["title": .string(title), "minTitle": .double(minTitle), "extra": .double(reserved - used), "lottie": .string("menu_reactions")]
-            if loading { fields["loading"] = .string("#80808080") }
-            if avatarWidth > 0 { fields["accessory"] = .record(["image": .string("avatars"), "width": .double(avatarWidth), "height": .int(18), "gap": .int(submenu ? 4 : 0)]) }
-            var e = entry(title, submenu: submenu ? [entry("Reader")] : [])
+        let title = 96.0
+        let reserved = 52.0
+        func row(title text: String, submenu: Bool, slot: Double, avatars: Double?, loading: Bool = false) -> LoomMenuEntry {
+            var accessory: [String: Value] = ["slot": .double(slot), "height": .int(18), "gap": .int(4)]
+            if let avatars {
+                accessory["image"] = .string("avatars")
+                accessory["width"] = .double(avatars)
+            }
+            var fields: [String: Value] = ["title": .string(text), "full": .bool(true), "lottie": .string("menu_reactions"), "arrowSpace": .bool(true), "accessory": .record(LoomRecord(accessory))]
+            if loading {
+                fields["loading"] = .string("#80808080")
+                fields["extra"] = .double(title + 23)
+            } else {
+                fields["minTitle"] = .double(title + reserved - slot)
+                fields["fixedTitle"] = .bool(true)
+            }
+            var e = entry(text, submenu: submenu ? [entry("Reader")] : [])
             if submenu { fields["items"] = .list([entry("Reader").data]) }
             e.data = .record(LoomRecord(fields))
             return e
         }
         let states = [
-            row(title: "2 Reacted", submenu: false, avatarWidth: 0, loading: false),
-            row(title: "", submenu: false, avatarWidth: 52, loading: true),
-            row(title: "1/11 Reacted", submenu: true, avatarWidth: 18, loading: false),
-            row(title: "2 Seen", submenu: true, avatarWidth: 52, loading: false),
-            row(title: "2 Seen", submenu: true, avatarWidth: 35, loading: false)
+            row(title: "2 Reacted", submenu: false, slot: 52, avatars: nil),
+            row(title: "", submenu: false, slot: 52, avatars: 52, loading: true),
+            row(title: "1/11 Reacted", submenu: true, slot: 18, avatars: nil),
+            row(title: "1/11 Reacted", submenu: true, slot: 18, avatars: 18),
+            row(title: "2 Seen", submenu: true, slot: 35, avatars: 35),
+            row(title: "A reader with a name far too long to fit in here", submenu: true, slot: 18, avatars: 18),
+            row(title: "Nobody Viewed", submenu: false, slot: 0, avatars: nil)
         ]
         let widths = states.map { LoomMenuLayout.measure(makeContent(.list([$0.data])), maxHeight: 600, screenHeight: 900).width }
         for width in widths { XCTAssertEqual(width, widths[0], accuracy: 0.5, "\(widths)") }
