@@ -178,6 +178,7 @@ extension PeerInfoLoomRowsItem {
                 "shadowX": .double(Double(width - 114)),
                 "shadowY": .double(Double(moreBottom - 20)),
                 "cardRadius": .double(row.profileStyle ? Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius) : 20),
+                "cardContinuous": .bool(row.cardLayout == PeerInfoCardAppearance.ownProfileCardLayout),
             ]
             if let labelSpans = register("label", row.displayedLabelText, row.labelLayout) {
                 record["labelSpans"] = labelSpans
@@ -268,6 +269,7 @@ extension PeerInfoLoomRowsItem {
             "accessibilityLabel": .string(accessibilityLabel),
             "accessibilityValue": .string(accessibilityValue),
             "cardRadius": .double(Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius)),
+            "cardContinuous": .bool(row.cardLayout == PeerInfoCardAppearance.ownProfileCardLayout),
         ])
     }
 
@@ -356,6 +358,7 @@ extension PeerInfoLoomRowsItem {
             "accessibilityLabel": .string(accessibilityLabel),
             "accessibilityValue": .string(accessibilityValue),
             "cardRadius": .double(Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius)),
+            "cardContinuous": .bool(row.cardLayout == PeerInfoCardAppearance.ownProfileCardLayout),
         ])
     }
 
@@ -514,6 +517,7 @@ extension PeerInfoLoomRowsItem {
             "topRadius": .double(row.cardCorners.contains(.topLeft) ? radius : 0),
             "bottomRadius": .double(row.cardCorners.contains(.bottomLeft) ? radius : 0),
             "cardRadius": .double(radius),
+            "cardContinuous": .bool(row.cardLayout == PeerInfoCardAppearance.ownProfileCardLayout),
         ])
     }
 
@@ -675,6 +679,7 @@ extension PeerInfoLoomRowsItem {
             "height": .double(Double(height)),
             "border": .bool(border),
             "cardRadius": .double(Double(row.cardLayout?.cornerRadius ?? PeerInfoCardAppearance.cardLayout.cornerRadius)),
+            "cardContinuous": .bool(row.cardLayout == PeerInfoCardAppearance.ownProfileCardLayout),
         ].merging(details) { _, detail in detail })
     }
 

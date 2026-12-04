@@ -497,7 +497,7 @@ component RowGroup(rows, card, data) {
     }.fillWidth()
         .cornerRadius(topLeading: card ? first(rows).cardRadius ?? 26 : 0, topTrailing: card ? first(rows).cardRadius ?? 26 : 0,
             bottomLeading: card ? last(rows).cardRadius ?? 26 : 0, bottomTrailing: card ? last(rows).cardRadius ?? 26 : 0,
-            curve: card ? (count(rows) > 1 ? "path" : "continuous") : "")
+            curve: card ? (first(rows).cardContinuous ? "continuous" : (count(rows) > 1 ? "path" : "")) : "")
         .clip(card).anchor(.topLeading)
         .animation(duration: data.resizeDuration, curve: "easeOut")
 }
